@@ -29,6 +29,20 @@ What to look for at each joint:
 **Done looks like:** at each joint the water is one surface and the ground one shape, before and after sculpting. A trial
 builds that world, sculpts at each joint, and measures height and gaps there. A saved world keeps its shape.
 
+**Built on 23 December, not live yet:**
+
+- Painting: a river out of a lake, into one or into the sea is laid at the water's own height. Before, it met the bed and ran on as a
+  trench, 1.4 m deep in the test world, with a wall of water at the lake's edge.
+- Sculpting beside water: no step in the water over 12 cm at any joint, raised or dug, and a dug shore is a slope instead of a thin wall.
+- **A saved world opens exactly as it was left.** Each new stroke beside water carries a mark, and only marked strokes follow the new
+  rules. One row under **Water**, "Mend rivers and lakes", marks the older strokes and lays old trenches at the water's height. One Undo
+  takes it back, and nothing is saved until the maker saves.
+- The mark is world format 16. The first release only reads it; the one after writes it and shows the row (`waterJoins`).
+
+**Next, the look, in this order:** mouths that widen over two or three of the river's widths, with the lake's shore bending into the bank;
+sand that is paler, wet at the water, uneven in width and thin on steep banks; fewer large rocks at a mouth and more small ones in the
+shallows. Each with its cost at Bellwater before and after.
+
 ## 2. Rocks one can't walk through
 
 The rocks that come with rivers and falls are drawn but not solid: a player walks through them.
@@ -43,3 +57,9 @@ To check beside it: which other things that Forge scatters have no collision.
 in a made-up headset on Bellwater: walked into tall ones, stepped onto a low one, landed on a big one. One step's question costs
 0.05 ms beside a rock on the laptop, 0.01 of it the rocks'. The other scattered things: tree trunks already stop a player, and what
 lies on beaches (shells, pebbles, driftwood) is at most 14 cm high, so one steps over it. Left: a try on a Quest.
+
+**2026-12-23, later:** the rocks are merged (2217) and come with Forge's next release. The joints are built (2219): a river
+painted out of a lake runs at the lake's height, and a dug shore becomes a slope. A saved world opens as it was left; "Mend rivers
+and lakes" in the editor joins an older one in one press, with one Undo. The next release only reads the new mark, and the one
+after it writes it and shows that row. Then: mouths that widen into a lake and the sea (a draft is approved), paler and uneven
+sand, and fewer large rocks at a mouth.
