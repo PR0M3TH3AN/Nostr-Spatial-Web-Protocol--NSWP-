@@ -23302,6 +23302,8 @@ ${e.o.says}`;
   var programsRunning = () => [...programs].some((running) => running());
 
   // packages/sdk/src/ui/fresh.ts
+  var freshInVr = /* @__PURE__ */ new WeakMap();
+  var sayInVr = (controls2, presenting) => void freshInVr.set(controls2, presenting);
   var writing = () => {
     let at = typeof document !== "undefined" ? document.activeElement : null;
     while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
@@ -23357,7 +23359,7 @@ ${e.o.says}`;
         else void refresh(true);
       } else {
         confirmUntil = Date.now() + 2e4;
-        controls2.say(`Refresh now? ${controls2.moving() === "headset" ? "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press again to go on, or do nothing to stay.`);
+        controls2.say(`Refresh now? ${freshInVr.get(controls2)?.() ?? controls2.moving() === "headset" ? "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press again to go on, or do nothing to stay.`);
         controls2.add();
       }
     };
@@ -72881,6 +72883,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     });
     addSoundControls(c, s, { quiet: (cue) => above?.has === true && MENU_CUES.includes(cue) });
     s.stepBack(musicAbove);
+    sayInVr(c, () => vr.presenting);
     c.add(freshAction(c, { busy: () => vr.presenting }));
     rowsForGate();
     const atHome = arrival.atHome();

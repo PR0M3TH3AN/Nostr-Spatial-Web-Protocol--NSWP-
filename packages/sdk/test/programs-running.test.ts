@@ -7,7 +7,7 @@ vi.mock("../src/bridge-link.js", () => ({
   openBridgeLink: (o: { onStatus(s: BridgeStatus): void }) => ((say = o.onStatus), { close() {}, send() {}, resize() {} }),
 }));
 import { openTerminalPanel, type TerminalPanelOptions } from "../src/terminal.js";
-import { freshAction, reloadWouldBreak } from "../src/ui/fresh.js";
+import { freshAction, reloadWouldBreak, sayInVr } from "../src/ui/fresh.js";
 import type { Controls, UiAction } from "../src/ui/model.js";
 
 describe("a program running in a terminal on the page", () => {
@@ -57,6 +57,13 @@ describe("a program running in a terminal on the page", () => {
     terminal.close();
     moving = "headset";
     expect(ask()).toBe("Refresh now? This leaves VR and loads the world again. Press again to go on, or do nothing to stay.");
+    // A page that never says how they play (a Godot world, a page of somebody's own): what draws the headset says it.
+    moving = "casual";
+    let presenting = true;
+    sayInVr(controls, () => presenting);
+    expect(ask()).toMatch(/^Refresh now\? This leaves VR and loads the world again\./);
+    presenting = false;
+    expect(ask()).toMatch(/^Refresh now\? The world loads again\./);
   });
 
   it("still being reached after three minutes, holds nothing; a program that runs does, however long", () => {
