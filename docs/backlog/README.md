@@ -450,3 +450,4 @@ urgent (a live fault), it goes first.
 | [bitagents-usage-in-bitpulse](bitagents-usage-in-bitpulse.md) | How and how much BitAgents is used, on one screen in BitPulse (asked 2026-12-23) | BitAgents; BitPulse, BitPortal | asked |
 | [bitpulse-charts-audit](bitpulse-charts-audit.md) | Every chart in BitPulse checked and made easy to follow, for every kind of app (asked 2026-12-23) | BitPulse | asked |
 | [bitbrowser-on-pc-headsets](bitbrowser-on-pc-headsets.md) | BitBrowser on Windows and Linux for the Index and other PC headsets, with their controllers, finger poses and wrist menu (asked 2026-12-23) | BitBrowser; NSWP builder | planned, after the Quest speed tests |
+| [forge-what-my-level-is-made-of](forge-what-my-level-is-made-of.md) | The Forge shows a level's total size while you build, its Blossom files, its Nostr posts and the doors it connects to, with links (asked 2026-12-23) | Forge; BitLogin | asked |
