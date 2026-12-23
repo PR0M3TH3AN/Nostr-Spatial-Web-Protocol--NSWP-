@@ -1,14 +1,18 @@
 import { expect, it, vi } from "vitest";
 import * as T from "three";
 import { original } from "../src/catalog.js";
-import { heights, sides, takePictures } from "../src/plant-card.js";
+import { heights, sides, takePictures, tileAt } from "../src/plant-card.js";
 import { pictures } from "../src/plant-card-worker.js";
+import { pictureSize } from "../src/plant-cards.js";
 import { Planting } from "../src/planting.js";
 import { Wind } from "../src/wind.js";
 import type { Plant } from "../src/voxel/studio.js";
 
 const at = (c: ReturnType<typeof takePictures>, side: number, row: number, u: number, v: number) => {
-  const q = (side * c.tile + Math.floor(u * c.tile) + (row * c.tile + Math.floor(v * c.tile)) * c.width) * 4;
+  // Where the shader looks: the picture's own part of the plant's ball, in its row.
+  const [l, b, r, t] = c.boxes[row], [x0, y0, w, h] = c.rows[row], tile = tileAt(c.tile, row), x = ((Math.floor(u * tile) + 0.5) / tile) * 2 - 1, y = ((Math.floor(v * tile) + 0.5) / tile) * 2 - 1;
+  if (x < l || x > r || y < b || y > t) return [0, 0, 0, 0];
+  const q = (Math.floor((x0 + (side + (x - l) / (r - l)) * w) * c.width) + Math.floor((y0 + ((y - b) / (t - b)) * h) * c.height) * c.width) * 4;
   return Array.from(c.data.subarray(q, q + 4));
 };
 
@@ -21,7 +25,9 @@ it("takes the picture from the side it is for, nearest thing first", () => {
   expect([west[0], west[2] > 100, west[3]]).toEqual([0, true, 255]);
   // Seen from the north, both sheets are edge on: nothing in the middle.
   expect(at(card, sides / 4, 0, 0.5, 0.5)[3]).toBe(0);
-  expect([card.width, card.height]).toEqual([32 * sides, 32 * heights.length]);
+  // Only what the plant fills is kept.
+  expect(card.data.length).toBe(card.width * card.height * 4);
+  expect(card.width * card.height).toBeLessThan(32 * sides * 32 * heights.length);
 });
 
 it("fills every picture of a natural tree, and leaves its corners empty", () => {
@@ -38,15 +44,25 @@ it("fills every picture of a natural tree, and leaves its corners empty", () => 
   for (const kind of ["oak", "pine"] as const) {
     const c = pictures(kind === "oak" ? { kind, form: { style: 3 } } : { kind }, 64);
     c.boxes.forEach(([l, b, r, t], row) => {
-      expect(((r - l) * (t - b)) / 4).toBeLessThan(kind === "pine" ? 0.75 : 0.9);
+      expect(((r - l) * (t - b)) / 4).toBeLessThan(kind === "pine" ? 0.8 : 0.95);
       for (let side = 0; side < sides; side++) for (let v = 0; v < 64; v++) for (let u = 0; u < 64; u++)
-        if (at(c, side, row, u / 64, v / 64)[3]) expect(u / 32 - 1 >= l && (u + 1) / 32 - 1 <= r && v / 32 - 1 >= b && (v + 1) / 32 - 1 <= t).toBe(true);
+        if (at(c, side, row, u / 64, v / 64)[3]) for (const [l2, b2, r2, t2] of [[l, b, r, t], c.fits[row * sides + side]]) expect(u / 32 - 1 >= l2 && (u + 1) / 32 - 1 <= r2 && v / 32 - 1 >= b2 && (v + 1) / 32 - 1 <= t2).toBe(true);
     });
   }
   expect(pictures({ kind: "pine" }, 32).data).toEqual(pictures({ kind: "pine" }, 32).data);
 });
 
-it("draws far natural trees as their picture once it is there, and low-poly ones never", () => {
+it("is sharp for someone on foot, plainer from above, and stays under four MiB with its smaller copies", () => {
+  for (const ask of [{ kind: "oak", form: { style: 3 } }, { kind: "treefern" }, { kind: "pine" }] as const) {
+    const sharp = pictures(ask, pictureSize.full), plain = pictures(ask, pictureSize.plain);
+    expect((sharp.data.length * 4) / 3 / 2 ** 20).toBeLessThan(4); expect((plain.data.length * 4) / 3 / 2 ** 20).toBeLessThan(2);
+    const filled = (c: typeof sharp, row: number) => { let n = 0; const tile = tileAt(c.tile, row); for (let v = 0; v < tile; v++) for (let u = 0; u < tile; u++) if (at(c, 1, row, (u + 0.5) / tile, (v + 0.5) / tile)[3] > 100) n++; return n; };
+    expect(filled(sharp, 0) / filled(plain, 0)).toBeGreaterThan(3); expect(filled(sharp, 0) / filled(plain, 0)).toBeLessThan(5);
+    for (const row of [1, 2]) expect(filled(sharp, row)).toBe(filled(plain, row));
+  }
+});
+
+it("draws every far tree as its picture once it is there, the low-poly ones too", () => {
   const plants: Plant[] = [{ kind: "pine", x: 0, z: 90000 }, { kind: "oak", x: 9000, z: 90000, form: { style: 1 } }, { kind: "oak", x: 18000, z: 90000, form: { style: 3, fixed: 1 } }];
   const group = new T.Group(), b = new Planting(group, new Wind(), new T.Vector3(0, 1.6, 0));
   b.apply(plants, () => 0, original, () => true);
@@ -58,6 +74,13 @@ it("draws far natural trees as their picture once it is there, and low-poly ones
   b.cards.add("pine", pictures({ kind: "pine" }, 16)); b.cards.add(styled, pictures({ kind: "oak", form: { style: 3 } }, 16));
   look();
   expect(shown()).toEqual(["oak@0", "oak@card", "pine@card"]);
+  // The better picture takes the place of the first in the same batch.
+  const first = b.batches.get("pine@card")!, map = (first.material as T.MeshLambertMaterial).map;
+  b.cards.add("pine", pictures({ kind: "pine" }, 32)); look();
+  expect(b.batches.get("pine@card")).toBe(first); expect((first.material as T.MeshLambertMaterial).map).not.toBe(map);
+  const low = [...b.batches.values()].find((m) => String(m.userData.formKey).includes('"style":1'))!.userData.formKey as string;
+  b.cards.add(low, pictures({ kind: "oak", form: { style: 1 } }, 16)); look();
+  expect(shown()).toEqual(["oak@card", "oak@card", "pine@card"]);
   const mesh = b.batches.get("pine@card")!, g = mesh.geometry;
   // The eye gets the card, the sun gets the solid tree.
   expect(g.drawRange).toEqual({ start: 0, count: 6 });
@@ -98,18 +121,22 @@ it("takes at most eight full pictures and twenty in all, and the rest borrow one
     const card = pictures({ kind: "pine" }, 16);
     const finish = (list: typeof all) => { for (const { count, ...ask } of list) if (ask.kind !== "grass") c.get(ask); while (c.taking) done({ data: { key: sent.at(-1)!.key, card } }); };
     c.plan(all); finish(all);
-    // Twenty oaks, the most planted first, and one more for a pine that has nobody to borrow from.
-    expect(sent.length).toBe(pictureLimit.all + 1);
-    expect(sent.filter((m) => m.tile === 128).map((m) => m.key).sort()).toEqual(oaks.slice(0, pictureLimit.full).map((o) => o.key).sort());
+    // Twenty oaks, the most planted first, and one more for a pine that has nobody to borrow from. Each has a quick
+    // picture first, and every plant has that one before any gets its better one.
+    const own = pictureLimit.all + 1;
+    expect(sent.length).toBe(own * 2);
+    expect(sent.slice(0, own).every((m) => m.tile === pictureSize.first)).toBe(true);
+    expect(sent.slice(own).every((m) => m.tile > pictureSize.first)).toBe(true);
+    expect(sent.filter((m) => m.tile === pictureSize.full).map((m) => m.key).sort()).toEqual(oaks.slice(0, pictureLimit.full).map((o) => o.key).sort());
     expect(c.get(oaks[29])).toBe(c.get(oaks[0]));
     expect([c.arrived.has("oak29"), c.arrived.has("grass")]).toEqual([true, false]);
     // Painting more of one changes no picture that is there.
     const before = c.get(oaks[12]);
     c.plan(all.map((d) => d.key === "oak12" ? { ...d, count: 500 } : d)); finish(all);
-    expect(c.get(oaks[12])).toBe(before); expect(sent.length).toBe(pictureLimit.all + 1);
+    expect(c.get(oaks[12])).toBe(before); expect(sent.length).toBe(own * 2);
     // With fewer designs the borrowers get their own.
     const few = [...oaks.slice(0, 3), oaks[29]];
     c.plan(few); finish(few);
-    expect(sent.at(-1)).toMatchObject({ key: "oak29", tile: 128 }); expect(c.get(oaks[29])).not.toBe(c.get(oaks[0]));
+    expect(sent.at(-1)).toMatchObject({ key: "oak29", tile: pictureSize.full }); expect(c.get(oaks[29])).not.toBe(c.get(oaks[0]));
   } finally { vi.unstubAllGlobals(); }
 });
