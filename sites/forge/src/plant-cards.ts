@@ -7,7 +7,7 @@ import { isLow } from "./flora.js";
 export type Far = { card: Card; material: ReturnType<typeof cardMaterial> };
 /**
  * A tree is its full shape close by and a picture of itself beyond that. A sharp picture takes about 3 MiB of graphics
- * memory (3.5 at most), and 2.4 (3 at most) where the views from above are plainer. A world can hold any number of designs, so the
+ * memory (3.7 at most), and 2.4 (3 at most) where the views from above are plainer. A world can hold any number of designs, so the
  * most planted ones have a good view from above too, the others the plainer one, and any beyond that borrow a picture
  * of their own kind: about 50 MiB, 64 at most, but for a kind that has none to borrow. A world with four designs takes about 13.
  */
