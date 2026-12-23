@@ -16,8 +16,11 @@
 - **Asked again:** 2026-12-23, by the owner: "Could we do that same lighting effect as crysis where light bleeds through the back of
   the leaves? I think it's like subscattering or some. Also, when can we pickup our lighting engine work so we can get global
   illumination and dynamic shadows in? Everything related to lighting is way too low contrast and kinda monotoned."
-- **State (2026-12-23):** light through leaves is built, not merged. Why the light looks flat is found, and a fix is tried in pictures
-  (below). The light kit is not started.
+- **Decided:** 2026-12-23, by the BitPortal Orchestrator on the owner's behalf, who can turn it round with a word: every world with
+  a time of day gets the stronger sun, saved ones too, with **Deep light** or **Soft light, as before** as a choice in each. Shadows
+  that go along are not on everywhere until their cost is known; saved worlds that had them off keep them off until a Quest says yes.
+- **State (2026-12-23):** light through leaves is merged. The deep light is built, with its choice (world format 19). The shadow that
+  goes along is built on a branch; its cost is not measured. The light kit is not started.
 - **Related:** [the lighting plan](../plans/forge-lighting-probes.md),
   [the building plan](../plans/forge-districts-and-buildings.md),
   [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md), [forge-engine-areas](forge-engine-areas.md).
@@ -38,10 +41,12 @@
   shaded meadow keeps more than half the light of a sunny one. On a clear day outside it is nearer a fifth.
 - Light from below is nearly the same grey as light from above, so undersides look like tops.
 
-Tried on Palm Bay: the shadow goes along with the visitor and is drawn again after 12 metres of walking, the sun is up to 45 %
-stronger, the fill up to a third weaker while the sun shines, and light from below is a warm ground colour. Dusk and bad weather stay
-as they are. To do before it ships: what it costs on this laptop, also in the frame where the shadow is drawn again; the edge 47 metres
-away, where shadows end; a Quest 3S; and the owner's yes, because it changes the look of saved worlds.
+The deep light: with a high sun and a clear sky the sun is up to 60 % stronger and a little warmer, the fill up to a fifth weaker, and
+light from below is the warm light of sunlit ground. A shadow takes away 84 % of the sun, less with a low sun, and hardly anything
+under an overcast sky. Dusk and dawn keep their light from the sky. Night, airless worlds and flat skies stay as they are.
+
+Still to do for the shadow that goes along with the visitor (drawn again after 12 metres of walking, thinner over its last 9 metres):
+what it costs on this laptop, also in the frame where it is drawn again, and a Quest 3S.
 
 ## Wanted, in this order
 
