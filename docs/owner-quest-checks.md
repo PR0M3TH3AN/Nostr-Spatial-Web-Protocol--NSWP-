@@ -2776,3 +2776,16 @@ two early stops, the next start opens without your last tabs and offers them bac
 - **Right:** it opens both times, with your tabs and your sign-in as they were.
 
 **Say:** whether both starts worked. The next build waits for it.
+
+## 137. The Forge: sun shadows around you (two minutes; live since 2026-12-23, Forge 7d515215)
+
+**In a headset the shadows Bellwater had in its middle are off now, for the speed. Settings → Sun shadows · This device switches them on.**
+
+The steps are in point 5i of [the short list](owner-checklist.md). You asked for more contrast in the shadows. They used to cover only
+the middle of a map; now they go along with you. Not tried on a Quest.
+
+- **Right:** shadows lie under the trees wherever you walk. Their edge far away doesn't show as a line, and they don't crawl or flicker
+  as you move.
+- **Look at the speed:** the fires cost the most on the laptop. If it stutters there, switch the shadows off again and say so.
+
+**Say:** whether the shadows are worth their speed on the Quest, and whether they are dark enough.
