@@ -3,27 +3,36 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 06:20. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 06:00. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
-## In the headset, next time you wear it (about 15 minutes)
+## In the headset, next time you wear it (about 20 minutes)
 
 You never type an address on the Quest: each step names the menu or button.
 
 - [ ] **1. BitBrowser: what it wrote down about the crash** (one minute). The first build of 22 December wouldn't open on your Quest. We took
   it back and know the likely cause, but not for certain. BitBrowser keeps a short note of its last crash. Open Menu → Settings →
   About & help → Last crash. Send a picture of that page, or say "empty". A clear note lets us bring the faster way of building back.
-- [ ] **2. BitBrowser: the new build, 2026-12-23-agents** (five minutes, and ten with the headset off). Agents should stay where you
-  left it, and the black flicker should be gone. Nobody has tried it on a Quest yet. Menu → Updates → Check for updates, and take
-  "2026-12-23-agents". Then:
-  1. In Agents, write half a message, close the menu and open Agents again. The same thread and your words should be there.
-  2. Leave Agents open, take the headset off for ten minutes and put it on again. New messages should come by themselves within
-     about ten seconds.
-  3. Select some text in a message, press Copy, and paste it into the message box.
-  4. In a VR world, attach a picture or speak a text, and turn your head. Nothing should flicker black.
+- [ ] **2. BitBrowser: the new build, 2026-12-23-room** (ten minutes). It has the windows that fit your room, off until you switch it
+  on, and also what the build before it brought: Agents that stays where you left it, and the mend for the black flicker. Nobody has
+  tried it on a Quest yet. Menu → Updates → Check for updates, and take "2026-12-23-room".
 
-  Say which of the four worked. If the build doesn't open, **don't uninstall it**, that would delete what it keeps, such as your
-  sign-in. Use the Quest's own browser and tell the orchestrator: a build that goes back is ready.
+  **Windows that fit your room:**
+  1. Menu → Settings → Quick settings → switch **Room layout** on, and passthrough too. Open three windows. Do you see all three at
+     once, and can you read them? Text is about three fifths of today's size. If it's too small, pull a lower corner outwards.
+  2. Hold the green bar of a window and move it; the thumbstick brings it closer or farther. Then walk around. Do they stand still?
+  3. Close BitBrowser and open it again. Are they still where you left them?
+  4. Switch Room layout off. Is everything as it was before? "Put windows back" starts over if you lose one.
+
+  **Agents and the flicker:**
+  1. Write half a message, close the menu and open Agents again. The same thread and your words should be there.
+  2. Select some text in a message, press Copy, and paste it into the message box.
+  3. In a VR world, attach a picture or speak a text, and turn your head. Nothing should flicker black.
+  4. If you have the time: leave Agents open, take the headset off for ten minutes and put it on again. New messages should come by
+     themselves within about ten seconds.
+
+  Say which of them worked. If the build doesn't open, **don't uninstall it**, that would delete what it keeps, such as your
+  sign-in. Use the Quest's own browser and tell the orchestrator: two builds that go back are ready.
 - [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
   press Leave room on your wrist. The line should come up above the board, not on its words.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
@@ -79,8 +88,6 @@ You never type an address on the Quest: each step names the menu or button.
 - **BitBrowser's test with a smaller picture.** It shows whether BitBrowser can become as smooth as the Quest's own browser. It is
   built and comes with the Forge's next release, with the exact steps here.
 - **The Forge's water settings, rivers that join the sea, and solid rocks.** The same release; a list of every setting comes with it.
-- **BitBrowser's windows that fit your room.** Built, off until you switch it on. It goes out as soon as a version to go back to is
-  ready, with four things to try.
 - **The texts that speak for you:** privacy pages for BitBrowser, BitUnlock and BitLogin. You get them together, once, with the few
   questions they need.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.

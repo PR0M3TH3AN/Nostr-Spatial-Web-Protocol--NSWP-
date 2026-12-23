@@ -20,7 +20,7 @@ open in the window of one's computers, and with one reload, not two. Whoever had
 **Later:** the same inside somebody else's world, which is another site; and a Bridge that keeps a program for some minutes when
 its page goes, so that it can be taken up again.
 
-**State, 23 December 2026, 06:15:**
+**State, 23 December 2026, 05:55:**
 
 - **Live since 03:20:** with a terminal open, the page no longer renews itself. It says that a newer version is ready and stays (BitPortal 730).
 - **Live since 03:43:** in somebody else's world the page around says once "A newer version of BitPortal is ready", never in a headset
