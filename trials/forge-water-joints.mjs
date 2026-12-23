@@ -87,9 +87,9 @@ try {
   const said = await ev(() => window.__nswpTest.console.describe());
   console.log("     on the wrist:", JSON.stringify(said.buttons).slice(0, 700)); await pic("2-row");
   check("pressed on the wrist: Mend rivers and lakes", await ev(() => window.__nswpTest.console.pressLabelled("Mend rivers and lakes")));
-  const t0 = Date.now(); await until(async () => (await water()).format === 16, 15000); const took = Date.now() - t0; await settled(); await page.waitForTimeout(600);
+  const t0 = Date.now(); await until(async () => (await water()).format >= 16, 15000); const took = Date.now() - t0; await settled(); await page.waitForTimeout(600);
   const now = await water();
-  check("the river runs on at the lake's height, with no step", now.step < 120 && now.lake === left.lake && now.format === 16, { ...now, tookMs: took });
+  check("the river runs on at the lake's height, with no step", now.step < 120 && now.lake === left.lake && now.format === 17, { ...now, tookMs: took });
   check("and it moves nobody", now.feet.join() === left.feet.join(), [left.feet, now.feet]);
   check("every stroke beside the water carries the mark", now.marked.every(Boolean), now.marked);
   check("and the row is gone", !(await items()).some(([id]) => id === "fg-water-mend")); await down(); await page.waitForTimeout(400); await pic("3-mended");

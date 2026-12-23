@@ -1,10 +1,11 @@
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { arrive, carriedForMs, type Test, type Walk } from "./carried-test.js";
+import { arrive, carriedForMs, type Walk } from "./carried-test.js";
 import { HeadsetLoad } from "./headset-load.js";
 import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
 import { brushes, SculptGuide, StrokeFigures, told as toldOf } from "./sculpt-guide.js";
 import { sculptReport } from "./sculpt-report.js";
+import { drawFull, partsBefore, sizes } from "./size-test.js";
 import { asksNotToBeTracked, goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { sessionOf } from "./test-readout.js";
 import { testMaps, type TestMap } from "./test-maps.js";
@@ -12,16 +13,16 @@ import { testMaps, type TestMap } from "./test-maps.js";
 // What a press on a test under My Worlds → Performance tests leads to. The page of its map opens, and the test begins by
 // itself once they are in VR and the map is still. Nothing hangs in the world: what there is to read stands in the menu.
 /** The map each walk stands on. */
-const on = { speed: "bellwater640", order: "bellwater640", nature: "palmbay640" } as const satisfies Record<Walk, TestMap>;
-const names = { speed: "speed test", order: "drawing order test", nature: "trees, land and sea test" } as const;
+const on = { speed: "bellwater640", order: "bellwater640", size: "bellwater640", nature: "palmbay640" } as const satisfies Record<Walk, TestMap>;
+const names = { speed: "speed test", order: "drawing order test", size: "smaller-picture test", nature: "trees, land and sea test" };
 /** The menu's tab for the nine views' result (benchmark.ts), and the one for sculpting. */
 export const result = "forge-compare", sculpt = "forge-sculpt-test";
 /** The open meadow south of the tarn: where the map is shown from close up. In metres. */
 const meadow = [0, 8, 150] as const;
 /** To look ahead and put the hands down; how long a wait stays unsaid, and how often it is said again; and when it is given up. */
-const breathMs = 3000, quietMs = 5000, againMs = 15_000, patienceMs = 90_000;
+const breathMs = 3000, longBreathMs = 8000, quietMs = 5000, againMs = 15_000, patienceMs = 90_000;
 
-export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
+export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arrive()) {
   const c = kit.controls;
   let waiting: Walk | undefined, whole: number | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
   let phase: "" | "opening" | "wait" | "fit" | "near" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), felt = "", lines: string[] = [], menuLine = "", load: HeadsetLoad | undefined, finished: Result | undefined;
@@ -113,20 +114,28 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
     );
   }
 
-  const next: Test | undefined = arrive();
+  const next = came?.test, before = partsBefore(came?.parts), part = before.length + 1;
+  /** As it is said: the smaller-picture test is three pages long, and says which this is. */
+  const called = (test: Walk) => names[test] + (test === "size" && part > 1 ? ", part " + part + " of " + sizes.length + "," : "");
+  /** What to do, before it starts. */
+  const ask = (test: Walk) => test !== "size" ? "Look straight ahead and touch nothing. " :
+    part === 1 ? "Three parts, about 40 seconds each. Don't open Agents until all three are done. The middle one looks blurrier on purpose. Look straight ahead and hold your head still in each view. "
+      : "Look straight ahead and hold your head still again. " + (part === 2 ? "This part looks blurrier on purpose. " : "The picture is sharp again. ");
   if (next && next !== "sculpting" && here === on[next]) {
     waiting = next;
     since = performance.now();
-    f.testWaits = "Press VR. The " + names[next] + " starts by itself when you're in.";
+    f.testWaits = "Press VR. The " + called(next) + " starts by itself when you're in.";
     if (!f.inXR) c.say(f.testWaits);
   }
   /** What is still in the way of a test, in words, or nothing. */
   const inTheWay = () => !f.ready ? "the map to load" : f.transitioning || kit.crossingActive?.() ? "you to arrive" : "";
   const waits = (text: string) => { if (f.testWaits !== text) { f.testWaits = text; c.add(); } };
   function giveUp(why: string) {
+    const size = waiting === "size";
     waiting = f.testWaits = undefined;
+    drawFull();
     c.add();
-    c.say("The test didn't start: " + why + " In VR, open the Forge menu and press Run the speed test.");
+    c.say("The test didn't start: " + why + " " + (size ? "Start it again under My Worlds." : "In VR, open the Forge menu and press Run the speed test."));
   }
   /** Begins the test once all is still. Never a silent wait: it says what it waits for, and gives up in the end. */
   function begin(test: Walk, now: number) {
@@ -137,22 +146,22 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
     // Their own menu is no fault of the map's: the test waits for it as long as they like, and the menu says so.
     if (kit.editingBlocked?.()) {
       still = 0;
-      return waits("The " + names[test] + " starts three seconds after you close this menu.");
+      return waits("The " + called(test) + " starts three seconds after you close this menu.");
     }
     let what = inTheWay();
     if (!what) {
       if (!still) {
         still = now;
-        waits("The " + names[test] + " starts now.");
-        c.say("Look straight ahead and touch nothing. The " + names[test] + " starts now. Opening the menu stops it.");
+        waits("The " + called(test) + " starts now.");
+        c.say(ask(test) + "The " + called(test) + " starts now. Opening the menu stops it.");
       }
-      if (now - still < breathMs) return;
-      if (f.startTest?.(test === "order")) return void (waiting = f.testWaits = undefined);
+      if (now - still < (test === "size" ? longBreathMs : breathMs)) return;
+      if (test === "size" ? f.startTest?.(false, before) : f.startTest?.(test === "order")) return void (waiting = f.testWaits = undefined);
       what = "the map to come to rest";
     } else still = 0;
     held += passed;
     if (held > patienceMs) return giveUp("it waited " + Math.round(patienceMs / 1000) + " seconds for " + what + ".");
-    waits("The " + names[test] + " waits for " + what + ".");
+    waits("The " + called(test) + " waits for " + what + ".");
     if (held >= quietMs && (!told || now - told >= againMs)) {
       told = now;
       c.say(f.testWaits!);

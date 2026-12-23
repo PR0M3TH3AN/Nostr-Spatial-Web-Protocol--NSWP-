@@ -1,4 +1,5 @@
-import { footprint, inPond } from "./pond.js";
+import { footprint } from "./pond.js";
+import { overPool } from "./mouths.js";
 /**
  * The Forge's terrain field: a signed Int16 millimetre value at every corner of a 250 mm grid (the owner's design, v0.2,
  * section 5). Below 0 is solid, above 0 is air, 0 is the surface. Kept sparse, by 32-cell chunks named "x,y,z" (floor
@@ -509,18 +510,6 @@ function supportedReach(r:Recipe,m:Mark):Mark {
   return {...m,points:m.points.slice(start,start+length)};
 }
 
-// Whether a point lies over this lake.
-export function overPool(pool:Mark,[x,z]:readonly number[]) {
-  const p=pool.points;
-  if(pool.enclosed && inPond(p,x,z))return true;
-  for(let k=p.length>1?1:0;k<p.length;k++){
-    const [a,b]=p[Math.max(0,k-1)],[u,v]=p[k],dx=u-a,dz=v-b;
-    const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));
-    if((x-a-t*dx)**2+(z-b-t*dz)**2<=pool.radius**2)return true;
-  }
-  return false;
-}
-
 /** Render, collision and dirty tracking use this transient copy. Never feed
  * it back into the save, or the next pass would apply each stroke twice. */
 export function adjustedStudio(r:Recipe): Studio | undefined {
@@ -654,7 +643,7 @@ export function previewBasin(base:Recipe, r:Recipe, tip:Stroke, patches:{x:numbe
   // A stroke that crosses a stream moves its centre, and so the reach below.
   const same=raw?.pages && needsBanks(before,marks)===needsBanks(after,marks) && String(r.boundsMm)===String(base.boundsMm) &&
     (after.studio===before.studio || JSON.stringify(marks)===JSON.stringify(channels(before)));
-  const resolved=resolveMouths(marks), edits=bankEdits(r,marks).map(s=>({s,b:strokeBox(s)})), b=strokeBox(tip);
+  const resolved=resolveMouths(marks,r.studio?.sea), edits=bankEdits(r,marks).map(s=>({s,b:strokeBox(s)})), b=strokeBox(tip);
   const pages=new Map<number,Plan>();
   for(const key of same ? raw.pages!.keys() : bedPages(after,resolved)){
     const [x0,z0,x1,z1]=pageBox(key);

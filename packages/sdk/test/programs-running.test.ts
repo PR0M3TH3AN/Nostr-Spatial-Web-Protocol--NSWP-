@@ -7,7 +7,7 @@ vi.mock("../src/bridge-link.js", () => ({
   openBridgeLink: (o: { onStatus(s: BridgeStatus): void }) => ((say = o.onStatus), { close() {}, send() {}, resize() {} }),
 }));
 import { openTerminalPanel, type TerminalPanelOptions } from "../src/terminal.js";
-import { freshAction, reloadWouldBreak } from "../src/ui/fresh.js";
+import { freshAction, reloadWouldBreak, sayInVr } from "../src/ui/fresh.js";
 import type { Controls, UiAction } from "../src/ui/model.js";
 
 describe("a program running in a terminal on the page", () => {
@@ -47,13 +47,29 @@ describe("a program running in a terminal on the page", () => {
   it("is said in the question before a refresh, and only then", () => {
     const said: string[] = [];
     const items = new Map<string, UiAction>();
-    const controls = { ...quiet, say: (line: string) => said.push(line), signal() {}, add: (...a: UiAction[]) => a.forEach((x) => items.set(x.id, x)) } as unknown as Controls;
+    let moving = "casual";
+    const controls = { ...quiet, moving: () => moving, say: (line: string) => said.push(line), signal() {}, add: (...a: UiAction[]) => a.forEach((x) => items.set(x.id, x)) } as unknown as Controls;
     freshAction(controls, { fresh: { stale: false, check: async () => false, reload() {}, stop() {} } });
     const ask = () => (items.get("refresh-world")!.act(), items.get("refresh-later")!.act(), said.at(-1));
-    expect(ask()).toBe("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+    expect(ask()).toBe("Refresh now? The world loads again. Press again to go on, or do nothing to stay.");
     const { terminal } = open();
-    expect(ask()).toBe("Refresh now? This leaves VR and reconnects the world. Your terminal closes, and its program may stop. Choose Later to stay here.");
+    expect(ask()).toBe("Refresh now? The world loads again. Your terminal closes, and its program may stop. Press again to go on, or do nothing to stay.");
     terminal.close();
+    moving = "headset";
+    expect(ask()).toBe("Refresh now? This leaves VR and loads the world again. Press again to go on, or do nothing to stay.");
+    const second = open().terminal;
+    const longest = ask();
+    second.close();
+    expect(longest).toBe("Refresh now? This leaves VR. Your terminal closes, and its program may stop. Press again to go on, or do nothing to stay.");
+    // The headset's line has three rows of about 41 letters (said-line.ts): more is cut, and the end says how to stay.
+    expect(longest!.length).toBeLessThanOrEqual(123);
+    // A page that never says how they play (a Godot world, a page of somebody's own): what draws the headset says it.
+    moving = "casual";
+    let presenting = true;
+    sayInVr(controls, () => presenting);
+    expect(ask()).toMatch(/^Refresh now\? This leaves VR and loads the world again\./);
+    presenting = false;
+    expect(ask()).toMatch(/^Refresh now\? The world loads again\./);
   });
 
   it("still being reached after three minutes, holds nothing; a program that runs does, however long", () => {

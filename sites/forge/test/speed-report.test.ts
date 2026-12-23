@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HeadsetLoad, loadOf } from "../src/headset-load.js";
-import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import { orderViews, threeWays, waysSent } from "../src/ground-order.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, orderReport, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
 import { loadSteps, loadTest, loadViews, type Steps } from "../src/added-load.js";
 import type { Ran } from "../src/ran.js";
 import { sentBefore } from "../src/outbox.js";
@@ -120,7 +121,7 @@ async function view(run: DrawnRun, seconds = 6) {
 
 it("asks the browser as each view starts and waits for its answer, in hundredths of a millisecond", async () => {
   vi.useFakeTimers();
-  const two = [row("fires"), { ...row("falls"), gpuMs: 9 }], asked = says(answer, { ...answer, gpuMs: 1020, gpuMHz: null });
+  const two = [row("fires"), { ...row("falls"), gpuMs: 9 }], asked = says({ ...answer, seconds: 5 }, { ...answer, gpuMs: 1020, gpuMHz: null });
   const headset = xr({ z: 1000, w: 1100 });
   watchVR(headset);
   const run = new DrawnRun(headset, true, false);
@@ -129,7 +130,7 @@ it("asks the browser as each view starts and waits for its answer, in hundredths
   const { rows, more } = run.finish(two);
   expect(asked.mock.calls).toEqual([[6], [6]]);
   expect(rows.map((r) => r.gpuMs)).toEqual([23.8, 10.2]);
-  expect([more.graphics, more.drawn.width, more.chips[0]]).toEqual(["bitbrowser", 1680, { gpuMs: 23.8, busy: 87, MHz: 492, stale: 3 }]);
+  expect([more.graphics, more.drawn.width, more.chips[0]]).toEqual(["bitbrowser", 1680, { gpuMs: 23.8, busy: 87, MHz: 492, stale: 3, seconds: 5 }]);
   expect(chipLine(rows, more)).toBe("Graphics time from BitBrowser. In fires: graphics chip 87% busy · 492 MHz · 3 stale frames");
   expect(drawnLine(more)).toBe("base layer · 1680 × 1760 an eye · 4x smoothing · OpenGL ES");
   const sent = speedReport({ ...views, rows: route.map((r) => ({ ...rows[0], name: r[0] as string })) }, { ...more, chips: route.map(() => more.chips[0]) }, no, build)!;
@@ -150,8 +151,8 @@ it("keeps the views a browser answered for when it missed one, and the page's ow
     expect([more.graphics, more.drawn.width, more.chips[1 - at]]).toEqual(["bitbrowser", 1680, null]);
     expect(chipLine(rows, more)).toBe("Graphics time from BitBrowser. In " + two[at].name + ": graphics chip 87% busy · 492 MHz · 3 stale frames");
   }
-  // An answer with no figure in it measured nothing.
-  const blank = { ...answer, gpuMs: null, gpuMHz: null, gpuPct: null, stale: null };
+  // An answer with no figure in it measured nothing, however long it listened.
+  const blank = { ...answer, seconds: 6, gpuMs: null, gpuMHz: null, gpuPct: null, stale: null };
   for (const answers of [[null, null], [blank, null]]) {
     says(...answers);
     const run = new DrawnRun(xr({ z: 1680, w: 1760 }), true, false);
@@ -184,6 +185,11 @@ it("says how long VR had been on, which run it was, and what was asked of the br
   expect(second.visit.runInVisit).toBe(first.visit.runInVisit + 1);
   expect(visitLine({ ...first, visit: { ...first.visit, runInVisit: 2 } })).toBe(
     "12 minutes in VR before it · speed test 2 of this visit · softer edges of view asked for: 50% · quick edge smoothing offered by the browser");
+  const said = (more: object, drawn: object = {}) => visitLine({ ...first, ...more, drawn: { ...first.drawn, ...drawn } }).split(" · ").slice(3);
+  expect(said({ overlap: true }, { resolve: "inPlace" })).toEqual(["edges smoothed inside the graphics chip", "overlapped frames on"]);
+  expect(said({ overlap: false }, { resolve: "copy" })).toEqual(["edges smoothed with an extra copy of the picture", "overlapped frames off"]);
+  vi.stubGlobal("navigator", { userAgent: bitAgent });
+  expect([said({ overlap: null }), said({ overlap: true, steps: {} })]).toEqual([[], []]);
   // A browser without the setting gives null there, whatever three was told.
   session.renderState = { baseLayer: { fixedFoveation: null } };
   vi.advanceTimersByTime(400 * 60000);
@@ -207,6 +213,35 @@ it("asks a browser nothing in a made-up headset, and doesn't wait for ever for o
   const real = new DrawnRun(xr({ z: 1680, w: 1760 }), true, false);
   await view(real);
   expect(real.finish([row("map")]).more.drawn).toMatchObject({ route: "base", samples: null, backend: null });
+});
+
+it("says how BitBrowser smooths edges, only in its own words and only where there is something to smooth", async () => {
+  vi.useFakeTimers();
+  const measured = async (...more: object[]) => {
+    says(...more.map((m) => ({ ...answer, ...m })));
+    const run = new DrawnRun(xr({ z: 1680, w: 1760 }), false, false);
+    for (const _ of more) await view(run);
+    return run.finish(more.map(() => row("fires"))).more;
+  };
+  expect((await measured({ resolve: "inPlace" })).drawn).toMatchObject({ samples: 4, resolve: "inPlace" });
+  // One missed word is no change.
+  expect((await measured({ samples: 2 }, { samples: 2, resolve: "copy" })).drawn).toMatchObject({ samples: 2, resolve: "copy" });
+  for (const none of [{}, { resolve: null }, { resolve: "tile" }, { resolve: "inPlace", samples: 1 }]) expect((await measured(none)).drawn).not.toHaveProperty("resolve");
+});
+
+it("sends the smoothing with every report and overlapped frames with a speed test, and leaves out what isn't known", () => {
+  const more: Measured = { ...plain, drawn: { ...plain.drawn, resolve: "copy" }, overlap: false };
+  // As a real run at a known rate has them: BitPulse takes no such report without its frames' refreshes.
+  const paced = { ...views, rows: views.rows.map((r) => ({ ...r, refreshes: [428, 2, 0, 0] as [number, number, number, number] })) }, sent = speedReport(paced, more, no, build)!;
+  expect(sent).toMatchObject({ resolve: "copy", overlapFrames: false });
+  expect(sent.rows.map((r) => r.at(-1))).toEqual(route.map(() => [428, 2, 0, 0]));
+  for (const [m, r] of [[plain, ran], [{ ...plain, overlap: null }, ran], [more, { ...ran, browser: "meta_quest" as never }], [more, { ...ran, device: "desktop" as never }]] as const) {
+    const body = speedReport(views, m, { ran: r, keep: false }, build)!;
+    expect(["resolve" in body, "overlapFrames" in body]).toEqual([false, false]);
+  }
+  const steps = orderViews.flatMap(([place]) => threeWays.map((way) => ({ place, ...way, frames: 576, calls: 120, triangles: 230000, gpuMs: 10.2, MHz: 492, busy: 87, seconds: 7 })));
+  const order = orderReport({ ...views, rows: [] }, { ...more, graphics: "bitbrowser" }, waysSent(steps), no, build)!;
+  expect([order.resolve, "overlapFrames" in order]).toEqual(["copy", false]);
 });
 
 it("stops where the picture changes size between views", async () => {
@@ -460,6 +495,25 @@ it("builds the added-load report from the speed test's fields and its own, in th
   expect(stepsReport({ ...twelve, rows: twelve.rows.slice(1) }, loaded, { ran }, build)).toBeUndefined();
   expect(stepsReport({ ...twelve, mapName: "ferry" }, loaded, { ran }, build)).toBeUndefined();
   expect(stepsReport(views, plain, { ran }, build)).toBeUndefined();
+});
+
+it("builds the drawing-order report from the speed test's fields and its twelve steps", () => {
+  const twelveSteps = (more: object = {}) => orderViews.flatMap(([place]) => threeWays.map((way) => ({ place, ...way, frames: 576, calls: 120, triangles: 230000, gpuMs: 10.2, MHz: 492, busy: 87, seconds: 7, ...more })));
+  const run: Readout = { ...views, rows: [], seconds: 8, warmupS: 1 }, timed: Measured = { ...plain, graphics: "bitbrowser", chips: [] };
+  // A step with too few readings has no time that counts.
+  const steps = twelveSteps(); steps[3] = { ...steps[3], seconds: 5 };
+  const body = orderReport(run, timed, waysSent(steps), { ran }, build)!;
+  expect(body).toMatchObject({ v: 8, test: "order", map: "bellwater640", seconds: 8, warmupS: 10, graphics: "bitbrowser", synthetic: false });
+  expect(body.drawOrders).toEqual(Array.from({ length: 12 }, (_, i) => [576, i === 3 ? null : 1020, 492]));
+  expect(Object.keys(body)).toEqual([...Object.keys(speedReport(views, plain, { ran, keep: false }, build)!).filter((k) => k !== "keep" && k !== "rows"), "drawOrders"]);
+  // Nothing goes where nothing can be told: no graphics time, something else changed, a run cut short, another map or browser.
+  expect(waysSent(twelveSteps({ gpuMs: null }))).toBeNull();
+  expect(waysSent(twelveSteps({ seconds: null }))).toBeNull();
+  expect(waysSent(steps.map((s, i) => (i ? s : { ...s, triangles: 260000 })))).toBeNull();
+  expect(waysSent(steps.slice(1))).toBeNull();
+  expect(orderReport(run, timed, null, { ran }, build)).toBeUndefined();
+  expect(orderReport(run, { ...timed, graphics: "page" }, waysSent(steps), { ran }, build)).toBeUndefined();
+  expect(orderReport({ ...run, mapName: "palmbay640" }, timed, waysSent(steps), { ran }, build)).toBeUndefined();
 });
 
 it("keeps the added-load result here while its switch is off, and later unless this browser has sent a speed test", async () => {
