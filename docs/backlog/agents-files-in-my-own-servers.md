@@ -33,7 +33,8 @@ Earlier the same day: "The runner should post them to blossom and link them as p
 to blossom. That is obviously how this should work". So every upload is theirs, Claude's pictures included. The computer's
 own key uploads nothing any more, not even when a signature can't be had.
 
-Read in the code of the page, the helper, BitRelay's server and BitLogin; tried nowhere yet.
+Read in the code of the page, the helper, BitRelay's server and BitLogin; tried nowhere yet. BitLogin and BitRelay have
+both checked it, and neither has anything against stage 1.
 
 ### How a picture of Claude's goes
 
@@ -60,8 +61,11 @@ Pictures the person sends already go this way, straight from the page.
 - **Room:** it's the person's own now, 25 MB and 100 uploads a day on the free BitLogin plan, shared with all their files.
   Before, each computer had 5 MB and 20 uploads. The page never lists or deletes files under this yes (BitLogin's
   condition, as the yes is wider than it should be). When the room is full, the chat says so, and room comes back as the
-  day files end. Making room by itself waits for a narrow permission.
-- **What a server sees:** the person's public key, the size, the time and the end time, which marks it as an agent's file.
+  day files end. Asked of BitRelay on 22 December, open: that its server lets the same person's oldest day files go by
+  itself, and that day files get a share of their own, so that a day of pictures never stops somebody saving a file.
+- **What a server sees:** the person's public key, the size, the time, the end time, which marks it as an agent's file, and
+  the site that asked (BitLogin names it in every proof). Also the internet address of the computer that uploads and of the
+  browser that looks; BitRelay writes neither down.
   Never the picture, its name or the thread. New: uploads now stand under the person, not under a computer.
 - **When it can't be done** (page closed, permission refused, room full, server away): nothing is uploaded. The picture's
   place says why, with one button to try again. No other key and no other server is used silently.
@@ -77,9 +81,21 @@ Pictures the person sends already go this way, straight from the page.
    Other servers may not know the one-day rule, so files would stay there. This stage therefore needs a narrow way to
    delete them first, or the person's choice to keep them. A server's address comes only from the person's own signed list, never from
    the computer. The page's content rules already allow it.
-3. **"Keep".** The page uploads the same sealed file for good under the person's key and BitLogin writes its name and key
-   into Files. Files wants one key and one upload for each file, and the chat seals several together, so a kept picture is
-   sealed again by itself. BitLogin's door into Files is new and needs the owner's yes.
+3. **"Keep".** From a press, the picture is sealed again by itself, with a key of its own, and uploaded for good under the
+   person's key. (The same sealed bytes can't be held for a day and for good by one key: the server answers 409.) BitLogin
+   gets a door that takes one file's name, type, size, hash, server and key, and nothing wider. It is new and needs the
+   owner's yes.
+
+### For whoever builds stage 1
+
+- One proof may name several hashes; stop at 50. `X-SHA-256` then goes with the HEAD as well as the PUT.
+- The proof must still be valid as each PUT begins. After a 401, ask for a new one.
+- A file is at most 2,000,000 bytes after sealing. Each PUT of a new file is one of the day's uploads.
+- 25 MB and 100 a day hold only for a key that has claimed the BitLogin allowance; otherwise 5 MB and 20. Show the reason
+  the server gives (`X-Reason`), never an assumed one.
+- Check `X-Agent-Retention: 86400` on the HEAD's answer before any byte goes, and `expires` after the PUT, as today.
+- First try a proof signed in the page and sent by another machine against a local copy of BitRelay's server, on the
+  desktop. BitRelay's `packages/protocol-tests/interop/agent-files.mjs` is the nearest start.
 
 **Done looks like:** on the live site, a picture Claude sent shows without a press, on BitRelay it stands under the
 person's key, and nothing new stands under the computer's.
