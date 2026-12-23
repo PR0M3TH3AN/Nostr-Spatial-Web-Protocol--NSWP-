@@ -45,7 +45,7 @@ import { company } from "./company.js";
 const level = doorAt(location.pathname);
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
 const testMap=testMapAt(location);
-const stress640=testMap==="bellwater640", palmBay=testMap==="palmbay640";
+const stress640=testMap==="bellwater640", palmBay=testMap==="palmbay640-2";
 const stress=stress640 || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
 const highlands = stress || palmBay || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.

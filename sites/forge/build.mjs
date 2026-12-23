@@ -47,8 +47,8 @@ if(await stateRoot(tarn)!=="c3aa7dc67d1d4eba604d8463dab2162c1715d13cef5a8908d72e
   throw Error("Lantern Tarn changed. Verify the new benchmark baseline.");
 writeFileSync(join(out,"lantern-tarn.json"),JSON.stringify(tarn));
 // The speed test's maps (src/test-maps.ts), as pieces a page loads on demand.
-for(const [key,world,fixture] of [["bellwater640","6",stressWorld640()],["palmbay640","7",palmBay()]]){
-  const info={world:world.repeat(24),name:testMaps[key].name.replace(" m",""),count:fixture.edits.length,seed:fixture.seed,
+for(const [key,world,fixture] of [["bellwater640","6",stressWorld640()],["palmbay640-2","8",palmBay()]]){
+  const info={world:world.repeat(24),name:testMaps[key].name.replace(/ m\b.*/,""),count:fixture.edits.length,seed:fixture.seed,
     parent:null,root:await stateRoot(fixture),date:0,thumb:thumbnail([],fixture)};
   const folder=join(out,key);
   mkdirSync(folder);

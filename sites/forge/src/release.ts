@@ -172,7 +172,7 @@ const readTestMap=(map:TestMap)=>async(p:Pin,signal?:AbortSignal)=>{
   if(!body)throw Error("Benchmark file unavailable.");
   return body;
 };
-export const readExample:Readonly<Record<TestMap,(p:Pin,signal?:AbortSignal)=>Promise<Uint8Array>>>={bellwater640:readTestMap("bellwater640"),palmbay640:readTestMap("palmbay640")};
+export const readExample:Readonly<Record<TestMap,(p:Pin,signal?:AbortSignal)=>Promise<Uint8Array>>>={bellwater640:readTestMap("bellwater640"),"palmbay640-2":readTestMap("palmbay640-2")};
 
 export function decodeSpatial(parts:Pin[],bodies:Uint8Array[]){
   return job({spatial:true,parts,bodies},()=>unpackSpatial(parts,bodies),bodies.map(b=>b.buffer));
