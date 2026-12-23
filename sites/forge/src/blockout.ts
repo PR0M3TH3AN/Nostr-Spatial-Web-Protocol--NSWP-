@@ -20,6 +20,7 @@ import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
 import {Water} from "./water.js";
+import type { Land } from "./coast.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
@@ -431,6 +432,9 @@ export class Blockout {
     }else if(this.mask)this.mask.needsUpdate=true;
   }
   private waterDirty=false;
+  /** Reads a large map's exact ground for the shore, where the worker has not. */
+  shore?:Land;
+  private shoreSolid=true;
   private land?: Studio;
   get waterMarks(){return this.state.motion?.ground===false?[]:(this.land??this.state).marks??[];}
   resolvedLand(land:Studio|undefined, recut:boolean) {
@@ -573,7 +577,12 @@ export class Blockout {
         if(maps)maps.water=undefined;
       }
       if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
-      if(!resettle && this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
+      if(!resettle && this.bed){
+        const changed=terrainChanged?keys:[], solid=this.state.motion?.ground!==false;
+        if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
+        else this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:changed);
+        this.shoreSolid=solid;
+      }
       this.waterDirty=false;
     };
     if(stroke==="retain")return finishLandscape();

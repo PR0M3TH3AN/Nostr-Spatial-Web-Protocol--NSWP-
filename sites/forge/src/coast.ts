@@ -1,16 +1,30 @@
 import { registerWireTiers } from "./editor-preview.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
 import * as T from "three";
-import { DRY, N, type Landscape } from "./landscape.js";
+import { CELL, DRY, type Landscape } from "./landscape.js";
 import type { WaterFX } from "./environment.js";
+import { COLUMN, SAMPLES, chunkColumns, type ShoreGround } from "./voxel/shore-ground.js";
 
-// Half metre samples. R = signed water column, G = distance to dry land.
-// Neither changes when the camera, sky or wave clock moves.
-const side = N / 2,
-  capacity = 192;
+// Half metre samples on the smallest map, one for each metre on the larger ones.
+// R = signed water column, G = distance to dry land. For a sea that rolls, B = the
+// still water's depth from -2 to 8 m, A = the distance to land up to 32 m.
+// Nothing here changes when the camera, sky or wave clock moves.
+const capacity = 192, strand = 128;
 /** Water with less area than this, or nowhere deeper, is a puddle. */
 const puddle = { areaM2: 12, depthMm: 150 };
+/** The sea's distances are counted a little further than they are told, so that smoothing meets no edge. */
+const FAR = 40;
 type Bed = (x: number, z: number, ceiling: number) => number;
+/** Reads the exact ground of a large map, by columns. */
+export type Land = (columns: number[]) => ShoreGround;
+type Rect = { x0: number; z0: number; x1: number; z1: number };
+const none = (): Rect => ({ x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity });
+function reach(r: Rect, x: number, z: number) {
+  if (x < r.x0) r.x0 = x;
+  if (x > r.x1) r.x1 = x;
+  if (z < r.z0) r.z0 = z;
+  if (z > r.z1) r.z1 = z;
+}
 // Re-index the same three rings at every distance. Keep both ends of logs
 // on their original slope, including when they straddle the water line.
 function rings(base: number, n: number, sides: number) {
@@ -31,12 +45,23 @@ function rings(base: number, n: number, sides: number) {
 }
 
 export class Coast {
-  readonly data = new Uint8Array(side * side * 2);
-  readonly texture = new T.DataTexture(this.data, side, side, T.RGFormat);
-  /** For a sea that rolls: the still water's depth from -2 to 8 m, and the distance to land up to 32 m. */
-  readonly side = side;
-  readonly far = new Uint8Array(side * side * 2);
-  readonly farTexture = new T.DataTexture(this.far, side, side, T.RGFormat);
+  side = 0;
+  data = new Uint8Array(0);
+  readonly texture = new T.DataTexture(this.data, 1, 1, T.RGBAFormat);
+  private half = 0;
+  private step = 0;
+  private levels = new Int16Array(0);
+  /** The ground each depth was taken from, so that a stroke elsewhere asks for nothing here. */
+  private ground = new Float32Array(0);
+  private known = new Uint8Array(0);
+  private hollow = new Uint8Array(0);
+  private puddles = new Uint8Array(0);
+  private seen = new Uint8Array(0);
+  private plan?: Landscape;
+  private staged?: ShoreGround;
+  private rolls = false;
+  /** The card has not taken the last whole picture yet, so a part of it would be all it gets. */
+  private whole = true;
   private pieces?: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
   private sample = new ViewSample();
   private scatter: { center: T.Vector3; levels: Uint16Array[]; detail: Detail; size: number }[] = [];
@@ -66,126 +91,285 @@ export class Coast {
   }
   constructor(private group: T.Group) {
     this.texture.magFilter = this.texture.minFilter = T.LinearFilter;
-    this.farTexture.magFilter = this.farTexture.minFilter = T.LinearFilter;
+    this.texture.onUpdate = () => { this.whole = false; };
+    this.resize(32000);
+  }
+  private resize(half: number) {
+    if (this.half === half) return;
+    this.half = half;
+    this.side = half > 32000 ? half / 500 : 128;
+    this.step = (half * 2) / this.side;
+    const n = this.side ** 2, columns = ((half * 2) / COLUMN) ** 2;
+    this.data = new Uint8Array(n * 4);
+    this.levels = new Int16Array(n).fill(DRY);
+    this.ground = new Float32Array(n).fill(NaN);
+    this.puddles = new Uint8Array(n);
+    this.seen = new Uint8Array(n);
+    this.known = new Uint8Array(columns);
+    this.hollow = new Uint8Array(columns);
+    this.plan = undefined;
+    this.texture.dispose();
+    this.texture.image = { data: this.data, width: this.side, height: this.side };
+    this.upload();
+  }
+  private upload(r?: Rect) {
+    const { texture, side } = this;
+    texture.needsUpdate = true;
+    if (!r) this.whole = true;
+    if (this.whole || (r!.z1 - r!.z0) * 2 > side || texture.updateRanges.length > side * 2) {
+      texture.clearUpdateRanges();
+      this.whole = true;
+      return;
+    }
+    for (let z = r!.z0; z <= r!.z1; z++) texture.addUpdateRange(4 * (r!.x0 + side * z), 4 * (r!.x1 - r!.x0 + 1));
+  }
+  private grown(r: Rect, by: number): Rect {
+    const last = this.side - 1;
+    return { x0: Math.max(0, r.x0 - by), z0: Math.max(0, r.z0 - by), x1: Math.min(last, r.x1 + by), z1: Math.min(last, r.z1 + by) };
+  }
+  /** Which of these columns the shore has not read yet, for a map of this size. */
+  unread(columns: number[], half: number) {
+    return half === this.half ? columns.filter((c) => !this.known[c]) : columns;
+  }
+  /** This ground has changed. It is read again when the shore is next brought up to date. */
+  stale(columns: Iterable<number>) {
+    for (const c of columns) this.known[c] = 0;
+  }
+  /** Ground the worker has read already, for the next update. */
+  stage(ground?: ShoreGround) {
+    this.staged = ground;
+  }
+  private install(g: ShoreGround, sample: Bed, changed: Rect) {
+    const { side, step, levels, ground } = this, n = side / SAMPLES, origin = this.half - step / 2;
+    for (let c = 0, at = 0; c < g.columns.length; c++, at += SAMPLES ** 2) {
+      const column = g.columns[c];
+      if (this.known[column] !== 0) continue;
+      this.known[column] = 1;
+      this.hollow[column] = g.hollow[c];
+      const x = (column % n) * SAMPLES, z = Math.floor(column / n) * SAMPLES;
+      for (let j = 0; j < SAMPLES; j++)
+        for (let i = 0, k = x + (z + j) * side; i < SAMPLES; i++, k++) {
+          const level = levels[k];
+          let y = g.tops[at + i + j * SAMPLES];
+          if (g.hollow[c] && level !== DRY && y > level + 500) {
+            // Under a roof of rock the drawn ground tells how deep it is. The exact one only knows the roof.
+            const under = sample((x + i) * step - origin, (z + j) * step - origin, level + 500);
+            if (Number.isFinite(under)) y = under;
+          }
+          if (level !== DRY && ground[k] !== y) reach(changed, x + i, z + j);
+          ground[k] = y;
+        }
+    }
+  }
+  /** Take the water's level at every sample. Says where it changed. */
+  private take(plan: Landscape, changed: Rect) {
+    const { side, levels } = this, next = new Int16Array(side * side).fill(DRY), cells = this.step / CELL;
+    for (const p of plan.channels.values())
+      for (let z = Math.ceil(p.z / cells); z < (p.z + p.width) / cells; z++)
+        for (let x = Math.ceil(p.x / cells); x < (p.x + p.width) / cells; x++)
+          next[x + z * side] = p.levels[p.at(x * cells + cells / 2, z * cells + cells / 2)];
+    const n = side / SAMPLES, large = this.half > 32000;
+    for (let z = 0, k = 0; z < side; z++)
+      for (let x = 0; x < side; x++, k++) {
+        if (next[k] === levels[k]) continue;
+        reach(changed, x, z);
+        // What lies under a roof was looked up from the old level.
+        const column = (x >> 3) + n * (z >> 3);
+        if (large && this.hollow[column]) this.known[column] = 0;
+      }
+    this.levels = next;
+  }
+  /** Read the ground of every column that holds water and is not known. */
+  private read(sample: Bed, changed: Rect, land?: Land) {
+    const { side, step, levels, known } = this, per = COLUMN / step, n = side / per, origin = this.half - step / 2, ask: number[] = [];
+    for (let c = 0; c < known.length; c++) {
+      if (known[c]) continue;
+      const x = (c % n) * per, z = Math.floor(c / n) * per;
+      let wet = false;
+      for (let j = z; j < z + per; j++)
+        for (let i = x; i < x + per; i++) {
+          const k = i + j * side, y = levels[k];
+          if (y === DRY) continue;
+          wet = true;
+          if (land) continue;
+          const u = i * step - origin, v = j * step - origin;
+          let h = sample(u, v, y + 500);
+          if (!Number.isFinite(h)) h = sample(u, v, Infinity);
+          if (!Number.isFinite(h)) h = -Infinity;
+          if (h !== this.ground[k]) reach(changed, i, j);
+          this.ground[k] = h;
+        }
+      if (!wet) continue;
+      if (land) ask.push(c);
+      else known[c] = 1;
+    }
+    if (land && ask.length) this.install(land(ask), sample, changed);
+  }
+  /** The still water's depth in millimetres, or less than nothing on land. */
+  private depth(k: number) {
+    const y = this.levels[k];
+    if (y === DRY) return -2000;
+    const h = this.ground[k];
+    return h === -Infinity ? 8000 : y - h;
   }
   /**
    * A puddle has no surf. Water smaller than this, or shallower, would be nothing but shore, and so nothing but foam: it is
    * told as lying far from land, which the foam reads as open water. Its depth, and so its colour, stays as it is.
+   * Looks only at water that touches the change, and only until it is clear that it is no puddle. Says where that changed.
    */
-  private still(step: number) {
-    const a = this.data, seen = new Uint8Array(side * side), pool: number[] = [], small = puddle.areaM2 / (step / 1000) ** 2, shallow = ((puddle.depthMm + 250) * 255) / 8000;
-    for (let start = 0; start < seen.length; start++) {
-      if (seen[start] || !a[2 * start + 1]) continue;
-      seen[start] = 1; pool.length = 0; pool.push(start);
-      let deepest = 0;
-      for (let n = 0; n < pool.length; n++) {
-        const k = pool[n], i = k % side;
-        deepest = Math.max(deepest, a[2 * k]);
-        for (const o of [i ? k - 1 : -1, i < side - 1 ? k + 1 : -1, k - side, k + side]) {
-          if (o < 0 || o >= seen.length || seen[o] || !a[2 * o + 1]) continue;
-          seen[o] = 1; pool.push(o);
+  private still(around: Rect): Rect {
+    const { data: a, side, seen, puddles } = this, pool: number[] = [], all: number[] = [], out = none();
+    const small = puddle.areaM2 / (this.step / 1000) ** 2, shallow = ((puddle.depthMm + 250) * 255) / 8000;
+    const wet = (k: number) => a[4 * k] > 8, last = side * side;
+    const beside = (k: number) => [k % side ? k - 1 : -1, k % side < side - 1 ? k + 1 : -1, k - side, k + side < last ? k + side : -1];
+    for (let z = around.z0; z <= around.z1; z++)
+      for (let x = around.x0; x <= around.x1; x++) {
+        const start = x + z * side;
+        if (!wet(start)) { puddles[start] = 0; continue; }
+        let deepest = 0, large = seen[start] === 2;
+        pool.length = 0;
+        if (!seen[start]) { pool.push(start); seen[start] = 1; }
+        for (let n = 0; n < pool.length && !large; n++) {
+          const k = pool[n];
+          deepest = Math.max(deepest, a[4 * k]);
+          for (const o of beside(k)) {
+            if (o < 0 || !wet(o)) continue;
+            if (seen[o] === 2) large = true;
+            else if (!seen[o]) { seen[o] = 1; pool.push(o); }
+          }
+          large ||= pool.length >= small && deepest >= shallow;
+        }
+        for (const k of pool) { seen[k] = large ? 2 : 3; all.push(k); }
+        if (!large) {
+          for (const k of pool) if (!puddles[k]) { puddles[k] = 1; reach(out, k % side, Math.floor(k / side)); }
+        } else if (puddles[start]) {
+          // It was a puddle and has joined a larger water: so has all of it that lies outside the change.
+          pool.length = 0; pool.push(start); puddles[start] = 0;
+          for (let n = 0; n < pool.length; n++) {
+            reach(out, pool[n] % side, Math.floor(pool[n] / side));
+            for (const o of beside(pool[n])) if (o >= 0 && puddles[o] && wet(o)) { puddles[o] = 0; pool.push(o); }
+          }
         }
       }
-      if (pool.length < small || deepest < shallow) for (const k of pool) a[2 * k + 1] = 255;
-    }
+    for (const k of all) seen[k] = 0;
+    return out;
   }
-  private measure(plan: Landscape, sample: Bed) {
-    const step = (plan.half * 2) / side, origin = plan.half - step / 2, depth = new Float32Array(side * side), away = new Float32Array(side * side);
-    for (let j = 0, k = 0; j < side; j++)
-      for (let i = 0; i < side; i++, k++) {
-        const x = i * step - origin, z = j * step - origin, y = plan.level(x, z);
-        const h = y === DRY ? NaN : sample(x, z, Infinity);
-        depth[k] = y === DRY ? -2 : Number.isFinite(h) ? (y - h) / 1000 : 8;
+  /** Distance to land up to eight metres, in 32 parts of a metre. Never wraps across map edges. */
+  private near(changed: Rect): Rect {
+    const { data: a, side, step } = this, far = Math.ceil(255 / (step * 0.032));
+    for (let z = changed.z0; z <= changed.z1; z++)
+      for (let x = changed.x0; x <= changed.x1; x++) {
+        const k = x + z * side;
+        a[4 * k] = Math.min(255, Math.max(0, Math.round(((this.depth(k) + 250) * 255) / 8000)));
       }
-    // Where a wet point has land beside it, the water's edge lies between the two, as far along as the depths say.
-    const metres = step / 1000, near = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1]];
-    for (let k = 0; k < away.length; k++) {
-      if (depth[k] <= 0) continue;
-      away[k] = 1000;
-      for (const [a, b] of near) {
-        const i = (k % side) + a, j = Math.floor(k / side) + b, o = i + j * side;
-        if (i < 0 || j < 0 || i >= side || j >= side || depth[o] > 0) continue;
-        away[k] = Math.min(away[k], (metres * depth[k]) / (depth[k] - depth[o]));
-      }
-    }
-    for (const forward of [true, false])
+    const turned = this.still(this.grown(changed, 1)), r = this.grown(changed, far);
+    if (turned.x0 <= turned.x1) { reach(r, turned.x0, turned.z0); reach(r, turned.x1, turned.z1); }
+    const w = this.grown(r, far), wide = w.x1 - w.x0 + 1, high = w.z1 - w.z0 + 1, away = new Uint8Array(wide * high);
+    for (let z = 0, k = 0; z < high; z++) for (let x = 0; x < wide; x++, k++) away[k] = a[4 * (w.x0 + x + (w.z0 + z) * side)] <= 8 ? 0 : 255;
+    const straight = step * 0.032, across = Math.round(step * 0.046);
+    for (const d of [1, -1])
       for (let n = 0; n < away.length; n++) {
-        const k = forward ? n : away.length - 1 - n, i = k % side, d = forward ? -1 : 1, row = k + d * side;
+        const k = d === 1 ? n : away.length - 1 - n, row = k - d * wide, i = k % wide;
         if (!away[k]) continue;
-        const inRow = row >= 0 && row < away.length, before = forward ? i > 0 : i < side - 1, after = forward ? i < side - 1 : i > 0;
-        if (before) away[k] = Math.min(away[k], away[k + d] + metres);
-        if (inRow) away[k] = Math.min(away[k], away[row] + metres);
-        if (inRow && before) away[k] = Math.min(away[k], away[row + d] + metres * 1.414);
-        if (inRow && after) away[k] = Math.min(away[k], away[row - d] + metres * 1.414);
+        const before = i !== (d === 1 ? 0 : wide - 1);
+        if (before) away[k] = Math.min(away[k], away[k - d] + straight);
+        if (row >= 0 && row < away.length) {
+          away[k] = Math.min(away[k], away[row] + straight);
+          if (before) away[k] = Math.min(away[k], away[row - d] + across);
+          if (i !== (d === 1 ? wide - 1 : 0)) away[k] = Math.min(away[k], away[row + d] + across);
+        }
       }
-    // Counting in steps leaves creases, and a wave would show each of them. The first step from land keeps its exact figure.
-    for (let round = 0; round < 3; round++) {
-      const was = away.slice();
-      for (let k = side + 1; k < away.length - side - 1; k++) {
-        const i = k % side;
-        if (!i || i === side - 1 || was[k] < metres) continue;
-        away[k] = (4 * was[k] + 2 * (was[k - 1] + was[k + 1] + was[k - side] + was[k + side]) + was[k - side - 1] + was[k - side + 1] + was[k + side - 1] + was[k + side + 1]) / 16;
+    for (let z = r.z0; z <= r.z1; z++)
+      for (let x = r.x0; x <= r.x1; x++) {
+        const k = x + z * side;
+        a[4 * k + 1] = this.puddles[k] ? 255 : away[x - w.x0 + (z - w.z0) * wide];
       }
-    }
-    for (let k = 0; k < away.length; k++) {
-      this.far[2 * k] = T.MathUtils.clamp(Math.round((depth[k] + 2) * 25.5), 0, 255);
-      this.far[2 * k + 1] = Math.min(255, Math.round(away[k] * (255 / 32)));
-    }
-    this.farTexture.needsUpdate = true;
+    return r;
   }
-  update(plan: Landscape | undefined, sample: Bed, fx?: WaterFX, keys?: string[]) {
+  private measure(changed: Rect): Rect {
+    const { side } = this, metres = this.step / 1000, r = this.grown(changed, Math.ceil(37 / metres) + 4), w = this.grown(r, Math.ceil(FAR / metres) + 4);
+    // One more point on every side, further from land than any other, so that no step has to ask where the map ends.
+    const wide = w.x1 - w.x0 + 3, high = w.z1 - w.z0 + 3, depth = new Float32Array(wide * high).fill(NaN), away = new Float32Array(wide * high).fill(1000);
+    for (let z = 1; z < high - 1; z++)
+      for (let x = 1, k = z * wide + 1, from = w.x0 + (w.z0 + z - 1) * side; x < wide - 1; x++, k++, from++) depth[k] = this.depth(from) / 1000;
+    // Where a wet point has land beside it, the water's edge lies between the two, as far along as the depths say.
+    for (let z = 1; z < high - 1; z++)
+      for (let x = 1, k = z * wide + 1; x < wide - 1; x++, k++) {
+        const d = depth[k];
+        if (d <= 0) { away[k] = 0; continue; }
+        const east = depth[k + 1], west = depth[k - 1], south = depth[k + wide], north = depth[k - wide];
+        let least = FAR;
+        if (east <= 0) least = Math.min(least, (metres * d) / (d - east));
+        if (west <= 0) least = Math.min(least, (metres * d) / (d - west));
+        if (south <= 0) least = Math.min(least, (metres * d) / (d - south));
+        if (north <= 0) least = Math.min(least, (metres * d) / (d - north));
+        away[k] = least;
+      }
+    const across = metres * 1.414;
+    for (const d of [-1, 1])
+      for (let z = 1; z < high - 1; z++)
+        for (let x = 1, k = d < 0 ? z * wide + 1 : (high - 1 - z) * wide + wide - 2; x < wide - 1; x++, k -= d) {
+          let v = away[k];
+          if (!v) continue;
+          const row = k + d * wide, a = away[k + d] + metres, b = away[row] + metres, c = away[row + d] + across, e = away[row - d] + across;
+          if (a < v) v = a;
+          if (b < v) v = b;
+          if (c < v) v = c;
+          if (e < v) v = e;
+          away[k] = v;
+        }
+    // Counting in steps leaves creases, and a wave would show each of them. The first step from land keeps its exact figure.
+    const was = new Float32Array(away.length);
+    for (let round = 0; round < 3; round++) {
+      was.set(away);
+      for (let z = 2; z < high - 2; z++)
+        for (let x = 2, k = z * wide + 2; x < wide - 2; x++, k++) {
+          const v = was[k];
+          if (v < metres) continue;
+          away[k] = (4 * v + 2 * (was[k - 1] + was[k + 1] + was[k - wide] + was[k + wide]) + was[k - wide - 1] + was[k - wide + 1] + was[k + wide - 1] + was[k + wide + 1]) / 16;
+        }
+    }
+    for (let z = r.z0; z <= r.z1; z++)
+      for (let x = r.x0; x <= r.x1; x++) {
+        const k = x - w.x0 + 1 + (z - w.z0 + 1) * wide, q = 4 * (x + z * side);
+        this.data[q + 2] = Math.min(255, Math.max(0, Math.round((depth[k] + 2) * 25.5)));
+        this.data[q + 3] = Math.min(255, Math.round(away[k] * (255 / 32)));
+      }
+    return r;
+  }
+  /**
+   * Bring the shore up to date. `keys` are the chunks whose ground changed, all of them where they are left out.
+   * With `land`, a large map's ground is read exactly, and `water` says that the levels may have changed as well.
+   */
+  update(plan: Landscape | undefined, sample: Bed, fx?: WaterFX, keys?: string[], land?: Land, water = !keys) {
     this.sample.invalidate();
     this.scatter.length = 0;
     if (!plan?.wet) {
       if (this.pieces) this.pieces.visible = false;
+      this.staged = undefined;
+      // Without water nobody keeps the ground up to date.
+      this.known.fill(0);
+      this.plan = undefined;
       return;
     }
-    const step=plan.half*2/side, origin=plan.half-step/2;
-    if (!keys || keys.length) {
-      const dirty = new Uint8Array(64);
-      for (const k of keys ?? []) {
-        const [x, , z] = k.split(",").map(Number);
-        dirty[x + 4 + 8 * (z + 4)] = 1;
+    this.resize(plan.half);
+    const { side } = this, rolls = fx?.surf !== undefined, changed = none();
+    if (keys) this.stale(chunkColumns(keys, plan.half));
+    else this.known.fill(0);
+    if (water || this.plan !== plan) this.take(plan, changed);
+    this.plan = plan;
+    if (this.staged) this.install(this.staged, sample, changed);
+    this.staged = undefined;
+    this.read(sample, changed, plan.half > 32000 ? land : undefined);
+    if (changed.x0 <= changed.x1 || (rolls && !this.rolls)) {
+      const part = changed.x0 <= changed.x1 ? this.near(changed) : none();
+      if (rolls) {
+        const r = this.measure(this.rolls ? changed : { x0: 0, z0: 0, x1: side - 1, z1: side - 1 });
+        reach(part, r.x0, r.z0); reach(part, r.x1, r.z1);
       }
-      const a = this.data;
-      for (let j = 0; j < side; j++)
-        for (let i = 0; i < side; i++) {
-          const q = 2 * (i + j * side);
-          if (!keys || plan.half>32000 || dirty[(i >> 4) + 8 * (j >> 4)]) {
-            const x = i * step - origin,
-              z = j * step - origin,
-              y = plan.level(x, z);
-            let d = -250;
-            if (y !== DRY) {
-              const h = sample(x, z, y + 500);
-              d = y - (Number.isFinite(h) ? h : sample(x, z, Infinity));
-              if (!Number.isFinite(d)) d = 7750;
-            }
-            a[q] = Math.min(255, Math.max(0, Math.round(((d + 250) * 255) / 8000)));
-          }
-          a[q + 1] = a[q] <= 8 ? 0 : 255;
-        }
-      // Chamfer distance, 32 units / metre. Never wrap across map edges.
-      for (const direction of [1, -1]) {
-        const jump = direction * 2,
-          row = jump * side;
-        for (let k = 0; k < side * side; k++) {
-          const i = direction === 1 ? k : side * side - 1 - k,
-            q = i * 2 + 1;
-          if (!a[q]) continue;
-          const left = i % side !== (direction === 1 ? 0 : side - 1);
-          if (left) a[q] = Math.min(a[q], a[q - jump] + step*.032);
-          if (i - direction * side >= 0 && i - direction * side < side * side) {
-            a[q] = Math.min(a[q], a[q - row] + step*.032);
-            if (left) a[q] = Math.min(a[q], a[q - row - jump] + Math.round(step*.046));
-            if (i % side !== (direction === 1 ? side - 1 : 0)) a[q] = Math.min(a[q], a[q - row + jump] + Math.round(step*.046));
-          }
-        }
-      }
-      this.still(step);
-      this.texture.needsUpdate = true;
-      if (fx?.surf !== undefined) this.measure(plan, sample);
+      this.upload(part);
     }
+    this.rolls = rolls;
     if (this.pieces) this.pieces.visible = false;
     if (!fx?.scatter) return;
     // Walk candidates in a deterministic permutation to spread the budget
@@ -196,15 +380,17 @@ export class Coast {
     let count = 0,
       seed = 731;
     const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-    for (let i = 0; i < side * side && count < capacity; i++) {
-      const k = (i * 3253) % (side * side),
-        d = this.data[2 * k];
+    // The same places on every map of one size, however fine its shore is read.
+    const apart = (plan.half * 2) / strand, origin = plan.half - apart / 2, fine = side / strand;
+    for (let i = 0; i < strand * strand && count < capacity; i++) {
+      const k = (i * 3253) % (strand * strand),
+        d = this.data[4 * (Math.floor(((k % strand) + 0.5) * fine) + Math.floor((Math.floor(k / strand) + 0.5) * fine) * side)];
       if (d > 13 || d < 1) continue;
       seed = k + 191;
       random();
       if (random() > (fx.scatter / 100) * 0.52) continue;
-      const x = step * (k % side) - origin,
-        z = step * Math.floor(k / side) - origin,
+      const x = apart * (k % strand) - origin,
+        z = apart * Math.floor(k / strand) - origin,
         y = plan.level(x, z);
       const h = sample(x, z, y + 300);
       if (!Number.isFinite(h) || Math.abs(h - y) > 195) continue;
