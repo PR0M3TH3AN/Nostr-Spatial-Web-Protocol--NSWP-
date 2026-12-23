@@ -34,7 +34,7 @@ function perch(f: Forge, p: Sign) {
     if (y === null || waterHeight(b.plan, x * 1000, z * 1000) > y * 1000) continue;
     if (
       b.planting.clear(x, y, z, 1.75) && f.volumes.clear(x, y, z, 1.75) &&
-      b.clear(x, y, z, 1.75) &&
+      b.bodyClear(x, y, z, 1.75) &&
       f.displays.clear(x, y, z, 1.75) &&
       f.eyeClear(r, x, y + 1.6, z)
     )
