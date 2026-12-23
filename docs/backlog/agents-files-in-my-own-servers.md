@@ -40,7 +40,8 @@ Read in the code of the page, the helper, BitRelay's server and BitLogin; tried 
 1. The page asks the computer for the pictures that come into view, as today.
 2. The computer seals them and answers with each sealed file's hash and size. Nothing is uploaded yet.
 3. The page writes the upload proof itself (kind 24242: these hashes, this server, five minutes, kept a day), and BitLogin
-   signs it with the person's key. The page signs only for pictures it asked for, at most 2 MB each.
+   signs it with the person's key. It never signs a proof the computer wrote. It signs only for pictures it asked for, from
+   a computer the person added, in a thread they have, with a limit on number and size (2 MB a file).
 4. The page sends the proof back over the sealed channel. The computer checks it, uploads, and answers as today.
 
 The person's key never leaves BitLogin. It costs one more round trip, so a first look may take about a second longer.
@@ -57,9 +58,9 @@ Pictures the person sends already go this way, straight from the page.
 - **What stays, and how long:** a day, as now. Opening the thread later sends the pictures again, if the computer still has
   them. "Keep" (stage 3) puts one in the person's own Files until they delete it.
 - **Room:** it's the person's own now, 25 MB and 100 uploads a day on the free BitLogin plan, shared with all their files.
-  Before, each computer had 5 MB and 20 uploads. When it's full, the oldest day files give way. That needs the person's
-  signature too, so the page signs a deletion only for a file marked as an agent's, with an end time, that the page
-  finds in the person's own list. Never for a file on the computer's word alone.
+  Before, each computer had 5 MB and 20 uploads. The page never lists or deletes files under this yes (BitLogin's
+  condition, as the yes is wider than it should be). When the room is full, the chat says so, and room comes back as the
+  day files end. Making room by itself waits for a narrow permission.
 - **What a server sees:** the person's public key, the size, the time and the end time, which marks it as an agent's file.
   Never the picture, its name or the thread. New: uploads now stand under the person, not under a computer.
 - **When it can't be done** (page closed, permission refused, room full, server away): nothing is uploaded. The picture's
@@ -68,11 +69,13 @@ Pictures the person sends already go this way, straight from the page.
 ### In this order
 
 1. **Claude's pictures under the person's key**, on BitRelay's Blossom. Helper and page, two PRs. An open older page gets
-   "Load this page again to see pictures" from the new helper. Codex's downloads go the same way in the same stage:
-   until then the rule isn't whole.
+   "Load this page again to see pictures" from the new helper. BitLogin confirmed that its side works today.
+   **Not in this stage: Codex's downloads.** They go up to 32 MB, in pieces of 2 MB, each deleted before the next. Without
+   deleting, a large one doesn't fit in 25 MB. They stay under the computer's key until BitLogin's narrow permission is
+   there, so until then the owner's rule isn't whole.
 2. **The person's own servers.** Their list (kind 10063) in their order; BitRelay's where there is none.
-   Other servers may not know the one-day rule: there the page deletes day files itself when it is next open, and the
-   person is told that before the first upload. A server's address comes only from the person's own signed list, never from
+   Other servers may not know the one-day rule, so files would stay there. This stage therefore needs a narrow way to
+   delete them first, or the person's choice to keep them. A server's address comes only from the person's own signed list, never from
    the computer. The page's content rules already allow it.
 3. **"Keep".** The page uploads the same sealed file for good under the person's key and BitLogin writes its name and key
    into Files. Files wants one key and one upload for each file, and the chat seals several together, so a kept picture is
