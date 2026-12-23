@@ -39,9 +39,17 @@ builds that world, sculpts at each joint, and measures height and gaps there. A 
   takes it back, and nothing is saved until the maker saves.
 - The mark is world format 16. The first release only reads it; the one after writes it and shows the row (`waterJoins`).
 
-**Next, the look, in this order:** mouths that widen over two or three of the river's widths, with the lake's shore bending into the bank;
-sand that is paler, wet at the water, uneven in width and thin on steep banks; fewer large rocks at a mouth and more small ones in the
-shallows. Each with its cost at Bellwater before and after.
+**The look, built on 23 December (2222), not merged yet:**
+
+- **Mouths:** a river widens over three of its widths into a lake, and further into the sea, and the shore bends into its bank.
+- **Sand:** paler, dark at the water, uneven in width, thin on steep banks, and no teeth at its edge.
+- **Rocks:** small ones at a mouth, in the shallows. Where somebody digs beside a large rock, it slides down to hold or goes.
+- **Puddles** have no surf. The Mend row says what it did: "3 rivers and 2 lakes joined."
+- Bellwater costs the same on the laptop, within the noise.
+- Mouths are world format 17. A Forge that reads only 16 would drop them without a word, so making them (`waterJoins`) opens only
+  when a release that reads 17 is live.
+
+**Left:** a try on a Quest, and a river mouth on a map with the rolling sea.
 
 ## 2. Rocks one can't walk through
 
