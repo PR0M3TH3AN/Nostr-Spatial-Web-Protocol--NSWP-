@@ -69,7 +69,7 @@ const lake:Mark={kind:"pond",natural:true,after:0,points:[[0,0,3900]],radius:600
 const inflow:Mark={kind:"river",natural:true,after:0,radius:1800,depth:500,points:[[0,-20000,5000],[0,-10000,4000],[0,-2000,3900]]};
 const outflow:Mark={kind:"river",natural:true,after:0,radius:1800,depth:500,points:[[0,2000,3900],[0,12000,3900],[0,22000,3000]]};
 const sculpted=(op:"add"|"dig",z:number,times=3)=>{
-  const edits=Array.from({length:times},(_,i)=>({id:i+1,op,radiusMm:4000,pointsMm:[[0,3700,z]] as [number,number,number][],
+  const edits=Array.from({length:times},(_,i)=>({id:i+1,op,joins:true as const,radiusMm:4000,pointsMm:[[0,3700,z]] as [number,number,number][],
     profile:{curve:"round" as const,height:900,core:20,noise:0,scale:8000}}));
   const r=normalize({seed:4,terrain:{heightMm:0},edits,studio:{...studio(),marks:[lake,inflow,outflow]}});
   const l=new Landscape(); l.compile(adjustedStudio(r)!,[],()=>true);
@@ -117,7 +117,7 @@ it("slopes a lake's shore that is dug away, with no thin wall at the water and n
   for(const half of [160000,320000]){
     const pool:Mark={...lake,radius:9000,depth:1400};
     const dig=(times:number)=>normalize({seed:4,boundsMm:[-half,-8000,-half,half,24000,half],terrain:{heightMm:0},studio:{...studio(),marks:[pool]},
-      edits:Array.from({length:times},(_,i)=>({id:i+1,op:"dig" as const,radiusMm:5000,pointsMm:[[9000,4000,-1000],[9000,4000,1000]] as [number,number,number][],
+      edits:Array.from({length:times},(_,i)=>({id:i+1,op:"dig" as const,joins:true as const,radiusMm:5000,pointsMm:[[9000,4000,-1000],[9000,4000,1000]] as [number,number,number][],
         profile:{curve:"round" as const,height:800,core:20,noise:0,scale:8000}}))});
     const r=dig(3), before=fieldReader(dig(0)).top, top=fieldReader(r).top, l=new Landscape(half/250);
     l.compile(adjustedStudio(r)!,[],()=>true);

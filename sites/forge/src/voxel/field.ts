@@ -465,7 +465,7 @@ function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number
 
 // Pre-existing terrain must not stamp itself back onto a newly cut channel.
 // Older maps have no creation sequence, so only explicitly new strokes apply.
-const follows = (m:Mark, s:Stroke) => m.after === undefined ? s.bank : s.id > m.after;
+export const follows = (m:Mark, s:Stroke) => m.after === undefined ? s.bank : s.id > m.after;
 const waterCache = new WeakMap<Recipe,Studio>();
 const bedCache = new WeakMap<Recipe,ReturnType<typeof basin>>();
 
@@ -510,7 +510,7 @@ function supportedReach(r:Recipe,m:Mark):Mark {
 }
 
 // Whether a point lies over this lake.
-function overPool(pool:Mark,[x,z]:readonly number[]) {
+export function overPool(pool:Mark,[x,z]:readonly number[]) {
   const p=pool.points;
   if(pool.enclosed && inPond(p,x,z))return true;
   for(let k=p.length>1?1:0;k<p.length;k++){
@@ -558,7 +558,8 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
     // A few intermediate samples let a short brush change the middle of a
     // long reach. Preserve the authored lip and landing of steep drops.
     const points: Mark["points"] = [];
-    let moved = false, spare = 96 - m.points.length, shore: Mark["points"][number]|undefined;
+    let moved = false, spare = 96 - m.points.length, joins = false, shore: Mark["points"][number]|undefined;
+    const floor: number[] = [];
     for (let i=0;i<m.points.length;i++) {
       const [a,b,h] = m.points[Math.max(0,i-1)], [u,v,w] = m.points[i];
       const run = Math.hypot(u-a,v-b);
@@ -566,34 +567,41 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
       for (let j=1;j<=steps;j++) {
         const x=Math.round(a+(u-a)*j/steps), z=Math.round(b+(v-b)*j/steps);
         const level=Math.round(h+(w-h)*j/steps);
-        let y=level;
+        // `was` is the surface without the strokes that keep water joined: it is what an older world shows.
+        let y=level, was=level, joined=false;
         // Over the lake it comes from or runs into, the lake is the surface: sculpting its bed moves no water.
-        if(ends.some(p=>overPool(p,[x,z]))){if(j===steps)points.push([x,z,level]);shore=[x,z,level];continue;}
+        const still=ends.some(p=>overPool(p,[x,z]));
         const local=cells[waterCell(x)+stride*waterCell(z)]??[];
         let left=0,right=0;
         while(left<local.length || right<broad.length){
           const {s,b}=right>=broad.length || left<local.length && local[left].s.id<broad[right].s.id
             ? local[left++] : broad[right++];
           if (!follows(m,s) || x<b[0] || x>b[3] || z<b[2] || z>b[5] || y-depth<b[1] || y-depth>b[4]) continue;
+          if(s.joins && still)continue;
           // Only a direct hit on the centre moves the surface. Ponds remain level.
-          y += Math.round(Math.min(180,Math.max(-180,.2*shift(r,s,x,z,y-depth))));
+          const by=Math.round(Math.min(180,Math.max(-180,.2*shift(r,s,x,z,y-depth))));
+          y+=by;
+          if(s.joins)joined=true; else was+=by;
         }
+        if(still)shore=[x,z,y];
         // Dug just outside the lake, the water runs down from the lake's edge instead of dropping off it.
-        if(shore && y<level)y=Math.max(y,Math.min(level,Math.round(shore[2]-.12*Math.hypot(x-shore[0],z-shore[1]))));
+        else if(joined && shore && y<was)y=Math.max(y,Math.min(was,Math.round(shore[2]-.12*Math.hypot(x-shore[0],z-shore[1]))));
+        joins||=joined;
         if (j<steps && y===level) continue;
         if (j<steps) spare--;
         moved ||= y!==level;
         points.push([x,z,Math.max(-8000,Math.min(24000,y))]);
+        floor.push(was);
       }
     }
     if (!moved) return m;
     // No uphill reaches even after a strong cut just above the outlet.
-    for (let i=1;i<points.length;i++) points[i][2]=Math.min(points[i][2],points[i-1][2]);
+    for (let i=1;i<points.length;i++) {points[i][2]=Math.min(points[i][2],points[i-1][2]);floor[i]=Math.min(floor[i],floor[i-1]);}
     // Dug deeper than the lake it runs into, a reach fills from the lake. It never climbs up to it.
-    const into=ends.filter(p=>overPool(p,m.points.at(-1)!)).map(p=>p.points[0][2]);
+    const into=!joins ? [] : ends.filter(p=>overPool(p,m.points.at(-1)!)).map(p=>p.points[0][2]);
     if(into.length){
       const level=Math.max(...into);
-      if(m.points[0][2]>=level)for(const p of points)if(p[2]<level)p[2]=level;
+      if(m.points[0][2]>=level)points.forEach((p,i)=>{p[2]=Math.max(p[2],Math.min(level,floor[i]));});
     }
     changed=true;
     return {...m,points};
@@ -708,14 +716,14 @@ function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:{s:Stroke;b:ReturnType<
       // Out on the shoulder the support lies near the ground and the ceiling far above it. Each follows the brush at its
       // own height: judged by the ceiling, a brush would dig the land around and leave the shoulder standing as a ridge.
       const y=cut[id], low=fill && fill[id]!==32767 ? fill[id] : y;
-      const delta=moved(y), under=low===y ? delta : moved(low);
+      const delta=moved(y), under=low===y || !s.joins ? delta : moved(low);
       if(!delta && !under)continue;
       if(cut===bed.cut){cut=cut.slice();fill=fill?.slice();}
-      if(bed.rim && (dug || under<0)){dug??=new Float32Array(cut.length);dug[id]=Math.max(0,dug[id]-under);}
+      if(s.joins && bed.rim && (dug || under<0)){dug??=new Float32Array(cut.length);dug[id]=Math.max(0,dug[id]-under);}
       cut[id]=Math.max(-7750,Math.min(24000, y+Math.round(weight*delta)));
       if(fill && fill[id]!==32767){
         fill[id]=Math.max(-8000,Math.min(24000,low+Math.round(weight*under)));
-        cut[id]=Math.max(cut[id],fill[id]);
+        if(s.joins)cut[id]=Math.max(cut[id],fill[id]);
       }
     }
   }

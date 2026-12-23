@@ -15,7 +15,7 @@ export type Focus = "Heightmap" | "Water" | "Nature" | "Paint" | "Materials" | "
 // Place active stream controls ahead of global sea and wave settings.
 // Both surfaces receive the same actions and use the same ordering.
 export const riverChoice = (id: string) => /^fg-water-(mode|flow)-/.test(id);
-export const riverSetting = (id: string) => /^fg-water-(mode-|flow-|help$|speed$|rocks$|seed$|delete-layer$|update$|scale$|reset$|remove$)/.test(id);
+export const riverSetting = (id: string) => /^fg-water-(mode-|flow-|help$|speed$|rocks$|seed$|mend$|delete-layer$|update$|scale$|reset$|remove$)/.test(id);
 export const riverGroup = "River & falls";
 export const clockStops = [
   [0, "#253457"], [.21, "#926485"], [.26, "#ffaf70"], [.37, "#78bbec"],

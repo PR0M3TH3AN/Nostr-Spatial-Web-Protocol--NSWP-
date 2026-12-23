@@ -14,6 +14,7 @@ import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
 import { Landscape, N, small, waterHeight } from "./landscape.js";
+import { paintedLevel } from "./water-level.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
@@ -353,9 +354,7 @@ export class Blockout {
       // Over a lake, a river or the sea the pointer meets the bed. Water painted there joins the
       // surface that is already in place, instead of running on at the height of the bed.
       const there=waterHeight(this.plan,x,z);
-      // Where the seabed already lies deeper than the river's own, the river has ended: it builds no ridge out there.
-      const ended=there===this.state.sea && y-65<=there-(m.depth??350);
-      const level=m.falls?.layer ? Math.max(y,there)+35 : ended ? y-65 : Math.max(y-65,there);
+      const level=m.falls?.layer ? Math.max(y,there)+35 : paintedLevel(y,there,this.state.sea,m.depth??350);
       h=Math.min(24000,Math.max(-8000,level));
       if(prev)h=m.kind==="pond"?prev[2]:Math.min(h,prev[2]);
     }
