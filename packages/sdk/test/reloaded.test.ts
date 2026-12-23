@@ -107,7 +107,7 @@ describe("what the refresh row asks before it loads the page again (`prepare`)",
   const row = (prepare: (how: { manual: boolean }) => Promise<boolean | string>) => {
     const said: string[] = [];
     const items = new Map<string, UiAction>();
-    const controls = { view: () => ({ chat: { company: false } }), say: (line: string) => said.push(line), signal() {}, add: (...a: UiAction[]) => a.forEach((x) => items.set(x.id, x)) } as unknown as Controls;
+    const controls = { moving: () => "casual", view: () => ({ chat: { company: false } }), say: (line: string) => said.push(line), signal() {}, add: (...a: UiAction[]) => a.forEach((x) => items.set(x.id, x)) } as unknown as Controls;
     freshAction(controls, { prepare });
     const item = items.get("refresh-world")!;
     return { said, press: () => item.act(), label: () => (item.label as () => string)() };
