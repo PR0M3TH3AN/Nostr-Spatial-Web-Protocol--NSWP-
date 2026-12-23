@@ -215,5 +215,5 @@ it("shares results until switched off, and remembers it", () => {
   row.act();
   expect(sharing.on).toBe(true);
   expect(goesWhere).toContain("No name, no account.");
-  expect(goesWhere).toContain("BitPulse's operator and the operator's own assistants can read it.");
+  expect(goesWhere).toContain("BitPulse's operator and the operator's own AI assistants can read it.");
 });
