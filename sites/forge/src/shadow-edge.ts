@@ -11,7 +11,12 @@ export function fadedShadow(chunk: string) {
   const at = chunk.indexOf("float getPointShadow"), end = "return mix( 1.0, shadow, shadowIntensity );";
   const own = at < 0 ? chunk : chunk.slice(0, at);
   if (!own.includes(end)) throw Error("Three's shadow shader has changed.");
-  return own.replaceAll(end, `vec2 inside = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
+  // Three reads the map five times for each point of the picture. The sun's points are nine centimetres wide and the card
+  // smooths between four of them in one read, which is enough; a lamp's shadow keeps its five.
+  const five = own.indexOf("shadow = (");
+  if (five < 0 || !own.slice(five).includes(") * 0.2;")) throw Error("Three's shadow shader has changed.");
+  const once = own.slice(0, five) + "if ( abs( shadowCoord.w - 1.0 ) < 1e-4 ) shadow = texture( shadowMap, shadowCoord.xyz );\n\t\t\t\telse " + own.slice(five);
+  return once.replaceAll(end, `vec2 inside = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
 			float thin = abs( shadowCoord.w - 1.0 ) < 1e-4 ? smoothstep( 0.0, ${(shadowFade / (2 * shadowReach)).toFixed(4)}, min( inside.x, inside.y ) ) : 1.0;
 			return mix( 1.0, shadow, shadowIntensity * thin );`) + (at < 0 ? "" : chunk.slice(at));
 }
