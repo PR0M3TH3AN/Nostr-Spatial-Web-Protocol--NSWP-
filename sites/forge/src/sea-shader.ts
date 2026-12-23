@@ -101,6 +101,10 @@ export const seaFragment = `
           float breaking=smoothstep(.55,1.2,high/(.62*max(.02,shore.x)+.12))*smoothstep(0.,.2,high);
           float roll=smoothstep(.02,.09,u)*(1.-smoothstep(.12,.3,u)),trail=smoothstep(.04,.1,u)*(1.-wave.y)*(1.-wave.y);
           thick=max(thick,breaking*max(roll*.95,trail*.9));
+          // What ran up the sand lies there as a torn white edge until the next wave takes it.
+          // Large maps know the distance to land only every few metres; there the depth tells where the sand begins.
+          float sand=max(1.-smoothstep(.4,1.7,shore.y),1.-smoothstep(.05,.24,depth));
+          thick=max(thick,optics.y*sand*smoothstep(0.,.15,surf.x*wave.x)*(.95-.4*wave.y));
         }
         // The last hand's breadth before the sand.
         thick=max(thick,optics.y*(1.-smoothstep(.01,.03+.13*optics.y,depth))*.8);
