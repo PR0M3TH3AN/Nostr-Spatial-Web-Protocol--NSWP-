@@ -57,7 +57,8 @@ try {
   const wrist = () => ev(() => { const l = window.__xr.controllers.left; l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); });
   const down = () => ev(() => { const { left: l, right: r } = window.__xr.controllers; l.position.set(-.25, 1.05, -.2); l.quaternion.set(0, 0, 0, 1); r.position.set(.25, 1.05, -.2); r.quaternion.set(0, 0, 0, 1); });
   const press = async (label) => { const ok = await ev((l) => window.__nswpTest.console.pressLabelled(l), label); await page.waitForTimeout(500); await settled(); return ok; };
-  const entries = () => ev(() => { const f = window.__forge.it(); return { waters: f.blockout.state.waters ?? [], format: f.recipe().format ?? 0, world: JSON.stringify(f.blockout.state.paint) }; });
+  const entries = async () => { const { recipe, ...now } = await ev(() => { const f = window.__forge.it(); return { waters: f.blockout.state.waters ?? [], recipe: JSON.stringify(f.recipe()), world: JSON.stringify(f.blockout.state.paint) }; });
+    return { ...now, format: JSON.parse(recipes.recipeText(JSON.parse(recipe))).format ?? 0 }; }; // What a save writes down.
   // The right hand points at a place on the water, in metres on the map, and pulls the trigger.
   const point = async (x, y, z, pull = true) => {
     const at = await ev(([x, y, z]) => {
@@ -87,7 +88,7 @@ try {
   const start = await entries(); check("nothing is written down by looking", !start.waters.length, start.waters);
   await run("fg-wave-look"); const first = (await entries()).waters; const height = async () => (await entries()).waters[0]?.fx?.still?.height ?? null, heights = [await height()]; for (let i = 0; i < 4; i++) { await press("Increase Wave height"); heights.push(await height()); } const own = await entries();
   check("each press on the slider makes its waves higher", heights.every((h, i) => !i || h > (heights[i - 1] ?? 0)), heights);
-  check("its look and its waves are its own, and the world's stay", own.waters.length === 1 && !!own.waters[0].look && first.length === 1 && own.world === start.world && own.format === 18, own.waters);
+  check("its look and its waves are its own, and the world's stay", own.waters.length === 1 && !!own.waters[0].look && first.length === 1 && own.world === start.world && own.format === 18, [own.format, own.world === start.world, own.waters]);
   await wrist(); await page.waitForTimeout(700); await pic("4-own");
   await ev(() => window.__nswpTest.controls.setTheme({ scale: 1.25 })); await page.waitForTimeout(700); await pic("5-own-large");
   await run("fg-wave-all"); await pic("6-world-large"); check("The whole world shows the world's own again", (await has("fg-wave-all"))?.on && !(await has("fg-wave-back")), await has("fg-wave-all"));
