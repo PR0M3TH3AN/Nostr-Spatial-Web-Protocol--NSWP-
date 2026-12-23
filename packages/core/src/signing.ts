@@ -440,8 +440,10 @@ export type SignerReply =
    * does: the person said no, before any payment.
    * To a `sign` or a `pass`, `slow`: this site has asked for more in a minute or an hour than it gets, and the same
    * ask may be answered later.
+   * To a question put to the person: `open`, it wasn't put to them, since an earlier one of this page's is still open
+   * and goes on, answered under its own id; `unclear`, they said yes and how it ended isn't known: never read as a no.
    */
-  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined" }
+  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined" | "open" | "unclear" }
   /**
    * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
    * it already, and this is their bag as it is.
@@ -585,7 +587,7 @@ export function readSignerReply(data: unknown): SignerReply | null {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : (LOOK_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as LookRefusal } : (ITEM_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as ItemRefusal } : d.why === "not-sessions" || d.why === "declined" ? { why: d.why } : {}) };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : (LOOK_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as LookRefusal } : (ITEM_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as ItemRefusal } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {}) };
   // A bag is taken as a signed note and nothing more here: whoever asked checks it (`isBagAdded`).
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...(d.had === true ? { had: true as const } : {}) };
   if (d.t === "asking") return { t: "asking", id: d.id };

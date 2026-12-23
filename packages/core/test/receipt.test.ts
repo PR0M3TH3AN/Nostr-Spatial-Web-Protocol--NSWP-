@@ -116,7 +116,7 @@ describe("a receipt: who bought what, and until when", () => {
     expect(readSignerReply(signerMessage({ t: "unconfirmed", id: "b1", order: "order_ab12" }))).toEqual({ t: "unconfirmed", id: "b1", order: "order_ab12" });
     expect(readSignerReply(signerMessage({ t: "unconfirmed", id: "b1", order: "an order <b>" }))).toEqual({ t: "unconfirmed", id: "b1" });
     // A certain no, and any other `why` left out.
-    expect(readSignerReply(signerMessage({ t: "refused", id: "b1", why: "declined" }))).toEqual({ t: "refused", id: "b1", why: "declined" });
+    for (const why of ["declined", "open", "unclear"] as const) expect(readSignerReply(signerMessage({ t: "refused", id: "b1", why }))).toEqual({ t: "refused", id: "b1", why });
     expect(readSignerReply({ ...signerMessage({ t: "refused", id: "b1" }), why: "because" })).toEqual({ t: "refused", id: "b1" });
   });
 });
