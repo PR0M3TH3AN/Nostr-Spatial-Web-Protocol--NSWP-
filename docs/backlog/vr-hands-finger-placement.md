@@ -74,7 +74,25 @@ photo of his hand on the controller.
   10.7 mm beside the thumb rest. So it floats in every pose.
 - **Next:** the owner saves `hand-pose-right.json`. The orchestrator bakes it into both hands and puts them in the kit,
   with pictures, old beside new.
-- **Not asked for yet:** the thumb stays still while the stick tilts under it. The kit has one pose for the stick.
+- **The names on the model,** asked by the owner the same evening: "can you place the labels "B" "A" X Y and so on on the
+  model so i can read what button is what?" Built: every control has its name beside it with a line, and A and B carry
+  their letters.
+
+## Touching, pressing, and a thumb that follows the joystick (2026-12-22)
+
+- **Asked,** by the owner: "we should have a touching position and a pressing position. And if the joystick is moving around it
+  should snap the thumb to the moving position + the angle of the joystick info from the controller. Does this make sense?
+  I want this to be really posslished"
+- **In the tool, built the same evening** (`bitportal-art` PR 9): the stick, A and B each have a touching and a pressing
+  pose. Pressing goes in with the button from the touching pose, until it is moved by hand. A small stick in the panel
+  tilts the model's, and the thumb goes with it. All round the stick the skin stays within 0.4 mm of the cap. Pushed fully
+  forward, the live hand's thumb is stretched out and slides on the cap.
+- **The left hand** becomes the right's exact mirror with the next saved poses. Until now its thumb was 2 to 3 mm off its
+  buttons.
+- **In the headset, not built yet** (the NSWP builder): the thumb plays touching and pressing for each control, and follows
+  the real stick's own angle. The clips it needs are agreed: `thumb-stick-pressed`, `thumb-lower-pressed`,
+  `thumb-upper-pressed`, and `thumb-stick-ride` with the thumb at 25 places of the stick.
+- **Then:** the owner's saved poses go into both hands, with pictures, old beside new, and out with a kit release.
 
 ## It must not
 
