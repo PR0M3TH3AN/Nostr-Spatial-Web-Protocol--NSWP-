@@ -24,6 +24,7 @@ export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
 export {createChimera,speechVoice,voiceRanges,type SpeechVoice,type SpeechLine} from "./chimera.js";
 export { createGameHud, type GameButton } from "./game-hud.js";
 export { createConsole, type XrConsole } from "./console.js";
+export { readingPlace } from "./board-read.js";
 // Which hand leads when both point (also from `nswp-sdk`): plain numbers, for a page that takes this entry only.
 export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
 export { createGrabMark, GRAB_MARK, type GrabMark } from "./grab-mark.js";
@@ -965,7 +966,7 @@ export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.j
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions, type Worn } from "./items.js";
 export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { offerItemFor, worldBagAdd, type WorldBagAdd } from "./bag-add.js";
-export { FROM_YOUR_PHONE, ONE_MOMENT, PAYMENT_FIRST, refusedForNow, refusedWords } from "./refused.js";
+export { FROM_YOUR_PHONE, ONE_MOMENT, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedForNow, refusedWords } from "./refused.js";
 export { itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
 export { createSelling, salePrice, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner } from "./selling.js";
 export { createCancelled, fetchCancelled, CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, type CancelledKeeper, type CancelledOptions, type CancelledSource } from "./cancelled.js";

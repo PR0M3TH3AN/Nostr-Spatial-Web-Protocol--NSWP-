@@ -6,7 +6,7 @@
  */
 import type { SignerMore } from "@nswp/core";
 import { controlsOf, type Controls } from "./ui/model.js";
-import { PAYMENT_FIRST } from "./refused.js";
+import { PAYMENT_FIRST, refusedWords } from "./refused.js";
 import { paymentIsOpen, worldSigner } from "./ui/identity.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 
@@ -36,7 +36,7 @@ export function askWorldSigner(controls: Controls, opts: { presenting: () => boo
     const where = signer.host ?? "your sign-in address";
     // A sign-in address that says what it offers, and doesn't offer this: its window would have nothing to ask.
     if (signer.offers && !signer.offers.includes(what)) return `${where} doesn't let a world ${to} yet. It can be done at your home.`;
-    if (paymentIsOpen(signer)) return PAYMENT_FIRST;
+    if (paymentIsOpen(signer)) return refusedWords(PAYMENT_FIRST);
     waitingFor.set(what, { then, at: Date.now() });
     // Everything they have let it do already is asked for again beside it: an answer is for the whole of it.
     signer.want([...signer.more, what]);

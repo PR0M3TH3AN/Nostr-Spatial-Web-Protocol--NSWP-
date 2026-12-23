@@ -71,7 +71,20 @@ ever, but over the board's top edge; under a board too tall to look up over. A
 wall of text that fills the view has it on the board, as high as is
 comfortable. The line about the menu waits as well: until no board has been in
 the way for half a second, or for half a minute at most. The kit's panels,
-keyboard, library and crossing card count by themselves.
+keyboard, library, crossing card and the panel of a talk count by themselves.
+
+A hidden object doesn't count. Where many boards are drawn as one mesh, don't
+name the mesh: its box is the whole place. Name a `readingPlace(width, height)`
+(`nswp-sdk/three`) for each instead, in metres. Put it where the board is and
+turned as it is, in the scene. It is never drawn, and dozens are fine:
+
+```ts
+const place = readingPlace(1.2, 0.8);
+place.position.copy(board.at);
+place.quaternion.copy(board.turn);
+scene.add(place);
+const stop = kit.readable(place); // or return it from `reading`
+```
 
 A world on our own page has its signs (`kit.sign`) counted, and names any other
 board with `kit.readable(board)`; a scene made from the template, with
@@ -94,7 +107,7 @@ the other hand. Our worlds' page does (`state.aimLit` says what, for trials:
 |---|---|
 | A button | `controls.add({ id, label, icon, section, act })`. Add `hotbar: true` to keep it at hand, `on: () => boolean` if it is on or off |
 | A section | `controls.addSection({ id, label, icon, note })`. The note is where to say what a visitor should know first |
-| Words for a moment | `controls.say("Saved")`. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on it show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
+| Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on it show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
 | What is being pointed at | `controls.setTarget("World B, at example.org")` |
 | Still loading, though they are in | `controls.setLoading({ fraction: 0.4, words: "Loading the arena" })`, and `controls.setLoading(null)` when it is done. Plain text, at most 80 characters; nothing is held up by it |
 | An icon | One line of SVG path data in `packages/sdk/src/ui/icons.ts`. Both renderers draw from it. The names a row's `icon` may be: `home`, `turn`, `room`, `leave`, `mic`, `micOff`, `list`, `vr`, `exit`, `look`, `help`, `menu`, `door`, `link`, `save`, `play`, `pause`, `next`, `previous`, `rewind`, `forward`, `shuffle`, `repeat`, `music`, `pin`, `step`, `size`, `full`, `motion`, `check`, `camera`, `selfie`, `record`, `panel`, `note`, `sound`, `soundOff`, `you`, `close`, `key`, `chat`, `people`, `bag`, `trophy`, `tip`, `invite`, `sit`, `stand`, `coin`, and for sculpting, `raise` (a mound with a plus: ground made) and `dig` (a shovel: ground taken away) |
@@ -1388,7 +1401,9 @@ after a null: it gives that sentence when that is why, and
 payment, a tip, a wallet send or a purchase is waiting for the visitor's
 answer, the kit puts nothing else to them and opens no other page of their
 sign-in address. The payment comes to the front, and the world says "Finish
-the payment that's open first." What was asked comes back at once, not asked:
+the payment that's open first." Once they have said yes to it in VR, nothing is
+left to finish, and it says "A payment is still on its way. Try again in a
+moment." What was asked comes back at once, not asked:
 null, or `{ is: "refused", words }` from `payAnswer`, `tipAnswer`,
 `walletSendAnswer` and `buyAnswer`, with that sentence to show
 (`refusedWords` gives it too). It is over as soon as the payment is answered,

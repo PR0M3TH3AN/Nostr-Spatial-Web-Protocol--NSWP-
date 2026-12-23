@@ -169,7 +169,9 @@ describe("the world's debug log", () => {
     expect(me.log.report().ran).toMatchObject({ device: "quest_3s", deviceFrom: "browser", kit: KIT_VERSION });
     const agent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Mobile VR BitBrowser/1.5-2026-12-19u Wolvic/1.5-2026-12-19u";
     const b = setup({ agent });
-    expect(b.me.text().split("\n")[0]).toMatch(/^world · build abcdef01 · BitBrowser 1\.5 \(2026-12-19u\) · engine 150 · Device not given · kit [\d.]+ · 20\d\d-\d\d-\d\d UTC · /);
+    expect(b.me.text().split("\n")[0]).toMatch(/^world · build abcdef01 · BitBrowser 1\.5 \(2026-12-19u\) · engine 150 · Device not given · kit [\d.]+ · 20\d\d-\d\d-\d\d UTC$/);
+    // Nothing of smooth seconds where none were drawn: "0 of 0" read like a fault.
+    expect(b.me.text()).not.toContain("smooth");
   });
 
   it("keeps what a browser can't tell for the copy, not the menu's lines", () => {

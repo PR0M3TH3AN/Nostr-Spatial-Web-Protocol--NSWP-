@@ -44,6 +44,8 @@ export interface ClientLogRows {
 
 export function clientLogRows(controls: Controls, log: ClientLog, now: { world(): MenuWorld | null; worldsId: string; say(word: Record<string, unknown>): void }): ClientLogRows {
   let read: { lines: string[]; copy: string } | null = null;
+  /** What is open for reading. Off is closed, whoever turned it off: another tab of the client's may have. */
+  const reading = () => (log.on() ? read : (read = null));
   const rowOf = (world: MenuWorld | null, id: string) => world?.sections.find((s) => s.id === "help")?.rows.find((r) => r.id === id);
   /** The world's log, open or closed with this one. Its Read is a press like any other, and turns it round. */
   const worldTo = (open: boolean) => {
@@ -60,28 +62,28 @@ export function clientLogRows(controls: Controls, log: ClientLog, now: { world()
     {
       id: "log-read",
       section: "help",
-      label: () => (read ? "Close the fault log" : "Read the fault log"),
+      label: () => (reading() ? "Close the fault log" : "Read the fault log"),
       hidden: () => !log.on(),
       act: () => {
-        read = read ? null : clientLogShown(log.name, log.parts(false));
+        read = reading() ? null : clientLogShown(log.name, log.parts(false));
         worldTo(!!read);
         controls.add();
       },
     },
-    { id: "log-copy", section: "help", kind: "copy", label: "Copy the fault log", copy: () => [rowOf(now.world(), "log-copy")?.copy, read?.copy].filter(Boolean).join("\n\n"), hidden: () => !read, act: () => {} },
+    { id: "log-copy", section: "help", kind: "copy", label: "Copy the fault log", copy: () => [rowOf(now.world(), "log-copy")?.copy, reading()?.copy].filter(Boolean).join("\n\n"), hidden: () => !reading(), act: () => {} },
     ...Array.from({ length: CLIENT_LOG_LINES }, (_, i) => ({
       id: `log-line-${i}`,
       section: "help",
       kind: "line" as const,
-      label: () => read?.lines[i]?.slice(0, 120) ?? "",
-      hidden: () => !read?.lines[i],
+      label: () => reading()?.lines[i]?.slice(0, 120) ?? "",
+      hidden: () => !reading()?.lines[i],
       act: () => {},
     })),
     {
       id: "log-clear",
       section: "help",
       label: "Clear the fault log",
-      hidden: () => !read,
+      hidden: () => !reading(),
       act: () => {
         log.clear();
         worldTo(false);
@@ -114,7 +116,7 @@ export function clientLogRows(controls: Controls, log: ClientLog, now: { world()
         sections: view.sections.map((s) => {
           if (s.id !== "help") return s;
           // Nor its lines while this log is closed: one read in a headset is still open there after the session.
-          const rows = s.items.filter((i) => !instead.has(i.id) && (read || !i.id.startsWith(`${now.worldsId}log-line-`)));
+          const rows = s.items.filter((i) => !instead.has(i.id) && (reading() || !i.id.startsWith(`${now.worldsId}log-line-`)));
           const mine = (id: string) => id.startsWith("log-line-");
           return { ...s, items: [...rows.filter((i) => !mine(i.id)), ...rows.filter((i) => mine(i.id)).map((i) => ({ ...i, from: log.name }))] };
         }),

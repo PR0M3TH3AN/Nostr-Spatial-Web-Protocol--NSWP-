@@ -9917,7 +9917,7 @@ ${roomName}`)));
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
     }
     if (d.t === "refused")
-      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" ? { why: d.why } : {} };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {} };
     if (d.t === "bagAdded" && hasEventShape(d.event))
       return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
     if (d.t === "asking")
@@ -18009,9 +18009,10 @@ ${e.o.says}`;
   var FROM_YOUR_PHONE = "Do this from your phone.";
   var ONE_MOMENT = "One moment, then try again.";
   var PAYMENT_FIRST = "Finish the payment that's open first.";
+  var PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
   var onDevice = false;
   var askedToWait = false;
-  var paymentOpen = false;
+  var openWords = "";
   var wordsFromSigner = "";
   function tellRefused(o) {
     onDevice = o.device;
@@ -18021,12 +18022,12 @@ ${e.o.says}`;
   function tellSlow(slow) {
     askedToWait = slow;
   }
-  function tellPaymentFirst(open3) {
-    paymentOpen = open3;
+  function tellOpen(words2) {
+    openWords = words2;
   }
   var refusedForNow = () => askedToWait;
   function refusedWords(otherwise) {
-    if (paymentOpen) return PAYMENT_FIRST;
+    if (openWords) return openWords;
     if (askedToWait) return ONE_MOMENT;
     return onDevice ? wordsFromSigner || FROM_YOUR_PHONE : otherwise;
   }
@@ -18798,7 +18799,7 @@ ${e.o.says}`;
     };
     const tell2 = (message) => {
       tellSlow(false);
-      tellPaymentFirst(false);
+      tellOpen("");
       frame2?.contentWindow?.postMessage(signerMessage(message), origin);
     };
     const panelPage = () => {
@@ -18847,41 +18848,48 @@ ${e.o.says}`;
         open3.up?.front();
       } catch {
       }
-      tellPaymentFirst(true);
+      const words2 = open3.yes ? PAYMENT_ON_ITS_WAY : PAYMENT_FIRST;
+      tellOpen(words2);
       clearTimeout(sayPaymentFirst);
       sayPaymentFirst = setTimeout(() => {
-        for (const fn of [...wordsHeard]) fn(PAYMENT_FIRST);
+        for (const fn of [...wordsHeard]) fn(words2);
       }, 0);
       return true;
     };
     const letPast = () => {
       for (const q2 of put.values()) if (q2.money) q2.past = true;
     };
+    const endBefore = (q2) => {
+      const before = q2.before ?? [];
+      delete q2.before;
+      for (const id2 of before) {
+        const earlier = put.get(id2);
+        if (!earlier) continue;
+        put.delete(id2);
+        clearTimeout(earlier.timer);
+        earlier.finish(null);
+        if (confirming?.ask === id2) {
+          confirming = null;
+          changed();
+        }
+      }
+    };
     const putToThem = (request, read6, o = {}) => {
       if (paymentFirst()) return Promise.resolve(null);
       letPast();
       return new Promise((done) => {
-        for (const [id2, earlier] of put) {
-          if (earlier.money) continue;
-          put.delete(id2);
-          clearTimeout(earlier.timer);
-          earlier.finish(null);
-          if (confirming?.ask === id2) {
-            confirming = null;
-            changed();
-          }
-        }
+        const before = [...put].filter(([, q2]) => !q2.money).map(([id2]) => id2);
         const timer = setTimeout(() => {
           put.delete(request.id);
           o.unanswered?.();
           done(null);
         }, o.within ?? 8e3);
-        put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, ...o.whole ? { whole: true } : {}, ...o.money ? { money: true } : {}, ...o.drawn ? { drawn: o.drawn } : {}, ...o.progress ? { progress: o.progress } : {} });
+        put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, before, ...o.whole ? { whole: true } : {}, ...o.money ? { money: true } : {}, ...o.drawn ? { drawn: o.drawn } : {}, ...o.progress ? { progress: o.progress } : {} });
         tell2(request);
       });
     };
     const putPayment = async (request) => {
-      if (paymentFirst()) return { is: "refused", words: PAYMENT_FIRST };
+      if (paymentFirst()) return { is: "refused", words: refusedWords(PAYMENT_FIRST) };
       const answered2 = putToThem(
         request,
         (reply) => {
@@ -18891,9 +18899,10 @@ ${e.o.says}`;
           }
           if (reply.t !== "refused") return null;
           if (reply.why === "declined") return { is: "declined" };
+          if (reply.why === "unclear") return { is: "unanswered" };
           if (reply.words) return { is: "refused", words: reply.words };
-          if (!asked2 || asked2.unpaid || asked2.since === void 0) return { is: "declined" };
-          return asked2.past || Date.now() - asked2.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS ? null : { is: "refused", words: null };
+          if (asked2?.yes || asked2?.past || asked2?.since !== void 0 && Date.now() - asked2.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS) return { is: "unanswered" };
+          return { is: "refused", words: null };
         },
         { whole: true, money: true }
       );
@@ -18920,6 +18929,7 @@ ${e.o.says}`;
       heardSince2 = true;
       if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
       if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow");
+      if (reply.t === "refused" && reply.why === "open") tellOpen(reply.words || PAYMENT_FIRST);
       if (reply.t === "ready") {
         letPast();
         asking = false;
@@ -18970,6 +18980,7 @@ ${e.o.says}`;
       const forAsk = askedFor ?? reply.id;
       const personal = put.get(forAsk);
       if (personal) {
+        if (reply.t !== "refused" || reply.why !== "open") endBefore(personal);
         const end = (answer) => {
           put.delete(forAsk);
           clearTimeout(personal.timer);
@@ -19002,8 +19013,8 @@ ${e.o.says}`;
           changed();
           return;
         }
-        if (reply.t === "refused") heard(reply.words);
-        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no ? { ...reply, why: "declined" } : reply);
+        if (reply.t === "refused" && reply.why !== "unclear") heard(reply.words);
+        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : reply);
         if (personal.shown) return;
         personal.shown = true;
         clearTimeout(personal.timer);
@@ -19402,12 +19413,12 @@ ${e.o.says}`;
       async buyAnswer(listing) {
         const asked2 = cleanListing(listing) || cleanThingSold(listing);
         if (state !== "unlocked" || !frame2 || !asked2) return { is: "unanswered" };
-        if (paymentFirst()) return { is: "refused", words: PAYMENT_FIRST };
+        if (paymentFirst()) return { is: "refused", words: refusedWords(PAYMENT_FIRST) };
         const answer = await putToThem(
           { t: "buy", id: `b${++n}`, listing: asked2 },
           (reply) => {
             if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
-            if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.words ? { is: "refused", words: reply.words } : null;
+            if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.why === "unclear" ? { is: "unanswered" } : reply.words ? { is: "refused", words: reply.words } : null;
             if (reply.t !== "bought") return null;
             const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
             return checked.ok ? { is: "bought", ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : { is: "unconfirmed", order: null };
@@ -72412,7 +72423,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     addEventListener("keydown", onSummonKey, listening);
     addEventListener("keyup", swallow, listening);
     for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) addEventListener(type, onTouch, watching3);
+    const saysUp = /* @__PURE__ */ new Map();
     const stopSay = controls2.onSay((text2, more) => {
+      const key = JSON.stringify([text2, more ?? ""]);
+      const up2 = saysUp.get(key);
+      if (up2) return up2.again();
       const line3 = el("div", { class: "say glass coming" }, text2);
       line3.addEventListener("animationend", () => line3.classList.remove("coming"), { once: true });
       const whole2 = sayWhole(text2, more);
@@ -72423,6 +72438,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         clearTimeout(going);
         clearTimeout(gone);
         line3.remove();
+        saysUp.delete(key);
         fitSays();
         keepSaysClear();
       };
@@ -72434,6 +72450,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         going = setTimeout(() => line3.classList.add("going"), stays - 600);
         gone = setTimeout(away, stays);
       };
+      const again = () => {
+        if (says.lastElementChild !== line3) {
+          saysUp.delete(key);
+          saysUp.set(key, { again, away });
+          says.append(line3);
+          fitSays();
+          keepSaysClear();
+        }
+        stay(whole2);
+      };
+      saysUp.set(key, { again, away });
       line3.addEventListener("click", (e) => {
         e.stopPropagation();
         away();
@@ -72453,7 +72480,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         line3.replaceChildren(words2, " ", open4);
       }
       says.append(line3);
-      while (says.childElementCount > 3) says.firstElementChild?.remove();
+      for (const old of [...saysUp.values()].slice(0, -3)) old.away();
       fitSays();
       keepSaysClear();
       stay(whole2);
@@ -76510,7 +76537,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       const where = signer.host ?? "your sign-in address";
       if (signer.offers && !signer.offers.includes(what)) return `${where} doesn't let a world ${to} yet. It can be done at your home.`;
-      if (paymentIsOpen(signer)) return PAYMENT_FIRST;
+      if (paymentIsOpen(signer)) return refusedWords(PAYMENT_FIRST);
       waitingFor.set(what, { then, at: Date.now() });
       signer.want([...signer.more, what]);
       const here = signer.panel;

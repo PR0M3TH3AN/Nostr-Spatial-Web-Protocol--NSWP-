@@ -148,6 +148,26 @@ try {
     await page.keyboard.press("Shift+Backquote");
     await page.waitForTimeout(300);
     check("Shift and ~ is the world's: the HUD stays away", !(await shown(".world-tile")), null);
+    // The same line said again while it is still up stands once, its time begun again (the Forge, 2026-12-22).
+    const say = (...lines) => page.evaluate((lines) => { for (const l of lines) window.__nswpTest.controls.say(l); }, lines);
+    const up = () => page.evaluate(() => [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says .say")].map((e) => e.textContent));
+    await page.waitForTimeout(4600);
+    await say("Preview · My cottage.", "Preview · My cottage.");
+    const twice = await up();
+    check("the same line said twice stands once", JSON.stringify(twice) === '["Preview · My cottage."]', twice);
+    await page.waitForTimeout(3000);
+    await say("Saved.", "Preview · My cottage.");
+    const order = await up();
+    check("said again after another line, it is the last of the two", JSON.stringify(order) === '["Saved.","Preview · My cottage."]', order);
+    await page.waitForTimeout(2400);
+    const stays = await up();
+    check("and stays its whole time from then, past when the first would have gone", stays.includes("Preview · My cottage."), stays);
+    await page.waitForTimeout(2600);
+    const after = await up();
+    check("then goes, as any line does", !after.includes("Preview · My cottage."), after);
+    await say("One.", "Two.", "Three.", "Four.", "One.");
+    const most = await up();
+    check("three lines at most, and one that had to go can be said anew", JSON.stringify(most) === '["Three.","Four.","One."]', most);
     await ctx.close();
   }
   finish("at a desk");
