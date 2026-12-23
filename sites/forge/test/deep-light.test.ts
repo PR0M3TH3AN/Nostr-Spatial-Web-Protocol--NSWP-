@@ -20,6 +20,8 @@ it("gives more of the light to the sun by day, and leaves night, cloud and airle
   const [a, b] = [parts(720, undefined, rain), parts(720, "soft", rain)]; for (const i of [0, 1]) expect(a[i] / b[i]).toBeCloseTo(1, 1);
   const shade = (light?: "soft", weather?: Climate) => resolveSky(at(720, light), weather).shade;
   expect(shade()).toBeGreaterThan(.75); expect(shade(undefined, rain)).toBeLessThan(.3); expect([shade("soft"), shade("soft", rain)]).toEqual([.74, .74]);
+  // The deep light without shadows is the same light.
+  expect(resolveSky({ ...at(720), light: "bare" })).toEqual(resolveSky(at(720)));
   expect(parts(720, undefined, undefined, { space: true })).toEqual(parts(720, "soft", undefined, { space: true }));
 });
 
