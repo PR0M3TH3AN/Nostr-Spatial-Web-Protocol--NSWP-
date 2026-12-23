@@ -195,13 +195,13 @@ function main() {
     ...(transcribe ? { transcribe } : {}),
     worlds,
     log: (line) => console.log(`[${stamp()}] ${line}`),
-    ask({ code, open, kept, replaces, world }) {
+    ask({ code, open, kept, again, replaces, world }) {
       if (nobody) {
         console.log(`[${stamp()}] A terminal was asked for, and there is nobody here to ask. Run this in a terminal of its own.`);
         return Promise.resolve(false);
       }
       waiting?.(false);
-      process.stdout.write(`\u0007\n[${stamp()}] ${world ? `The world ${world} is asking to open a terminal on this computer.\n        Its page will be able to read and type into it. Say yes only if you just asked for this.` : "Your home is asking to open a terminal on this computer."}\n        The code is ${code}. It should be the one showing ${world ? "on the panel there" : "in your home"}.\n${open ? `        ${open === 1 ? "One terminal is" : `${open} terminals are`} open already${replaces ? ", which is as many as there may be. Another ends the one nobody came back to, or the quietest" : ""}.\n` : ""}${kept ? `        ${kept === 1 ? "One waits" : `${kept} wait`} for a page, and it can take ${kept === 1 ? "that" : "one"} up.\n` : ""}        Open it? Type y and press Enter. Anything else says no: `);
+      process.stdout.write(`\u0007\n[${stamp()}] ${world ? `The world ${world} is asking to open a terminal on this computer.\n        Its page will be able to read and type into it. Say yes only if you just asked for this.` : "Your home is asking to open a terminal on this computer."}\n        The code is ${code}. It should be the one showing ${world ? "on the panel there" : "in your home"}.\n${open ? `        ${open === 1 ? "One terminal is" : `${open} terminals are`} open already${replaces ? ", which is as many as there may be. Another ends the one nobody came back to, or the quietest" : ""}.\n` : ""}${again ? "        It comes back for the one it had, which still runs.\n" : kept ? `        ${kept === 1 ? "One waits" : `${kept} wait`} for a page, and it can take ${kept === 1 ? "that" : "one"} up.\n` : ""}        Open it? Type y and press Enter. Anything else says no: `);
       return new Promise((resolve) => {
         waiting = resolve;
       });

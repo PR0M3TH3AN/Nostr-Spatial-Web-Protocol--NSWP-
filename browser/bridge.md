@@ -143,12 +143,12 @@ again with its last lines. A close by the person's own press ends it at once.
    log, link or report. It forgets it when the person closes the terminal,
    when the program ends and when they sign out.
 2. **The same page comes back** with a new grant and with `back` in its
-   request, beside `grant` and `sdp`. The Bridge doesn't ask at the computer
-   again: this page had its yes, and gets that program or nothing. If the
-   program ended while the two connected, the channel closes without
-   `ready`, and the page asks again without `back`.
+   request, beside `grant` and `sdp`. The Bridge asks at the computer as
+   always, and says that the page comes back for the one it had. After a yes
+   the page has that program, without choosing. If it ended meanwhile, the
+   page is treated like any other.
 3. **Any other page of the same opener**, the headset for what the desk
-   opened, is asked about at the computer as always. After a yes it gets
+   opened, is asked about in the same way. After a yes it gets
    `kept`, and the person chooses. The home is only told of the home's, and a
    world only of its own, whatever secret it sends.
 4. **`ready` then says `past`**: how many of the bytes that follow were

@@ -38,11 +38,14 @@ interface Hung {
   look: unknown;
   pin: unknown;
   cols: number;
+  /** What takes its program up again (terminal.ts, `onBack`). For this tab alone. */
+  back?: string;
 }
 
 export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminals {
   const { brought, controls } = o;
   const open: TerminalPanel[] = [];
+  const backs = new Map<TerminalPanel, string>();
   const sessionKey = Uint8Array.from(brought.sessionKey.match(/../g)!.map((h) => parseInt(h, 16)));
   const expires = Number(brought.grant.tags.find((t) => t[0] === "expiration")?.[1] ?? 0);
   const ranOut = () => Date.now() / 1000 >= expires;
@@ -56,7 +59,7 @@ export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminal
 
   const note = () => {
     try {
-      const hung: Hung[] = open.map((term) => ({ place: term.panel.place(), look: term.panel.look, pin: term.panel.pin, cols: term.size.cols }));
+      const hung: Hung[] = open.map((term) => ({ place: term.panel.place(), look: term.panel.look, pin: term.panel.pin, cols: term.size.cols, ...(backs.has(term) ? { back: backs.get(term)! } : {}) }));
       sessionStorage.setItem(OPEN, JSON.stringify(hung));
     } catch {
       /* after a refresh they are opened by hand */
@@ -87,12 +90,19 @@ export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminal
         ...(Array.isArray(as?.pin) ? { pin: as.pin as [number, number, number] } : {}),
         ...(o.accent !== undefined ? { accent: o.accent } : {}),
         presenting: o.presenting,
+        ...(typeof as?.back === "string" && /^[0-9a-f]{64}$/.test(as.back) ? { back: as.back } : {}),
+        onBack(back) {
+          if (back) backs.set(term, back);
+          else backs.delete(term);
+          note();
+        },
         onStatus(status) {
           if (status.at === "asking") controls.say(`Say yes at ${brought.name}. The code is ${status.code}.`);
         },
         onClosed() {
           const at = open.indexOf(term);
           if (at >= 0) open.splice(at, 1);
+          backs.delete(term);
           note();
         },
       });
@@ -124,7 +134,7 @@ export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminal
         const started = Date.now();
         const look = setInterval(() => {
           const at = term.status.at;
-          if (at === "open" || at === "closed" || at === "ended" || Date.now() - started > 90_000) {
+          if (at === "open" || at === "kept" || at === "closed" || at === "ended" || Date.now() - started > 90_000) {
             clearInterval(look);
             done();
           }

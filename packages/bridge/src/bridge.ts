@@ -41,6 +41,8 @@ export interface AskAbout {
   open: number;
   /** How many of the asker's own run on without a page, for it to take up. */
   kept: number;
+  /** The page asking had one of them before, and comes back for that one. */
+  again: boolean;
   /**
    * As many are open as may be. Opening another ends the one that has waited longest without a page, or if all have
    * one, the one that has been quiet longest.
@@ -224,10 +226,6 @@ export function createBridge(o: BridgeOptions): Bridge {
     const world = asWorld?.ok ? asWorld.value.world : undefined;
     // From here the request is the owner's. A home's grant is used up whatever happens next.
     if (!fromWorld) seen.set(grant.value.id, grant.value.expiresAt);
-    // A page that has back what the Bridge gave it the last time is let in without a new question: it had its yes, and
-    // the program is its own. Its opener must be the same too, as well as its owner.
-    const back = note.message.back;
-    if (back && theirs(back, world)) return reach(from, note.id, note.message.sdp, world, back);
     // One question at a time, and one connection being made at a time.
     if (asking || [...sessions].some((x) => x.at === "connecting")) return refuse(from, note.id, "This computer is already answering a request. Try again in a moment.", "busy with another request", true);
 
@@ -238,16 +236,17 @@ export function createBridge(o: BridgeOptions): Bridge {
       asking = true;
       say(from, note.id, { t: "wait" });
       const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), o.askTimeoutMs ?? 60_000).unref());
-      const yes = await Promise.race([o.ask({ code, session: from, ...(world ? { world } : {}), open: running.size, kept: o.lasting ? 0 : waitingFor(world).length, replaces: running.size >= most }).catch(() => false), timeout]);
+      const yes = await Promise.race([o.ask({ code, session: from, ...(world ? { world } : {}), open: running.size, kept: o.lasting ? 0 : waitingFor(world).length, again: !!theirs(note.message.back, world), replaces: running.size >= most }).catch(() => false), timeout]);
       asking = false;
       if (!yes) return refuse(from, note.id, "Nobody at the computer said yes.", "not allowed at the computer", true);
       if (o.allowForSec) allowedUntil.set(asker, now() + o.allowForSec);
     }
-    await reach(from, note.id, note.message.sdp, world);
+    await reach(from, note.id, note.message.sdp, world, note.message.back);
   }
 
-  /** The program a page may have back, by what it was given for it. */
-  function theirs(said: string, world: string | undefined): Running | undefined {
+  /** The program a page may have back, by what it was given for it. Its opener must be the same too. */
+  function theirs(said: string | undefined, world: string | undefined): Running | undefined {
+    if (!said) return undefined;
     const given = Buffer.from(said, "hex");
     return [...running].find((x) => x.back?.length === given.length && timingSafeEqual(x.back, given) && x.world === world);
   }
@@ -423,12 +422,10 @@ export function createBridge(o: BridgeOptions): Bridge {
       mine.size = { cols, rows };
       if (mine.at !== "connecting" || over || !channel) return;
       keeps = keep;
-      if (!back) return choose();
-      // Nobody at the computer was asked about this page: it has that program or nothing, never a new one. The program
-      // may have ended while the two connected, or been taken up elsewhere.
+      // What it came back for, if that still runs: it may have ended since the question, or been taken up elsewhere.
       const it = theirs(back, world);
       if (it) have(it);
-      else end("what it came back for had ended");
+      else choose();
     };
 
     // What the owner says, to be typed: sound in, words back. Only where this computer was told to listen.

@@ -28,6 +28,7 @@ import type { Panel, PanelLook, PanelPlace, Panels } from "./panels.js";
 import type { V3 } from "./panel-store.js";
 import { computerVoice } from "./speech.js";
 import { forApplication, keyBytes, pasteBytes } from "./term-keys.js";
+import { answersPresentOnly } from "./term-past.js";
 import type { EventTemplate, NostrEvent } from "@nswp/core";
 
 export type { BridgeStatus } from "./bridge-link.js";
@@ -57,6 +58,14 @@ export interface TerminalPanelOptions {
   presenting?: () => boolean;
   iceServers?: RTCIceServer[];
   onStatus?(status: BridgeStatus): void;
+  /** What `onBack` gave before a refresh: the program that ran in this terminal is taken up again with its last lines. */
+  back?: string;
+  /**
+   * What takes this terminal's program up again after the page has gone, or null once there is nothing to come back to.
+   * A home that keeps it (for this tab and this account alone, never in a log, a link or a report, and forgotten when
+   * they sign out) hands it back as `back`. Within one page the panel does this by itself.
+   */
+  onBack?(back: string | null): void;
   /** The visitor chose larger or smaller letters. A home may remember it. */
   onColumns?(cols: number): void;
   /** The panel was put away, and the connection with it. */
@@ -88,6 +97,9 @@ export interface TerminalPanel {
   copy(): Promise<boolean>;
   /** Where each button along the foot is on the panel's picture, each from 0 to 1 with y downwards. For a test to press. */
   buttons(): Record<TerminalButton, [number, number]>;
+  /** While it asks which program to take up: each one's place, 0 for another, and where to press. For a test. */
+  choices(): { place: number; at: [number, number] }[];
+  /** Put it away. What it runs is ended. */
   close(): void;
 }
 
@@ -126,6 +138,8 @@ const BUTTONS: { id: TerminalButton; label: string; w: number }[] = [
 ];
 const GAP = 12;
 
+const ago = (seconds: number) => (seconds < 60 ? "just now" : `${Math.round(seconds / 60)} min ago`);
+
 /** The nearest size there is to the one asked for. */
 export function nearestColumns(cols: number): number {
   return TERMINAL_COLUMNS.reduce((best, c) => (Math.abs(c - cols) < Math.abs(best - cols) ? c : best), TERMINAL_COLUMNS[2]);
@@ -161,6 +175,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
   let scheduled = false;
   let said: { text: string; until: number } | null = null; // a word about the last button, for a moment
   const where = o.name || "your computer";
+  let back = o.back ?? null;
 
   // The buttons, from the right-hand end of the foot.
   const placed = (() => {
@@ -231,6 +246,31 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
     }
   };
 
+  /** The rows to choose from while programs wait on the computer: each of them, then another. */
+  const rows = (): { place: number; text: string; y: number; h: number }[] => {
+    if (status.at !== "kept") return [];
+    const all = [...status.list.map((k) => ({ place: k.place, text: `Terminal ${k.place}, left ${ago(k.gone)}. Ends in ${Math.max(1, Math.round(k.left / 60))} min` })), { place: 0, text: "Open another" }];
+    const h = Math.min(150, Math.floor((H - STRIP - 190) / all.length));
+    return all.map((r, i) => ({ ...r, y: 170 + i * h, h: h - 14 }));
+  };
+  const drawRows = () => {
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = FG;
+    g.font = "56px system-ui, sans-serif";
+    g.fillText(`Still running at ${where}`, W / 2, 90, W - 120);
+    for (const r of rows()) {
+      g.fillStyle = "#1c2836";
+      g.beginPath();
+      g.roundRect(PAD * 6, r.y, W - PAD * 12, r.h, 14);
+      g.fill();
+      g.fillStyle = r.place ? FG : QUIET;
+      g.font = `${Math.min(48, Math.floor(r.h * 0.45))}px system-ui, sans-serif`;
+      g.fillText(r.text, W / 2, r.y + r.h / 2 + 2, W - PAD * 16);
+    }
+    g.textAlign = "left";
+  };
+
   const live = () => status.at === "open" || status.at === "ended";
   const scrolledBack = () => term.buffer.active.viewportY < term.buffer.active.baseY;
 
@@ -253,6 +293,10 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
       case "connecting":
         message([{ text: "Connecting…" }]);
         break;
+      case "kept":
+        drawRows();
+        hint = "Press the one to take up.";
+        break;
       case "open":
         drawScreen();
         hint = scrolledBack() ? "Looking back. Typing returns to the end." : focused ? "Typing here. Press anywhere else to stop." : "Press here to type.";
@@ -262,7 +306,11 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
         hint = `The program ended${status.code ? ` (${status.code})` : ""}. Press here to open another.`;
         break;
       case "closed":
-        message([{ text: status.why }, { text: "Press here to try again.", size: 46, color: QUIET }]);
+        message([
+          { text: status.why },
+          ...(status.keptSec && back ? [{ text: `What was running there may go on for ${Math.round(status.keptSec / 60)} minutes.`, size: 46, color: QUIET }] : []),
+          { text: status.keptSec && back ? "Press here to take it up again." : "Press here to try again.", size: 46, color: QUIET },
+        ]);
         break;
     }
     if (said && Date.now() < said.until) hint = said.text;
@@ -324,7 +372,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
     link?.send(forApplication(bytes, term.modes.applicationCursorKeysMode));
   };
   // What the emulator itself answers when a program asks it something.
-  term.onData((reply) => link?.send(reply));
+  const write = answersPresentOnly(term, (reply) => link?.send(reply));
 
   const onKey = (e: KeyboardEvent) => {
     const bytes = keyBytes(e);
@@ -434,7 +482,12 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
       cols: cell.cols,
       rows: cell.rows,
       ...(o.iceServers ? { iceServers: o.iceServers } : {}),
-      onData: (bytes) => term.write(bytes, redraw),
+      ...(back ? { back } : {}),
+      onBack(next) {
+        back = next;
+        o.onBack?.(next);
+      },
+      onData: (bytes, past) => write(bytes, past, redraw),
       onStatus(next) {
         status = next;
         if (next.at !== "open") blur();
@@ -465,6 +518,10 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
           const b = placed.find((k) => px >= k.x - GAP / 2 && px <= k.x + k.w + GAP / 2);
           if (b) return pressButton(b.id);
         }
+        if (status.at === "kept") {
+          const row = rows().find((r) => py >= r.y && py <= r.y + r.h);
+          return row && link?.take(row.place);
+        }
         if (status.at === "closed" || status.at === "ended") return connect();
         focus();
       },
@@ -485,8 +542,8 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
   );
   draw();
   connect();
-  // Leaving the page hangs up, so the computer knows at once.
-  const onLeave = () => link?.close();
+  // Leaving the page hangs up, so the computer knows at once. It isn't a press on ✕: what runs there is kept a while.
+  const onLeave = () => link?.leave();
   addEventListener("pagehide", onLeave);
 
   return {
@@ -508,6 +565,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
     setColumns,
     copy,
     buttons: () => Object.fromEntries(placed.map((b) => [b.id, [(b.x + b.w / 2) / W, (b.y + b.h / 2) / H]])) as Record<TerminalButton, [number, number]>,
+    choices: () => rows().map((r) => ({ place: r.place, at: [0.5, (r.y + r.h / 2) / H] })),
     close: () => panel.close(),
   };
 }
