@@ -75,6 +75,21 @@ between things (global illumination). A builder can switch it off and keep the s
    - A builder gets one slider for their strength, a visitor the same switch as for the sun's shadows.
    - Window rays (step 3) can use the same beams later, in the shape of the window.
 
+   **Dark deep in a wood** (the owner, 23 December: "Can we add even deeper darks in the deeper areas of dense forests? Based like on
+   how much sky is visible or something?"), in one piece with the darker foot under plants and before the god rays:
+   - Today the ground gets darker under each tree's leaves. The trees, ferns and trunks standing there don't, and the middle of a wood
+     is as light as its edge.
+   - For each place in a wood: how much of the sky is still open, from the trees around it, not only the one above. Worked out once in
+     the worker when the plants are placed, and again when they change. So a clearing and the edge stay light, and it gets darker with
+     every few steps in.
+   - The ground takes it from the leaf cover map it reads already. Each plant gets one number of its own: dark at the foot, light at
+     the top of the crown. Neither needs one more read of a texture, so it is meant for the headset too, without the sun's shadows.
+   - It takes away the light of the sky most, and only part of the sun, because sunbeams still reach the ground of a wood. Never quite
+     black: a visitor can still find the way. Rooms, night and airless worlds stay as they are.
+   - The measure: the darkest twentieth of the picture, 18 to 32 of 255 in the games by day. Pictures before and after at the edge, 10 and
+     30 metres in, and in a clearing. The cost on this laptop, then a look on the Quest.
+   - A builder sets the strength with the slider for the shade of trees that is there already.
+
 1. **The light kit.**
    - Spotlights a builder can place, with angle, soft edge, reach and colour.
    - A picture projected by a light, and a PNG as a mask: leaves, branches, a window's bars. A mask can move slowly.
