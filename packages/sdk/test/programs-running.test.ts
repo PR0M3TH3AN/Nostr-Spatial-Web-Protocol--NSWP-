@@ -43,6 +43,27 @@ describe("a program running in a terminal on the page", () => {
     terminal.close();
   });
 
+  it("still being reached after three minutes, holds nothing; a program that runs does, however long", () => {
+    vi.useFakeTimers();
+    try {
+      const { terminal, press } = open();
+      say({ at: "asking", code: "1234" });
+      vi.advanceTimersByTime(3 * 60_000 - 1);
+      expect(busy()).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(busy()).toBe(false);
+      say({ at: "closed", why: "Nobody at the computer said yes." });
+      press();
+      expect(busy()).toBe(true);
+      say({ at: "open", name: "desk", speech: false });
+      vi.advanceTimersByTime(24 * 3600_000);
+      expect(busy()).toBe(true);
+      terminal.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("holds nothing once its panel is closed, and one of two still does", () => {
     const [one, two] = [open(), open()];
     one.terminal.close();

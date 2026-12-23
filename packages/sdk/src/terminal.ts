@@ -132,6 +132,9 @@ export function nearestColumns(cols: number): number {
   return TERMINAL_COLUMNS.reduce((best, c) => (Math.abs(c - cols) < Math.abs(best - cols) ? c : best), TERMINAL_COLUMNS[2]);
 }
 
+/** How long a terminal still being reached keeps the page from loading a newer build by itself, at most. */
+const TERMINAL_REACH_MS = 3 * 60_000;
+
 export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
   const accent = `#${new THREE.Color(o.accent ?? 0xffb65c).getHexString()}`;
   const canvas = document.createElement("canvas");
@@ -423,7 +426,9 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
   };
 
   // --------------------------------------------------------------- connecting
+  let askedAt = 0;
   const connect = () => {
+    askedAt = Date.now();
     term.reset();
     status = { at: "signing" };
     link = openBridgeLink({
@@ -485,8 +490,9 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
     },
     { place: { width: 1.3, ...o.place }, keep: false, ...(o.look ? { look: o.look } : {}), ...(o.pin ? { pin: o.pin } : {}) },
   );
-  // The page isn't loaded again by itself under a program: from the first asking until it ends or the line closes.
-  const noProgram = addProgram(() => status.at !== "ended" && status.at !== "closed");
+  // The page isn't loaded again by itself under a program: from the first asking until it ends or the line closes. A
+  // terminal that never finishes opening (a signature nobody answers) holds it only so long.
+  const noProgram = addProgram(() => status.at === "open" || (status.at !== "ended" && status.at !== "closed" && Date.now() - askedAt < TERMINAL_REACH_MS));
   draw();
   connect();
   // Leaving the page hangs up, so the computer knows at once.
