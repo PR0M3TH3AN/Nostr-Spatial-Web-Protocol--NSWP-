@@ -350,7 +350,12 @@ export class Blockout {
     if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
     if(m.kind==="pond"||m.kind==="river"){
       // A ribbon sits over the visible water or stone. It never excavates.
-      const level=m.falls?.layer ? Math.max(y,waterHeight(this.plan,x,z))+35 : y-65;
+      // Over a lake, a river or the sea the pointer meets the bed. Water painted there joins the
+      // surface that is already in place, instead of running on at the height of the bed.
+      const there=waterHeight(this.plan,x,z);
+      // Where the seabed already lies deeper than the river's own, the river has ended: it builds no ridge out there.
+      const ended=there===this.state.sea && y-65<=there-(m.depth??350);
+      const level=m.falls?.layer ? Math.max(y,there)+35 : ended ? y-65 : Math.max(y-65,there);
       h=Math.min(24000,Math.max(-8000,level));
       if(prev)h=m.kind==="pond"?prev[2]:Math.min(h,prev[2]);
     }

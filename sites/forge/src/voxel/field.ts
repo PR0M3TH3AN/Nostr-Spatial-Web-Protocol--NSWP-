@@ -1,4 +1,4 @@
-import { footprint } from "./pond.js";
+import { footprint, inPond } from "./pond.js";
 /**
  * The Forge's terrain field: a signed Int16 millimetre value at every corner of a 250 mm grid (the owner's design, v0.2,
  * section 5). Below 0 is solid, above 0 is air, 0 is the surface. Kept sparse, by 32-cell chunks named "x,y,z" (floor
@@ -509,6 +509,18 @@ function supportedReach(r:Recipe,m:Mark):Mark {
   return {...m,points:m.points.slice(start,start+length)};
 }
 
+// Whether a point lies over this lake.
+function overPool(pool:Mark,[x,z]:readonly number[]) {
+  const p=pool.points;
+  if(pool.enclosed && inPond(p,x,z))return true;
+  for(let k=p.length>1?1:0;k<p.length;k++){
+    const [a,b]=p[Math.max(0,k-1)],[u,v]=p[k],dx=u-a,dz=v-b;
+    const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));
+    if((x-a-t*dx)**2+(z-b-t*dz)**2<=pool.radius**2)return true;
+  }
+  return false;
+}
+
 /** Render, collision and dirty tracking use this transient copy. Never feed
  * it back into the save, or the next pass would apply each stroke twice. */
 export function adjustedStudio(r:Recipe): Studio | undefined {
@@ -538,8 +550,10 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
     for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++) (cells[i+j*stride]??=[]).push(entry);
   }
   let changed = false;
+  const pools = visible.filter(m=>m.kind==="pond" && m.points.length);
   const marks = visible.map(m=>{
     if (m.kind !== "river") return m;
+    const ends = m.points.length>1 ? pools.filter(p=>overPool(p,m.points[0]) || overPool(p,m.points.at(-1)!)) : [];
     const depth = m.depth ?? 350;
     // A few intermediate samples let a short brush change the middle of a
     // long reach. Preserve the authored lip and landing of steep drops.
@@ -553,6 +567,8 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
         const x=Math.round(a+(u-a)*j/steps), z=Math.round(b+(v-b)*j/steps);
         const level=Math.round(h+(w-h)*j/steps);
         let y=level;
+        // Over the lake it comes from or runs into, the lake is the surface: sculpting its bed moves no water.
+        if(ends.some(p=>overPool(p,[x,z]))){if(j===steps)points.push([x,z,level]);continue;}
         const local=cells[waterCell(x)+stride*waterCell(z)]??[];
         let left=0,right=0;
         while(left<local.length || right<broad.length){
@@ -571,6 +587,12 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
     if (!moved) return m;
     // No uphill reaches even after a strong cut just above the outlet.
     for (let i=1;i<points.length;i++) points[i][2]=Math.min(points[i][2],points[i-1][2]);
+    // Dug deeper than the lake it runs into, a reach fills from the lake. It never climbs up to it.
+    const into=ends.filter(p=>overPool(p,m.points.at(-1)!)).map(p=>p.points[0][2]);
+    if(into.length){
+      const level=Math.max(...into);
+      if(m.points[0][2]>=level)for(const p of points)if(p[2]<level)p[2]=level;
+    }
     changed=true;
     return {...m,points};
   });

@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
+import * as T from "three";
+import { Blockout, groundMaterial } from "../src/blockout.js";
 import { Landscape, index } from "../src/landscape.js";
 import { cascade } from "../src/voxel/basins.js";
-import { fieldReader } from "../src/voxel/field.js";
+import { adjustedStudio, fieldReader } from "../src/voxel/field.js";
 import { normalize } from "../src/voxel/recipe.js";
 import { studio, type Mark } from "../src/voxel/studio.js";
 import { waterGeometry } from "../src/water.js";
@@ -60,4 +62,51 @@ it("accelerates over a high lip and keeps filaments across the river in all four
     expect(l.flow[2*a]*dx+l.flow[2*a+1]*dz).toBe(100);
     expect(l.level(-500*dx,-500*dz)).toBeGreaterThan(l.level(500*dx,500*dz));
   }
+});
+
+// A lake with a river running in from the north and one running out to the south.
+const lake:Mark={kind:"pond",natural:true,after:0,points:[[0,0,3900]],radius:6000,depth:1200};
+const inflow:Mark={kind:"river",natural:true,after:0,radius:1800,depth:500,points:[[0,-20000,5000],[0,-10000,4000],[0,-2000,3900]]};
+const outflow:Mark={kind:"river",natural:true,after:0,radius:1800,depth:500,points:[[0,2000,3900],[0,12000,3900],[0,22000,3000]]};
+const sculpted=(op:"add"|"dig",z:number,times=3)=>{
+  const edits=Array.from({length:times},(_,i)=>({id:i+1,op,radiusMm:4000,pointsMm:[[0,3700,z]] as [number,number,number][],
+    profile:{curve:"round" as const,height:900,core:20,noise:0,scale:8000}}));
+  const r=normalize({seed:4,terrain:{heightMm:0},edits,studio:{...studio(),marks:[lake,inflow,outflow]}});
+  const l=new Landscape(); l.compile(adjustedStudio(r)!,[],()=>true);
+  return {r,l,read:fieldReader(r)};
+};
+const along=(l:Landscape)=>Array.from({length:161},(_,i)=>l.level(125,-20000+i*250));
+
+it("keeps one falling surface from river to lake to river, however the ground at the joints is sculpted",()=>{
+  for(const op of ["add","dig"] as const)for(const z of [-7000,-5000,5000,7000]){
+    const {l,r}=sculpted(op,z), levels=along(l);
+    expect(levels.every(v=>v>0)).toBe(true);
+    // Never uphill, on the way in, over the lake or on the way out.
+    for(let i=1;i<levels.length;i++)expect(levels[i]).toBeLessThanOrEqual(levels[i-1]+1);
+    // The lake itself stands still, and the saved rivers are untouched.
+    expect(l.level(125,125)).toBe(3900);
+    expect(r.studio!.marks).toEqual([lake,inflow,outflow]);
+  }
+});
+
+it("fills a reach dug deeper than its lake from the lake",()=>{
+  const {l,read}=sculpted("dig",-8000), before=sculpted("dig",-8000,0);
+  expect(read.top(0,-8000)).toBeLessThan(before.read.top(0,-8000)-300);
+  expect(l.level(125,-7125)).toBeGreaterThanOrEqual(3900);
+  // Below the lake a dug reach does run lower.
+  const out=sculpted("dig",10000);
+  expect(out.l.level(125,14125)).toBeLessThan(3900);
+});
+
+it("paints a river out of a lake at the lake's own height, and ends it where the sea is deep",()=>{
+  const b=new Blockout(new T.Scene(),new T.Group(),groundMaterial());
+  b.bed=()=>4000;b.soil=()=>4000;
+  b.apply({...studio(),sea:2200,marks:[{...lake,points:[[0,0,3900]]}]});
+  b.refreshPlants(true);
+  b.tool="land";b.layer="river";b.waterDepth=600;
+  // The pointer meets the lake's bed at 2.7 m, then the bank, the beach, the shallows and the deep.
+  const path:[number,number][]=[[0,2.7],[2,2.75],[6,3.98],[9,4],[14,3],[18,1.9],[22,.2]];
+  b.begin(new T.Vector3(0,path[0][1],path[0][0]));
+  for(const [z,y] of path.slice(1))b.move(new T.Vector3(0,y,z));
+  expect(b.finishDrag(0).marks!.at(-1)!.points.map(p=>p[2])).toEqual([3900,3900,3900,3900,2935,2200,135]);
 });
