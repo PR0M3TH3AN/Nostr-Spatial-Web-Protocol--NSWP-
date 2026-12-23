@@ -20,12 +20,14 @@ open in the window of one's computers, and with one reload, not two. Whoever had
 **Later:** the same inside somebody else's world, which is another site; and a Bridge that keeps a program for some minutes when
 its page goes, so that it can be taken up again.
 
-**State, 23 December 2026, 05:55:**
+**State, 23 December 2026, 08:30:**
 
 - **Live since 03:20:** with a terminal open, the page no longer renews itself. It says that a newer version is ready and stays (BitPortal 730).
 - **Live since 03:43:** in somebody else's world the page around says once "A newer version of BitPortal is ready", never in a headset
   and never over an open menu. It loads nothing by itself (BitPortal 726).
-- **Being tested:** the page around renewed at a press, and the same spot afterwards (BitPortal 731, on kit 0.177.0). Agents keeps its open thread and unsent words over it (BitPortal 729).
+- **Live since 07:37:** the page around is renewed at a press of Refresh World in the menu's Help, in one's own room and Cyberspace, with
+  the same spot afterwards (BitPortal 731). Agents keeps its open thread and unsent words over it (BitPortal 729).
+- **Next (BitPortal 739):** a model chosen for the next Agents message is still lost when the menu closes, and so by Refresh too.
 - **The kit's half is live since kit 0.177.0** (`packages/sdk/src/reloaded.ts`, `programs-running.ts`; docs/controls-kit.md, "Staying put through a
   refresh"). So are a question that speaks of leaving VR only in a headset, and terminals
   that each belong to the world or home that opened them. BitPortal's trials on the desktop show the place, the room, the microphone and one reload.
