@@ -131,6 +131,9 @@ try {
       const make = window.XRWebGLBinding?.prototype.createProjectionLayer;
       if (make) window.XRWebGLBinding.prototype.createProjectionLayer = function (how) { window.__sizes.push(how?.scaleFactor ?? 1); return make.call(this, how); };
     });
+    const first = (await items()).map(([id, label]) => [id, label]), line = first.findIndex(([id]) => id === "fg-test-size-first");
+    check("what to do first stands right above the test", first[line]?.[1].endsWith("Close BitBrowser completely and open it again first. Don't open Agents before the test.") && first[line + 1]?.[0] === "fg-test-size", JSON.stringify(first.slice(line, line + 2)));
+    await shown("my-worlds"); await scroll("Smaller picture · BitBrowser only", "Save as"); await page.waitForTimeout(500); await pic("size-row"); await rest();
     await choose("Smaller picture · BitBrowser only");
     const seen = new Set(), asked = [];
     for (let part = 1; part <= 3; part++) {

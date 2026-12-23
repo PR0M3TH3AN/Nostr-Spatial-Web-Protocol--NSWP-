@@ -900,8 +900,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
   ]);
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
+  pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
+  // Read before the press: closing BitBrowser later would end the test. Agents can stay open, hidden, for up to half an
+  // hour after its menu closes, and a message arriving there could cost a frame. BitBrowser says when this line can go.
+  add({ id: "fg-test-size-first", kind: "line", label: "Before the smaller-picture test: Close BitBrowser completely and open it again first. Don't open Agents before the test.", hidden: others, act() {} });
   pages(others, [
-    ["order", "stress640", "order", "Drawing order · BitBrowser only"],
     ["size", "stress640", "size", "Smaller picture · BitBrowser only"],
   ]);
   add({

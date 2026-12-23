@@ -119,7 +119,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
   const called = (test: Walk) => names[test] + (test === "size" && part > 1 ? ", part " + part + " of " + sizes.length + "," : "");
   /** What to do, before it starts. */
   const ask = (test: Walk) => test !== "size" ? "Look straight ahead and touch nothing. " :
-    part === 1 ? "Three parts, about 40 seconds each. The middle one looks blurrier on purpose. Look straight ahead and hold your head still in each view. "
+    part === 1 ? "Three parts, about 40 seconds each. Don't open Agents until all three are done. The middle one looks blurrier on purpose. Look straight ahead and hold your head still in each view. "
       : "Look straight ahead and hold your head still again. " + (part === 2 ? "This part looks blurrier on purpose. " : "The picture is sharp again. ");
   if (next && next !== "sculpting" && here === on[next]) {
     waiting = next;
