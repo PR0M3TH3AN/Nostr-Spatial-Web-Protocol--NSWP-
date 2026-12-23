@@ -2,8 +2,10 @@
 
 - **Found:** 2026-12-23, by the NSWP builder, while mending the trial `arm-place` for kit 0.176.0. Not yet reported by a person.
 - **Who:** the NSWP builder (`packages/sdk/src/arm-up.ts`; `console.ts`; the Godot add-on places by the same sums).
-- **State (2026-12-23):** built on `menu-slides-off-the-arch`, for the kit after 0.176.0. The orchestrator chose the way from the
-  pictures. It is the owner's look: the new pictures go to the orchestrator before the merge.
+- **State:** live since kit 0.177.0 (2026-12-23, NSWP 2237). The orchestrator chose the way from the pictures and has seen the new
+  ones. All six arm trials and Godot's are green; not yet tried on a Quest.
+- **Next, for the following kit:** a long line on the wrist runs behind the hand, and the right arm's "More" is dim there. Measured
+  pictures of both arms come first. Short lines stay where the owner placed them.
 - **Related:** [headset-menu-on-the-arm](headset-menu-on-the-arm.md); the owner's Quest check 119.
 
 ## What happens

@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 04:59. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 06:20. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 15 minutes)
@@ -33,6 +33,11 @@ You never type an address on the Quest: each step names the menu or button.
   eb8cd487). You couldn't finish it before, because it didn't show how large the brush is or what had changed. Now it says each step,
   shows the brush's size, and the ground you just raised lights up in green. In the Forge: My Worlds → Performance tests →
   "Sculpting · Lantern Tarn". It asks at the end how it felt, and the result sends itself.
+
+- [ ] **5b. The arch stays free while the wrist menu is open** (Quest check 119, one minute; live since kit 0.177.0). Hold your left
+  hand in front of your chest, palm up, and press the arch to open the menu. Point at the arch again with your right hand: it
+  should light up, and a press should put the menu away. The menu opens a little nearer your hand there. Does that look right? Close
+  and reopen any BitPortal page that was still open first.
 
 ## At the computer, when it suits you
 
@@ -71,8 +76,11 @@ You never type an address on the Quest: each step names the menu or button.
 
 ## Not ready yet, nothing to do
 
-- **BitBrowser's test with a smaller picture.** It shows whether BitBrowser can become as smooth as the Quest's own browser. Forge
-  is building it; it takes three presses at most.
+- **BitBrowser's test with a smaller picture.** It shows whether BitBrowser can become as smooth as the Quest's own browser. It is
+  built and comes with the Forge's next release, with the exact steps here.
+- **The Forge's water settings, rivers that join the sea, and solid rocks.** The same release; a list of every setting comes with it.
+- **BitBrowser's windows that fit your room.** Built, off until you switch it on. It goes out as soon as a version to go back to is
+  ready, with four things to try.
 - **The texts that speak for you:** privacy pages for BitBrowser, BitUnlock and BitLogin. You get them together, once, with the few
   questions they need.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
