@@ -1,4 +1,5 @@
 import { inPond, pondCells } from "./pond.js";
+import { flares, widening } from "./mouths.js";
 // Water is sampled at cell centres. Meshing and the terrain worker
 // must agree about which stroke, pool or sea owns every cell.
 import type {Mark,Studio} from "./studio.js";
@@ -42,7 +43,16 @@ export function cascade(t: number, side: number, slope = 1) {
 // If a stroke finishes on the bank of a pond, settle its outlet to the
 // pool instead of leaving the round end of the brush hovering above it.
 // Never lift a submerged outlet or change the author's saved control points.
-export function resolveMouths(marks: Mark[]) {
+export function resolveMouths(marks: Mark[], sea?: number) {
+  const settled = settleOutlets(marks);
+  if (!settled.some(m=>m.joins && m.kind==="river")) return settled;
+  const pools = settled.filter(m=>m.kind==="pond" && m.points.length);
+  return settled.map(m=>{
+    const flare = m.falls?.layer ? undefined : flares(m,pools,sea,(fall,run)=>!!drop(fall,run));
+    return flare ? {...m,flare} : m;
+  });
+}
+function settleOutlets(marks: Mark[]) {
   const pools = marks.filter(m=>m.kind==="pond");
   if (!pools.length) return marks;
   return marks.map(m=>{
@@ -104,7 +114,7 @@ export class WaterPlan {
   protected sweep(m: Mark, hit: (a:number,i:number,j:number,k:number,px:number,pz:number,t:number,d2:number) => void) {
     // Litter and shoreline-only pages never rasterize a stroke.
     if(!this.best.length){this.best=new Float32Array(this.side**2);this.touched=new Uint32Array(this.side**2);}
-    const { points, radius: r } = m;
+    const { points } = m, wide = widening(m);
     let count = 0;
     if(m.enclosed)pondCells(points,this.minX+CELL/2,this.minZ+CELL/2,this.side,CELL,a=>{
       this.best[a]=1;
@@ -117,7 +127,7 @@ export class WaterPlan {
         [u, v] = points[k];
       const dx = u - x,
         dz = v - z,
-        len2 = dx * dx + dz * dz || 1;
+        len2 = dx * dx + dz * dz || 1, r = m.radius * (wide?.most(k) ?? 1);
       const x1 = pixel(Math.max(x, u) + r,this.minX),
         z1 = pixel(Math.max(z, v) + r,this.minZ);
       const x0 = pixel(Math.min(x, u) - r,this.minX);
@@ -125,10 +135,11 @@ export class WaterPlan {
         for (let i = x0; i <= x1; i++) {
           const px = (i + 0.5) * CELL + this.minX - x,
             pz = (j + 0.5) * CELL + this.minZ - z;
-          const t = clamp((px * dx + pz * dz) / len2),
-            d2 = (px - t * dx) ** 2 + (pz - t * dz) ** 2;
+          const t = clamp((px * dx + pz * dz) / len2);
+          let d2 = (px - t * dx) ** 2 + (pz - t * dz) ** 2;
+          if (wide) d2 = wide.near(k, t, Math.sqrt(d2)) ** 2;
           const a = i + j * this.side;
-          if (d2 >= r * r || (this.best[a] && d2 + 1 >= this.best[a])) continue;
+          if (d2 >= m.radius * m.radius || (this.best[a] && d2 + 1 >= this.best[a])) continue;
           if (!this.best[a]) this.touched[count++] = a;
           this.best[a] = d2 + 1;
           hit(a,i,j,k,px,pz,t,d2);
@@ -198,7 +209,7 @@ export class WaterPlan {
     this.flow.fill(0);
     this.drained?.fill(0);
     this.rivers.length=0;
-    for (const m of resolved ? s.marks??[] : resolveMouths(s.marks ?? [])) {
+    for (const m of resolved ? s.marks??[] : resolveMouths(s.marks ?? [],s.sea)) {
       if (m.falls?.layer || (m.kind!=="river" && m.kind!=="pond" && m.kind!=="drain")) continue;
       if(m.kind==="drain")this.drained??=new Uint8Array(this.side*this.side);
       if(m.kind==="river") this.rivers.push(m);

@@ -1,6 +1,8 @@
 import { isTestMap } from "./test-maps.js";
 import { runningBuild } from "nswp-sdk/three";
 import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
+import type { Order } from "./ground-order.js";
+import { sizeSent, type SizePart } from "./size-test.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
 import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, type Quest, type Ran } from "./ran.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -21,10 +23,12 @@ export type Drawn = {
   height: number | null;
   samples: 1 | 2 | 4 | null;
   backend: "opengles" | "vulkan" | "other" | null;
+  /** Where the smoothing is worked out: inside the graphics chip, or with a copy of the picture. Missing where nobody said. */
+  resolve?: "inPlace" | "copy";
 };
 /** One view's graphics chip, from a browser that can read it (BitBrowser). */
-type Chip = { gpuMs: number | null; busy: number | null; MHz: number | null; stale: number | null };
-export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit; load: Load | null; /** The added-load test only. */ steps?: Steps };
+type Chip = { gpuMs: number | null; busy: number | null; MHz: number | null; stale: number | null; /** One-second readings it comes from. */ seconds: number | null };
+export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit; load: Load | null; /** BitBrowser's switch for overlapped frames. Null is "not known", never "off". */ overlap?: boolean | null; /** The added-load test only. */ steps?: Steps };
 /** What the page knows of the visit a test ran in, as it began. */
 export type Visit = {
   /** How much softer the page asked for the edges of the view, 0 to 100; null where the browser has no such setting. */
@@ -68,13 +72,17 @@ function visitNow(xr: XR | undefined, tileSmoothing: boolean): Visit {
     tileSmoothing,
   };
 }
+const smoothed = { inPlace: "edges smoothed inside the graphics chip", copy: "edges smoothed with an extra copy of the picture" };
 /** "12 minutes in VR before it · speed test 2 of this visit · …": the visit in plain words. */
-export function visitLine({ visit: v }: Measured) {
+export function visitLine({ visit: v, drawn, overlap, steps }: Measured) {
   return [
     v.vrMinutes === null ? "" : v.vrMinutes + (v.vrMinutes === 1 ? " minute" : " minutes") + " in VR before it",
     "speed test " + v.runInVisit + " of this visit",
     v.foveationAsked === null ? "this browser has no setting for softer edges of view" : "softer edges of view asked for: " + v.foveationAsked + "%",
-    "quick edge smoothing " + (v.tileSmoothing ? "offered" : "not offered") + " by the browser",
+    // BitBrowser never offers a page the quick way, and may well use it itself: there only its own word counts.
+    drawn.resolve ? smoothed[drawn.resolve] : inBitBrowser() ? "" : "quick edge smoothing " + (v.tileSmoothing ? "offered" : "not offered") + " by the browser",
+    // The added-load test says it in a line of its own.
+    typeof overlap === "boolean" && !steps ? "overlapped frames " + (overlap ? "on" : "off") : "",
   ].filter(Boolean).join(" · ");
 }
 
@@ -161,29 +169,42 @@ export class DrawnRun {
     if (parts) this.parts.push(partsOf(await parts));
     this.asked = undefined;
     this.page = same(this.page, page);
-    if (said)
+    if (said) {
+      const samples = oneOf([1, 2, 4] as const, said.samples), resolve = oneOf(["inPlace", "copy"] as const, said.resolve);
       this.told = same(this.told, {
         route: oneOf(["base", "projection"] as const, said.route),
         width: whole(said.width, 8192, 1),
         height: whole(said.height, 8192, 1),
-        samples: oneOf([1, 2, 4] as const, said.samples),
+        samples,
         backend: oneOf(["opengles", "vulkan", "other"] as const, said.backend),
+        // One sample leaves nothing to smooth.
+        ...(resolve && samples !== 1 && { resolve }),
       });
+    }
     this.chips.push(said && {
       // Hundredths of a millisecond, as it says them.
-      gpuMs: typeof said.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null, busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000),
+      gpuMs: typeof said.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null, busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000), seconds: whole(said.seconds, 60),
     });
+  }
+  /** The chip in the part just read, or null where the browser said nothing. */
+  get chip() {
+    return this.chips.at(-1) ?? null;
+  }
+  /** Whether the browser overlapped its frames, once `end` was called. Null is "not known". */
+  get overlap() {
+    return vrOf(this.working.vr)?.overlapFrames ?? null;
   }
   /** One clock for the whole run: the browser's if it measured anything, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
-    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load } = this;
+    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load, overlap } = this;
     const steps = this.loops && { steps: { ...this.loops, vr: vrOf(this.working.vr), frameParts: this.parts.some((p) => p) ? this.parts : null, drawOrders: null } };
-    if (this.chips.some((c) => c && Object.values(c).some((v) => v !== null)))
+    // How long it listened is no figure of the chip's.
+    if (this.chips.some((c) => c && [c.gpuMs, c.busy, c.MHz, c.stale].some((v) => v !== null)))
       return {
         rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
-        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load, ...steps },
+        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load, overlap, ...steps },
       };
-    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit, load, ...steps } };
+    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit, load, overlap, ...steps } };
   }
 }
 
@@ -250,7 +271,8 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
   // Never a time in VR nobody measured.
   if (more.visit.vrMinutes === null) return;
   const views = isTestMap(r.test), emulated = r.session === "xr-emulated";
-  const load = choice.ran.browser === "bitbrowser" && choice.ran.device in quests ? more.load : null;
+  const headset = choice.ran.browser === "bitbrowser" && choice.ran.device in quests, load = headset ? more.load : null;
+  const { resolve, ...drawn } = more.drawn;
   return {
     v: 4 as const,
     project: "forge" as const,
@@ -270,7 +292,10 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
     reach: r.reach,
     hz: r.hz === null ? null : Math.round(r.hz),
     refreshSource: r.hz === null ? null : r.hzSource,
-    ...more.drawn,
+    ...drawn,
+    // Both only as BitBrowser said them. Left out, they read as "not known".
+    ...(headset && resolve && { resolve }),
+    ...(headset && typeof more.overlap === "boolean" && { overlapFrames: more.overlap }),
     foveationAsked: more.visit.foveationAsked,
     tileSmoothing: more.visit.tileSmoothing,
     warmupS: Math.round(r.warmupS * 10),
@@ -297,7 +322,7 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
 export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, build = runningBuild()) {
   const whole = more.steps && speedReport(r, more, { ...choice, keep: false }, build);
   if (!whole || !more.steps || r.mapName !== "bellwater640" || r.rows.length !== 12) return;
-  const { keep: _, rows, ...top } = whole, { loops, loopsFrom, vr, frameParts, drawOrders } = more.steps;
+  const { keep: _, overlapFrames: __, rows, ...top } = whole, { loops, loopsFrom, vr, frameParts, drawOrders } = more.steps;
   // An amount can only have been measured by a browser that times graphics.
   if (loopsFrom === "measured" && !more.graphics || loops.length !== 3) return;
   const headset = choice.ran.browser === "bitbrowser" && choice.ran.device in quests;
@@ -312,6 +337,23 @@ export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, bu
     drawOrders: headset ? drawOrders : null,
   };
 }
+/** The drawing-order test's: what a speed test says of the run, and its twelve steps. Only BitBrowser times graphics well enough. */
+export function orderReport(r: Readout, more: Measured, drawOrders: Order[] | null, choice: { ran: Ran }, build = runningBuild()) {
+  const whole = drawOrders && more.graphics === "bitbrowser" && r.mapName === "bellwater640" && speedReport(r, more, { ...choice, keep: false }, build);
+  if (!whole) return;
+  const { keep: _, rows: __, overlapFrames: ___, ...top } = whole;
+  return { ...top, v: 8 as const, test: "order" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, drawOrders };
+}
+/** The smaller-picture test's: what is said of its first part, then each part's picture and its three views. */
+export function sizeReport(r: Readout, more: Measured, parts: readonly SizePart[], choice: { ran: Ran }, build = runningBuild()) {
+  const sent = sizeSent(parts), [first] = parts;
+  const whole = sent && r.mapName === "bellwater640" && speedReport(r, { ...more, drawn: first.drawn, visit: first.visit, graphics: "bitbrowser" }, { ...choice, keep: false }, build);
+  if (!whole) return;
+  const { keep: _, rows: __, overlapFrames: ___, ...top } = whole;
+  return { ...top, load: null as Load | null, v: 9 as const, test: "size" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, ...sent };
+}
+export type SizeReport = NonNullable<ReturnType<typeof sizeReport>>;
+export type OrderReport = NonNullable<ReturnType<typeof orderReport>>;
 export type SpeedReport = NonNullable<ReturnType<typeof speedReport>>;
 export type StepsReport = NonNullable<ReturnType<typeof stepsReport>>;
 /**
@@ -328,17 +370,17 @@ export class SpeedShare {
   private run?: { readout: Pick<Readout, "session">; when: Date };
   private result?: Result;
   constructor(private readonly kit: WorldKit, private readonly forge: Forge) {}
-  /** A test ran to its end. Its result goes at once, or as soon as they have said which Quest it is. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
-  offer(readout: Readout, more: Measured, sample?: Sample, answer = "") {
+  /** A test ran to its end. Its result goes at once, or as soon as they have said which Quest it is. `orders`: the drawing-order test's steps, null where they say nothing. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
+  offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null, sizes?: SizePart[]) {
     this.clear();
     if (!speedAllowed(this.forge, sample)) return;
     const run = { readout, when: new Date() }, ran = this.ran(run);
     // The added-load test goes nowhere until its switch is on, and then only from a browser that has sent a speed test before.
-    const closed = !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
-    const body = closed ? undefined : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
+    const closed = !sizes && !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
+    const body = closed ? undefined : sizes ? sizeReport(readout, more, sizes, { ran }) : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
     this.run = run;
     if (!body) return;
-    const result: Result = (this.result = { own: true, body, load: more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });
+    const result: Result = (this.result = { own: true, body, load: sizes ? null : more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });
     keep(result);
     if (result.state === "unconfirmed") this.send(answer && answer + " ");
   }
@@ -388,11 +430,11 @@ export class SpeedShare {
     const load = () => loadLine(this.result!.body.ran, this.result!.load);
     return [
       line("-share-ran", () => ranLine(this.result!.body.ran)),
-      line("-share-load", load, () => !load()),
+      line("-share-load", load, () => this.result!.body.v === 9 || !load()),
       line("-share-what", () => "The result holds these numbers, the map, how it was drawn and Forge's build. BitPulse's operator and the operator's own AI assistants can read it."),
       line("-share-names", () => "The result names your browser and its version, your headset and its software version, the day, how long you had been in VR and how many tests you had run."),
       line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery." +
-        (this.result?.body.v === 5 ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : "")),
+        (this.result?.body.v === 5 ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : ""), () => this.result!.body.v === 9),
       line("-share-when", () => "It goes by itself when a test ends, unless you switch sharing off or your browser asks not to be tracked. Cloudflare sees your IP. BitPulse deletes it after 90 days, and its backups after up to 30 more."),
       {
         id: id + "-share-quest", section, hidden: () => hidden() || !this.run || !asksQuest(this.run.readout.session) || !personsQuest() && !namedQuest(),

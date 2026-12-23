@@ -35,7 +35,7 @@ import { JUMP_GRAVITY, JUMP_HEIGHT } from "./jump.js";
 import { DOUBLE_TAP, DRAG_LOOK, FACE_RATE, LEVEL_RATE, PATH_MOST, TAP_REACH, TILT_LIMIT, TOP_SPEED, WALK_SPEED } from "./stroll.js";
 import { clientPanelOpen, onClientSignIn } from "./client-frame.js";
 import { clientFreesMouse, onClientFreesMouse } from "./mouse-free.js";
-import { freshAction } from "./ui/fresh.js";
+import { freshAction, sayInVr } from "./ui/fresh.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { offerHeadset, type HeadsetOffer } from "./ui/headset.js";
 import { hostVrAside } from "./ui/vr-aside.js";
@@ -374,6 +374,7 @@ export function menu(options?: string): string {
   addSoundControls(c, s, { quiet: (cue) => above?.has === true && MENU_CUES.includes(cue) });
   s.stepBack(musicAbove);
   // The latest, always, as in a Three.js world (ui/fresh.ts).
+  sayInVr(c, () => vr.presenting);
   c.add(freshAction(c, { busy: () => vr.presenting }));
   // A paid world's gate that was begun before its menu: its control joins the menu now, ahead of the world's doors.
   rowsForGate();

@@ -8,6 +8,8 @@ import type { WaterFX } from "./environment.js";
 // Neither changes when the camera, sky or wave clock moves.
 const side = N / 2,
   capacity = 192;
+/** Water with less area than this, or nowhere deeper, is a puddle. */
+const puddle = { areaM2: 12, depthMm: 150 };
 type Bed = (x: number, z: number, ceiling: number) => number;
 // Re-index the same three rings at every distance. Keep both ends of logs
 // on their original slope, including when they straddle the water line.
@@ -65,6 +67,27 @@ export class Coast {
   constructor(private group: T.Group) {
     this.texture.magFilter = this.texture.minFilter = T.LinearFilter;
     this.farTexture.magFilter = this.farTexture.minFilter = T.LinearFilter;
+  }
+  /**
+   * A puddle has no surf. Water smaller than this, or shallower, would be nothing but shore, and so nothing but foam: it is
+   * told as lying far from land, which the foam reads as open water. Its depth, and so its colour, stays as it is.
+   */
+  private still(step: number) {
+    const a = this.data, seen = new Uint8Array(side * side), pool: number[] = [], small = puddle.areaM2 / (step / 1000) ** 2, shallow = ((puddle.depthMm + 250) * 255) / 8000;
+    for (let start = 0; start < seen.length; start++) {
+      if (seen[start] || !a[2 * start + 1]) continue;
+      seen[start] = 1; pool.length = 0; pool.push(start);
+      let deepest = 0;
+      for (let n = 0; n < pool.length; n++) {
+        const k = pool[n], i = k % side;
+        deepest = Math.max(deepest, a[2 * k]);
+        for (const o of [i ? k - 1 : -1, i < side - 1 ? k + 1 : -1, k - side, k + side]) {
+          if (o < 0 || o >= seen.length || seen[o] || !a[2 * o + 1]) continue;
+          seen[o] = 1; pool.push(o);
+        }
+      }
+      if (pool.length < small || deepest < shallow) for (const k of pool) a[2 * k + 1] = 255;
+    }
   }
   private measure(plan: Landscape, sample: Bed) {
     const step = (plan.half * 2) / side, origin = plan.half - step / 2, depth = new Float32Array(side * side), away = new Float32Array(side * side);
@@ -159,6 +182,7 @@ export class Coast {
           }
         }
       }
+      this.still(step);
       this.texture.needsUpdate = true;
       if (fx?.surf !== undefined) this.measure(plan, sample);
     }

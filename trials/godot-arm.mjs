@@ -13,6 +13,10 @@
 //      in its plane (its normal within 3° of the forearm's, its lower edge along it, 9 to 11.5 cm up it from the
 //      wrist, 2 to 3 cm off its middle across it and 2.5 to 4 cm out on the face seen), at 0.26 of its size, and the arch pressed again puts it away.
 //   E. The world's tile pressed: the world's own tab, in the same menu on the arm.
+//   H. The arm before the chest, the side toward the hand that presses (docs/backlog/arch-covered-by-the-menu.md): the
+//      world's own tab open from E, the arch pressed goes to BitPortal's menu and pressed again puts it away, as in the
+//      kit's own worlds; pressed once more it opens slid toward the hand, the middle of its lower edge past the wrist;
+//      and the arch and the world's tile light from that hand with the menu open.
 //   F. The palm turned back in: after a moment the tiles go, and the menu with them.
 //   G. Hands with no grip (an engine that gives none): the arm isn't used, and B still opens the menu, as before.
 // What is real: this checkout's export of the Godot example (`npm run build:godot`), its add-on and its engine script,
@@ -102,8 +106,8 @@ try {
   const by = (v, k) => v.map((x) => x * k);
   const norm = (v) => by(v, 1 / Math.hypot(...v));
   // The left forearm held out in front, a little low: its grip 35 cm ahead, 30 cm down, the forearm running back.
-  const leftAt = add(head, by(ahead, 0.35), [0, -0.3, 0], by(right, -0.05));
-  const rightAt = add(head, by(ahead, 0.25), [0, -0.35, 0], by(right, 0.2));
+  let leftAt = add(head, by(ahead, 0.35), [0, -0.3, 0], by(right, -0.05));
+  let rightAt = add(head, by(ahead, 0.25), [0, -0.35, 0], by(right, 0.2));
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   /**
@@ -215,8 +219,51 @@ try {
   const e = await until(async () => { const x = await con(); return x.open && x.shown ? x : null; }, 10000);
   rightExtra = {};
   await send();
-  const rows = await page.evaluate(() => JSON.parse(window.NSWP.console("{}")).rows?.map((r) => r.id) ?? []);
+  const rowsNow = () => page.evaluate(() => JSON.parse(window.NSWP.console("{}")).rows?.map((r) => r.id) ?? []);
+  const rows = await rowsNow();
   check("E. the world's tile pressed opens the world's own tab on the arm, with its row", !!e && (await arm()).mount === "wrist" && rows.includes("act:world-loadout-rifle"), { console: e, rows });
+
+  // ---- H. The arm before the chest, the pressing hand to its right: the menu's side is that hand's.
+  leftAt = add(head, by(ahead, 0.32), [0, -0.3, 0], by(right, 0.1));
+  rightAt = add(head, by(ahead, 0.1), [0, -0.2, 0], by(right, 0.36));
+  aimAt = null;
+  await send();
+  await page.waitForTimeout(1200);
+  const onWorldTab = async () => (await rowsNow()).includes("act:world-loadout-rifle");
+  /** One press of the arch, and whether `then` came true by it: `was` says that it wasn't true before. */
+  const pressArch = async (then) => {
+    const was = !!(await then());
+    aimAt = (await arm()).arch_at;
+    await send();
+    const on = await until(async () => { const x = await arm(); return x.aimed === "open" ? x : null; }, 5000);
+    rightExtra = { trigger: 1 };
+    await send();
+    const got = await until(then, 6000);
+    rightExtra = {};
+    await send();
+    await page.waitForTimeout(700);
+    return { on: !!on, was, got: !!got, ok: !!on && !was && !!got };
+  };
+  const isOpen = async () => { const x = await con(); return x.open === true && x.shown === true; };
+  const isShut = async () => (await con()).open === false;
+  const h0 = await pressArch(async () => (await isOpen()) && !(await onWorldTab()));
+  check("H. the arm before the chest, the world's own tab open: the arch lights and its press goes to BitPortal's menu", h0.ok, { h0, arm: await arm(), console: await con(), rows: await rowsNow() });
+  const h1 = await pressArch(isShut);
+  check("H. the arch lights with BitPortal's menu open, and its press puts the menu away", h1.ok, { h1, arm: await arm(), console: await con() });
+  const h2 = await pressArch(isOpen);
+  const hArm = await arm();
+  const hCon = await con();
+  const hWant = archWanted(leftAt, palm, questZ(palm, by(ahead, -1)));
+  const hLower = hCon?.up && hArm.console_at ? add(hArm.console_at, by(hCon.up, -(hCon.size?.[1] ?? 0) / 2), by(hWant.wrist, -1)) : null;
+  const hUp = hLower ? dot(hLower, hWant.elbow) : null;
+  check("H. pressed again it opens there slid toward the hand: the middle of its lower edge 1 to 9 cm past the wrist", h2.ok && hUp !== null && hUp < -0.01 && hUp > -0.09, { h2, hUp });
+  aimAt = hArm.world_at;
+  await send();
+  const hWorld = await until(async () => { const x = await arm(); return x.aimed === "world" ? x : null; }, 5000);
+  aimAt = hArm.arch_at;
+  await send();
+  const hArch = await until(async () => { const x = await arm(); return x.aimed === "open" ? x : null; }, 5000);
+  check("H. with it open, the world's tile and the arch both light from that hand", !!hWorld && !!hArch, await arm());
 
   // ---- F. The palm turned back in: the tiles go, and the menu with them.
   aimAt = null;

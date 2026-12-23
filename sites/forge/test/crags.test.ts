@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import * as T from "three";
+import { Landscape } from "../src/landscape.js";
+import { studio } from "../src/voxel/studio.js";
 import { Crags } from "../src/crags.js";
 import type { Mark } from "../src/voxel/studio.js";
 
@@ -224,4 +226,111 @@ it("passes over shingle, and moves or removes what is solid with the stone",()=>
   expect(crags.clear(12,3,2,1.6)).toBe(true);
   crags.rebuild([],undefined,bed);
   expect(crags.clear(7,3,2,1.6)).toBe(true);
+});
+
+// A calm river on flat ground at 4 m, among the ground as it would be drawn.
+const calm:Mark={kind:"river",radius:2500,depth:600,natural:true,after:0,points:Array.from({length:25},(_,i)=>[0,-24000+i*2000,3900]),falls:{rocks:100}};
+const laid=(marks:Mark[],ground:(x:number,z:number)=>number,sea?:number)=>{
+  const plan=new Landscape(); plan.compile({...studio(),marks,...(sea===undefined?{}:{sea})},[],()=>true);
+  return new Crags(new T.Group()).prepare(marks,plan,ground).pieces;
+};
+
+it("finds the ground anew where it was dug away beside a rock, and leaves every other rock where it was",()=>{
+  const flat=()=>3900,before=laid([calm],flat),large=before.filter(p=>p.box.max.x-p.box.min.x>1.8&&Math.abs(p.stone.x)>1500);
+  expect(large.length).toBeGreaterThan(8);
+  let slid=0,gone=0;
+  for(const was of large){
+    // A pit three metres deep, just beside it.
+    const {x,z}=was.stone,pit=(a:number,b:number)=>Math.hypot(a-x-900,b-z)<900?900:3900;
+    const after=laid([calm],pit),now=after.find(p=>p.stone.id===was.stone.id);
+    if(!now)gone++;
+    else if(now.stone.x!==x||now.stone.z!==z)slid++;
+    for(const p of after){
+      const old=before.find(q=>q.stone.id===p.stone.id);
+      if(old&&Math.hypot(p.stone.x-x-900,p.stone.z-z)>4500)expect([p.stone,p.box]).toEqual([old.stone,old.box]);
+      // Nothing with its middle over the pit still stands at the height of the old bank.
+      if(pit(p.stone.x,p.stone.z)===900)expect(p.box.min.y).toBeLessThan(.95);
+    }
+  }
+  expect(slid+gone).toBeGreaterThan(large.length/3);
+});
+
+it("keeps the rocks at a mouth small and out of the opening, and moves none of a river that has no mouth",()=>{
+  const lake:Mark={kind:"pond",natural:true,after:0,points:[[0,30000,3900]],radius:9000,depth:1400};
+  const wide=(p:{box:T.Box3})=>Math.max(p.box.max.x-p.box.min.x,p.box.max.z-p.box.min.z);
+  const plain=laid([lake,calm],()=>3300),open=laid([lake,{...calm,joins:true}],()=>3300);
+  const at=(list:typeof open,from:number,to:number)=>list.filter(p=>p.stone.z>=from&&p.stone.z<to);
+  expect(Math.max(...at(plain,17000,24000).map(wide))).toBeGreaterThan(2.5);
+  expect(Math.max(...at(open,19000,24000).map(wide))).toBeLessThan(1.7);
+  expect(at(open,17000,24000).length).toBeGreaterThan(3);
+  // Upstream only those that stood inside a larger one are gone, and no other moved.
+  const above=at(plain,-24000,-6000).map(p=>JSON.stringify([p.stone,p.box])),kept=at(open,-24000,-6000).map(p=>JSON.stringify([p.stone,p.box]));
+  expect(kept.filter(p=>!above.includes(p))).toEqual([]);
+  expect(kept.length).toBeGreaterThan(.6*above.length);
+});
+
+/** Each stone's lowest ring of corners, and the widest one just above it, in mm. */
+const rings=(marks:Mark[],ground:(x:number,z:number)=>number,sea?:number)=>{
+  const plan=new Landscape(); plan.compile({...studio(),marks,...(sea===undefined?{}:{sea})},[],()=>true);
+  const {pieces,full,geometry}=new Crags(new T.Group()).prepare(marks,plan,ground),at=geometry!.attributes.position;
+  return pieces.map(p=>{
+    const all=full.slice(p.start,p.end),first=Math.min(...all),count=Math.max(...all)-first+1,step=count===28?4:count===66?6:8;
+    const ring=(k:number)=>Array.from({length:count/step},(_,j)=>first+j*step+k).map(i=>[at.getX(i)*1000,at.getY(i)*1000,at.getZ(i)*1000]);
+    return {stone:p.stone,box:p.box,foot:ring(0),edge:ring(1)};
+  });
+};
+
+it("stands every rock of a calm river in the ground with all of its foot, and as wide as it looks",()=>{
+  // The river's own channel, and a ditch across its banks.
+  const ground=(x:number,z:number)=>Math.abs(z%6000)<500?2700:Math.abs(x)<2300?3100:4000;
+  const all=rings([calm],ground);
+  expect(all.length).toBeGreaterThan(40);
+  const shares:number[]=[];
+  for(const {stone,foot,edge} of all){
+    for(const [x,y,z] of foot)expect(y-ground(Math.round(x),Math.round(z)),`${stone.id}`).toBeLessThanOrEqual(0);
+    const wide=(r:number[][])=>r.reduce((n,[x,,z])=>n+Math.hypot(x-stone.x,z-stone.z),0)/r.length;
+    shares.push(wide(foot)/wide(edge));
+  }
+  // It was two thirds: the edge hung out over the water beside it.
+  expect(shares.sort((a,b)=>a-b)[shares.length>>1]).toBeGreaterThan(.85);
+});
+
+it("steps a corner back from a drop deeper than the rock is wide, so that none grows a leg down it",()=>{
+  const cliff=(x:number)=>x>2700?-20000:3900;
+  const near=rings([calm],cliff).filter(s=>s.stone.x<=2700&&s.box.max.x>2.7);
+  expect(near.length).toBeGreaterThan(3);
+  for(const {box,foot} of near){
+    const size=Math.max(box.max.x-box.min.x,box.max.z-box.min.z);
+    expect(3.9-box.min.y).toBeLessThan(1.6*size);
+    for(const [x] of foot)expect(x).toBeLessThanOrEqual(2701);
+  }
+});
+
+it("sets no rock into a larger one along a joined river",()=>{
+  const lake:Mark={kind:"pond",natural:true,after:0,points:[[0,30000,3900]],radius:9000,depth:1400};
+  const inside=(list:ReturnType<typeof rings>)=>list.filter(a=>list.some(b=>{
+    const c=b.box.getCenter(new T.Vector3()),s=b.box.getSize(new T.Vector3()),t=a.box.getSize(new T.Vector3());
+    return a!==b&&s.x*s.z>1.5*t.x*t.z&&((a.stone.x/1000-c.x)/s.x)**2+((a.stone.z/1000-c.z)/s.z)**2<.1;
+  })).length;
+  const plain=rings([lake,calm],()=>3300),joined=rings([lake,{...calm,joins:true}],()=>3300);
+  // The densest river there is: 23 of its 91 rocks stood inside others. The few left are nearly as large as what they stand in.
+  expect(inside(plain)).toBeGreaterThan(15);
+  expect(inside(joined)).toBeLessThan(5);
+  expect(joined.length).toBeGreaterThan(.65*plain.length);
+});
+
+it("keeps every corner of a rock where part of the ground beside it is not loaded, and settles it once it is",()=>{
+  const known=(x:number)=>x>2600?NaN:3900;
+  const half=rings([calm],known),whole=rings([calm],()=>3900);
+  expect(half.length).toBeGreaterThan(20);
+  for(const {foot,edge} of half)for(const at of [...foot,...edge])expect(at.every(Number.isFinite)).toBe(true);
+  // Those over known ground alone stand just as they do with all of it loaded.
+  const at=(list:typeof half)=>new Map(list.filter(p=>p.box.max.x<2).map(p=>[p.stone.id,p.foot]));
+  // (With fewer rocks in all, more small ones find room, so only those in both are compared.)
+  const all=at(whole),both=[...at(half)].filter(([id])=>all.has(id));
+  expect(both.length).toBeGreaterThan(20);
+  for(const [id,foot] of both)expect(foot).toEqual(all.get(id));
+  const plan=new Landscape(); plan.compile({...studio(),marks:[calm]},[],()=>true);
+  const crags=new Crags(new T.Group()); crags.rebuild([calm],plan,known);
+  expect([crags.unchanged(known),crags.unchanged(()=>3900)]).toEqual([true,false]);
 });

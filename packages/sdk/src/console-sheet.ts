@@ -54,6 +54,8 @@ export interface SheetMenu {
   pick(raycaster: THREE.Raycaster): string | null;
   /** How far along its ray the last `pick` met the menu, in metres. */
   readonly far: number;
+  /** How wide the bar is, in metres at the menu's own size: 0 where none is shown. */
+  barWide(presence: string): number;
   aim(hit: string | null): void;
   /** Do what pressing it does. Says "close" where it closed the menu. */
   press(hit: string): "close" | void;
@@ -275,6 +277,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   const s: SheetMenu = {
     surface: sheet,
     get far() { return far; },
+    barWide(presence) {
+      const B = drawing().barLayout;
+      return presence === "full" && B?.keys.length ? B.width * perPx() : 0;
+    },
     get layout() { return drawing().sheetLayout; },
     grabSlider(hit) {
       if (!hit.startsWith("sheet:act:")) return null;
@@ -419,7 +425,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     },
     update(dt, session, next, presence) {
       mount = next;
-      barShown = next === "floating" && presence === "full" && (drawing().barLayout?.keys.length ?? 0) > 0;
+      barShown = next === "floating" && s.barWide(presence) > 0;
       bar.visible = barShown;
       // The sticks, while a ray is on the sheet: up and down the list, or along the strip of tabs.
       if (aimed && aimed !== "pane" ? aimed.startsWith("sheet:") : aimed === "pane") {

@@ -27,6 +27,7 @@ import { openForgePage, opening } from "./opening.js";
 import { carry, type Test } from "./carried-test.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
 import { outboxRows } from "./outbox.js";
+import { inBitBrowser } from "./ran.js";
 import { worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -881,10 +882,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (test) carry(test);
     openForgePage(path, f.inXR);
   });
+  // The station in the world starts it too, also where its row has stepped back.
+  f.speedTest = () => void leaveFor("/?example=stress640", "Opening performance test…", "starting a performance test", "speed");
   f.leaveTest = () => void leaveFor("/", "Opening Forge…", "going back");
   // One press runs a test and sends its result (quest-tests.ts, share-tests.ts). Only the tests a builder is asked for now
   // stand here: `?tests=all` in the address brings the others back, for whoever works on what they measure.
-  const others = () => main() || params.get("tests") !== "all";
+  const all = params.get("tests") === "all", others = () => main() || !all;
+  // Only BitBrowser times graphics well enough for the smaller picture. There it takes the speed test's place for now: it
+  // draws three of the same nine views at full size, twice.
+  const sizeTest = () => main() || !(all || inBitBrowser()), speedTest = () => main() || !all && inBitBrowser();
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
   add({ id: "fg-test-goes", kind: "line", label: "One press starts a test. " + goesWhere, hidden: main, act() {} });
   add({ ...shareSwitch(kit, "fg-test-share", "my-worlds"), hidden: main });
@@ -895,12 +901,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       act: () => void leaveFor(`/?example=${example}`, "Opening performance test…", "starting a performance test", test),
     });
   };
+  // Read before the press: closing BitBrowser later would end the test. Agents can stay open, hidden, for up to half an
+  // hour after its menu closes, and a message arriving there could cost a frame. BitBrowser says when this line can go.
+  add({ id: "fg-test-size-first", kind: "line", label: "Before the smaller-picture test: Close BitBrowser completely and open it again first. Don't open Agents before the test.", hidden: sizeTest, act() {} });
+  pages(sizeTest, [["size", "stress640", "size", "Smaller picture · BitBrowser only"]]);
+  pages(speedTest, [["stress640", "stress640", "speed", "Speed test · Bellwater 640 m"]]);
   pages(main, [
-    ["stress640", "stress640", "speed", "Speed test · Bellwater 640 m"],
     ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
   ]);
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
-  pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only, sends nothing"]]);
+  pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
   add({
     id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared, sends nothing", hidden: others,
     act: () => void leaveFor("/empty-room/", "Opening the empty room…", "starting a performance test"),

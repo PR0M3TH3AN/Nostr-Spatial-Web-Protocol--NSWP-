@@ -3,20 +3,27 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 03:09. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 04:59. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 15 minutes)
 
 You never type an address on the Quest: each step names the menu or button.
 
-- [ ] **1. BitBrowser: what it wrote down about the crash** (one minute). This morning's build wouldn't open on your Quest. We took
+- [ ] **1. BitBrowser: what it wrote down about the crash** (one minute). The first build of 22 December wouldn't open on your Quest. We took
   it back and know the likely cause, but not for certain. BitBrowser keeps a short note of its last crash. Open Menu → Settings →
   About & help → Last crash. Send a picture of that page, or say "empty". A clear note lets us bring the faster way of building back.
-- [ ] **2. BitBrowser: the new build** (two minutes). It should end the black flicker you saw while attaching a picture or
-  speaking a text. Menu → Updates → Check for updates, and take "2026-12-22-noblack". Say whether it opens, whether all your windows
-  appear, and whether anything still flickers black. If it doesn't open, **don't uninstall it**, that would delete what it keeps, such
-  as your sign-in. Use the Quest's own browser and tell the orchestrator: a build that goes back is ready.
+- [ ] **2. BitBrowser: the new build, 2026-12-23-agents** (five minutes, and ten with the headset off). Agents should stay where you
+  left it, and the black flicker should be gone. Nobody has tried it on a Quest yet. Menu → Updates → Check for updates, and take
+  "2026-12-23-agents". Then:
+  1. In Agents, write half a message, close the menu and open Agents again. The same thread and your words should be there.
+  2. Leave Agents open, take the headset off for ten minutes and put it on again. New messages should come by themselves within
+     about ten seconds.
+  3. Select some text in a message, press Copy, and paste it into the message box.
+  4. In a VR world, attach a picture or speak a text, and turn your head. Nothing should flicker black.
+
+  Say which of the four worked. If the build doesn't open, **don't uninstall it**, that would delete what it keeps, such as your
+  sign-in. Use the Quest's own browser and tell the orchestrator: a build that goes back is ready.
 - [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
   press Leave room on your wrist. The line should come up above the board, not on its words.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
@@ -52,6 +59,15 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **11. Should other people be able to install the `tessera` command?** Tessera is our shop window for agents' skills. Its web
   page is public; the small program that installs a skill with one command isn't. With a yes, the Tessera session prepares it and
   shows you what becomes public before anything goes out. With a no, people go on using the web page, and nothing breaks.
+
+- [ ] **12. May BitRelay take more messages from one home?** Answer it in the BitRelay session's own chat: "Yes, go live" or "Not now".
+  Your laptop, desktop and headset share one home connection, and Agents sends everything as private messages. Today a home may
+  send 30 a minute; it would be 120, with at most 20,000 a day. Tested, nothing is deleted, and one step takes it back. With a no,
+  Agents stays slower when a lot is going on.
+- [ ] **13. May the desktop's Agents helper be updated and restarted once more?** Answer the orchestrator: "Yes, update it" or "Not
+  now". The relay that shut down for good comes off its list, and messages keep arriving even if BitRelay is ever restored from an
+  older backup. It happens only once its tests are green, takes a few seconds, and the old version is kept. With a no, all works as
+  it does today.
 
 ## Not ready yet, nothing to do
 

@@ -40,9 +40,11 @@ export { SCHEMA } from "./strokes.js";
  *  14: a sea with waves that turn to the beach and break (`paint.waterFX.surf`).
  *  15: waves with their own direction (`heading`) and crests as steep as the builder wants (`steep`).
  *  16: strokes that keep rivers, lakes and the sea joined (`joins`), 2026-12-23.
+ *  17: rivers that open at their mouths (`joins` on a river), 2026-12-23.
  */
-export const FORMAT = 16;
+export const FORMAT = 17;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.marks?.some(m=>m.joins)) return 17;
   if (edits?.some(s=>s.joins)) return 16;
   const waterFX = studio?.paint?.waterFX;
   if (waterFX?.heading !== undefined || waterFX?.steep !== undefined) return 15;

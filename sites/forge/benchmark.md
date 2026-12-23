@@ -103,7 +103,7 @@ App time includes stalls during submission. It does not measure GPU execution di
 
 ## Send a matching Quest run with BitPulse
 
-In VR on the Quest, choose **My Worlds → Performance tests → Speed test · Bellwater 640 m**. The map opens and the test begins by itself. The **Quest 3S test** station near the entrance and **View → Speed test · nine views** offer it too: read the movement notice and press **Start**.
+In VR on the Quest, choose **My Worlds → Performance tests → Speed test · Bellwater 640 m**. In BitBrowser **Smaller picture** has that place for now: use the station below, or `?tests=all` in the address. The map opens and the test begins by itself. The **Quest 3S test** station near the entrance and **View → Speed test · nine views** offer it too: read the movement notice and press **Start**.
 
 Stay still and look ahead through nine automatic jumps and turns. Open the menu to stop. The test uses detailed trees and full detail, hides the performance monitor and asks for 72 Hz, and puts your settings back afterwards. The answer is said at the end and leads the **Speed test** tab. The result goes by itself, and the tab then says **Done and sent. BitPulse has it** with a receipt. In BitBrowser, choose which Quest you have the first time. If it isn't taken, it is kept in this browser, and **Send again** sends the same report, also after a reload. Nothing is retried by itself. **Share test results** switches the sending off.
 

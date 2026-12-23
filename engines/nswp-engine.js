@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.176.0";
+  var KIT_VERSION = "0.177.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -23302,6 +23302,8 @@ ${e.o.says}`;
   var programsRunning = () => [...programs].some((running) => running());
 
   // packages/sdk/src/ui/fresh.ts
+  var freshInVr = /* @__PURE__ */ new WeakMap();
+  var sayInVr = (controls2, presenting) => void freshInVr.set(controls2, presenting);
   var writing = () => {
     let at = typeof document !== "undefined" ? document.activeElement : null;
     while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
@@ -23357,7 +23359,7 @@ ${e.o.says}`;
         else void refresh(true);
       } else {
         confirmUntil = Date.now() + 2e4;
-        controls2.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Choose Later to stay here.`);
+        controls2.say(`Refresh now? ${freshInVr.get(controls2)?.() ?? controls2.moving() === "headset" ? programsRunning() ? "This leaves VR." : "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press again to go on, or do nothing to stay.`);
         controls2.add();
       }
     };
@@ -23893,6 +23895,15 @@ ${e.o.says}`;
      */
     menu: { along: 0.103, edge: 0.031, lift: 0.0265, around: -13, tip: -11.5 },
     /**
+     * The open menu on the edge toward the hand that presses (the little finger's with the palm up, the thumb's with the
+     * back up; docs/backlog/arch-covered-by-the-menu.md): its bar's keys stood before the arch and the world's tile, which
+     * only the eyes saw free. There it is slid along the forearm toward the hand, until its bar ends this far up it from
+     * the wrist (`end`), and stands this much farther out (`out`), so that the fingers don't cover the bar. Measured with
+     * one to six keys: the least with both buttons free and every key seen. Not where the menu stands up over the arm
+     * rather than beside it (its up more than `over` upward): slid there, it would be behind the hand.
+     */
+    aside: { end: 8e-3, out: 0.045, over: 0.55 },
+    /**
      * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
      * other edge must be seen above the one the menu is on before it moves there.
      */
@@ -23911,7 +23922,7 @@ ${e.o.says}`;
     const [c, s] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
     return { a: [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s], b: [b[0] * c - a[0] * s, b[1] * c - a[1] * s, b[2] * c - a[2] * s] };
   };
-  function armPlace(grip, side, head, was) {
+  function armPlace(grip, side, head, was, bar) {
     const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
     const z = grip.z;
     const y = armNorm(armCross(z, x), [0, 1, 0]);
@@ -23938,9 +23949,12 @@ ${e.o.says}`;
     const world2 = armOff(tiles, elbow, ARM_TILE.width + ARM_TILE.gap);
     const m = FOREARM.menu;
     const round3 = armTurned(top, out, m.around);
-    const foot = armOff(armOff(armOff(wrist, elbow, m.along), round3.b, m.edge), round3.a, m.lift);
     const tipped = armTurned(round3.b, round3.a, m.tip);
-    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
+    const a = FOREARM.aside;
+    const stays = was?.seen === seen && was.edge === edge ? was.aside : null;
+    const aside = bar === void 0 ? null : stays ?? (seen === "inside" === (edge === "little") && tipped.a[1] <= a.over ? bar : 0);
+    const foot = armOff(armOff(armOff(wrist, elbow, aside ? a.end - aside / 2 : m.along), round3.b, aside ? m.edge + a.out : m.edge), round3.a, m.lift);
+    return { wrist, elbow, top, seen, out, edge, aside, tiles, world: world2, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
   }
   var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
   var FOUND_ARM = "nswp.console.found-arm";
@@ -24025,6 +24039,8 @@ ${e.o.says}`;
   var armKeeper = createArmKeeper();
   var handsInUse = createHandsInUse();
   var armSeen;
+  var armBar;
+  var sayArmBar = (wide) => void (armBar = wide);
   var saidArm = false;
   var handsControls;
   function meetHands(controls2, arrivedIntense = false) {
@@ -24115,8 +24131,8 @@ ${e.o.says}`;
       answer.armDropped = step.dropped;
       const g = step.arm ? grips.find((x) => x.side === step.arm) : void 0;
       if (g?.z) {
-        const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : void 0);
-        armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge } };
+        const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : void 0, armBar);
+        armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge, aside: place.aside } };
         answer.armPlace = place;
       } else armSeen = void 0;
       tellOfArm();
@@ -72881,6 +72897,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     });
     addSoundControls(c, s, { quiet: (cue) => above?.has === true && MENU_CUES.includes(cue) });
     s.stepBack(musicAbove);
+    sayInVr(c, () => vr.presenting);
     c.add(freshAction(c, { busy: () => vr.presenting }));
     rowsForGate();
     const atHome = arrival.atHome();
@@ -74454,6 +74471,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var setOpen = (next) => {
     if (next === open2) return;
     open2 = next;
+    if (!open2) sayArmBar(void 0);
     const parts4 = engineParts();
     if (!parts4) return;
     parts4.controls.signal(open2 ? "menuOpen" : "menuClose");
@@ -74590,6 +74608,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       askHowTheyMove();
     }
     if (open2 && composeSheet(m)) stamp++;
+    const bar = m.controls.view().presence === "full" && d.barLayout?.keys.length ? d.barLayout.width : 0;
+    sayArmBar(open2 ? bar * SHEET_IN_ENGINES.wide / SHEET_LOOK.sheet.wide * ARM_MENU.scale : void 0);
     const fresh = open2 && ask.have !== stamp;
     const tall = m.canvas.height / k;
     const wide = SHEET_IN_ENGINES.wide;
@@ -78999,7 +79019,7 @@ ${who2}`;
   }
 
   // packages/sdk/src/engine.ts
-  var VERSION = 32;
+  var VERSION = 33;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {
