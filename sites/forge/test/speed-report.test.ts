@@ -1,7 +1,8 @@
+import { Matrix4 } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HeadsetLoad, loadOf } from "../src/headset-load.js";
 import { orderViews, threeWays, waysSent } from "../src/ground-order.js";
-import { chipLine, DrawnRun, drawnLine, knownRate, orderReport, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, orderReport, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, viewAngles, visitLine, watchVR, type Measured } from "../src/speed-report.js";
 import { loadSteps, loadTest, loadViews, type Steps } from "../src/added-load.js";
 import type { Ran } from "../src/ran.js";
 import { sentBefore } from "../src/outbox.js";
@@ -58,10 +59,10 @@ it("builds the report from fixed fields and whole numbers", () => {
     v: 4, project: "forge", test: "views", map: "bellwater640", mapRoot: "cab96b0b", synthetic: false, nonce: expect.stringMatching(/^[0-9a-f]{32}$/),
     ran, load: null, session: "xr", build, eyes: 2, level: 0, reach: 80, hz: 72, refreshSource: "session",
     route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles", warmupS: 7, seconds: 6, graphics: "bitbrowser", keep: true,
-    foveationAsked: 100, vrMinutes: 12, runInVisit: 2, tileSmoothing: true,
+    viewAngles: null, foveationAsked: 100, vrMinutes: 12, runInVisit: 2, tileSmoothing: true,
     rows: route.map(() => [430, 1389, 1402, 2555, 610, 780, 1020, 87, 492, 3, 125, 230123, 2, 3300, [400, 28, 2, 0]]),
   });
-  expect(Object.keys(body).slice(-10)).toEqual(["backend", "foveationAsked", "tileSmoothing", "warmupS", "vrMinutes", "runInVisit", "seconds", "graphics", "keep", "rows"]);
+  expect(Object.keys(body).slice(-10)).toEqual(["viewAngles", "foveationAsked", "tileSmoothing", "warmupS", "vrMinutes", "runInVisit", "seconds", "graphics", "keep", "rows"]);
   const { transitionPeakMs: _, ...one } = row("map");
   const map = speedReport({ ...views, test: "map", mapName: "ferry", warmupS: 3, seconds: 30, hz: null, hzSource: null, rows: [{ ...one, workMs: null, workP95Ms: null }] }, { ...plain, chips: [null] }, no, build)!;
   expect(map).toMatchObject({ test: "map", map: "ferry", hz: null, refreshSource: null, warmupS: 30, seconds: 30, graphics: null });
@@ -242,6 +243,31 @@ it("sends the smoothing with every report and overlapped frames with a speed tes
   const steps = orderViews.flatMap(([place]) => threeWays.map((way) => ({ place, ...way, frames: 576, calls: 120, triangles: 230000, gpuMs: 10.2, MHz: 492, busy: 87, seconds: 7 })));
   const order = orderReport({ ...views, rows: [] }, { ...more, graphics: "bitbrowser" }, waysSent(steps), no, build)!;
   expect([order.resolve, "overlapFrames" in order]).toEqual(["copy", false]);
+});
+
+it("reads once how wide the headset draws the picture, as the first view starts, and sends it with a speed test and the added load only", async () => {
+  vi.useFakeTimers();
+  // A Quest's left eye: further out than in, and further down than up.
+  const t = (deg: number) => Math.tan((deg * Math.PI) / 180), near = 0.1, eye = (left: number, right: number, up: number, down: number) => ({ projectionMatrix: new Matrix4().makePerspective(-near * t(left), near * t(right), near * t(up), -near * t(down), near, 1000) });
+  let sides = eye(54, 40, 44, 55);
+  const camera = () => ({ cameras: [{ ...sides, viewport: { z: 1000, w: 1100 } }] }), headset = Object.assign(xr({ z: 1000, w: 1100 }), { getCamera: camera }) as unknown as Parameters<typeof watchVR>[0];
+  watchVR(headset);
+  const run = new DrawnRun(headset, true, true);
+  await view(run);
+  sides = eye(20, 20, 20, 20);
+  await view(run);
+  const { more } = run.finish([row("fires"), row("falls")]);
+  expect(more.angles).toEqual([54, 40, 44, 55]);
+  expect(visitLine(more)).toContain("picture 94° wide and 99° high an eye");
+  const sent = { ...plain, angles: more.angles };
+  expect(speedReport(views, sent, no, build)!.viewAngles).toEqual([54, 40, 44, 55]);
+  expect(stepsReport(twelve, { ...loaded, angles: more.angles }, { ran }, build)!.viewAngles).toEqual([54, 40, 44, 55]);
+  const steps = orderViews.flatMap(([place]) => threeWays.map((way) => ({ place, ...way, frames: 576, calls: 120, triangles: 230000, gpuMs: 10.2, MHz: 492, busy: 87, seconds: 7 })));
+  expect("viewAngles" in orderReport({ ...views, rows: [] }, { ...sent, graphics: "bitbrowser" }, waysSent(steps), no, build)!).toBe(false);
+  // Outside VR, or where a side can't be told, it is not known.
+  expect(viewAngles(undefined)).toBeNull();
+  sides = { projectionMatrix: new Matrix4().makeScale(0, 0, 0) };
+  expect(viewAngles(headset)).toBeNull();
 });
 
 it("stops where the picture changes size between views", async () => {
@@ -505,7 +531,7 @@ it("builds the drawing-order report from the speed test's fields and its twelve 
   const body = orderReport(run, timed, waysSent(steps), { ran }, build)!;
   expect(body).toMatchObject({ v: 8, test: "order", map: "bellwater640", seconds: 8, warmupS: 10, graphics: "bitbrowser", synthetic: false });
   expect(body.drawOrders).toEqual(Array.from({ length: 12 }, (_, i) => [576, i === 3 ? null : 1020, 492]));
-  expect(Object.keys(body)).toEqual([...Object.keys(speedReport(views, plain, { ran, keep: false }, build)!).filter((k) => k !== "keep" && k !== "rows"), "drawOrders"]);
+  expect(Object.keys(body)).toEqual([...Object.keys(speedReport(views, plain, { ran, keep: false }, build)!).filter((k) => !["keep", "rows", "viewAngles"].includes(k)), "drawOrders"]);
   // Nothing goes where nothing can be told: no graphics time, something else changed, a run cut short, another map or browser.
   expect(waysSent(twelveSteps({ gpuMs: null }))).toBeNull();
   expect(waysSent(twelveSteps({ seconds: null }))).toBeNull();
