@@ -242,6 +242,8 @@ export interface Studio {
   blocks: Block[];
   lights: Lamp[];
   atmosphere?: Day;
+  /** The sunlight this world was built in, from before the stronger sun (world format 19). Without it, the newest. */
+  light?: "soft";
   climate?:Climate;
   sky: number;
   fill: number;
@@ -271,6 +273,10 @@ function n(x: number, min: number, max: number) {
 function finish(f: Finish) {
   if (f !== "gray" && f !== "orange") throw Error("Unknown material.");
   return f;
+}
+function softLight(v: unknown): "soft" {
+  if (v !== "soft") throw Error("Invalid light.");
+  return v;
 }
 export function layout(input: unknown,half=32000,tall=false): Studio {
   // Only recipes with a landscape layer extend the vertical domain.
@@ -425,6 +431,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(palette ? { paint: palette } : {}),
     ...(s.climate!==undefined?{climate:climate(s.climate)}:{}),
     ...(s.atmosphere!==undefined?{atmosphere:day(s.atmosphere)}:{}),
+    ...(s.light!==undefined?{light:softLight(s.light)}:{}),
     sky: n(s.sky, 0, 0xffffff),
     fill: n(s.fill, 0, 400),
     sun: n(s.sun, 0, 600),
