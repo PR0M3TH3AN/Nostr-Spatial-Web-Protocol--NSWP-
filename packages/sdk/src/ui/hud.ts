@@ -414,7 +414,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
-.row .detail { display: block; margin-top: 2px; font-size: ${a(LOOK.row.detail)}em; line-height: ${LOOK.text.line}; color: rgba(var(--ink), ${a(LOOK.row.detailInk)}); }
+.row .detail { display: block; margin-top: ${LOOK.row.detailAt}px; font-size: ${a(LOOK.row.detail)}em; line-height: ${LOOK.text.line}; color: rgba(var(--ink), ${a(LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
 .field { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: ${LOOK.field.gap[0]}px ${LOOK.field.gap[1]}px; margin: 0; padding: ${LOOK.field.pad[0]}px ${LOOK.field.pad[1]}px; border-radius: ${LOOK.row.corners}px;
   border: 1px solid rgba(var(--ink), ${a(LOOK.row.edge)}); background: rgba(var(--ink), ${a(LOOK.row.fill)}); }
