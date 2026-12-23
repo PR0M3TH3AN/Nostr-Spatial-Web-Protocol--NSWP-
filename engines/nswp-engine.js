@@ -23324,6 +23324,10 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/programs-running.ts
+  var programs = /* @__PURE__ */ new Set();
+  var programsRunning = () => [...programs].some((running) => running());
+
   // packages/sdk/src/ui/fresh.ts
   var writing = () => {
     let at = typeof document !== "undefined" ? document.activeElement : null;
@@ -23331,7 +23335,7 @@ ${e.o.says}`;
     return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
   };
   function reloadWouldBreak(controls2, busy) {
-    return controls2.view().chat.company || writing() || signingIn() || busy?.() === true;
+    return controls2.view().chat.company || writing() || signingIn() || programsRunning() || busy?.() === true;
   }
   function freshAction(controls2, opts = {}) {
     let loading4 = false;
@@ -23343,8 +23347,14 @@ ${e.o.says}`;
       const ready2 = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
       loading4 = true;
       try {
-        if (ready2() && await reloadAfresh(ready2, opts.prepare)) return;
-        controls2.say("World kept open. Finish edits and sign-in, check your connection and try again.");
+        let words2 = "World kept open. Finish edits and sign-in, check your connection and try again.";
+        const prepared = async () => {
+          const go2 = await opts.prepare({ manual });
+          if (typeof go2 === "string") words2 = go2;
+          return go2 === true;
+        };
+        if (ready2() && await reloadAfresh(ready2, opts.prepare && prepared)) return;
+        if (words2) controls2.say(words2);
       } finally {
         loading4 = false;
         controls2.add();
@@ -23374,7 +23384,7 @@ ${e.o.says}`;
         else void refresh(true);
       } else {
         confirmUntil = Date.now() + 2e4;
-        controls2.say("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+        controls2.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Choose Later to stay here.`);
         controls2.add();
       }
     };
@@ -50421,7 +50431,7 @@ ${word}`;
     const _programLayers = new Layers();
     const _customShaders = new WebGLShaderCache();
     const _activeChannels = /* @__PURE__ */ new Set();
-    const programs = [];
+    const programs2 = [];
     const programsMap = /* @__PURE__ */ new Map();
     const logarithmicDepthBuffer = capabilities.logarithmicDepthBuffer;
     const shaderIDs = {
@@ -50880,16 +50890,16 @@ ${word}`;
         ++program.usedTimes;
       } else {
         program = new WebGLProgram(renderer, cacheKey, parameters, bindingStates);
-        programs.push(program);
+        programs2.push(program);
         programsMap.set(cacheKey, program);
       }
       return program;
     }
     function releaseProgram(program) {
       if (--program.usedTimes === 0) {
-        const i = programs.indexOf(program);
-        programs[i] = programs[programs.length - 1];
-        programs.pop();
+        const i = programs2.indexOf(program);
+        programs2[i] = programs2[programs2.length - 1];
+        programs2.pop();
         programsMap.delete(program.cacheKey);
         program.destroy();
       }
@@ -50908,7 +50918,7 @@ ${word}`;
       releaseProgram,
       releaseShaderCache,
       // Exposed for resource monitoring & error feedback via renderer.info:
-      programs,
+      programs: programs2,
       dispose
     };
   }
@@ -56225,9 +56235,9 @@ void main() {
         properties.remove(material);
       }
       function releaseMaterialProgramReferences(material) {
-        const programs = properties.get(material).programs;
-        if (programs !== void 0) {
-          programs.forEach(function(program) {
+        const programs2 = properties.get(material).programs;
+        if (programs2 !== void 0) {
+          programs2.forEach(function(program) {
             programCache.releaseProgram(program);
           });
           if (material.isShaderMaterial) {
@@ -56725,19 +56735,19 @@ void main() {
         const lightsStateVersion = lights.state.version;
         const parameters2 = programCache.getParameters(material, lights.state, shadowsArray, scene, object, currentRenderState.state.lightProbeGridArray);
         const programCacheKey = programCache.getProgramCacheKey(parameters2);
-        let programs = materialProperties.programs;
+        let programs2 = materialProperties.programs;
         materialProperties.environment = material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ? scene.environment : null;
         materialProperties.fog = scene.fog;
         const usePMREM = material.isMeshStandardMaterial || material.isMeshLambertMaterial && !material.envMap || material.isMeshPhongMaterial && !material.envMap;
         materialProperties.envMap = environments.get(material.envMap || materialProperties.environment, usePMREM);
         materialProperties.envMapRotation = materialProperties.environment !== null && material.envMap === null ? scene.environmentRotation : material.envMapRotation;
-        if (programs === void 0) {
+        if (programs2 === void 0) {
           material.addEventListener("dispose", onMaterialDispose);
-          programs = /* @__PURE__ */ new Map();
-          materialProperties.programs = programs;
+          programs2 = /* @__PURE__ */ new Map();
+          materialProperties.programs = programs2;
           materialProperties.programVariants = /* @__PURE__ */ new Map();
         }
-        let program = programs.get(programCacheKey);
+        let program = programs2.get(programCacheKey);
         if (program !== void 0) {
           if (materialProperties.currentProgram === program && materialProperties.lightsStateVersion === lightsStateVersion) {
             updateCommonMaterialProperties(material, parameters2);
@@ -56750,7 +56760,7 @@ void main() {
           }
           material.onBeforeCompile(parameters2, _this);
           program = programCache.acquireProgram(parameters2, programCacheKey);
-          programs.set(programCacheKey, program);
+          programs2.set(programCacheKey, program);
           materialProperties.uniforms = parameters2.uniforms;
         }
         const uniforms = materialProperties.uniforms;
@@ -69065,9 +69075,28 @@ void main() {
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
   }
 
+  // packages/sdk/src/reloaded.ts
+  var RELOADED_KEY = "nswp:reloaded";
+  var RELOADED_SEC = 60;
+  var secondsNow = () => Math.floor(Date.now() / 1e3);
+  function takeReloaded(path, o = {}) {
+    try {
+      const storage = o.storage === void 0 ? sessionStorage : o.storage;
+      const kept3 = storage?.getItem(RELOADED_KEY);
+      if (kept3 == null) return false;
+      storage.removeItem(RELOADED_KEY);
+      const mark = JSON.parse(kept3);
+      return mark?.path === path && typeof mark.at === "number" && Math.abs((o.now ?? secondsNow)() - mark.at) <= RELOADED_SEC;
+    } catch {
+      return false;
+    }
+  }
+  var reloadedFromAround = typeof window !== "undefined" && typeof location !== "undefined" && window.parent !== window && takeReloaded(location.pathname);
+
   // packages/sdk/src/stay.ts
   var STAY_BACK_SEC = 30 * 60;
   function wasRefreshed() {
+    if (reloadedFromAround) return true;
     try {
       const nav = performance.getEntriesByType("navigation")[0];
       return nav?.type === "reload";

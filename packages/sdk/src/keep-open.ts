@@ -25,6 +25,7 @@ import { leftOnPurpose } from "./leaving.js";
 import { canHoldKeys, holdKeys } from "./ui/fullscreen.js";
 
 export { leavingOnPurpose } from "./leaving.js";
+export { markReloaded } from "./reloaded.js";
 
 /**
  * The keys held for the page in full screen, and whose Ctrl shortcuts are refused while they are in use: the walking

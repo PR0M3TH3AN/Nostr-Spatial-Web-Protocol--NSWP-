@@ -571,6 +571,24 @@ always ends a headset session, which is the browser's rule: `headset` says
 they were in one, so the way back in can be offered first and alone
 (`addViewControls`' `arrived`).
 
+A client that keeps a world in a frame can be refreshed too, and the browser
+then calls the frame's page an ordinary arrival. Where the world is on the
+client's own origin, the client says it, having asked the browser about
+itself, just before it gives the frame its address:
+
+```js
+import { markReloaded } from "nswp-sdk/keep-open";   // light; also in nswp-sdk/three
+
+if (thisPageWasReloaded) markReloaded("/");           // the path of the world about to be loaded in the frame
+frame.src = "/";
+```
+
+The world's `wasRefreshed()` is then true, and everything that goes by it
+follows: where they stood, the room they had joined, their terminals. The mark
+counts for that path only, for a minute, and the first page of the kit's that
+starts in a frame takes it away whether it was meant for it or not. So load no
+other page of the kit's in a frame between the two lines.
+
 ### Speaking instead of typing
 
 `panels.keyboard.voice` is one button's worth of speech: press to start,
@@ -1078,6 +1096,10 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   nothing in hand; signing in counts as something in hand, from the press that
   opened BitLogin's window or phone page until they are signed in, the window
   is shut, or five minutes pass (`signer.signingIn`, `reloadWouldBreak`).
+  So does a terminal on the page, until its program ends or its line closes
+  (three minutes at most while it is still being reached): the program would
+  end with the page. They are told, and refresh when it
+  suits them.
 - **Asked for from a menu above the world,** the same screen comes up, saying
   **Launch**. Where a visitor's client draws the menu above a world in its frame,
   their press on **Enter VR** is a press in the client's page, and a browser
@@ -2951,6 +2973,14 @@ import { freshAction, watchFresh } from "nswp-sdk/three";
 controls.add(freshAction(controls, { busy: () => inTheMiddleOfMyGame() }));   // addViewControls does this already
 const fresh = watchFresh({ onStale: () => showMyOwnNotice() });                // or watch it yourself
 ```
+
+`freshAction` also takes `prepare({ manual })`, asked last, just before the
+page is loaded again: `manual` is true where somebody pressed, false where it
+happens by itself. Answer true to go on, false to keep the page open. There is
+no limit on how long it takes, so a page whose client reloads the whole tab
+instead can leave it unanswered while that goes on. If the tab stays after all,
+answer, or the row says "Checking world…" for good: false for the kit's own
+line, words of your own to say those instead, or `""` to say nothing.
 
 It needs your host to put an `ETag` or `Last-Modified` on what it serves,
 which nearly all do. And it is the second half of a rule whose first half is

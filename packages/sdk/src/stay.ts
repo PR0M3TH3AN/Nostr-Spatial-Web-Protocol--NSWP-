@@ -27,6 +27,8 @@
  * stay.before`. The mark is the world's own, in this tab, and lasts `STAY_BACK_SEC`: a link can't write it.
  */
 
+import { reloadedFromAround } from "./reloaded.js";
+
 export interface Stood {
   x: number;
   /** The height of the floor they stood on, in metres. Left out by a page that doesn't say: the world's own then. */
@@ -80,8 +82,9 @@ export function markComingBack(o: { name?: string; storage?: Kept | null; now?: 
   }
 }
 
-/** Whether this page came up because it was refreshed. */
+/** Whether this page came up because it was refreshed: itself, or the page around it (`markReloaded`, reloaded.ts). */
 export function wasRefreshed(): boolean {
+  if (reloadedFromAround) return true;
   try {
     const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     return nav?.type === "reload";
