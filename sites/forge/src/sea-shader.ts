@@ -53,12 +53,27 @@ export const seaVertex = (levels: number) => `
         // Up a river's mouth the waves die down, and in closed-in water there are none.
         vec2 mine=reachAt(at);
         float swing=mine.x*mine.y;
-        lift=swing*seaHeight(at,shore,point.z);
-        front=shoreFront(shore.y,point.z).x;
         float e=max(.3,point.z*.5);
         vec2 x=vec2(e,0.),z=vec2(0.,e);
-        slope=vec2(seaHeight(at+x,shoreAt(at+x),point.z)-seaHeight(at-x,shoreAt(at-x),point.z),
-          seaHeight(at+z,shoreAt(at+z),point.z)-seaHeight(at-z,shoreAt(at-z),point.z))*swing/(2.*e);
+        // Sharp crests: the water is gathered under them. Less so near land, where the bottom
+        // takes over, and not where a river's own surface shows or a sea ends.
+        float much=pull[0]>0.?swing*mine.y*mine.y*smoothstep(0.,12.,shore.y):0.;
+        if(!ocean)much*=smoothstep(0.,3.,edge-max(abs(at.x),abs(at.y)));
+        if(much>0.){
+          vec3 to=seaPoint(at,point.z,much);
+          vec3 a=seaPoint(at+x,point.z,much)-seaPoint(at-x,point.z,much),b=seaPoint(at+z,point.z,much)-seaPoint(at-z,point.z,much);
+          // How steep it is where the points have come to stand.
+          a.x+=2.*e;b.z+=2.*e;
+          slope=vec2(a.y*b.z-b.y*a.z,b.y*a.x-a.y*b.x)*swing/max(a.x*b.z-a.z*b.x,.2*e*e);
+          lift=swing*to.y;
+          at+=to.xz;
+          shore=shoreAt(at);
+        }else{
+          lift=swing*seaHeight(at,shore,point.z);
+          slope=vec2(seaHeight(at+x,shoreAt(at+x),point.z)-seaHeight(at-x,shoreAt(at-x),point.z),
+            seaHeight(at+z,shoreAt(at+z),point.z)-seaHeight(at-z,shoreAt(at-z),point.z))*swing/(2.*e);
+        }
+        front=shoreFront(shore.y,point.z).x;
         p=vec3(at.x,still+lift,at.y);
         vec4 world=modelMatrix*vec4(p,1.);
         eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
