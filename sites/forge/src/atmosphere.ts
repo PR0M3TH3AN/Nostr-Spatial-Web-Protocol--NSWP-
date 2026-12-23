@@ -1,3 +1,4 @@
+import { onComputer } from "./computer.js";
 import * as T from "three";
 import type { Studio } from "./voxel/studio.js";
 import { weatherTile } from "./weathering.js";
@@ -251,16 +252,18 @@ export class Atmosphere {
   localShadow=false;
   /** This visitor's own choice about the sun's shadows, kept on the device. Lamps have none of this. */
   shadowsHere?:boolean;
+  /** Decided once, when the page opens. Asked again on the way into a headset, every lit material would be built anew there. */
+  computer = onComputer();
   /**
-   * Whether this visitor sees them. Without a choice of their own: on a computer yes, in a headset not yet, where every
-   * frame must be ready in time (docs/backlog/forge-lights.md). A soft or airless world whose builder switched them on in
-   * the days before keeps them everywhere.
+   * Whether this visitor sees them. Without a choice of their own: on a computer yes, on a headset or a phone not yet
+   * (docs/backlog/forge-lights.md). A soft or airless world whose builder switched them on in the days before keeps them
+   * everywhere.
    */
-  shadowsShown(headset: boolean) {
-    return this.shadowsHere ?? (!headset || !this.state?.atmosphere || this.state.light === "soft" || !!this.state.atmosphere.space);
+  shadowsShown() {
+    return this.shadowsHere ?? (this.computer || !this.state?.atmosphere || this.state.light === "soft" || !!this.state.atmosphere.space);
   }
   before(renderer: T.WebGLRenderer, overview: boolean) {
-    const enabled = this.requested && this.shadowsShown(!!renderer.xr?.isPresenting) && !overview && this.model.visible;
+    const enabled = this.requested && this.shadowsShown() && !overview && this.model.visible;
     if (enabled && !this.sun.castShadow) this.invalidate();
     this.sun.castShadow = enabled;
     if (!enabled && !this.localShadow) {

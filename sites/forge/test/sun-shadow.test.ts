@@ -1,3 +1,4 @@
+import { onComputer } from "../src/computer.js";
 import { expect, it } from "vitest";
 import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
@@ -52,6 +53,7 @@ it("thins the sun's shadow out before its edge, and leaves a lamp's alone", () =
 it("casts shadows in every world in the deep light, and leaves the others their switch", () => {
   const casts = (more: object, light?: "soft" | "bare", climate?: Climate, minutes = 720) => {
     const sun = new T.DirectionalLight(), a = new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight());
+    a.computer = true;
     a.apply({ ...studio(), atmosphere: { ...noon, minutes, ...more }, ...(light ? { light } : {}), ...(climate ? { climate } : {}) }, new T.Color(), new T.Vector4());
     const seen = (overview: boolean) => { a.before({ shadowMap: { enabled: false } } as T.WebGLRenderer, overview); return sun.castShadow; };
     expect(seen(true)).toBe(false); return seen(false);
@@ -78,11 +80,29 @@ it("lets a builder switch them off and keep the sun, and a visitor on a slow dev
 
   const sun = new T.DirectionalLight(), a = new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight()), renderer = { shadowMap: { enabled: false } } as T.WebGLRenderer;
   a.apply(at(720), new T.Color(), new T.Vector4());
-  a.before(renderer, false); expect(sun.castShadow).toBe(true);
+  a.computer = true; a.before(renderer, false); expect(sun.castShadow).toBe(true);
+  // Into a headset and out again nothing changes: a change would build every lit material anew at the crossing.
+  a.before({ ...renderer, xr: { isPresenting: true } } as T.WebGLRenderer, false); expect(sun.castShadow).toBe(true);
   a.shadowsHere = false; a.before(renderer, false); expect([sun.castShadow, renderer.shadowMap.enabled]).toEqual([false, false]);
-  // In a headset they wait for the visitor's word, except where an old world already had them.
-  const headset = { ...renderer, xr: { isPresenting: true } } as T.WebGLRenderer, inside = () => { a.before(headset, false); return sun.castShadow; };
-  a.shadowsHere = undefined; expect(inside()).toBe(false); a.before(renderer, false); expect(sun.castShadow).toBe(true);
-  a.shadowsHere = true; expect(inside()).toBe(true); a.shadowsHere = undefined;
-  a.apply({ ...at(720), light: "soft" }, new T.Color(), new T.Vector4()); expect(inside()).toBe(true);
+  // On a headset or a phone they wait for the visitor's word, except where an old world already had them.
+  const seen = () => { a.before(renderer, false); return sun.castShadow; };
+  a.shadowsHere = undefined; a.computer = false; expect(seen()).toBe(false);
+  a.shadowsHere = true; expect(seen()).toBe(true); a.shadowsHere = undefined;
+  a.apply({ ...at(720), light: "soft" }, new T.Color(), new T.Vector4()); expect(seen()).toBe(true);
+});
+
+it("takes only a real computer for one, and a headset's flat page for a headset", () => {
+  const chrome = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0", page = (agent: string, bitBrowser = false) => ({ agent, bitBrowser, brave: false });
+  for (const os of ["X11; Linux x86_64", "Windows NT 10.0; Win64; x64", "Macintosh; Intel Mac OS X 10_15_7"]) expect(onComputer(page(`Mozilla/5.0 (${os}) ${chrome} Safari/537.36`), 0, "desk")).toBe(true);
+  const none: [string, boolean?, number?, ("desk" | "touch")?][] = [
+    [`Mozilla/5.0 (Linux; Android 14; Quest 3S) ${chrome} OculusBrowser/41.0 VR Safari/537.36`],
+    // The headset's browser asked for a computer's page, and BitBrowser with no name in its text.
+    [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} OculusBrowser/41.0 VR Safari/537.36`],
+    [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} BitBrowser/1.5 Safari/537.36`], [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} Safari/537.36`, true],
+    [`Mozilla/5.0 (Linux; Android 15; Pixel 9) ${chrome} Mobile Safari/537.36`],
+    // An iPad says it is a Mac, and a phone asked for a computer's page says Linux: the finger gives them away.
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", false, 5],
+    [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} Safari/537.36`, false, 5, "touch"], [""],
+  ];
+  for (const [agent, bit, touches = 0, main = "desk"] of none) expect(onComputer(page(agent, bit), touches, main), agent).toBe(false);
 });

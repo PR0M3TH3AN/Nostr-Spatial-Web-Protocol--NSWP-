@@ -46,9 +46,9 @@ light from below is the warm light of sunlit ground. A shadow takes away 84 % of
 under an overcast sky. Dusk and dawn keep their light from the sky. Night, airless worlds and flat skies stay as they are.
 
 The shadow that goes along with the visitor (built 23 December): drawn again after 12 metres of walking, thinner over its last 9
-metres, read once for each point of the picture instead of five times. On a computer it is on in every world with a time of day; in a
-headset it is off until the visitor switches **Sun shadows · This device** on, and becomes the default there once the place stays
-smooth with it. A builder can switch it off and keep the stronger sun. Ferns, grass and other low plants cast none, for the cost.
+metres, read once for each point of the picture instead of five times. On a computer it is on in every world with a time of day; on a
+headset or a phone it is off until the visitor switches **Sun shadows · This device** on, and becomes the default on a headset once the
+place stays smooth with it. Which device it is, is decided once when the page opens, so that nothing is built anew on the way into VR. A builder can switch it off and keep the stronger sun. Ferns, grass and other low plants cast none, for the cost.
 
 ## Wanted, in this order
 
