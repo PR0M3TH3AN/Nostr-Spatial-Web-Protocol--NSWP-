@@ -1092,6 +1092,48 @@ try {
   await page.waitForTimeout(500);
   await hud.locator("button.menu").click();
   check("a press on the menu's own mark still puts it away, and not by way of what is outside", (await page.evaluate(() => window.__nswpTest.hud.open)) === false);
+  // Tabs that arrive while the menu is up are put in before the one that is up: it is kept in sight, unless the visitor
+  // has slid the strip themselves (their press on the arrow at its end). The tabs are the kit's own that this world
+  // had nothing in yet; the row put in each is the trial's.
+  await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
+  await page.setViewportSize({ width: 390, height: 780 });
+  const tabIds = () => page.evaluate(() => [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll('section.sheet .tabs [role="tab"]')].map((t) => t.dataset.tab));
+  await page.evaluate(() => {
+    const c = window.__nswpTest.controls;
+    c.addSection({ id: "trial-last", label: "The last tab" });
+    c.add({ id: "trial-last-row", section: "trial-last", label: "A row", act: () => {} });
+    window.__nswpTest.hud.setOpen(true, "trial-last");
+  });
+  await page.waitForTimeout(800);
+  const sight = () => page.evaluate(() => {
+    const root = document.querySelector("nswp-hud").shadowRoot;
+    const strip = root.querySelector("section.sheet .tabs"), up = strip.querySelector('[aria-selected="true"]');
+    const s = strip.getBoundingClientRect(), t = up.getBoundingClientRect();
+    return { up: up.dataset.tab, whole: t.left >= s.left - 1 && t.right <= s.right + 1, at: Math.round(strip.scrollLeft), more: strip.scrollWidth > strip.clientWidth + 6 };
+  });
+  const arrive = async (id) => {
+    await page.evaluate((id) => window.__nswpTest.controls.add({ id: `trial-in-${id}`, section: id, label: "A row that came late", act: () => {} }), id);
+    await page.waitForTimeout(600);
+  };
+  const had = await tabIds();
+  const late = ["you", "following", "messages", "scores", "achievements", "bag"].filter((id) => !had.includes(id));
+  results["tabs that arrive late"] = late;
+  const before = await sight();
+  if (late.length < 2) check("two of the kit's tabs are still to come", false, { had, late });
+  else {
+    await arrive(late[0]);
+    const after = await sight();
+    const now = await tabIds();
+    check("a tab arrives in front of the one that is up: that one is still in sight", before.whole && before.more && after.up === "trial-last" && after.whole && now.indexOf(late[0]) >= 0 && now.indexOf(late[0]) < now.indexOf("trial-last"), { before, after, now });
+    await page.screenshot({ path: join(SHOTS, "menu-rows-tab-in-sight.png") });
+    const arrow = hud.getByRole("button", { name: "Earlier sections" });
+    await arrow.click();
+    await page.waitForTimeout(900);
+    const slid = await sight();
+    await arrive(late[1]);
+    const left = await sight();
+    check("the visitor slides the strip along, and another tab arrives: it stays where they left it", slid.at < after.at && left.at === slid.at, { after, slid, left });
+  }
   results["relays asked for, and answered here with nothing"] = [...sockets];
   await ctx.close();
 } finally {
