@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BufferGeometry, Mesh, MeshBasicMaterial, Scene, type RawShaderMaterial } from "three";
 import { lastLoad, loadTest } from "../src/added-load.js";
 import { installBenchmark } from "../src/benchmark.js";
@@ -11,6 +11,12 @@ import { TestClock } from "../src/test-readout.js";
 vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "a".repeat(32) }));
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 
+/** A finished test sends its result by itself: here to nobody. */
+const post = vi.fn(async (_to: string, _init: RequestInit) => ({ status: 204 }));
+beforeEach(() => {
+  post.mockClear();
+  vi.stubGlobal("fetch", post);
+});
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -47,6 +53,7 @@ function setup(frameRate?: number, every = 14, href = "https://forge.bitblocks.n
   const kit = { scene: new Scene(), head, controls, monitor, editorXR: () => xr, editingBlocked: vi.fn(() => false) };
   const forge = {
     displays: { comparison: undefined as undefined | (() => void) },
+    startTest: undefined as undefined | ((order: boolean) => boolean),
     blockout: { planting: { lowPoly: false } },
     published: true,
     ready: true,
@@ -94,9 +101,9 @@ it.each([
   await vi.advanceTimersByTimeAsync(64000);
   expect([running(), showing()]).toEqual([false, true]);
   expect(forge.benchmarkLanding.mock.calls.map((args) => args.slice(0, 3))).toEqual(route.map((r) => r.slice(1)));
-  // The answer is what the wearer is told, and what the menu opens on.
-  expect(kit.controls.say).toHaveBeenLastCalledWith(expect.stringMatching(/^(Smooth: |The headset ran at 90 Hz)/));
-  expect(kit.controls.signal).toHaveBeenLastCalledWith("show:forge-compare");
+  // The answer is what the wearer is told, with what came of sending it. Nothing opens in front of them.
+  expect(kit.controls.say).toHaveBeenLastCalledWith(expect.stringMatching(/^(Smooth: |The headset ran at 90 Hz).*Done and sent\. BitPulse has it · [0-9a-f]{10}$/));
+  expect(kit.controls.signal.mock.calls).toEqual([["show:forge-compare"]]);
   expect(save).not.toHaveBeenCalled();
   press("-save");
   const report = save.mock.calls[0][0];
@@ -154,8 +161,6 @@ it("opens the station without starting, uses detailed trees and no monitor, then
     session.frameRate = n;
   });
   Object.assign(session, { supportedFrameRates: [72, 90], updateTargetFrameRate: change });
-  const post = vi.fn();
-  vi.stubGlobal("fetch", post);
   forge.blockout.planting.lowPoly = true;
   press("-cancel");
   expect(item("-start").hidden()).toBe(true);
@@ -169,9 +174,31 @@ it("opens the station without starting, uses detailed trees and no monitor, then
   await vi.advanceTimersByTimeAsync(64000);
   expect(change.mock.calls).toEqual([[72], [90]]);
   expect(kit.monitor.active && forge.blockout.planting.lowPoly).toBe(true);
-  // Finishing sends nothing: that is a press of its own.
-  expect(post).not.toHaveBeenCalled();
-  expect(item("-share-send").hidden()).toBe(false);
+  // Finishing sends the result, once, and leaves nothing to press.
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(said(item("-share-status") as never)).toMatch(/^Done and sent\. BitPulse has it · [0-9a-f]{10}$/);
+  expect(item("-share-send").hidden()).toBe(true);
+});
+it("starts without a press for a test chosen under My Worlds, and runs again from the result", async () => {
+  const { forge, press, running, item, kit } = setup(72);
+  press("-cancel");
+  expect(item("-rerun").hidden()).toBe(false);
+  expect([forge.startTest!(false), running()]).toEqual([true, true]);
+  // Not a second time over the first.
+  expect(forge.startTest!(false)).toBe(false);
+  await vi.advanceTimersByTimeAsync(64000);
+  expect([running(), post.mock.calls.length, item("-back").hidden()]).toEqual([false, 1, false]);
+  expect(kit.controls.signal).toHaveBeenCalledTimes(1);
+  expect(forge.startTest!(false)).toBe(false);
+  expect(said(item("-rerun") as never)).toBe("Run it again · 90 s");
+  press("-rerun");
+  expect([running(), item("-verdict").hidden()]).toEqual([true, true]);
+  // Stopped: nothing goes, and it says so where Run it again is.
+  await vi.advanceTimersByTimeAsync(1500);
+  press();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect([running(), post.mock.calls.length]).toEqual([false, 1]);
+  expect(said(item("-stopped") as never)).toMatch(/^Speed test stopped at \S+ · discarded/);
 });
 it.each([[true, 72], [false, 90]])("asks for 72 Hz, puts the old rate back, and keeps the rate it got (given: %s)", async (given, hz) => {
   const { session, press, item, save } = setup(90);
@@ -438,8 +465,7 @@ it("draws the last run's load again when asked, and says why when it can't", asy
 });
 
 it("shows the hands' age first, and has no Send while its switch is off", async () => {
-  const w = stepped(), post = vi.fn();
-  vi.stubGlobal("fetch", post);
+  const w = stepped();
   w.entries["forge-steps"].act();
   w.press("-start");
   await vi.advanceTimersByTimeAsync(260000);
@@ -447,7 +473,7 @@ it("shows the hands' age first, and has no Send while its switch is off", async 
   expect(said(w.item("-view-0") as never)).toMatch(/^fires: [\d.]+ ms a frame · more page work [\d.]+ · more graphics [\d.]+ · as it is again [\d.]+ · graphics added 3\.\d ms$/);
   expect(w.item("-view-3").hidden()).toBe(true);
   expect(said(w.item("-vr") as never)).toMatch(/^Hands and head were 68 ms old when shown, on average\. Middle 55\.6, 95th percentile 69\.5 · overlapped frames off · 72 Hz/);
-  expect(["-share-send", "-share-what", "-share-keep"].every((id) => w.item(id).hidden())).toBe(true);
+  expect(["-share-send", "-share-what", "-share-status"].every((id) => w.item(id).hidden())).toBe(true);
   w.item("-share-send").act();
   await vi.advanceTimersByTimeAsync(1000);
   expect(post).not.toHaveBeenCalled();
