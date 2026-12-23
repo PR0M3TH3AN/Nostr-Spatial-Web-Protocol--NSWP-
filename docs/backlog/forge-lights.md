@@ -77,7 +77,7 @@ what it costs on this laptop, also in the frame where it is drawn again, and a Q
    - It takes away the light of the sky most, and only part of the sun, because sunbeams still reach the ground of a wood. Never quite
      black: a visitor can still find the way. Rooms, night and airless worlds stay as they are.
    - The measure: the darkest twentieth of the picture, 18 to 32 of 255 in the games by day. Pictures before and after at the edge, 10 and
-     30 metres in, and in a clearing. The cost on this laptop, then a look on the Quest.
+     30 metres in, and in a clearing, by day, at dusk and in the rain, where shade gets too dark first. The cost on this laptop, then a look on the Quest.
    - A builder sets the strength with the slider for the shade of trees that is there already.
 
 1. **The light kit.**
