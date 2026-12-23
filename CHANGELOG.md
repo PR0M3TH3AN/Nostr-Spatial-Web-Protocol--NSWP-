@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.178.0
+
+- **The kit's plugin, cut for kit 0.178.0** (`plugins/bitportal-kit/`, version 0.178.0): changed since kit 0.177.0: add-the-kit-to-an-existing-site, controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **Forge: the sea now rolls beside rivers and ponds.** One pond or river used to turn the whole sea into lake water. Now waves break on the beach while the lakes and rivers of the same map keep their own calm water. At a river's mouth the waves die down over about six metres, and one water passes into the other. Water at the sea's height that is closed in by land lies still. Cut it open to the sea and, once you stop drawing, the waves come in; close a bay off and it goes calm. **If you chose Rolling sea for a world that has rivers or ponds, it starts rolling by itself. To go back: Water, then Lake water.** A world with lake water stays exactly as it was.
 - **Forge: rivers, lakes and the sea stay joined while you sculpt, and one press mends older worlds.** Ground raised or dug where two waters meet keeps their surfaces together, and a new river opens into the lake or sea it runs into. In a world from before, **Water**, **Mend rivers and lakes** joins them the same way and says how many. One Undo takes it back, and nothing is saved until you save. The Forge before this one reads such worlds too.
 - **Forge: on large maps the shore is known every metre, not every five.** On maps of 320 and 640 m, foam, shore waves and the water's colour now follow small coves and rocks. After a stroke only the changed ground is read again, off the page, so sculpting at the sea takes less of the page's time.
