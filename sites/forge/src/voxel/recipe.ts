@@ -39,11 +39,11 @@ export { SCHEMA } from "./strokes.js";
  *  13: grown plants: coconut palm, tree fern, banana and the natural ground plants.
  *  14: a sea with waves that turn to the beach and break (`paint.waterFX.surf`).
  *  15: waves with their own direction (`heading`) and crests as steep as the builder wants (`steep`).
- *  16: strokes that keep rivers, lakes and the sea joined (`joins`), 2026-12-23.
+ *  16: strokes that keep rivers, lakes and the sea joined, and rivers that open at their mouths (`joins`), 2026-12-23.
  */
 export const FORMAT = 16;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
-  if (edits?.some(s=>s.joins)) return 16;
+  if (edits?.some(s=>s.joins) || studio?.marks?.some(m=>m.joins)) return 16;
   const waterFX = studio?.paint?.waterFX;
   if (waterFX?.heading !== undefined || waterFX?.steep !== undefined) return 15;
   if (waterFX?.surf !== undefined) return 14;

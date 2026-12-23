@@ -5,7 +5,8 @@
  */
 import { DRY, Landscape } from "./landscape.js";
 import { channel } from "./voxel/basins.js";
-import { adjustedStudio, fieldReader, follows, overPool, strokeBox } from "./voxel/field.js";
+import { adjustedStudio, fieldReader, follows, strokeBox } from "./voxel/field.js";
+import { flares, overPool } from "./voxel/mouths.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
 
@@ -28,6 +29,10 @@ export const unjoined = (r: Recipe) => {
       }));
   });
 };
+
+/** A river that would open at a mouth, and was painted before rivers did. */
+const narrow = (r: Recipe, m: Mark) => !m.joins && m.kind === "river" && channel(m) && !m.facing &&
+  !!flares({ ...m, joins: true }, (r.studio?.marks ?? []).filter((w) => w.kind === "pond" && w.points.length), r.studio?.sea, () => false);
 
 /**
  * A river laid at the height of the water it starts in, crosses or ends in, or the same one when it already is. It used
@@ -64,7 +69,7 @@ export function canMend(r: Recipe): boolean {
   let can = known.get(r);
   if (can === undefined) {
     const pools = (r.studio?.marks ?? []).filter((m) => m.kind === "pond" && m.points.length);
-    can = !!unjoined(r).length || !!r.studio?.marks?.some((m) => m.kind === "river" && channel(m) && !m.facing && m.points.length > 1 &&
+    can = !!unjoined(r).length || !!r.studio?.marks?.some((m) => narrow(r, m)) || !!r.studio?.marks?.some((m) => m.kind === "river" && channel(m) && !m.facing && m.points.length > 1 &&
       m.points.some((p, k) => (!k || p[2] < m.points[k - 1][2]) && pools.some((w) => p[2] < w.points[0][2] - 1 && overPool(w, p))));
     known.set(r, can);
   }
@@ -76,7 +81,7 @@ export function mended(r: Recipe): Recipe | undefined {
   const old = new Set(unjoined(r));
   let marks = r.studio?.marks;
   for (let i = 0; i < (marks?.length ?? 0); i++) {
-    const m = relaid({ ...r, studio: { ...r.studio!, marks } }, i);
+    const now = { ...r, studio: { ...r.studio!, marks } }, laid = relaid(now, i), m = narrow(now, laid) ? { ...laid, joins: true as const } : laid;
     if (m !== marks![i]) marks = marks!.map((o, k) => k === i ? m : o);
   }
   if (!old.size && marks === r.studio?.marks) return undefined;

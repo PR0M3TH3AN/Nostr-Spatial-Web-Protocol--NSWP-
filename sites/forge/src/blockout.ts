@@ -15,6 +15,7 @@ import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
 import { Landscape, N, small, waterHeight } from "./landscape.js";
 import { paintedLevel } from "./water-level.js";
+import { waterJoins } from "./new-kinds.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
@@ -1977,6 +1978,7 @@ export class Blockout {
       if(mark.falls?.layer && mark.points.length<2)throw Error("Drag downhill to add a stream.");
       if(mark.enclosed)mark.points=closePond(mark.points);
       if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
+      if(waterJoins.open && mark.kind==="river" && !mark.falls?.layer) mark.joins=true;
       (s.marks??=[]).push(mark);
       return layout(s,this.halfExtent,this.maxHeightM>24);
     }

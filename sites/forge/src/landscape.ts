@@ -3,6 +3,7 @@ import { footprint } from "./voxel/pond.js";
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
 import {padsFor,padWeight} from "./voxel/foundations.js";
+import { widest } from "./voxel/mouths.js";
 import { WaterPlan, resolveMouths, rasterRadius, N, CELL, DRY } from "./voxel/hydrology.js";
 export { N, CELL, DRY } from "./voxel/hydrology.js";
 import {largeLimits,regionIndex} from "./regional-budget.js";
@@ -218,9 +219,9 @@ export class Landscape {
     if(s.sea!==undefined)for(let i=0;i<this.row**2;i++)pages.set(i,[]);
     // Resolve mouths before clipping strokes into pages. A pond can affect
     // the upstream interpolation even outside its own footprint.
-    const resolved=resolveMouths(marks);
+    const resolved=resolveMouths(marks,s.sea);
     this.resolvedRivers=resolved.filter(m=>m.kind==="river");
-    for(const m of resolved)this.visit(m,rasterRadius(m)+CELL*halo,key=>{
+    for(const m of resolved)this.visit(m,rasterRadius(m)*widest(m)+CELL*halo,key=>{
       if(!pages.has(key))pages.set(key,[]);
       pages.get(key)!.push(m);
     });
