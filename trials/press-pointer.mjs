@@ -184,6 +184,9 @@ try {
   check("beside the menu: a faint line, and the dot on the menu's nearest edge", near10.says === "near" && near10.on === null && near10.line > 0.1 && near10.line < menu.line * 0.6 && Math.abs(near10.at[0] - left[0]) < 0.03, { near10, left });
   await shot("menu-near");
   await close("menu-near");
+  // Two seconds and more beside it, the hand held across the body: the menu isn't taken to that hand's arm.
+  const kept = await page.evaluate(() => { const c = window.__nswpTest.console; const sheet = c.group.getObjectByName("sheet"); return { mount: c.describe().mount, open: c.open, at: sheet.localToWorld(sheet.position.clone().set(-0.5, 0.5, 0)).toArray() }; });
+  check("the menu stays where it is while a hand points beside it", kept.open && kept.mount === "floating" && near(kept.at, left, 0.01), { kept, left });
   // Just above a tab, 3 mm over the menu's top edge: about half a degree off it, the hand being 35 cm away. What is lit is
   // what is pressed, and it is the tab. (36 mm over it is 2.5 degrees: only the way to the menu, and a press takes nothing.)
   const other = await page.evaluate(() => {
