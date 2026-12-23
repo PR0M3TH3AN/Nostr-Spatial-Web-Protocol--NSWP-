@@ -75,6 +75,11 @@ an object with `pick`, `aim` and `press` as the kit's have them, and a `boards()
 buttons are (`PressBoard`; `menu: true` where the way to it should show). A row that leaves, deletes or pays under a label the kit can't
 know by its first word ("Leave", "Delete", "Pay", "Buy", "Send") says `careful: true`.
 
+**A hand whose trigger is busy.** In a cockpit or with a gun in hand, a shot aimed just beside a button must stay a shot. Give
+`beside: (hand) => hand !== gunHand`, and say the hand as you pick: `menus.pick(raycaster, hand)`. For a hand it says no to, a
+button is lit and pressed only while the ray is on it. `on.button` says whether there is a button there: on an empty place of a menu it is
+false, and the trigger can stay yours.
+
 **A board that people read, in a headset.** The first time somebody is in a
 headset, one line tells them where the menu is, and everything else the kit
 says comes up in the same place, low ahead of their eyes. That is also where a
