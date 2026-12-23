@@ -16,8 +16,9 @@ function leaf(kind: Species, form?: Growth): Leaf | undefined {
   if (!leaves.has(kind)) { const { data, width, height } = make().image as unknown as { data: Uint8Array; width: number; height: number }; leaves.set(kind, { data, width, height, cut: kind === "pine" ? 0.43 : 0.44 }); }
   return leaves.get(kind);
 }
-// Set side by side with the near plants under the same light: broad leaves hide more light than needles do.
-const broad: Shade = { under: 0.1, fall: 1.7 }, needled: Shade = { under: 0.42, fall: 1 }, frond: Shade = { under: 0.45, fall: 1 };
+// Set side by side with the near plants under the same light, at noon and under cloud. The light that comes up from the
+// ground reaches the undersides of broad leaves too.
+const broad: Shade = { under: 0.35, fall: 1.2 }, needled: Shade = { under: 0.42, fall: 1 }, frond: Shade = { under: 0.45, fall: 1 };
 /** Grows the near plant and takes its pictures. */
 export function pictures({ kind, form }: Omit<CardAsk, "key" | "tile">, tile?: number, above?: number) {
   const g = template(kind, form, 2);

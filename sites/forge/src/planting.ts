@@ -44,6 +44,8 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 // Original templates remain unchanged for worlds saved before styled oaks.
 /** How far a tree keeps its full shape, in metres for a tree of the first oak's size, and how many full trees there are at most: in number, and in triangles together. */
 export const treeNear = 18, treeCount = 40, treeBudget = 50000;
+/** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
+export const oakNear = 12;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   if(kind==="oak"&&form?.style)return oak(form,detail);
   if(kind==="pine")return detail ? shaped(evergreen(form),form) : canopy("pine",form);
@@ -395,7 +397,7 @@ export class Planting {
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*tall*p.size;
       p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:1);
-      if(this.simple || p.distance>=treeNear)this.change(p,0,blend);
+      if(this.simple || p.distance>=(p.kind==="oak"?oakNear:treeNear))this.change(p,0,blend);
       else this.closeTrees.push(p);
     }
     if(miniature!==this.miniature){
