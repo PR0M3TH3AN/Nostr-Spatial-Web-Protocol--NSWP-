@@ -2677,3 +2677,13 @@ The steps are in point 5d of [the short list](owner-checklist.md). It has been t
 - **Known:** a thin light blue line sometimes crosses the water where a river's current ends, and **Steep crests** changes little.
 
 **Say:** what still looks wrong, best with a picture.
+
+## 129. COMBATRIG: thumbs, plainer controllers and larger words (five minutes; live since 2026-12-23, COMBATRIG 9002b67f)
+
+The six steps are in point 5e of [the short list](owner-checklist.md). They have been tried in a made-up headset only.
+
+- **Right:** the thumb lies on what you touch, goes in with a press and rides the stick. The count and the orange plate can be read
+  at a glance, and **Call a rig** says GET AWAY FIRST while an enemy is close.
+- **Known:** in the hangar, lines such as "Could not regroup" show only while the menu on your wrist is open. A mend is being tested.
+
+**Say:** which of the six wasn't right.
