@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { Group, Vector2 } from "three";
+import { MathUtils, Group, Vector2 } from "three";
 import { SeaGrid } from "../src/sea-grid.js";
 import { FINEST, newSea, seaAt, seaHeight, shoreAt, shoreFront, shoreRise } from "../src/sea.js";
 import type { Coast } from "../src/coast.js";
@@ -33,6 +33,47 @@ it.each([[0, 0], [3.26, -7.74], [-101.4, 55.9], [12.01, 11.99], [0.5, 0.49]])("c
   expect(wide / 2).toBeGreaterThanOrEqual(90);
   expect(Math.abs(last.x - x)).toBeLessThanOrEqual(last.z);
   expect(grid.center(x, z)).toBe(false);
+});
+
+// The head, and one eye beside it: on the other side of a line of the sheet, too.
+it.each([[0.1, 0.1, 0, 0], [3.26, -7.74, 0, 0], [12.01, 11.99, 0, 0], [-101.4, 55.9, 0, 0], [0.5, 0.49, 0, 0], [20.5, 0, 0, -0.03], [20.5, 0, 0, 0.03], [0.01, 0.49, -0.03, 0.03], [0.3, 0.31, 0.03, -0.03]])("draws what is far before what is near, seen from %f, %f with an eye %f, %f beside it", (x, z, besideX, besideZ) => {
+  const grid = new SeaGrid(0.5, 90), at = grid.geometry.getAttribute("position"), index = grid.geometry.index!;
+  grid.center(-40, 13);
+  // Written in two steps, as on a walk.
+  grid.center(x - 0.3, z);
+  grid.center(x, z);
+  // Where the graphics card puts it (gridGLSL).
+  const stand = (i: number) => {
+    const l = grid.levels[at.getY(i)], p = [l.x + at.getX(i) * l.z, l.y + at.getZ(i) * l.z], eye = [x, z], cell = [at.getX(i), at.getZ(i)];
+    const away = Math.max(...p.map((v, k) => Math.abs(v - eye[k]))) / (l.z * 24);
+    const fold = Math.max(...cell.map(Math.abs)) > 23.5 ? 1 : MathUtils.smoothstep(away, 0.62, 0.9);
+    return p.map((v, k) => v - (v < eye[k] ? -1 : 1) * Math.abs(cell[k] % 2) * l.z * fold);
+  };
+  const triangles = Array.from({ length: index.count / 3 }, (_, i) => [0, 1, 2].map(k => stand(index.getX(i * 3 + k))));
+  // Along every line of sight, each triangle it meets was drawn after the ones behind it.
+  let met = 0;
+  const wrong: number[][] = [];
+  for (let turn = 0; turn < 80; turn++) {
+    // All round, and along the rows and columns.
+    const a = turn < 40 ? (turn / 40) * Math.PI * 2 + 0.013 : (turn % 4) * Math.PI / 2 + ((turn - 60) / 20) * 0.06 + 0.0007, ex = x + besideX, ez = z + besideZ, c = Math.cos(a), s = Math.sin(a);
+    const hits = triangles.flatMap((t, order) => {
+      let near = Infinity, far = -Infinity;
+      t.forEach((p, k) => {
+        const q = t[(k + 1) % 3], side = (v: number[]) => (v[0] - ex) * s - (v[1] - ez) * c, m = side(p), n = side(q);
+        if (m > 0 === n > 0) return;
+        const f = m / (m - n), away = (p[0] + (q[0] - p[0]) * f - ex) * c + (p[1] + (q[1] - p[1]) * f - ez) * s;
+        near = Math.min(near, away); far = Math.max(far, away);
+      });
+      return far - Math.max(0, near) > 1e-6 ? [{ order, near: Math.max(0, near), far }] : [];
+    }).sort((m, n) => n.near + n.far - m.near - m.far);
+    met += hits.length;
+    // Beside the viewer's own row a line may slide back across the view: there up to three squares drawn one right after the
+    // other may change places. And nobody sees a wave behind a wave in the first half metre under their feet.
+    let last = -1;
+    for (const h of hits) { if (h.far > 0.6 && last - h.order > 6) wrong.push([a, h.near, h.far]); last = Math.max(last, h.order); }
+  }
+  expect(met).toBeGreaterThan(400);
+  expect(wrong).toEqual([]);
 });
 
 const heading = new Vector2(0.6, 0.8), sea = (t: number, surf = 70) => seaAt(t, { ...waves.Ocean, height: 350, size: 12 }, surf, heading, newSea());
