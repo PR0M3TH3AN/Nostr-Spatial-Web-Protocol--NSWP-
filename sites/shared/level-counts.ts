@@ -5,8 +5,8 @@
  *
  * BitPulse's own script (`usage-client.js` beside each world's main.ts) does the sending, and refuses any name or word
  * that isn't on its list. It sends nothing on another address, with Do Not Track or Global Privacy Control on, once
- * switched off, or before this visitor has been shown its words. The words stand on a small board by the arrival, once;
- * the switch is a row in the menu's View tab.
+ * switched off, or before this visitor has been shown its words. A sentence of them stands on a small board by the
+ * arrival, once, with the rest one press away; the switch is a row in the menu's View tab.
  */
 import * as THREE from "three";
 import type { WorldKit } from "./world.js";
@@ -17,6 +17,8 @@ export interface UsageClient {
   count(name: string, a: string, b?: string): void;
   played(ms: number): string | undefined;
   words: string;
+  /** The same in a sentence or two, for a small notice with the whole text one press away. */
+  shortWords: string;
   needsNotice(): boolean;
   noticeShown(): void;
 }
@@ -81,60 +83,72 @@ export function boardPlace(at: { x: number; z: number }, aspect: number): { posi
 
 const W = 1024;
 const PAD = 52;
-/** The board's two buttons, in the picture's own pixels from its foot. */
-const BUTTON = { h: 92, gap: 28, foot: 40 };
+/** The board's three buttons, in the picture's own pixels from its foot. */
+const BUTTON = { h: 92, gap: 24, foot: 40 };
+export type BoardPress = "ok" | "off" | "more";
 
-/** What a press at (x, y) on the board means: x from its left, y from its top, both 0 to 1. */
-export function boardPress(x: number, y: number, aspect: number): "ok" | "off" | null {
+/** What a press at (x, y) on the board means: x from its left, y from its top, both 0 to 1. "more" turns its page. */
+export function boardPress(x: number, y: number, aspect: number): BoardPress | null {
   const up = (1 - y) * (W / aspect);
   if (up < BUTTON.foot - 10 || up > BUTTON.foot + BUTTON.h + 10) return null;
-  return x < 0.5 ? "ok" : "off";
+  return x < 1 / 3 ? "ok" : x < 2 / 3 ? "off" : "more";
 }
 
-function boardPicture(words: string, accent: string): { texture: THREE.CanvasTexture; aspect: number } {
+/** The board's picture: a page with the sentence, and one of the same size with every word. */
+function boardPicture(short: string, all: string, accent: string): { texture: THREE.CanvasTexture; aspect: number; show(whole: boolean): void } {
   const canvas = document.createElement("canvas");
   const g = canvas.getContext("2d")!;
-  const font = "33px system-ui, sans-serif";
-  g.font = font;
-  const lines: string[] = [];
-  let line = "";
-  for (const word of `${words} You can change this in the menu, under View.`.split(" ")) {
-    const longer = line ? `${line} ${word}` : word;
-    if (line && g.measureText(longer).width > W - PAD * 2) {
-      lines.push(line);
-      line = word;
-    } else line = longer;
-  }
-  lines.push(line);
+  const size = (whole: boolean) => (whole ? 28 : 42);
+  const font = (whole: boolean) => `${size(whole)}px system-ui, sans-serif`;
+  const lay = (whole: boolean): string[] => {
+    g.font = font(whole);
+    const lines: string[] = [];
+    let line = "";
+    for (const word of (whole ? all : `${short} You can change this in the menu, under View.`).split(" ")) {
+      const longer = line ? `${line} ${word}` : word;
+      if (line && g.measureText(longer).width > W - PAD * 2) {
+        lines.push(line);
+        line = word;
+      } else line = longer;
+    }
+    return [...lines, line];
+  };
+  const step = (whole: boolean) => Math.round(size(whole) * 1.36);
+  const pages = { short: lay(false), whole: lay(true) };
   canvas.width = W;
-  canvas.height = PAD + 66 + lines.length * 45 + 30 + BUTTON.h + BUTTON.foot;
-  g.fillStyle = "#0a1018";
-  g.fillRect(0, 0, W, canvas.height);
-  g.textBaseline = "top";
-  g.fillStyle = accent;
-  g.font = "bold 44px system-ui, sans-serif";
-  g.fillText("Daily counts", PAD, PAD - 6);
-  g.fillStyle = "#e8edf4";
-  g.font = font;
-  lines.forEach((text, i) => g.fillText(text, PAD, PAD + 66 + i * 45));
-  const wide = (W - PAD * 2 - BUTTON.gap) / 2;
-  const top = canvas.height - BUTTON.foot - BUTTON.h;
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.font = "bold 38px system-ui, sans-serif";
-  for (const [i, text] of ["OK", "Turn off"].entries()) {
-    const x = PAD + i * (wide + BUTTON.gap);
-    g.beginPath();
-    g.roundRect(x, top, wide, BUTTON.h, 20);
-    g.fillStyle = i ? "#1b2735" : accent;
-    g.fill();
-    g.fillStyle = i ? "#e8edf4" : "#0a1018";
-    g.fillText(text, x + wide / 2, top + BUTTON.h / 2 + 2);
-  }
+  canvas.height = PAD + 66 + Math.max(pages.short.length * step(false), pages.whole.length * step(true)) + 30 + BUTTON.h + BUTTON.foot;
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  return { texture, aspect: W / canvas.height };
+  const show = (whole: boolean) => {
+    g.fillStyle = "#0a1018";
+    g.fillRect(0, 0, W, canvas.height);
+    g.textAlign = "left";
+    g.textBaseline = "top";
+    g.fillStyle = accent;
+    g.font = "bold 44px system-ui, sans-serif";
+    g.fillText("Daily counts", PAD, PAD - 6);
+    g.fillStyle = "#e8edf4";
+    g.font = font(whole);
+    (whole ? pages.whole : pages.short).forEach((text, i) => g.fillText(text, PAD, PAD + 66 + i * step(whole)));
+    const wide = (W - PAD * 2 - BUTTON.gap * 2) / 3;
+    const top = canvas.height - BUTTON.foot - BUTTON.h;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = "bold 36px system-ui, sans-serif";
+    for (const [i, text] of ["OK", "Turn off", whole ? "Back" : "Read it all"].entries()) {
+      const x = PAD + i * (wide + BUTTON.gap);
+      g.beginPath();
+      g.roundRect(x, top, wide, BUTTON.h, 20);
+      g.fillStyle = i ? "#1b2735" : accent;
+      g.fill();
+      g.fillStyle = i ? "#e8edf4" : "#0a1018";
+      g.fillText(text, x + wide / 2, top + BUTTON.h / 2 + 2);
+    }
+    texture.needsUpdate = true;
+  };
+  show(false);
+  return { texture, aspect: W / canvas.height, show };
 }
 
 export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts {
@@ -161,12 +175,13 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
 
     /** Stands until it is answered, or this visit is over. In view for ten seconds, its words have been shown. */
     const stand = () => {
-      const { texture, aspect } = boardPicture(client.words, `#${kit.accent.getHexString()}`);
+      const { texture, aspect, show } = boardPicture(client.shortWords || client.words, client.words, `#${kit.accent.getHexString()}`);
       const place = boardPlace(kit.head, innerWidth / innerHeight);
       // Drawn only while it is in view, which is how the page knows that it is.
       const eye = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.1), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
       eye.position.set(...place.position);
       let gone = false;
+      let whole = false;
       const close = kit.panel({
         kind: "custom",
         title: "Daily counts",
@@ -176,6 +191,7 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
           const what = boardPress(x, y, aspect);
           if (!what) return;
           kit.sound("press");
+          if (what === "more") return show((whole = !whole));
           if (what === "off") {
             usage.setEnabled(false);
             kit.controls.add();

@@ -61,7 +61,7 @@ const open = async (site, o) => {
   await load();
   return { ctx, page, sent, errors, load, names: () => sent.filter((b) => b.count).map((b) => [b.count, b.a, b.b].filter(Boolean).join(" ")) };
 };
-/** The board as it stands on the screen: its corners and its two buttons, by the camera that draws it. */
+/** The board as it stands on the screen: its corners and its three buttons, by the camera that draws it. */
 const board = (page) => page.evaluate(async () => {
   const p = window.__nswpTest.panels.list().find((p) => p.source.title === "Daily counts");
   if (!p) return null;
@@ -80,8 +80,31 @@ const board = (page) => page.evaluate(async () => {
     return [Math.round(((v.x + 1) / 2) * innerWidth), Math.round(((1 - v.y) / 2) * innerHeight)];
   };
   const foot = -0.5 + (86 / 1024) * p.source.aspect;
-  return { ...p.place(), aspect: p.source.aspect, corners: [at(-0.5, 0.5), at(0.5, 0.5), at(-0.5, -0.5), at(0.5, -0.5)], ok: at(-0.23, foot), off: at(0.23, foot), screen: [innerWidth, innerHeight] };
+  const world = (x) => body.localToWorld(body.position.clone().set(x, foot, 0)).toArray();
+  return { ...p.place(), world: { ok: world(-0.31), off: world(0), more: world(0.31) }, aspect: p.source.aspect, corners: [at(-0.5, 0.5), at(0.5, 0.5), at(-0.5, -0.5), at(0.5, -0.5)], ok: at(-0.31, foot), off: at(0, foot), more: at(0.31, foot), screen: [innerWidth, innerHeight] };
 });
+/**
+ * Press one of its buttons as a visitor does: a tap, or a click. At a desk the first click takes the mouse, and after
+ * that what is pressed is what they look at, so they turn to it first.
+ */
+const press = async (page, what, touch) => {
+  const b = await board(page);
+  if (!b?.[what]) return false;
+  if (touch) await page.touchscreen.tap(...b[what]);
+  else if (await page.evaluate(() => !!document.pointerLockElement)) {
+    await page.evaluate(([px, py, pz]) => {
+      const t = window.__nswpTest;
+      const [x, z] = t.where();
+      const deg = 180 / Math.PI;
+      t.face(Math.atan2(x - px, z - pz) * deg, Math.atan2(py - 1.6, Math.hypot(px - x, pz - z)) * deg);
+    }, b.world[what]);
+    await page.waitForTimeout(400);
+    await page.mouse.down();
+    await page.mouse.up();
+  } else await page.mouse.click(...b[what]);
+  await page.waitForTimeout(500);
+  return true;
+};
 const inside = (b) => !!b?.corners && b.corners.every(([x, y]) => x >= 0 && y >= 0 && x <= b.screen[0] && y <= b.screen[1]);
 const walkTour = async (page) => {
   for (let i = 0; i < 5; i++) {
@@ -96,9 +119,13 @@ try {
     const b = await board(v.page);
     await v.page.screenshot({ path: join(SHOTS, `level-counts-${site}-${view}.png`) });
     check(`${site}, ${view}: a new visitor finds the board, all of it in view from where they arrive`, inside(b), b);
+    const touch = view === "phone";
+    await press(v.page, "more", touch);
+    await v.page.screenshot({ path: join(SHOTS, `level-counts-${site}-${view}-whole.png`) });
+    await press(v.page, "more", touch);
+    check(`${site}, ${view}: "Read it all" and "Back" leave the board standing`, (await board(v.page)) !== null, null);
     check(`${site}, ${view}: nothing has gone yet`, v.sent.length === 0, v.sent);
-    if (b?.ok) await (view === "phone" ? v.page.touchscreen.tap(...b.ok) : v.page.mouse.click(...b.ok));
-    await v.page.waitForTimeout(700);
+    await press(v.page, "ok", touch);
     check(`${site}, ${view}: OK takes the board away, and the start is counted`, (await board(v.page)) === null && v.names().join() === `level-start ${site} ${view === "phone" ? "phone" : "desktop"}`, { board: await board(v.page), sent: v.sent });
     if (site === "tour") {
       await walkTour(v.page);
@@ -112,12 +139,10 @@ try {
   }
   {
     const v = await open("tour", { viewport: { width: 1280, height: 720 } });
-    const b = await board(v.page);
-    if (b?.off) await v.page.mouse.click(...b.off);
-    await v.page.waitForTimeout(500);
+    const pressed = await press(v.page, "off", false);
     await walkTour(v.page);
     await v.load();
-    check("Turn off: the board goes, stays away on the next visit, and nothing is ever sent", !!b?.off && (await board(v.page)) === null && v.sent.length === 0, { b, sent: v.sent });
+    check("Turn off: the board goes, stays away on the next visit, and nothing is ever sent", pressed && (await board(v.page)) === null && v.sent.length === 0, { pressed, sent: v.sent });
     await v.ctx.close();
   }
   {

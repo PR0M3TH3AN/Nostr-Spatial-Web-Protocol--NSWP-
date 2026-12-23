@@ -54,7 +54,8 @@
       "; Path=/; Domain=bitblocks.network; Secure; SameSite=Strict; Max-Age=" +
       age;
   };
-  // No count is sent until its words have been shown. Version 3 says more than 2: how
+  // Nothing is sent until the words have been shown: no count, and no view either where
+  // an address has counts. Version 3 says more than 2: how
   // far someone got in a feed or a game. Told once on bitblocks.network covers all of it,
   // so every address there has the same words.
   const wordsKey = "bitpulse.usage.words";
@@ -76,6 +77,17 @@
     "product, person, place or file it was. " +
     (across ? "This covers every page on bitblocks.network. " : "") +
     "Cloudflare handles the connection, including your IP. Only daily totals are saved.";
+  // For a small notice, shown first, with the whole text one press away.
+  const shortWords =
+    "BitPulse, our own counter, counts how pages " +
+    (version === 3 ? "and games " : "") +
+    "on " +
+    (across
+      ? "bitblocks.network"
+      : location.origin.replace(/^https:\/\/(www\.)?/, "")) +
+    " are used and how well they run" +
+    (across || inside[location.origin] ? ", also when you're signed in" : "") +
+    ". These counts are saved only as daily totals, never with your account.";
   // Someone who switched off on one address before there was one switch meant "off", so
   // it is told to the others, once. Not again: they may switch on elsewhere later.
   const movedKey = "bitpulse.usage.across";
@@ -181,6 +193,9 @@
   const held = [];
   const counting = new Set();
   const made = new Map();
+  // The same for one UTC day, for pages that stay open for days.
+  const madeToday = new Map();
+  let madeOn;
   function noticed() {
     try {
       return (
@@ -210,7 +225,7 @@
   function count(name, a, b) {
     try {
       if (!Object.hasOwn(names, name) || !enabled()) return;
-      const [app, times, first, second] = names[name];
+      const [app, times, first, second, daily] = names[name];
       const listed = (list, word) =>
         (Object.hasOwn(shared, list) ? shared[list] : list)
           .split(" ")
@@ -218,9 +233,17 @@
       if (!listed(first, a) || (second ? !listed(second, b) : b !== undefined))
         return;
       const slot = times ? name : [name, a, b].join();
-      const used = made.get(slot) || 0;
-      if (used >= (times || 1)) return;
-      made.set(slot, used + 1);
+      const today = new Date().toISOString().slice(0, 10);
+      if (madeOn !== today) madeToday.clear();
+      madeOn = today;
+      const so = daily ? madeToday : made;
+      const used = so.get(slot) || 0;
+      if (used >= (times || 1)) {
+        // Says once that there was more than this, or a flat top looks like the truth.
+        if (daily && times > 1) count("day-full", name);
+        return;
+      }
+      so.set(slot, used + 1);
       const body = { v: 2, app, count: name, a };
       if (second) body.b = b;
       if (noticed()) post(body, counting);
@@ -336,7 +359,8 @@
     }
     function count(metric) {
       const slot = surface + "/" + metric;
-      if (sent.has(slot) || !ready()) return;
+      // Before the notice it waits. It goes with the first tick after, if they're still here.
+      if (sent.has(slot) || needsNotice() || !ready()) return;
       sent.add(slot);
       post({ v: 1, app, surface, metric }, pending);
     }
@@ -391,6 +415,7 @@
     played,
     // An address with no counts keeps its own older words.
     words: Object.keys(names).length ? words : "",
+    shortWords: Object.keys(names).length ? shortWords : "",
     needsNotice,
     noticeShown,
   });

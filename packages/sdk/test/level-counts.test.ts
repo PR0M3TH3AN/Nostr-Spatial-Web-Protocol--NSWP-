@@ -88,13 +88,19 @@ describe("a visitor told before", () => {
   });
 });
 
+it("counts no view before the words were shown", () => {
+  for (const site of ["tour", "arcade"]) expect(script(site)).toContain("sent.has(slot) || needsNotice() || !ready()");
+});
+
 describe("a visitor not told yet", () => {
   it("sends nothing until OK, then what was held", () => {
     const v = visit("tour");
     v.wait(3);
     v.level.area("tour.looking");
     expect(v.sent).toEqual([]);
-    v.panel()!.onPress(0.25, 0.9);
+    v.panel()!.onPress(0.9, 0.9);
+    expect(v.sent, "turning the page answers nothing").toEqual([]);
+    v.panel()!.onPress(0.2, 0.9);
     expect(v.names()).toEqual(["level-start tour desktop", "level-area tour.looking"]);
     expect(v.scene.children).toHaveLength(0);
   });
@@ -109,7 +115,7 @@ describe("a visitor not told yet", () => {
   it("sends nothing after Turn off", () => {
     const v = visit("tour");
     v.wait(1);
-    v.panel()!.onPress(0.75, 0.9);
+    v.panel()!.onPress(0.5, 0.9);
     v.level.area("tour.looking");
     v.wait(5);
     expect(v.sent).toEqual([]);
@@ -129,7 +135,8 @@ it.each([["another address", { origin: "https://tour.test" }], ["Do Not Track", 
 
 it("reads a press only on the board's buttons", () => {
   expect(boardPress(0.2, 0.9, 1.4)).toBe("ok");
-  expect(boardPress(0.8, 0.9, 1.4)).toBe("off");
+  expect(boardPress(0.5, 0.9, 1.4)).toBe("off");
+  expect(boardPress(0.8, 0.9, 1.4)).toBe("more");
   expect(boardPress(0.2, 0.4, 1.4)).toBeNull();
 });
 
