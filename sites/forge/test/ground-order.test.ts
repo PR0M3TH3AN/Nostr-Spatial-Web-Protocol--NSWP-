@@ -34,7 +34,9 @@ it("says what makes a place not clear", () => {
   expect(orderVerdict(run([13, 11, 11, 13], good, (_, i) => (i === 1 ? { MHz: null } : {})))).toMatch(/At the fires, the graphics clock isn't known\.$/);
   expect(orderVerdict(run([13, 11, 11, 13], good, (_, i) => (i === 1 ? { seconds: 7 } : {})))).toMatch(/At the fires, too few readings\.$/);
   expect(orderVerdict(run([13, 11, 11, 13], good, (s) => (s.last ? { gpuMs: null } : {})))).toMatch(/At the fires, a step has no graphics time\. At the ridge, a step/);
-  expect(orderVerdict(run([13, 11, 11, 13], good, (_, i) => (i === 2 ? { triangles: 420_000 } : {})))).toMatch(/no answer, more than the order changed/);
+  expect(orderVerdict(run([13, 11, 11, 13], good, (_, i) => (i === 2 ? { triangles: 450_000 } : {})))).toMatch(/no answer, more than the order changed/);
+  // A head that turns a little between two steps: other counts, the same answer.
+  expect(orderVerdict(run([13, 11, 11, 13], good, (_, i) => (i === 2 ? { triangles: 430_000, calls: 160 } : {})))).toBe(orderVerdict(run([13, 11, 11, 13], good)));
   expect(orderVerdict(null)).toMatch(/not measured/);
 });
 
@@ -43,7 +45,7 @@ it("sends all eight steps or nothing, with null where a figure isn't known", () 
   expect(ordersSent(steps)).toEqual([[860, 1300, 545], [860, 1161, 545], [860, null, 545], [860, 1320, null], [860, 900, 545], [860, 920, 545], [860, 930, 545], [860, 910, 545]]);
   expect(ordersSent(null)).toBeNull();
   expect(ordersSent(steps.slice(1))).toBeNull();
-  expect(ordersSent(steps.map((s, i) => (i ? s : { ...s, calls: 130 })))).toBeNull();
+  expect(ordersSent(steps.map((s, i) => (i ? s : { ...s, triangles: 450_000 })))).toBeNull();
   expect(ordersSent(steps.map((s, i) => (i ? s : { ...s, frames: 19 })))).toBeNull();
 });
 
@@ -90,7 +92,8 @@ it("gives no answer from three orders where a step is missing, unsteady or drew 
   expect(clear((_, i) => (i === 7 ? { MHz: null } : {}))).toMatch(/At the ridge, the graphics clock isn't known\.$/);
   expect([clear((_, i) => (i === 7 ? { seconds: 6 } : {})), clear((_, i) => (i === 7 ? { seconds: 5 } : {}))]).toEqual([expect.stringMatching(/^Draw/), expect.stringMatching(/At the ridge, too few readings/)]);
   expect(clear((s) => (s.far ? { gpuMs: null } : {}))).toMatch(/At the fires, a step has no graphics time\. At the ridge, a step/);
-  expect(clear((s) => (s.far ? { triangles: 420_000 } : {}))).toMatch(/^No answer/);
+  expect(clear((s) => (s.far ? { triangles: 450_000 } : {}))).toMatch(/^No answer/);
+  expect(clear((s) => (s.far ? { triangles: 430_000, calls: 160 } : {}))).toBe(clear(() => ({})));
   expect(waysVerdict(six(good, flat).slice(1))).toMatch(/^No answer/);
 });
 

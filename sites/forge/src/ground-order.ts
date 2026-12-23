@@ -45,7 +45,7 @@ export function groundIs(scene: Object3D, last: boolean, far = false) {
 
 export type OrderStep = {
   place: string; last: boolean; far?: boolean; frames: number;
-  /** What the middle frame drew: the same in all four steps of a place, or something else changed. */
+  /** What the middle frame drew. It moves a little with the wearer's head. */
   calls: number; triangles: number;
   gpuMs: number | null; MHz: number | null; busy: number | null;
   /** One-second readings the browser's figures come from. */
@@ -57,10 +57,15 @@ export type Order = [number, number | null, number | null];
 const four = (steps: readonly OrderStep[], place: string) => steps.filter((s) => s.place === place);
 /** Lowest and highest are at most this many hundredths of the highest apart. */
 const within = (n: number[], percent: number) => (Math.max(...n) - Math.min(...n)) * 100 <= percent * Math.max(...n);
-/** Nothing but the order may differ: what is drawn stays within a hundredth. */
+/**
+ * Only the order may differ, as far as the counts can tell. The place is fixed, but the wearer's head turns freely: the
+ * same views in two runs of one build on a Quest (23 December) differed by up to 16% in triangles and 38% in draws. So
+ * draws say nothing here, and the triangles may be a tenth apart. The two steps in today's order catch the rest.
+ */
+const sameScene = (s: readonly OrderStep[]) => within(s.map((x) => x.triangles), 10);
 export const alike = (steps: readonly OrderStep[]) => orderViews.every(([place]) => {
   const s = four(steps, place);
-  return s.length === orderSteps.length && within(s.map((x) => x.calls), 1) && within(s.map((x) => x.triangles), 1);
+  return s.length === orderSteps.length && sameScene(s);
 });
 const known = (s: OrderStep) => (s.gpuMs !== null && s.seconds !== null && s.seconds >= readings ? s.gpuMs : null);
 /** For the report: every step or nothing. */
@@ -117,7 +122,7 @@ function savedBoth(steps: readonly OrderStep[], place: string): Saved | string {
 /** Nothing but the order may differ between the six steps of a place. */
 const alikeWays = (steps: readonly OrderStep[]) => orderViews.every(([place]) => {
   const s = four(steps, place);
-  return s.length === threeWays.length && within(s.map((x) => x.calls), 1) && within(s.map((x) => x.triangles), 1);
+  return s.length === threeWays.length && sameScene(s);
 });
 /** For the report: all twelve steps, or nothing where more than the order changed or no step's graphics were timed. */
 export function waysSent(steps: readonly OrderStep[]): Order[] | null {
