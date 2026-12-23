@@ -58,7 +58,9 @@ view beside the hand; that one was chosen, with a distance outward so that the f
 - **Godot** places by the same sums. It draws the sheet and the bar as one picture, with bare room beside the bar, so a ray that
   meets a button through that bare room is the button's.
 
-Measured with the kit's own hands, from 180 places of the pressing hand, as the share that reaches each thing:
+Measured with the kit's own hands, from 180 places of the pressing hand, as the share that reaches each thing of the places its
+face is turned to (about 115 for the arch). A hand level with the arm, or lower, is behind the arch's face and can't press it, as
+before:
 
 | Arm (left and right alike) | Keys | Arch and world's button, before | Now | Every key reached and seen, now |
 |---|---|---|---|---|
@@ -74,5 +76,5 @@ drawing (78 to 90% for the arch).
 
 - In a unit test, with the arm at each of the places above, the arch and the world's button are free from the pressing hand, on
   both arms, with one to six keys on the bar.
-- `trials/arm-aside.mjs` presses the arch, the world's button and a key there, on both arms; `trials/arm-place.mjs` stays green.
+- `trials/arm-aside.mjs` presses the arch, the world's button and a key there, on both arms, from places the arch faces; `trials/arm-place.mjs` stays green.
 - Pictures from the eyes and from the pressing hand, looked at by the owner. The same in a Godot world.

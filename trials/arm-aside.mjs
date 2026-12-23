@@ -5,14 +5,17 @@
 // on the menu's bar, from three places of the pressing hand, by its own trigger:
 //   A. The world's tile pressed with the menu open: the world's own tab.
 //   B. The bar's last key pressed: what it does is done.
-//   C. The arch pressed: the menu is put away.
+//   C. The arch pressed: from the world's tab to BitPortal's own. Pressed again: the menu is put away.
+// The hand stands where the arch faces it: from behind its face, level with the arm or lower, no press reaches it, at
+// any kit.
 // Pictures go to SHOTS (arm-aside-*.png): from the eyes, and from the pressing hand, a red cross where its ray at the
-// arch goes. The same file run at an older kit shows how it was: it fails there, and its pictures are the "before".
+// arch goes, taken before anything is pressed. With --pictures they are all it does: so for an older kit's "before", where a
+// press at the arch meets the bar's keys, and one of those leaves VR.
 // What is real: this checkout's build of the Gallery under its own content rules, its kit, a real Chrome. Made up: the
 // headset and its hands (iwer), the world's tile and the bar's last key. Sealed: nothing but this machine's own address
 // resolves.
 //
-//   node scripts/build-sites.mjs gallery && npm run trial -- trials/arm-aside.mjs
+//   node scripts/build-sites.mjs gallery && npm run trial -- trials/arm-aside.mjs [--pictures]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill, releaseRead, headsetFrames } from "./lib.mjs";
@@ -105,7 +108,8 @@ try {
   await page.waitForTimeout(800);
   const described = () => page.evaluate(() => window.__nswpTest.console.describe());
 
-  /** Exactly so many keys on the bar, the last of them the trial's own. */
+  /** Exactly so many keys on the bar, the last of them the trial's own: asked again before each press, since a key of the
+   *  Gallery's that comes later (a sixth place taken) puts the last one off the bar. */
   const keysOnBar = (count) =>
     page.evaluate((count) => {
       const c = window.__nswpTest.controls;
@@ -219,7 +223,8 @@ try {
   // Looking down at the forearm, as one does: the head tipped 30 degrees.
   await page.evaluate(() => window.__xr.quaternion.set(-Math.sin(Math.PI / 12), 0, 0, Math.cos(Math.PI / 12)));
   /** From the arm's hand: how far to the side of the pressing hand, how far below the eyes, how far ahead of them. */
-  const SPOTS = [["beside", 0.26, -0.2, 0.1], ["low and near the arm", 0.18, -0.3, 0.2], ["high and wide", 0.34, -0.12, 0.02]];
+  const picturesOnly = process.argv.includes("--pictures");
+  const SPOTS = [["beside", 0.26, -0.2, 0.1], ["low and near the arm", 0.2, -0.24, 0.14], ["high and wide", 0.34, -0.12, 0.02]];
   for (const count of [6, 4]) {
     const keys = await keysOnBar(count);
     check(`${count} keys on the menu's bar`, keys.length === count, keys);
@@ -238,6 +243,8 @@ try {
           const from = [(0.1 + x) * s, y, z];
           await page.evaluate(() => { const c = window.__nswpTest.console; if (!c.describe().open) c.press("open"); });
           await page.waitForTimeout(700);
+          const now = await keysOnBar(count);
+          if (now.length !== count || now.at(-1) !== "Bag") wrong.push({ spot, bar: now });
           await page.evaluate(() => { const c = window.__nswpTest.console; c.pressLabelled(c.describe().sections[0]); });
           await page.waitForTimeout(150);
           if (spot === "beside") {
@@ -250,6 +257,7 @@ try {
             if (url) writeFileSync(join(SHOTS, `${file}-from-the-hand.png`), Buffer.from(url.split(",")[1], "base64"));
             else console.log(`no picture from the hand: ${file}`);
           }
+          if (picturesOnly) break;
           const before = await described();
           await press(other, from, "The Range");
           const a = await described();
@@ -259,10 +267,13 @@ try {
           const found = await press(other, from, "bar:Bag");
           if ((await page.evaluate(() => window.__pressed)) !== n + 1) wrong.push({ spot, key: "Bag", found });
           await press(other, from, "Menu");
+          const b = await described();
+          if (!b.open || b.buttons.includes("Rifle")) wrong.push({ spot, arch: "not BitPortal's own tabs", open: b.open, section: b.section });
+          if (b.open) await press(other, from, "Menu");
           const c = await described();
           if (c.open) wrong.push({ spot, arch: "the menu is still open", section: c.section });
         }
-        check(`${tag}: the world's tile, the bar's last key and the arch take the press from three places`, wrong.length === 0, wrong);
+        if (!picturesOnly) check(`${tag}: the world's tile, the bar's last key and the arch, twice, take the press from three places`, wrong.length === 0, wrong);
         await page.evaluate(() => { const c = window.__nswpTest.console; if (c.describe().open) c.press("open"); });
         await down(other);
         await down(side);
