@@ -9,6 +9,10 @@
 // Every round begins with the pointer held by the world, and fails if it isn't: a window pressed with the pointer free
 // already would say nothing.
 //
+// A trial's mouse is given to whatever lies under the point where a frame is a process of its own, as a frame of another
+// site is: past the pointer lock, which a person's mouse obeys. So both pages are kept in one process here, where the
+// lock has every press, and each press is counted where it lands: on the window, and in the world.
+//
 // Real: this checkout's Gallery and engine script, the browser's own pointer lock, a real mouse and real keys. Stand-ins:
 // the client, and for the engine a page with a canvas that takes the pointer at a press as Godot's does. Every address
 // is answered on this machine; BitPortal's own name is used since a world believes the word only from a client it names.
@@ -77,12 +81,14 @@ const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
   if (!ok) fail.push(name);
 };
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--disable-site-isolation-trials", "--disable-features=IsolateOrigins,site-per-process,WebRtcHideLocalIpsWithMdns", "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 
 async function visit(at) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   // Someone who chose the intense way here before.
   await ctx.addInitScript(() => { try { localStorage.setItem("nswp:fps", "1"); localStorage.setItem("nswp:mouse-noted", "1"); } catch { /* a page that keeps nothing */ } });
+  // Every press the world hears, wherever in it.
+  await ctx.addInitScript(() => { window.__pressed = 0; addEventListener("pointerdown", () => { window.__pressed++; }, true); });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }));
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -112,14 +118,19 @@ async function visit(at) {
     if (word === "after") { await page.waitForTimeout(30); await tell("screenWord", true); }
     await page.waitForTimeout(1000);
   };
+  /** A press on the window's button: how often the window had it, and how often the world did. */
   const pressAway = async () => {
-    const was = await page.evaluate(() => window.away);
+    const count = async () => [await page.evaluate(() => window.away), await world().evaluate(() => window.__pressed)];
+    const was = await count();
     await page.mouse.click(810, 330);
     await page.waitForTimeout(300);
-    return (await page.evaluate(() => window.away)) - was;
+    const is = await count();
+    return { window: is[0] - was[0], world: is[1] - was[1] };
   };
+  const reached = (got) => got.window === 1 && got.world === 0;
+  const lost = (got) => got.window === 0 && got.world === 1;
   const summoned = () => page.evaluate(() => window.heard.filter((w) => w.nswp === "menu" && (w.key !== undefined || w.show !== undefined)).length);
-  return { ctx, page, errors, until, world, holds, tell, windowOpens, pressAway, summoned, pressView: () => page.mouse.click(180, 330) };
+  return { ctx, page, errors, until, world, holds, tell, windowOpens, pressAway, reached, lost, summoned, pressView: () => page.mouse.click(180, 330) };
 }
 
 try {
@@ -144,8 +155,8 @@ try {
     // Without the word: the fault, as it was found.
     await v.windowOpens("never");
     const heldUnder = await v.holds();
-    const reached = await v.pressAway();
-    check("gallery/without the word the world takes the pointer under the window, and a press on the window is lost", heldUnder && reached === 0, { heldUnder, reached });
+    const pressed = await v.pressAway();
+    check("gallery/without the word the world takes the pointer under the window, and a press on the window is lost", heldUnder && v.lost(pressed), { heldUnder, pressed });
     await v.tell("showWindow", false);
     for (const word of ["first", "after"]) {
       const name = `gallery/the word said ${word === "first" ? "before" : "30 ms after"} the menu goes`;
@@ -158,7 +169,8 @@ try {
       const askedFor = (await asked()) - askedBefore;
       check(`${name}: ${word === "first" ? "the menu's going asks for no pointer" : "the menu's going had asked for the pointer, so this round tries it"}`, word === "first" ? askedFor === 0 : askedFor >= 1, askedFor);
       check(`${name}: the world doesn't hold the pointer`, (await v.holds()) === false, await now());
-      check(`${name}: a press on the window reaches it`, (await v.pressAway()) === 1);
+      const pressed = await v.pressAway();
+      check(`${name}: a press on the window reaches it`, v.reached(pressed), pressed);
       const before = await now();
       await v.page.mouse.move(200, 300);
       await v.page.mouse.down();
@@ -200,13 +212,15 @@ try {
     check("engine/a press on the view takes the pointer", !!(await v.until(v.holds)), await hall());
     const calls = await v.summoned();
     await v.tell("showWindow", true);
-    const lost = await v.pressAway();
-    check("engine/without the word a press on the window is lost to the world, which holds the pointer", lost === 0 && (await v.holds()), { lost, hall: await hall() });
+    await v.page.waitForTimeout(400);
+    const under = await v.pressAway();
+    check("engine/without the word a press on the window is lost to the world, which holds the pointer", v.lost(under) && (await v.holds()), { under, hall: await hall() });
     await v.tell("screenWord", true);
     check("engine/the word: the pointer is let go, and the engine is told casual", !!(await v.until(async () => !(await v.holds()) && (await hall()).moving === "casual")), await hall());
     await v.page.waitForTimeout(300);
     check("engine/no menu is asked for", (await v.summoned()) === calls, await v.summoned());
-    check("engine/a press on the window reaches it", (await v.pressAway()) === 1);
+    const over = await v.pressAway();
+    check("engine/a press on the window reaches it", v.reached(over), over);
     await v.pressView();
     await v.page.waitForTimeout(400);
     check("engine/a press on the view is the engine's, and takes no pointer", (await hall()).casual >= 1 && !(await v.holds()), await hall());
