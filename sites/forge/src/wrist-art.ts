@@ -83,6 +83,8 @@ export function priority(id: string) {
   if (id === "fg-wrist-back" || id === "fg-wrist-home") return 0;
   if (id === "forge-reference" || id === "forge-fit") return 0;
   if (id.startsWith("fg-tab-") || id.startsWith("fg-quick-")) return 1;
+  // Which water a page of settings is for stands above all of them.
+  if (/^fg-wave-(pick|one|all|which|back)$/.test(id)) return 1.5;
   if (id === "forge-add" || id === "forge-dig") return 2;
   if (icons[id]) return id.startsWith("fg-wrist-") ? 4 : 3;
   return 5;

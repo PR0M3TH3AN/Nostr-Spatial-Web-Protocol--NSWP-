@@ -356,6 +356,8 @@ export class Wrist {
     if (this.page?.key==="materials" && page?.key==="ground") return true;
     if (id==="fg-size-nature") return this.page?.key==="forest" || this.direct==="Nature";
     if (id.startsWith("fg-tune-")) return f.panel==="lighting" ? this.page?.key==="sky" : !this.page || this.page.key==="brush" || this.page.key==="sculpt";
+    // One water's own page has its settings and nothing else.
+    if (this.page?.key==="water" && f.blockout.ownWater && !id.startsWith("fg-wave-")) return false;
     if (this.page?.key==="water" && id.startsWith("fg-wave-")) return true;
     if (this.page?.key==="surface" && id==="fg-build-select") return true;
     if (/^fg-(sculpt-(core|height|noise|scale)|height|width)$/.test(id)) return false;

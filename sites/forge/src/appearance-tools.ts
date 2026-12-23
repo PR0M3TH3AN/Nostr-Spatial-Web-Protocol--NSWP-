@@ -1,4 +1,6 @@
 import { newKinds, waveSettings } from "./new-kinds.js";
+import { changeWater, ownIndex, waterName, waterPaint, type ChosenWater } from "./water-choice.js";
+import { maxOwnWaters } from "./own-waters.js";
 import { sliderStep } from "./slider-steps.js";
 import { sliderText } from "./slider-steps.js";
 import { packGlobe } from "./celestial.js";
@@ -11,7 +13,7 @@ import { sampleBall } from "./sample-ball.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
-import { cliffAngle, original, waters, regionPaint, maxRegions, type GroundRegion, type Paint } from "./catalog.js";
+import { cliffAngle, original, waters, regionPaint, maxRegions, type GroundRegion, type Paint, type WaterStyle } from "./catalog.js";
 import {
   fronts,
   skyBodies,
@@ -115,12 +117,25 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       fn(s.paint);
       if (natural) s.surface = "natural";
     });
+  // The settings of the water that was chosen, or the whole world's.
+  const entry = () => {
+    const at = f.blockout.ownWater;
+    return at && state().waters?.[ownIndex(state().waters, at)];
+  };
+  const surfacePaint = () => waterPaint(palette(), entry());
+  const surfaceEdit = (fn: (p: Paint) => void): Promise<void> | void => {
+    const at = f.blockout.ownWater;
+    if (!at) return edit(fn);
+    if (!entry() && (state().waters?.length ?? 0) >= maxOwnWaters)
+      return f.refuse(maxOwnWaters + " waters have settings of their own. Give one back to the world's settings first.");
+    return change((s) => { changeWater(s, at, fn, f.blockout.water.seaEntry); });
+  };
   function slider(
     id: string,
     label: string,
     hide: () => boolean,
     get: () => number,
-    put: (n: number) => Promise<void>,
+    put: (n: number) => Promise<void> | void,
     max: number | (() => number) = 100,
     min: number | (() => number) = 0,
     format = percent,
@@ -141,9 +156,11 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     });
   }
   let editor: MaterialEditor | undefined;
+  // The water whose own colours the editor was opened for.
+  let dyed: ChosenWater | undefined;
   // Open the shared editor on one slot from a tool or a selection, with a
   // way back to it. The editor rows live in the terrain panel.
-  function openMaterial(slot: Slot, owner: string, view?: "ground", set = 0) {
+  function openMaterial(slot: Slot, owner: string, view?: "ground", set = 0, own?: ChosenWater) {
     const panel = f.panel,
       tool = !!f.blockout.tool;
     editor?.focus(slot, {
@@ -156,6 +173,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         refresh();
       },
     }, view, set);
+    dyed = own;
     f.panel = "terrain";
     f.materialsOpen = true;
     if (f.inXR) f.wrist.open();
@@ -165,7 +183,11 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
   function link(o: Omit<Parameters<typeof materialLink>[1], "name" | "color" | "open">) {
     materialLink(add, { ...o, name: (s) => names[s], color: (s) => hex(baseColor(palette(), s)), open: openMaterial });
   }
+  const worldPaint = palette, worldEdit = edit;
   function materials() {
+    const ofOne = () => (dyed && dyed === f.blockout.ownWater && water() ? dyed : undefined);
+    const palette = () => (ofOne() ? surfacePaint() : worldPaint());
+    const edit = (fn: (p: Paint) => void, natural = false): Promise<void> => (ofOne() ? Promise.resolve(surfaceEdit(fn)) : worldEdit(fn, natural));
     let choosing = false;
     let slot: Slot = "grass";
     let channel = "color";
@@ -192,7 +214,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       id: "fg-mat-users",
       kind: "line",
       hidden: () => closed() || choosing,
-      label: () => materialUsers(state(), slot),
+      label: () => (ofOne() ? "The colour of one water · " + waterName(ofOne()!) : materialUsers(state(), slot)),
       act() {},
     });
     const finish = () => palette().finishes?.[slot] ?? {};
@@ -400,7 +422,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       ["reflect","Reflectance"],["preset","Presets"]] as const) {
       add({id:"fg-mat-channel-"+id,label,
         hidden:()=>closed()||(id==="road"&&!street())||(id==="ground"&&!ground())||
-          (water()&&id!=="color"&&(slot==="deep"||!["bump","reflect"].includes(id))),
+          (water()&&id!=="color"&&(!!ofOne()||slot==="deep"||!["bump","reflect"].includes(id))),
         on:()=>active(id),
         act(){choosing=false;layers.close();library=false;channel=id;}
       });
@@ -839,6 +861,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     });
     return {
       focus(next: Slot, from?: MaterialBack, view?: "ground", set = 0) {
+        dyed = undefined;
         choosing = false;
         layers.close();
         library = false;
@@ -851,23 +874,61 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
   }
   function water() {
     let open = false,
-      kind: "still" | "current" = "still";
+      which: "still" | "current" = "still";
+    const b = f.blockout, one = () => b.ownWater, palette = surfacePaint, edit = surfaceEdit;
+    const side = () => (one() ? (one()!.kind === "river" ? "current" : "still") : which);
     const hide = () => !open && !f.inXR;
+    const chosen = () => b.isWet && !!b.chosenWater;
+    // A lake at the sea's level lies still, or goes with the sea's waves.
+    const goes = () => one()?.kind === "pool" && entry()?.kind === "sea";
+    add({ id: "fg-wave-one", hidden: () => !chosen(), label: () => waterName(b.chosenWater!), on: () => b.oneWater, act() { b.oneWater = true; } });
+    add({ id: "fg-wave-all", hidden: () => !chosen(), label: "The whole world", on: () => !b.oneWater, act() { b.oneWater = false; } });
+    add({
+      id: "fg-wave-which",
+      kind: "line",
+      hidden: () => !chosen(),
+      label: () => (!one() ? "These settings are for all water without its own." : goes() ? "It goes with the sea and looks like it. Its own settings wait." : entry() ? "It has settings of its own." : "It looks like the world's water until you change something here."),
+      act() {},
+    });
+    add({
+      id: "fg-wave-back",
+      hidden: () => !entry(),
+      label: "Back to the world's settings",
+      act: () => change((s) => {
+        const i = ownIndex(s.waters, one()!);
+        if (i >= 0) s.waters!.splice(i, 1);
+        if (!s.waters?.length) delete s.waters;
+      }),
+    });
+    add({
+      id: "fg-wave-pick",
+      hidden: () => !b.isWet,
+      label: () => (b.tool === "water" ? "Point at a water and press · Cancel" : b.chosenWater ? "Choose another water" : "Choose one water by pointing"),
+      on: () => b.tool === "water",
+      act: () => f.setMode("off", b.tool === "water" ? null : "water"),
+    });
+    add({
+      id: "fg-wave-look",
+      hidden: () => !one(),
+      label: () => "Look · " + (palette().water ?? "Lagoon"),
+      act: () => edit((p) => { p.water = cycle(Object.keys(waters) as WaterStyle[], p.water ?? "Lagoon"); }),
+    });
     const wave = () =>
-      palette().waterFX?.[kind] ?? (kind === "still" ? waves.Lake : { ...waves.River, height: 0, size: 5, speed: 100, foam: 0 });
+      palette().waterFX?.[side()] ?? (side() === "still" ? waves.Lake : { ...waves.River, height: 0, size: 5, speed: 100, foam: 0 });
     const set = (patch: Partial<Waves>) =>
       edit((p) => {
-        p.waterFX = { ...p.waterFX, [kind]: { ...wave(), ...patch } };
+        p.waterFX = { ...p.waterFX, [side()]: { ...wave(), ...patch } };
       });
     add({
       id: "fg-wave-kind",
-      label: () => (kind === "still" ? "Settings of lakes & sea · switch to rivers" : "Settings of rivers & streams · switch to lakes"),
+      hidden: () => !!one(),
+      label: () => (which === "still" ? "Settings of lakes & sea · switch to rivers" : "Settings of rivers & streams · switch to lakes"),
       act() {
-        kind = kind === "still" ? "current" : "still";
+        which = which === "still" ? "current" : "still";
       },
     });
     // Only a world with a water level has a sea. Its rivers and lakes keep their own water.
-    const wide = () => newKinds.open && kind === "still" && f.blockout.isSea();
+    const wide = () => newKinds.open && side() === "still" && f.blockout.isSea() && (!one() || one()!.kind === "sea");
     const rolls = () => palette().waterFX?.surf !== undefined;
     for (const [id, label, on] of [["fg-wave-sea", "Rolling sea", true], ["fg-wave-calm", "Lake water", false]] as const)
       add({
@@ -876,13 +937,33 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         label,
         on: () => rolls() === on,
         act() {
-          if (rolls() !== on) return edit((p) => { p.waterFX = rollingSea(p.waterFX); });
+          if (rolls() === on) return;
+          // The sea is one: at rest for itself, it is at rest for the world too.
+          if (one() && !on) return change((s) => {
+            delete s.paint?.waterFX?.surf;
+            delete s.waters?.[ownIndex(s.waters, one()!)]?.fx?.surf;
+          });
+          return edit((p) => { p.waterFX = rollingSea(p.waterFX); });
         },
       });
     add({
+      id: "fg-wave-goes",
+      hidden: () => one()?.kind !== "pool" || (worldPaint().waterFX?.surf ?? b.water.seaEntry?.fx?.surf) === undefined,
+      label: () => "Rolls with the sea · " + (goes() ? "On" : "Off"),
+      on: goes,
+      act: () => {
+        const at = one()!, on = goes();
+        return change((s) => {
+          const w = changeWater(s, at, () => {}, b.water.seaEntry);
+          if (on) delete w.kind;
+          else w.kind = "sea";
+        });
+      },
+    });
+    add({
       id: "fg-wave-why",
       kind: "line",
-      hidden: () => !newKinds.open || kind !== "still" || wide() || !rolls(),
+      hidden: () => !newKinds.open || !!one() || which !== "still" || wide() || !rolls(),
       label: "The rolling sea needs a water level. Without one, this map shows lake water.",
       act() {},
     });
@@ -892,7 +973,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       () => false,
       () => wave().height,
       (n) => set({ height: n }),
-      () => (kind === "still" ? 600 : 200),
+      () => (side() === "still" ? 600 : 200),
       0,
       (n) => n / 10 + " cm",
     );
@@ -903,13 +984,13 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       () => wave().size,
       (n) => set({ size: n }),
       20,
-      () => (kind === "still" ? 4 : 1),
+      () => (side() === "still" ? 4 : 1),
       (n) => n + " m",
     );
     for (const name of ["Lake", "Ocean", "River", "Stream"] as const)
       add({
         id: "fg-wave-" + name.toLowerCase(),
-        hidden: () => (kind === "still") !== (name === "Lake" || name === "Ocean"),
+        hidden: () => (side() === "still") !== (name === "Lake" || name === "Ocean"),
         label: { Lake: "Set to still", Ocean: "Set to ocean waves", River: "Set to river waves", Stream: "Set to stream waves" }[name],
         act: () => set(waves[name]),
       });
@@ -921,7 +1002,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       (n) => edit((p) => { p.waterFX = { ...p.waterFX, surf: n }; }),
     );
     for (const [id, slot, label] of [["fg-wave-shallow", "water", "Shallow colour"], ["fg-wave-deep", "deep", "Deep colour"]] as const)
-      add({ id, kind: "swatch", label, color: () => hex(baseColor(palette(), slot)), act: () => openMaterial(slot, "Waves") });
+      add({ id, kind: "swatch", label, color: () => hex(baseColor(palette(), slot)), act: () => openMaterial(slot, "Waves", undefined, 0, one()) });
     slider(
       "fg-wave-clarity",
       "Depth fade",
@@ -933,22 +1014,22 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       (n) => "deep at " + (n / 10).toFixed(1) + " m",
     );
     // The waves' own way, or the wind's.
-    const own = () => palette().waterFX?.heading;
+    const own = () => (one() ? entry()?.fx?.heading : palette().waterFX?.heading), stream = () => one()?.kind === "river";
     add({
       id: "fg-wave-wind",
-      hidden: () => !waveSettings.open,
-      label: () => "Follow the wind · " + (own() === undefined ? "On" : "Off"),
+      hidden: () => !waveSettings.open || stream(),
+      label: () => (one() ? "Waves go as the world's · " : "Follow the wind · ") + (own() === undefined ? "On" : "Off"),
       on: () => own() === undefined,
       act: () => edit((p) => {
         const { heading, ...rest } = p.waterFX ?? {};
-        p.waterFX = heading === undefined ? { ...rest, heading: state().wind?.heading ?? 90 } : rest;
+        p.waterFX = own() === undefined ? { ...rest, heading: ((heading ?? state().wind?.heading ?? 90) + (one() ? 45 : 0)) % 360 } : rest;
       }),
     });
     const compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
     slider(
       "fg-wave-heading",
       "Waves go toward",
-      () => !waveSettings.open || own() === undefined,
+      () => !waveSettings.open || own() === undefined || stream(),
       () => Math.round((own() ?? 0) / 45) % 8,
       (n) => edit((p) => { p.waterFX = { ...p.waterFX, heading: n * 45 }; }),
       7,
@@ -993,7 +1074,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         "fg-wave-" + key,
         label,
         // The rolling sea has its own surf, as wide as its waves are far apart.
-        () => hide() || (key === "reach" && wide() && rolls()),
+        () => hide() || (key === "reach" && wide() && rolls()) || (key === "scatter" && !!one()),
         () => palette().waterFX?.[key] ?? start,
         (n) =>
           edit((p) => {
@@ -1003,7 +1084,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     const sets = ["Pebbles", "Shells", "Driftwood", "Mixed"] as const;
     add({
       id: "fg-wave-debris",
-      hidden: () => hide() || !palette().waterFX?.scatter,
+      hidden: () => hide() || !!one() || !palette().waterFX?.scatter,
       label: () => "Scatter · " + (palette().waterFX?.debris ?? "Mixed"),
       act: () =>
         edit((p) => {
@@ -1014,7 +1095,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       const current = () => palette().waterFX?.[k] ?? banks(palette().water ?? "Lagoon")[k];
       add({
         id: "fg-wave-" + k,
-        hidden: hide,
+        hidden: () => hide() || !!one(),
         label: () => names[k] + " · " + current(),
         act: () =>
           edit((p) => {
@@ -1025,7 +1106,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     }
     add({
       id: "fg-wave-reset",
-      hidden: () => hide() || !palette().waterFX,
+      hidden: () => hide() || !!one() || !palette().waterFX,
       label: "Restore water defaults",
       act: () =>
         edit((p) => {

@@ -10,6 +10,7 @@ import { waterHeight, type Landscape } from "./landscape.js";
 import { currentOf, drawnWater, isMixed, isRiver, oceanRing, openSea, partAt, partsOf, stillOf, waterGeometry } from "./water-geometry.js";
 import { waterWays, type OwnBodies, type SeaLakes } from "./own-bodies.js";
 import type { OwnWater } from "./own-waters.js";
+import { waterHit, whichWater } from "./water-choice.js";
 import { Look } from "./water-look.js";
 import { liftAt, swellGLSL } from "./swell.js";
 import { FINEST, newSea, restAt, seaAt, seaGLSL, shoreAt, surfHeight, swellHeight } from "./sea.js";
@@ -56,6 +57,12 @@ export class Water {
   private release?: () => void;
   private plan?: Landscape;
   get visible(){return this.mesh.visible||this.rolling;}
+  /** The water at a point, in millimetres, for settings of its own. */
+  which(x:number,z:number){return this.plan?.wet ? whichWater(this.plan,x,z,this.coast,this.waters,this.own) : undefined;}
+  /** Where the open sea's own settings are kept. */
+  get seaEntry(){return this.own?.sea ? this.waters?.[this.own.sea-1] : undefined;}
+  /** Where a ray meets water, in metres, before it has gone so far. */
+  hit(o:T.Vector3,d:T.Vector3,far:number){return this.plan?.wet ? waterHit(o,d,far,(x,z)=>this.waterLevel(x,z),this.plan.half,this.plan.sea) : undefined;}
   /** The level water, in millimetres. */
   waterLevel(x:number,z:number){return waterHeight(this.plan,x,z);}
   private sea?:number;

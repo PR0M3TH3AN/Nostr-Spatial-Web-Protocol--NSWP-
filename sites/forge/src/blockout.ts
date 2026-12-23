@@ -1,3 +1,4 @@
+import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale } from "./flora.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
@@ -48,7 +49,7 @@ import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS,
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
+export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -280,6 +281,17 @@ export class Blockout {
     this.outline.rotation.y=0;
     piece.box.getSize(this.outline.scale);
     piece.box.getCenter(this.outline.position);
+  }
+  /** The water whose own settings the Water page shows, and whether it shows them or the whole world's. */
+  chosenWater?:ChosenWater;
+  oneWater=false;
+  /** The chosen water while its own settings are shown. */
+  get ownWater(){return this.oneWater ? this.chosenWater : undefined;}
+  get isWet(){return !!this.plan?.wet;}
+  chooseWater(at:THREE.Vector3){
+    const found=this.water.which(at.x*1000,at.z*1000);
+    if(found){this.chosenWater=found;this.oneWater=true;}
+    return found;
   }
   private get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
   road:Road={surface:"asphalt",line:"Dashed",walk:0};
@@ -1389,6 +1401,10 @@ export class Blockout {
       const hit=this.water.crags.hit(this.ray.set(o,d));
       if(hit && (!terrain||hit.distanceToSquared(o)<terrain.distanceToSquared(o)))return hit;
     }
+    if(this.tool==="water" && !landing){
+      const hit=this.water.hit(o,d,terrain ? terrain.distanceTo(o) : 1000);
+      return hit ? this.at.set(hit.x,hit.y,hit.z) : terrain;
+    }
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
     this.aimDir.copy(d);
@@ -1438,7 +1454,7 @@ export class Blockout {
       this.hover={index:sketch.index,light:false};
       hit=landing && !sketch.support ? null : this.at;
     }
-    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="effect" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light") {
+    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="effect" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light" && this.tool!=="water") {
       const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
@@ -1598,7 +1614,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
+    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land" || tool==="water") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -1684,6 +1700,7 @@ export class Blockout {
       return;
     }
     if(this.tool==="land")return this.traceLand(at);
+    if(this.tool==="water")return;
     if(this.tool==="plant")return this.plant(at);
     if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {

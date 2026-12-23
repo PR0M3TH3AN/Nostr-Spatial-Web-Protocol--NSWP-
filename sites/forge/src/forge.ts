@@ -54,6 +54,7 @@ import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
+import { waterName } from "./water-choice.js";
 import { FreshGround } from "./fresh-ground.js";
 import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
@@ -1430,6 +1431,13 @@ export class Forge {
         if(signs)void this.change({...this.blockout.state,signs}).catch(err=>this.refuse(err.message));
         return false;
       }
+      if (this.blockout.tool==="water") {
+        const found = this.blockout.chooseWater(at);
+        this.kit.controls.say(found ? waterName(found) : "No water here.");
+        if (found) this.setMode("off", null);
+        this.kit.controls.add();
+        return false;
+      }
       if (this.blockout.tool==="land" && this.blockout.layer==="road" && this.blockout.pickingRoad) {
         const hit = this.blockout.pickRoad(at);
         this.kit.controls.say(hit ? "Road selected. Adjust the brush and apply." : "No road here.");
@@ -2195,6 +2203,8 @@ export class Forge {
         if (!resizing) { this.changes.length = 0; this.cursor = 0; }
         this.blockout.pick = null;
         this.blockout.pickedRock=undefined;
+        this.blockout.chosenWater=undefined;
+        this.blockout.oneWater=false;
       }
       this.blockout.apply(r.studio ?? studio());
       if (kind === "load") this.blockout.wind.reset(r.seed);
@@ -3412,6 +3422,7 @@ export class Forge {
         (this.brush.material as THREE.MeshBasicMaterial).color.set(["pond","river","drain"].includes(b.layer)?0x53cfff:0x92ef7b);
         return;
       }
+      if(b.tool==="water")(this.brush.material as THREE.MeshBasicMaterial).color.set(0x53cfff);
       this.brush.scale.setScalar(this.mode !== "off" ? this.radiusM : (this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x)));
     }
   }
