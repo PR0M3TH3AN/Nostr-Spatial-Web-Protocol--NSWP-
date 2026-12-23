@@ -2,11 +2,13 @@
  * The Tour: five stops along a path, each teaching one thing.
  * It exists for someone's first minute on the spatial web.
  */
+import "./usage-client.js";
 import * as THREE from "three";
 import { addArchFrame, addLamp, createAlloy, MeshBuilder } from "nswp-sdk/home";
 import { createDocent, DOCENT_STANDING_EYES } from "nswp-sdk/three";
 import { checkConversation } from "nswp-sdk/dialogue";
 import { GUIDE } from "./guide.js";
+import { countLevel, type LevelCounts } from "../../shared/level-counts.js";
 import { startWorld } from "../../shared/world.js";
 import { hypot } from "@nswp/core";
 
@@ -23,6 +25,9 @@ const at = (i: number) => 1 - i * 4.2; // how far along the path each stop is
  * (about 31° to the left of straight on; nearer the start, it was out of a desk's view).
  */
 const GUIDE_AT: [number, number] = [-2.2, 1.4];
+/** Each stop, as the daily counts name it. */
+const AREAS = ["looking", "moving", "doors", "before-you-go", "home"];
+let counts: LevelCounts | null = null;
 /** Which way a head at (x, z) faces to look at (tx, tz): radians about Y, 0 facing -Z. */
 const facingTo = (x: number, z: number, tx: number, tz: number) => Math.atan2(-(tx - x), -(tz - z));
 /**
@@ -53,7 +58,9 @@ void startWorld({
   ],
   middle: [0, -8],
   reach: 30,
+  onLeave: (to) => counts?.next(to),
   build(kit) {
+    counts = countLevel(kit, "tour");
     const path = kit.builder;
     path.at();
     // The path: two lines of light, and a ring to stand in at every stop.
@@ -112,6 +119,7 @@ void startWorld({
       canStand: (x, z) => Math.abs(x) < 4.6 && z < 8 && z > -21.4,
       update(t) {
         light.tick(t);
+        counts?.update();
         const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
         last = t;
         if (talk.isOpen) {
@@ -128,6 +136,8 @@ void startWorld({
           markers[i]!.visible = true;
           const done = reached.filter(Boolean).length;
           kit.note("stops", done);
+          counts?.area(`tour.${AREAS[i]}`);
+          if (done === stops.length) counts?.finished();
           kit.controls.say(done === stops.length ? "That's all five. The doors ahead lead on." : `${done} of ${stops.length} done.`);
         });
       },

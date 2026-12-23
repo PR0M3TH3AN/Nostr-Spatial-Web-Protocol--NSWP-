@@ -2,14 +2,18 @@
  * The Arcade: twelve lanterns drift over a field, and a clock runs while you
  * catch them. It exists to be played, and to show that a world can be a game.
  */
+import "./usage-client.js";
 import * as THREE from "three";
 import { addCrystal, addGyro, addLamp, MeshBuilder } from "nswp-sdk/home";
 import { worldSaves, worldSigner } from "nswp-sdk/three";
+import { countLevel } from "../../shared/level-counts.js";
 import { startWorld } from "../../shared/world.js";
 import { hypot } from "@nswp/core";
 
 const COUNT = 12;
 const BEST = "arcade:best";
+/** How far a run got, by lanterns caught, as the daily counts name it. */
+const AREAS: Record<number, string> = { 1: "first", 4: "four", 8: "eight", 12: "twelve" };
 const FIELD: [number, number] = [0, -9];
 
 /**
@@ -71,6 +75,7 @@ void startWorld({
     // A time on the board is counted in thousandths of a second.
     onBoard = (seconds) => void kit.scores?.record("lantern-run", Math.round(seconds * 1000));
     if (fastest) onBoard(fastest);
+    const counts = countLevel(kit, "arcade");
     const field = kit.builder;
     const [fx, fz] = FIELD;
     // The edge of the field: a line of light, and a pylon every thirty degrees.
@@ -154,11 +159,15 @@ void startWorld({
     void readSave();
     worldSigner().onChange(() => void readSave());
     kit.controls.addSection({ id: "play", label: "Play", icon: "turn", note: "Walk into a lantern to catch it. Your best time is kept on this device, and with your account when you are signed in here." });
-    kit.controls.add({ id: "again", section: "play", icon: "turn", label: "Start the run again", short: "Again", act: reset });
+    kit.controls.add({ id: "again", section: "play", icon: "turn", label: "Start the run again", short: "Again", act() {
+      if (caught) counts.again();
+      reset();
+    } });
 
     return {
       update(t) {
         now = t;
+        counts.update();
         for (const l of lights) {
           if (l.caught) continue;
           l.group.rotation.set(t * 0.4 + l.phase, t * 0.7 + l.phase, 0);
@@ -175,6 +184,7 @@ void startWorld({
             kit.controls.setPlaying(true);
           }
           caught++;
+          if (AREAS[caught]) counts.area(`arcade.${AREAS[caught]}`);
           if (caught === 1) kit.achievements?.earn("first-lantern");
           kit.note("last", [Math.round(l.group.position.x * 10) / 10, Math.round(l.group.position.z * 10) / 10]);
           if (caught < COUNT) {
@@ -182,6 +192,7 @@ void startWorld({
             continue;
           }
           const took = now - startedAt;
+          counts.finished(took * 1000);
           // The round is over: the bar is back at once.
           kit.controls.setPlaying(false);
           kit.achievements?.earn("all-twelve");

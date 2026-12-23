@@ -1,0 +1,247 @@
+/**
+ * Daily counts of our own levels (the Tour, the Arcade): whether people start, how far they get, whether they finish,
+ * and how smoothly it ran in a headset. Each is a name and at most two words from fixed lists, added to a day's total.
+ * Nothing says who, where they stood, or that two counts belong together.
+ *
+ * BitPulse's own script (`usage-client.js` beside each world's main.ts) does the sending, and refuses any name or word
+ * that isn't on its list. It sends nothing on another address, with Do Not Track or Global Privacy Control on, once
+ * switched off, or before this visitor has been shown its words. The words stand on a small board by the arrival, once;
+ * the switch is a row in the menu's View tab.
+ */
+import * as THREE from "three";
+import type { WorldKit } from "./world.js";
+
+type Usage = { enabled(): boolean; setEnabled(on: boolean): void };
+export interface UsageClient {
+  install(o: { app: "worlds"; surface: string; eligible(): boolean }): Usage;
+  count(name: string, a: string, b?: string): void;
+  played(ms: number): string | undefined;
+  words: string;
+  needsNotice(): boolean;
+  noticeShown(): void;
+}
+
+export interface LevelCounts {
+  /** Once a frame, from the world's own `update`. */
+  update(): void;
+  /** A part of the level was reached, such as "tour.doors". Counted once a visit. */
+  area(name: string): void;
+  /** Finished: after this many milliseconds, or since they arrived where none is given. */
+  finished(ms?: number): void;
+  /** Started over. */
+  again(): void;
+  /** Through a door, to a world of ours by its name in sites.json. */
+  next(to: string): void;
+}
+
+const NOTHING: LevelCounts = { update() {}, area() {}, finished() {}, again() {}, next() {} };
+
+export const deviceWord = (agent: string): string =>
+  /Quest 3S/i.test(agent) ? "quest-3s"
+  : /OculusBrowser|Quest|\bVR\b/i.test(agent) ? "unknown"
+  : /Android|iPhone|iPad|\bMobile\b/i.test(agent) ? "phone"
+  : "desktop";
+
+export const shareWord = (part: number): string => (part > 0.95 ? "over-95" : part >= 0.8 ? "80-95" : part >= 0.5 ? "50-80" : "under-50");
+
+/** How many of a headset's pictures came in time, over the first half minute worn. */
+export class Smoothness {
+  private last: number | null = null;
+  private seconds = 0;
+  private shown = 0;
+  private due = 0;
+  /** The share in time once half a minute is in, and once only; null before that, after it, and where the rate is unknown. */
+  frame(now: number, hz: number | undefined): number | null {
+    const gap = this.last === null ? 0 : now - this.last;
+    this.last = now;
+    // A second without a picture is the headset taken off or its own menu up, not a slow picture.
+    if (!hz || gap <= 0 || gap > 1000 || this.seconds >= 30) return null;
+    this.seconds += gap / 1000;
+    this.shown++;
+    this.due += Math.max(1, Math.round((gap * hz) / 1000));
+    return this.seconds >= 30 ? this.shown / this.due : null;
+  }
+  rest(): void {
+    this.last = null;
+  }
+}
+
+/** Where the board stands from an arrival at (x, z) facing -Z: low and to the right, further in on a narrow screen. */
+export function boardPlace(at: { x: number; z: number }, aspect: number): { position: [number, number, number]; yaw: number; pitch: number; width: number } {
+  const AWAY = 1.9;
+  const half = (Math.atan(Math.tan((35 * Math.PI) / 180) * aspect) * 180) / Math.PI;
+  const aside = (Math.min(30, Math.max(0, half - 14)) * Math.PI) / 180;
+  return {
+    position: [at.x + Math.sin(aside) * AWAY, 0.95, at.z - Math.cos(aside) * AWAY],
+    yaw: (-aside * 180) / Math.PI,
+    pitch: -18,
+    width: 0.8,
+  };
+}
+
+const W = 1024;
+const PAD = 52;
+/** The board's two buttons, in the picture's own pixels from its foot. */
+const BUTTON = { h: 92, gap: 28, foot: 40 };
+
+/** What a press at (x, y) on the board means: x from its left, y from its top, both 0 to 1. */
+export function boardPress(x: number, y: number, aspect: number): "ok" | "off" | null {
+  const up = (1 - y) * (W / aspect);
+  if (up < BUTTON.foot - 10 || up > BUTTON.foot + BUTTON.h + 10) return null;
+  return x < 0.5 ? "ok" : "off";
+}
+
+function boardPicture(words: string, accent: string): { texture: THREE.CanvasTexture; aspect: number } {
+  const canvas = document.createElement("canvas");
+  const g = canvas.getContext("2d")!;
+  const font = "33px system-ui, sans-serif";
+  g.font = font;
+  const lines: string[] = [];
+  let line = "";
+  for (const word of `${words} You can change this in the menu, under View.`.split(" ")) {
+    const longer = line ? `${line} ${word}` : word;
+    if (line && g.measureText(longer).width > W - PAD * 2) {
+      lines.push(line);
+      line = word;
+    } else line = longer;
+  }
+  lines.push(line);
+  canvas.width = W;
+  canvas.height = PAD + 66 + lines.length * 45 + 30 + BUTTON.h + BUTTON.foot;
+  g.fillStyle = "#0a1018";
+  g.fillRect(0, 0, W, canvas.height);
+  g.textBaseline = "top";
+  g.fillStyle = accent;
+  g.font = "bold 44px system-ui, sans-serif";
+  g.fillText("Daily counts", PAD, PAD - 6);
+  g.fillStyle = "#e8edf4";
+  g.font = font;
+  lines.forEach((text, i) => g.fillText(text, PAD, PAD + 66 + i * 45));
+  const wide = (W - PAD * 2 - BUTTON.gap) / 2;
+  const top = canvas.height - BUTTON.foot - BUTTON.h;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = "bold 38px system-ui, sans-serif";
+  for (const [i, text] of ["OK", "Turn off"].entries()) {
+    const x = PAD + i * (wide + BUTTON.gap);
+    g.beginPath();
+    g.roundRect(x, top, wide, BUTTON.h, 20);
+    g.fillStyle = i ? "#1b2735" : accent;
+    g.fill();
+    g.fillStyle = i ? "#e8edf4" : "#0a1018";
+    g.fillText(text, x + wide / 2, top + BUTTON.h / 2 + 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return { texture, aspect: W / canvas.height };
+}
+
+export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts {
+  try {
+    const client = (window as Window & { BitPulseUsage?: UsageClient }).BitPulseUsage;
+    // No words: not our address, or framed by somebody else's page. A browser driven by a script, or one set aside for
+    // our own looks at the live site, is no visitor.
+    if (!client?.words || navigator.webdriver || localStorage.getItem("nswp:unseen") === "1") return NOTHING;
+    const xr = kit.editorXR?.();
+    const inPlace = () => document.visibilityState === "visible" && !kit.crossingActive?.();
+    const usage = client.install({ app: "worlds", surface: level, eligible: () => !client.needsNotice() && !kit.crossingActive?.() });
+    kit.controls.add({
+      id: "daily-counts",
+      section: "view",
+      label: "Daily counts across bitblocks.network",
+      short: "Daily counts",
+      on: usage.enabled,
+      act() {
+        usage.setEnabled(!usage.enabled());
+        kit.controls.add();
+        kit.controls.say(usage.enabled() ? "Daily counts on" : "Daily counts off");
+      },
+    });
+
+    /** Stands until it is answered, or this visit is over. In view for ten seconds, its words have been shown. */
+    const stand = () => {
+      const { texture, aspect } = boardPicture(client.words, `#${kit.accent.getHexString()}`);
+      const place = boardPlace(kit.head, innerWidth / innerHeight);
+      // Drawn only while it is in view, which is how the page knows that it is.
+      const eye = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.1), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+      eye.position.set(...place.position);
+      let gone = false;
+      const close = kit.panel({
+        kind: "custom",
+        title: "Daily counts",
+        texture,
+        aspect,
+        onPress(x, y) {
+          const what = boardPress(x, y, aspect);
+          if (!what) return;
+          kit.sound("press");
+          if (what === "off") {
+            usage.setEnabled(false);
+            kit.controls.add();
+            kit.controls.say("Daily counts off", "The switch is in the menu, under View.");
+          }
+          close();
+        },
+        onClose() {
+          if (gone) return;
+          gone = true;
+          kit.scene.remove(eye);
+          eye.geometry.dispose();
+          eye.material.dispose();
+          texture.dispose();
+          if (usage.enabled()) client.noticeShown();
+        },
+      }, place);
+      const mine = { seen: 0, looked: null as number | null };
+      eye.onBeforeRender = (_renderer, _scene, camera) => {
+        const now = performance.now();
+        const from = camera.getWorldPosition(new THREE.Vector3());
+        const near = from.distanceTo(kit.head) < 0.4 && from.distanceTo(eye.position) < 3;
+        const covered = !xr?.isPresenting && !!kit.editorCovered?.();
+        if (!near || covered || !inPlace()) return void (mine.looked = null);
+        if (mine.looked !== null) mine.seen += Math.min(250, now - mine.looked);
+        mine.looked = now;
+        if (mine.seen >= 10_000 && client.needsNotice()) client.noticeShown();
+      };
+      kit.scene.add(eye);
+    };
+
+    let started = false;
+    let last: number | null = null;
+    let here = 0;
+    const smooth = new Smoothness();
+    return {
+      update() {
+        const now = performance.now();
+        if (!inPlace()) {
+          last = null;
+          smooth.rest();
+          return;
+        }
+        if (!started) {
+          started = true;
+          client.count("level-start", level, deviceWord(navigator.userAgent));
+          if (client.needsNotice()) stand();
+        }
+        if (last !== null) here += Math.min(1000, now - last);
+        last = now;
+        const session = xr?.isPresenting ? xr.getSession() : null;
+        if (!session || session.visibilityState !== "visible") return smooth.rest();
+        const share = smooth.frame(now, session.frameRate);
+        if (share !== null) client.count("level-rate", level, shareWord(share));
+      },
+      area: (name) => client.count("level-area", name),
+      finished(ms = here) {
+        client.count("level-end", level, "finished");
+        const time = client.played(ms);
+        if (time) client.count("level-time", level, time);
+      },
+      again: () => client.count("level-again", level),
+      next: (to) => client.count("level-next", level, to === "gallery" || to === "arcade" ? to : "other"),
+    };
+  } catch {
+    // Storage, blockers or a fault in the counting never stop a world.
+    return NOTHING;
+  }
+}

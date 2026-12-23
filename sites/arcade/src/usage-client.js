@@ -1,0 +1,397 @@
+// BitPulse public surface counters. Standalone first-party script, no remote dependencies.
+(() => {
+  "use strict";
+  if (window.BitPulseUsage) return;
+  const hosts = { "https://arcade.bitblocks.network": ["worlds", "arcade"] };
+  // Daily counts this address may send: name -> [app, times a page, words, words].
+  const counts = {
+    "https://arcade.bitblocks.network": {
+      "level-start": ["worlds", 1, "tour arcade", "@device"],
+      "level-area": [
+        "worlds",
+        0,
+        "tour.looking tour.moving tour.doors tour.before-you-go tour.home arcade.first arcade.four arcade.eight arcade.twelve",
+      ],
+      "level-end": ["worlds", 10, "tour arcade", "finished lost"],
+      "level-time": ["worlds", 10, "tour arcade", "@play"],
+      "level-rate": [
+        "worlds",
+        10,
+        "tour arcade",
+        "over-95 80-95 50-80 under-50",
+      ],
+      "level-liked": ["worlds", 1, "tour arcade", "good okay bad"],
+      "level-again": ["worlds", 10, "tour arcade"],
+      "level-next": ["worlds", 1, "tour", "gallery arcade other"],
+    },
+  };
+  // Addresses that count signed-in pages or play.
+  const inside = { "https://arcade.bitblocks.network": true };
+  const shared = {
+    "@time": "under-500ms 500ms-1s 1-2s 2-4s 4-8s 8-15s 15-30s 30-60s over-60s",
+    "@work": "under-16ms 16-50ms 50-200ms over-200ms",
+    "@device": "quest-3s phone desktop unknown",
+    "@play": "under-30s 30-60s 1-2m 2-5m 5-15m over-15m",
+  };
+  const key = "bitpulse.usage.v1";
+  // One switch and one notice for every address on bitblocks.network, in two cookies.
+  const across = /^https:\/\/([a-z-]+\.)?bitblocks\.network$/.test(
+    location.origin,
+  );
+  const offCookie = "__Secure-bpWorldsOff";
+  const toldCookie = "__Secure-bpTold";
+  const YEAR = 34560000;
+  const cookie = (name) =>
+    document.cookie
+      .split(/;\s*/)
+      .find((c) => c.startsWith(name + "="))
+      ?.slice(name.length + 1);
+  const keep = (name, value, age) => {
+    document.cookie =
+      name +
+      "=" +
+      value +
+      "; Path=/; Domain=bitblocks.network; Secure; SameSite=Strict; Max-Age=" +
+      age;
+  };
+  // No count is sent until its words have been shown. Version 3 says more than 2: how
+  // far someone got in a feed or a game. Told once on bitblocks.network covers all of it,
+  // so every address there has the same words.
+  const wordsKey = "bitpulse.usage.words";
+  const games = "level-start" in (counts[location.origin] || {});
+  const version = across || games ? 3 : 2;
+  const words =
+    "BitPulse counts views. It may also count what kind of page, feature and device was used, whether it worked, how it ended and how well it ran. " +
+    (across || inside[location.origin]
+      ? "That can include pages you're signed in to, and games. "
+      : "") +
+    (across
+      ? "It may count how far down a list you went, and whether what you opened was near the top. "
+      : "") +
+    (version === 3
+      ? "In our own games it may count which part you reached and how you rated it. "
+      : "") +
+    "It never sends an account, a page address, or which " +
+    (version === 3 ? "post, " : "") +
+    "product, person, place or file it was. " +
+    (across ? "This covers every page on bitblocks.network. " : "") +
+    "Cloudflare handles the connection, including your IP. Only daily totals are saved.";
+  // Someone who switched off on one address before there was one switch meant "off", so
+  // it is told to the others, once. Not again: they may switch on elsewhere later.
+  const movedKey = "bitpulse.usage.across";
+  const inert = Object.freeze({
+    enabled: () => false,
+    stop() {},
+    setEnabled() {},
+    setSurface() {},
+  });
+  // One milestone per public surface for the entire document, including remounts.
+  const sent = new Set();
+  let running;
+  const [owner, ...surfaces] = hosts[location.origin] || [];
+  // Our own worlds also count inside BitPortal's frame, when the browser itself says that
+  // every page above is BitPortal's. A browser that can't say counts nothing.
+  const above = [...(location.ancestorOrigins || [])];
+  const top =
+    window === window.top ||
+    (owner === "worlds" &&
+      above.length > 0 &&
+      above.every((origin) => origin === "https://portal.bitblocks.network"));
+  const blocked = () =>
+    navigator.globalPrivacyControl === true ||
+    [navigator.doNotTrack, window.doNotTrack, navigator.msDoNotTrack].some(
+      (value) => value === "1" || value === "yes",
+    );
+  const allowed = (app) => top && !!owner && app === owner;
+  let failed = false;
+  function refusal() {
+    return across && cookie(offCookie) === "1";
+  }
+  function enabled() {
+    try {
+      if (failed || blocked() || refusal()) return false;
+      const value = localStorage.getItem(key);
+      return value === null || value === "seen" || value === "on";
+    } catch {
+      return false;
+    }
+  }
+  try {
+    if (
+      across &&
+      top &&
+      localStorage.getItem(key) === "off" &&
+      localStorage.getItem(movedKey) === null
+    ) {
+      keep(offCookie, 1, YEAR);
+      localStorage.setItem(movedKey, "1");
+    }
+  } catch {
+    // Without storage nothing is counted anyway.
+  }
+  const listeners = new Set();
+  function notify() {
+    for (const fn of listeners) fn();
+  }
+  function change(on) {
+    if (typeof on !== "boolean" || (on && blocked())) return;
+    try {
+      localStorage.setItem(key, on ? "on" : "off");
+      if (across) {
+        localStorage.setItem(movedKey, "1");
+        keep(offCookie, 1, on ? 0 : YEAR);
+      }
+    } catch {
+      failed = true;
+    }
+    if (!on) {
+      held.length = 0;
+      for (const controller of counting) controller.abort();
+    }
+    notify();
+  }
+  function post(body, pending) {
+    const controller = new AbortController();
+    pending.add(controller);
+    const expiry = setTimeout(() => controller.abort(), 5000);
+    try {
+      fetch("https://collect.relay.bitblocks.network/v1/totals", {
+        method: "POST",
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+        // A press on a link counts too, although its page is leaving.
+        keepalive: true,
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      })
+        .catch(() => {})
+        .finally(() => {
+          clearTimeout(expiry);
+          pending.delete(controller);
+        });
+    } catch {
+      clearTimeout(expiry);
+      pending.delete(controller);
+    }
+  }
+  const names = (top && counts[location.origin]) || {};
+  const held = [];
+  const counting = new Set();
+  const made = new Map();
+  function noticed() {
+    try {
+      return (
+        Number(localStorage.getItem(wordsKey)) >= version ||
+        (across && Number(cookie(toldCookie)) >= version)
+      );
+    } catch {
+      return false;
+    }
+  }
+  // True while this person still has to be shown the words, by the app's own
+  // notice. False for anyone who turned counting off.
+  function needsNotice() {
+    return Object.keys(names).length > 0 && enabled() && !noticed();
+  }
+  // Call once the notice is really in front of them.
+  function noticeShown() {
+    try {
+      localStorage.setItem(wordsKey, String(version));
+      if (across) keep(toldCookie, version, YEAR);
+    } catch {
+      return;
+    }
+    for (const body of held.splice(0)) if (enabled()) post(body, counting);
+  }
+  // Count one outcome. A name or word that isn't on the list is dropped.
+  function count(name, a, b) {
+    try {
+      if (!Object.hasOwn(names, name) || !enabled()) return;
+      const [app, times, first, second] = names[name];
+      const listed = (list, word) =>
+        (Object.hasOwn(shared, list) ? shared[list] : list)
+          .split(" ")
+          .includes(word);
+      if (!listed(first, a) || (second ? !listed(second, b) : b !== undefined))
+        return;
+      const slot = times ? name : [name, a, b].join();
+      const used = made.get(slot) || 0;
+      if (used >= (times || 1)) return;
+      made.set(slot, used + 1);
+      const body = { v: 2, app, count: name, a };
+      if (second) body.b = b;
+      if (noticed()) post(body, counting);
+      else if (held.length < 40) held.push(body);
+    } catch {
+      // Counting must never get in an app's way.
+    }
+  }
+  function step(ms, ends, list) {
+    if (typeof ms !== "number" || !(ms >= 0) || !shared[list]) return;
+    const at = ends.findIndex((end) => ms < end);
+    return shared[list].split(" ").at(at);
+  }
+  const time = (ms) =>
+    step(ms, [500, 1000, 2000, 4000, 8000, 15000, 30000, 60000], "@time");
+  const work = (ms) => step(ms, [16, 50, 200], "@work");
+  const played = (ms) =>
+    step(ms, [30000, 60000, 120000, 300000, 900000], "@play");
+  // A privacy page can edit preferences without starting a counter.
+  function bind(input, { app } = {}) {
+    if (!input || input.type !== "checkbox") return () => {};
+    if (!allowed(app)) {
+      input.checked = false;
+      input.disabled = true;
+      return () => {};
+    }
+    function update() {
+      input.checked = enabled();
+      input.disabled = failed || blocked();
+    }
+    function save() {
+      change(input.checked);
+    }
+    input.addEventListener("change", save);
+    listeners.add(update);
+    window.addEventListener("storage", update);
+    window.addEventListener("pageshow", update);
+    window.addEventListener("focus", update);
+    update();
+    return () => {
+      listeners.delete(update);
+      input.removeEventListener("change", save);
+      window.removeEventListener("storage", update);
+      window.removeEventListener("pageshow", update);
+      window.removeEventListener("focus", update);
+    };
+  }
+  function install({ app, surface, eligible, mount } = {}) {
+    if (
+      !allowed(app) ||
+      typeof eligible !== "function" ||
+      !document.body ||
+      (mount && !(mount instanceof HTMLElement))
+    )
+      return inert;
+    if (running) return running;
+    let stopped = false,
+      elapsed = 0,
+      last,
+      timer;
+    const pending = new Set();
+    const read = () => !stopped && enabled();
+    try {
+      if (!blocked() && !refusal() && localStorage.getItem(key) === null)
+        localStorage.setItem(key, "seen");
+    } catch {
+      failed = true;
+    }
+    let unmount;
+    if (mount) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      label.append(
+        input,
+        across
+          ? " Share anonymous usage totals across bitblocks.network"
+          : " Share anonymous usage totals",
+      );
+      mount.append(label);
+      const cleanup = bind(input, { app });
+      unmount = () => {
+        cleanup();
+        label.remove();
+      };
+    }
+    function reset() {
+      last = undefined;
+      elapsed = 0;
+      for (const controller of pending) controller.abort();
+      pending.clear();
+    }
+    function sync() {
+      const on = read();
+      if (!on) reset();
+      return on;
+    }
+    function setEnabled(on) {
+      if (!stopped) change(on);
+    }
+    function ready() {
+      try {
+        return (
+          document.visibilityState === "visible" &&
+          !document.prerendering &&
+          surfaces.includes(surface) &&
+          eligible() === true &&
+          read()
+        );
+      } catch {
+        return false;
+      }
+    }
+    function count(metric) {
+      const slot = surface + "/" + metric;
+      if (sent.has(slot) || !ready()) return;
+      sent.add(slot);
+      post({ v: 1, app, surface, metric }, pending);
+    }
+    function tick() {
+      if (!sync() || !ready()) {
+        last = undefined;
+        return;
+      }
+      const now = performance.now();
+      if (last !== undefined)
+        elapsed += Math.max(0, Math.min(1250, now - last));
+      last = now;
+      if (elapsed >= 10000) count("view");
+      if (elapsed >= 30000) count("active30");
+    }
+    function pause() {
+      last = undefined;
+    }
+    function setSurface(value) {
+      if (!stopped && surface !== value) {
+        reset();
+        surface = value;
+      }
+    }
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(timer);
+      reset();
+      window.removeEventListener("storage", sync);
+      document.removeEventListener("visibilitychange", pause);
+      window.removeEventListener("pagehide", pause);
+      listeners.delete(sync);
+      unmount?.();
+      running = undefined;
+    }
+    listeners.add(sync);
+    window.addEventListener("storage", sync);
+    document.addEventListener("visibilitychange", pause);
+    window.addEventListener("pagehide", pause);
+    running = Object.freeze({ stop, setEnabled, enabled: read, setSurface });
+    tick();
+    timer = setInterval(tick, 1000);
+    return running;
+  }
+  window.BitPulseUsage = Object.freeze({
+    install,
+    bind,
+    count,
+    time,
+    work,
+    played,
+    // An address with no counts keeps its own older words.
+    words: Object.keys(names).length ? words : "",
+    needsNotice,
+    noticeShown,
+  });
+})();

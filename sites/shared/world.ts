@@ -419,6 +419,11 @@ export interface WorldConfig {
     /** Where the gate is drawn while it is shut: a sheet of light across the way. */
     veil: { position: V3; rotation?: number; width: number; height?: number };
   };
+  /**
+   * Told as the visitor goes through a door of this world, with the world it leads to by its name in sites.json, or
+   * "main" for the main place. Only told: it can't hold them back.
+   */
+  onLeave?(to: string): void;
   build(kit: WorldKit): WorldHandle | void;
 }
 
@@ -1544,6 +1549,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     if (how === "chosen") await crossing.leave({ title: g.door.label, address: host(g.place.url) });
     document.body.classList.add("leaving");
+    cfg.onLeave?.(g.door.to);
     const watcher = waitOn(g.gate.group, contact);
     // What the door shows of where it leads, for a browser that takes doors itself (`doorCard`): its sign, and the
     // place's picture this site was given (sites.json's previews), by its hash.
@@ -1606,6 +1612,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     if (how === "chosen" || !wormhole) await crossing.leave({ title: mainPlace.title, address: new URL(mainPlace.url).host });
     document.body.classList.add("leaving");
+    cfg.onLeave?.("main");
     await direct((stayed) => portal.main({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), stayed }));
   };
   /**
