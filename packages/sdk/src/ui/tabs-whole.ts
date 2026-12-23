@@ -30,3 +30,33 @@ export function wholeTabShown(t: { x: number; w: number }, scroll: number, band:
   const x = t.x - scroll;
   return x >= band.from - 0.5 && x + t.w <= band.to + 0.5;
 }
+
+/**
+ * When the strip slides so that the tab that is up is in sight: when it is chosen or the menu comes up, and when the
+ * tabs themselves change around it (tabs that arrive after the menu came up are put in before it, and push it out).
+ * A strip the visitor has slid along since then stays where they left it.
+ */
+export function tabInSight(): {
+  /** The strip is drawn: the tab that is up ("" with the menu down) and every tab's id in order. True where it slides. */
+  drawn(showing: string, tabs: readonly string[]): boolean;
+  /** The visitor slid it: an arrow at its end, the wheel, a finger. The menu's own sliding isn't said here. */
+  slid(): void;
+} {
+  let shown = "";
+  let order = "";
+  let theirs = false;
+  return {
+    drawn(showing, tabs) {
+      const now = JSON.stringify(tabs);
+      const chosen = showing !== shown;
+      const moved = now !== order;
+      shown = showing;
+      order = now;
+      if (chosen) theirs = false;
+      return showing !== "" && (chosen || (moved && !theirs));
+    },
+    slid() {
+      theirs = true;
+    },
+  };
+}

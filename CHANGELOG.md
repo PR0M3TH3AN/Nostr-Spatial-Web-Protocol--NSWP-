@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The menu's tab you are on stays in sight while a place is still loading.** Tabs that arrived after the menu came up were put in before it and pushed it out of the row. It is brought back now, unless you have slid the row yourself.
 - **A refresh of the page around a world counts as the world's own.** A client that keeps a world in a frame can say so (`markReloaded`), and the visitor is put back where they stood, in the room they had joined and with their terminals, instead of at the entrance. Only for a world on the client's own origin, only for the page it names, once, within a minute.
 - **Coming back to a tab no longer ends a program in a terminal there.** A world with a newer build loaded it by itself as you came back, and the page took the terminal with it. While a program runs, you are told instead, and Refresh World says that your terminal closes.
 - **A page that prepares for a refresh is told whether somebody pressed.** `freshAction`'s `prepare` gets `{ manual }`, may take as long as it needs, and may answer no in words of its own.
