@@ -25,3 +25,20 @@
   ([tests-say-where-they-ran](tests-say-where-they-ran.md)).
 - **Done when:** the orchestrator can answer "is it working, is it fast, what broke?" for each app from BitPulse alone, and
   the laptop route is gone from BitBrowser.
+
+## The owner's words of 22 December 2026, late
+
+> switch all the things on. If we can collect it, do it. And dont ask permission. All data collection is opt-out by default.
+
+> dont be the bottleneck. Help other sessions get the best data they can. And if we need new data views in the site to get a
+> better idea of whats going on then do it.
+
+So collecting is on by default, with a notice before the first sending and one switch that turns it off; Do Not Track is
+respected. Never sent: keys, names, messages, amounts, typed text, or a lasting number for a device. Nothing is measured on
+BitLogin's sign-in and approval screens or at checkout.
+
+## Live since then
+
+- **23 December, 03:43: which shelves on the doors page are used** (BitPortal 732). Two daily totals: how many worlds a kind of shelf
+  held, and how far down it a door was picked. It says whether we put the right worlds first. Only a fixed word for the kind of shelf and a
+  step (1-3, 4-10, 11-30, over 30) are sent: never a world, a hashtag or a search.

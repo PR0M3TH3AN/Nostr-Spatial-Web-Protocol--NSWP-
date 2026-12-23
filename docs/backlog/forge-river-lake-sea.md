@@ -29,6 +29,28 @@ What to look for at each joint:
 **Done looks like:** at each joint the water is one surface and the ground one shape, before and after sculpting. A trial
 builds that world, sculpts at each joint, and measures height and gaps there. A saved world keeps its shape.
 
+**Built and merged on 23 December (2219), live with the next Forge release:**
+
+- Painting: a river out of a lake, into one or into the sea is laid at the water's own height. Before, it met the bed and ran on as a
+  trench, 1.4 m deep in the test world, with a wall of water at the lake's edge.
+- Sculpting beside water: no step in the water over 12 cm at any joint, raised or dug, and a dug shore is a slope instead of a thin wall.
+- **A saved world opens exactly as it was left.** Each new stroke beside water carries a mark, and only marked strokes follow the new
+  rules. One row under **Water**, "Mend rivers and lakes", marks the older strokes and lays old trenches at the water's height. One Undo
+  takes it back, and nothing is saved until the maker saves.
+- The mark is world format 16. The first release only reads it; the one after writes it and shows the row (`waterJoins`).
+
+**The look, built on 23 December (2222), not merged yet:**
+
+- **Mouths:** a river widens over three of its widths into a lake, and further into the sea, and the shore bends into its bank.
+- **Sand:** paler, dark at the water, uneven in width, thin on steep banks, and no teeth at its edge.
+- **Rocks:** small ones at a mouth, in the shallows. Where somebody digs beside a large rock, it slides down to hold or goes.
+- **Puddles** have no surf. The Mend row says what it did: "3 rivers and 2 lakes joined."
+- Bellwater costs the same on the laptop, within the noise.
+- Mouths are world format 17. A Forge that reads only 16 would drop them without a word, so making them (`waterJoins`) opens only
+  when a release that reads 17 is live.
+
+**Left:** a try on a Quest, and a river mouth on a map with the rolling sea.
+
 ## 2. Rocks one can't walk through
 
 The rocks that come with rivers and falls are drawn but not solid: a player walks through them.
@@ -38,3 +60,14 @@ teleporting, and one can stand on it. Pebbles stay as they are. Moving or removi
 on a map with many rocks is measured.
 
 To check beside it: which other things that Forge scatters have no collision.
+
+**Built 2026-12-23, not live yet** (branch `claude/forge-solid-rocks`). Rocks taller than 30 cm use their own drawn shape. Tried
+in a made-up headset on Bellwater: walked into tall ones, stepped onto a low one, landed on a big one. One step's question costs
+0.05 ms beside a rock on the laptop, 0.01 of it the rocks'. The other scattered things: tree trunks already stop a player, and what
+lies on beaches (shells, pebbles, driftwood) is at most 14 cm high, so one steps over it. Left: a try on a Quest.
+
+**2026-12-23, later:** the rocks are merged (2217) and come with Forge's next release. The joints are built (2219): a river
+painted out of a lake runs at the lake's height, and a dug shore becomes a slope. A saved world opens as it was left; "Mend rivers
+and lakes" in the editor joins an older one in one press, with one Undo. The next release only reads the new mark, and the one
+after it writes it and shows that row. Then: mouths that widen into a lake and the sea (a draft is approved), paler and uneven
+sand, and fewer large rocks at a mouth.

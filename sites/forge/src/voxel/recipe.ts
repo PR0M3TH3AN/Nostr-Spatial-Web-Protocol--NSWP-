@@ -39,9 +39,11 @@ export { SCHEMA } from "./strokes.js";
  *  13: grown plants: coconut palm, tree fern, banana and the natural ground plants.
  *  14: a sea with waves that turn to the beach and break (`paint.waterFX.surf`).
  *  15: waves with their own direction (`heading`) and crests as steep as the builder wants (`steep`).
+ *  16: strokes that keep rivers, lakes and the sea joined (`joins`), 2026-12-23.
  */
-export const FORMAT = 15;
+export const FORMAT = 16;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (edits?.some(s=>s.joins)) return 16;
   const waterFX = studio?.paint?.waterFX;
   if (waterFX?.heading !== undefined || waterFX?.steep !== undefined) return 15;
   if (waterFX?.surf !== undefined) return 14;
@@ -87,6 +89,12 @@ export interface Stroke {
   shapeOnly?:true;
   /** Sculpt after water in saves created before marks recorded their stroke order. */
   bank?:true;
+  /**
+   * Water stays joined where this stroke meets it: a lake it is sculpted beside stays the surface, a river runs down
+   * from the lake's edge, and a dug shore becomes a sloping bank (format 16). A stroke without it moves the water as it
+   * did when it was made, so an older world opens exactly as it was left.
+   */
+  joins?:true;
   strength?: number;
   radiusMm: number;
   /** Integer millimetres, in order; consecutive equal points are one. */

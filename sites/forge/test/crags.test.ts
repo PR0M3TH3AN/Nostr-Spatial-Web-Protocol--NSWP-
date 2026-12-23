@@ -160,3 +160,68 @@ it("rechecks rejected rock contacts and keeps the installed probes through cance
   expect(crags.unchanged(bed)).toBe(true);
   expect(crags.unchanged(()=>4000)).toBe(false);
 });
+
+// A stone as somebody walking meets it: from every side, at every size, on top, and when it moves.
+const alone=(scale:number,x=7000,z=2000):Mark=>({...river,falls:{rocks:1,edits:[{id:2,x,z,scale}]}});
+const walk=(crags:Crags,angle:number,feet=3)=>{
+  // Two centimetres at a time towards the middle, as far as they are let.
+  let at={x:7+6*Math.cos(angle),z:2+6*Math.sin(angle)};
+  for(let d=5.98;d>0;d-=.02){
+    const next={x:7+d*Math.cos(angle),z:2+d*Math.sin(angle)};
+    feet=Math.max(3,crags.floor(next.x,next.z,feet+.501));
+    if(!crags.clear(next.x,feet,next.z,1.6,at))return {...at,left:d,feet};
+    at=next;
+  }
+  return {...at,left:0,feet};
+};
+
+it("stops a body at a tall stone's own outline, from every side, and lets it along the side",()=>{
+  const group=new T.Group(),crags=new Crags(group);
+  crags.rebuild([alone(300)],undefined,bed);
+  const box=new T.Box3().setFromObject(group);
+  expect(box.max.y-3).toBeGreaterThan(1.2);
+  const reach=Math.max(...[box.min.x,box.max.x].flatMap(x=>[box.min.z,box.max.z].map(z=>Math.hypot(x-7,z-2))));
+  for(let i=0;i<24;i++){
+    const stop=walk(crags,i*Math.PI/12);
+    expect(stop.left).toBeGreaterThan(.2);
+    // No invisible wall: a drawn part of the stone, higher than a step, is within a body's radius.
+    expect(stop.left).toBeLessThan(reach+.25);
+    const near=Array.from({length:64},(_,k)=>crags.support(1000*(stop.x+.27*Math.cos(k*Math.PI/32)),1000*(stop.z+.27*Math.sin(k*Math.PI/32)),Infinity));
+    expect(Math.max(...near)/1000).toBeGreaterThan(3.48);
+  }
+  // Over it and beside it nothing is in the way.
+  expect(crags.clear(7,box.max.y,2,1.6)).toBe(true);
+  expect(crags.clear(box.max.x+.24,3,2,1.6)).toBe(true);
+  expect(crags.clear(7,3,2,1.6)).toBe(false);
+});
+
+it("holds somebody on top, and lets out somebody it was set down on",()=>{
+  const group=new T.Group(),crags=new Crags(group);
+  crags.rebuild([alone(300)],undefined,bed);
+  const top=crags.floor(7,2,Infinity);
+  expect(top).toBeCloseTo(crags.support(7000,2000,Infinity)/1000,4);
+  expect(crags.clear(7,top,2,1.6)).toBe(true);
+  // Feet on the ground don't rise onto it.
+  expect(crags.floor(7,2,3.501)).toBe(-Infinity);
+  const inside={x:7.1,z:2};
+  expect(crags.clear(7.14,3,2,1.6,inside)).toBe(true);
+  expect(crags.clear(7.06,3,2,1.6,inside)).toBe(false);
+  expect(crags.clear(7.14,3,2,1.6)).toBe(false);
+});
+
+it("passes over shingle, and moves or removes what is solid with the stone",()=>{
+  const crags=new Crags(new T.Group());
+  crags.rebuild([alone(25)],undefined,bed);
+  expect(crags.support(7000,2000,Infinity)).toBeGreaterThan(3000);
+  expect(walk(crags,0).left).toBe(0);
+  expect(crags.floor(7,2,Infinity)).toBe(-Infinity);
+  crags.rebuild([alone(300)],undefined,bed);
+  expect(crags.clear(7,3,2,1.6)).toBe(false);
+  crags.rebuild([alone(300,12000)],undefined,bed);
+  expect(crags.clear(7,3,2,1.6)).toBe(true);
+  expect(crags.clear(12,3,2,1.6)).toBe(false);
+  crags.rebuild([{...river,falls:{rocks:1,edits:[{id:2,hide:true}]}}],undefined,bed);
+  expect(crags.clear(12,3,2,1.6)).toBe(true);
+  crags.rebuild([],undefined,bed);
+  expect(crags.clear(7,3,2,1.6)).toBe(true);
+});

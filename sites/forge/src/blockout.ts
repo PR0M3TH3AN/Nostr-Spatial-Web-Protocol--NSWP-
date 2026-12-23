@@ -14,6 +14,7 @@ import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
 import { Landscape, N, small, waterHeight } from "./landscape.js";
+import { paintedLevel } from "./water-level.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
@@ -350,7 +351,10 @@ export class Blockout {
     if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
     if(m.kind==="pond"||m.kind==="river"){
       // A ribbon sits over the visible water or stone. It never excavates.
-      const level=m.falls?.layer ? Math.max(y,waterHeight(this.plan,x,z))+35 : y-65;
+      // Over a lake, a river or the sea the pointer meets the bed. Water painted there joins the
+      // surface that is already in place, instead of running on at the height of the bed.
+      const there=waterHeight(this.plan,x,z);
+      const level=m.falls?.layer ? Math.max(y,there)+35 : paintedLevel(y,there,this.state.sea,m.depth??350);
       h=Math.min(24000,Math.max(-8000,level));
       if(prev)h=m.kind==="pond"?prev[2]:Math.min(h,prev[2]);
     }
@@ -1328,6 +1332,11 @@ export class Blockout {
       }
     }
     return this.sketches.clear(x,y+0.025,z,y+head+0.12,FOOT);
+  }
+  // For somebody walking: the walls, and the stones along rivers and falls. Plants ask only for
+  // the walls, so nothing that grows today moves.
+  bodyClear(x:number,y:number,z:number,head:number,from?:{x:number;z:number}|null) {
+    return this.clear(x,y,z,head)&&this.water.crags.clear(x,y,z,head,from);
   }
   get hasRoof() { return !!this.roofs.cap.count || this.sketches.hasRoof; }
   // Inspection only. Keep the colliders, support and authored room intact.
