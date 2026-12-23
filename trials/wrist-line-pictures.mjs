@@ -1,6 +1,7 @@
 // Not a trial to keep: pictures of a line said while the wrist menu is open, from each eye's place, on both arms, palm up
 // and back up: as today, under the hand that wears it, and drawn over that wrist. Nothing of the kit is changed: the page's
 // own line is drawn later for the second picture. With how much of the letters the hand dims, counted in the picture.
+// And of the menu with its row "BitAgents · opens in your room", at both text sizes (bitagents-row-*.png).
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/wrist-line-pictures.mjs
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -35,7 +36,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const timer = setTimeout(() => {
   console.error("wrist-line-pictures: out of time");
   process.exit(2);
-}, 400000);
+}, 560000);
 timer.unref();
 const errors = [];
 const elsewhere = new Set();
@@ -260,6 +261,101 @@ try {
   }
   console.table(table);
   writeFileSync(join(SHOTS, "wrist-line-table.json"), JSON.stringify(table, null, 1));
+  // The menu with the row for the visitor's agents ("BitAgents · opens in your room"), as each eye sees it on either arm, at
+  // both of the kit's text sizes: the whole menu, and the row near. Seen before a release (the orchestrator, 2026-12-23).
+  const ROW = "BitAgents · opens in your room";
+  const menuFromAnEye = (e, fov, near) =>
+    page.evaluate(
+      ({ e, fov, near }) => {
+        const [R, Target, con] = [window.__renderer, window.__Target, window.__nswpTest.console];
+        const at = con.sheet.whereIs(near);
+        if (!R || !Target || !at) return null;
+        let top = con.group;
+        while (top.parent) top = top.parent;
+        let cam = null;
+        top.traverse((o) => {
+          if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+        });
+        const head = cam.getWorldPosition(cam.position.clone());
+        const [W, H] = [1200, 900];
+        const eye = new cam.constructor(fov, W / H, 0.01, 200);
+        eye.position.set(head.x + e, head.y, head.z);
+        eye.lookAt(head.clone().set(...at));
+        eye.updateMatrixWorld(true);
+        const target = new Target(W, H, { samples: 4 });
+        const px = new Uint8Array(W * H * 4);
+        const [xr, old] = [R.xr.enabled, R.getRenderTarget()];
+        R.xr.enabled = false;
+        R.setRenderTarget(target);
+        R.clear();
+        R.render(top, eye);
+        R.readRenderTargetPixels(target, 0, 0, W, H, px);
+        R.setRenderTarget(old);
+        R.xr.enabled = xr;
+        target.dispose();
+        const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
+        const g = canvas.getContext("2d");
+        const image = g.createImageData(W, H);
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < W; x++) {
+            const [i, o] = [((H - 1 - y) * W + x) * 4, (y * W + x) * 4];
+            for (let k = 0; k < 3; k++) image.data[o + k] = 255 * (px[i + k] / 255) ** (1 / 2.2);
+            image.data[o + 3] = 255;
+          }
+        g.putImageData(image, 0, 0);
+        return canvas.toDataURL("image/png");
+      },
+      { e, fov, near },
+    );
+  for (const side of ["left", "right"]) {
+    const other = side === "left" ? "right" : "left";
+    const s = side === "left" ? 1 : -1;
+    await down(other);
+    await put(side, [0.1 * s, -0.3, 0.32], { turn: rayTurn(0, 0, 90 * s) });
+    const up = await until(async () => { const d = await described(); return d.arm === side && d.buttons.includes("Menu") ? d : null; }, 6000);
+    check(`${side} arm: the arch shows, for the menu's row`, !!up, null);
+    if (!up) continue;
+    for (const [size, scale] of [["normal", 1], ["larger", 1.25]]) {
+      await page.evaluate((scale) => window.__nswpTest.controls.setTheme({ scale }), scale);
+      const shown = await until(async () => {
+        await page.evaluate(() => {
+          const c = window.__nswpTest.console;
+          if (!c.describe().open) c.press("open");
+          else if (c.describe().section !== "travel" && !c.pressLabelled("Travel")) c.press("open");
+        });
+        await page.waitForTimeout(500);
+        return page.evaluate((row) => { const d = window.__nswpTest.console.describe(); return d.section === "travel" && d.buttons.includes(row) && d.mount === "wrist"; }, ROW);
+      }, 8000);
+      check(`${side} arm, letters ${size}: Travel is open on the wrist, with the row`, !!shown, await described());
+      if (!shown) continue;
+      // Below the list's end it isn't drawn, or is cut in two. More than five rows over it then give way, in this page only: what is looked at is this row.
+      let given = 0;
+      while (given < 30 && !(await page.evaluate((row) => !!window.__nswpTest.console.sheet.whereIs(row) && window.__nswpTest.controls.view().sections.find((x) => x.id === "travel").items.findIndex((i) => i.label === row) <= 5, ROW))) {
+        const gone = await page.evaluate((row) => {
+          const c = window.__nswpTest.controls;
+          const first = c.view().sections.find((x) => x.id === "travel").items[0];
+          if (!first || first.label === row) return false;
+          c.remove(first.id);
+          return true;
+        }, ROW);
+        if (!gone) break;
+        given++;
+        await page.waitForTimeout(200);
+      }
+      if (given) console.log(`${side} arm, letters ${size}: ${given} rows over it were taken away to bring it into view`);
+      await page.waitForTimeout(600);
+      for (const [what, fov, near] of [["menu", 44, ROW], ["row", 14, ROW]])
+        for (const [eye, e] of [["left", -0.0315], ["right", 0.0315]]) {
+          const url = await menuFromAnEye(e, fov, near);
+          const file = `bitagents-row-${side}-arm-letters-${size}-${what}-${eye}-eye.png`;
+          check(`${file}: drawn`, !!url, null);
+          if (url) writeFileSync(join(SHOTS, file), Buffer.from(url.split(",")[1], "base64"));
+        }
+    }
+    await page.evaluate(() => { window.__nswpTest.controls.setTheme({ scale: 1 }); const c = window.__nswpTest.console; if (c.describe().open) c.press("open"); });
+    await down(side);
+    await until(async () => (await described()).arm !== side, 6000);
+  }
   check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
   check("no page errors", errors.length === 0, errors);
   await ctx.close();
@@ -269,5 +365,5 @@ try {
 await browser.close();
 console.log(`\nwrist-line-pictures: ${Object.keys(results).length - fail.length} of ${Object.keys(results).length} passed${elsewhere.size ? `; asked of elsewhere and refused: ${[...elsewhere].join(", ")}` : ""}`);
 if (fail.length) console.log(`failed: ${fail.join(" | ")}`);
-console.log(`pictures: ${SHOTS}/wrist-line-*.png`);
+console.log(`pictures: ${SHOTS}/wrist-line-*.png and bitagents-row-*.png`);
 process.exit(fail.length ? 1 : 0);
