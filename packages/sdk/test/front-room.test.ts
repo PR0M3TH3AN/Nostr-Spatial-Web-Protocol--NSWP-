@@ -20,6 +20,7 @@ const { addGateControls, createPaidGate, GATE_TIMES } = await import("../src/fro
 const { forgetRelays, relayBackup } = await import("../src/relay-book.js");
 const { createControls } = await import("../src/ui/model.js");
 type GateSigner = import("../src/front-room.js").GateSigner;
+type BuyAnswer = import("../src/signer.js").BuyAnswer;
 
 const key = (n: number) => sha256(utf8ToBytes(`nswp gate test key ${n}`));
 const pk = (n: number) => getPublicKey(key(n));
@@ -379,6 +380,32 @@ describe("the one control", () => {
       expect(c.said.at(-1)).toBe("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
       gate.dispose();
     }
+  });
+
+  it("says what their sign-in address said where it gave a reason, whole, and not that pressing again would help", async () => {
+    const words = "This costs 2,500 sats. In VR a purchase can be up to 1,000 sats. Buy it on BitLogin's own page, or raise your limit there.";
+    const answers: [BuyAnswer, string][] = [
+      [{ is: "refused", words }, words],
+      [{ is: "declined" }, "That didn't finish, and"],
+      [{ is: "unanswered" }, "That didn't finish, and"],
+      [{ is: "unconfirmed", order: null }, "That didn't finish, and"],
+    ];
+    const signer = Object.assign(standIn(), { buyAnswer: vi.fn(async (_l: string): Promise<BuyAnswer> => answers[0]![0]) });
+    const gate = await settled(signer);
+    const c = consoleFor(gate);
+    for (const [answer, said] of answers) {
+      signer.buyAnswer.mockResolvedValueOnce(answer);
+      c.controls.run("gate-buy");
+      await pass(0);
+      await pass(0);
+      expect(c.said.at(-1), answer.is).toContain(said);
+      expect([gate.open, gate.refusal], answer.is).toEqual([false, answer.is === "refused" ? words : ""]);
+    }
+    expect(signer.buy).not.toHaveBeenCalled();
+    // And a receipt that holds up opens it, by this way too.
+    signer.buyAnswer.mockResolvedValueOnce({ is: "bought", event: timed(3600) } as unknown as BuyAnswer);
+    expect(await gate.buy(HOUR)).toBe(true);
+    expect(gate.open).toBe(true);
   });
 
   it("offers sign-in first to someone who isn't signed in, and asks nobody to buy", async () => {

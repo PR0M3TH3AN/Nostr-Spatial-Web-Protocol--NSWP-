@@ -20696,6 +20696,7 @@ ${e.o.says}`;
     const asked2 = /* @__PURE__ */ new Map();
     let endsAt = 0;
     let buying = false;
+    let refusal = "";
     let changing = false;
     let starting = null;
     let disposed = false;
@@ -21087,14 +21088,24 @@ ${e.o.says}`;
         if (!sent || sent.took === 0) return { ok: true, said: `${done} It holds here, but no relay took the list yet, so nobody else sees the change.` };
         return { ok: true, said: `${done} Anyone can read this list.` };
       },
+      get refusal() {
+        return refusal;
+      },
       async buy(listing) {
+        refusal = "";
         const wanted = cleanListing(listing ?? offerList()[0]?.listing ?? "");
         const signer = opts.signer();
         if (disposed || buying || !wanted || !offers3.has(wanted) || !signer || signer.state !== "unlocked") return false;
         if (state === "free" || state === "open" || reason === "blocked" || isBlocked(signer.pubkey)) return false;
         buying = true;
         changed();
-        const got = await signer.buy(wanted).catch(() => null);
+        const got = signer.buyAnswer ? await signer.buyAnswer(wanted).then(
+          (a) => {
+            if (a.is === "refused") refusal = a.words;
+            return a.is === "bought" ? a : null;
+          },
+          () => null
+        ) : await signer.buy(wanted).catch(() => null);
         buying = false;
         const receipt = got ? believe(got.event, wanted, opts.signer()?.state === "unlocked" ? opts.signer().pubkey : null) : null;
         if (!receipt || disposed) {
@@ -21161,6 +21172,7 @@ ${e.o.says}`;
         () => {
           const buying = gate2.buy(offer.listing).then((bought) => {
             if (bought) controls2.say(`Bought: ${offer.name}. The way is open ${untilWords(gate2.until)}.`);
+            else if (gate2.refusal) controls2.say(gate2.refusal);
             else controls2.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
           });
           return { shown: true, gone: buying };

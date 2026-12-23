@@ -70,7 +70,7 @@ export interface GateOffer {
 }
 
 /** What the gate needs of the page's signer: no more than it uses. */
-export type GateSigner = Pick<WorldSigner, "state" | "pubkey" | "host" | "have" | "buy" | "guests" | "onChange" | "whenAnswered">;
+export type GateSigner = Pick<WorldSigner, "state" | "pubkey" | "host" | "have" | "buy" | "guests" | "onChange" | "whenAnswered"> & Partial<Pick<WorldSigner, "buyAnswer">>;
 
 export interface PaidGateOptions {
   /** The page's own signer, or null where the visitor came with none (`worldGate` gives it). Asked each time. */
@@ -160,6 +160,11 @@ export interface PaidGate {
    * asks them on its own page. Resolves true only once a receipt that holds up has opened the gate.
    */
   buy(listing?: string): Promise<boolean>;
+  /**
+   * What the visitor's sign-in address said, in its own words, where it said no to the last `buy` and gave a reason: more
+   * than a purchase may cost in VR, say. "" otherwise. To be shown whole: only it knows what would help.
+   */
+  readonly refusal: string;
   /** Look again now: at what is held, and for any listing that couldn't be read. */
   check(): Promise<void>;
   /** Be told when anything above may have changed. Returns how to stop. */
@@ -289,6 +294,7 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
   const asked = new Map<string, number>();
   let endsAt = 0;
   let buying = false;
+  let refusal = "";
   /** A change to the lists is with the keeper now; and the change a second press would start a new list for. */
   let changing = false;
   let starting: { what: string; at: number } | null = null;
@@ -753,7 +759,11 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
       if (!sent || sent.took === 0) return { ok: true, said: `${done} It holds here, but no relay took the list yet, so nobody else sees the change.` };
       return { ok: true, said: `${done} Anyone can read this list.` };
     },
+    get refusal() {
+      return refusal;
+    },
     async buy(listing) {
+      refusal = "";
       const wanted = cleanListing(listing ?? offerList()[0]?.listing ?? "");
       const signer = opts.signer();
       // Only what was read and shown is bought from here, by someone signed in, one purchase at a time.
@@ -762,7 +772,15 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
       if (state === "free" || state === "open" || reason === "blocked" || isBlocked(signer.pubkey)) return false;
       buying = true;
       changed();
-      const got = await signer.buy(wanted).catch(() => null);
+      const got = signer.buyAnswer
+        ? await signer.buyAnswer(wanted).then(
+            (a) => {
+              if (a.is === "refused") refusal = a.words;
+              return a.is === "bought" ? a : null;
+            },
+            () => null,
+          )
+        : await signer.buy(wanted).catch(() => null);
       buying = false;
       // The word "bought" is not believed: the receipt is, checked again here.
       const receipt = got ? believe(got.event, wanted, opts.signer()?.state === "unlocked" ? opts.signer()!.pubkey : null) : null;
@@ -866,6 +884,8 @@ export function addGateControls(
       () => {
         const buying = gate.buy(offer.listing).then((bought) => {
           if (bought) controls.say(`Bought: ${offer.name}. The way is open ${untilWords(gate.until)}.`);
+          // Their sign-in address's own words, where it gives any: pressing again wouldn't change a price over their limit.
+          else if (gate.refusal) controls.say(gate.refusal);
           else controls.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
         });
         return { shown: true, gone: buying };
