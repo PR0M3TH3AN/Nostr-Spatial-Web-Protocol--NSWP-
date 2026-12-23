@@ -582,7 +582,7 @@ export function installBenchmark(
     {
       id: "forge-route-rerun", section: compare, icon: "repeat", tone: "primary",
       hidden: () => running || confirm || loaded || !available(),
-      label: () => (result || status ? "Run it again" : "Run the speed test") + (sizing ? " · 3 min" : ordering ? " · 2 min" : " · 90 s"),
+      label: () => (result || status ? "Run it again" : "Run the speed test") + (sizing ? " · 3 min" : ordering || views() !== 9 ? " · 2 min" : " · 90 s"),
       act() {
         // From a fresh page: this one may draw the smaller picture.
         if (sizing) {

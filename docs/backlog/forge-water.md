@@ -130,9 +130,6 @@ a world takes the cheaper version by itself, and the builder can preview that ve
   of foam stay.
 - **With lake water at its very highest waves** (60 cm), light blue slivers show along a crest seen from low down: the eye looks
   through the same surface three times there. Seen on 2026-12-23 in the live build too. Belongs to step 3 below.
-- **A thin light blue line where a river's current ends** (seen 23 December, in the live Forge too): one row of 25 cm cells
-  across the water, flat in colour, coming and going every two seconds or so. It is the river's own surface. Reading its
-  pattern more finely, or keeping its speed there, doesn't remove it. The view "mouth" on Palm Bay shows it.
 
 Mended 2026-12-22: the stepped lower edge of breaking foam close to you, and the pale square of the map's own sea seen from
 above.

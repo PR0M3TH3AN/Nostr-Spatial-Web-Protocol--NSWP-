@@ -178,6 +178,7 @@ try {
     const kept = await ev(() => ({ tools: ["fg-save", "fg-as", "fg-download", "fg-explore", "fg-plant"].filter((id) => window.__nswpTest.controls.run(id)), stored: Object.keys(localStorage).filter((k) => /^forge:([0-9a-f]{64}|last|list)$/.test(k)) }));
     check("Palm Bay can't be kept as an own world", !kept.tools.length && !kept.stored.length, JSON.stringify(kept));
     const views = Array.from({ length: 12 }, (_, i) => says["view-" + i] ?? ""); console.log("     " + [says.verdict, ...views].join("\n     "));
+    check("the button says how long this walk takes", says["rerun"] === "Run it again · 2 min", says["rerun"]);
     check("a line for each of the twelve views", ["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "mouth", "river", "lake", "return"].every((name, i) => views[i].toLowerCase().includes(name)));
     const sent = JSON.parse(body ?? "null");
     check("one report, by itself: this map, twelve views, marked as ours", sends === 1 && to === "/v1/automatic" && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640-2" && sent.synthetic === true && sent.keep === false && sent.rows.length === 12, to + " " + JSON.stringify(sent)?.slice(0, 300));
