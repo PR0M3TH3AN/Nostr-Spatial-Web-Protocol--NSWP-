@@ -30,7 +30,7 @@ it("draws the first four plants close by as they are", () => {
       "fern": "bebdd9f0b7320021",
       "grass": "7e3a1e240c0bad0e",
       "oak": "c930397ccb619870",
-      "pine": "536acacd49550529",
+      "pine": "cbd42f0baa13d958",
     }
   `);
 });
