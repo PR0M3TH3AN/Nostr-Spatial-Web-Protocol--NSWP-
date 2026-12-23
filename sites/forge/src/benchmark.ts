@@ -3,7 +3,7 @@ export { sampleView };
 import { AddedLoad, disturbedLine, findLoops, fixedLoops, keepLoad, lastLoad, loadSteps, loadTest, loadViews, partsLine, stepsLines, stepsVerdict, vrLine, type Steps } from "./added-load.js";
 import { inBitBrowser } from "./ran.js";
 import { groundIs, groundLast, orderLines, orderS, ordersSent, orderSteps, orderVerdict, orderViews, threeWays, waysLines, waysS, waysSent, waysVerdict, type OrderStep, type Way } from "./ground-order.js";
-import { changedSince, drawFull, drawsSmall, sizeLines, sizes, sizeS, sizeTest, sizeVerdict, sizeViews, type SizePart } from "./size-test.js";
+import { changedSince, drawFull, drawsSmall, sizeLines, sizes, sizeS, sizeSent, sizeVerdict, sizeViews, type SizePart } from "./size-test.js";
 import { carry } from "./carried-test.js";
 import { chipLine, DrawnRun, drawnLine, drawnNow, graphicsFigures, graphicsTime, knownRate, SpeedShare, visitLine, watchVR } from "./speed-report.js";
 import { runningBuild } from "nswp-sdk/three";
@@ -253,7 +253,7 @@ export function installBenchmark(
           identity: identityLine(ran), drawn: "", chip: "", paced: "", visit: visitLine({ ...more, visit: parts[0].visit }),
         };
         result = (device) => ({ kind: "forge-smaller-picture", version: 1, device, ...ran, build, seconds: sizeS, warmupS: settleS, sizes, parts });
-        if (!sizeTest.send) lines.disturbed = "Nothing is sent yet. You can save it as a file.";
+        if (!sizeSent(parts)) lines.disturbed = "Nothing is sent: BitBrowser's graphics times are missing. You can save it as a file.";
         const readout: Readout = { kind: "forge-readout", version: 1, test: tested, mapName: tested, ...ran, reach: hold.reach, warmupS: settleS, seconds: sizeS, rows: [] };
         share.offer(readout, more, sample, lines.verdict, undefined, parts);
         log.result(readout);

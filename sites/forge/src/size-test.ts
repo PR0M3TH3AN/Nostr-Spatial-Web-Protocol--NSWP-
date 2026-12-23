@@ -3,8 +3,6 @@
 // size while it runs, so each part is a page of its own and hands its figures to the next (carried-test.ts).
 import type { Drawn, Visit } from "./speed-report.js";
 
-/** Off until BitPulse says that it takes these results. Turning it on is a decision of its own. */
-export const sizeTest = { send: false };
 /** Of the speed test's nine: the views whose graphics take longest in BitBrowser. The fires decide. */
 export const sizeViews = ["fires", "falls", "return"] as const;
 /** Each part's share of the full width and height. There and back, so a headset that warms up touches both alike. */
@@ -39,7 +37,10 @@ export function partsBefore(kept: unknown): SizePart[] {
 export function changedSince([first]: readonly SizePart[], now: SizePart) {
   if (!first) return "";
   return first.build !== now.build ? "Forge was updated" : first.map !== now.map ? "the map changed" : first.session !== now.session ? "the headset changed"
-    : first.level !== now.level || first.reach !== now.reach ? "the detail changed" : "";
+    : first.level !== now.level || first.reach !== now.reach ? "the detail changed"
+    : first.visit.foveationAsked !== now.visit.foveationAsked ? "the softer edges of view changed" : first.visit.tileSmoothing !== now.visit.tileSmoothing ? "the quick edge smoothing changed"
+    // Not known in one part is no change.
+    : first.drawn.backend && now.drawn.backend && first.drawn.backend !== now.drawn.backend ? "the way the browser draws changed" : "";
 }
 
 type XR = { isPresenting: boolean; setFramebufferScaleFactor(by: number): void; addEventListener(what: "sessionend", then: () => void): void };

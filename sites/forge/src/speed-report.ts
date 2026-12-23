@@ -2,7 +2,7 @@ import { isTestMap } from "./test-maps.js";
 import { runningBuild } from "nswp-sdk/three";
 import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
 import type { Order } from "./ground-order.js";
-import { sizeSent, sizeTest, type SizePart } from "./size-test.js";
+import { sizeSent, type SizePart } from "./size-test.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
 import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, type Quest, type Ran } from "./ran.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -362,7 +362,7 @@ export class SpeedShare {
     if (!speedAllowed(this.forge, sample)) return;
     const run = { readout, when: new Date() }, ran = this.ran(run);
     // The added-load test goes nowhere until its switch is on, and then only from a browser that has sent a speed test before.
-    const closed = sizes ? !sizeTest.send : !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
+    const closed = !sizes && !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
     const body = closed ? undefined : sizes ? sizeReport(readout, more, sizes, { ran }) : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
     this.run = run;
     if (!body) return;

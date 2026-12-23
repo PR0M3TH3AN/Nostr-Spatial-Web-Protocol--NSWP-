@@ -515,7 +515,7 @@ function sized(parts: unknown[] | undefined, o: { gpu?: boolean; width?: number 
   return { ...w, assign, reload, begin: () => w.forge.startTest!(false, parts as never), next: () => JSON.parse(kept.get("forge:quest-test")?.replace(/^size \d+ /, "") ?? "null") };
 }
 
-it("measures three pictures on three pages, hands each on, and answers on the last with nothing sent", async () => {
+it("measures three pictures on three pages, hands each on, and answers on the last, which sends one result", async () => {
   let parts: unknown[] = [];
   for (const width of [1680, 1260]) {
     const w = sized(parts, { width });
@@ -533,9 +533,17 @@ it("measures three pictures on three pages, hands each on, and answers on the la
   expect(last.begin()).toBe(true);
   await vi.advanceTimersByTimeAsync(45000);
   expect([last.running(), last.showing(), last.reload.mock.calls.length, post.mock.calls.length, last.next()]).toEqual([false, true, 0, 0, null]);
+  // Nobody has said which Quest this is: the result waits for that one press.
+  Object.values(last.entries).find((e) => e.id.includes("-share-") && (e as unknown as { label: string }).label === "Quest 3S")!.act();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(post).toHaveBeenCalledTimes(1);
+  const [to, how] = post.mock.calls[0], body = JSON.parse(how.body as string);
+  expect(to).toMatch(/\/v1\/automatic$/);
+  expect(body).toMatchObject({ v: 9, test: "size", width: 1680, load: null });
+  expect([body.parts.length, body.sizeSteps.length]).toEqual([3, 9]);
   expect(said(last.item("-verdict") as never)).toBe("Not the pixels: 44% fewer of them take 0% less graphics work at the fires.");
   expect(said(last.item("-order-3") as never)).toBe("Pictures: 1680 × 1760, 1260 × 1320 and 1680 × 1760");
-  expect(said(last.item("-disturbed") as never)).toBe("Nothing is sent yet. You can save it as a file.");
+  expect(last.item("-disturbed").hidden()).toBe(true);
   last.press("-save");
   expect([last.save.mock.calls[0][1], last.save.mock.calls[0][0].parts.length]).toEqual(["forge-smaller-picture-640.json", 3]);
   // Again from the first page, never on this one.

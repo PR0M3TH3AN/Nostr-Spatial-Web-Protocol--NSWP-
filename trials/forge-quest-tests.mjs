@@ -149,7 +149,7 @@ try {
     console.log("     it says:", JSON.stringify(told, null, 1)); console.log("     sizes asked of the headset:", asked.join(" "));
     check("full, three quarters, full", asked.join(" ") === "1 0.75 1", asked.join(" "));
     check("a verdict, a line for each view and one for the pictures", !!told.verdict && ["Fires", "Falls", "Return"].every((name, i) => told["order-" + i]?.startsWith(name + ": ")) && told["order-3"]?.startsWith("Pictures: "), JSON.stringify(told));
-    check("nothing is sent, and it says so", sends === 0 && !told["share-send"] && !told["share-status"] && /^Nothing is sent yet/.test(told.disturbed ?? ""), String(sends));
+    check("a made-up headset has no graphics times, so nothing is sent, and it says so", sends === 0 && !told["share-send"] && !told["share-status"] && /^Nothing is sent: /.test(told.disturbed ?? ""), String(sends));
     check("nothing is left for another page", await ev(() => sessionStorage.getItem("forge:quest-test")) === null);
     await close(); await browser.close(); process.exit();
   }

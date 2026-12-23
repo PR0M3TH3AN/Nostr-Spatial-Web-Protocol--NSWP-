@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { arrive, carry } from "../src/carried-test.js";
-import { changedSince, drawFull, drawsSmall, drawSmall, partsBefore, sizeLines, sizeSaves, sizeSent, sizeTest, sizeVerdict, sizeViews, type SizePart } from "../src/size-test.js";
+import { changedSince, drawFull, drawsSmall, drawSmall, partsBefore, sizeLines, sizeSaves, sizeSent, sizeVerdict, sizeViews, type SizePart } from "../src/size-test.js";
 import { sizeReport, type Measured } from "../src/speed-report.js";
 import type { Readout } from "../src/test-readout.js";
 
@@ -69,10 +69,13 @@ it("sends nine steps in the agreed form, or nothing", () => {
   expect(sizeSent(parts.slice(1))).toBeNull();
   expect(sizeSent([part(20, { timed: false }), ...parts.slice(1)])).toBeNull();
   expect(sizeSent(parts.map((p) => ({ ...p, steps: p.steps.map((s) => ({ ...s, gpuMs: null })) })))).toBeNull();
-  for (const [other, why] of [[{ build: "c".repeat(32) }, "Forge was updated"], [{ level: 1 }, "the detail changed"], [{ reach: 60 }, "the detail changed"], [{ map: "other" }, "the map changed"]] as const) {
+  for (const [other, why] of [[{ build: "c".repeat(32) }, "Forge was updated"], [{ level: 1 }, "the detail changed"], [{ reach: 60 }, "the detail changed"], [{ map: "other" }, "the map changed"],
+    [{ visit: { ...visit, foveationAsked: 50 } }, "the softer edges of view changed"], [{ visit: { ...visit, tileSmoothing: false } }, "the quick edge smoothing changed"],
+    [{ drawn: { ...part(0).drawn, backend: "vulkan" } }, "the way the browser draws changed"]] as const) {
     expect(changedSince(parts, part(20, other))).toBe(why);
     expect(sizeSent([parts[0], parts[1], part(20, other)])).toBeNull();
   }
+  expect(changedSince(parts, part(20, { drawn: { ...part(0).drawn, backend: null } }))).toBe("");
 });
 
 it("builds the report from its first part, without the fields that aren't its own", () => {
@@ -85,8 +88,6 @@ it("builds the report from its first part, without the fields that aren't its ow
   expect(JSON.stringify(body).length).toBeLessThan(3072);
   expect(sizeReport({ ...readout, mapName: "palmbay640" }, last, run(20, 15, 20), { ran }, build)).toBeUndefined();
   expect(sizeReport(readout, last, run(20, 15, 20).slice(1), { ran }, build)).toBeUndefined();
-  // BitPulse hasn't said that it takes these.
-  expect(sizeTest.send).toBe(false);
 });
 
 it("hands the parts to the next page once, and any other press leaves none behind", () => {
