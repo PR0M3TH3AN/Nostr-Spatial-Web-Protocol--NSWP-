@@ -115,10 +115,16 @@ You never type an address on the Quest: each step names the menu or button.
   now". The relay that shut down for good comes off its list, and messages keep arriving even if BitRelay is ever restored from an
   older backup. Your laptop's helper has run it since this morning. The desktop's changes only once all of its tests are green
   there too. It takes a few seconds, and the old version is kept. With a no, all works as it does today.
-- [ ] **14. Type "Yes, put it live" in the BitPulse session's own chat.** You asked for a direct way for your sessions to read their
-  own app's figures. It is built and tested; BitPulse puts it live only on your words in its own chat. They cover an update of
-  BitPulse's page and collector and four new, empty tables. The orchestrator then approves the sessions' keys in your browser, as you
-  said. "Not now" is fine too: nothing breaks, and the figures keep coming through you.
+- [ ] **14. Answer BitPulse in its own chat: "Yes, all of it", "The first two", "Only the first" or "Not now".** One answer for three
+  updates, each going live once it is ready:
+  1. The direct way for your sessions to read their own app's figures, which you asked for. It adds four empty tables; the orchestrator
+     then approves the sessions' keys in your browser, as you said. It also takes in BitAgents' daily counts and the results of the
+     Forge's next speed test.
+  2. The new, easier pages for BitAgents and COMBATRIG. You have had the pictures.
+  3. The same kind of page for BitPortal, the Forge and BitBrowser, still being checked.
+
+  One thing can't be undone: once a result of the Forge's new test map is stored, BitPulse's page can't go back to today's version.
+  "Not now" is fine too: nothing breaks.
 
 ## Not ready yet, nothing to do
 
