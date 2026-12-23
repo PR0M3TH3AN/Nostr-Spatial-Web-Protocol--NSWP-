@@ -24,11 +24,20 @@ export function reloadWouldBreak(controls: Pick<Controls, "view">, busy?: () => 
   return controls.view().chat.company || writing() || signingIn() || busy?.() === true;
 }
 
-/** Automatic updates only on safe returns. Manual updates always require
- * confirmation. A world can refuse either and verify its own checkpoint. */
+/**
+ * Automatic updates only on safe returns. Manual updates always require confirmation. A world can refuse either and
+ * verify its own checkpoint.
+ *
+ * `prepare` is asked last, once the site has answered and just before the page is loaded again, and is told whether a
+ * person pressed (`manual`) or it happens by itself. True: the page is loaded again. False: it is kept open, and they
+ * are told. It may take as long as it needs, and nothing else reloads meanwhile. So a page whose own client is about to
+ * reload the whole tab can leave it unanswered while that goes on: there is then one reload, the client's. It should
+ * still answer in the end if the tab stays, or the row says "Checking world…" for good. Not asked where `fresh` is
+ * given: then the reload is that watcher's own.
+ */
 export function freshAction(controls: Controls, opts: {
   busy?: () => boolean;
-  prepare?: () => Promise<boolean>;
+  prepare?: (how: { manual: boolean }) => Promise<boolean>;
   safe?: () => boolean;
   fresh?: Fresh;
 } = {}): UiAction {
@@ -41,7 +50,7 @@ export function freshAction(controls: Controls, opts: {
     const ready = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
     loading = true;
     try {
-      if (ready() && await reloadAfresh(ready, opts.prepare)) return;
+      if (ready() && await reloadAfresh(ready, opts.prepare && (() => opts.prepare!({ manual })))) return;
       controls.say("World kept open. Finish edits and sign-in, check your connection and try again.");
     } finally {
       loading = false;

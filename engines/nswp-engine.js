@@ -23316,7 +23316,7 @@ ${e.o.says}`;
       const ready2 = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
       loading4 = true;
       try {
-        if (ready2() && await reloadAfresh(ready2, opts.prepare)) return;
+        if (ready2() && await reloadAfresh(ready2, opts.prepare && (() => opts.prepare({ manual })))) return;
         controls2.say("World kept open. Finish edits and sign-in, check your connection and try again.");
       } finally {
         loading4 = false;
@@ -69038,9 +69038,28 @@ void main() {
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
   }
 
+  // packages/sdk/src/reloaded.ts
+  var RELOADED_KEY = "nswp:reloaded";
+  var RELOADED_SEC = 60;
+  var secondsNow = () => Math.floor(Date.now() / 1e3);
+  function takeReloaded(path, o = {}) {
+    try {
+      const storage = o.storage === void 0 ? sessionStorage : o.storage;
+      const kept3 = storage?.getItem(RELOADED_KEY);
+      if (kept3 == null) return false;
+      storage.removeItem(RELOADED_KEY);
+      const mark = JSON.parse(kept3);
+      return mark?.path === path && typeof mark.at === "number" && Math.abs((o.now ?? secondsNow)() - mark.at) <= RELOADED_SEC;
+    } catch {
+      return false;
+    }
+  }
+  var reloadedFromAround = typeof window !== "undefined" && typeof location !== "undefined" && window.parent !== window && takeReloaded(location.pathname);
+
   // packages/sdk/src/stay.ts
   var STAY_BACK_SEC = 30 * 60;
   function wasRefreshed() {
+    if (reloadedFromAround) return true;
     try {
       const nav = performance.getEntriesByType("navigation")[0];
       return nav?.type === "reload";
