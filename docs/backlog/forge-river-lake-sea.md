@@ -1,6 +1,7 @@
 # Forge: river, lake and sea as one, and solid rocks
 
-Asked by the owner on 23 December 2026. **Mouths, sand and solid rocks are live since the same day (Forge 8a6d9c05).**
+Asked by the owner on 23 December 2026. **Mouths, sand and solid rocks are live since the same day (Forge 8a6d9c05); so are joins that
+hold while sculpting, the row that mends older worlds, and a sea that rolls beside rivers (Forge 3322ed6f).**
 
 ## In the owner's words
 
@@ -36,7 +37,7 @@ builds that world, sculpts at each joint, and measures height and gaps there. A 
 - **A saved world opens exactly as it was left.** Each new stroke beside water carries a mark, and only marked strokes follow the new
   rules. One row under **Water**, "Mend rivers and lakes", marks the older strokes and lays old trenches at the water's height. One Undo
   takes it back, and nothing is saved until the maker saves.
-- The mark is world format 16. The first release only reads it; the one after writes it and shows the row (`waterJoins`).
+- The mark is world format 16. The first release only read it; Forge 3322ed6f writes it and shows the row (`waterJoins`).
 
 **The look, built on 23 December (2222):**
 
@@ -45,10 +46,10 @@ builds that world, sculpts at each joint, and measures height and gaps there. A 
 - **Rocks:** small ones at a mouth, in the shallows. Where somebody digs beside a large rock, it slides down to hold or goes.
 - **Puddles** have no surf. The Mend row says what it did: "3 rivers and 2 lakes joined."
 - Bellwater costs the same on the laptop, within the noise.
-- Mouths are world format 17. A Forge that reads only 16 would drop them without a word, so making them (`waterJoins`) opens only
-  when a release that reads 17 is live.
+- Mouths are world format 17. A Forge that reads only 16 would drop them without a word, so making them (`waterJoins`) opened
+  only after a release that reads 17 was live.
 
-**A river mouth in a rolling sea, built on 23 December, not live yet:** the waves die down over six metres before the river's own
+**A river mouth in a rolling sea, live since 23 December, Forge 3322ed6f:** the waves die down over six metres before the river's own
 water, and the two surfaces lie at one height and fade into each other there. `trials/forge-sea-mouth.mjs` builds one and cuts a
 closed-in pool open to the sea.
 

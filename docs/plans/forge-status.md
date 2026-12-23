@@ -87,7 +87,8 @@ Set by the owner on 22 December 2026. It replaces the order of 21 December, whic
 
 **Where we are in it (the owner, 23 December 2026: "Your order there should be good").** Water was moved forward and is being finished first:
 
-1. The next release: the sea rolls beside rivers and ponds, and the row that mends rivers and lakes in older worlds opens.
+1. **Live since 2026-12-23 (Forge 3322ed6f):** the sea rolls beside rivers and ponds, and the row that mends rivers and lakes in older
+   worlds is open.
 2. The rest of the water: sharper wave crests, no dark specks in the shallows, then settings of its own for each lake, river or sea.
 3. A new speed test with a river mouth and a lake in it, for a run on a Quest.
 4. Then the list above again: the light kit (1), then the building designer (2). The other plant biomes wait behind those.

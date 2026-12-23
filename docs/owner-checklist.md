@@ -62,12 +62,14 @@ You never type an address on the Quest: each step names the menu or button.
      **Run it again**.
 - [ ] **5d. The Forge: rivers, rocks and your water settings** (Quest check 128, as long as you like; live since 2026-12-23).
   1. Paint a new river into a lake or into the sea. Does it run into it without an edge? Is the sand along the water better?
-     If you sculpt right beside the join afterwards it may open again. That, and a button that mends your older worlds, come with
-     the next update.
+     Then sculpt right beside the join. It should stay closed (new since 2026-12-23, Forge 3322ed6f).
+     For a world you made before: press the Forge's button on your wrist, then **Water**, scroll down and press **Mend rivers and
+     lakes**. **Undo** takes it back, and nothing is saved until you save.
   2. Walk against a rock beside a river. You should be stopped, and you should be able to stand on it.
   3. Press the Forge's button on your wrist, then **Water**, and scroll down. There you can set:
      - **Rolling sea** or **Lake water**: the new moving waves or the calm old water. New worlds that are all sea start with the
-       rolling one. For now these two show only on a map that is all one sea; rivers and lakes beside a rolling sea are being built.
+       rolling one. The sea now rolls beside rivers and ponds too. If you chose **Rolling sea** for a world that has them, it starts
+       rolling by itself; to go back, press **Lake water**.
      - **Shallow colour**, **Deep colour** and **Depth fade**. Depth fade is the one you didn't know the name of: how deep the water is
        where the deep colour takes over.
      - **Wave height**, **Wavelength** and **Chop** (how rough the surface is). **Set to still** and **Set to ocean waves** do it in one
@@ -120,8 +122,7 @@ You never type an address on the Quest: each step names the menu or button.
 
 ## Not ready yet, nothing to do
 
-- **The Forge: a sea that rolls beside rivers and lakes**, joins that stay closed while you sculpt, and a button that mends older
-  worlds. They come one after the other with the next updates.
+- **The Forge: a speed test with a river mouth and a lake**, and wave crests that are really steep. They come with the next updates.
 - **The texts that speak for you:** privacy pages for BitBrowser, BitUnlock and BitLogin. You get them together, once, with the few
   questions they need.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
