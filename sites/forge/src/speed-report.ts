@@ -183,7 +183,8 @@ export class DrawnRun {
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
     const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load } = this;
     const steps = this.loops && { steps: { ...this.loops, vr: vrOf(this.working.vr), frameParts: this.parts.some((p) => p) ? this.parts : null, drawOrders: null } };
-    if (this.chips.some((c) => c && Object.values(c).some((v) => v !== null)))
+    // How long it listened is no figure of the chip's.
+    if (this.chips.some((c) => c && [c.gpuMs, c.busy, c.MHz, c.stale].some((v) => v !== null)))
       return {
         rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
         more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load, ...steps },

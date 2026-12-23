@@ -151,8 +151,8 @@ it("keeps the views a browser answered for when it missed one, and the page's ow
     expect([more.graphics, more.drawn.width, more.chips[1 - at]]).toEqual(["bitbrowser", 1680, null]);
     expect(chipLine(rows, more)).toBe("Graphics time from BitBrowser. In " + two[at].name + ": graphics chip 87% busy · 492 MHz · 3 stale frames");
   }
-  // An answer with no figure in it measured nothing.
-  const blank = { ...answer, gpuMs: null, gpuMHz: null, gpuPct: null, stale: null };
+  // An answer with no figure in it measured nothing, however long it listened.
+  const blank = { ...answer, seconds: 6, gpuMs: null, gpuMHz: null, gpuPct: null, stale: null };
   for (const answers of [[null, null], [blank, null]]) {
     says(...answers);
     const run = new DrawnRun(xr({ z: 1680, w: 1760 }), true, false);
