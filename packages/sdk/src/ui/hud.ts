@@ -251,7 +251,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    others can see they are recording, that pressing Buy again charges nothing). The strip grows for them and the
    sheet is kept the size it was (fitSays, below), so the room comes from the bottom of the rows' own scrolling
    area: no row moves, and the last of them are out of sight while the words show. A press on a line puts it away. */
-.sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); margin: 0 ${LOOK.rows.pad}px ${LOOK.says.after}px; }
+.sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); margin: ${LOOK.says.before}px ${LOOK.rows.pad}px ${LOOK.says.after}px; }
 .sheet > .says.one { height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
 .sheet > .says .say:not(:last-child) { display: none; }
@@ -414,7 +414,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
-.row .detail { display: block; margin-top: 2px; font-size: ${a(LOOK.row.detail)}em; line-height: ${LOOK.text.line}; color: rgba(var(--ink), ${a(LOOK.row.detailInk)}); }
+.row .detail { display: block; margin-top: ${LOOK.row.detailAt}px; font-size: ${a(LOOK.row.detail)}em; line-height: ${LOOK.text.line}; color: rgba(var(--ink), ${a(LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
 .field { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: ${LOOK.field.gap[0]}px ${LOOK.field.gap[1]}px; margin: 0; padding: ${LOOK.field.pad[0]}px ${LOOK.field.pad[1]}px; border-radius: ${LOOK.row.corners}px;
   border: 1px solid rgba(var(--ink), ${a(LOOK.row.edge)}); background: rgba(var(--ink), ${a(LOOK.row.fill)}); }

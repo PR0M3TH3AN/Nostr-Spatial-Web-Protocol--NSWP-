@@ -93,7 +93,9 @@ export const seaFragment = `
         vec4 d0=texture2D(grain,at*.29+slope*.05+vec2(.011,-.017)*clockS);
         float web=1.-abs(d0.r*2.-1.)*1.6,fine=1.-abs(c0.r*2.-1.)*1.5;
         web=clamp(.58*web+.42*fine,0.,1.);
-        float thick=froth.x*smoothstep(.3,.75,length(slope))*smoothstep(-.05,.3,lift)*.8;
+        // More foam also means that less steep waves carry it. At 55 it is what Palm Bay has.
+        float torn=froth.x-.55;
+        float thick=froth.x*smoothstep(.3-.4*torn,.75-.45*torn,length(slope))*smoothstep(-.05,.3-.4*max(0.,torn),lift)*.8;
         if(surf.x>0.&&shore.y<30.){
           vec2 wave=shoreWave(at,shore.y);
           float high=surf.x*wave.x*(1.-smoothstep(9.,30.,shore.y)),u=wave.y-front+.14;

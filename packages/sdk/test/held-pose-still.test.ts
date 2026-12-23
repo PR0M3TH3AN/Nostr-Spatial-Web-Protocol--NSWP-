@@ -35,15 +35,17 @@ describe("a held hand posed from a controller held as it was", () => {
     // Pulled, pulled again (the same, in new objects, as a headset gives each frame), then at rest, then pulled.
     const run = [pad(PULLED, [0, 0, 0.4, -0.2]), pad(PULLED, [0, 0, 0.4, -0.2]), pad(PULLED, [0, 0, 0.4, -0.2]), pad(REST), pad(REST), pad(PULLED, [0, 0, 0.4, -0.2])];
     const counts: number[] = [];
+    // Long enough between them for a thumb that takes its time (held-thumb.ts) to be there.
+    let now = 0;
     for (const p of run) {
       const before = mixed.mock.calls.length;
-      still.pose(p);
+      still.pose(p, false, (now += 200));
       counts.push(mixed.mock.calls.length - before);
     }
     // Posed only when it changed: the first, at rest, pulled again.
     expect(counts).toEqual([1, 0, 0, 1, 0, 1]);
     // The other posed from each change alone: the same stance.
-    for (const p of [pad(PULLED, [0, 0, 0.4, -0.2]), pad(REST), pad(PULLED, [0, 0, 0.4, -0.2])]) every.pose(p);
+    for (const p of [pad(PULLED, [0, 0, 0.4, -0.2]), pad(REST), pad(PULLED, [0, 0, 0.4, -0.2])]) every.pose(p, false, (now += 200));
     expect(stance(still)).toEqual(stance(every));
     mixed.mockRestore();
   });

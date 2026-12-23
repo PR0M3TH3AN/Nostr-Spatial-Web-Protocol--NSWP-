@@ -1,4 +1,5 @@
 import { noon } from "./environment.js";
+import { oceanStarts } from "./ocean-start.js";
 import { original } from "./catalog.js";
 import { highland } from "./geology.js";
 import type { MapSide } from "./map-size.js";
@@ -48,5 +49,6 @@ export function landscapeWorld(seed:number, side:MapSide, kind:TerrainChoice, re
   if(kind==="moor")s.paint.geology={...highland,stone:"slate",cover:"moss",snow:25000,damp:72,accent:"lichen"};
   if(kind==="fold")s.paint.geology={...highland,stone:"limestone",snow:25000,accent:"moss"};
   if(kind==="volcano")s.paint.geology={...highland,stone:"basalt",soil:"talus",snow:25000,accent:"volcanic"};
+  oceanStarts(s);
   return normalize({...r,studio:s});
 }

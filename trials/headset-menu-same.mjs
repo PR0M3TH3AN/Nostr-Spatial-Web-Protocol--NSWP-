@@ -16,7 +16,8 @@
 //   npm run build && npm run trial -- trials/headset-menu-same.mjs [--pictures]
 //
 // With --pictures, each desk tab of each world is also saved twice in SHOTS, as the browser draws it and as the
-// headset draws it (`drawSheet`), to look at side by side. Never committed.
+// headset draws it (`drawSheet`), to look at side by side, while a line is being said: the flat strip shows it, and a
+// headset's sheet keeps its room empty, the words being on a line of their own by the menu (said-line.ts). Never committed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
@@ -238,6 +239,8 @@ try {
       let slid = 0;
       for (const tab of tabs) {
         await page.evaluate((id) => window.__nswpTest.hud.setOpen(true, id), tab);
+        // In the pictures a line is being said, so that the flat strip at the foot is seen with words in it.
+        if (PICTURES) await page.evaluate(() => window.__nswpTest.controls.say("Your picture is saved on this device."));
         // Up, laid out, and its motion done: the rows arrive over a few hundred milliseconds.
         await page.waitForTimeout(700);
         const flat = await page.evaluate(flatBoxes);
@@ -248,17 +251,17 @@ try {
           mkdirSync(SHOTS, { recursive: true });
           const box = await page.locator("nswp-hud").locator(".sheet").boundingBox();
           if (box) await page.screenshot({ path: join(SHOTS, `headset-menu-same-${name}-${tab}-flat.png`), clip: box });
-          const png = await page.evaluate((tab) => {
+          const png = await page.evaluate(([tab, most, says]) => {
             const canvas = document.createElement("canvas");
             const g = canvas.getContext("2d");
             const measure = (text, f) => { g.font = f; return g.measureText(text).width; };
             const view = window.__nswpTest.controls.view();
-            const L = window.__menuDrawing.laySheet(view, tab, { measure, width: 780, title: view.title });
+            const L = window.__menuDrawing.laySheet(view, tab, { measure, width: 780, most, title: view.title, ...(says?.text ? { says: says.text, ...(says.more ? { saysMore: true } : {}) } : {}) });
             canvas.width = L.width * 2;
             canvas.height = L.height * 2;
             window.__menuDrawing.drawSheet(g, view, L, { scale: 2, glass: 0.82 });
             return canvas.toDataURL("image/png");
-          }, tab);
+          }, [tab, sheetMost(pass.viewport.width, pass.viewport.height), flat.says]);
           writeFileSync(join(SHOTS, `headset-menu-same-${name}-${tab}-drawn.png`), Buffer.from(png.split(",")[1], "base64"));
         }
         worst = Math.max(worst, got.worst);

@@ -6,5 +6,10 @@ import type { Studio } from "./voxel/studio.js";
  * back to reads them: that is build c59d5a9d of 2026-12-22, which reads worlds up to format 14.
  */
 export const newKinds: { open: boolean } = { open: true };
+/**
+ * The waves' own direction and the steepness of their crests (format 15). This Forge reads them. Nobody can save them yet:
+ * the Forge we would go back to has to read them first. Open it in the release after this one.
+ */
+export const waveSettings: { open: boolean } = { open: false };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;
 export const comingNext = "The new plants and the rolling sea are only in Palm Bay for now. They come to your own worlds with the next update.";

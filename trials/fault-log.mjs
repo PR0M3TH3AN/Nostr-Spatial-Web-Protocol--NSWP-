@@ -59,9 +59,15 @@ try {
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "help"));
   await page.waitForTimeout(800);
   await page.screenshot({ path: join(SHOTS, "fault-log-read.png") });
+  const how = page.locator(".note:visible", { hasText: "Drag to look around" });
+  const whileRead = await how.count();
   await page.getByText("Copy the fault log").click();
   await page.waitForTimeout(300);
   check("3. Copy puts all of it on the clipboard", (await page.evaluate(() => navigator.clipboard.readText())) === text, "not the same");
+  await press("log-read");
+  await page.waitForTimeout(300);
+  const closed = await how.count();
+  check("2. while it is read, Help's words on how to move stand aside; closed, they are back", whileRead === 0 && closed === 1, { whileRead, closed });
 
   await page.reload();
   await ready();

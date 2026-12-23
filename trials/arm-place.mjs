@@ -12,8 +12,8 @@
 //   B2. Held thumb up with the back of the hand seen (his drawing): the arch shows, flat on the back of the wrist.
 //   C. The other hand's trigger on it: BitPortal's menu, lying flat beside the forearm in its plane: its normal within
 //      3° of the forearm's, its lower edge along the forearm (within 3°), the middle of that edge 9 to 11.5 cm up the
-//      forearm from the wrist, beside it (2 to 3 cm off its middle, in its plane) and on its surface (within 2 cm of
-//      it), at 0.26 of its floating size: about the forearm's length. The trigger is pulled 2 cm off the arch's middle,
+//      forearm from the wrist, beside it (2 to 3 cm off its middle, in its plane) and 2.5 to 4 cm out from its
+//      middle on the face seen, about as high as the arch (the owner's hand, 2026-12-22), at 0.26 of its floating size: about the forearm's length. The trigger is pulled 2 cm off the arch's middle,
 //      past its drawn edge, on the world's tile's side: what can be pressed is larger than what is drawn, and between
 //      the two the nearer has it.
 //   D. The forearm turned across the body to read it, the inside of the wrist to the eyes: the menu stays open, flat
@@ -353,7 +353,7 @@ try {
     console.log(`menu, ${tag}:`, JSON.stringify(facts));
     check(`${tag}: the menu lies flat on the ${face} of the forearm, its normal within 3° of the forearm's`, facts.fromPlane < 3 && facts.faceSeen === face && facts.onFaceSeen && facts.onInside === (face === "inside"), facts);
     check(`${tag}: its lower edge along the forearm (within 3°), 9 to 11.5 cm up it from the wrist`, facts.alongForearm < 3 && facts.upIt > 0.09 && facts.upIt < 0.115, facts);
-    check(`${tag}: beside the forearm, in its plane: 2 to 3 cm off its middle across it, within 2 cm of its surface`, facts.beside > 0.02 && facts.beside < 0.03 && Math.abs(facts.offFace) < 0.02, facts);
+    check(`${tag}: beside the forearm, in its plane: 2 to 3 cm off its middle across it, 2.5 to 4 cm out on the face seen`, facts.beside > 0.02 && facts.beside < 0.03 && facts.offFace > 0.025 && facts.offFace < 0.04, facts);
     check(`${tag}: at 0.26 of its floating size, about the forearm's length`, Math.abs(facts.scale - 0.26) < 0.01, facts);
     return facts;
   };

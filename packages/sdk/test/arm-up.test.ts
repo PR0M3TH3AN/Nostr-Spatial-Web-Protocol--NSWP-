@@ -204,10 +204,10 @@ describe("where the arch and the menu sit on the forearm (the owner's Quest and 
       // forearm, not from the eyes.
       const foot = v(p.menu.foot).sub(v(p.wrist));
       expect(foot.dot(v(p.elbow)), "up the forearm").toBeCloseTo(FOREARM.menu.along, 3);
-      // As the owner set it by hand (2026-12-21): round the forearm by -13°, away from the edge it is on, so a little
+      // As the owner set it by hand (2026-12-21, and higher off the arm on 2026-12-22): round the forearm by -13°, away from the edge it is on, so a little
       // nearer the middle and higher off it; then tipped back by 11.5°, which leaves it all but flat (above).
-      expect(foot.dot(v(p.out)), "beside it, past its edge").toBeCloseTo(0.0248, 3);
-      expect(foot.dot(v(p.top)), "about its surface on the face seen").toBeCloseTo(0.0103, 3);
+      expect(foot.dot(v(p.out)), "beside it, past its edge").toBeCloseTo(0.0242, 3);
+      expect(foot.dot(v(p.top)), "off its middle on the face seen, about as high as the arch").toBeCloseTo(0.0328, 3);
       expect(v(p.menu.up).angleTo(v(p.out)) / DEG, "round and tip together").toBeCloseTo(1.5, 3);
       expect(v(p.menu.up).dot(v(p.top)), "its top edge toward the eyes").toBeGreaterThan(0);
     });
@@ -279,5 +279,53 @@ describe("where the arch and the menu sit on the forearm (the owner's Quest and 
     }
     expect(flipsBack.length).toBe(1);
     expect(flips[0]! - flipsBack[0]!, "later each way than edge-on").toBeGreaterThan(10);
+  });
+
+  /** The left arm on its way from a watch checked (0) to palm up (1), by thumb up, as an arm turns: trials/arm-place.mjs's E and F. */
+  const between = (k: number, tilt = 0) =>
+    questLeftGrip(new THREE.Vector3(0.05, 1.3, -0.35).lerp(new THREE.Vector3(-0.06, 1.3, -0.32), k), ray(-90 + 90 * k, 30 - 30 * k, -120 + 210 * k + tilt));
+  const on = (g: ReturnType<typeof questLeftGrip>, was?: ReturnType<typeof kept>) => kept(armPlace(g, "left", eyes.toArray(), was));
+
+  it("a jump from a watch checked to palm up, as when tracking is lost for a moment, takes the thumb's edge", () => {
+    const watch = on(between(0));
+    expect(watch).toEqual({ seen: "back", edge: "little" });
+    expect(on(between(1), watch)).toEqual({ seen: "inside", edge: "thumb" });
+    expect(on(between(0), on(between(1)))).toEqual({ seen: "back", edge: "little" });
+  });
+
+  it("turned there in small steps, and back, each edge and face is taken once", () => {
+    const turned = (from: number, to: number) => {
+      const steps = 200;
+      const seq: string[] = [];
+      let was: ReturnType<typeof kept> | undefined;
+      for (let i = 0; i <= steps; i++) {
+        was = on(between(from + ((to - from) * i) / steps), was);
+        const now = `${was.seen}, ${was.edge}`;
+        if (seq.at(-1) !== now) seq.push(now);
+      }
+      return seq;
+    };
+    // As before 2026-12-23, when the edge was kept over a change of face too.
+    expect(turned(0, 1)).toEqual(["back, little", "inside, thumb"]);
+    expect(turned(1, 0)).toEqual(["inside, thumb", "inside, little", "back, little"]);
+  });
+
+  it("held still anywhere on the way, shaking by 2° each way, it changes at most once", () => {
+    for (const start of [0, 1]) {
+      let was = on(between(start));
+      for (let i = 0; i <= 200; i++) {
+        const k = start ? 1 - i / 200 : i / 200;
+        was = on(between(k), was);
+        let held = was;
+        const changes = { seen: 0, edge: 0 };
+        for (let n = 0; n < 40; n++) {
+          const now = on(between(k, n % 2 ? 2 : -2), held);
+          if (now.seen !== held.seen) changes.seen++;
+          if (now.edge !== held.edge) changes.edge++;
+          held = now;
+        }
+        expect(Math.max(changes.seen, changes.edge), `at ${k}`).toBeLessThanOrEqual(1);
+      }
+    }
   });
 });

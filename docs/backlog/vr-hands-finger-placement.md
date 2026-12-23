@@ -87,12 +87,23 @@ photo of his hand on the controller.
   pose. Pressing goes in with the button from the touching pose, until it is moved by hand. A small stick in the panel
   tilts the model's, and the thumb goes with it. All round the stick the skin stays within 0.4 mm of the cap. Pushed fully
   forward, the live hand's thumb is stretched out and slides on the cap.
-- **The left hand** becomes the right's exact mirror with the next saved poses. Until now its thumb was 2 to 3 mm off its
+- **The left hand** is the right's exact mirror since the poses of 2026-12-23. Until then its thumb was 2 to 3 mm off its
   buttons.
-- **In the headset, not built yet** (the NSWP builder): the thumb plays touching and pressing for each control, and follows
-  the real stick's own angle. The clips it needs are agreed: `thumb-stick-pressed`, `thumb-lower-pressed`,
-  `thumb-upper-pressed`, and `thumb-stick-ride` with the thumb at 25 places of the stick.
-- **Then:** the owner's saved poses go into both hands, with pictures, old beside new, and out with a kit release.
+- **The kit's half is built** (`packages/sdk/src/held-thumb.ts`): four more clips, by name, in the hand files, three of
+  the thumb pressing and `thumb-stick-ride`, its poses at 25 tilts of the stick (`docs/controls-kit.md`, "The kit's held
+  hands"). A file without them is moved as before.
+- **The owner's own poses are in both hand files** (2026-12-23: "ok i saved the finger poses, build them in";
+  bitportal-art d5972fd5). New are the thumb on the stick, A, B and the rest, and pressing the stick. The open fingers and
+  the resting index finger are saved as they were on 2026-12-04.
+- **Why 25 and not only the ends:** the thumb curls more the further the stick leans. With the ends alone it sank 1.5 to
+  2.4 mm into the stick or off it halfway (measured in the poser).
+- **Measured with these poses,** skin against the controller's surface: on the stick the thumb is on it at every tilt, and
+  2.4 mm in at the deepest; on B and Y 1.7 mm in; on A and X 1.4 mm short of the button, the thumb lying toward B.
+  Before, it floated 4.5 to 7 mm off all of them. Pressing a button moves the thumb 1.1 to 1.2 mm, with the button.
+- **With the stick forward** the thumb slides on it, up to 5 mm from where it touched: its joints don't reach further.
+- **Seen by the wearer alone.** Other people in a room, the Docents and the Godot add-on draw simpler hands with no thumb
+  clips.
+- **Next:** the owner's Quest, once it is in a release.
 
 ## It must not
 
