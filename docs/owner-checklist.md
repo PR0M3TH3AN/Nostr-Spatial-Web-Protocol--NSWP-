@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 06:42. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 10:50. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -80,6 +80,15 @@ You never type an address on the Quest: each step names the menu or button.
      - Lakes and the sea share one set of settings, rivers have another. The line at the top switches between them.
 
   Say what still looks wrong, best with a picture.
+- [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
+  1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
+     touch, press and follow like yours?
+  2. Look at the controllers in your hands. They are a simpler model now. Do they still look right to you?
+  3. Open the **Controllers** page in the menu. Can you read the button names without leaning in?
+  4. In a battle, let your rig be destroyed and press **EXIT** while it counts down. Is the count easy to read? Once you are on
+     foot, can you read the orange plate at a glance?
+  5. On foot near an enemy, open the mission menu. **Call a rig** should say GET AWAY FIRST.
+  6. In any menu, look at the line that shows where you are pointing. Is it easy to see and to aim with?
 
 ## At the computer, when it suits you
 
