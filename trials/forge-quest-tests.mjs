@@ -101,7 +101,7 @@ try {
   await forge();
   check("nothing hangs in front of them as VR begins", !(await panels()).length, (await panels()).join()); await pic("1-opening");
   if (process.argv.includes("--order")) {
-    await choose("Drawing order · BitBrowser only, sends nothing");
+    await choose("Drawing order · BitBrowser only");
     const seen = await runs("stress640");
     // Which orders were really drawn: the ground's, and that of the plants farther off, three times a second.
     await ev(() => {
@@ -118,7 +118,7 @@ try {
     console.log("     it says:", JSON.stringify(told, null, 1)); console.log("     orders drawn:", orders.join(" "));
     check("both places in all three orders, there and back", orders.join(" ") === "00 10 12 10 00 10 12 10 00", orders.join(" "));
     check("a verdict, a line for each place and one for the clock", !!told.verdict && /^Fires: today \d/.test(told["order-0"]) && /^Ridge: today \d/.test(told["order-1"]) && !!told["order-2"], JSON.stringify(told));
-    check("nothing to send, and nothing was sent", !told["share-send"] && !told["share-status"] && sends === 0, String(sends));
+    check("a made-up headset has no graphics figures, so nothing is sent, and it says so", !told["share-send"] && !told["share-status"] && /^Nothing is sent/.test(told.disturbed ?? "") && sends === 0, String(sends));
     await close(); await browser.close(); process.exit();
   }
   if (process.argv.includes("--nature")) {

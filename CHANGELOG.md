@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the drawing-order test sends its result.** It goes to BitPulse by itself when the test ends, like the speed tests, under the same **Share test results** switch: the graphics time and clock of its twelve steps, your browser, your headset and the day. A run that can't answer the question sends nothing and says so. BitBrowser only.
 - **Forge: the sculpting test guides you.** It says one short step at a time and sees by itself when you've done it: three lines, a wider brush, three more lines. When nothing happens it says the step in other words and names the button. There is no Done to look for any more: its question comes up on your wrist. The result goes to BitPulse by itself, like the speed test's, under the same switch.
 - **Forge: test results are kept 90 days instead of 7.** They go to BitPulse's address for results that send themselves.
 - **Forge: the sea no longer ends in a pale square.** Seen from above, the water of a map with an endless ocean now runs on into it. And the foam of a breaking wave has a clean lower edge close to you.

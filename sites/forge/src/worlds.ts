@@ -890,7 +890,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   for (const [id, example, test, label] of [
     ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
     ["stress640", "stress640", "speed", "Speed test · Bellwater 640 m"],
-    ["order", "stress640", "order", "Drawing order · BitBrowser only, sends nothing"],
+    ["order", "stress640", "order", "Drawing order · BitBrowser only"],
   ] as const)
     add({
       id: "fg-test-" + id, icon: "play", label, hidden: main,

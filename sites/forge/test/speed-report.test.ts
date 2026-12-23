@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HeadsetLoad, loadOf } from "../src/headset-load.js";
-import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import { orderViews, threeWays, waysSent } from "../src/ground-order.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, orderReport, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
 import { loadSteps, loadTest, loadViews, type Steps } from "../src/added-load.js";
 import type { Ran } from "../src/ran.js";
 import { sentBefore } from "../src/outbox.js";
@@ -120,7 +121,7 @@ async function view(run: DrawnRun, seconds = 6) {
 
 it("asks the browser as each view starts and waits for its answer, in hundredths of a millisecond", async () => {
   vi.useFakeTimers();
-  const two = [row("fires"), { ...row("falls"), gpuMs: 9 }], asked = says(answer, { ...answer, gpuMs: 1020, gpuMHz: null });
+  const two = [row("fires"), { ...row("falls"), gpuMs: 9 }], asked = says({ ...answer, seconds: 5 }, { ...answer, gpuMs: 1020, gpuMHz: null });
   const headset = xr({ z: 1000, w: 1100 });
   watchVR(headset);
   const run = new DrawnRun(headset, true, false);
@@ -129,7 +130,7 @@ it("asks the browser as each view starts and waits for its answer, in hundredths
   const { rows, more } = run.finish(two);
   expect(asked.mock.calls).toEqual([[6], [6]]);
   expect(rows.map((r) => r.gpuMs)).toEqual([23.8, 10.2]);
-  expect([more.graphics, more.drawn.width, more.chips[0]]).toEqual(["bitbrowser", 1680, { gpuMs: 23.8, busy: 87, MHz: 492, stale: 3 }]);
+  expect([more.graphics, more.drawn.width, more.chips[0]]).toEqual(["bitbrowser", 1680, { gpuMs: 23.8, busy: 87, MHz: 492, stale: 3, seconds: 5 }]);
   expect(chipLine(rows, more)).toBe("Graphics time from BitBrowser. In fires: graphics chip 87% busy · 492 MHz · 3 stale frames");
   expect(drawnLine(more)).toBe("base layer · 1680 × 1760 an eye · 4x smoothing · OpenGL ES");
   const sent = speedReport({ ...views, rows: route.map((r) => ({ ...rows[0], name: r[0] as string })) }, { ...more, chips: route.map(() => more.chips[0]) }, no, build)!;
@@ -460,6 +461,25 @@ it("builds the added-load report from the speed test's fields and its own, in th
   expect(stepsReport({ ...twelve, rows: twelve.rows.slice(1) }, loaded, { ran }, build)).toBeUndefined();
   expect(stepsReport({ ...twelve, mapName: "ferry" }, loaded, { ran }, build)).toBeUndefined();
   expect(stepsReport(views, plain, { ran }, build)).toBeUndefined();
+});
+
+it("builds the drawing-order report from the speed test's fields and its twelve steps", () => {
+  const twelveSteps = (more: object = {}) => orderViews.flatMap(([place]) => threeWays.map((way) => ({ place, ...way, frames: 576, calls: 120, triangles: 230000, gpuMs: 10.2, MHz: 492, busy: 87, seconds: 7, ...more })));
+  const run: Readout = { ...views, rows: [], seconds: 8, warmupS: 1 }, timed: Measured = { ...plain, graphics: "bitbrowser", chips: [] };
+  // A step with too few readings has no time that counts.
+  const steps = twelveSteps(); steps[3] = { ...steps[3], seconds: 5 };
+  const body = orderReport(run, timed, waysSent(steps), { ran }, build)!;
+  expect(body).toMatchObject({ v: 8, test: "order", map: "bellwater640", seconds: 8, warmupS: 10, graphics: "bitbrowser", synthetic: false });
+  expect(body.drawOrders).toEqual(Array.from({ length: 12 }, (_, i) => [576, i === 3 ? null : 1020, 492]));
+  expect(Object.keys(body)).toEqual([...Object.keys(speedReport(views, plain, { ran, keep: false }, build)!).filter((k) => k !== "keep" && k !== "rows"), "drawOrders"]);
+  // Nothing goes where nothing can be told: no graphics time, something else changed, a run cut short, another map or browser.
+  expect(waysSent(twelveSteps({ gpuMs: null }))).toBeNull();
+  expect(waysSent(twelveSteps({ seconds: null }))).toBeNull();
+  expect(waysSent(steps.map((s, i) => (i ? s : { ...s, triangles: 240000 })))).toBeNull();
+  expect(waysSent(steps.slice(1))).toBeNull();
+  expect(orderReport(run, timed, null, { ran }, build)).toBeUndefined();
+  expect(orderReport(run, { ...timed, graphics: "page" }, waysSent(steps), { ran }, build)).toBeUndefined();
+  expect(orderReport({ ...run, mapName: "palmbay640" }, timed, waysSent(steps), { ran }, build)).toBeUndefined();
 });
 
 it("keeps the added-load result here while its switch is off, and later unless this browser has sent a speed test", async () => {

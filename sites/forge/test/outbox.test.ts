@@ -60,6 +60,13 @@ it("keeps a sculpting result too, under its own name", () => {
   expect(menu().shown()[0]).toBe("Sculpting · 2026-12-22 · build c59d5a9d. Not sent yet. Kept here. BitPulse doesn't take this result yet.");
 });
 
+it("keeps a drawing-order result under its own name, and only for the address of the tests' own results", () => {
+  const order = { ...result(4, "refused", { v: 8, map: "bellwater640", drawOrders: [[576, 1020, 492]] }), own: true as const };
+  expect(keep({ ...order, own: undefined })).toBe(false);
+  expect(keep(order)).toBe(true);
+  expect(menu().shown()[0]).toMatch(/^Drawing order · 2026-12-22 · build c59d5a9d\. Not sent yet/);
+});
+
 it("keeps the five newest, sends the oldest first, and stops when BitPulse doesn't answer", async () => {
   for (let n = 1; n <= 6; n++) keep(result(n));
   keep(result(6, "limit"));

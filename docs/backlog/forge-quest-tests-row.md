@@ -23,8 +23,8 @@ Written the same evening, **not live yet**, tried in a made-up headset only:
 - Every test is a row under **My Worlds → Performance tests**. The floating panel is gone, and so are the **Quest tests** rows in
   Travel and Worlds.
 - One press opens the map, and the test starts by itself in VR. The result stands in the Forge's own menu on the wrist.
-- The speed tests send their result by themselves ([the rule](speed-reports-by-themselves.md)). Sculpting, the drawing order and the
-  empty room send nothing until BitPulse takes their figures.
+- The speed tests send their result by themselves ([the rule](speed-reports-by-themselves.md)). So do sculpting (NSWP 2209) and
+  the drawing order. The empty room sends nothing yet.
 - A result that wasn't taken stays in the browser with **Send again**, and a test never waits without saying what for.
 
 What follows describes the version before this.
@@ -46,7 +46,7 @@ What follows describes the version before this.
   compare two browsers without the Forge's own work. It sends nothing ([check 121](../owner-quest-checks.md)).
 - **Drawing order, 2 minutes** (written 2026-12-22, not live yet): two places on Bellwater, each drawn in three orders, there and
   back. The panel says which order is worth using, with every reading. BitBrowser only, because it needs the graphics time.
-  It sends nothing until BitPulse takes its figures.
+  Its result goes to BitPulse by itself since the change after NSWP 2209.
 - **What a press would act on** shows while editing too, since the same build: a short line at the hand and a dot on the panel,
   and neither over the map.
 

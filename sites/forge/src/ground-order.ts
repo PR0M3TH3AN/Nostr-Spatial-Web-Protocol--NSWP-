@@ -119,6 +119,12 @@ const alikeWays = (steps: readonly OrderStep[]) => orderViews.every(([place]) =>
   const s = four(steps, place);
   return s.length === threeWays.length && within(s.map((x) => x.calls), 1) && within(s.map((x) => x.triangles), 1);
 });
+/** For the report: all twelve steps, or nothing where more than the order changed or no step's graphics were timed. */
+export function waysSent(steps: readonly OrderStep[]): Order[] | null {
+  if (!alikeWays(steps) || steps.some((s) => s.frames < 20 || s.frames > 500 * waysS)) return null;
+  const sent = steps.map((s): Order => [s.frames, s.gpuMs === null || (s.seconds ?? 0) < waysReadings ? null : hundredths(s), s.MHz]);
+  return sent.some(([, ms]) => ms !== null) ? sent : null;
+}
 /** The answer in one line. The far plants after the ground only count where the ground last by itself costs too much at the ridge. */
 export function waysVerdict(steps: readonly OrderStep[]) {
   if (!alikeWays(steps)) return "No answer: more than the order changed between the steps.";
