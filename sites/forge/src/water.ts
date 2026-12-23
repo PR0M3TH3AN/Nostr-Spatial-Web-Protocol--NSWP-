@@ -284,10 +284,10 @@ export class Water {
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
         float fringe=bank+(a.r-.5)*.11*(1.-bank);
         float cover=1.-smoothstep(.78-.2*cascade,1.-.06*cascade,fringe);
-        ${bedGLSL("p.xz","c")}
         gl_FragColor=vec4(c,clamp(alpha,.06,1.)*cover);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        ${bedGLSL("p.xz",(at)=>`(texture2D(shoreMap,${at}/waterSpan+.5).r*8.-.25)`)}
       }`,
     }),
   );
