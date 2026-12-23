@@ -21,6 +21,21 @@ The hands and the controllers in them are drawn, but nothing says what a button 
 - A setting: "Button names: when I look at my hands · always · off".
 - At most one draw per hand, redrawn only when a word changes.
 
+## One table, for every world
+
+The owner, the same day: "build a table. and if this needs to be a bitportal level thing then thats fine too. im sure other worlds
+would like the option".
+
+- Today no single table says what a button does (read in the code): the kit handles some presses, the Forge reads others from the
+  controller itself, and a few depend on being in water, at the table or in a game.
+- The table's form and the drawing are the kit's. A world fills in what each button does now, and its own words for it. A world that
+  says nothing gets the kit's own buttons named: move, turn, menu, pick up.
+- A press and its label read the same line of the table. A test goes through every tool on both hands and fails where a press does
+  something its label doesn't say, or a label names something that does nothing.
+- The visitor's setting holds in every world, like the other ways to move and hold.
+- First in the Forge, with its words and its table in the shape the kit will take. The kit's part goes to the NSWP builder in one line
+  before it is built, then to BitPortal's room and the template.
+
 ## Order
 
 After the trees and the sun's shadows are live, together with Delete from
