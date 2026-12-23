@@ -188,14 +188,25 @@ function onSquare(a: number, b: number, c: number, d: number, u: number, v: numb
   return u+v<1 ? a+u*(b-a)+v*(c-a) : d+(1-u)*(c-d)+(1-v)*(b-d);
 }
 
+/** Where a page's water lies in the surface that was built. */
+type Piece = { vertex: number; vertices: number; index: number; indices: number };
+const sizes = { position: 3, current: 4, shore: 1, impact: 1, lateral: 1, design: 2, channel: 1 };
+type Attribute = keyof typeof sizes;
+const built = new WeakMap<T.BufferGeometry, { swell: boolean; side: number; beside?: Uint8Array; pages: Map<ChannelPage, Piece> }>();
+function copy(to: Float32Array, start: number, from: ArrayLike<number>, at: number, count: number) {
+  if (from instanceof Float32Array) to.set(from.subarray(at,at+count),start);
+  else for (let i=0;i<count;i++) to[start+i]=from[at+i]!;
+}
+
 // One mesh, no scene refraction, depth copy, screen-space pass or simulation.
 // Coalesce horizontal runs. Tall steps along a channel make a foamy spill.
-/** With `rolls` the sea has a sheet of its own, and only rivers, higher lakes and a strip of sea around them are built here. */
-export function waterGeometry(plan: Landscape, swell = false, rolls = false) {
+/**
+ * With `rolls` the sea has a sheet of its own, and only rivers, higher lakes and a strip of sea around them are built here.
+ * A stroke changes a few pages of a large map. Those that are the same as in `last`, the surface built before, are copied from it.
+ */
+export function waterGeometry(plan: Landscape, swell = false, rolls = false, last?: T.BufferGeometry) {
   const half=plan.half/1000;
-  const positions: number[] = [],
-    flows: number[] = [],
-    indices: number[] = [],
+  let positions: number[] = [], flows: number[] = [], indices: number[] = [],
     designs: number[] = [], channels: number[] = [], edges:number[]=[], sides:number[]=[], impacts:number[]=[];
   // A continuous ocean can share lattice nodes in both directions. Avoid
   // building 65,536 independent vertices just to animate a level sea.
@@ -217,7 +228,32 @@ export function waterGeometry(plan: Landscape, swell = false, rolls = false) {
     grid.boundingSphere!.radius += 0.61;
     return grid;
   }
-  for(const page of plan.channels.values())append(page,plan.side);
+  const before = last && built.get(last), kept = before && before.swell===swell && before.side===plan.side && !before.beside===!beside ? before : undefined;
+  // Whether the sea leaves the same part of this page to the river as it did.
+  const sameSea=(page:ChannelPage)=>{
+    if (beside) for (let z=page.z>>2;z<(page.z+page.width)>>2;z++) for (let x=page.x>>2;x<(page.x+page.width)>>2;x++)
+      if (beside[x+z*(plan.side>>2)]!==kept!.beside![x+z*(plan.side>>2)]) return false;
+    return true;
+  };
+  const held=(k:Attribute)=>last!.getAttribute(k).array;
+  const was: Record<Attribute, ArrayLike<number>> | undefined = kept && { position:held("position"), current:held("current"), shore:held("shore"),
+    impact:held("impact"), lateral:held("lateral"), design:held("design"), channel:held("channel") };
+  const pages=new Map<ChannelPage,Piece>(), parts: { piece: Piece; from: Record<Attribute, ArrayLike<number>>; index: ArrayLike<number>; vertex: number; at: number }[] = [];
+  let vertices=0, ends=0;
+  for (const page of plan.channels.values()) {
+    const old=kept?.pages.get(page), piece={ vertex:vertices, vertices:0, index:ends, indices:0 };
+    if (old && sameSea(page)) {
+      piece.vertices=old.vertices; piece.indices=old.indices;
+      if (old.indices) parts.push({ piece, from:was!, index:last!.index!.array, vertex:old.vertex, at:old.index });
+    } else {
+      append(page,plan.side);
+      piece.vertices=positions.length/3; piece.indices=indices.length;
+      if (indices.length) parts.push({ piece, from:{ position:positions, current:flows, shore:edges, impact:impacts, lateral:sides, design:designs, channel:channels }, index:indices, vertex:0, at:0 });
+      positions=[];flows=[];indices=[];designs=[];channels=[];edges=[];sides=[];impacts=[];
+    }
+    pages.set(page,piece);
+    vertices+=piece.vertices; ends+=piece.indices;
+  }
   function append(plan:ChannelPage,world:number){
   if (beside) {
     let any=false;
@@ -311,15 +347,16 @@ export function waterGeometry(plan: Landscape, swell = false, rolls = false) {
     }
   }
   const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-  g.setAttribute("current", new T.Float32BufferAttribute(flows, 4));
-  g.setAttribute('shore',new T.Float32BufferAttribute(edges,1));
-  g.setAttribute("impact", new T.Float32BufferAttribute(impacts, 1));
-  g.setAttribute("lateral", new T.Float32BufferAttribute(sides, 1));
-  g.setAttribute("design",new T.Float32BufferAttribute(designs,2));
-  g.setAttribute("channel", new T.Float32BufferAttribute(channels, 1));
-  g.setIndex(indices);
-  if (positions.length) {
+  for (const [name,size] of Object.entries(sizes) as [Attribute, number][]) {
+    const to=new Float32Array(vertices*size);
+    for (const { piece, from, vertex } of parts) copy(to,piece.vertex*size,from[name],vertex*size,piece.vertices*size);
+    g.setAttribute(name,new T.BufferAttribute(to,size));
+  }
+  const index=vertices>65535?new Uint32Array(ends):new Uint16Array(ends);
+  for (const { piece, index:from, vertex, at } of parts) for (let i=0;i<piece.indices;i++) index[piece.index+i]=from[at+i]!-vertex+piece.vertex;
+  g.setIndex(new T.BufferAttribute(index,1));
+  built.set(g,{ swell, side:plan.side, beside, pages });
+  if (vertices) {
     g.computeBoundingSphere();
     g.boundingSphere!.radius += 0.61;
   }
