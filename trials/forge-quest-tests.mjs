@@ -133,16 +133,16 @@ try {
     const views = Array.from({ length: 9 }, (_, i) => says["view-" + i] ?? ""); console.log("     " + [says.verdict, ...views].join("\n     "));
     check("a line for each of the nine views", ["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "return"].every((name, i) => views[i].toLowerCase().includes(name)));
     const sent = JSON.parse(body ?? "null");
-    check("one report, by itself: this map, nine views, marked as ours", sends === 1 && to === "/v1/diagnostics" && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640" && sent.synthetic === true && sent.keep === false && sent.rows.length === 9, to + " " + JSON.stringify(sent)?.slice(0, 300));
+    check("one report, by itself: this map, nine views, marked as ours", sends === 1 && to === "/v1/automatic" && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640" && sent.synthetic === true && sent.keep === false && sent.rows.length === 9, to + " " + JSON.stringify(sent)?.slice(0, 300));
     check("and it says so, with nothing to press for it", says["share-status"] === "Done and sent. BitPulse has it · " + sent?.nonce.slice(0, 10) && !says["share-send"], says["share-status"]);
     if (process.env.REPORT) writeFileSync(process.env.REPORT, body ?? "");
     await close(); await browser.close(); process.exit();
   }
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
   check("what goes, and where, stands beside the tests", /^One press starts a test\. When a test ends, its result goes to BitPulse by itself: .+ The switch turns it off\.$/.test(words("fg-test-goes")) && words("fg-test-share") === "Share test results", words("fg-test-goes"));
-  await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn, sends nothing", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");
+  await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");
   // Sculpting: the map, Raise and the frame rates are set up, the steps stand in the menu, and the ground is free.
-  await choose("Sculpting · Lantern Tarn, sends nothing");
+  await choose("Sculpting · Lantern Tarn");
   check("Lantern Tarn, Raise and the table, with the steps in the menu", await until(async () => await row("fg-sculpt-step") && await ev(() => window.__forge.recipe().boundsMm[3] === 320000 && !!window.__forge.performance()), 60000));
   await page.waitForTimeout(2000); await pic("3-sculpting");
   check("still no panel", !(await panels()).length, (await panels()).join());
@@ -161,6 +161,7 @@ try {
   check("a stroke changes the ground", before !== await map());
   // It counts the lines by itself, asks for the wider brush, sees when it is wide enough, and comes to its question alone.
   const step = async (...want) => { await until(async () => { const now = await row("fg-sculpt-step"); return want.every((w) => now?.includes(w)); }, 8000); return await row("fg-sculpt-step") ?? "none"; };
+  takes = true;
   check("the first line is counted", (await step("· 1 of 3")).endsWith("1 of 3"), await row("fg-sculpt-step"));
   const draw = async () => { await trigger(1); await sweep(); await trigger(0); await page.waitForTimeout(2500); };
   await draw(); await draw();
@@ -174,6 +175,11 @@ try {
   await wrist(); await page.waitForTimeout(1200); await pic("4-how");
   await ray("A beat behind"); const felt = await row("fg-sculpt-felt"), stroke = await row("fg-sculpt-result-0"); await pic("5-done");
   check("what it measured and what they said stand together", /^Done · a beat behind\./.test(felt ?? "") && /^Narrow brush: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
+  await until(() => sends, 8000); const drawn = JSON.parse(body ?? "null");
+  check("its result went by itself: both brushes, nothing of the map, marked as ours", sends === 1 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius > 80 && !("map" in drawn) && !("keep" in drawn), to + " " + body);
+  check("and the tab says so", (await row("fg-sculpt-status"))?.startsWith("Done and sent. BitPulse has it · "), await row("fg-sculpt-status"));
+  if (process.env.REPORT) (await import("node:fs")).writeFileSync(process.env.REPORT, body);
+  sends = 0; takes = false;
   // The speed test with sharing switched off: one press, and the result stays here.
   await ev(() => window.__nswpTest.controls.run("fg-test-share"));
   await choose("Speed test · Bellwater 640 m");

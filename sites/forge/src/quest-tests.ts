@@ -1,7 +1,12 @@
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { arrive, carriedForMs, type Test, type Walk } from "./carried-test.js";
+import { HeadsetLoad } from "./headset-load.js";
+import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
 import { SculptGuide, StrokeFigures, told as toldOf } from "./sculpt-guide.js";
+import { sculptReport } from "./sculpt-report.js";
+import { asksNotToBeTracked, goesWhere, shareSwitch, sharing } from "./share-tests.js";
+import { sessionOf } from "./test-readout.js";
 import { testMaps, type TestMap } from "./test-maps.js";
 
 // What a press on a test under My Worlds → Performance tests leads to. The page of its map opens, and the test begins by
@@ -20,7 +25,7 @@ const firstBrushM = 2.5, widestFirstM = 8;
 export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
   const c = kit.controls;
   let waiting: Walk | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
-  let phase: "" | "opening" | "wait" | "fit" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), felt = "", lines: string[] = [], menuLine = "";
+  let phase: "" | "opening" | "wait" | "fit" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), felt = "", lines: string[] = [], menuLine = "", load: HeadsetLoad | undefined, result: Result | undefined;
   const settled = () => f.inXR && f.ready && !f.transitioning && !kit.crossingActive?.();
 
   async function sculpting() {
@@ -31,13 +36,32 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
     phase = open ? "wait" : "";
     if (open && !f.inXR) c.say("Press VR. The sculpting test starts when you're in.");
   }
+  /** BitBrowser goes on reading the headset until it is told to stop. */
+  const rest = async () => { const was = load; load = undefined; return await was?.end() ?? null; };
   function done() {
     phase = "asked";
-    lines = [toldOf("Narrow brush", figures.group(false)), toldOf("Wide brush", figures.group(true))];
+    const small = figures.group(false), large = figures.group(true), session = sessionOf(true) as "xr" | "xr-emulated", when = new Date();
+    const hz = kit.editorXR?.()?.getSession()?.frameRate ?? null, mine = figures;
+    lines = [toldOf("Narrow brush", small), toldOf("Wide brush", large)];
     c.add();
+    void rest().then((load) => {
+      const body = sculptReport({ ran: ranAs(session, when), load, session, hz, small, large });
+      // Begun again in the meantime: this one is over all the same, and goes.
+      if (!body) return;
+      const r: Result = { own: true, body, load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" };
+      if (mine === figures) result = r;
+      keep(r);
+      c.add();
+      if (r.state === "unconfirmed") void deliver(r);
+    });
     c.say("All done. One question on your wrist: how did the ground follow your hand?");
     c.signal("show:" + sculpt);
   }
+  /** Said only when it didn't go: that it went stands in the menu, and their question is still open. */
+  async function deliver(r: Result) {
+    if (await send(r, () => c.add()) !== "sent" && !asksNotToBeTracked()) c.say(status(r));
+  }
+  const ended = () => phase === "asked" || phase === "done";
   const line = (id: string, label: () => string, hidden: () => boolean) => ({ id: "fg-sculpt-" + id, section: sculpt, kind: "line" as const, label, hidden, act() {} });
 
   if (here) {
@@ -48,15 +72,27 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
     c.addSection({ id: sculpt, label: "Sculpting test", icon: "raise" });
     c.add(
       line("step", () => guide.line, () => phase !== "on"),
-      { id: "fg-sculpt-again", section: sculpt, label: "Start over", hidden: () => phase !== "on" && phase !== "done", act() { phase = "fit"; kit.closeEditor?.(); c.add(); } },
+      { id: "fg-sculpt-again", section: sculpt, label: "Start over", hidden: () => phase !== "on" && phase !== "done", act() { void rest(); phase = "fit"; kit.closeEditor?.(); c.add(); } },
+      line("goes", () => goesWhere, () => phase !== "on"),
+      shareSwitch(kit, "fg-sculpt-share", sculpt, () => phase !== "on"),
       line("asks", () => "How did the ground follow your hand?", () => phase !== "asked"),
       ...["Instant", "A beat behind", "Laggy"].map((label) => ({
         id: "fg-sculpt-" + label.toLowerCase().replaceAll(" ", "-"), section: sculpt, label, hidden: () => phase !== "asked",
         act() { felt = label.toLowerCase(); phase = "done"; c.add(); },
       })),
-      line("felt", () => "Done · " + felt + ". This test sends nothing yet: a picture of this tab is all we need.", () => phase !== "done"),
-      ...[0, 1].map((i) => line("result-" + i, () => lines[i] ?? "", () => (phase !== "asked" && phase !== "done") || !lines[i])),
-      { id: "fg-sculpt-back", section: sculpt, label: "Back to your world", hidden: () => !["on", "asked", "done"].includes(phase), act() { phase = ""; c.add(); f.leaveTest?.(); } },
+      line("felt", () => "Done · " + felt + ". The result holds the figures, not this answer yet.", () => phase !== "done"),
+      line("status", () => (result ? status(result) : ""), () => !ended() || !result),
+      ...questButtons("fg-sculpt-quest", sculpt, () => !ended() || result?.state !== "asks", (quest) => {
+        named(result!, quest);
+        c.add();
+        if (sharing.on) void deliver(result!);
+      }),
+      {
+        id: "fg-sculpt-send", section: sculpt, label: () => (result?.state === "off" ? "Send this one" : "Send again"),
+        hidden: () => !ended() || !result || !canSend(result), act: () => void deliver(result!),
+      },
+      ...[0, 1].map((i) => line("result-" + i, () => lines[i] ?? "", () => !ended() || !lines[i])),
+      { id: "fg-sculpt-back", section: sculpt, label: "Back to your world", hidden: () => !["on", "asked", "done"].includes(phase), act() { void rest(); phase = ""; c.add(); f.leaveTest?.(); } },
     );
   }
 
@@ -128,6 +164,8 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
       figures = new StrokeFigures(f.strokeClock);
       guide = new SculptGuide(figures, (text) => c.say(text));
       guide.begin(now);
+      result = undefined;
+      (load = new HeadsetLoad()).start();
       c.add();
     } else if (phase === "on" && settled()) {
       // An open menu stops the clock of the hints, not the test.

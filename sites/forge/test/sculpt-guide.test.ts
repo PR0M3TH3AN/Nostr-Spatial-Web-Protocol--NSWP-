@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { SculptGuide, StrokeFigures, told } from "../src/sculpt-guide.js";
+import { sculptReport } from "../src/sculpt-report.js";
 import { StrokeClock } from "../src/stroke-clock.js";
 
 /** A hand at the table, 20 ms a frame. */
@@ -106,4 +107,16 @@ it("puts a brush of just over eight metres where its rounded size belongs, and s
   const over = table(8.06);
   over.line();
   expect(over.figures.group(true).radius).toBe(81);
+});
+
+it("sends the figures and what they ran in, and nothing of the map", () => {
+  const w = table();
+  w.line();
+  const ran = { browser: "quest-browser", device: "quest_3s" } as never, load = { seconds: 40 } as never;
+  const made = sculptReport({ ran, load, session: "xr", hz: 72.4, small: w.figures.group(false), large: w.figures.group(true) }, "c59d5a9d".repeat(4))!;
+  expect(Object.keys(made)).toEqual(["v", "project", "synthetic", "nonce", "ran", "load", "session", "build", "hz", "refreshSource", "small", "large"]);
+  // Only BitBrowser on a Quest says how hard the headset worked.
+  expect(made).toMatchObject({ v: 7, synthetic: false, load: null, hz: 72, refreshSource: "session", small: { strokes: 1 }, large: { strokes: 0, radius: null } });
+  const none = w.figures.group(true);
+  expect(sculptReport({ ran, load, session: "xr", hz: null, small: none, large: none }, "c59d5a9d".repeat(4))).toBeUndefined();
 });

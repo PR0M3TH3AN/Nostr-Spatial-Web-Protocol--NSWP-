@@ -260,7 +260,7 @@ function sharing(...statuses: number[]) {
 
 /** What this browser still keeps of results that weren't sent. */
 const unsent = () => JSON.parse(kept.get("forge:unsent-tests") ?? "[]") as { body: { nonce: string; map: string }; state: string }[];
-const inbox = "https://collect.relay.bitblocks.network/v1/diagnostics";
+const inbox = "https://collect.relay.bitblocks.network/v1/automatic";
 
 it("sends once, by itself, as soon as it is known which Quest it ran on, and shows the receipt", async () => {
   vi.stubGlobal("navigator", { userAgent: bitAgent });

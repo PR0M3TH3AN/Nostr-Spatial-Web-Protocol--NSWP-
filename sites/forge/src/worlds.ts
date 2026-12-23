@@ -896,7 +896,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       id: "fg-test-" + id, icon: "play", label, hidden: main,
       act: () => void leaveFor(`/?example=${example}`, "Opening performance test…", "starting a performance test", test),
     });
-  add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn, sends nothing", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
+  add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
   add({
     id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared, sends nothing", hidden: main,
     act: () => void leaveFor("/empty-room/", "Opening the empty room…", "starting a performance test"),
