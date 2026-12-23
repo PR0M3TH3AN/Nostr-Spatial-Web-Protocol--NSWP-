@@ -9,10 +9,10 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { randomBytes } from "node:crypto";
 import { cleanWorldOrigin, decodeNpub, encodeNpub, getPublicKey, LIVE_RELAYS } from "@nswp/core";
-import { createBridge } from "./bridge.js";
+import { createBridge, lastingTerminal } from "./bridge.js";
 import { commandEars, whisperEars, type Ears, type Transcribe } from "./ears.js";
 
-export { createBridge, type Bridge, type BridgeOptions, type AskAbout } from "./bridge.js";
+export { createBridge, lastingTerminal, type Bridge, type BridgeOptions, type AskAbout } from "./bridge.js";
 
 const HELP = `nswp-bridge: a terminal on this computer, opened from your home.
 
@@ -109,8 +109,8 @@ function main() {
   const allowFor = typeof args["allow-for"] === "string" ? Number(args["allow-for"]) : 0;
   if (!Number.isFinite(allowFor) || allowFor < 0 || allowFor > 24 * 60) fail("--allow-for is a number of minutes, at most 1440.");
   const plain = typeof args.command === "string" ? ["/bin/sh", "-c", args.command] : [process.env.SHELL || "/bin/sh", "-l"];
-  // With tmux each of the few terminals is a lasting one of its own, found again by its number.
-  const command = args.tmux ? (slot: number) => ["tmux", "new-session", "-A", "-s", `nswp-bridge-${slot}`] : plain;
+  // With tmux each of the few terminals is a lasting one of its own, found again by who opened it and its number.
+  const command = args.tmux ? (slot: number, world?: string) => ["tmux", "new-session", "-A", "-s", lastingTerminal(slot, world)] : plain;
   const cwd = typeof args.cwd === "string" ? args.cwd : homedir();
   if (!existsSync(cwd)) fail(`There is no folder ${cwd}.`);
   const relays = typeof args.relays === "string" ? args.relays.split(",").map((r) => r.trim()).filter(Boolean) : [...LIVE_RELAYS];
@@ -196,7 +196,7 @@ function main() {
 
   This computer   ${me}
   Answers only    ${encodeNpub(owner)}
-  A terminal runs ${args.tmux ? "tmux (lasting terminals: nswp-bridge-1, -2, …)" : typeof args.command === "string" ? args.command : plain[0]}
+  A terminal runs ${args.tmux ? `tmux (lasting terminals: nswp-bridge-1, -2, …${worlds.length ? "; a world's own have its name" : ""})` : typeof args.command === "string" ? args.command : plain[0]}
   Starting in     ${cwd}
   Worlds          ${worlds.length ? worlds.join(", ") : "none (--world names one you are building)"}
   Voice           ${typeof args.transcribe === "string" ? "heard by your own command, on this computer" : args.voice ? `Whisper (${model}), on this computer. It is loading` : "off (--voice turns it on)"}
