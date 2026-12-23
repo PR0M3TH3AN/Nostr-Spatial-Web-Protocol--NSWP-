@@ -2748,7 +2748,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   addEventListener("keyup", swallow, listening);
   for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) addEventListener(type, onTouch, watching);
 
+  // The lines still up, by their words and the rest behind More, oldest first.
+  const saysUp = new Map<string, { again: () => void; away: () => void }>();
   const stopSay = controls.onSay((text, more) => {
+    // The same line said while it is still up (two presses, both right to say it) stands once, and its time starts
+    // again: never twice, one over the other. In a headset the newest line takes the last one's place as it is.
+    const key = JSON.stringify([text, more ?? ""]);
+    const up = saysUp.get(key);
+    if (up) return up.again();
     const line = el("div", { class: "say glass coming" }, text);
     line.addEventListener("animationend", () => line.classList.remove("coming"), { once: true });
     // In the sheet's strip one line shows. A press on it puts it away, and is nothing else: where it has grown
@@ -2761,6 +2768,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       clearTimeout(going);
       clearTimeout(gone);
       line.remove();
+      saysUp.delete(key);
       fitSays();
       keepSaysClear();
     };
@@ -2773,6 +2781,18 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       going = setTimeout(() => line.classList.add("going"), stays - 600);
       gone = setTimeout(away, stays);
     };
+    // Last again, where other words were said since: the menu's strip shows the last alone.
+    const again = () => {
+      if (says.lastElementChild !== line) {
+        saysUp.delete(key);
+        saysUp.set(key, { again, away });
+        says.append(line);
+        fitSays();
+        keepSaysClear();
+      }
+      stay(whole);
+    };
+    saysUp.set(key, { again, away });
     line.addEventListener("click", (e) => {
       e.stopPropagation();
       away();
@@ -2794,7 +2814,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       line.replaceChildren(words, " ", open);
     }
     says.append(line);
-    while (says.childElementCount > 3) says.firstElementChild?.remove();
+    // Three at most: the oldest goes at once.
+    for (const old of [...saysUp.values()].slice(0, -3)) old.away();
     fitSays();
     // Where they stand, and the chat's lines above them, at once: not at the next look a moment later.
     keepSaysClear();

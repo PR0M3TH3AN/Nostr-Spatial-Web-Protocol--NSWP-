@@ -261,6 +261,20 @@ describe("one fault log, where the client draws the menu", () => {
   });
 });
 
+describe("one fault log, switched off somewhere else while it is open", () => {
+  it("is closed: no line, Copy or Clear is left, and it doesn't open again by itself", async () => {
+    const own = clientLog();
+    const t = both({ client: own.mine });
+    await t.press("Read the fault log");
+    expect(t.help()).toContain("Copy the fault log");
+    // As another tab of the client's does it: its log is off, and no row here was pressed.
+    own.mine.setOn(false);
+    expect(t.help()).toEqual(["Show the tour again", "Keep a fault log", "The Grove: The pond is deep."]);
+    own.mine.setOn(true);
+    expect(t.help()).toEqual(["Show the tour again", "Read the fault log", "Keep a fault log", "The Grove: The pond is deep."]);
+  });
+});
+
 describe("one fault log, in a headset, where the world draws the menu", () => {
   it("asks the client at Read, and shows its part under its address, without what is only the client's", async () => {
     const own = clientLog();

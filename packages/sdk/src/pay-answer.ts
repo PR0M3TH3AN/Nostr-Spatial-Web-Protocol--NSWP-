@@ -7,10 +7,11 @@
 
 /**
  * - `paid`: by their sign-in address's own word; `proven` is whether `preimage` really is the invoice's proof;
- * - `declined`: certain that nothing was paid: they said no, or were never asked, or let a question drawn here go by;
+ * - `declined`: certain that nothing was paid: the sign-in address said that they said no, they pressed No here or let a
+ *   question drawn here go by, or this page never asked. A refusal that doesn't say why is never this;
  * - `refused`: it ended with no payment told of. Not certain. `words` are the sign-in address's own, to show, where it
  *   gave any. Or it was never asked, since another payment is open, and the words say to finish that one first;
- * - `unanswered`: nothing was heard in time. It may have been paid: never offer to pay again without saying so.
+ * - `unanswered`: nothing was heard in time, or their sign-in address doesn't know how it ended. It may have been paid: never offer to pay again without saying so.
  */
 export type PayAnswer =
   | { readonly is: "paid"; readonly preimage: string | null; readonly proven: boolean }

@@ -32,6 +32,7 @@
  */
 import * as THREE from "three";
 import { DialogueRunner, type Conversation, type DialogueHost, type StoryStore, type Turn } from "./dialogue.js";
+import { kitBoard } from "./kit-boards.js";
 import { MEAN_REACH, type Means } from "./means.js";
 import type { Controls, ControlsMoving } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
@@ -206,6 +207,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
   panel.name = "nswp-talk";
   panel.visible = false;
   o.parent.add(panel);
+  // Read close by: nothing the kit says in a headset comes up over it (board-read.ts).
+  const unread = kitBoard(panel);
   const material = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
   sheet.renderOrder = ORDER;
@@ -579,6 +582,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
       close();
       useMeans.done();
       stopMenu();
+      unread();
       panel.removeFromParent();
       for (const r of rows) r.geometry.dispose();
       sheet.geometry.dispose();
