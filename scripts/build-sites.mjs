@@ -11,6 +11,7 @@ const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, CARRY_HTML, CARRY_CSP, carryScri
 const { serveMusic } = await import("./music-site.mjs");
 const { scriptSrc, voiceOf, webassemblyOf, VOICE_FROM_CHIMERA } = await import("./site-webassembly.mjs");
 const { connectSrc } = await import("./site-connect.mjs");
+const { keptForGood, KEPT_FOR_GOOD } = await import(join(root, "packages/core/dist/index.js"));
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
 // Every world in sites.json, and the reference Airlock. Pass names to build only those.
 const asked = sitesAsked(process.argv.slice(2), [...Object.keys(config.worlds), "airlock"]);
@@ -375,9 +376,14 @@ for (const s of sites) {
     },
   ];
   // Always the latest (protocol/09-what-a-world-owes.md): a browser asks before it uses a copy of the page or a
-  // script it kept. Said outright, and not left to a host's habit. Not for what is named by its hash, or has a
-  // rule of its own below.
-  headers.push({ source: "/((?!previews/|items/|\\.well-known/nswp\\.json).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] });
+  // script it kept. Said outright, and not left to a host's habit. Of two rules that fit, the later one counts: so the
+  // files named by their hash are kept for good below, each by its name, and one that is missing is under this rule.
+  headers.push({ source: "/((?!\\.well-known/nswp\\.json).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] });
+  const keep = (folder) => {
+    if (!existsSync(join(out, folder))) return;
+    for (const source of keptForGood(folder, readdirSync(join(out, folder)))) headers.push({ source, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] });
+  };
+  keep("chunks");
   // An item's files are fetched by every world that draws it, and are the same for ever: each is named by its hash.
   // A script is only ever fetched as text, checked, and handed to the locked box: no page runs it from here.
   if (config.keepsItems === s.name) {
@@ -387,10 +393,10 @@ for (const s of sites) {
         headers: [
           { key: "Access-Control-Allow-Origin", value: "*" },
           { key: "Content-Type", value: type },
-          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
         ],
       });
     }
+    keep("items");
   }
   if (s.world && carries(s)) {
     headers.push({ source: "/item-box\\.html", headers: [...common, { key: "Content-Security-Policy", value: itemBoxCsp(framers) }, { key: "Cache-Control", value: "no-cache" }] });
@@ -401,11 +407,9 @@ for (const s of sites) {
   if (s.world) {
     headers.push({
       source: "/previews/(.*)",
-      headers: [
-        { key: "Access-Control-Allow-Origin", value: "*" },
-        { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
-      ],
+      headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
     });
+    keep("previews");
     headers.push({
       source: "/.well-known/nswp.json",
       headers: [

@@ -342,6 +342,20 @@ visitor's storage to make an update take: nothing in it is yours. A page
 that is already open is the kit's to deal with: it notices the update and
 offers the latest, or loads it when the visitor comes back to the tab.
 
+**Keep files for good by name, never by folder.** A rule such as "everything
+under `/chunks/` is `immutable`" is sent with "not found" too, and a visitor
+who once met a missing file is then without it for as long as the rule says,
+also after a reload. Name the files that are in your build. `keptForGood` of
+`@nswp/core` gives the paths for Vercel's rules, only of files with a hash in
+their name; everything else stays `no-cache`:
+
+```js
+const kept = keptForGood("chunks", readdirSync("dist/chunks"))
+  .map((source) => ({ source, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] }));
+```
+
+Put them after your `no-cache` rule: of two that fit, Vercel uses the later.
+
 If you would rather not draw the list yourself, the SDK's controls kit draws
 it, and can shrink to one small mark in a corner while your own interface has
 the screen: [`controls-kit.md`](controls-kit.md), "Sharing the screen with a
