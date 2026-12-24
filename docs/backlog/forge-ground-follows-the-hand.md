@@ -96,7 +96,11 @@ during which the laptop stopped for heat don't count. The crowded map has 450 st
   ground 264; preparing the stroke 173.
 - **The plants:** working them out again takes only 47 to 73 ms. About 330 ms are some 5,300 single questions for the ground's height, each
   through all older strokes.
-- **Next, in this order:** ask those questions in the helpers, beside the shore's, and give the page only the answers; then the hillsides on high
+- **The plants' questions: done.** The helpers answer them, and the page only stands the plants on the answers. Longest single picture after a large
+  stroke, middle of three on this laptop (power-saver), before → after: crowded map 441 → 135 ms; the same map with
+  few strokes 114 → 94 and 124 → 86. On Lantern Tarn, twelve strokes each, nothing certain: 247 → 228. How long the whole stroke takes to finish is as before.
+  One helper reads the shore and the plants; sharing that among all three gave no shorter time, so it was left out.
+- **Next, in this order:** the hillsides on high
   ground: keep something for the pieces a new broad stroke doesn't reach (that mends the small brush there), and make the hillsides themselves
   quicker (the large brush needs that); then a quicker answer where many strokes lie over each other (`top` in `field.ts`, which the shore uses too). Pieces worked out ahead: not now, the first stroke isn't slower than the ones after it.
 - **Only where somebody can sculpt** is anything kept: a visitor's helpers keep nothing.
