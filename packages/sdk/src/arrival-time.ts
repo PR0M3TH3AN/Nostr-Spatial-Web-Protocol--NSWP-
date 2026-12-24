@@ -19,7 +19,7 @@ import { noteWorld } from "./noted.js";
 import { onSceneFrameEnd } from "./scene-frame.js";
 
 export const ARRIVAL_TIMED = {
-  /** Long tasks are added up this long after the first picture, in ms. */
+  /** Long tasks are added up this long after the first picture, in ms, and are never said to be more. */
   busyForMs: 10_000,
   /** A browser tells of a long task a little after it: waited for, in ms. */
   toldWithinMs: 600,
@@ -27,21 +27,34 @@ export const ARRIVAL_TIMED = {
 
 export type ArrivalFigure = "drawn" | "headset" | "busy";
 
-/** The steps a daily total counts in, so that no exact time is ever counted. "none" is for `busy` alone. */
-export type ArrivalStep = "none" | "under-300ms" | "300-700ms" | "700ms-1.5s" | "1.5-3s" | "over-3s";
-export function arrivalStep(ms: number): ArrivalStep {
-  if (ms <= 0) return "none";
-  return ms < 300 ? "under-300ms" : ms < 700 ? "300-700ms" : ms < 1500 ? "700ms-1.5s" : ms < 3000 ? "1.5-3s" : "over-3s";
-}
-
 type ArrivalListener = (figure: ArrivalFigure, ms: number) => void;
 const arrivalFigures = new Map<ArrivalFigure, number>();
 const arrivalListeners = new Set<ArrivalListener>();
 let arrivalWatched = false;
+let arrivalWaited = 0;
 
 /**
- * Hear each figure once, as it is known, those known already at once. For a page's own daily totals: give the counter
- * `arrivalStep(ms)`, not `ms`. Returns how to stop.
+ * For a world that draws before it is there (a sky while its ground is still being made): called early, before
+ * `addViewControls`, no picture counts until the function it returns is called. Never called, because the load failed,
+ * `drawn` and `headset` are not given: no figure rather than a wrong one. A world that doesn't ask has its first picture
+ * counted.
+ *
+ *   const here = arrivalWaits();
+ *   await theGround();
+ *   here();
+ */
+export function arrivalWaits(): () => void {
+  arrivalWaited++;
+  let said = false;
+  return () => {
+    if (!said) arrivalWaited--;
+    said = true;
+  };
+}
+
+/**
+ * Hear each figure once, in whole ms, as it is known, those known already at once. For a page's own daily totals, which
+ * count in coarse steps and never the time itself. Returns how to stop.
  */
 export function onArrivalTimed(run: ArrivalListener): () => void {
   for (const [figure, ms] of arrivalFigures) run(figure, ms);
@@ -97,7 +110,7 @@ export function watchArrival(renderer: THREE.WebGLRenderer, scene: THREE.Object3
       for (const e of tasks?.takeRecords() ?? []) long.push(e);
       tasks?.disconnect();
       if (!tasks || unseen) return;
-      arrivalTold("busy", long.reduce((sum, e) => sum + (e.startTime >= from && e.startTime < from + ARRIVAL_TIMED.busyForMs ? e.duration : 0), 0));
+      arrivalTold("busy", Math.min(ARRIVAL_TIMED.busyForMs, long.reduce((sum, e) => sum + (e.startTime >= from && e.startTime < from + ARRIVAL_TIMED.busyForMs ? e.duration : 0), 0)));
     }, ARRIVAL_TIMED.busyForMs + ARRIVAL_TIMED.toldWithinMs);
   };
   const long: PerformanceEntry[] = [];
@@ -115,7 +128,7 @@ export function watchArrival(renderer: THREE.WebGLRenderer, scene: THREE.Object3
   let drawn = false;
   let inHeadset = false;
   onSceneFrameEnd(scene as THREE.Scene, (_, __, through) => {
-    if (over || inHeadset) return;
+    if (over || inHeadset || arrivalWaited > 0) return;
     const presenting = renderer.xr.isPresenting;
     // A picture taken for something else (a reflection, a door's view, a preview) is seen through a camera of its own.
     if (through !== (presenting ? renderer.xr.getCamera() : camera)) return;

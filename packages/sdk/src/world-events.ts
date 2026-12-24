@@ -25,6 +25,8 @@ export const worldEvents = {
       result: ["ok", "failed", "slow"],
       ms,
     },
+    // How long the arrival took (arrival-time.ts), each figure as it is known.
+    arrival: { drawn: ms, headset: ms, busy: 10_000 },
     view: {
       on: ["screen", "headset"],
       route: ["base", "projection"],
@@ -93,7 +95,5 @@ export const worldEvents = {
     },
     // The line to one other person, never whose.
     line: { state: ["open", "never-opened", "dropped"], ms },
-    // How long the arrival took (arrival-time.ts), each figure as it is known.
-    arrival: { drawn: ms, headset: ms, busy: ms },
   },
 } as const satisfies Schema;

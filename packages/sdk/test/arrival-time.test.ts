@@ -135,8 +135,54 @@ describe("how long an arrival takes", () => {
     expect(heard).toEqual([["drawn", 180]]);
   });
 
-  it("makes a coarse step of each", async () => {
-    const { arrivalStep } = await import("../src/arrival-time.js");
-    expect([0, 299, 300, 699, 700, 1499, 1500, 2999, 3000].map(arrivalStep)).toEqual(["none", "under-300ms", "300-700ms", "300-700ms", "700ms-1.5s", "700ms-1.5s", "1.5-3s", "1.5-3s", "over-3s"]);
+  it("waits for a world that says it isn't there yet, on the screen and in the headset", async () => {
+    const { arrivalWaits } = await import("../src/arrival-time.js");
+    const here = arrivalWaits();
+    const alsoHere = arrivalWaits();
+    const { xr, draw, heard } = await world();
+    draw(400);
+    xr.isPresenting = true;
+    draw(900);
+    here();
+    here(); // said twice, it doesn't speak for the other
+    draw(1500);
+    expect(heard).toEqual([]);
+    alsoHere();
+    draw(2600);
+    expect(heard).toEqual([["drawn", 2600], ["headset", 2600]]);
+  });
+
+  it("gives nothing for a world that never says it is there", async () => {
+    const { arrivalWaits } = await import("../src/arrival-time.js");
+    arrivalWaits();
+    const { draw, heard } = await world();
+    draw(400);
+    wait(60_000);
+    draw(60_400);
+    expect(heard).toEqual([]);
+  });
+
+  it("gives no figure for the long tasks where the browser doesn't tell them, never 0", async () => {
+    vi.stubGlobal("PerformanceObserver", class { static supportedEntryTypes = ["mark"]; });
+    const { draw, heard } = await world();
+    draw(640);
+    wait(10_700);
+    expect(heard).toEqual([["drawn", 640]]);
+  });
+
+  it("nor where the page went out of sight in those ten seconds, and never says more than the ten", async () => {
+    const one = await world();
+    one.draw(640);
+    hidden = true;
+    page.dispatchEvent(new Event("visibilitychange"));
+    wait(10_700);
+    expect(one.heard).toEqual([["drawn", 640]]);
+    vi.resetModules();
+    hidden = false;
+    const two = await world();
+    two.draw(640);
+    tellTasks!([{ startTime: 700, duration: 9000 }, { startTime: 9800, duration: 4000 }]);
+    wait(10_700);
+    expect(two.heard).toEqual([["drawn", 640], ["busy", 10_000]]);
   });
 });

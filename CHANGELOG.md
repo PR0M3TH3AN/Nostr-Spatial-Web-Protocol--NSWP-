@@ -5,7 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Forge: a performance test opens at the first press.** The browser could ask "Leave site?" when a test opened, between its parts and on the way back. In a headset nobody may see that question, and the page stayed where it was. Now nothing is asked, and what you were building is kept on the device first. If a test can't open, the reason stands beside the tests until your next press.
-- **A world knows how long an arrival takes** (`packages/sdk/src/arrival-time.ts`, `docs/controls-kit.md`, "The fault log"): from the page's start to its first picture, to the first in the headset for someone who arrives in VR, and the long tasks in the ten seconds after. The figures are in the fault log, on the visitor's own device. A page can hear them with `onArrivalTimed`, and `arrivalStep` makes a coarse step of each. The kit sends nothing.
+- **A world knows how long an arrival takes** (`packages/sdk/src/arrival-time.ts`, `docs/controls-kit.md`, "The fault log"): from the page's start to its first picture, to the first in the headset for someone who arrives in VR, and the long tasks in the ten seconds after. The figures are in the fault log, on the visitor's own device. A page can hear them with `onArrivalTimed`; a world that draws before it is there says so with `arrivalWaits`. The kit sends nothing.
 
 ## 0.179.0
 
