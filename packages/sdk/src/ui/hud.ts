@@ -293,8 +293,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat input:focus { border-color: rgb(var(--accent)); }
 .chat form button { padding: 0 13px; border-radius: 9px; background: rgba(var(--accent), .18); border: 1px solid rgba(var(--accent), .7); }
 .chat form button:hover { background: rgb(var(--accent)); color: rgb(var(--glass)); }
-.chat .hint { margin: 0; padding: 0 12px 8px; font-size: .9em; color: rgb(var(--warn)); }
-.chat .hint:empty { display: none; }
+.chat .tells { margin: 0; padding: 0 12px 8px; font-size: .9em; color: rgb(var(--warn)); }
+.chat .tells:empty { display: none; }
 /* Three sides may be up at once: the strip slides under a finger sooner than run under the button that puts the panel away. */
 .chat header .tabs2 { flex: 1; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .chat header .tabs2::-webkit-scrollbar { display: none; }
@@ -308,7 +308,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat[data-tab="feed"] form { order: 1; border-top: 0; flex-wrap: wrap; }
 .chat[data-tab="feed"] form input { flex: 1 1 100%; min-height: 38px; }
 .chat[data-tab="feed"] form button { margin-left: auto; min-height: 34px; font-weight: 650; }
-.chat[data-tab="feed"] :is(.hint, .said) { order: 2; }
+.chat[data-tab="feed"] :is(.tells, .said) { order: 2; }
 .chat[data-tab="feed"] :is(ol, .empty) { order: 3; border-top: 1px solid rgba(var(--accent), .22); }
 .chat[data-tab="feed"] ol { align-content: start; gap: 0; padding: 0 14px; }
 .chat li.post { padding: 10px 0; border-bottom: 1px solid rgba(var(--ink), .12); overflow-wrap: anywhere; }
@@ -321,7 +321,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat li.post.sending, .chat li.post.removing { opacity: .7; }
 .chat li.post .post-remove { font: inherit; color: rgba(var(--ink), .8); text-decoration: underline; text-underline-offset: 3px; padding: 6px 2px; margin: -6px 0; pointer-events: auto; }
 .chat li.post .post-remove:hover { color: rgb(var(--warn)); }
-.chat[data-state="peek"] :is(header, form, .hint, .empty, .lead, .said) { display: none; }
+.chat[data-state="peek"] :is(header, form, .tells, .empty, .lead, .said) { display: none; }
 .chat[data-state="peek"] ol { padding: 0; overflow: hidden; justify-items: end; }
 .chat[data-state="peek"] li { padding: 7px 12px; border-radius: 12px 4px 4px 12px; border-right: 2px solid rgb(var(--accent)); max-width: 100%;
   background: rgba(var(--glass), .7); -webkit-backdrop-filter: blur(12px) saturate(1.25); backdrop-filter: blur(12px) saturate(1.25); animation: chat-in .22s ease-out both; }
@@ -981,7 +981,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const ROOM_EMPTY = "Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere.";
   const chatEmpty = el("p", { class: "empty" }, ROOM_EMPTY);
   const chatField = el("input", { type: "text", autocomplete: "off", enterkeyhint: "send", "aria-label": "Write to the room", placeholder: "Write to the room" });
-  const chatHint = el("p", { class: "hint", role: "status" });
+  // Not "hint": those are the words beside the menu's button, shown only while it is pointed at.
+  const chatHint = el("p", { class: "tells", role: "status" });
   const chatSend = el("button", { type: "submit" }, "Send");
   const chatForm = el("form", {}, chatField, chatSend);
   const chat = el("section", { class: "chat", tabindex: "-1", "aria-label": "Room chat", "data-state": "closed", "data-tab": "room" }, el("div", { class: "frame glass" }, chatWhose, el("header", {}, chatTitle, chatTabs, chatClose), feedLead, chatEmpty, chatLines, chatHint, feedSaid, chatForm));
@@ -1671,8 +1672,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       chatHint.textContent = controls.letters.take() ?? "";
       return chatField.focus({ preventScroll: true });
     }
-    // Enter on an empty line puts the panel away, as it does in a game.
-    if (!text.trim()) return setChatOpen(false);
+    // Enter on an empty line puts the panel away, as it does in a game. A press on Send with nothing to send does nothing.
+    if (!text.trim()) return focused() === chatField ? setChatOpen(false) : undefined;
     const trouble = dockTab === "feed" ? controls.feed.send(text) : dockTab === "letters" ? controls.letters.send(text) : controls.chat.send(text);
     chatHint.textContent = trouble ?? "";
     if (!trouble) chatField.value = "";
