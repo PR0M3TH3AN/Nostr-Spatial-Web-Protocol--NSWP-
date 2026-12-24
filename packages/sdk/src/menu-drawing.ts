@@ -41,6 +41,9 @@ export interface MenuBox {
   detail?: string[];
   item?: UiItemView;
   card?: UiCard;
+  /** What a button on a page's own sheet says of itself (`WorldButton`). */
+  careful?: boolean;
+  off?: boolean;
 }
 
 /** The sheet, laid out for one tab. */
@@ -1725,8 +1728,11 @@ export function sliderTrack(b: Pick<MenuBox, "x" | "w">, words: string, measure:
  */
 export function sheetPresses(L: SheetLayout, rowsScroll: number): PressBox[] {
   const out: PressBox[] = [];
+  // On a sheet a page draws itself, a button may have no row behind it: then its own word decides, or its label, and one
+  // that says neither is careful (BitAgents' "Allow" runs a command on somebody's computer).
+  const careful = (b: MenuBox) => b.careful ?? (b.item || !L.workspace ? carefulRow(b.item) : b.lines?.[0] ? carefulRow({ label: b.lines[0] }) : true);
   const add = (b: MenuBox | null) => {
-    if (b) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(carefulRow(b.item) ? { careful: true } : {}) });
+    if (b && b.w > 0 && b.h > 0) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(careful(b) ? { careful: true } : {}), ...(b.off ? { off: true } : {}) });
   };
   for (const t of L.tabs) add(L.local ? { ...t, x: t.x - L.tabsScroll } : boxAt(L, t.id, rowsScroll));
   for (const id of ["tabs-left", "tabs-right"]) add(boxAt(L, id, rowsScroll));

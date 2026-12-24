@@ -139,10 +139,11 @@ try {
    * `ok(lit)` says the lit thing is of this kind.
    */
   const pair = async (kind, a, b, ok, { heldOnly = false } = {}) => {
+    // By a movement the lead goes over at most once a second (`LEAD_HAND.restS`).
     await aimAt("left", a);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(1300);
     await aimAt("right", b);
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(1300);
     const before = await look();
     const [p0, p1] = before.pointed;
     // Which slot is which hand: the one pointing at `a` is the left.

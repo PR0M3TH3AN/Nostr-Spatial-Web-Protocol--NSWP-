@@ -75,12 +75,14 @@ there, so it is the least of all. Both hands may be asked in one frame: light wh
 (`MenuSeen.hand`), after `update`.
 
 **One hand points and the other hangs:** the one on something to press has the line, whichever hand that is. With both on
-something it stays with the hand that has it, until the other presses or is clearly moved there: 8 degrees or 10 cm within half
-a second (`MENU_AIM.takes`), as the body holds it, so walking or turning with a stick moves neither. A hanging hand sways
+something it stays with the hand that has it, until the other presses or is clearly moved there: 10 degrees or 8 cm within half
+a second (`LEAD_HAND`), as the body holds it, so walking or turning with a stick moves neither. A hanging hand sways
 about 3 degrees, and never takes it. A panel of your own joins in through `own: () => [palette]`:
 an object with `pick`, `aim` and `press` as the kit's have them, and a `boards()` that says which plane it is on and where its
 buttons are (`PressBoard`; `menu: true` where the way to it should show). A row that leaves, deletes or pays under a label the kit can't
-know by its first word ("Leave", "Delete", "Pay", "Buy", "Send") says `careful: true`.
+know by its first word ("Leave", "Delete", "Pay", "Buy", "Send", "Allow", "Go to") says `careful: true`. On a sheet you
+draw yourself (`WorldSheet`, `ConsolePanel`), give every button its `label`, and `careful: true` or `off: true` where they
+hold: with neither a label nor `careful`, it takes only a press on itself. `off` is a button that does nothing now.
 
 **A board that people read, in a headset.** The first time somebody is in a
 headset, one line tells them where the menu is, and everything else the kit
@@ -121,12 +123,13 @@ board with `kit.readable(board)`; a scene made from the template, with
 controllers each frame and keeps the last one's target lights the right hand's
 row while the left presses another. Ask `createLeadHand()` (from `nswp-sdk`)
 which hand to aim with first: the one that last pressed (`lead.pressed(i)` on
-`selectstart`), or the other once it moves of itself, more than 2° or 2 cm
-within half a second (`LEAD_HAND`; a hand held still never takes it). Each
+`selectstart`), or the other once it is clearly moved, more than 10° or 8 cm
+within half a second, at most once a second (`LEAD_HAND`; an arm that only
+sways never takes it, nor does walking or turning with a stick). Each
 frame, `lead.order(poses, seconds)` gives the hands lead first; light the
 first target found (a menu row, a panel, a door, the floor) and nothing from
-the other hand. "Nothing" includes the floor: a hanging hand points there, and sways enough to lead. `createMenuAim` (above)
-sees to all of that by itself, and only takes this order for two hands on the floor. Our worlds' page does (`state.aimLit` says what, for trials:
+the other hand. "Nothing" includes the floor: a hanging hand points there, and may lead. `createMenuAim` (above)
+sees to all of that by itself. Our worlds' page does (`state.aimLit` says what, for trials:
 `trials/two-hands-aim.mjs`); the template's takes it with the release after.
 
 ## Adding to it
