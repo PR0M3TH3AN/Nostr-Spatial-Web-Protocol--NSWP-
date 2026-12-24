@@ -328,7 +328,13 @@ One thing more, which is your host's to do and not your interface's:
 `Cache-Control: no-cache`, so a browser asks before it uses a copy it kept
 ([NSWP-09](../protocol/09-what-a-world-owes.md), "They always get the
 latest"). Without it a visitor can be in last week's version of your world
-and never know. A file with a hash in its name may be kept for good.
+and never know. A file with a hash in its name may be kept for good, but
+see first what your host sends with "not found": where it sends the same
+rule, a visitor who once met a missing file stays without it, reload or not.
+What makes a world start sooner is naming its code files in its page, so that
+a browser asks for them together: `<link rel="modulepreload" href="…">` for
+each, before your module script. With esbuild, `loadedAtStart` and
+`preloadCode` of `@nswp/core` do that, as our own worlds' build does.
 `nswp check https://your.site/` says which you are sending. Don't clear a
 visitor's storage to make an update take: nothing in it is yours. A page
 that is already open is the kit's to deal with: it notices the update and

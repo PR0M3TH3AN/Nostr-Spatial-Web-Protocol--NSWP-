@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world's code files are asked for together** (`packages/core/src/preload-code.ts`, `scripts/build-sites.mjs`). Each world's page names the files its script starts with, so a browser asks for them with that script and not after it: one wait on the line less at every visit. `loadedAtStart` and `preloadCode` do the same for a build of your own ([`docs/add-your-site.md`](docs/add-your-site.md)). They are still served `no-cache`.
+
 ## 0.179.0
 
 - **The kit's plugin, cut for kit 0.179.0** (`plugins/bitportal-kit/`, version 0.179.0): nothing in it changed since kit 0.178.0, so there is nothing new to publish.

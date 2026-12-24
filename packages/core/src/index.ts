@@ -47,6 +47,7 @@ export * from "./play.js";
 export * from "./item-box.js";
 export * from "./carry.js";
 export * from "./stamp.js";
+export * from "./preload-code.js";
 export * from "./glb.js";
 export * from "./look-model.js";
 export * from "./people.js";

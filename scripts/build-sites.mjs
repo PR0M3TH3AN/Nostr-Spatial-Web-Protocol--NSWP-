@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, CARRY_HTML, CARRY_CSP, carryScript, cleanMove, withCarryTag, stampBuild, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
+const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, CARRY_HTML, CARRY_CSP, carryScript, cleanMove, withCarryTag, stampBuild, stampPage, loadedAtStart, preloadCode, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
 const { serveMusic } = await import("./music-site.mjs");
 const { scriptSrc, voiceOf, webassemblyOf, VOICE_FROM_CHIMERA } = await import("./site-webassembly.mjs");
 const { connectSrc } = await import("./site-connect.mjs");
@@ -239,8 +239,10 @@ for (const s of sites) {
   const out = join(dir, "dist");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  await build({
+  const built = await build({
     entryPoints: { app: join(dir, s.entry) },
+    metafile: true,
+    absWorkingDir: root,
     bundle: true,
     splitting: true,
     format: "esm",
@@ -255,7 +257,9 @@ for (const s of sites) {
   });
   const world = s.world ? JSON.parse(readFileSync(join(dir, "world.json"), "utf8")) : null;
   if (world) {
-    writeFileSync(join(out, "index.html"), page(world));
+    // The files the world starts with are asked for together with its script, not after it (core preload-code.ts).
+    const starts = loadedAtStart(built.metafile.outputs, `sites/${s.name}/dist/app.js`).map((file) => `./${file.slice(`sites/${s.name}/dist/`.length)}`);
+    writeFileSync(join(out, "index.html"), preloadCode(page(world), starts));
     cpSync(join(root, "packages", "sdk", "assets", "early.js"), join(out, "early.js"));
   }
   else cpSync(join(dir, "index.html"), join(out, "index.html"));
