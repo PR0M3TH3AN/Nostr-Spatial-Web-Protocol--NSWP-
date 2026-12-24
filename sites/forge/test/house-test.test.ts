@@ -51,7 +51,7 @@ it("tells first, opens the world before the place on a press, and measures only 
   expect(w.kit.controls.signal).toHaveBeenCalledWith("show:forge-house-test");
   expect(Object.keys(w.shown())).toEqual(["what", "where", "goes", "share", "start", "not"]);
   expect(w.shown().what).toMatch(/about three minutes/);
-  expect(w.shown().where).toMatch(/Bellwater.*14 metres in front of the place/);
+  expect(w.shown().where).toMatch(/Bellwater.*14 metres in front of the place.*Once there, stay where you are and look at the place, all six times/);
   expect(w.shown().goes).toMatch(/goes to BitPulse by itself/);
   await w.pass(1000);
   expect([w.forge.openBellwater.mock.calls.length, w.forge.arriveAt.mock.calls.length]).toEqual([0, 0]);
@@ -75,8 +75,12 @@ it("tells first, opens the world before the place on a press, and measures only 
   const [body] = sent();
   expect(body).toMatchObject({ v: 11, project: "forge", test: "house", map: "bellwater640", session: "xr", hz: 72, without: { rate: 100 }, with: { rate: 100 }, pieces: [{ part: "in place", times: 7, ms: 6050, most: 1235 }, { part: "plants", times: 40, ms: 5000, most: 200 }] });
   expect(JSON.stringify(body).length).toBeLessThan(3072);
+  // What the receiver holds it to.
+  expect(new Set(body.pieces.map((p: { part: string }) => p.part)).size).toBe(body.pieces.length);
+  for (const p of body.pieces) expect(p.most).toBeLessThanOrEqual(p.ms);
   expect(w.shown().status).toMatch(/^Done and sent\./);
-  expect(w.shown()["result-2"]).toBe("Longest pieces of building work in ms: in place 12.3, plants 2.0.");
+  expect(w.shown()["result-0"]).toMatch(/^No answer: only \d+ pictures without building/);
+  expect(w.shown()["result-3"]).toBe("Longest pieces of building work in ms: in place 12.3, plants 2.0.");
 });
 
 it("in Bellwater itself nobody is moved before they press Start", async () => {
@@ -112,7 +116,8 @@ it("sends nothing from a screen, with sharing off, or when it was stopped", asyn
     await w.pass(30_000);
     if (how === "stopped") w.press("stop");
     await w.pass(115_000);
-    expect(w.shown()["result-0"], how).toMatch(/^Without building/);
+    expect(w.shown()["result-0"], how).toMatch(how === "stopped" ? /^No answer: it was stopped before its end\.$/ : /^No answer: only/);
+    expect(w.shown()["result-1"], how).toMatch(/^Without building/);
     expect(sent(), how).toEqual([]);
     expect(w.shown().send, how).toBe(how === "off" ? "Send this one" : undefined);
     localStorage.setItem("forge:share-tests", "1");

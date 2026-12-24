@@ -9,6 +9,7 @@ import { defaultEntrance, type Spawn } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { HeadsetLoad } from "./headset-load.js";
 import { houseReport } from "./house-report.js";
+import { houseVerdict } from "./house-verdict.js";
 import type { Figure } from "./landing.js";
 import { checked } from "./library.js";
 import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
@@ -47,15 +48,17 @@ export function* views([x, z]: readonly [number, number]): Generator<Spawn> {
 }
 
 /** The pictures of one kind of turn. */
+/** A picture is late after so many refreshes. The large places draw 45 to 49 pictures a second as they are, so a wait of two or three says nothing. */
+export const LATE = 3.5;
 export class Pictures {
   frames = 0; ms = 0; slow = 0; longest = 0;
   private last = 0;
-  constructor(private hz: () => number) {}
+  constructor(private hz: () => number | null) {}
   /** A turn begins: the gap since the last one is no picture. */
   begin() { this.last = 0; }
   frame(now: number) {
     const ms = now - this.last;
-    if (this.last) { this.frames++; this.ms += ms; if (ms > 1500 / this.hz()) this.slow++; if (ms > this.longest) this.longest = ms; }
+    if (this.last) { this.frames++; this.ms += ms; if (ms > (LATE * 1000) / (this.hz() ?? 72)) this.slow++; if (ms > this.longest) this.longest = ms; }
     this.last = now;
   }
   get fps() { return this.ms ? (this.frames * 1000) / this.ms : 0; }
@@ -68,7 +71,8 @@ export interface Place {
   come(): { run(command: string, input?: object): Promise<Answer>; figures: ReadonlyMap<string, Figure>; /** Go on though nobody sees it. */ hurry(): void; gone(): void };
   /** Where the house goes up. */
   at: readonly [number, number];
-  hz(): number;
+  /** The refresh rate, or null where it isn't known. */
+  hz(): number | null;
 }
 
 export class WatchHouse {
@@ -146,6 +150,7 @@ export class WatchHouse {
       await back().catch(() => {});
       builder?.gone();
       this.began = 0;
+      this.verdict = this.judged();
       this.set("done");
     }
   }
@@ -155,16 +160,26 @@ export class WatchHouse {
     if (g.ok && g.free && !g.paintedNear && (g.highest as number) - (g.lowest as number) < 1.5) return [x, z, cm((g.highest as number) + 0.06)];
     throw Error("The place for the house isn't free and flat. Nothing was measured.");
   }
-  /** In plain words, for the panel. */
+  /** What it says, in one line. Nothing where nothing was measured. Worked out once, at the end: the refresh rate goes with the headset. */
+  private verdict: string[] = [];
+  private judged(): string[] {
+    if (!this.with.frames) return [];
+    if (this.stopped || this.why) return [this.why ? "No answer: something went wrong." : "No answer: it was stopped before its end."];
+    const of = ({ frames, fps, slow, longest }: Pictures) => ({ frames, fps, late: slow, longest });
+    return [houseVerdict(of(this.without), of(this.with), this.place.hz()).line];
+  }
+  /** In plain words, for the panel: what it says, then the figures. */
   lines(): string[] {
-    const say = (name: string, p: Pictures) => `${name}: ${Math.round(p.fps)} pictures a second, ${p.slow} of ${p.frames} came late, the longest took ${Math.round(p.longest)} ms.`;
+    const say = (name: string, p: Pictures) => `${name}: ${Math.round(p.fps)} pictures a second, ${p.slow} of ${p.frames} late, the longest took ${Math.round(p.longest)} ms.`;
     const parts = [...this.figures].sort((a, b) => b[1].most - a[1].most).slice(0, 4).map(([name, f]) => `${name} ${f.most.toFixed(1)}`);
-    return [...(this.with.frames ? [say("Without building", this.without), say("With a house going up", this.with)] : []), ...(parts.length ? ["Longest pieces of building work in ms: " + parts.join(", ") + "."] : []), ...(this.why ? [this.why] : [])];
+    return [...this.verdict, ...(this.with.frames ? [say("Without building", this.without), say("With a house going up", this.with)] : []), ...(parts.length ? ["Longest pieces of building work in ms: " + parts.join(", ") + "."] : []), ...(this.why ? [this.why] : [])];
   }
 }
 
 const minutes = "For 20 seconds nothing is built, then for 20 a house goes up, three times each. With the opening it takes about three minutes.";
-const where = `It runs in Bellwater, a large world of ours. Start takes you there and sets you down ${BEFORE} metres in front of the place where the house goes up. Look and walk as you like, and stop it in the Forge menu at any time. At the end the house is gone, you stay where you are, and nothing of it is saved.`;
+/** Where one looks changes the number of pictures more than the building does. */
+const stay = "Once there, stay where you are and look at the place, all six times.";
+const where = `It runs in Bellwater, a large world of ours. Start takes you there and sets you down ${BEFORE} metres in front of the place where the house goes up. ${stay} You can stop it in the Forge menu at any time. At the end the house is gone, you stay where you are, and nothing of it is saved.`;
 
 /** The rows, and the test behind them. Returns what runs each frame. */
 export function houseTest(kit: WorldKit, f: Forge) {
@@ -193,7 +208,7 @@ export function houseTest(kit: WorldKit, f: Forge) {
       b.landing.keeps = false;
       return { run: (command, input) => b.run(command, input), figures: b.landing.figures, hurry: () => { b.waits = false; }, gone: () => { b.gone(); restore(); } };
     },
-    hz: () => kit.editorXR?.()?.getSession()?.frameRate ?? 60,
+    hz: () => kit.editorXR?.()?.getSession()?.frameRate || null,
   };
   /** Said only when it didn't go: that it went stands on the panel. */
   const deliver = async (r: Result) => { if (await send(r, () => c.add()) !== "sent" && r === finished) c.say(status(r)); };
@@ -203,7 +218,7 @@ export function houseTest(kit: WorldKit, f: Forge) {
     const mine = test = new WatchHouse(place, () => c.add()), xr = f.inXR;
     load = new HeadsetLoad();
     await mine.run();
-    const worked = await load.end(), session = sessionOf(true) as "xr" | "xr-emulated", hz = kit.editorXR?.()?.getSession()?.frameRate ?? null;
+    const worked = await load.end(), session = sessionOf(true) as "xr" | "xr-emulated", hz = place.hz();
     // Half in a headset and half on a screen says nothing of either.
     const body = mine.whole && xr && f.inXR ? houseReport({ ran: ranAs(session), load: worked, session, hz, without: mine.without, with: mine.with, figures: mine.figures }) : undefined;
     if (body && test === mine) {
@@ -229,12 +244,12 @@ export function houseTest(kit: WorldKit, f: Forge) {
     shareSwitch(kit, "fg-house-share", tab, () => !asked || !f.inXR),
     { id: "fg-house-start", section: tab, icon: "play", tone: "primary", label: "Start", hidden: () => !asked, act: begin },
     { id: "fg-house-not", section: tab, label: "Not now", hidden: () => !asked, act() { asked = false; c.add(); } },
-    line("now", () => test?.phase === "with" ? `A house goes up, ${test.turn} of ${TURNS}. Look and walk as you like.` : test?.phase === "without" ? `Nothing is built for 20 seconds, ${test.turn} of ${TURNS}. Look and walk as you like.` : "One moment…", idle),
+    line("now", () => test?.phase === "with" ? `A house goes up, ${test.turn} of ${TURNS}. Stay where you are and look at the place.` : test?.phase === "without" ? `Nothing is built for 20 seconds, ${test.turn} of ${TURNS}. Stay where you are and look at the place.` : "One moment…", idle),
     { id: "fg-house-stop", section: tab, icon: "close", label: "Stop", hidden: idle, act: () => test?.stop() },
     line("status", () => (finished ? status(finished) : ""), () => !result()),
     ...questButtons("fg-house-quest", tab, () => !result() || finished!.state !== "asks", (quest) => { named(finished!, quest); c.add(); if (sharing.on) void deliver(finished!); }),
     { id: "fg-house-send", section: tab, label: () => (finished?.state === "off" ? "Send this one" : "Send again"), hidden: () => !result() || !canSend(finished!), act: () => void deliver(finished!) },
-    ...[0, 1, 2, 3].map((i) => line("result-" + i, () => (done() ? test!.lines()[i] ?? "" : ""), () => !done() || !test!.lines()[i])),
+    ...[0, 1, 2, 3, 4].map((i) => line("result-" + i, () => (done() ? test!.lines()[i] ?? "" : ""), () => !done() || !test!.lines()[i])),
     { id: "fg-house-again", section: tab, label: "Start over", hidden: () => !done(), act: begin },
     { id: "fg-house-back", section: tab, label: "Back to your world", hidden: () => !done(), act() { test = undefined; c.add(); f.leaveTest?.(); } },
   );

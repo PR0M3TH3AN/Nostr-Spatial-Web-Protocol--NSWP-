@@ -171,10 +171,11 @@ async function menu() {
     console.log("     pictures over 250 ms since Start:", JSON.stringify(await ev(() => window.__long)));
     const after = await where();
     check(say("the world is as it was, they stay, and nothing is left to undo or keep"), await root() === arrived && Math.hypot(after[0] - at[0], after[1] - at[1]) < 0.5 && await ev(() => { const f = window.__forge.it(); return !f.changes.length && !f.cursor && !f.unkept; }), await ev(() => { const f = window.__forge.it(); return [f.changes.length, f.cursor, f.unkept]; }));
-    const lines = [await row("fg-house-result-0"), await row("fg-house-result-1"), await row("fg-house-result-2"), await row("fg-house-result-3")];
+    const lines = [await row("fg-house-result-0"), await row("fg-house-result-1"), await row("fg-house-result-2"), await row("fg-house-result-3"), await row("fg-house-result-4")];
     console.log("     " + lines.filter(Boolean).join("\n     "));
-    check(say("with a result and nothing gone wrong"), /pictures a second/.test(lines[1]) && !lines[3], lines[3]);
-    check(say("the panel tells the longest pieces of building work"), /^Longest pieces of building work in ms: .*in place/.test(lines[2]), lines[2]);
+    check(say("with a result and nothing gone wrong"), /pictures a second/.test(lines[2]) && !lines[4], lines[4]);
+    check(say("one plain line above the figures says whether it holds"), /^(It holds|It doesn't hold|Nearly|No answer): /.test(lines[0]), lines[0]);
+    check(say("the panel tells the longest pieces of building work"), /^Longest pieces of building work in ms: .*in place/.test(lines[3]), lines[3]);
     await until(() => posts.length, 10000);
     const sent = JSON.parse(posts[0]?.body ?? "null");
     console.log("     what would be sent, to " + posts[0]?.to + " (" + (posts[0]?.body?.length ?? 0) + " bytes):\n     " + posts[0]?.body);

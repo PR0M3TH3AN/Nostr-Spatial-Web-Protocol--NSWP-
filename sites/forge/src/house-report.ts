@@ -4,7 +4,7 @@ import type { Figure } from "./landing.js";
 import { quests, type Ran } from "./ran.js";
 
 type Counted = { frames: number; fps: number; slow: number; longest: number };
-/** Pictures; pictures a second in tenths; how many came late; the longest in hundredths of a ms. */
+/** Pictures; pictures a second in tenths; how many came late, after more than three and a half refreshes (of 72 where `hz` is null); the longest in hundredths of a ms. */
 const turns = (p: Counted) => ({ frames: p.frames, rate: Math.round(p.fps * 10), late: p.slow, longest: Math.round(p.longest * 100) });
 const MOST = 12;
 

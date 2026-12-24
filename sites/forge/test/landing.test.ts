@@ -7,8 +7,9 @@ import { AWAY_MS, CHANGED, LANDING_MS } from "../src/landing.js";
 import { made } from "./workshop-page.js";
 import { RegionStage } from "../src/region-stage.js";
 import { house } from "../src/watch-house.js";
-import { normalize, stateRoot } from "../src/voxel/recipe.js";
-import { studio } from "../src/voxel/studio.js";
+import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
+import { studio, type Plant } from "../src/voxel/studio.js";
+import type { WoodShade } from "../src/wood-shade.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
 import { memory } from "./device-memory.js";
 
@@ -30,7 +31,7 @@ class Workers {
 }
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-async function forge(at = new THREE.Vector3(20, 1.6, 20)) {
+async function forge(at = new THREE.Vector3(20, 1.6, 20), side: 64 | 320 = 64) {
   const { raw, store } = memory();
   vi.stubGlobal("Worker", Workers);
   // Signs are painted on a canvas that isn't one.
@@ -38,7 +39,7 @@ async function forge(at = new THREE.Vector3(20, 1.6, 20)) {
   vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
   vi.stubGlobal("localStorage", store);
   const kit = { scene: new THREE.Scene(), head: at, editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} };
-  const f = new Forge(kit as never, normalize({ seed: 7, terrain: { heightMm: 0 } }));
+  const f = new Forge(kit as never, normalize({ seed: 7, terrain: { heightMm: 0 }, boundsMm: newRecipe(7, side).boundsMm }));
   await f.build();
   f.view.active = false;
   f.follow(at, 0.01);
@@ -157,6 +158,33 @@ it("leaves every piece of ground the material the editor gives it, also when the
   for (const steps of house(0, 0, 4.06)) { expect(await there.build(...steps)).toMatchObject({ ok: true }); await same(); }
   expect(await there.back()).toMatchObject({ ok: true });
   await same();
+  there.stop();
+  here.stop();
+}, 30_000);
+
+it("leaves each plant and the ground their shade of the wood, where a house takes plants away and where it gives them back", async () => {
+  type Inside = { planting: { instances: { kind: string; matrix: THREE.Matrix4; open: number; wood: number }[] }; cladding: { shade: { wood: WoodShade } } };
+  // A wider map plants by the exact ground, which is there without a screen.
+  const there = await forge(undefined, 320), here = await forge(undefined, 320), inside = (f: Forge) => f.blockout as unknown as Inside;
+  const shade = (f: Forge) => { const { planting, cladding } = inside(f), { map } = cladding.shade.wood; return { plants: planting.instances.map((p) => [p.kind, p.matrix.elements[12], p.matrix.elements[14], p.open, p.wood]), side: map?.side, ground: map && [...map.data] }; };
+  // A dense wood round the place, and low plants in it that stand where the walls come.
+  const plants: Plant[] = [];
+  for (let x = -20; x <= 20; x += 5) for (let z = -20; z <= 20; z += 5) if (Math.abs(x) > 6 || Math.abs(z) > 6) plants.push({ kind: "oak", x: x * 1000, z: z * 1000, scale: 500 });
+  for (let x = -3; x <= 3; x++) plants.push({ kind: "grass", x: x * 1000, z: 0 });
+  for (const { f } of [there, here]) expect(await f.change({ ...studio(), plants: structuredClone(plants) })).not.toBe(false);
+  const before = shade(there.f), dark = before.plants.filter((p) => (p[3] as number) < 0.7);
+  expect(dark.length).toBeGreaterThan(20);
+  expect(before.plants.filter((p) => p[0] === "grass")).toHaveLength(7);
+  expect(await there.build({ do: "place", kind: "wall", set: { from: [-2, 0], to: [2, 0], y: 4 } })).toMatchObject({ ok: true });
+  const built = shade(there.f), stay = before.plants.filter((p) => built.plants.some((q) => p[1] === q[1] && p[2] === q[2]));
+  expect(built.plants.length).toBeLessThan(before.plants.length);
+  // No tree went, so what is left keeps its shade to the last figure; and it is what the editor itself gives.
+  expect(built.plants).toEqual(stay);
+  expect(built.ground).toEqual(before.ground);
+  expect(await here.f.change(structuredClone(there.f.recipe().studio!))).not.toBe(false);
+  expect(shade(there.f)).toEqual(shade(here.f));
+  expect(await there.back()).toMatchObject({ ok: true });
+  expect(shade(there.f)).toEqual(before);
   there.stop();
   here.stop();
 }, 30_000);

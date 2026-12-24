@@ -6,7 +6,7 @@ import { checkArrival } from "../src/entities.js";
 import { waterHeight, Landscape } from "../src/landscape.js";
 import { adjustedStudio, fieldReader } from "../src/voxel/field.js";
 import { FLOOR, GONE, land, SOLID, wayAgain, wayOut, type Landed } from "../src/landing-job.js";
-import { BEFORE, house, LONGEST_MS, PLACE, views, WatchHouse, type Place } from "../src/watch-house.js";
+import { BEFORE, house, LONGEST_MS, Pictures, PLACE, views, WatchHouse, type Place } from "../src/watch-house.js";
 import { palmBay } from "../src/palm-bay.js";
 import { stressWorld640 } from "../src/stress640.js";
 import { newRecipe, normalize, recipeText, stateRoot } from "../src/voxel/recipe.js";
@@ -134,7 +134,19 @@ it("the house test builds and takes back three houses within its time, and leave
   expect(now).toBeLessThan(LONGEST_MS);
   expect(t.without.frames).toBeGreaterThan(500);
   expect(t.with.frames).toBeGreaterThan(500);
-  expect(t.lines()[0]).toMatch(/^Without building: 10 pictures a second/);
+  // Ten a second: far too few for an answer, and it says so above the figures.
+  expect(t.lines()[0]).toMatch(/^No answer: only \d+ pictures without building/);
+  expect(t.lines()[1]).toMatch(/^Without building: 10 pictures a second/);
+});
+it("calls a picture late after three and a half refreshes, not after two or three", () => {
+  for (const hz of [72, 90]) {
+    const p = new Pictures(() => hz), one = 1000 / hz;
+    let now = 1;
+    p.begin();
+    p.frame(now);
+    for (const waits of [1, 2, 3, 3.4, 3.6, 1, 5]) p.frame((now += waits * one));
+    expect([p.frames, p.slow]).toEqual([7, 2]);
+  }
 });
 it("puts everything back wherever it is stopped", async () => {
   for (const at of [0, 1, 3, 150, 205, 230, 260, 300, 330, 390, 640]) {
