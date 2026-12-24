@@ -21474,18 +21474,26 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/mouse-free.ts
+  var toolFreesMouse = false;
+  var toolFreeWatchers = /* @__PURE__ */ new Set();
   var clientFreesMouse = () => {
     const word = clientMouse();
-    return word.free && clientBelieved(word.origin);
+    return toolFreesMouse || word.free && clientBelieved(word.origin);
   };
   function onClientFreesMouse(fn) {
     let was = clientFreesMouse();
-    return onClientMouseWord(() => {
+    const looked = () => {
       const now = clientFreesMouse();
       if (now === was) return;
       was = now;
       fn(now);
-    });
+    };
+    toolFreeWatchers.add(looked);
+    const stopClient = onClientMouseWord(looked);
+    return () => {
+      toolFreeWatchers.delete(looked);
+      stopClient();
+    };
   }
 
   // packages/sdk/src/stroll.ts
@@ -69897,6 +69905,7 @@ void main() {
     };
     const stopOpening = controls2.onSignal((name) => {
       if (name === "openMenu" && has) tell2("menu");
+      if (name === "closeMenu" && has && open3) tell2("summon");
     });
     const swallow = (e) => {
       if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
@@ -72613,6 +72622,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const stopAsking = controls2.onSignal((name) => {
       if (name.startsWith("show:") && !host.hidden) setOpen2(true, name.slice(5));
       if (name === "openMenu" && !host.hidden && !open3) setOpen2(true);
+      if (name === "closeMenu" && open3) setOpen2(false);
       if (name === "toggle:chat" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "room"), "room");
       if (name === "toggle:feed" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "feed"), "feed");
       if (name === "open:letters" && !host.hidden) setChatOpen(true, "letters");

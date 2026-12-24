@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCrossing } from "../src/chamber.js";
 import { createConsole } from "../src/console.js";
-import { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type MenuAimFrame } from "../src/menu-aim.js";
+import { besideButton, boardPoint, createMenuAim, holdHands, MENU_AIM, offEdge, type MenuAimFrame } from "../src/menu-aim.js";
 import { createLeadHand } from "../src/lead-hand.js";
 import { createPanels } from "../src/panels.js";
 import { carefulRow, type PressBoard } from "../src/press-boxes.js";
@@ -563,5 +563,35 @@ describe("one hand points, and the other hangs", () => {
     const carried = (t: number) => (rig.position.set(0, 0, -3 * t), rig.rotation.set(0, Math.floor(t) * 30 * DEG, 0));
     go(1, () => [L, R], { carried });
     expect(go(6, () => [L, R], { carried })).toHaveLength(1);
+  });
+});
+
+describe("a tool that has the hands", () => {
+  it("rests every aim but its own, until it gives them back", () => {
+    const r = room();
+    r.con.setOpen(true);
+    r.controls.signal("show:play");
+    r.frames();
+    const { at } = middleOf(r, "sheet:act:row0");
+    const frame: MenuAimFrame = { ray: () => rayTo(at) };
+    const hands = [{ hand: 0, down: false }];
+    const tools = createMenuAim(r.scene, {});
+    expect(r.aim.update(0.05, r.camera, hands, frame).says).toBe("button");
+    holdHands(tools);
+    try {
+      expect(r.aim.update(0.05, r.camera, hands, frame)).toEqual({ hand: null, on: null, what: null, says: null });
+    } finally {
+      holdHands(null);
+    }
+    expect(r.aim.update(0.05, r.camera, hands, frame).says).toBe("button");
+  });
+
+  it("closes the menu by its signal, and never opens it", () => {
+    const r = room();
+    r.controls.signal("closeMenu");
+    expect(r.con.open).toBe(false);
+    r.con.setOpen(true);
+    r.controls.signal("closeMenu");
+    expect(r.con.open).toBe(false);
   });
 });

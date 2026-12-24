@@ -27,7 +27,7 @@ import type { RayHit } from "./press-pointer.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { sendCommentToAgents, type CommentSent } from "./spatial-comment.js";
 import { worldSigner } from "./ui/identity.js";
-import type { Controls } from "./ui/model.js";
+import type { Controls, UiAction } from "./ui/model.js";
 
 export const COMMENT_TOOL = {
   /** Where a pin or a line hangs with nothing to draw on, in metres from the eyes or the hand. */
@@ -158,8 +158,14 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
 
   // ---- In the scene.
   let ink: CommentInk | null = null;
+  let counted = 0;
   const draw = () => {
     const { list } = book();
+    if (list.length !== counted) {
+      counted = list.length;
+      // Said again, so that a menu drawn before has the new number.
+      controls.add(waitingRow);
+    }
     if (!ink && !list.length && !hand) return;
     ink ??= createCommentInk();
     ink.show(list, hand);
@@ -372,7 +378,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   const send =
     o.send ??
     ((comment: SpatialComment, later: (sent: CommentSent) => void) =>
-      sendCommentToAgents({ signer: worldSigner(), comment, ask: (then) => askWorldSigner(controls, { presenting })("messages", "send messages for you", then), later }));
+      sendCommentToAgents({ signer: worldSigner(), comment, ask: (then) => askWorldSigner(controls, { presenting })("messages", "send your comment to your agents", then), later }));
   const sendIt = async () => {
     settleWords();
     if (!hand || sending || !commentSays(hand)) return;
@@ -728,24 +734,22 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     refresh();
     controls.signal("closeMenu");
   };
-  controls.add(
-    { id: "comment", section: "travel", icon: "note", label: W.row, short: "Comment", act: start },
-    {
-      id: "comments-waiting",
-      section: "travel",
-      icon: "pin",
-      label: () => W.waiting(book().list.length),
-      short: "Comments",
-      hidden: () => book().list.length === 0,
-      act: () => {
-        const { list } = book();
-        const next = list[(list.findIndex((c) => c.id === hand?.id) + 1) % list.length];
-        settleWords();
-        if (next) open(next);
-        controls.signal("closeMenu");
-      },
+  const waitingRow: UiAction = {
+    id: "comments-waiting",
+    section: "travel",
+    icon: "pin",
+    label: () => W.waiting(book().list.length),
+    short: "Comments",
+    hidden: () => book().list.length === 0,
+    act: () => {
+      const { list } = book();
+      const next = list[(list.findIndex((c) => c.id === hand?.id) + 1) % list.length];
+      settleWords();
+      if (next) open(next);
+      controls.signal("closeMenu");
     },
-  );
+  };
+  controls.add({ id: "comment", section: "travel", icon: "note", label: W.row, short: "Comment", act: start }, waitingRow);
   // Those that waited since last time, as their pins.
   if (book().list.length) {
     draw();

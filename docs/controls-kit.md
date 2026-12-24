@@ -1244,6 +1244,34 @@ Under a client that draws the menu, the world doesn't describe the row upward: t
 place. An engine's menu has the same row (`agentsRow`): it opens the window by itself, and only for the room is the engine
 told `{ type: "agents" }`, to call `NSWP.agents(state)`.
 
+### A comment to their agents
+
+`addViewControls` also adds **"Comment to an agent"** under Travel (`addCommentTool`, packages/sdk/src/comment-tool.ts). It
+closes the menu, and then the pen has the presses:
+
+- **At a desk and by touch:** a press is a pin, a press held and moved a line. The other mouse button looks round; so does
+  "Look round" on its card, for touch. Escape puts it away and keeps what is drawn.
+- **In a headset:** the trigger of either hand, on what is there, or in the air from the hand's tip ("Pen: in the air").
+- Where there is nothing to draw on, it is in the air at arm's length.
+
+Then the words, said or typed, and **Send to an agent**, **Save for later** or **Throw away**. Sending only lays it ready in
+their BitAgents ([NSWP-19](../protocol/19-spatial-comments.md)); a guest can where their client's page is above the world.
+What isn't sent stays in this browser, for this world, at most 20: pins that only they see, and "Comments not sent" in the menu.
+
+It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
+
+```js
+await addViewControls(controls, { renderer, rig, camera, comments: false });              // no comments here
+await addViewControls(controls, { renderer, rig, camera, comments: {
+  place: () => level.id,                                                                   // several places on one page
+  world: () => ({ id: level.id, name: level.name, revision: level.version }),              // what a comment says of it
+} });
+```
+
+A world that reads the session's `selectstart` itself is asked after the tool if it listens after `addViewControls` has
+taken the session. One that reads the trigger off the gamepad each frame still sees it pressed while somebody draws: read
+`selectstart` instead, or turn the tool off.
+
 ### What a visitor prefers, in every world
 
 Four things are the visitor's standing preferences. They arrive with them,
