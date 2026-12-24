@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { AS_PLACE, asPlace, type AsBox } from "../src/ui/as-place.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AS_PLACE, asPlace, pressedOnPage, type AsBox } from "../src/ui/as-place.js";
 
 const VIEW = { w: 1280, h: 720 };
 const HOME: AsBox = { x: 540, y: 12, w: 200, h: 50 };
@@ -37,5 +37,31 @@ describe("where who they are signed in as is said", () => {
   it("stays where it is while nothing can be measured", () => {
     expect(asPlace({ x: 0, y: 0, w: 0, h: 0 }, bar(0), VIEW)).toBe(0);
     expect(asPlace({ ...HOME, x: NaN }, bar(0), VIEW)).toBe(0);
+  });
+});
+
+describe("what can be pressed on the page", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+  type Part = { box?: [number, number, number, number]; seen?: boolean; shadow?: Part[] };
+  const element = (p: Part): object => ({
+    getBoundingClientRect: () => { const [x, y, width, height] = p.box ?? [0, 0, 0, 0]; return { x, y, width, height }; },
+    checkVisibility: () => p.seen !== false,
+    shadowRoot: p.shadow ? root(p.shadow) : null,
+    pressed: !!p.box,
+  });
+  const root = (parts: Part[]) => {
+    const all = parts.map(element) as { pressed: boolean }[];
+    return { all, querySelectorAll: (what: string) => (what === "*" ? all : all.filter((e) => e.pressed)) };
+  };
+
+  it("is found in the page and in every open shadow root but the menu's own, and only what is there to see", () => {
+    const page = root([{ box: [0, 0, 10, 10] }, { box: [5, 5, 0, 10] }, { box: [20, 0, 10, 10], seen: false }, { shadow: [{ box: [40, 0, 10, 10] }, { shadow: [{ box: [60, 0, 10, 10] }] }] }, { shadow: [{ box: [80, 0, 10, 10] }] }]);
+    vi.stubGlobal("document", page);
+    expect(pressedOnPage(page.all[4] as unknown as Element).map((b) => b.x)).toEqual([0, 40, 60]);
+  });
+
+  it("is nothing where there is no page", () => {
+    vi.stubGlobal("document", undefined);
+    expect(pressedOnPage()).toEqual([]);
   });
 });

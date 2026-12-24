@@ -1740,7 +1740,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const all = host.getBoundingClientRect();
     const [w, h] = [asWho.offsetWidth, asWho.offsetHeight];
     const home = { x: all.left + asWho.offsetLeft - w / 2, y: all.top + asWho.offsetTop - asDown, w, h };
-    const covers = [...pressedOnPage(), ...viewCovers(["buttons", "card", "page"])];
+    const covers = [...pressedOnPage(host), ...viewCovers(["buttons", "card", "page"])];
     const down = asPlace({ ...home, y: home.y + asDown }, covers, { w: innerWidth, h: innerHeight });
     const toStand = down === null ? null : asDown + down;
     if (toStand === null || (open && toStand > 0)) {

@@ -36,13 +36,19 @@ export function asPlace(home: AsBox, buttons: readonly AsBox[], view: { w: numbe
 
 const AS_PRESSED = 'button,a[href],input,select,textarea,summary,[role="button"],[role="tab"],[role="switch"],[role="slider"],[role="checkbox"],[role="radio"],[role="menuitem"],[role="toolbar"]';
 
-/** What can be pressed on this page and is there to see, in CSS pixels. What stands in a shadow root says itself (view-covers.ts). */
-export function pressedOnPage(): AsBox[] {
+/**
+ * What can be pressed on this page and is there to see, in CSS pixels: in the page itself and in every open shadow root in
+ * it, where a world may well have its bar (the Forge's toolbar), but those of `own`, the menu this is for.
+ */
+export function pressedOnPage(own?: Element): AsBox[] {
   const out: AsBox[] = [];
-  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return out;
-  for (const e of document.querySelectorAll<HTMLElement>(AS_PRESSED)) {
-    const r = e.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && e.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false) out.push({ x: r.x, y: r.y, w: r.width, h: r.height });
-  }
+  const look = (root: ParentNode) => {
+    for (const e of root.querySelectorAll<HTMLElement>(AS_PRESSED)) {
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && e.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false) out.push({ x: r.x, y: r.y, w: r.width, h: r.height });
+    }
+    for (const e of root.querySelectorAll("*")) if (e.shadowRoot && e !== own) look(e.shadowRoot);
+  };
+  if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") look(document);
   return out;
 }

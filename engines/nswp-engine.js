@@ -70367,13 +70367,16 @@ void main() {
     }
   }
   var AS_PRESSED = 'button,a[href],input,select,textarea,summary,[role="button"],[role="tab"],[role="switch"],[role="slider"],[role="checkbox"],[role="radio"],[role="menuitem"],[role="toolbar"]';
-  function pressedOnPage() {
+  function pressedOnPage(own2) {
     const out = [];
-    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return out;
-    for (const e of document.querySelectorAll(AS_PRESSED)) {
-      const r = e.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && e.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false) out.push({ x: r.x, y: r.y, w: r.width, h: r.height });
-    }
+    const look = (root) => {
+      for (const e of root.querySelectorAll(AS_PRESSED)) {
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && e.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false) out.push({ x: r.x, y: r.y, w: r.width, h: r.height });
+      }
+      for (const e of root.querySelectorAll("*")) if (e.shadowRoot && e !== own2) look(e.shadowRoot);
+    };
+    if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") look(document);
     return out;
   }
 
@@ -71813,7 +71816,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const all = host.getBoundingClientRect();
       const [w, h] = [asWho.offsetWidth, asWho.offsetHeight];
       const home2 = { x: all.left + asWho.offsetLeft - w / 2, y: all.top + asWho.offsetTop - asDown, w, h };
-      const covers = [...pressedOnPage(), ...viewCovers(["buttons", "card", "page"])];
+      const covers = [...pressedOnPage(host), ...viewCovers(["buttons", "card", "page"])];
       const down = asPlace({ ...home2, y: home2.y + asDown }, covers, { w: innerWidth, h: innerHeight });
       const toStand = down === null ? null : asDown + down;
       if (toStand === null || open3 && toStand > 0) {
