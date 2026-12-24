@@ -13,10 +13,12 @@ let painted = 0;
 const pen: object = new Proxy(function () {}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "clearRect" ? () => void painted++ : () => pen), set: () => true, apply: () => pen });
 beforeEach(() => {
   g.addEventListener = g.removeEventListener = () => {};
+  g.Path2D = class {};
   g.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => pen, addEventListener() {}, remove() {}, focus() {} }), body: { append() {} } };
 });
 afterEach(() => {
   delete g.document;
+  delete g.Path2D;
   delete g.addEventListener;
   delete g.removeEventListener;
 });
@@ -92,12 +94,12 @@ describe("a key is pressed as the trigger goes down", () => {
     const s = set();
     void s.keyboard.ask({ title: "A name", value: "x" });
     s.frames();
-    s.point(1, "g", [0.0385, 0]);
+    s.point(1, "g", [0.0275, 0]);
     s.down(1);
     s.up(1);
     expect(words(s.keyboard)).toBe("xg");
-    // On the words above the keys: the keyboard's, and nothing is pressed.
-    s.point(1, "t", [0, 0.15]);
+    // On the sheet above the words: the keyboard's, and nothing is pressed.
+    s.point(1, "words", [-0.2, 0.075]);
     expect(s.down(1)).toBe(true);
     s.up(1);
     expect(words(s.keyboard)).toBe("xg");

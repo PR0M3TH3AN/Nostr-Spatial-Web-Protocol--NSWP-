@@ -36,6 +36,9 @@
  *   // on select:         if (hit) xrConsole.press(hit);
  */
 import * as THREE from "three";
+import { createInFront } from "./in-front.js";
+import { setKeyLookOfPage } from "./key-sheet.js";
+import type { AskWords } from "./menu-press.js";
 import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, type Controls, type UiView } from "./ui/model.js";
 import { createSaidLine } from "./said-line.js";
@@ -104,7 +107,7 @@ export function createConsole(
     renderer: THREE.WebGLRenderer;
     rig: THREE.Object3D;
     /** Ask for words on the kit's keyboard in the headset (`panels.keyboard.ask`): for a row to type in, and the chat panel. */
-    ask?: (o: { title: string; value?: string; maxLength?: number; multiline?: boolean }) => Promise<string | null>;
+    ask?: AskWords;
     /**
      * Whether a hand is busy with something of the world's (a held blaster being aimed): its palm turned up then
      * doesn't bring the arch up. A hand pressing any of its buttons never does.
@@ -135,6 +138,11 @@ export function createConsole(
   const sm = createSheetMenu(sheetControls, { menuOrder: MENU_ORDER, ...(opts.localPanel && { localPanel: opts.localPanel }), motion: () => controls.theme.motion, shown: () => group.visible, ...(opts.ask ? { ask: opts.ask } : {}), open: () => setOpen(true, "floating") });
   sm.root.visible = false;
   group.add(sm.root);
+  // Words a scene asks for with no menu up are written on a sheet with this menu's look.
+  setKeyLookOfPage(() => controls.view());
+  /** Where the menu stands while a field of it is written in: in front of the eyes. After it, home to the arm. */
+  const front = createInFront();
+  let inFront = false;
 
   // ------------------------------------------- the arch and the world's tile
   // Two of the kit's glass tiles, as the flat menu's (ui/mark.ts): the arch, and the world's in its colour beside it.
@@ -205,7 +213,7 @@ export function createConsole(
     // the middle of the box in the room, they were beneath the sheet, hidden by the menu they were about (2026-12-16).
     beside.at.set((menuBox.min.x + menuBox.max.x) / 2, menuBox.min.y, (menuBox.min.z + menuBox.max.z) / 2).applyMatrix4(group.matrixWorld);
     beside.lies = null;
-    if (mount === "wrist") {
+    if (mount === "wrist" && !sm.writing) {
       // On the arm the line lies as the menu does, 1 cm below that edge along the menu itself, or below the arch and the
       // world's tile, which lie there too: over them it hid them, and took the presses meant for them.
       beside.lies = group.getWorldQuaternion(menuLies);
@@ -417,6 +425,7 @@ export function createConsole(
   });
   const setOpen = (next: boolean, where: "wrist" | "floating" = "floating") => {
     if (open === next && mount === where) return;
+    if (!next) sm.away();
     if (open !== next) controls.signal(next ? "menuOpen" : "menuClose");
     open = next;
     mount = where;
@@ -526,11 +535,11 @@ export function createConsole(
   const con: XrConsole = {
     group, gameAnchor,
     guideSheet(slot) {
-      if (!open || !group.visible || (mount === "wrist" && arm && grips[slot]?.hand === arm)) return null;
+      if (!open || !group.visible || (mount === "wrist" && arm && !sm.writing && grips[slot]?.hand === arm)) return null;
       return sm;
     },
     get workspaceSurface() {
-      return open && opts.keepWrist?.(sm.section) ? sm.surface : null;
+      return open && !sm.writing && opts.keepWrist?.(sm.section) ? sm.surface : null;
     },
     grabSlider(hit) {
       return con.workspaceSurface ? sm.grabSlider(hit) : null;
@@ -588,7 +597,7 @@ export function createConsole(
       return [
         ...(line ? [line] : []),
         ...tiles.map(([id, tile]) => ({ surface: tile.pad, width: 1, height: 1, boxes: [{ id, x: 0, y: 0, w: 1, h: 1 }], menu: false })),
-        ...(open ? sm.boards(mount === "wrist" && arm ? arm : undefined) : []),
+        ...(open ? sm.boards(mount === "wrist" && arm && !sm.writing ? arm : undefined) : []),
       ];
     },
     press(hit) {
@@ -653,10 +662,10 @@ export function createConsole(
       }
       const step = armKeeper.frame(dt, nowUp);
       arm = step.arm;
-      if (step.dropped && open && mount === "wrist") setOpen(!!pinned, pinned ? "floating" : "wrist");
+      if (step.dropped && open && mount === "wrist" && !sm.writing) setOpen(!!pinned, pinned ? "floating" : "wrist");
       const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : undefined;
       if (arm && !armGrip) {
-        if (pinned) setOpen(true, "floating");
+        if (pinned && !sm.writing) setOpen(true, "floating");
         armKeeper.drop();
         arm = "";
       }
@@ -676,8 +685,19 @@ export function createConsole(
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
       gameAnchor.visible = !!onForearm && !open;
       // Opened before a forearm was there to hold it, at the arm's size: once one turns up, it goes on to it.
-      if (open && mount === "floating" && armVisitor && onForearm) setOpen(true, "wrist");
-      if (open && mount === "wrist" && onForearm) {
+      const typing = open && sm.writing;
+      if (open && mount === "floating" && armVisitor && onForearm && !typing) setOpen(true, "wrist");
+      if (typing !== inFront) {
+        inFront = typing;
+        front.begin(t.motion);
+        // Written, and no arm up to go home to: it stays near, with what came of the words, until one is.
+        if (!typing && open && mount === "wrist" && !onForearm) mount = "floating";
+      }
+      if (typing) {
+        front.update(dt, camera, group);
+        group.scale.setScalar(THREE.MathUtils.lerp(group.scale.x, 1, t.motion ? Math.min(1, dt * 14) : 1));
+        placed = true;
+      } else if (open && mount === "wrist" && onForearm) {
         // The menu lying flat beside the forearm in its plane, its lower edge at `foot`, turning with the arm's roll and
         // never to the eyes (`armPlace`): moving with the arm, eased, so a shaky hand doesn't shake it.
         const m = onForearm.menu;

@@ -4,7 +4,7 @@
  * is tested like arithmetic. `keyboard.ts` draws it in a headset.
  */
 
-export type KeyKind = "char" | "shift" | "back" | "layer" | "space" | "enter" | "cancel" | "done" | "system" | "esc" | "tab" | "ctrl" | "up" | "down" | "left" | "right" | "pgup" | "pgdn" | "home" | "end" | "close" | "mic" | "paste";
+export type KeyKind = "char" | "shift" | "back" | "layer" | "space" | "enter" | "cancel" | "done" | "system" | "esc" | "tab" | "ctrl" | "up" | "down" | "left" | "right" | "pgup" | "pgdn" | "home" | "end" | "close" | "mic" | "paste" | "clear";
 
 export interface Key {
   /** What a press of it is called: the character itself for a letter, a word for the rest. */
@@ -24,7 +24,14 @@ export interface PlacedKey extends Key {
   height: number;
 }
 
-export type Layer = "letters" | "symbols";
+export type Layer = "letters" | "symbols" | "more";
+
+/** The keys of the menu's sheet (menu-drawing.ts, `layKeys`) that aren't a letter or a sign, by their ids. */
+const SHEET_KEYS: Record<string, KeyKind> = { back: "back", shift: "shift", layer: "layer", more: "layer", space: "space", enter: "enter", done: "done", close: "cancel", mic: "mic", paste: "paste", clear: "clear", system: "system", left: "left", right: "right" };
+export const kindOfKey = (id: string): KeyKind => SHEET_KEYS[id] ?? "char";
+
+/** A letter as shift makes it. The comma and the full stop have another sign there, for a shift pressed by hand. */
+export const shifted = (c: string, byHand = false): string => (byHand && c === "," ? "!" : byHand && c === "." ? "?" : c === "ß" ? c : c.toUpperCase());
 
 const chars = (row: string): Key[] => [...row].map((c) => ({ id: c, label: c, kind: "char" as const, w: 1 }));
 const key = (id: string, label: string, kind: KeyKind, w: number): Key => ({ id, label, kind, w });
@@ -87,7 +94,11 @@ export type Pressed = "typing" | "done" | "cancel" | "system" | "mic" | "paste";
 /** The words so far, and what each key does to them. */
 export class TextEntry {
   value: string;
+  /** Where the next letter goes, counted from the start as a string is. */
+  caret: number;
   shift: Shift;
+  /** Whether shift is on because a sentence begins here, and not by a press of it. */
+  auto = false;
   layer: Layer = "letters";
   readonly multiline: boolean;
   readonly maxLength: number;
@@ -96,30 +107,68 @@ export class TextEntry {
     this.multiline = o.multiline ?? false;
     this.maxLength = o.maxLength ?? 2000;
     this.value = [...(o.value ?? "")].slice(0, this.maxLength).join("");
-    this.shift = this.startsSentence() ? "once" : "off";
+    this.caret = this.value.length;
+    this.shift = "off";
+    this.sentence();
   }
 
   /** Whether the next letter begins a sentence, and so is a capital unless the visitor says otherwise. */
   private startsSentence(): boolean {
-    return /(^|[.!?]\s|\n)$/.test(this.value);
+    return /(^|[.!?]\s|\n)$/.test(this.before);
+  }
+
+  private get before(): string {
+    return this.value.slice(0, this.caret);
+  }
+
+  /** A capital where a sentence begins, unless shift is locked. */
+  private sentence(): void {
+    if (this.shift === "lock") return;
+    this.auto = this.startsSentence();
+    this.shift = this.auto ? "once" : "off";
+  }
+
+  /** What stands before the caret, changed; what stands after it stays. */
+  private setBefore(text: string): void {
+    this.value = text + this.value.slice(this.caret);
+    this.caret = text.length;
+    this.sentence();
+  }
+
+  /** All of it anew, from a text box that holds it. */
+  set(text: string): void {
+    this.value = "";
+    this.caret = 0;
+    this.type(text);
+  }
+
+  /** The caret somewhere else: never within a letter made of two. */
+  moveTo(at: number): void {
+    const to = Math.max(0, Math.min(this.value.length, Math.round(at)));
+    this.caret = /[\udc00-\udfff]/.test(this.value[to] ?? "") ? to - 1 : to;
+    this.sentence();
+  }
+
+  /** One letter to the left or the right. */
+  step(by: -1 | 1): void {
+    const next = by < 0 ? [...this.before].at(-1) : [...this.value.slice(this.caret)][0];
+    if (next) this.moveTo(this.caret + by * next.length);
   }
 
   /** Add text as it is: from a real keyboard, or pasted. */
   type(text: string): void {
     const clean = this.multiline ? text.replace(/\r/g, "") : text.replace(/[\r\n]+/g, " ");
-    this.value = [...(this.value + clean)].slice(0, this.maxLength).join("");
-    if (this.shift !== "lock") this.shift = this.startsSentence() ? "once" : "off";
+    const room = Math.max(0, this.maxLength - [...this.value].length);
+    this.setBefore(this.before + [...clean].slice(0, room).join(""));
   }
 
   erase(): void {
-    this.value = [...this.value].slice(0, -1).join("");
-    if (this.shift !== "lock") this.shift = this.startsSentence() ? "once" : "off";
+    this.setBefore([...this.before].slice(0, -1).join(""));
   }
 
-  /** The last word, and what stands after it: for a delete that is held down. */
+  /** The word before the caret, and the space after it: for a delete that is held down. */
   eraseWord(): void {
-    this.value = this.value.replace(/\S*\s*$/u, "");
-    if (this.shift !== "lock") this.shift = this.startsSentence() ? "once" : "off";
+    this.setBefore(this.before.replace(/\S*\s*$/u, ""));
   }
 
   /** What a key shows now: a letter as a capital while shift is on. */
@@ -134,9 +183,8 @@ export class TextEntry {
     switch (k.kind) {
       case "char": {
         const was = this.shift;
-        this.type(was === "off" ? k.id : k.id.toUpperCase());
         // One capital, then back to small letters, even mid-sentence.
-        if (was === "once") this.shift = this.startsSentence() ? "once" : "off";
+        this.type(was === "off" ? k.id : shifted(k.id, !this.auto));
         return "typing";
       }
       case "space":
@@ -147,13 +195,23 @@ export class TextEntry {
         return "typing";
       case "shift":
         this.shift = this.shift === "off" ? "once" : this.shift === "once" ? "lock" : "off";
+        this.auto = false;
         return "typing";
       case "layer":
-        this.layer = this.layer === "letters" ? "symbols" : "letters";
+        this.layer = k.id === "more" ? (this.layer === "more" ? "symbols" : "more") : this.layer === "letters" ? "symbols" : "letters";
         return "typing";
       case "enter":
         if (!this.multiline) return "done";
         this.type("\n");
+        return "typing";
+      case "clear":
+        this.set("");
+        return "typing";
+      case "left":
+        this.step(-1);
+        return "typing";
+      case "right":
+        this.step(1);
         return "typing";
       case "done":
         return "done";

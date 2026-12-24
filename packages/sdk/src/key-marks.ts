@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { SHEET_LOOK } from "./ui/sheet-look.js";
 
-/** A key's place on the board in its picture's pixels from the middle, y upwards, and whether it is pressed. */
+/** A key's place on the board in the board's own units from the middle, y upwards, and whether it is pressed. */
 export interface KeyMark {
   x: number;
   y: number;
@@ -17,20 +17,19 @@ export interface KeyMark {
 
 export interface KeyMarks {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  show(marks: readonly KeyMark[]): void;
+  /** `look`: how round the keys are and how wide the light's edge is, in the same units. */
+  show(marks: readonly KeyMark[], look?: { round: number; edge: number }): void;
   dispose(): void;
 }
 
 /** Two hands, each on one key with another just let go. */
 const MARKS_MOST = 4;
 const MARK_CORNER = 5; // points to a corner
-const MARK_ROUND = 16; // the keys' own corner, as they are painted
-const MARK_EDGE = 5;
 /** How strong the light on a pressed key is; on one only pointed at it is `SHEET_LOOK.aimed.fill`. */
 const MARK_PRESSED = 0.62;
 
-/** `unit`: metres to one pixel of the board's picture. */
-export function createKeyMarks(unit: number): KeyMarks {
+/** In the units the keys are placed in: the keyboard scales it to what they are drawn on. */
+export function createKeyMarks(): KeyMarks {
   const round = MARK_CORNER * 4;
   const each = round * 3 + 1; // the edge's outside and inside, and the face with its middle
   const place = new THREE.BufferAttribute(new Float32Array(MARKS_MOST * each * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -55,32 +54,32 @@ export function createKeyMarks(unit: number): KeyMarks {
   let shown = "";
   return {
     mesh,
-    show(marks) {
+    show(marks, { round: keyRound, edge: keyEdge } = { round: 0, edge: 0 }) {
       const some = marks.slice(0, MARKS_MOST);
-      const now = some.map((k) => `${k.x},${k.y},${k.w},${k.h},${k.pressed}`).join(" ");
+      const now = some.map((k) => `${k.x},${k.y},${k.w},${k.h},${k.pressed}`).join(" ") + keyRound;
       if (now === shown) return;
       shown = now;
       mesh.visible = some.length > 0;
       some.forEach((k, m) => {
         const ring = (from: number, inset: number, [r, g, b]: readonly number[], a: number) => {
-          const radius = Math.max(1, MARK_ROUND - inset);
+          const radius = Math.max(1, keyRound - inset);
           for (let i = 0; i < round; i++) {
             const corner = Math.floor(i / MARK_CORNER); // top right, top left, bottom left, bottom right
             const angle = ((corner + (i % MARK_CORNER) / (MARK_CORNER - 1)) * Math.PI) / 2;
             const cx = corner === 0 || corner === 3 ? k.x + k.w - inset - radius : k.x + inset + radius;
             const cy = corner < 2 ? k.y - inset - radius : k.y - k.h + inset + radius;
             const v = m * each + from + i;
-            place.setXYZ(v, (cx + radius * Math.cos(angle)) * unit, (cy + radius * Math.sin(angle)) * unit, 0);
+            place.setXYZ(v, cx + radius * Math.cos(angle), cy + radius * Math.sin(angle), 0);
             colour.setXYZW(v, r!, g!, b!, a);
           }
         };
         const L = SHEET_LOOK.aimed;
         const face = k.pressed ? MARK_PRESSED : L.fill;
         ring(0, 0, [1, 1, 1], L.edge);
-        ring(round, MARK_EDGE, [1, 1, 1], L.edge);
+        ring(round, keyEdge, [1, 1, 1], L.edge);
         ring(round * 2, 0, [1, 1, 1], face);
         const middle = m * each + round * 3;
-        place.setXYZ(middle, (k.x + k.w / 2) * unit, (k.y - k.h / 2) * unit, 0);
+        place.setXYZ(middle, k.x + k.w / 2, k.y - k.h / 2, 0);
         colour.setXYZW(middle, 1, 1, 1, face);
       });
       geometry.setDrawRange(0, some.length * round * 9);

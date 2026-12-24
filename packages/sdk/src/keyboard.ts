@@ -1,6 +1,9 @@
 /**
  * A keyboard to type on inside a headset.
  *
+ * Asked for by a field of the kit's menu, its keys are the lower part of that menu, right under the field; asked for by
+ * a scene, it is a sheet of its own with the menu's look (key-sheet.ts). For a terminal it is a board under the screen.
+ *
  * It is drawn by the page, in the scene, so it works on every headset: the
  * keys are pressed with a select, like everything else. A real keyboard
  * joined to the headset types into it as well, and so does a paste. Where a
@@ -21,14 +24,16 @@
  */
 import * as THREE from "three";
 import { copiedRefused } from "./client-frame.js";
-import { endsWriting, keyMeant, placeKeys, TextEntry, type PlacedKey } from "./keys.js";
+import { endsWriting, keyMeant, kindOfKey, TextEntry, type PlacedKey } from "./keys.js";
 import { createKeyMarks, type KeyMark } from "./key-marks.js";
-import { wrapText } from "./panel-store.js";
 import { createVoice, type Voice } from "./speech.js";
 import { LiveKeys, placeLiveKeys } from "./term-keys.js";
 import { noteHit } from "./press-pointer.js";
-import type { PressBoard } from "./press-boxes.js";
+import { SHEET_LOOK } from "./ui/sheet-look.js";
+import type { PressBoard, PressBox } from "./press-boxes.js";
 import { kitBoard } from "./kit-boards.js";
+import { createInFront } from "./in-front.js";
+import { createKeySheet, type KeySheet, type SheetKeys } from "./key-sheet.js";
 
 export interface KeyboardOptions {
   scene: THREE.Scene;
@@ -48,6 +53,11 @@ export interface AskOptions {
   /** More than one line: enter starts a new one, and Done ends. */
   multiline?: boolean;
   maxLength?: number;
+  /** What the key that ends it says: "Search", "Send". "Done" where it isn't said. */
+  does?: string;
+  /** The menu's own: which of its fields this is, and the sheet its keys come up on. */
+  id?: string;
+  on?: KeySheet;
 }
 
 export interface LiveOptions {
@@ -65,8 +75,8 @@ export interface Keyboard {
   readonly open: boolean;
   /** Whether it is up for a terminal: every key sent as it is pressed. */
   readonly isLive: boolean;
-  /** Position a text prompt in a wrist workspace. Pass null to release it. */
-  dock?(surface: THREE.Mesh | null): void;
+  /** Whether it is up as the lower part of a menu, under that menu's own field: then the menu isn't put away for it. */
+  readonly inMenu: boolean;
   /**
    * Speaking instead of typing. Where something can turn speech into words
    * (the visitor's own computer, or their browser), the keyboard has a Speak
@@ -123,15 +133,21 @@ export const PASTE_SAID = {
   refused: (inFrame?: boolean): string => copiedRefused("Copy the words", inFrame),
 } as const;
 
+const ENDING_SAID = "Working out what you said… Press again to go on without it.";
+
 const W = 1024;
-const SHOW = 300; // pixels for the words, above the keys
+const SHOW = 300; // where a terminal's keys begin, its one line above them
 const KEYS = 520; // and for the keys
 const LIVE_STRIP = 92; // for a terminal, one line above the keys
 const WIDTH = 0.8; // metres across
+/** The words themselves, as a thing to press: the caret goes there. */
+const WORDS = "words";
 /** Seconds: a trigger pulled and let go within `quick` is a press wherever the hand went; a held key waits, repeats, and after a while takes whole words. */
 const HOLD = { quick: 0.4, waits: 0.45, every: 0.09, wordsAfter: 1.7, wordEvery: 0.24, shown: 0.12 } as const;
 const REPEATS = new Set(["back", "up", "down", "left", "right", "pgup", "pgdn"]);
-const AT_THE_END = new Set(["mic", "paste", "system"]);
+const AT_THE_END = new Set(["mic", "paste", "system", "clear"]);
+/** A key's corner and edge on the terminal's board, in its pixels; on a sheet the edge is the menu's own. */
+const BOARD_KEY = { round: 16, edge: 5 } as const;
 
 export function createKeyboard(o: KeyboardOptions): Keyboard {
   const accent = `#${new THREE.Color(o.accent ?? 0xffb65c).getHexString()}`;
@@ -148,17 +164,30 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   const group = new THREE.Group();
   group.name = "keyboard";
   group.add(board);
-  const marks = createKeyMarks(WIDTH / W);
-  marks.mesh.position.z = 0.0015;
+  const marks = createKeyMarks();
   group.add(marks.mesh);
+  const own = createKeySheet({ accent, ink });
+  group.add(own.mesh);
+  const front = createInFront();
   group.visible = false;
   o.scene.add(group);
   const unread = kitBoard(group);
 
   let entry = new TextEntry();
   let title = "";
+  /** The keys, each placed from 0 to 1 over `area` of what they are drawn on. */
   let keys: PlacedKey[] = [];
-  let keptKeys: { keys: PlacedKey[]; live: boolean; boards: PressBoard[] } | null = null;
+  let keptKeys: { keys: PlacedKey[]; boards: PressBoard[] } | null = null;
+  /** What the words asked for are written on: a menu's sheet, or the keyboard's own. */
+  let seat: { sheet: KeySheet; id: string; does: string } | null = null;
+  /** The sheet as it was last laid out; null for a terminal. */
+  let laid: SheetKeys | null = null;
+  /** Where on the words the last ray met them. */
+  let onWords = { x: 0, y: 0 };
+  /** Words heard that may still change: shown where they will go. */
+  let unsettled = "";
+  /** They have pressed Done while their words were still being worked out. */
+  let ending = false;
   /** The key each hand is on; -1 for a page that doesn't say which hand. */
   const over = new Map<number, string>();
   const held = new Map<number, { id: string; since: number; next: number; late: boolean }>();
@@ -178,17 +207,68 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   const canPaste = () => typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
   const systemOffered = () => !!(o.session?.() as unknown as { isSystemKeyboardSupported?: boolean } | null | undefined)?.isSystemKeyboardSupported;
   const lay = () => {
-    const mic = !!voice.source;
-    keys = live ? placeLiveKeys(live.keys.layer, { mic }) : placeKeys(entry.layer, { multiline: entry.multiline, system: systemOffered(), mic, paste: canPaste() });
+    if (live) keys = placeLiveKeys(live.keys.layer, { mic: !!voice.source });
     stale = true;
+  };
+  /** What the keys are drawn on now, and which part of it they are placed over, in its own units. */
+  const surfaceNow = () =>
+    laid
+      ? { surface: laid.surface, width: laid.width, height: laid.height, area: keyArea(laid), round: laid.round, edge: SHEET_LOOK.aimed.line }
+      : { surface: board, width: W, height: canvas.height, area: { x: 0, y: SHOW, w: W, h: KEYS }, ...BOARD_KEY };
+  const keyArea = (L: SheetKeys) => {
+    const y = L.keys[0]!.y - SHEET_LOOK.keys.pad[0];
+    return { x: 0, y, w: L.width, h: L.height - y };
+  };
+  /** A key's box in the units of what it is drawn on. */
+  const boxOf = (k: PlacedKey, { area } = surfaceNow()) => ({ x: area.x + k.x * area.w, y: area.y + k.y * area.h, w: k.width * area.w, h: k.height * area.h });
+  /** The words, with what is being heard where it will go. */
+  const spaced = (text: string) => {
+    const [before, after] = [entry.value.slice(0, entry.caret), entry.value.slice(entry.caret)];
+    return `${before && !/\s$/.test(before) ? " " : ""}${text}${after && !/^\s/.test(after) ? " " : ""}`;
+  };
+  /** Say to the sheet how the words stand, and take from it where its keys are. */
+  const write = () => {
+    if (!seat) return;
+    const more = unsettled ? spaced(unsettled) : "";
+    const caret = entry.caret + more.length;
+    const byHand = entry.shift !== "off" && !entry.auto;
+    seat.sheet.write(
+      {
+        id: seat.id, words: entry.value.slice(0, entry.caret) + more + entry.value.slice(entry.caret), caret, does: seat.does, layer: entry.layer, shift: entry.shift !== "off", byHand,
+        paste: canPaste(), system: systemOffered(), lines: entry.multiline, listening: voice.state === "listening", ...(notice ? { says: notice } : {}),
+      },
+      () => finish(null),
+    );
+    const L = seat.sheet.keys;
+    if (!L) {
+      // No menu to be part of, or it has been put away: a sheet of its own, with the same words.
+      if (seat.sheet !== own) sitOnOwn();
+      return;
+    }
+    if (laid && laid.keys === L.keys && laid.buttons === L.buttons) return void (laid = L);
+    laid = L;
+    const area = keyArea(L);
+    keys = [...L.keys, ...L.buttons].map((b) => {
+      const id = b.id.slice(3);
+      return { id, label: b.lines?.[0] ?? id, kind: kindOfKey(id), w: 1, x: (b.x - area.x) / area.w, y: (b.y - area.y) / area.h, width: b.w / area.w, height: b.h / area.h };
+    });
+  };
+  const sitOnOwn = () => {
+    own.title = title;
+    seat = { sheet: own, id: "", does: seat?.does ?? "Done" };
+    laid = null;
+    group.visible = true;
+    front.begin(false);
+    front.update(0, o.camera, group);
+    write();
   };
 
   const paint = () => {
     stale = false;
+    if (!live) return write();
     g.clearRect(0, 0, W, canvas.height);
-    // The words, on glass.
-    // For a terminal the words are on the terminal, so there is one line here and nothing in the way above it.
-    const top = live ? SHOW - LIVE_STRIP : 0;
+    // The words are on the terminal, so there is one line here and nothing in the way above it.
+    const top = SHOW - LIVE_STRIP;
     g.fillStyle = "rgba(10, 16, 24, 0.94)";
     g.beginPath();
     g.roundRect(0, top, W, SHOW - 16 - top, 26);
@@ -196,19 +276,12 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     g.textBaseline = "top";
     g.fillStyle = accent;
     g.font = "bold 30px system-ui, sans-serif";
-    if (live) g.fillText(notice || (live.keys.ctrl ? `${title}. Ctrl is on for the next key.` : title), 36, top + 22, W - 72);
-    else {
-      g.fillText(notice || title, 36, 24, W - 72);
-      g.fillStyle = ink;
-      g.font = "40px system-ui, sans-serif";
-      const lines = wrapText(`${entry.value}▏`, W - 72, (s) => g.measureText(s).width, 400);
-      lines.slice(-4).forEach((line, i) => g.fillText(line, 36, 76 + i * 50));
-    }
+    g.fillText(notice || (live.keys.ctrl ? `${title}. Ctrl is on for the next key.` : title), 36, top + 22, W - 72);
     // The keys.
     for (const k of keys) {
       const [x, y, w, h] = [k.x * W, SHOW + k.y * KEYS, k.width * W, k.height * KEYS];
-      const shift = live ? live.keys.shift : entry.shift;
-      const on = (k.kind === "shift" && shift !== "off") || (k.kind === "ctrl" && !!live?.keys.ctrl) || (k.kind === "mic" && voice.state !== "idle");
+      const shift = live.keys.shift;
+      const on = (k.kind === "shift" && shift !== "off") || (k.kind === "ctrl" && live.keys.ctrl) || (k.kind === "mic" && voice.state !== "idle");
       g.fillStyle = on ? accent : k.kind === "char" || k.kind === "space" ? "#162231" : k.kind === "done" ? "#24384c" : "#0e1722";
       g.beginPath();
       g.roundRect(x, y, w, h, 16);
@@ -221,7 +294,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.font = k.kind === "char" ? "44px system-ui, sans-serif" : "bold 28px system-ui, sans-serif";
-      g.fillText(live ? live.keys.label(k) : entry.label(k), x + w / 2, y + h / 2 + 2, w - 12);
+      g.fillText(live.keys.label(k), x + w / 2, y + h / 2 + 2, w - 12);
       g.textAlign = "left";
     }
     texture.needsUpdate = true;
@@ -230,10 +303,17 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   const finish = (value: string | null) => {
     if (!done) return;
     voice.cancel();
-    notice = "";
+    notice = unsettled = "";
+    ending = false;
     const resolve = done;
+    const was = seat;
     done = null;
+    seat = laid = null;
+    keys = [];
+    held.clear();
+    marks.show([]);
     group.visible = false;
+    was?.sheet.write(null);
     over.clear();
     lately.clear();
     field?.remove();
@@ -241,6 +321,30 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     removeEventListener("keydown", onKey, true);
     removeEventListener("paste", onPaste, true);
     resolve(value);
+  };
+
+  /** The key that ends it. Words still being worked out are waited for; pressed once more, it goes on without them. */
+  const end = () => {
+    if (ending || !["listening", "working"].includes(voice.state)) return finish(entry.value);
+    ending = true;
+    if (voice.state === "listening") speak();
+    if (ending) say(ENDING_SAID);
+  };
+  /** The Speak key: what is said goes where the caret is. */
+  const speak = () => {
+    const into = entry;
+    voice.toggle({
+      onText(text) {
+        unsettled = "";
+        if (into === entry) into.type(spaced(text));
+        stale = true;
+      },
+      onWords(text) {
+        unsettled = into === entry ? text : "";
+        stale = true;
+      },
+      say,
+    });
   };
 
   // A real keyboard joined to the headset, or the one on a desk: it types here, and nothing behind hears it.
@@ -252,8 +356,10 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     else if (e.key === "Backspace") entry.erase();
     else if (e.key === "Enter") {
       if (entry.multiline && !e.shiftKey) entry.type("\n");
-      else finish(entry.value);
-    } else if (e.key.length === 1 || [...e.key].length === 1) entry.type(e.key);
+      else end();
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") entry.step(e.key === "ArrowLeft" ? -1 : 1);
+    else if (e.key === "Home" || e.key === "End") entry.moveTo(e.key === "Home" ? 0 : entry.value.length);
+    else if (e.key.length === 1 || [...e.key].length === 1) entry.type(e.key);
     else handled = e.key.length > 1 && !/^F\d+$/.test(e.key);
     if (handled) {
       e.preventDefault();
@@ -306,8 +412,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     field.maxLength = entry.maxLength;
     field.value = entry.value;
     field.addEventListener("input", () => {
-      entry.value = "";
-      entry.type(field!.value);
+      entry.set(field!.value);
       stale = true;
     });
     document.body.append(field);
@@ -315,26 +420,28 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   };
 
   // A way to listen that comes or goes changes which keys there are; listening starting or ending changes how one is lit.
-  const unheard = voice.subscribe(() => (done || live ? lay() : undefined));
+  const unheard = voice.subscribe(() => {
+    if (!done && !live) return;
+    lay();
+    if (voice.state === "idle") unsettled = "";
+    if (!ending) return;
+    // Their words have come, or were not to be made out: then they are still here to see so.
+    if (voice.state === "kept") ending = false;
+    else if (voice.state === "idle") queueMicrotask(() => ending && finish(entry.value));
+  });
   const at = new THREE.Vector3();
   const facing = new THREE.Vector3();
   const local = new THREE.Vector3();
-  /**
-   * Below the eyes and a short reach ahead, leaning back like something on a
-   * desk. Up for a terminal it sits lower and nearer, like a keyboard under a
-   * screen, so that it is never between the visitor's hand and the panel.
-   */
-  const putUp = (under = false) => {
+  /** Up for a terminal: lower and nearer than its screen, leaning back, so that it is never between a hand and the screen. */
+  const putUnder = () => {
     o.camera.getWorldPosition(at);
     o.camera.getWorldDirection(facing);
     facing.y = 0;
     if (facing.lengthSq() < 1e-6) facing.set(0, 0, -1);
     facing.normalize();
-    const reach = under ? 0.62 : 0.68;
-    group.position.set(at.x + facing.x * reach, Math.max(under ? 0.42 : 0.5, at.y - (under ? 0.58 : 0.4)), at.z + facing.z * reach);
-    group.rotation.set((under ? -42 : -32) * (Math.PI / 180), Math.atan2(-facing.x, -facing.z), 0, "YXZ");
+    group.position.set(at.x + facing.x * 0.62, Math.max(0.42, at.y - 0.58), at.z + facing.z * 0.62);
+    group.rotation.set(-42 * (Math.PI / 180), Math.atan2(-facing.x, -facing.z), 0, "YXZ");
     group.visible = true;
-    voice.warm?.();
   };
   const closeLive = () => {
     if (!live) return;
@@ -347,8 +454,12 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     if (!done) group.visible = false;
     was.o.onClose?.();
   };
-  /** The key a hit names, or null. */
-  const keyOf = (hit: string | null): string | null => (hit?.startsWith("kb:") ? hit.slice(3) || null : null);
+  /** The key a hit names, or null. Two have names of before too: "cancel" is the closing one, and "enter" on one line the one that ends it. */
+  const keyOf = (hit: string | null): string | null => {
+    const id = hit?.startsWith("kb:") ? hit.slice(3) : "";
+    if (live) return id || null;
+    return id === "cancel" ? "close" : id === "enter" && !entry.multiline ? "done" : id || null;
+  };
   /** Do what a key does. */
   const strike = (id: string): void => {
     if (live) {
@@ -362,51 +473,25 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return;
     }
     if (!done) return;
-    const what = entry.press(id, keys);
-    if (what === "mic") {
-      const into = entry;
-      voice.toggle({
-        onText(text) {
-          into.type(into.value && !/\s$/.test(into.value) ? ` ${text}` : text);
-          stale = true;
-        },
-        say,
-      });
+    if (id === WORDS) {
+      if (laid) entry.moveTo(laid.caretAt(onWords.x, onWords.y));
+      return lay();
     }
-    if (what === "done") return finish(entry.value);
+    const what = entry.press(id, keys);
+    if (what === "mic") speak();
+    if (what === "done") return end();
     if (what === "cancel") return finish(null);
     if (what === "system") useSystem();
     if (what === "paste") void pasteInto(entry);
     lay();
   };
-  let docked = false;
-  const scale = new THREE.Vector3();
   const api: Keyboard = {
-    dock(surface) {
-      if (!surface || !done || live) {
-        if (!docked) return;
-        docked = false;
-        board.renderOrder = 0;
-        marks.mesh.renderOrder = 0.5;
-        board.material.depthTest = board.material.depthWrite = marks.mesh.material.depthTest = true;
-        group.scale.setScalar(1);
-        if (live || done) putUp(!!live);
-        return;
-      }
-      // The free centre between tools and inspector. Keep normal keyboard hit tests
-      // and voice handling, and never inherit nonuniform sheet aspect scaling.
-      docked = true;
-      board.renderOrder = surface.renderOrder + 2;
-      marks.mesh.renderOrder = board.renderOrder + 0.5;
-      board.material.depthTest = board.material.depthWrite = marks.mesh.material.depthTest = false;
-      surface.localToWorld(group.position.set(-.105, -.06, .012));
-      surface.getWorldQuaternion(group.quaternion);
-      group.scale.setScalar(surface.getWorldScale(scale).x * .31 / WIDTH);
-      group.updateMatrixWorld(true);
-    },
     group,
     get open() {
       return !!done || !!live;
+    },
+    get inMenu() {
+      return !!done && !!seat && seat.sheet !== own;
     },
     get isLive() {
       return !!live;
@@ -417,7 +502,9 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       live = { keys: new LiveKeys(), o: l };
       title = l.title;
       lay();
-      putUp(true);
+      board.visible = true;
+      putUnder();
+      voice.warm?.();
     },
     closeLive,
     ask(a) {
@@ -425,13 +512,15 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       closeLive();
       entry = new TextEntry({ ...(a.value !== undefined ? { value: a.value } : {}), ...(a.multiline !== undefined ? { multiline: a.multiline } : {}), ...(a.maxLength !== undefined ? { maxLength: a.maxLength } : {}) });
       title = a.title;
-      lay();
-      putUp();
+      board.visible = false;
+      const text = new Promise<string | null>((resolve) => (done = resolve));
+      seat = { sheet: a.on ?? own, id: a.id ?? "", does: a.does || "Done" };
+      if (a.on) write();
+      else sitOnOwn();
+      voice.warm?.();
       addEventListener("keydown", onKey, true);
       addEventListener("paste", onPaste, true);
-      return new Promise((resolve) => {
-        done = resolve;
-      });
+      return text;
     },
     cancel() {
       finish(null);
@@ -439,33 +528,36 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     },
     pick(raycaster) {
       if (!done && !live) return null;
-      const hit = raycaster.intersectObject(board, false)[0];
+      const on = surfaceNow();
+      const hit = raycaster.intersectObject(on.surface, false)[0];
       if (!hit?.uv) return null;
-      const y = (1 - hit.uv.y) * canvas.height;
-      // Up for a terminal there is nothing above its one line, and the terminal behind can be pointed at.
-      if (live && y < SHOW - LIVE_STRIP) return null;
+      const x = hit.uv.x * on.width;
+      const y = (1 - hit.uv.y) * on.height;
+      const { area } = on;
+      const inside = (b: { x: number; y: number; w: number; h: number }) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+      const onKeys = inside(area);
+      if (laid) {
+        // On a menu's sheet the rest of it is the menu's: another tab is pressed there as ever.
+        if (!onKeys && !inside(laid.field) && seat!.sheet !== own) return null;
+      } else if (y < SHOW - LIVE_STRIP) return null; // up for a terminal there is nothing above its one line
       noteHit(raycaster, hit);
-      const k = y >= SHOW ? keyMeant(keys, hit.uv.x, (y - SHOW) / KEYS) : null;
-      return `kb:${k?.id ?? ""}`;
+      if (onKeys) return `kb:${keyMeant(keys.filter((k) => k.y >= 0), (x - area.x) / area.w, (y - area.y) / area.h)?.id ?? ""}`;
+      const small = laid && keys.find((k) => k.y < 0 && inside(boxOf(k, on)));
+      if (small) return `kb:${small.id}`;
+      if (!laid || !inside(laid.words)) return "kb:";
+      onWords = { x, y };
+      return `kb:${WORDS}`;
     },
     boards() {
       if (!done && !live) return [];
-      if (keptKeys?.keys !== keys || keptKeys.live !== !!live)
-        keptKeys = {
-          keys,
-          live: !!live,
-          boards: [
-            {
-              surface: board,
-              width: 1,
-              height: canvas.height,
-              // What ends the writing is pressed on itself: Cancel loses the words, Done may send them.
-              boxes: keys.map((k) => ({ id: `kb:${k.id}`, x: k.x, y: SHOW + k.y * KEYS, w: k.width, h: k.height * KEYS, ...(endsWriting(k) ? { careful: true } : {}) })),
-              ...(live ? { areas: [{ x: 0, y: SHOW - LIVE_STRIP, w: 1, h: canvas.height - SHOW + LIVE_STRIP }] } : {}),
-              menu: true,
-            },
-          ],
-        };
+      if (keptKeys?.keys !== keys) {
+        const on = surfaceNow();
+        // What ends the writing is pressed on itself: Close puts the words by, Done may send them.
+        const boxes: PressBox[] = keys.map((k) => ({ id: `kb:${k.id}`, ...boxOf(k, on), ...(endsWriting(k) || k.kind === "clear" ? { careful: true } : {}) }));
+        if (laid) boxes.push({ id: `kb:${WORDS}`, x: laid.words.x, y: laid.words.y, w: laid.words.w, h: laid.words.h });
+        const areas = live ? [{ x: 0, y: SHOW - LIVE_STRIP, w: W, h: KEYS + LIVE_STRIP }] : seat?.sheet !== own && laid ? [on.area, laid.field] : null;
+        keptKeys = { keys, boards: [{ surface: on.surface, width: on.width, height: on.height, boxes, ...(areas ? { areas } : {}), menu: true }] };
+      }
       return keptKeys.boards;
     },
     aim(hit, hand = -1) {
@@ -475,6 +567,12 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     },
     down(hit, hand) {
       const id = keyOf(hit);
+      // The caret goes where the words were pressed.
+      if (id === WORDS && done) {
+        held.set(hand, { id: "", since: clock, next: Infinity, late: false });
+        strike(id);
+        return true;
+      }
       const k = id && (done || live) ? keys.find((x) => x.id === id) : undefined;
       const late = !!k && (endsWriting(k) || AT_THE_END.has(k.kind));
       held.set(hand, { id: k?.id ?? "", since: clock, next: k && REPEATS.has(k.kind) ? clock + HOLD.waits : Infinity, late });
@@ -501,19 +599,27 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       if (id) strike(id);
     },
     pointOf(hit) {
-      const k = hit.startsWith("kb:") ? keys.find((x) => x.id === hit.slice(3)) : null;
-      if (!k || (!done && !live)) return null;
-      const height = (WIDTH * canvas.height) / W;
-      const v = (SHOW + (k.y + k.height / 2) * KEYS) / canvas.height;
-      local.set((k.x + k.width / 2 - 0.5) * WIDTH, (0.5 - v) * height, 0);
-      group.updateMatrixWorld(true);
-      return board.localToWorld(local.clone());
+      if (!done && !live) return null;
+      if (stale) paint();
+      const id = keyOf(hit);
+      const k = keys.find((x) => x.id === id);
+      const on = surfaceNow();
+      const box = k ? boxOf(k, on) : id === WORDS && laid ? laid.words : null;
+      if (!box) return null;
+      const size = (on.surface.geometry as THREE.PlaneGeometry).parameters;
+      local.set(((box.x + box.w / 2) / on.width - 0.5) * size.width, (0.5 - (box.y + box.h / 2) / on.height) * size.height, 0);
+      on.surface.updateWorldMatrix(true, false);
+      return on.surface.localToWorld(local.clone());
     },
     voice,
     info: () => ({ voice: voice.state, notice, open: !!done || !!live, live: !!live, title, value: live ? "" : entry.value, layer: live ? live.keys.layer : entry.layer, shift: live ? live.keys.shift : entry.shift, ctrl: !!live?.keys.ctrl, keys: keys.map((k) => k.id) }),
     update(t) {
+      const sincePut = Math.max(0, Math.min(0.1, t - clock));
       clock = t;
       if (!done && !live) return;
+      // Its own sheet comes along; a menu's is the menu's to move, and put away with it.
+      if (seat?.sheet === own) front.update(sincePut, o.camera, group);
+      else if (seat && !seat.sheet.keys) sitOnOwn();
       for (const [hand, h] of held) {
         // Off the key it waits; back on it, it goes on.
         if (clock < h.next || over.get(hand) !== h.id) continue;
@@ -526,15 +632,27 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       }
       if (stale) paint();
       for (const [id, until] of lately) if (clock >= until) lately.delete(id);
+      const on = surfaceNow();
       const lit = new Map<string, KeyMark>();
       const mark = (id: string, pressed: boolean) => {
         const k = keys.find((x) => x.id === id);
-        if (k) lit.set(id, { x: k.x * W - W / 2, y: canvas.height / 2 - SHOW - k.y * KEYS, w: k.width * W, h: k.height * KEYS, pressed: pressed || !!lit.get(id)?.pressed });
+        if (!k) return;
+        const b = boxOf(k, on);
+        lit.set(id, { x: b.x - on.width / 2, y: on.height / 2 - b.y, w: b.w, h: b.h, pressed: pressed || !!lit.get(id)?.pressed });
       };
       for (const id of over.values()) mark(id, false);
       for (const h of held.values()) mark(h.id, true);
       for (const id of lately.keys()) mark(id, true);
-      marks.show([...lit.values()]);
+      // Beside what the keys are drawn on, in its units, a hair before it.
+      const { mesh } = marks;
+      const { surface } = on;
+      if (mesh.parent !== surface.parent) surface.parent?.add(mesh);
+      mesh.quaternion.copy(surface.quaternion);
+      mesh.scale.setScalar(((surface.geometry as THREE.PlaneGeometry).parameters.width * surface.scale.x) / on.width);
+      mesh.position.set(0, 0, 0.0015).applyQuaternion(surface.quaternion).add(surface.position);
+      mesh.renderOrder = surface.renderOrder + 0.5;
+      mesh.material.depthTest = (surface.material as THREE.Material).depthTest;
+      marks.show([...lit.values()], on);
     },
     dispose() {
       finish(null);
@@ -542,7 +660,9 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       unheard();
       unread();
       o.scene.remove(group);
+      marks.mesh.removeFromParent();
       marks.dispose();
+      own.dispose();
       board.geometry.dispose();
       (board.material as THREE.Material).dispose();
       texture.dispose();
