@@ -401,6 +401,8 @@ export function layerTools(
     "color",
     {
       kind: "field",
+      holds: () => hex(item()[1]),
+      fits: "color",
       label: () => "Stop color · " + hex(item()[1]),
       act(v) {
         if (!v || !/^#?[0-9a-f]{6}$/i.test(v.trim())) return refuse("Enter #RRGGBB.");

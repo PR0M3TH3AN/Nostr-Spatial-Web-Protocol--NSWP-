@@ -1182,7 +1182,10 @@ client's (docs/plans/agents-panel-in-every-worlds-vr.md, way 4).
     it isn't simply sent. `text` is plain text, with anything unseen but
     line breaks and tabs taken out, at most 8,000 characters
     (`MENU_LIMITS.letter`). Only the newest 60 lines are said, fewer where
-    the whole would be over 64 KiB.
+    the whole would be over 64 KiB. Each conversation has an `id` of its
+    own, and the same one when it is up again: the world keeps what is
+    typed for one apart from the next, and a message for another than the
+    one that is up is refused.
 - the world, at the visitor's press on one of its rows:
   `{ nswp: "menu", tabPress: id }`; on a `field` row, with what they typed:
   `{ nswp: "menu", tabPress: id, typed }`; and a message sent in its

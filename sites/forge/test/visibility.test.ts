@@ -272,3 +272,25 @@ it("tracks a valley below the datum at desktop life size",()=>{
   expect(focus.update(camera,new T.Group(),4,320,()=>0)).toBe(true);
   expect(focus.target.distanceTo(new T.Vector3(120,0,99))).toBeLessThan(.0001);
 });
+
+it("draws near copies before far ones where asked, with their tint, and changes places only for more than half a metre", () => {
+  const make = (near: boolean) => {
+    const g = new T.Group(), m = new ViewInstances(new T.BoxGeometry(.1, .1, .1), new T.MeshBasicMaterial(), 4);
+    [-9, -3, 50, -6].forEach((z, i) => { m.setMatrixAt(i, new T.Matrix4().makeTranslation(0, 0, z)); m.setColorAt(i, new T.Color(i, 0, 0)); });
+    m.nearFirst = near; g.position.set(0, 0, -1); g.add(m); g.updateMatrixWorld();
+    return { g, m, views: new Visibility(), order: () => [0, 1, 2].map((i) => [m.instanceMatrix.array[16 * i + 14], m.instanceColor!.getX(i)]) };
+  };
+  const plain = make(false), a = make(true);
+  for (const it of [plain, a]) { it.views.begin(it.g, eye(0)); expect(it.views.stats.selected).toBe(3); }
+  expect(plain.order()).toEqual([[-9, 0], [-3, 1], [-6, 3]]);
+  expect(a.order()).toEqual([[-3, 1], [-6, 3], [-9, 0]]);
+  expect(a.m.count).toBe(4);
+  // Standing still, nothing is sent again.
+  const version = a.m.instanceMatrix.version;
+  a.views.begin(a.g, eye(0));
+  expect(a.m.instanceMatrix.version).toBe(version);
+  // From behind the second one, looking the same way: the last is nearer than it by little, then by more.
+  const at = (z: number) => { const c = new T.PerspectiveCamera(36, 1, .001, 100); c.position.z = z; c.rotation.y = Math.PI; c.updateMatrixWorld(); return c; };
+  a.views.begin(a.g, at(-10.5));
+  expect(a.order().map(([z]) => z)).toEqual([-9, -6, -3]);
+});

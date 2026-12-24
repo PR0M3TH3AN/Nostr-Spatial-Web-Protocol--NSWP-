@@ -1,3 +1,4 @@
+import { deleteWords } from "./delete-chosen.js";
 import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
@@ -44,7 +45,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
               ? upper(f.panel)
               : (tools[tool] ?? upper(tool))));
   const pan = f.view.active ? "Pan" : "Clear";
-  const active = title === "Editor" && !f.editing ? pan : title;
+  const active = title === "Editor" && !f.editing ? pan : title, deleting = deleteWords(f);
   return {
     width,
     height,
@@ -63,6 +64,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       b.free,
       b.tracing,
       b.alignment.mode,
+      deleting,
     ]),
     draw(g, section, hot, offset, track) {
       const fixed: WorldButton[] = [],
@@ -239,6 +241,13 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           optionX += w + 2;
         }
       }
+      if (deleting && !previewOpen) {
+        const top = options.length ? 128 : 69;
+        font(16, 600);
+        panel(297, top, Math.min(326, g.measureText(deleting).width + 58), 44);
+        icon(toolPaths.Delete, 320, top + 22, 19, "#ff9d8f");
+        text(deleting, 339, top + 22, 16, ink, 600, 270);
+      }
       if (previewOpen) {
         const lights=items.has("arm-indirect-bounce");
         const controls=items.has("arm-probe-pitch");
@@ -311,7 +320,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-/.test(k)?"Wall material":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale|resolution)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,

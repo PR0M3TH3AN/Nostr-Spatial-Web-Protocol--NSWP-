@@ -1,17 +1,18 @@
 import { flora, isGrown, isLow, tallness } from "./flora.js";
-import { frondAtlas, glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
+import { glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
 import { clumps, growClump, type ClumpName } from "./clump-recipe.js";
 import { growLow, lowRecipes, type LowName } from "./low-recipe.js";
 import { leafLighting } from "./leaf-light.js";
 import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
 import { detailAt, type Detail } from "./detail.js";
-import {oak,oakAtlas} from "./oak.js";
+import {oak} from "./oak.js";
 import type {Growth} from "./growth.js";
 import {prepareRoots,rootStride,type PreparedRoots} from "./prepared-roots.js";
 import {windGLSL,type Wind} from "./wind.js";
 import * as T from "three";
-import {evergreen,evergreenAtlas,roughBark} from "./evergreen.js";
+import { LeafPictures } from "./leaf-pictures.js";
+import {evergreen,roughBark} from "./evergreen.js";
 import {canopy} from "./canopy.js";
 import {cardGeometry} from "./plant-card-draw.js";
 import {PlantCards} from "./plant-cards.js";
@@ -235,6 +236,7 @@ export class Planting {
   private miniature=false;
   private coverFade={value:0};
   readonly cards=new PlantCards(this.material);
+  readonly leaves=new LeafPictures();
   private coverCells=new Map<number,{x:number;z:number;active:boolean;plants:Instance[]}>();
   private activeCover:Instance[]=[];
   // Dense grass already fades out completely at 22 m. Keep the 23/24 m
@@ -615,7 +617,7 @@ export class Planting {
       this.spruce.customProgramCacheKey=()=>"forge-evergreen";
       this.spruce.flatShading=false;
       this.spruce.alphaTest=.4;
-      this.spruce.map=evergreenAtlas();
+      this.spruce.map=this.leaves.take("needles");
     }
     return this.spruce;
   }
@@ -626,7 +628,7 @@ export class Planting {
       this.frond.onBeforeCompile=(shader,renderer)=>{this.material.onBeforeCompile(shader,renderer);glow(shader);};
       this.frond.flatShading=false;
       this.frond.alphaTest=.4;
-      this.frond.map=frondAtlas();
+      this.frond.map=this.leaves.take("fronds");
     }
     return this.frond;
   }
@@ -637,7 +639,7 @@ export class Planting {
     material.onBeforeCompile = this.material.onBeforeCompile;
     material.flatShading = false;
     if (textured) {
-      material.map = oakAtlas();
+      material.map = this.leaves.take("oak");
       material.alphaTest = 0.44;
       this.natural = material;
     } else this.wood = material;
@@ -696,7 +698,9 @@ export class Planting {
       const solid=!grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
       const geometry=far ? cardGeometry(far.card,solid) : solid;
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
-      mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
+      const batch = mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
+      // A whole tree's leaves cover what is behind them. At most a few dozen trees are whole at a time.
+      batch.nearFirst = p.trunk>0 && detail===2 && !far;
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1));
       mesh.castShadow = !grass;
       if(far){

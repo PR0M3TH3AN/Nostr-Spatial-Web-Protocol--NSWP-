@@ -24,6 +24,8 @@ import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
+import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
+import { settle } from "./voxel/skins.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import {plantHeight,design,specimenLimit} from "./growth.js";
@@ -35,7 +37,8 @@ import { surfaceTile, surfaceKind } from "./finishes.js";
 import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
 import { corners } from "./voxel/face-edit.js";
-import { hosts, type Host } from "./voxel/openings.js";
+import { chosenCut, entrance as entranceSize, hosts, type Host } from "./voxel/openings.js";
+import { nearest } from "./voxel/sketch.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
 import { BEFORE_GROUND } from "./before-ground.js";
@@ -61,6 +64,7 @@ function overlaps(b: THREE.Box3, x: number, z: number) {
 }
 
 const up = new THREE.Vector3(0, 1, 0);
+const noSkins = [0, 0, 0, 0, 0, 0];
 const boxOf = (p: Part) =>
   new THREE.Box3(
     new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(0.001),
@@ -68,7 +72,7 @@ const boxOf = (p: Part) =>
   );
 
 /** Recipe-space grid. Box faces and the terrain share a metre. Fade subpixel lines by footprint in each eye. */
-function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"]) {
+function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"],skins?:SkinTable) {
   const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
   mat.onBeforeCompile = (shader) => {
@@ -76,8 +80,10 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
     if(building) shader.uniforms.forgeTile={value:surfaceTile()};
+    // Handed over with either program: three.js keeps the uniforms of the last one it built.
+    if(skins) Object.assign(shader.uniforms,skins.uniforms);
     shader.vertexShader =
-      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") +
+      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") + (skins?.on ? skinPars(instanced) : "") +
       "varying vec3 coord;\nvarying vec3 axis;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
@@ -86,7 +92,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
           // Measure in the brush plane so an oblique wall still has metre marks.
           coord.xz=planCenter+position.xz*vec2(length(instanceMatrix[0].xz),length(instanceMatrix[2].xz));
           coord.y=instanceMatrix[3].y+position.y*instanceMatrix[1].y;
-        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;"),
+        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins?.on ? skinVertex(instanced) : ""),
       );
     shader.fragmentShader =
       (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
@@ -122,7 +128,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
       );
     if(coat) shader.fragmentShader=shader.fragmentShader
       .replace("#include <alphamap_fragment>",`
-        int coatSlot=surfaceKind>=8.?8:7;
+        ${skins?.on?slotGLSL:"int coatSlot=surfaceKind>=8.?8:7;"}
         float coatWeight=1.;
         float coatShade=1.;
         float stackWeight=1.;
@@ -136,7 +142,9 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         if(coatOn||fgPack.x>=0.){${normalGLSL}
         ${applyNormal}}`);
   };
-  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
+  coat?.maps.use(mat);
+  skins?.users.push(mat);
+  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid") + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "");
   return mat;
 }
 
@@ -181,8 +189,10 @@ export class Blockout {
   captureObjects(){return [this.boxes,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
+  /** Materials of single walls, floors and ceilings. */
+  readonly skins=new SkinTable();
   get materialAtlas(){return this.cladding.atlas;}
-  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true,this.cladding));
+  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true,this.cladding,undefined,this.skins));
   private readonly preview = new SketchLayer(true);
   readonly alignment=new Alignment();
   tracing=false;
@@ -434,6 +444,8 @@ export class Blockout {
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
+  /** The sea's level in metres, where there is one. */
+  get seaM(){ const mm=this.plan?.wet ? this.plan.sea??openSea(this.plan,true) : undefined; return mm===undefined ? undefined : mm/1000; }
   /** Whether there is a sea here, with or without rivers and lakes beside it. */
   isSea(){ return !!this.plan?.wet && (this.plan.sea!==undefined || openSea(this.plan,true)!==undefined); }
   private bindLandscape(maps?:RegionMaps){
@@ -778,7 +790,7 @@ export class Blockout {
   private target = new THREE.Vector3();
   private readonly ground = gridMaterial(false,this.guides,false,undefined,this.cladding.shade);
   private readonly wornGrid = weathered(gridMaterial(false,this.guides), true,this.cladding);
-  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding), MAX_BLOCKS * MAX_PARTS);
+  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding,undefined,this.skins), MAX_BLOCKS * MAX_PARTS);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
   private readonly lightGuides = new LightGuides();
@@ -797,6 +809,8 @@ export class Blockout {
   private readonly opening = new THREE.LineSegments(
     this.outline.geometry, new THREE.LineBasicMaterial({ color: 0x91ffcf, depthTest: false, transparent: true }),
   );
+  /** One wall that was chosen by pointing at it, filled in: from above, a line alone is lost beside the room's own. */
+  private readonly pane = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ color: 0x91ffcf, depthTest: false, depthWrite: false, transparent: true, opacity: 0.4 }));
   private readonly fill = new THREE.HemisphereLight(0xf3f7ff, 0x636979);
   private readonly sun = new THREE.DirectionalLight(0xfff2db);
   // The editor can always pick every bulb. Only four slots enter the
@@ -811,7 +825,7 @@ export class Blockout {
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
-  private hover: typeof this.pick = null;
+  hover: typeof this.pick = null;
   private lastScale = 0;
   constructor(
     private scene: THREE.Scene,
@@ -832,8 +846,8 @@ export class Blockout {
     this.planting=new Planting(model,this.wind);
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
-    this.threshold.visible = this.ghost.visible = false;
-    this.threshold.renderOrder = 5;
+    this.threshold.visible = this.ghost.visible = this.pane.visible = false;
+    this.threshold.renderOrder = this.pane.renderOrder = 5;
     this.ghost.frustumCulled = false;
     this.ghost.renderOrder = 4;
     this.guideLine.setAttribute("position",this.guidePoints);
@@ -841,7 +855,7 @@ export class Blockout {
     this.stroke.frustumCulled=false;
     this.stroke.renderOrder=7;
     model.add(this.sketches.mesh,this.preview.mesh,this.stroke,this.alignment.mesh);
-    model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.ghost);
+    model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.pane, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
     this.boxes.geometry.setAttribute("finishKind",this.finishKind);
@@ -905,11 +919,12 @@ export class Blockout {
     const paint=s.paint??original;
     return {...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
   }
+  private keyOf(s:Studio,palette:Paint){return JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange,...skinColors(s)]);}
   *stageStructures(s:Studio){
     // Traced sketches own live geometry and stay on the synchronous path.
     if(s.blocks.some(b=>b.sketch))return;
     const palette=this.palette(s);
-    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
+    const key=this.keyOf(s,palette);
     if(key===this.structureKey)return;
     const install=yield* this.buildStructures(s,palette,true);
     return {key,install};
@@ -942,7 +957,7 @@ export class Blockout {
       }
       this.scene.background = s.atmosphere ? this.water.sky : new THREE.Color(s.sky);
     }
-    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
+    const key=this.keyOf(s,palette);
     const changed=this.structureKey!==key;
     if(changed) {
       this.plantingDirty=true;
@@ -978,9 +993,29 @@ export class Blockout {
   private owners = new Uint16Array(0);
   // Share the existing instanced draw. A distant enclosed room keeps its
   // original roof and a single shell, while physics keeps every opening.
-  private shells=new Map<number,{bounds:THREE.Box3;far:boolean; rooms:{index:number;lead:number;proxy:THREE.Matrix4;original:THREE.Matrix4}[]}>();
+  private shells=new Map<number,{bounds:THREE.Box3;far:boolean; rooms:{index:number;lead:number;proxy:THREE.Matrix4;original:THREE.Matrix4;skins?:{far:number[];near:number[]}}[]}>();
   get distantRooms(){let n=0;for(const c of this.shells.values())if(c.far)n+=c.rooms.length;return n;}
   private trim: {start:number; end:number; bounds:THREE.Box3; visible:boolean}[] = [];
+  // Everything that moves with a box from slot to slot.
+  private lanes:THREE.BufferAttribute[]=[];
+  private skinUp?:THREE.InstancedBufferAttribute;
+  private skinDown?:THREE.InstancedBufferAttribute;
+  private setSkin(slot:number,six:number[]){
+    this.skinUp!.setXYZ(slot,six[0]!,six[1]!,six[2]!);
+    this.skinDown!.setXYZ(slot,six[3]!,six[4]!,six[5]!);
+  }
+  /** Ceilings with a material of their own, by part. They go with the roofs. */
+  private panels:{part:number;index:number;matrix:THREE.Matrix4}[]=[];
+  private readonly nothing=new THREE.Matrix4().makeScale(0,0,0);
+  private hangPanels(){
+    if(!this.panels.length)return;
+    for(const p of this.panels){
+      const slot=this.slots[p.part];
+      this.boxes.setMatrixAt(slot,this.roofs.cutaway||this.masked.includes(p.index)?this.nothing:p.matrix);
+      this.boxes.instanceMatrix.addUpdateRange(slot*16,16);
+    }
+    this.boxes.instanceMatrix.needsUpdate=true;
+  }
   private swapSlots(a:number,b:number) {
     if (a===b) return;
     const left=this.owners[a], right=this.owners[b];
@@ -988,7 +1023,7 @@ export class Blockout {
     this.slots[right]=a;
     this.owners[a]=right;
     this.owners[b]=left;
-    for (const attr of [this.boxes.instanceMatrix,this.boxes.instanceColor!,this.finishKind,this.planCenter]) {
+    for (const attr of this.lanes) {
       const data=attr.array, width=attr.itemSize;
       for(let i=0;i<width;i++){
         const temp=data[a*width+i];
@@ -1049,11 +1084,12 @@ export class Blockout {
         if(!this.masked.includes(room.index))this.boxes.setMatrixAt(slot,matrix);
         this.tmp.setFromMatrixPosition(matrix).applyMatrix4(this.ranges[room.index].inverse);
         this.planCenter.setXY(slot,this.tmp.x,this.tmp.z);
+        if(room.skins)this.setSkin(slot,far?room.skins.far:room.skins.near);
         first=Math.min(first,slot);
       }
     }
     if (first<this.boxes.count) {
-      for (const attr of [this.boxes.instanceMatrix,this.boxes.instanceColor!,this.finishKind,this.planCenter]) {
+      for (const attr of this.lanes) {
         // Keep outstanding drag/mask ranges until the renderer consumes them.
         attr.addUpdateRange(first*attr.itemSize,(this.boxes.count-first)*attr.itemSize);
         attr.needsUpdate=true;
@@ -1070,7 +1106,9 @@ export class Blockout {
     const finishKind=staged?new THREE.InstancedBufferAttribute(new Uint8Array(capacity),1):this.finishKind;
     const colliders:typeof this.colliders=[],ranges:typeof this.ranges=[],trim:typeof this.trim=[];
     const shells:typeof this.shells=new Map();
-    if(!staged)this.sketches.reset();
+    const rows=s.blocks.some(b=>b.skins)?new SkinRows(s.paint):undefined,faces:number[]=[],panels:typeof this.panels=[];
+    const six=[0,0,0,0,0,0];
+    if(!staged){this.sketches.reset();this.sketches.rows=rows;}
     const ports = sockets(s.blocks, s.joints);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
     let i = 0;
@@ -1086,6 +1124,7 @@ export class Blockout {
         continue;
       }
       let hasTrim=false;
+      const dressed=rows&&b.skins?new RoomSkins(b,rows):undefined;
       for (const piece of architecture(b, ports[index])) {
         const box = boxOf(piece);
         const ceiling = !!b.roof && piece.y === b.y + b.h;
@@ -1093,10 +1132,18 @@ export class Blockout {
         const optional=piece.detail && !piece.glow;
         hasTrim ||= !!optional;
         colliders.push({ box, index, floor: !!piece.support, ramp:piece.ramp, upper:piece.upper, detail: piece.detail, ceiling, optional });
-        if (ceiling || (piece.upper && this.groundCutaway)) matrix.makeScale(0,0,0);
+        const hung=ceiling&&hasCeiling(b)?ceilingPanel(b):undefined;
+        if(hung){
+          const box=boxOf(hung);
+          matrix.makeScale(hung.w/1000,hung.h/1000,hung.d/1000).setPosition(box.getCenter(this.tmp));
+          panels.push({part:i,index,matrix:matrix.clone().premultiply(plan)});
+        }
+        else if (ceiling || (piece.upper && this.groundCutaway)) matrix.makeScale(0,0,0);
         else matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
         boxes.setMatrixAt(i, matrix.premultiply(plan));
-        planCenter.setXY(i,(piece.x+piece.w/2)/1000,(piece.z+piece.d/2)/1000);
+        const placed=hung??piece;
+        planCenter.setXY(i,(placed.x+placed.w/2)/1000,(placed.z+placed.d/2)/1000);
+        if(rows)faces.push(...(dressed?.box(piece,six)??noSkins));
         finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
         color.setHex(piece.accent ? accent : primary);
         if (b.profile && piece.accent && !piece.glow) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
@@ -1120,7 +1167,7 @@ export class Blockout {
           if(!shells.has(id))shells.set(id,{bounds:new THREE.Box3(),far:false,rooms:[]});
           const cell=shells.get(id)!;
           cell.bounds.union(bounds);
-          cell.rooms.push({index,lead,original,proxy});
+          cell.rooms.push({index,lead,original,proxy,...(rows?{skins:{near:faces.slice(lead*6,lead*6+6),far:dressed?dressed.shell([]):noSkins}}:{})});
         }
       }
       if(staged)yield;
@@ -1132,6 +1179,7 @@ export class Blockout {
       this.colliders=colliders;
       this.ranges=ranges;
       this.nearbyBlocks=this.indexBlocks();
+      this.panels=panels;
       if(staged){
         this.sketches.reset();
         this.boxes.instanceMatrix.array.set(boxes.instanceMatrix.array.subarray(0,i*16));
@@ -1149,13 +1197,24 @@ export class Blockout {
       });
       this.roofs.finish();
       this.sketches.finish();
+      this.skins.install(rows);
+      if(rows&&!this.skinUp){
+        // Only a world with such a wall keeps these: 16 bytes a box. Four numbers where three are read keep them aligned.
+        const lane=()=>new THREE.InstancedBufferAttribute(new Uint16Array(MAX_BLOCKS*MAX_PARTS*4),4);
+        this.boxes.geometry.setAttribute("skinUp",this.skinUp=lane());
+        this.boxes.geometry.setAttribute("skinDown",this.skinDown=lane());
+      }
+      if(rows)for(let j=0;j<i;j++){for(let k=0;k<6;k++)six[k]=faces[j*6+k];this.setSkin(j,six);}
       if (this.slots.length<i) {
         this.slots=new Uint16Array(i);
         this.owners=new Uint16Array(i);
       }
       for(let j=0;j<i;j++)this.slots[j]=this.owners[j]=j;
       this.boxes.count = i;
-      for (const attr of [this.finishKind, this.planCenter]) {
+      const own=rows?[this.skinUp!,this.skinDown!]:[];
+      if(this.boxes.instanceColor)this.lanes=[this.boxes.instanceMatrix,this.boxes.instanceColor,this.finishKind,this.planCenter,...own];
+      this.hangPanels();
+      for (const attr of [this.finishKind, this.planCenter, ...own]) {
         attr.clearUpdateRanges();
         if (i) attr.addUpdateRange(0,i * attr.itemSize);
         attr.needsUpdate = true;
@@ -1391,6 +1450,7 @@ export class Blockout {
     this.sketches.cutaway(hide);
     this.preview.cutaway(hide);
     for (const mesh of this.roofs.meshes) mesh.visible = !hide && mesh.count > 0;
+    this.hangPanels();
   }
   // Intersect only the small analytic brush boxes. During a drag use the plane through its first point.
   private readonly contact=new THREE.Vector3();
@@ -1496,8 +1556,10 @@ export class Blockout {
       // A first tap selects. Drag the selected surface itself to reposition.
       if (selected && (this.handles.begin(this.ray, at, this.screenUp) ||
           (this.hover && !this.hover.light && this.pick?.index === this.hover.index && this.handles.slide(this.ray, at)))) {
-        if (this.handles.active === "move") {
-          this.moving = [...connected(this.state,this.pick!.index)];
+        const body = this.handles.active === "move", wall = body ? this.hover ? this.wallAt(this.hover.index, at) : undefined : this.wallOfDot();
+        if (body) this.moving = [...connected(this.state,this.pick!.index)];
+        if (body || wall !== undefined) {
+          this.tapped = { wall, was: this.wallTarget };
           this.wallTarget = undefined;
         }
         this.start = at.toArray();
@@ -1505,9 +1567,12 @@ export class Blockout {
         this.pending = this.selectedBlock;
         return true;
       }
+      const again = !!this.hover && !this.hover.light && !this.pick?.light && this.pick?.index === this.hover.index;
       this.pick = this.hover;
-      // Pointed at, the whole piece is chosen: no longer the one wall or opening from the list.
+      // Pointed at, the whole piece is chosen. A room that is chosen already gives the wall one points at, and that wall gives the room again.
+      const was = this.wallTarget;
       this.wallTarget = undefined;
+      if (again) this.chooseWall(this.wallAt(this.hover!.index, at), was);
       this.highlight();
       return false;
     }
@@ -1612,7 +1677,7 @@ export class Blockout {
       const [x,z]=worldPoint(b,pts[i]), [u,v]=worldPoint(b,pts[(i+1)%pts.length]);
       this.threshold.visible=true;
       this.threshold.position.set((x+u)/2000,b.y/1000+0.01,(z+v)/2000);
-      this.threshold.scale.set(1.5,0.02,1.2);
+      this.threshold.scale.set(entranceSize(b).width/1000,0.02,1.2);
       this.threshold.rotation.y=-Math.atan2(v-z,u-x);
     }
   }
@@ -1759,7 +1824,7 @@ export class Blockout {
             this.lastKnot=[x,z];
             const p=toPlan(selected.frame,x,z,true), line=knots(selected);
             line[this.handles.active]=[Math.round(p.x),Math.round(p.z)];
-            b=reshape(selected,line);
+            b=settle(selected,reshape(selected,line));
             if (this.follow && this.terrain) fitTrail(b,this.terrain);
           }
         } else if (this.handles.active === "move") {
@@ -1863,22 +1928,25 @@ export class Blockout {
     this.outline.rotation.y = -radians(b.frame);
   }
   private showOpening(b?: Block) {
+    this.pane.visible = false;
     this.threshold.visible = this.opening.visible = !!b && b.type === "room" && b.w >= 3000 && b.d >= 3000;
     if (!this.opening.visible || !b) return;
+    this.opening.material.color.setHex(0x91ffcf);
     const side = b.door ?? "+Z";
     const across = side === "+X" || side === "-X";
     const sign = side === "+X" || side === "+Z" ? 1 : -1;
+    const door = entranceSize(b);
     this.opening.position.set(
       b.x + b.w / 2 + (across ? sign * (b.w - b.thickness) / 2 : 0),
-      b.y + 1100,
+      b.y + door.height / 2,
       b.z + b.d / 2 + (across ? 0 : sign * (b.d - b.thickness) / 2),
     ).multiplyScalar(0.001);
     this.opening.position.applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.rotation.y = this.threshold.rotation.y = -radians(b.frame);
     this.threshold.position.copy(this.opening.position);
     this.threshold.position.y = (b.y + 10) / 1000;
-    this.threshold.scale.set(across ? 1.2 : 1.5, 0.02, across ? 1.5 : 1.2);
-    this.opening.scale.set(across ? b.thickness : 1500, 2200, across ? 1500 : b.thickness).multiplyScalar(0.001);
+    this.threshold.scale.set(across ? 1.2 : door.width / 1000, 0.02, across ? door.width / 1000 : 1.2);
+    this.opening.scale.set(across ? b.thickness : door.width, door.height, across ? door.width : b.thickness).multiplyScalar(0.001);
   }
   // Keep collision at the committed revision. Hide only the old instance
   // transforms while the ghost is shown, restoring them even on cancellation.
@@ -1905,10 +1973,11 @@ export class Blockout {
         this.maskPart(i,hide,plan);
       }
     }
+    this.hangPanels();
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
-    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.outline];
+    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
   }
   cancel() {
     this.draftMark=undefined;
@@ -1933,6 +2002,7 @@ export class Blockout {
     this.invalid = "";
     this.outline.material.color.setHex(0xffbb58);
     this.handles.active = undefined;
+    this.tapped = undefined;
     this.lastKnot=undefined;
     this.moving = [];
     this.ghost.visible = false;
@@ -1945,7 +2015,39 @@ export class Blockout {
     const bulb=this.pick?.light && this.bulbs[this.pick.index];
     this.lightGuides.select(bulb && bulb.visible ? bulb.position : undefined,this.selectedLight);
   }
+  /** One wall of the chosen room and which of its openings, -1 for the wall itself. */
   wallTarget?:{index:number;wall:Host;cut:number};
+  /** A press on a room that is chosen already. It moves the room, or chooses one wall of it where nothing moved. */
+  private tapped?:{wall?:Host;was?:{index:number;wall:Host;cut:number}};
+  private chooseWall(wall:Host|undefined,was:typeof this.wallTarget){
+    if(wall===undefined||!this.pick||was?.index===this.pick.index&&was.wall===wall)return;
+    this.wallTarget={index:this.pick.index,wall,cut:-1};
+  }
+  /** The wall whose resize dot is held. Seen from above, the dot stands in the middle of the wall, where one presses. */
+  private wallOfDot():Host|undefined{
+    const b=this.selectedBlock,side=this.handles.active;
+    if(b?.type!=="room"||this.handles.clipping)return;
+    const all=hosts(b),wall=typeof side==="number"?side<0?all[-side-1]:undefined:all.find(w=>w===side);
+    return wall===undefined||b.gone?.includes(wall)?undefined:wall;
+  }
+  /** The wall of a room at this place, in metres. None on its floor or roof, or where the wall is gone. */
+  private wallAt(index:number,at:THREE.Vector3):Host|undefined{
+    const b=this.state.blocks[index],y=at.y*1000;
+    if(b?.type!=="room"||y<b.y+100||y>b.y+b.h+5)return;
+    const p=toPlan(b.frame,at.x*1000,at.z*1000,true),rim=corners(b),all=hosts(b);
+    let best=b.thickness/2+60,found:Host|undefined;
+    rim.forEach((a,i)=>{
+      const n=nearest(a,rim[(i+1)%rim.length],[p.x,p.z]),d=Math.hypot(n[0]-p.x,n[1]-p.z);
+      if(d<best&&!b.gone?.includes(all[i])){best=d;found=all[i];}
+    });
+    return found;
+  }
+  /** One wall was chosen by pointing at it, or the room again: what a press on Delete would take now. */
+  get chosenWords(){
+    const t=this.wallTarget,b=this.selectedBlock;
+    if(!b)return "Selection cleared";
+    return t&&t.index===this.pick?.index&&t.cut<0?"One wall chosen · Delete takes only this wall":b.type;
+  }
   private highlightWall(b:Block) {
     const target=this.wallTarget;
     if(!target || this.tool!=="select" || target.index!==this.pick?.index || b.type!=="room")return;
@@ -1953,16 +2055,24 @@ export class Blockout {
     if(i<0)return;
     const pts=corners(b),a=pts[i],c=pts[(i+1)%pts.length],dx=c[0]-a[0],dz=c[1]-a[1];
     const length=Math.hypot(dx,dz);
-    const cuts=b.openings?.filter(o=>o.wall===target.wall);
-    const cut=cuts?.[target.cut]??cuts?.[0];
+    const cut=chosenCut(b.openings?.filter(o=>o.wall===target.wall),target.cut);
     const along=(cut?.offset??0)*(!b.sketch&&i>=2?-1:1)/length;
     const height=cut?.height??b.loft?.rise??b.h;
     this.threshold.visible=false;
     this.opening.visible=true;
+    // Red, like Delete, where the wall was taken out.
+    const gone=!!b.gone?.includes(target.wall),color=gone?0xff9d8f:0x91ffcf;
+    this.opening.material.color.setHex(color);
+    this.pane.visible=!cut;
+    this.pane.material.color.setHex(color);
+    this.pane.material.opacity=gone?.15:.4;
     this.opening.rotation.y=-radians(b.frame)-Math.atan2(dz,dx);
     this.opening.position.set(a[0]+dx*(.5+along),b.y+(cut?.sill??0)+height/2,a[1]+dz*(.5+along))
       .multiplyScalar(.001).applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.scale.set(cut?.width??length,height,b.thickness+20).multiplyScalar(.001);
+    this.pane.position.copy(this.opening.position);
+    this.pane.rotation.copy(this.opening.rotation);
+    this.pane.scale.copy(this.opening.scale);
   }
   highlight() {
     this.selectLightGuide();
@@ -1994,6 +2104,7 @@ export class Blockout {
     const s = structuredClone(this.state);
     const b = this.pending;
     const pulled = this.handles.active;
+    const tapped = this.tapped;
     const spawn=this.draftSpawn,zone=this.draftZone;
     const error=this.traceError, plants=this.draftPlants, mark=this.draftMark;
     this.cancel();
@@ -2037,7 +2148,7 @@ export class Blockout {
     if (!b && this.sketching) throw Error("Trace a longer shape.");
     if (pulled !== undefined && b && this.pick) {
       const p = this.selectedBlock!;
-      if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) return this.state;
+      if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) { if (tapped && (pulled === "move" || tapped.wall !== undefined)) { this.chooseWall(tapped.wall, tapped.was); this.highlight(); } return this.state; }
       if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
       return layout(s,this.halfExtent,this.maxHeightM>24);

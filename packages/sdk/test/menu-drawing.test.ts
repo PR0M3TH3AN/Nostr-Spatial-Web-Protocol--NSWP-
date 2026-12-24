@@ -1,5 +1,5 @@
 import { vi, describe, expect, it } from "vitest";
-import { createMenuDrawing, boxAt, chatAt, drawBar, drawSheet, kindLaid, layChat, laySheet, layBar, tabsBand, wrapWords, type Measure } from "../src/menu-drawing.js";
+import { createMenuDrawing, boxAt, chatAt, chatPresses, drawBar, drawSheet, kindLaid, layChat, laySheet, layBar, tabsBand, wrapWords, type Measure } from "../src/menu-drawing.js";
 import { createControls, type UiItemView } from "../src/ui/model.js";
 import { scrollMore, SHEET_LOOK } from "../src/ui/sheet-look.js";
 
@@ -358,6 +358,15 @@ describe("links in the headset's room chat (docs/backlog/vr-chat-paste-and-links
     expect(chatAt(L, first.x - 3, first.y + first.h / 2)).toBeNull();
   });
 
+  it("in a headset, a link takes only a press on itself; Send and the box beside it, which only open the keyboard, one beside them too", () => {
+    const L = layChat(room(true, { who: "Ana", text: "https://grove.bitblocks.network/" }), "room", { measure, height: 600 });
+    const at = (b: { x: number; y: number }) => chatPresses(L).find((p) => p.x === b.x && p.y === b.y)!;
+    expect(at(L.links[0]!.box).careful).toBe(true);
+    expect(at(L.send).careful).toBeUndefined();
+    expect(at(L.write).careful).toBeUndefined();
+    expect(at(L.close).careful).toBeUndefined();
+  });
+
   it("breaks an address too long for a row, every piece of it the link, none wider than the panel", () => {
     const long = `https://grove.bitblocks.network/${"a".repeat(80)}`;
     const L = layChat(room(true, { who: "Ana", text: long }), "room", { measure, height: 600 });
@@ -484,6 +493,42 @@ describe("what a hand points at", () => {
       expect(boxAt(L, id, 0), id).not.toBeNull();
       const left = change((hot) => drawn((g) => drawSheet(g, many, L, { scale: 1, hot, hollow: hot })), id).come;
       expect(left.filter((x) => x.endsWith(`, ${edge}) ${line}`) || x.endsWith(`, ${fill})`)), id).toEqual([]);
+    }
+  });
+
+  it("drawn alone, it is the same thing as on the whole sheet, and the rows away from it are left out", () => {
+    const L = laySheet(v, "s", { measure, width: 780 });
+    const sheet = (id: string, part?: { x: number; y: number; w: number; h: number }) => drawn((g) => drawSheet(g, v, L, { scale: 1, hot: id, ...(part ? { part } : {}) }));
+    for (const id of ["tab:t", "act:a", "act:vol", "pin", "close"]) {
+      const b = boxAt(L, id, 0)!;
+      const alone = sheet(id, b);
+      expect(alone.length, id).toBeLessThan(sheet(id).length);
+      expect(alone.filter((x) => x.endsWith(`, ${edge}) ${line}`)), id).toEqual(sheet(id).filter((x) => x.endsWith(`, ${edge}) ${line}`)));
+    }
+    const B = layBar(v, { measure });
+    const key = B.keys.find((k) => k.id === "act:a")!;
+    expect(drawn((g) => drawBar(g, v, B, { scale: 1, hot: "act:a", part: key })).filter((x) => x.endsWith(`, ${edge}) ${line}`))).toHaveLength(1);
+  });
+
+  it("shown over the pictures by the caller, going from row to row draws neither of them anew", () => {
+    const c = createControls({ title: "A world" });
+    c.add({ id: "a", section: "s", label: "One", act, hotbar: true }, { id: "b", section: "s", label: "Two", act });
+    for (const aimedApart of [true, false]) {
+      const painted: string[] = [];
+      const g: object = new Proxy({}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => g), set: () => true });
+      vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => g }) });
+      vi.stubGlobal("Path2D", class {});
+      try {
+        const d = createMenuDrawing(c, { aimedApart, painted: (what) => painted.push(what) });
+        d.section = "s";
+        d.paint();
+        painted.length = 0;
+        for (const id of ["act:a", "act:b"]) ((d.aimed = d.hollow = id), d.paint());
+        ((d.barAimed = d.barHollow = "act:a"), d.paint());
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(painted).toEqual(aimedApart ? [] : ["sheet", "sheet", "bar"]);
     }
   });
 

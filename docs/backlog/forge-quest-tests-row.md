@@ -48,6 +48,8 @@ What follows describes the version before this.
 - **A new drawing order since the evening of 23 December 2026** (02:50 UTC on the 24th; Forge 5626bc68, commit 58dc1337): buildings, rocks and fences are drawn before the
   ground. On the laptop that made three of four Bellwater views 2 to 4 ms cheaper. So results of any speed test, and of "Drawing order",
   from before and after that minute are not compared with each other. Every result names its build.
+- **Changed once more the same night** (04:17 UTC on the 24th; Forge f8704bec, commit a3bf9a7a): the nearest whole trees are drawn first. The same
+  holds: no comparing across that minute.
 - **Drawing order, 2 minutes** (written 2026-12-22, not live yet): two places on Bellwater, each drawn in three orders, there and
   back. The panel says which order is worth using, with every reading. BitBrowser only, because it needs the graphics time.
   Its result goes to BitPulse by itself since the change after NSWP 2209.
@@ -68,3 +70,22 @@ The owner never types an address on the Quest. A test starts from a menu row, a 
 
 The owner starts any test on the Quest from My Worlds with one press, finishes it without help or a panel in the way, reads the
 result without leaving VR, and finds it in BitPulse without having sent it.
+
+## 2026-12-23: a test's map would not load
+
+- **Said by the owner:** "I could not get the performance test maps to load in forge for someone reason. Were they stored on Nostr or in
+  forges website storage correctly?"
+- **Where the maps are:** on the Forge's own website, not on Nostr. Every piece of both maps answers there and matches its hash, and both
+  maps open at a desk.
+- **A fault found:** the editor always counts as being played, so the browser asks "Leave site?" when a test opens its page, and again
+  between the parts of the smaller-picture test. In a headset that question may not be seen. Whether it is the cause isn't known: it has
+  been so since 15 December, and tests have run since.
+- **To do (the Forge):** leave on purpose, after the drawing is kept; a trial that fails on any such question; a reason that stays on the
+  panel where a test can't open; and a try with a large, unsaved world.
+- **Shown the same night, on a desktop** (Forge 5626bc68, a made-up account, a large unsaved world): the question comes for both maps, and
+  while a large save is running. Unanswered, the page stays and My Worlds goes on saying "Opening performance test…". The large world
+  itself doesn't stop a test. Forge f8704bec still had the fault.
+- **Mended, live since 23 December 23:48** (04:48 UTC on the 24th; Forge 35bf77c9, NSWP 2362): a test's page opens at the first press,
+  and nothing asks. Seen on the live site from a desktop, with a changed drawing: Bellwater, back, and Palm Bay. Not tried on a Quest.
+  Where a test can't open, My Worlds says why and the words stay. If a map still doesn't open in the headset, the question wasn't the
+  cause: say what stands in My Worlds then.

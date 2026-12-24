@@ -100,6 +100,8 @@ export interface UiFeed {
   send(text: string): string | null;
   /** Ask for the post with this key to be deleted. Returns a few words if it couldn't even be tried, or null. */
   remove(key: string): string | null;
+  /** Whose feed it is now, as a number: another one each time a feed is attached, 0 with none. */
+  about(): number;
   view(): FeedView;
 }
 
@@ -113,6 +115,7 @@ export function createUiFeed(changed: () => void, now: () => number = () => Date
   let version = 0;
   let count = 0;
   let asked = 0;
+  let ups = 0;
   const bump = () => {
     version++;
     changed();
@@ -126,6 +129,7 @@ export function createUiFeed(changed: () => void, now: () => number = () => Date
   return {
     attach(next) {
       opts = next;
+      ups++;
       posts = [];
       unsent = "";
       loading = false;
@@ -215,6 +219,7 @@ export function createUiFeed(changed: () => void, now: () => number = () => Date
         });
       return null;
     },
+    about: () => (opts ? ups : 0),
     view() {
       const who = typeof opts?.who === "function" ? opts.who() : (opts?.who ?? "");
       // A deletion is a request relays may honour: said plainly, so nobody posts on the strength of it.

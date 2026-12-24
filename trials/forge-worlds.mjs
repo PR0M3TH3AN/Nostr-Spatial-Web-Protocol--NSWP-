@@ -6,6 +6,8 @@ import { chromium } from "playwright-core";
 import { ROOT, SEALED, siteRules, fulfill } from "./lib.mjs";
 import { simulateAccount, kept } from "./forge-private.mjs";
 import { packIndex, unpackShelf } from "../sites/forge/src/library.ts";
+import { newRecipe, normalize as recipeOf } from "../sites/forge/src/voxel/recipe.ts";
+import { studio } from "../sites/forge/src/voxel/studio.ts";
 
 const dist = join(ROOT, "sites/forge/dist"), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -14,12 +16,22 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".json": "applic
 const browser = await chromium.launch({ channel: "chrome", headless: true,
   args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const errors = [];
-async function open(viewport) {
+/** As many tufts of grass as a world can hold, at places that don't pack. */
+function largeWorld() {
+  const recipe = newRecipe(7), s = (recipe.studio = studio());
+  let n = 7919;
+  const next = () => (n = (n * 48271) % 2147483647);
+  s.plants = Array.from({ length: 16384 }, () => ({ kind: "grass", x: (next() % 60000) - 30000, z: (next() % 60000) - 30000, scale: 60 + (next() % 80) }));
+  return JSON.stringify(recipeOf(recipe));
+}
+const large = Buffer.from(largeWorld());
+async function open(viewport, at = "/") {
   const ctx = await browser.newContext({ viewport });
   await ctx.route("**/*", (route) => {
     const u = new URL(route.request().url());
     if (u.protocol === "blob:" || u.protocol === "data:") return route.continue();
     if (u.origin !== origin) return route.abort();
+    if (u.pathname === "/large-world.json") return fulfill(route, { status: 200, headers: siteRules(dist)("/"), contentType: "application/json", body: large });
     const file = normalize(join(dist, u.pathname === "/" ? "/index.html" : u.pathname));
     if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
     return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
@@ -28,7 +40,8 @@ async function open(viewport) {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(12000);
-  await page.goto(origin + "/");
+  // A busy computer may take its time to open a page. What the trial checks comes after that, with the times it had.
+  await page.goto(origin + at, { timeout: 40000 });
   await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 40000 });
   await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).click();
   await page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click();
@@ -40,7 +53,7 @@ async function open(viewport) {
     async saveAs(name) {
       await panel.getByLabel("Save as", { exact: true }).fill(name);
       await panel.getByRole("button", { name: "Apply Save as", exact: true }).click();
-      await panel.getByText("Account save confirmed · " + name).first().waitFor();
+      await panel.getByText("Saved to your account · " + name).first().waitFor();
     },
     shot: (name) => shots && page.screenshot({ path: join(shots, name + ".png") }),
   };
@@ -57,7 +70,7 @@ try {
   await a.button("Keep it").click();
   await a.button("Delete world…").click();
   await a.button("Delete world").click();
-  await a.says("Deleted Old mill · Deleted worlds can bring it back");
+  await a.says("Deleted Old mill · Deleted worlds can bring it back for 30 days");
   assert.equal(await a.button(/^Old mill ·/).count(), 0);
   await a.shot("deleted");
   console.log("a world is deleted after one question, and can be kept at that question");
@@ -68,6 +81,7 @@ try {
   assert.equal(await b.button(/^Old mill ·/).count(), 0);
   await b.button("Deleted worlds · 1").click();
   await b.shot("bin-phone");
+  await b.button(/^Old mill · deleted .* · 30 days left$/).waitFor();
   await b.button(/^Old mill · deleted/).click();
   await b.says("Old mill is back in My Worlds");
   await b.button(/^Old mill ·/).waitFor();
@@ -112,7 +126,7 @@ try {
   kept.lose = (slot) => slot === "forge-library-v1" && ++lost > 0;
   await a.panel.getByLabel("Save as", { exact: true }).fill("Lighthouse");
   await a.panel.getByRole("button", { name: "Apply Save as", exact: true }).click();
-  await a.panel.getByText("Saved on this device · Still sending it to your account").first().waitFor({ timeout: 60000 });
+  await a.panel.getByText("Safe on this device. Still sending Lighthouse to your account.").first().waitFor({ timeout: 60000 });
   await a.shot("unfinished");
   assert.ok(lost > 1, "it was sent once only");
   const pieces = () => [...kept.db.values()].filter((e) => e.kind === 37304).length, before = pieces();
@@ -123,6 +137,35 @@ try {
   for (const end = Date.now() + 60000; !await listed(); await a.page.waitForTimeout(250)) assert.ok(Date.now() < end, "the next visit didn't finish the save");
   assert.equal(pieces(), before + 1, "more was written than the list");
   console.log("a save cut off in the middle is finished on the next visit, and only what was missing is written");
+
+  // A large world goes in more pieces than an account took before, and building goes on meanwhile.
+  const d = await open({ width: 1180, height: 900 }, "/?recipe=/large-world.json");
+  kept.slow = 1200;
+  await d.panel.getByLabel("Save as", { exact: true }).fill("Meadow");
+  await d.panel.getByRole("button", { name: "Apply Save as", exact: true }).click();
+  await d.says(/^Safe on this device\. Saving to your account: 2 of \d+\./);
+  await d.shot("large-going");
+  const root = () => d.page.evaluate(() => window.__nswpTest.state.forge.root), first = await root();
+  const note = (words) => d.page.waitForFunction((w) => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note?.includes(w), words, { polling: 50 });
+  await d.page.evaluate(() => window.__nswpTest.controls.run("fg-tab-lighting"));
+  await d.page.waitForFunction(() => window.__nswpTest.controls.run("fg-sky", "#102030"), null, { polling: 100 });
+  await d.page.waitForFunction((was) => window.__nswpTest.state.forge.ready && window.__nswpTest.state.forge.root !== was, first);
+  const second = await root();
+  // Still on its way, so the next one waits behind it.
+  await note("Saving to your account: ");
+  await d.page.evaluate(() => window.__nswpTest.controls.run("fg-save"));
+  await note("Safe on this device");
+  const versions = () => unpackShelf(kept.read("forge-library-v1").data).then((l) => l.rows.filter((r) => r.name === "Meadow").map((r) => r.root));
+  for (const end = Date.now() + 60000; (await versions()).length < 2; await d.page.waitForTimeout(250)) assert.ok(Date.now() < end, "the save made meanwhile didn't follow: " + (await versions()).length);
+  kept.slow = 0;
+  assert.deepEqual((await versions()).sort(), [first, second].sort());
+  await note("Saved to your account · Meadow");
+  await d.shot("large-saved");
+  const e = await open({ width: 390, height: 844 });
+  await e.button(/^Meadow ·/).click();
+  await e.button("Open world").click();
+  await e.page.waitForFunction((r) => window.__nswpTest.state.forge.root === r, second, { timeout: 30000 });
+  console.log("a large world is saved while building goes on, what was changed meanwhile follows, and another browser opens it");
   assert.deepEqual(errors, []);
   console.log("forge worlds: all checks passed");
 } finally {

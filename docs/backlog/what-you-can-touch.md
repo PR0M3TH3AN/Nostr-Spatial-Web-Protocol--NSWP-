@@ -11,7 +11,17 @@
 - **Asked again, 2026-12-23:** "still in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I still
   need to hunt around for buttons." The answer is in kit 0.178.0 ([check 139](../owner-quest-checks.md)): the way to an open menu's buttons
   shows, what is lit is what is pressed, and a press just beside a button counts. The owner's own room, Cyberspace and the Airlock get
-  it with BitPortal's next release. A stronger light on what is pointed at comes after.
+  it with BitPortal's next release.
+- **And in Cyberspace, the same evening:** "these hands in cyberspacestill dont have the pointers for the menus." BitPortal's own pages
+  had no line at all yet. It is built and goes live once its tests in a made-up headset are green.
+- **Live in the kit's worlds since kit 0.179.0** (2026-12-23, late evening): what a hand points at gets a white line round it and a light
+  over it, and the line stays with the hand that points while the other hangs. On kit 0.178.0 a hanging hand took it away: in a
+  made-up headset a door stayed dark in 60 of 60 frames ([two-hands-one-aim](two-hands-one-aim.md)). Not yet tried on a Quest.
+- **A press beside a row, by what the row does (asked 2026-12-24, by BitPortal's session and the orchestrator):** the kit's help for a
+  swaying hand went by a row's first word, and so missed rows that sign, tip or follow. Built for the next kit: every row of the
+  kit is in one of two lists (`packages/sdk/src/press-boxes.ts`), `press-rows.test.ts` fails on one in neither, and a world's own row
+  takes only a press on itself until it says `careful: false`. The Forge's own rows and its arm tools have to say it. Not yet tried on
+  a Quest.
 - **State (2026-12-22):** the pointer line is built in the kit and our own worlds' page, meant for kit 0.173.2, and not yet
   tried on a Quest ([check 120](../owner-quest-checks.md)). Still to do for it: the template's page, Godot, the Forge (which
   has a line of its own), and the switches for a world and a visitor. The grab mark is built
@@ -20,6 +30,7 @@
   aware pointer. Some menus I still need to hunt around for buttons." See "On the menus" below: built in the kit and in our own
   worlds' page for kit 0.178.0, not yet tried on a Quest ([check 139](../owner-quest-checks.md)). Still to take it up, each
   with the same helper (`createMenuAim`): the template, BitPortal's room, the Forge's panels, COMBATRIG, and the Godot addon.
+  A conversation's answers and the named buttons of a panel a world draws itself (`buttons`) are found the same way since the same kit.
 - **Related:** [things-to-pick-up-and-an-inventory](things-to-pick-up-and-an-inventory.md),
   [how-things-are-held](how-things-are-held.md), and [Quest check 111](../owner-quest-checks.md).
 

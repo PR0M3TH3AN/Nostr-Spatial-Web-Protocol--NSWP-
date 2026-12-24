@@ -53,6 +53,25 @@ with main on a sealed desktop page on the laptop, Bellwater with 30 strokes each
 
 The first stroke after new land arrives still plants everything.
 
+## Large, detailed worlds (2026-12-24)
+
+The owner: "I'm noticing that on larger maps with more detail, the sculpting the ground terrain is taking way longer than the
+sculpting test level."
+
+- **The map's size alone is not it.** Working out 5,000 ground heights with 250 strokes spread over the map took 690 ms at
+  64 m, 8 ms at 320 m and 3 ms at 640 m (laptop, a made-up world, one thread). What counts is **how many strokes lie over
+  each other in one place**: at 64 m, 14 strokes took 70 ms and 740 took 1,790 ms. Every old stroke under the brush is
+  worked out again, for the preview and for each plant.
+- **The plants.** After a stroke that changes where a plant may stand, all plants of the world are worked out again. The
+  sculpting test's world has about 2,300.
+- **The mend planned so far would skip these worlds.** It works out only the plants the stroke can reach, but goes back to
+  all of them where woods are saved as a rule, where water or roads are cut anew, or where a region is full. A large, detailed
+  world is likely to have one of these, so that way needs its own answer.
+- **Not known:** how the time divides in such a world, on the laptop or on a Quest. That is measured first.
+
+Done also means: a stroke in a world with hundreds of strokes, an ocean and painted forests feels like one in the sculpting
+test, with the same ground and the same plants as today.
+
 ## Done looks like
 
 - On the owner's Quest 3S, a short stroke and a long one both feel "instant" in the Quest tests' sculpting run, and the lag

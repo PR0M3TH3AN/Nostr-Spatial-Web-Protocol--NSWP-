@@ -957,5 +957,5 @@ export function door(entry: string): void {
   }
   if (doors.has(id) || doors.size >= 24) return;
   doors.set(id, words(d.label, 80) || "A door");
-  controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id) ?? "A door", short: "Door", act: () => tell({ type: "door", id }) });
+  controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id) ?? "A door", short: "Door", careful: true, act: () => tell({ type: "door", id }) });
 }

@@ -5,20 +5,22 @@ import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
 import {Workbench} from "./studio-bench.js";
 import {effectTools} from "./fx-tools.js";
-import {designs} from "./decal-data.js";
+import {offered} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {USER_ACTION,slots} from "./input-map.js";
 import {comparisonButton,actions as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
+import { skinTools } from "./skin-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
+import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
-import { hosts, front, placeOpening, wallLength, type Host } from "./voxel/openings.js";
+import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, wallLength, type Host } from "./voxel/openings.js";
 import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
@@ -29,7 +31,7 @@ import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
 import { resize } from "./voxel/joints.js";
-import { brushName, deletePiece, deleteRow } from "./delete-chosen.js";
+import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import {largeLimits} from "./regional-budget.js";
 import { sliderStep, withStepRows } from "./slider-steps.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
@@ -61,8 +63,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     workspace: () => f.wrist.workspace(),
     icon: "raise",
     note: () => f.wrist.hint ?? (
-      f.panel==="comments" && f.pen.reviews.open ? "BitLogin sync is private to you. Agent sharing is separate. Local copies stay unencrypted." :
-      f.panel==="comments" ? "Local, unencrypted · Close to draw. Tap to pin, drag to sketch. Reopen Comments to add text." :
+      f.panel==="comments" && f.pen.reviews.open ? "Sync is private to you. Sending to an inbox is separate. The copies on this device aren't encrypted." :
+      f.panel==="comments" ? "Tap a spot or draw, then say what should change. Comments stay on this device until you send one." :
       f.panel==="studio" ? "Select a part to edit. Save on this device or to your private BitLogin draft." :
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Invite builders to edit the same revision." :
@@ -231,6 +233,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({
     id:"fg-path-width",kind:"field",
+    holds:()=>String((b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth)/1000), fits:"number",
     hidden:()=>b.tool==="path"?f.inXR:!(b.tool==="select" && b.selectedBlock?.sketch?.width),
     label:()=>"Path width · "+metres(b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth),
     act(value) {
@@ -255,7 +258,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     on: () => !!b.guides.value, act() { b.guides.value = b.guides.value ? 0 : 1; },
   });
   add({
-    id: "fg-angle", kind: "field", hidden: noBlock,
+    id: "fg-angle", kind: "field", holds: () => String((b.selectedBlock?.frame?.angle ?? 0) / 100), fits: "number", hidden: noBlock,
     label: () => (b.state.joints?.some(pair => pair.includes(b.pick?.index ?? -1)) ? "Group angle" : "Angle") +
       " · " + (b.selectedBlock?.frame?.angle ?? 0)/100 + "°",
     act: value => change(s => {
@@ -279,7 +282,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         const pts=knots(p);
         for (let j=1;j<pts.length;j++) {
           const i=(p.sketch.entrance!+j)%pts.length;
-          if (distance(pts[i],pts[(i+1)%pts.length])>=1500+2*p.thickness) {
+          if (distance(pts[i],pts[(i+1)%pts.length])>=entranceSize(p).width+2*p.thickness && doorFits(p,i)) {
             p.sketch.entrance=i;
             if (p.steps) p.steps=f.supportDepth(p,true);
             return;
@@ -288,7 +291,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         throw Error("No other edge fits this doorway.");
       }
       if (p.steps) throw Error("Remove the stairs before turning the entrance.");
-      p.door = cycle([...faces], p.door ?? "+Z");
+      // Past the walls that are too short for its door.
+      do p.door = cycle([...faces], p.door ?? "+Z"); while (!doorFits(p,p.door));
     }),
   });
   // Only offer shared walls that are actually present. Cache by immutable
@@ -305,23 +309,25 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     return w!==undefined&&hosts(p).includes(w)?w:front(p);
   };
   const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
-  const cut=()=>cuts()[target()?.cut??0]??cuts()[0];
+  const cut=()=>chosenCut(cuts(),target()?.cut);
   const focusWall=(w:Host,which=0)=>{
     b.wallTarget={index:b.pick!.index,wall:w,cut:which};
     b.highlight();
     c.add();
   };
   const wallHidden=()=>!room()||b.tool!=="select";
+  const gone=()=>!!b.selectedBlock?.gone?.includes(wall());
+  const noWall=()=>wallHidden()||gone();
   add({id:"fg-room-kit",icon:"room",hidden:wallHidden,
     label:()=>"Room kit · "+(b.selectedBlock?.profile??"Original"),
     act:()=>change(s=>restyle(s,b.pick!.index,cycle([...profiles,undefined],b.selectedBlock?.profile),false))});
   add({id:"fg-room-wall-side",icon:"room",hidden:wallHidden,
     label:()=>{
       const p=b.selectedBlock,w=wall();
-      return p?"Wall "+(typeof w==="number"?w+1:w)+" · "+metres(Math.round(wallLength(p,w)))+(w===front(p)?" · entrance":""):"Wall";
+      return p?"Wall "+(typeof w==="number"?w+1:w)+" · "+metres(Math.round(wallLength(p,w)))+(gone()?" · taken out":w===front(p)?" · entrance":""):"Wall";
     },act:()=>focusWall(cycle(hosts(b.selectedBlock!),wall()))});
   for(const [key,label] of [["window","Add window"],["passage","Add passage"],["pair","Flank entrance with windows"]] as const)
-    add({id:"fg-room-wall-"+key,icon:"room",label,hidden:()=>wallHidden()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cut()),
+    add({id:"fg-room-wall-"+key,icon:"room",label,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cuts().length),
       act:async()=>{
         const w=wall(),n=cuts().length;
         await change(s=>{
@@ -331,17 +337,30 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         });
         if(room()&&cuts().length>n)focusWall(w,n);
       }});
+  add({id:"fg-room-wall-delete",icon:"close",tone:"warn",careful:true,hidden:()=>noWall()||!!b.selectedBlock?.loft,label:"Take this wall out",
+    act:async()=>{
+      const w=wall();
+      await change(s=>deleteWall(s,b.pick!.index,w));
+      if(room())focusWall(w);
+    }});
+  add({id:"fg-room-wall-restore",icon:"room",hidden:()=>wallHidden()||!gone(),label:"Put a plain wall back",
+    act:async()=>{
+      const w=wall();
+      await change(s=>restoreWall(s,b.pick!.index,w));
+      if(room())focusWall(w);
+    }});
   const cutHidden=()=>wallHidden()||!cut();
-  add({id:"fg-room-wall-cut",icon:"size",hidden:cutHidden,
-    label:()=> (cut()?.sill?"Window":"Passage")+" · "+(cuts().indexOf(cut())+1)+" of "+cuts().length,
-    act:()=>focusWall(wall(),(cuts().indexOf(cut())+1)%cuts().length)});
+  const nth=()=>cuts().indexOf(cut()!);
+  add({id:"fg-room-wall-cut",icon:"size",hidden:()=>wallHidden()||!cuts().length,
+    label:()=>cut()?(cut()!.sill?"Window":"Passage")+" · "+(nth()+1)+" of "+cuts().length:"Windows and passages · "+cuts().length,
+    act:()=>focusWall(wall(),(nth()+1)%cuts().length)});
   for(const [key,label,min,max] of [["offset","Slide along wall",-45000,45000],["width","Opening width",500,6000],
       ["sill","Sill above floor",300,6000],["height","Opening height",400,6000]] as const){
     const id="fg-room-wall-"+key;
     sliderStep.set(id,50);
     environment.slider(id,label,()=>cutHidden()||key==="sill"&&!cut()?.sill,
       ()=>cut()?.[key]??0,n=>change(s=>{
-        const i=b.selectedBlock!.openings!.indexOf(cut());
+        const i=b.selectedBlock!.openings!.indexOf(cut()!);
         s.blocks[b.pick!.index].openings![i][key]=n;
       }),max,min,metres);
   }
@@ -350,20 +369,21 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       const w=wall();
       await change(s=>{
         const p=s.blocks[b.pick!.index];
-        p.openings!.splice(b.selectedBlock!.openings!.indexOf(cut()),1);
+        p.openings!.splice(b.selectedBlock!.openings!.indexOf(cut()!),1);
         if(!p.openings!.length)delete p.openings;
       });
       if(room())focusWall(w);
     }});
+  skinTools(f,{add,change,environment,wall,gone,hidden:wallHidden,refresh:()=>c.add()});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
-  const wingHidden=()=>wallHidden()||!!b.selectedBlock?.sketch;
+  const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
   environment.slider("fg-room-wall-depth","Wing depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
   add({id:"fg-room-wall-extend",icon:"room",hidden:wingHidden,label:"Add connected wing",
     act:()=>change(s=>{
       const w=wall();
       if(typeof w==="string")extendRoom(s,b.pick!.index,w,wingDepth);
     })});
-  const bayHidden=()=>wallHidden()||!canClip(b.selectedBlock,!!b.state.joints?.some(pair=>pair.includes(b.pick!.index)));
+  const bayHidden=()=>noWall()||!canClip(b.selectedBlock,!!b.state.joints?.some(pair=>pair.includes(b.pick!.index)));
   environment.slider("fg-room-wall-span","Bay width",bayHidden,()=>bayWidth,async n=>{bayWidth=n;c.add();},12000,1500,metres);
   environment.slider("fg-room-wall-pull","Bay depth",bayHidden,()=>bayDepth,async n=>{bayDepth=n;c.add();},6000,500,metres);
   for(const [id,label,sign] of [["bay","Project bay",1],["recess","Inset bay",-1]] as const)
@@ -569,6 +589,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     add({
       id: "fg-size-" + axis,
       kind: "field",
+      holds: () => String((b.selectedBlock?.[axis] ?? 0) / 1000),
+      fits: "number",
       label: () => name + " · " + metres(b.selectedBlock?.[axis] ?? 0),
       hidden: () => noBlock() || (!!b.selectedBlock?.sketch && axis!=="h"),
       act: (v) =>
@@ -605,15 +627,15 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }),
   });
   add({
-    id:"fg-coat-tint",kind:"field",hidden:noBlock,
+    id:"fg-coat-tint",kind:"field",holds:()=>hex(b.selectedBlock?.tint??(b.state.paint??original)[b.selectedBlock?.finish??"gray"]),fits:"color",hidden:noBlock,
     label:()=>{
       const block=b.selectedBlock;
       const color=block?.tint??(b.state.paint??original)[block?.finish??"gray"];
       return "Selected color · #"+color.toString(16).padStart(6,"0");
     },
     act:value=>{
-      if(!value||!/^#[0-9a-f]{6}$/i.test(value))return f.refuse("Enter #RRGGBB.");
-      return change(s=>{s.blocks[b.pick!.index].tint=parseInt(value.slice(1),16)});
+      if(!value||!/^#?[0-9a-f]{6}$/i.test(value.trim()))return f.refuse("Enter #RRGGBB.");
+      return change(s=>{s.blocks[b.pick!.index].tint=parseInt(value.trim().replace("#",""),16)});
     }
   });
   environment.link({
@@ -753,13 +775,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         if(!n&&!mix.some((v,j)=>j!==i&&v))return f.refuse("Keep at least one species in the forest.");
         mix[i]=n;c.add();
       });
-  add({id:"fg-plant-replant",label:"Apply mix to last forest",hidden:()=>noForest()||!b.state.marks?.some(m=>m.kind==="forest"),
+  add({id:"fg-plant-replant",label:"Apply mix to last forest",hidden:()=>noForest()||!lastForest(),
     act:()=>change(s=>{
-      const mark=[...s.marks!].reverse().find(m=>m.kind==="forest")!;
+      const mark=lastForest(s)!;
       mark.fringe=b.forestFringe;
       if(b.forestMix)mark.mix=[...b.forestMix];else delete mark.mix;
     })});
-  const lastForest=(s=b.state)=>s.marks?.filter(m=>m.kind==="forest").at(-1);
+  const lastForest=(s=b.state)=>s.marks?.filter(m=>m.kind==="forest"&&!m.sow).at(-1);
   add({id:"fg-plant-real",label:"Real-sized trees in last forest",hidden:()=>noForest()||!lastForest()||!!lastForest()!.real,
     act:()=>change(s=>{lastForest(s)!.real=true;})});
   plantTools(f,add,environment.slider,change);
@@ -990,7 +1012,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   environment.slider("fg-sky-turn","Rotate sky",absent,()=>Math.round((b.state.backdrop?.yaw??0)/15)%24,
     async n=>{await change(s=>{s.backdrop!.yaw=n*15;});},23,0,n=>n*15+"°");
   for (const axis of ["x","y","z"] as const) add({
-    id: "fg-sky-" + axis, kind: "field", hidden: absent,
+    id: "fg-sky-" + axis, kind: "field", holds: () => String((b.state.backdrop?.[axis] ?? 0) / 1000), fits: "number", hidden: absent,
     label: () => "Sky origin " + axis.toUpperCase() + " · " + metres(b.state.backdrop?.[axis] ?? 0),
     act: value => change(s => {
       if (!value?.trim() || !Number.isFinite(Number(value))) throw Error("Enter the source coordinate in metres.");
@@ -1023,10 +1045,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       max,min,key==="range"?metres:n=>n+" cd");
   environment.slider("fg-light-height","Placement height",()=>false,()=>Math.round(b.lightHeight/100),
     async n=>{b.lightHeight=n*100;c.add();},40,5,n=>metres(n*100));
-  add({id:"fg-sky", kind:"field", hidden:()=>!!b.state.atmosphere,
+  add({id:"fg-sky", kind:"field", holds:()=>hex(b.state.sky), fits:"color", hidden:()=>!!b.state.atmosphere,
     label:()=>"Sky · "+hex(b.state.sky), act(value){
-      if(!value || !/^#[0-9a-f]{6}$/i.test(value)) return f.refuse("Use a color such as #637184.");
-      return change(s=>{s.sky=parseInt(value.slice(1),16);});
+      if(!value || !/^#?[0-9a-f]{6}$/i.test(value.trim())) return f.refuse("Use a color such as #637184.");
+      return change(s=>{s.sky=parseInt(value.trim().replace("#",""),16);});
     }});
   for(const [key,name,max] of [
     ["fill","Ambient",400],["sun","Sun",600],["azimuth","Sun direction",359],["elevation","Sun altitude",90]
@@ -1041,7 +1063,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
   add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
   add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,
-    act(){stamp.kind=cycle(designs,stamp.kind);stamp.erase=false;c.add();}});
+    act(){stamp.kind=cycle(offered,stamp.kind);stamp.erase=false;c.add();}});
   for (const [key,label,max,step] of [["size","Decal width",49,100],["angle","Turn decal",359,1]] as const){
     const min=key==="size"?100:0;
     add({id:"fg-decal-"+key,hidden:noDecal,label,kind:"slider",
@@ -1049,7 +1071,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       act(v){const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=max){stamp[key]=min+n*step;c.add();}}});
   }
   add({id:"fg-decal-opacity",hidden:noDecal,label:"Opacity",kind:"slider",slider:{value:()=>stamp.opacity,max:()=>100,text:()=>stamp.opacity+"%"},act(v){stamp.opacity=Number(v);c.add();}});
-  add({id:"fg-decal-tint",hidden:noDecal,label:()=>"Tint #"+stamp.tint.toString(16).padStart(6,"0"),kind:"field",act(v){if(v&&/^#?[a-f0-9]{6}$/i.test(v)){stamp.tint=parseInt(v.replace("#",""),16);c.add();}}});
+  add({id:"fg-decal-tint",hidden:noDecal,label:()=>"Tint #"+stamp.tint.toString(16).padStart(6,"0"),kind:"field",holds:()=>hex(stamp.tint),fits:"color",act(v){if(v&&/^#?[a-f0-9]{6}$/i.test(v)){stamp.tint=parseInt(v.replace("#",""),16);c.add();}}});
   add({id:"fg-decal-erase",hidden:noDecal,label:"Erase decals",on:()=>stamp.erase,act(){stamp.erase=!stamp.erase;c.add();}});
   const panels=f.displays;
   const sign=()=>panels.current;
@@ -1072,7 +1094,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   control({id:"fg-sign-new",icon:"note",label:"Copy settings to a new sign",hidden:()=>!panels.selected,act(){
     panels.draft={...sign(),id:"",y:0};delete panels.draft.soil;panels.selected="";
   }});
-  control({id:"fg-sign-text",kind:"field",label:()=>"Text · "+sign().text,act:v=>update({text:v?.trim()??""})});
+  control({id:"fg-sign-text",kind:"field",holds:()=>sign().text,label:()=>"Text · "+sign().text,act:v=>update({text:v?.trim()??""})});
   const verbs={benchmark:"Quest comparison",none:"Display",toggle:"Switch",start:"Start game",stop:"Stop game",wind:"Toggle wind",level:"Travel to level",gate:"Gate · open on signal",spawn:"Prop · spawn on signal",remove:"Prop · remove on signal"};
   control({id:"fg-sign-benchmark",icon:"vr",label:"Make a Quest test button",hidden:()=>sign().action==="benchmark",
     act:()=>update({...comparisonButton,level:undefined,hold:undefined})});
@@ -1099,20 +1121,20 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     return inputName()+" → "+(linked.length?"Signal "+channel+" → "+linked.join(", "):"Match the signal on the device")+" · Explore to test";
   },act(){}});
   control({id:"fg-sign-channel",label:()=>"Signal · "+sign().channel,hidden:()=>["level","benchmark"].includes(sign().action),act:()=>update({channel:sign().channel%16+1})});
-  control({id:"fg-sign-next",kind:"field",label:()=>"When on · "+(sign().next||"Same text"),act:v=>update({next:v?.trim()??""})});
+  control({id:"fg-sign-next",kind:"field",holds:()=>sign().next??"",label:()=>"When on · "+(sign().next||"Same text"),act:v=>update({next:v?.trim()??""})});
   for(const [key,state] of [["idleLabel","off"],["activeLabel","on"]] as const)control({
-    id:"fg-sign-"+key,kind:"field",label:()=>"Status when "+state+" · "+(sign()[key]||state.toUpperCase()),
+    id:"fg-sign-"+key,kind:"field",holds:()=>sign()[key]??"",label:()=>"Status when "+state+" · "+(sign()[key]||state.toUpperCase()),
     hidden:()=>!activePanel(sign())||sign().switch==="Panel",
     act:v=>update({[key]:v?.trim()||undefined})
   });
   control({id:"fg-sign-font",label:()=>"Typeface · "+sign().font,act:()=>update({font:cycle(fonts,sign().font)})});
   control({id:"fg-sign-style",label:()=>"Surface · "+sign().style,act:()=>update({style:cycle(styles,sign().style)})});
-  control({id:"fg-sign-custom",kind:"field",label:"Custom color · #RRGGBB",act:v=>{
+  control({id:"fg-sign-custom",kind:"field",holds:()=>hex(sign().color),fits:"color",label:"Custom color · #RRGGBB",act:v=>{
     if(!v||!/^#?[0-9a-f]{6}$/i.test(v.trim()))return f.refuse("Use a color such as #ffedc0.");
     return update({color:parseInt(v.trim().replace("#",""),16)});
   }});
   control({id:"fg-sign-color",label:()=>"Color · "+hex(sign().color),act:()=>update({color:cycle(tones,sign().color)})});
-  control({id:"fg-sign-width",kind:"field",label:()=>"Width 0.2–8 m · "+metres(sign().width),act:v=>update({width:Math.round(Number(v)*1000)})});
+  control({id:"fg-sign-width",kind:"field",holds:()=>String(sign().width/1000),fits:"number",label:()=>"Width 0.2–8 m · "+metres(sign().width),act:v=>update({width:Math.round(Number(v)*1000)})});
   for(const dir of [-1,1]){
     const suffix=dir>0?"-plus":"-minus";
     control({id:"fg-sign-y"+suffix,hidden:()=>!panels.selected,label:()=>dir>0?"Lift 10 cm":"Lower 10 cm",act:()=>update({y:sign().y+dir*100})});
@@ -1148,6 +1170,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-spawn-reset",icon:"rewind",hidden:()=>inactive()||!b.state.entities,
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
   section = "comments";
+  f.pen.sends.ask = (then) => askWorldSigner(c, { presenting: () => f.inXR })("messages", "lay this ready for your agents", then);
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
     () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
     () => c.run("messages-setup"));
