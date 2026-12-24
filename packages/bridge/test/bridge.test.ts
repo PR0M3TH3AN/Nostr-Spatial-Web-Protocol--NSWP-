@@ -473,6 +473,40 @@ describe("a program whose page went", () => {
     await k.over();
   }, 60000);
 
+  it("counts its 30 minutes from the page's last word, not from when the Bridge missed it", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    // The computer slept with the headset: it misses the page only as it wakes.
+    later(20 * MIN);
+    await k.until(() => k.b.state().kept === 1);
+    later(31 * MIN);
+    const late = await k.go({ back: back as string });
+    expect(late.waited).toBe(true);
+    expect(k.questions.at(-1)).toMatchObject({ again: true });
+    await Promise.all([a.close(), late.close()]);
+    await k.over();
+  }, 60000);
+
+  it("stays with a silent page that speaks again while another is being let in", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    later(26_000);
+    const coming = k.go({ back: back as string });
+    while (k.b.state().busy !== "connecting") await new Promise((r) => setTimeout(r, 1));
+    a.type("echo awake-$$\n");
+    const page = await coming;
+    await page.until((x) => x.channel!.readyState === "closed");
+    expect(page.waited).toBe(false);
+    expect(page.frames).toEqual([]);
+    await a.until(new RegExp(`awake-${pid}`));
+    expect(k.b.state()).toMatchObject({ sessions: 1, kept: 0, opened: 1 });
+    await Promise.all([a.close(), page.close()]);
+    await k.over();
+  }, 60000);
+
   it("is one page's when two bring its secret at the same moment, and the other's only with a yes", async () => {
     const k = await kept();
     const a = await k.go();
