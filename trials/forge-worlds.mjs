@@ -198,7 +198,26 @@ try {
       assert.equal(kept.db.size, signed);
     }
   }
-  const g = await open({ width: 1180, height: 900 }), full = standing();
+  /** Which drawings this browser has. */
+  const onDevice = (page) => page.evaluate(async () => {
+    const db = await new Promise((r) => { const q = indexedDB.open("forge-device", 1); q.onsuccess = () => r(q.result); });
+    const keys = await new Promise((r) => { const q = db.transaction("revisions").objectStore("revisions").getAllKeys(); q.onsuccess = () => r(q.result); });
+    db.close();
+    return [...new Set([...keys, ...Object.keys(localStorage)].flatMap((k) => /^forge:user:[0-9a-f]{64}:([0-9a-f]{64})$/.exec(k)?.[1] ?? []))];
+  });
+  const roots = async (name) => (await unpackShelf(kept.read("forge-library-v1").data)).rows.filter((r) => r.name === name).map((r) => r.root);
+  const g = await open({ width: 1180, height: 900 }), full = standing(), h = await open({ width: 390, height: 844 });
+  const meadow = await roots("Meadow"), mill = await roots("Old mill");
+  // Both have been opened on both devices, the mill last.
+  for (const p of [g, h]) for (const world of ["Meadow", "Old mill"]) {
+    if (!(await p.button(new RegExp("^" + world + " ·")).isVisible())) await p.page.evaluate(() => window.__nswpTest.controls.run("fg-back"));
+    await p.button(new RegExp("^" + world + " ·")).click();
+    await p.button("Open world").click();
+    await p.page.waitForFunction((w) => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note.startsWith("Opened " + w), world);
+    await p.page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click();
+  }
+  const has = async (page, some) => { const all = await onDevice(page); return some.filter((r) => all.includes(r)).length; };
+  for (const p of [g, h]) assert.ok(await has(p.page, meadow) > 0 && await has(p.page, mill) > 0);
   for (const world of ["Old mill", "Meadow"]) {
     await g.button(new RegExp("^" + world + " ·")).click();
     await g.button("Delete world…").click();
@@ -207,7 +226,9 @@ try {
   }
   await g.button("Deleted worlds · 2").click();
   await places(g, "computer");
-  const h = await open({ width: 390, height: 844 });
+  await h.page.reload();
+  await ready(h.page);
+  if (!(await h.button("Deleted worlds · 2").isVisible())) await h.page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click();
   await h.button("Deleted worlds · 2").click();
   await places(h, "phone");
   assert.deepEqual(standing(), full);
@@ -227,11 +248,17 @@ try {
   kept.slow = 0;
   await g.page.waitForFunction(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note?.includes("Meadow is deleted for good"), null, { timeout: 90000 });
   const left = standing();
+  assert.deepEqual([await has(g.page, meadow), await has(g.page, mill) > 0], [0, true], "this device keeps what was deleted for good, or forgot too much");
   // A phone that had the old list open: bringing it back is refused there, and the other deleted world still comes back.
   await h.button("Bring back Meadow").click();
   await h.says("This world was deleted for good.");
   await h.button("Bring back Old mill").click();
   await h.says("Old mill is back in My Worlds");
+  // The other device hears of it at its next look.
+  await h.page.reload();
+  await ready(h.page);
+  await h.page.waitForFunction(() => /account revisions/.test(window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note ?? ""), null, { timeout: 40000 });
+  assert.deepEqual([await has(h.page, meadow), await has(h.page, mill) > 0], [0, true], "the other device keeps what was deleted for good, or forgot too much");
   const k = await open({ width: 1180, height: 900 });
   await k.button(/^Old mill ·/).waitFor();
   assert.equal(await k.button(/^Meadow ·/).count() + await k.button(/^Deleted worlds/).count(), 0);

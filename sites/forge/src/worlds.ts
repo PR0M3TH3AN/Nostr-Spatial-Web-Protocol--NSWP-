@@ -521,7 +521,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     try {
       sendingNow = "Deleting " + what + " for good…";
       c.add();
-      cloud.signings = new Signings({ getItem: () => localStorage.getItem(times), setItem: (_, v) => localStorage.setItem(times, v) });
+      cloud.signings = new Signings(near, times);
       cloud.told = ({ done, of, wait }) => {
         if (owner !== who) return;
         sendingNow = "Deleting " + what + " for good" + (of > 1 ? ": " + done + " of " + of + " versions." : "…") + (wait ? " Goes on in " + wait + " seconds." : "");
@@ -533,7 +533,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await settle(cloud);
       check(owner);
       // There is room again.
-      if (done) try { localStorage.removeItem(localPrefix(owner) + "full"); } catch { /* The next save finds out. */ }
+      if (done) try { near.removeItem(localPrefix(owner) + "full"); } catch { /* The next save finds out. */ }
       tries = 0;
       sendingNow = "";
       const words = done ? what + " is deleted for good" : name + " is back in My Worlds. Nothing was deleted";
