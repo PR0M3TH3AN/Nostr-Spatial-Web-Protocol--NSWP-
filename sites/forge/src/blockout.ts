@@ -1871,6 +1871,7 @@ export class Blockout {
   private showOpening(b?: Block) {
     this.threshold.visible = this.opening.visible = !!b && b.type === "room" && b.w >= 3000 && b.d >= 3000;
     if (!this.opening.visible || !b) return;
+    this.opening.material.color.setHex(0x91ffcf);
     const side = b.door ?? "+Z";
     const across = side === "+X" || side === "-X";
     const sign = side === "+X" || side === "+Z" ? 1 : -1;
@@ -1979,6 +1980,12 @@ export class Blockout {
     });
     return found;
   }
+  /** One wall was chosen by pointing at it, or the room again: what a press on Delete would take now. */
+  get chosenWords(){
+    const t=this.wallTarget,b=this.selectedBlock;
+    if(!b)return "Selection cleared";
+    return t&&t.index===this.pick?.index&&t.cut<0?"One wall chosen · Delete takes only this wall":b.type;
+  }
   private highlightWall(b:Block) {
     const target=this.wallTarget;
     if(!target || this.tool!=="select" || target.index!==this.pick?.index || b.type!=="room")return;
@@ -1991,6 +1998,8 @@ export class Blockout {
     const height=cut?.height??b.loft?.rise??b.h;
     this.threshold.visible=false;
     this.opening.visible=true;
+    // Red, like Delete, where the wall was taken out.
+    this.opening.material.color.setHex(b.gone?.includes(target.wall)?0xff9d8f:0x91ffcf);
     this.opening.rotation.y=-radians(b.frame)-Math.atan2(dz,dx);
     this.opening.position.set(a[0]+dx*(.5+along),b.y+(cut?.sill??0)+height/2,a[1]+dz*(.5+along))
       .multiplyScalar(.001).applyMatrix4(this.transform(b.frame,this.previewFrame));
