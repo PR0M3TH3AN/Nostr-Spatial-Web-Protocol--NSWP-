@@ -8,6 +8,10 @@
   UI/UX thing for picking up items laying around. Like guns or other objects. Kinda like we have the seats in the church or
   benches".
 - **Who:** the NSWP builder, in the kit, so every world has it without doing anything. Then Forge and the other worlds.
+- **Asked again, 2026-12-23:** "still in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I still
+  need to hunt around for buttons." The answer is in kit 0.178.0 ([check 139](../owner-quest-checks.md)): the way to an open menu's buttons
+  shows, what is lit is what is pressed, and a press just beside a button counts. The owner's own room, Cyberspace and the Airlock get
+  it with BitPortal's next release. A stronger light on what is pointed at comes after.
 - **State (2026-12-22):** the pointer line is built in the kit and our own worlds' page, meant for kit 0.173.2, and not yet
   tried on a Quest ([check 120](../owner-quest-checks.md)). Still to do for it: the template's page, Godot, the Forge (which
   has a line of its own), and the switches for a world and a visitor. The grab mark is built
