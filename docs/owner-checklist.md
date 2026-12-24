@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 18:15. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-24, 12:42 UTC. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -32,7 +32,7 @@ You never type an address on the Quest: each step names the menu or button.
      stays, tell the orchestrator.
 - [ ] **2c. A comment from a world to your agents** (Quest check 143, three minutes; live in our worlds since 2026-12-24, kit 0.181.0). In the
   Gallery, in VR: menu, **Travel**, **Comment to an agent**. Mark a spot, say what it is about, press Send. Then open BitAgents: the
-  comment waits there with **Send here**. In the Forge, use B right after making a comment until its next release.
+  comment waits there with **Send here**. The Forge has its own check, 5m.
 - [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
   press Leave room on your wrist. The line should come up above the board, not on its words.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
@@ -136,6 +136,13 @@ You never type an address on the Quest: each step names the menu or button.
      under **Keep this version**.
   3. Go back and press **Let … older versions go**. Those can't be brought back. Then save a world and open it again.
   4. Later it may say once more that your BitRelay storage is full. The new words say that the earlier days go too while it is full.
+- [ ] **5m. The Forge: say a comment and send it to an agent** (Quest check 147, four minutes; live since 2026-12-24,
+  Forge d290ada8).
+  1. Reload the Forge once and open a world of yours in VR. Choose **Comments** on your wrist.
+  2. Point at something, hold **A** or **X**, say what should change, and let go. The pin and your words are the comment.
+  3. Press **B**, or **Send to an agent** on your wrist. The Forge says "Waiting in BitAgents. Open it to send."
+  4. Open BitAgents. A card shows your words and what goes along. Choose the conversation and press **Send here**.
+  5. To draw instead: pull the trigger and draw, then hold **A** or **X** and say what you mean. **Y** takes a line back.
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?

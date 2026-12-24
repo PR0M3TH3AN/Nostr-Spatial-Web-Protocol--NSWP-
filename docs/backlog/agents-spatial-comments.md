@@ -10,6 +10,8 @@
   send a comment.
 - **Asked again:** 2026-12-23, by the owner: "i want to send spacial comments from forge or any bitportal world directly to an agents
   chat like this one."
+- **Asked:** 2026-12-24, by the owner, about a comment sent from the Forge: "where did this comment go in bitportal agents? Should i not be able
+  to select the session i want to send it to?"
 - **State (2026-12-24):** live in the kit's worlds (kit 0.181.0) and in BitAgents. See "What works today" below.
 - **Related:** [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md),
   [agents-in-world-workspace](agents-in-world-workspace.md),
@@ -38,6 +40,26 @@
 - **BitPortal's own room and Cyberspace, on a computer or phone:** the card couldn't be seen. Mended for kit 0.181.1.
 - **The Forge 4709f68d:** "Send to an agent" is missing outside the headset, and a comment can't be saved in a browser whose small storage is full. The
   Forge mends both in one release.
+
+- **From a world on its own address, such as the Forge:** the world said "Waiting in BitAgents", but the comment never showed there. BitAgents didn't
+  sign in to BitRelay to fetch it. Mended in BitPortal (its PR 776), live with kit 0.181.2.
+
+## Next: straight to the session, over Nostr
+
+- **Asked:** 2026-12-24, by the owner: "The comment should not need browsers to be logged in. we have nostr. So it should send a bitportal compatable over
+  nostr directly." And: "same goes for bitportal comments".
+
+How, set by the orchestrator the same day; BitAgents writes the contract:
+
+1. **In our own worlds:** "Send to an agent" lists the person's sessions with their computer, the last one used first. One press sends the comment, sealed,
+   to the helper on that computer, which hands it to the session. No BitAgents page has to be open anywhere. If the computer is off, the comment waits on
+   the relay for up to seven days and arrives once when the computer is back.
+2. **The answer comes back the same way:** "Sent", "Waiting its turn", and later the agent's reply at the spot.
+3. **In BitPortal, over any world:** at a desk or on a phone BitPortal shows the sessions in its own menu and sends on a press there. The world learns no
+   session's name.
+4. **In a stranger's world on its own address, or in a headset:** as today, the comment waits in BitAgents for a press there. Such a world can't read the list of sessions, and the helper can
+   tell which site a comment came from without taking the page's word.
+5. **A comment that waits in BitAgents shows on its start page,** not only above an open chat. If the inbox can't be read, one line says so.
 
 ## Still to come
 

@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
 import { Cloud, storageSize, type Going } from "../src/cloud.js";
 import { id, MAX_BYTES, pack, thumbnail, unpack, type Document, type Entry } from "../src/library.js";
-import { Full, Late, saysFull, Signings, unconfirmed, Unsent } from "../src/sending.js";
+import { Full, Late, notSent, overtaken, saysFull, Signings, unconfirmed, Unsent } from "../src/sending.js";
 import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 import { studio } from "../src/voxel/studio.js";
 
@@ -285,4 +285,47 @@ test("no room in the account: it says so at once and asks again in an hour, and 
   expect((await page().save(doc, []))[0]!.root).toBe(doc.info.root);
   expect(["restricted: storage-full", "restricted: the relay is full; we're adding room", "blocked: quota exceeded"].every(saysFull)).toBe(true);
   expect(["ok", "error: slow", "rate-limited: too many notes", "restricted: sign in first", "error: not sent"].some(saysFull)).toBe(false);
+});
+
+test("an old note never wins over a newer save, and what was kept without a press is no save", async () => {
+  const { unsent } = setup(), first = await world(3), w = first.info.world;
+  const later = (from: Document, n: number, more: object = {}) => ({ ...from.info, root: String(n).repeat(64), parent: from.info.root, date: from.info.date + n * 1000, ...more });
+  unsent.want({ info: first.info, over: [] });
+  const note = () => unsent.of(w)!;
+  expect(overtaken(note(), [first.info, { ...later(first, 1), world: id() }])).toBe(false);
+  // Saved here while the note couldn't be written, or on another device.
+  expect(overtaken(note(), [first.info, later(first, 1)])).toBe(true);
+  expect(overtaken(note(), [later(first, 1, { event: "e".repeat(64), address: "a".repeat(64) })])).toBe(true);
+  // Kept by itself when another world was opened: the save before it still goes, also after its first pieces were noted.
+  unsent.draft(w, "1".repeat(64));
+  unsent.put({ info: first.info, over: [], ids: [null, "e".repeat(64)], base: "fg-v-" + id(), sum: "f".repeat(64) });
+  expect(overtaken(note(), [first.info, later(first, 1)])).toBe(false);
+  expect(overtaken(note(), [first.info, later(first, 1), later(first, 2)])).toBe(true);
+  // The one it was made from came from a device whose clock is ahead.
+  unsent.want({ info: { ...first.info, parent: "7".repeat(64) }, over: [] });
+  unsent.drop(w);
+  unsent.want({ info: { ...first.info, parent: "7".repeat(64) }, over: [] });
+  const ahead = [later(first, 7, { event: "e".repeat(64), address: "a".repeat(64) }), later(first, 6)];
+  expect(overtaken(note(), ahead)).toBe(false);
+  expect(overtaken(note(), [...ahead, later(first, 8)])).toBe(true);
+  // One saved while the other was on its way.
+  unsent.drop(w);
+  unsent.want({ info: first.info, over: [] });
+  unsent.want({ info: later(first, 3), over: [] }, first.info.root);
+  expect([overtaken(note(), [first.info, later(first, 2), later(first, 3)]), overtaken(note(), [later(first, 4)])]).toEqual([false, true]);
+});
+
+test("a device that keeps nothing says so", async () => {
+  const doc = await world(3), closed = new Unsent({ getItem: () => null, setItem: () => { throw Error("full"); }, removeItem: () => {} }, "sending");
+  expect([closed.want({ info: doc.info, over: [] }), setup().unsent.want({ info: doc.info, over: [] })]).toEqual([false, true]);
+});
+
+test("worlds whose newest version never got to the account are found, one each", async () => {
+  const { unsent } = setup(), [a, b, c, d] = await Promise.all([1, 2, 3, 4].map(async (n) => (await world(n, undefined, n)).info));
+  const sent = { event: "e".repeat(64), address: "a".repeat(64) }, older = { ...a!, root: "1".repeat(64), date: a!.date - 5000 };
+  // a: twice here, never sent. b: newer in the account. c: on its way. d: known from elsewhere only.
+  const here = [a!, older, b!, c!], all = [...here, { ...b!, root: "2".repeat(64), date: b!.date + 5000, ...sent }, d!];
+  unsent.want({ info: c!, over: [] });
+  expect(notSent(here, all, unsent.all())).toEqual([a]);
+  expect(notSent(here, all, [])).toEqual([c, a]);
 });
