@@ -798,6 +798,8 @@ export class Blockout {
   private readonly opening = new THREE.LineSegments(
     this.outline.geometry, new THREE.LineBasicMaterial({ color: 0x91ffcf, depthTest: false, transparent: true }),
   );
+  /** One wall that was chosen by pointing at it, filled in: from above, a line alone is lost beside the room's own. */
+  private readonly pane = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ color: 0x91ffcf, depthTest: false, depthWrite: false, transparent: true, opacity: 0.4 }));
   private readonly fill = new THREE.HemisphereLight(0xf3f7ff, 0x636979);
   private readonly sun = new THREE.DirectionalLight(0xfff2db);
   // The editor can always pick every bulb. Only four slots enter the
@@ -833,8 +835,8 @@ export class Blockout {
     this.planting=new Planting(model,this.wind);
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
-    this.threshold.visible = this.ghost.visible = false;
-    this.threshold.renderOrder = 5;
+    this.threshold.visible = this.ghost.visible = this.pane.visible = false;
+    this.threshold.renderOrder = this.pane.renderOrder = 5;
     this.ghost.frustumCulled = false;
     this.ghost.renderOrder = 4;
     this.guideLine.setAttribute("position",this.guidePoints);
@@ -842,7 +844,7 @@ export class Blockout {
     this.stroke.frustumCulled=false;
     this.stroke.renderOrder=7;
     model.add(this.sketches.mesh,this.preview.mesh,this.stroke,this.alignment.mesh);
-    model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.ghost);
+    model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.pane, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
     this.boxes.geometry.setAttribute("finishKind",this.finishKind);
@@ -1869,6 +1871,7 @@ export class Blockout {
     this.outline.rotation.y = -radians(b.frame);
   }
   private showOpening(b?: Block) {
+    this.pane.visible = false;
     this.threshold.visible = this.opening.visible = !!b && b.type === "room" && b.w >= 3000 && b.d >= 3000;
     if (!this.opening.visible || !b) return;
     this.opening.material.color.setHex(0x91ffcf);
@@ -1915,7 +1918,7 @@ export class Blockout {
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
-    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.outline];
+    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
   }
   cancel() {
     this.draftMark=undefined;
@@ -1999,11 +2002,18 @@ export class Blockout {
     this.threshold.visible=false;
     this.opening.visible=true;
     // Red, like Delete, where the wall was taken out.
-    this.opening.material.color.setHex(b.gone?.includes(target.wall)?0xff9d8f:0x91ffcf);
+    const gone=!!b.gone?.includes(target.wall),color=gone?0xff9d8f:0x91ffcf;
+    this.opening.material.color.setHex(color);
+    this.pane.visible=!cut;
+    this.pane.material.color.setHex(color);
+    this.pane.material.opacity=gone?.15:.4;
     this.opening.rotation.y=-radians(b.frame)-Math.atan2(dz,dx);
     this.opening.position.set(a[0]+dx*(.5+along),b.y+(cut?.sill??0)+height/2,a[1]+dz*(.5+along))
       .multiplyScalar(.001).applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.scale.set(cut?.width??length,height,b.thickness+20).multiplyScalar(.001);
+    this.pane.position.copy(this.opening.position);
+    this.pane.rotation.copy(this.opening.rotation);
+    this.pane.scale.copy(this.opening.scale);
   }
   highlight() {
     this.selectLightGuide();

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { carefulRow } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "../src/forge.js";
-import { chosen, deletePiece, deleteRow, deleteWall, restoreWall } from "../src/delete-chosen.js";
+import { chosen, deletePiece, deleteRow, deleteWall, restoreWall, deleteWords } from "../src/delete-chosen.js";
 import { Group, MeshBasicMaterial, Scene, Vector3 } from "three";
 import { Blockout } from "../src/blockout.js";
 import { layout, studio, type Block, type Studio } from "../src/voxel/studio.js";
@@ -56,6 +56,10 @@ it("names what is chosen, and nothing where nothing is", () => {
   expect(name({ selectedBlock: room, pick: { index: 2 } })).toBe("room");
   expect(name({ selectedBlock: room, pick: { index: 2 }, wallTarget: { index: 2, wall: "+Z", cut: 0 } })).toBe("window");
   expect(name({ selectedBlock: room, pick: { index: 2 }, wallTarget: { index: 2, wall: "+Z", cut: -1 } })).toBe("wall");
+  // The bin on the wrist has no word of its own: it stands beside it.
+  const at = { selectedBlock: room, pick: { index: 2 } }, words = (more: object) => deleteWords(forge(s, { ...at, ...more }));
+  expect([words({}), words({ wallTarget: { index: 2, wall: "+Z", cut: -1 } }), words({ wallTarget: { index: 2, wall: "+Z", cut: 0 } }), words({ selectedBlock: undefined })])
+    .toEqual(["Delete: the whole room", "Delete: only this wall", "Delete: this window", undefined]);
   const one = chosen(forge(s, { selectedBlock: s.blocks[2], pick: { index: 2 }, wallTarget: { index: 2, wall: "+X", cut: 0 } }));
   expect(one).toEqual({ name: "wall", row: "fg-room-wall-delete" });
   expect(name({ selectedBlock: { ...s.blocks[2], gone: ["+X"] }, pick: { index: 2 }, wallTarget: { index: 2, wall: "+X", cut: 0 } })).toBeUndefined();
@@ -142,8 +146,16 @@ it("a press on a wall's resize dot chooses that wall, and a pull still moves it"
   expect(b.wallTarget).toMatchObject({ index: 0, wall: "+Z" });
   press(6, 3);
   expect(b.wallTarget).toMatchObject({ index: 0, wall: "+X" });
+  const marks = b as unknown as { pane: { visible: boolean; material: { color: { getHex(): number } } } }, color = () => marks.pane.visible && marks.pane.material.color.getHex();
+  expect([b.chosenWords, color()]).toEqual(["One wall chosen · Delete takes only this wall", 0x91ffcf]);
+  // Taken out, it stays marked, in red.
+  const whole = b.state;
+  b.apply({ ...whole, blocks: [{ ...whole.blocks[0], gone: ["+X"] }] });
+  b.highlight();
+  expect(color()).toBe(0xff9d8f);
+  b.apply(whole);
   press(6, 3);
-  expect(b.wallTarget).toBeUndefined();
+  expect([b.wallTarget, b.chosenWords, color()]).toEqual([undefined, "room", false]);
   press(6, 3, [7, 3]);
   expect([b.wallTarget, b.state.blocks[0].w]).toEqual([undefined, 7000]);
 });
