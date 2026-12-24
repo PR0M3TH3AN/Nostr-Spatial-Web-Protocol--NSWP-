@@ -1026,6 +1026,8 @@ export { createLibrary, type Library, type LibraryOptions } from "./library.js";
 export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type ArriveOptions, type Chamber, type Crossing, type CrossingOptions, type CrossingRead, type CrossingState, type SignRow } from "./chamber.js";
 // The client's Airlock card in the chamber (`crossing.ask`): its shape, its answer, and what a trial reads.
 export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
+// "Something here isn't saved yet. Go anyway?", before one of the kit's own ways out.
+export { createLeaveQuestion, layLeaveQuestion, LEAVE_ASKS, leaveWhy, type LeaveQuestion, type LeaveQuestionOptions } from "./leave-question.js";
 export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, fetchWorldFile, layDetails, markdownToText, priceWords, type DetailsFetch, type DetailsHandle, type DetailsOpen, type DetailsPanel, type DetailsPanelOptions, type DetailsTarget } from "./world-details-panel.js";
 
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";

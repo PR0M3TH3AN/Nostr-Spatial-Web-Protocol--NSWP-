@@ -1432,6 +1432,28 @@ const kept = keepOpen({ playing: () => worldSaysPlaying, keysInUse: () => worldS
 // kept.check() when the way of playing changes; kept.stop() to end it.
 ```
 
+**The kit's own ways out never bring up the browser's question** (a door,
+home, the main place, a link). A world where leaving can cost somebody
+what they made asks there itself, with `createLeaveQuestion`: "Something
+here isn't saved yet. Go anyway?", with **Stay** first and **Go** second.
+On a flat screen it is a dialog of the page's; in a headset, where the
+browser's question couldn't be answered, a panel ahead of them, drawn over
+the door they stand at.
+
+```ts
+import { createLeaveQuestion, leaveWhy } from "nswp-sdk/three";
+const question = createLeaveQuestion({ panels, camera, flat: () => !renderer.xr.isPresenting });
+const why = leaveWhy(leavingCosts());        // true: the kit's sentence. A sentence: yours. False: nothing to ask
+if (!why || (await question.ask(why))) await portal.go(door);
+```
+
+Ask at the press, not before: most of what isn't saved is a moment later.
+Someone who walked into the door is put back in front of it first
+(`stepOutOfDoor`), and doesn't walk on while `question.open`. Everything
+but Go stays: Escape, the panel's cross, going into VR or out of it. Don't
+offer to save there: that may need a sign-in or a name, and Stay brings
+them back to where they can.
+
 A visitor can keep a tab of the menu on their bar: each tab has "Keep this
 tab on your bar" beside Close, and a pinned tab stands after your own keys
 and brings the menu up on it. Four at most. It is theirs: `controls.pins`

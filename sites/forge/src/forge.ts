@@ -347,7 +347,7 @@ export class Forge {
   prepareRefresh?: () => Promise<boolean>;
   refreshSafe?: () => boolean;
   /** Leaving the page now would lose something (leaving.ts). My Worlds knows; a page without it keeps nothing. */
-  leavingCosts?: () => boolean;
+  leavingCosts?: () => boolean | string;
   /** The last change isn't on this device: it is being written, or couldn't be. */
   unkept = false;
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }

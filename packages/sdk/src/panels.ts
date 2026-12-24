@@ -103,8 +103,12 @@ export interface PanelInfo {
 }
 
 export interface Panels {
-  /** Hang a panel. Without a place, it goes a comfortable reach in front of the visitor, facing them. */
-  open(content: PanelContent, opts?: { id?: string; place?: Partial<PanelPlace>; keep?: boolean; look?: Partial<PanelLook>; pin?: V3 | null }): Panel;
+  /**
+   * Hang a panel. Without a place, it goes a comfortable reach in front of the visitor, facing them. `over`: drawn over
+   * the world, a door or a wall nearer than it included, and under the menu and the hands: for a question that has to be
+   * seen where they stand.
+   */
+  open(content: PanelContent, opts?: { id?: string; place?: Partial<PanelPlace>; keep?: boolean; look?: Partial<PanelLook>; pin?: V3 | null; over?: boolean }): Panel;
   /** Hang a file the visitor chose from their own device: a picture or a video. It goes into their library, and is kept in this browser. */
   openFile(file: Blob & { name?: string }): Promise<Panel | null>;
   /** A keyboard to type on inside a headset. Its keys are found by `pick()` and pressed by `press()`, like a panel's. */
@@ -135,6 +139,8 @@ const BAR = 0.085; // the bar's height, for a panel one metre wide
 const GAP = 0.012;
 const BUTTON = 0.062;
 const DEG = Math.PI / 180;
+/** Where a panel drawn over the world stands in the drawing order: after all of the world, before the menu (30). */
+const PANEL_OVER = 26;
 
 // --------------------------------------------------------------------- drawing
 
@@ -254,6 +260,8 @@ interface Live extends Panel {
   /** The shader's own copy of how much of the dark parts is left. */
   dark: { value: number };
   pinAt: V3 | null;
+  /** Drawn over the world (`open`'s `over`). */
+  over: boolean;
   release?: () => void;
   blobUrl?: string;
 }
@@ -369,7 +377,15 @@ export function createPanels(o: PanelsOptions): Panels {
     p.body.renderOrder = solid ? 0 : 2;
     // The slab behind the picture would show through it. A see-through panel is its picture and its bar.
     const frame = p.group.getObjectByName("frame");
-    if (frame) frame.visible = solid;
+    if (frame) frame.visible = solid && !p.over;
+    if (p.over) {
+      for (const [mesh, order] of [[p.body, PANEL_OVER], [p.bar, PANEL_OVER + 0.1], ...[...p.buttons.values()].map((b) => [b, PANEL_OVER + 0.2] as const)] as const) {
+        const m = mesh.material as THREE.MeshBasicMaterial;
+        m.transparent = true;
+        m.depthTest = m.depthWrite = false;
+        mesh.renderOrder = order;
+      }
+    }
     material.needsUpdate = true;
   };
   /**
@@ -445,7 +461,7 @@ export function createPanels(o: PanelsOptions): Panels {
   // ------------------------------------------------------------------ opening
   const flat = (texture: THREE.Texture | null, w = 1, h = 1) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, color: texture ? 0xffffff : 0x0a1018, toneMapped: false }));
 
-  const open = (content: PanelContent, opts: { id?: string; place?: Partial<PanelPlace>; keep?: boolean; look?: Partial<PanelLook>; pin?: V3 | null } = {}): Panel => {
+  const open = (content: PanelContent, opts: { id?: string; place?: Partial<PanelPlace>; keep?: boolean; look?: Partial<PanelLook>; pin?: V3 | null; over?: boolean } = {}): Panel => {
     const source = content.kind === "custom" ? content : cleanSource(content);
     if (!source) throw new Error("nswp-sdk: a panel needs something to show (a note with words, or a picture or video with an address).");
     // Never make room by throwing one of the visitor's away.
@@ -496,6 +512,7 @@ export function createPanels(o: PanelsOptions): Panels {
       seeThrough: cleanLook(opts.look),
       dark,
       pinAt: null,
+      over: !!opts.over,
       get look() {
         return { ...p.seeThrough };
       },
@@ -659,6 +676,8 @@ export function createPanels(o: PanelsOptions): Panels {
     const { p, button: b } = on;
     const h = 1 / p.aspect;
     if (glow.parent !== p.group) p.group.add(glow);
+    glow.renderOrder = p.over ? PANEL_OVER + 0.3 : 3;
+    (glow.material as THREE.MeshBasicMaterial).depthTest = !p.over;
     glow.position.set(b.x + b.w / 2 - 0.5, (0.5 - b.y - b.h / 2) * h, 0.003);
     glow.scale.set(b.w, b.h * h, 1);
   };
