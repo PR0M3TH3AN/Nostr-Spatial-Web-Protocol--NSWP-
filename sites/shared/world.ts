@@ -79,6 +79,8 @@ export interface WorldKit {
   /** How this visitor moves in a headset: which stick walks, and in steps or not. */
   readonly comfort?: Comfort;
   editorCovered?(): boolean;
+  /** On a flat screen, whether this press or movement is on one of the page's panels hanging in the world: it is the panel's, never the ground's behind it. */
+  onPanel?(e: MouseEvent): boolean;
   closeDialogue?(): boolean;
   gameArm?(): THREE.Group | undefined;
   gameHealth?(): { value: number; full: number } | undefined;
@@ -1120,6 +1122,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       return false;
     },
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
+    onPanel: (e) => {
+      if (!panels || renderer.xr.isPresenting) return false;
+      raycaster.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+      return !!panels.pick(raycaster);
+    },
     editMenu: (tab) => hud.setOpen(true, tab),
     closeEditor: () => renderer.xr.isPresenting ? xrConsole.setOpen(false) : hud.setOpen(false),
     visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),

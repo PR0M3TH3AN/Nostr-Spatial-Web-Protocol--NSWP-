@@ -1,11 +1,13 @@
 // While somebody builds in the Forge, the title over a door doesn't light and a press on it opens nothing, with a tool out or with none: a press
-// there chooses things. In Explore it lights and shows its world, as everywhere else (trials/door-title.mjs).
+// there chooses things. In Explore it lights and shows its world, as everywhere else (trials/door-title.mjs). The menu's row opens it while building
+// too: with a tool out, or in the view from above, every press on the panel is the panel's, and the ground behind it stays as it was.
 //
 // The Forge as built, under its own rules, as a guest; real presses of a mouse and of a made-up headset's trigger. The doors are a trial's hall.
 //   npm run trial -- trials/forge-door-title.mjs [desk|headset]      (after building the Forge; DIST=<folder>, SHOTS=<folder>)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { chromium } from "playwright-core";
+import * as core from "../packages/core/dist/index.js";
 import { ROOT, SEALED, GRAPHICS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network";
@@ -17,7 +19,9 @@ let bad = 0;
 const check = (name, ok, got) => { console.log(ok ? "ok  " : "FAIL", name, ok || got === undefined ? "" : JSON.stringify(got)); if (!ok) bad++; };
 // The page's own engine, for this trial only.
 const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("the engine wasn't found in app.js"); return out; };
-const doors = Array.from({ length: 6 }, (_, i) => ({ destination: { url: `https://world-${i}.example/` }, label: `World ${i}`, why: "Here for the trial" }));
+// The first door came with its announcement, signed here with a key made for this run, so that its panel has a page to turn.
+const about = core.finalizeEvent({ ...core.buildWorldEvent({ d: "zero", title: "World 0", url: "https://world-0.example/", summary: "A world for a trial.", description: "Made for a trial, and nothing else.", previews: [{ url: "https://world-0.example/p.webp", type: "pano", sha256: "ab".repeat(32), width: 2048, height: 1024 }], modes: ["immersive-vr"] }), created_at: Math.floor(Date.now() / 1000) - 60 }, crypto.getRandomValues(new Uint8Array(32)));
+const doors = Array.from({ length: 6 }, (_, i) => ({ destination: { url: `https://world-${i}.example/` }, label: `World ${i}`, why: "Here for the trial", ...(i ? {} : { announcement: about }) }));
 const asked = process.argv.slice(2).filter((a) => a === "desk" || a === "headset");
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 try {
@@ -73,8 +77,8 @@ try {
         await ev(([a, b]) => window.__nswpTest.face(a, b), [(Math.atan2(x - dx, 0) * 180) / Math.PI, (Math.atan2(y - 1.6, 2) * 90) / Math.PI]);
         await page.waitForTimeout(500);
       };
-      const point = async () => {
-        const t = await title();
+      const point = async (to) => {
+        const t = to ?? (await title());
         if (device === "desk") await page.mouse.move(t.screen[0], t.screen[1]);
         else await ev(([at, w, yaw]) => {
           const a = (-yaw * Math.PI) / 180, hand = [0.05, 1.25, -0.25], [x, z] = [at[0] - w[0], at[2] - w[1]];
@@ -85,8 +89,8 @@ try {
         }, [t.at, await ev(() => window.__nswpTest.where()), await ev(() => window.__nswpTest.heading())]);
         await page.waitForTimeout(700);
       };
-      const press = async () => {
-        if (device === "desk") { const t = await title(); await page.mouse.click(t.screen[0], t.screen[1], { delay: 50 }); }
+      const press = async (to) => {
+        if (device === "desk") { const t = to ?? (await title()); await page.mouse.click(t.screen[0], t.screen[1], { delay: 50 }); }
         else { await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1)); await page.waitForTimeout(250); await releaseRead(page, "right"); }
         await page.waitForTimeout(900);
       };
@@ -106,6 +110,44 @@ try {
       await press();
       const after = await seen();
       check(n("and a press on it opens nothing"), !after.playing && !after.details, after);
+      // The menu's row, while building: the panel has every press on it.
+      const ground = () => ev(() => { const f = window.__forge.it(); return JSON.stringify([f.requested, f.displayed.recipe.edits, f.blockout.selectedBlock?.id ?? null, f.mode, f.view.active]); });
+      const panel = () => ev(() => window.__nswpTest.details());
+      const pressButton = async (id) => { const b = await ev((i) => window.__nswpTest.detailsButton(i), id); if (!b) return false; if (device === "headset") await point(b); await press(b); await settled(); return true; };
+      const row = () => ev((label) => {
+        const c = window.__nswpTest.controls, items = () => c.view().sections.flatMap((s) => s.items);
+        if (!items().some((i) => i.id === "door-about")) c.run(items().find((i) => i.id.startsWith("door-detail:") && i.label === label)?.id);
+        return new Promise((ok) => setTimeout(() => (c.run("door-about"), ok()), 300));
+      }, LABEL);
+      for (const way of ["with Raise out", "from above"]) {
+        if (way === "from above") { await ev(() => (window.__forge.it().setMode("off"), window.__forge.it().toggleView(true))); await settled(); }
+        else await ev(() => window.__forge.it().setMode("add"));
+        await page.waitForTimeout(400);
+        const was = await ground();
+        await row();
+        check(n(`building ${way}, the menu's row opens it`), await until(async () => (await panel())?.title === "World 0", 4000), await panel());
+        await page.waitForTimeout(500);
+        await shot(way.replace(/ /g, "-"));
+        await pressButton("about");
+        check(n(`${way}: "About this world" turns its page`), (await panel())?.page === "about", await panel());
+        await pressButton("about-text");
+        check(n(`${way}: a press on its words does nothing`), (await panel())?.page === "about", await panel());
+        await pressButton("back");
+        check(n(`${way}: "Back" turns it back`), (await panel())?.page === "main", await panel());
+        await pressButton("close");
+        check(n(`${way}: "Close" puts it away`), !(await panel()), await panel());
+        const now = await ground();
+        check(n(`${way}: the ground, what is chosen and the tool are as they were`), now === was, { was: was.slice(0, 200), now: now.slice(0, 400) });
+        if (device === "desk" && way === "with Raise out") {
+          // The same place with the panel gone: the tool's again.
+          await page.mouse.move(500, 600);
+          await page.waitForTimeout(300);
+          await page.mouse.click(500, 600, { delay: 80 });
+          await settled();
+          check(n(`${way}: with the panel gone, a press there raises the ground`), JSON.parse(await ground())[0] === JSON.parse(was)[0] + 1, await ground());
+        }
+      }
+      await ev(() => window.__forge.it().toggleView(false)); await settled();
       await ev(() => window.__forge.it().explore(true)); await settled();
       await stand(); await point();
       const exploring = await seen();

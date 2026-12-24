@@ -3409,7 +3409,7 @@ export class Forge {
     };
     addEventListener("contextmenu",e=>{if(mine(e)&&this.view.active)e.preventDefault();},true);
     addEventListener("dblclick",e=>{
-      if(!mine(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
+      if(!mine(e)||this.kit.onPanel?.(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
       e.stopPropagation(); e.preventDefault();
       const at=aim(e);
       if(at)this.toggleView(false,at);
@@ -3449,7 +3449,8 @@ export class Forge {
           if (document.pointerLockElement === this.renderer!.domElement) this.displays.click(target);
           else first = { target, at: performance.now() };
         }
-        if (!mine(e))return;
+        // A panel hanging over the ground has the presses on it.
+        if (!mine(e)||this.kit.onPanel?.(e))return;
         const orbit=this.view.active&&(e.button===2||e.button===0&&e.shiftKey);
         const pan=this.view.active&&(e.button===1 || spacePan && e.button===0);
         if (e.button !== 0&&!orbit&&!pan) return;
@@ -3518,7 +3519,8 @@ export class Forge {
             return;
           }
         }
-        const at = aim(e);
+        // A stroke goes on across a panel; no brush waits behind one.
+        const at = this.hand !== "mouse" && this.kit.onPanel?.(e) ? null : aim(e);
         this.showBrush(at);
         if (this.hand !== "mouse") return;
         e.stopPropagation();
