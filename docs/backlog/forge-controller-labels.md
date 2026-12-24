@@ -3,7 +3,7 @@
 - **Asked:** 2026-12-23, by the owner, from the Agents panel on the Quest, with a picture of the Forge in VR: "in forge we need
   button indicators and lables for the controller. so the user can just look at therehands and see what button does what."
 - **Who:** the Forge session builds it. Its drawing is a module of its own, so the NSWP builder can take it into the kit for every world.
-- **State (2026-12-23):** asked. Not started.
+- **State (2026-12-23):** live in the Forge since 2026-12-23 (Forge 5626bc68), not tried on a Quest. For every world: the kit takes it over later.
 - **Related:** [hands-in-a-headset](hands-in-a-headset.md), which already wanted labels on the controls in every world;
   `packages/sdk/src/held-tag.ts`, the small tag over a held thing.
 
