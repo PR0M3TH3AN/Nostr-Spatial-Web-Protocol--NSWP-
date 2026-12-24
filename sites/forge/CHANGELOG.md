@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Forge: a save that was cut off goes on by itself.** When a relay is slow or the page is closed in the middle, what already arrived is kept, and only the rest is sent: a little later, or on your next visit with the same browser. The Forge also waits by itself when BitLogin takes no more saves that minute. Before, the whole save started over, and in one case every later save of that world was refused as "Newer version available".
 - **Forge: a tree seen from straight above is its crown.** Far trees showed the picture taken from a slant there, so a palm's trunk stuck out from under its leaves. There is now a picture from straight above, without the trunk. On a map zoomed far out it also serves when you look down steeply. From a slant the trunk stays.
 - **Forge: the sun casts shadows wherever you are.** They used to cover only the middle 94 metres of a map, and most worlds had none. Now they go along with you, in every world with a time of day. On a computer they are on. On a headset or a phone they start off, for the speed: **Settings → Sun shadows · This device** switches them on. The shade is dark, as in a wood, because what hides the sun hides much of the sky too. A builder can switch **Sun shadows** off for a world and keep the stronger sun. Ferns, grass and other low plants cast none.
 - **Forge: an oak keeps its light and its height when it turns into its picture.** The picture painted the undersides of the leaves almost black, and its crown sat too low. An oak is now whole up to 12 metres instead of 18, for the speed.
