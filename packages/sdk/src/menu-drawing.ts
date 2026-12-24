@@ -659,7 +659,20 @@ export interface DrawOptions {
   picture?: (id: string) => CanvasImageSource | null;
   /** The field being written in, as it was laid out with. */
   writing?: Writing;
+  /** Only this part of it, in the flat menu's pixels, on a canvas the part's size times the scale: one row, not the sheet. */
+  part?: MenuPart;
 }
+
+/** A part of the sheet or the bar, in the flat menu's CSS pixels. */
+export interface MenuPart {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Whether a thing, or its light a little outside it, is in the part that is drawn. */
+const inPart = (o: DrawOptions, b: MenuPart, dx = 0, dy = 0): boolean => !o.part || (b.x + dx - 8 < o.part.x + o.part.w && b.x + dx + b.w + 8 > o.part.x && b.y + dy - 8 < o.part.y + o.part.h && b.y + dy + b.h + 8 > o.part.y);
 
 type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -711,7 +724,7 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     g.beginPath();
     g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
   };
-  g.setTransform(k, 0, 0, k, 0, 0);
+  g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
   g.clearRect(0, 0, L.width, L.height);
   g.textAlign = "left";
   // The glass, its edge, and its lit top.
@@ -751,7 +764,7 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
   g.rect(band.from, 1, Math.max(0, band.to - band.from), stripBottom - 1);
   g.clip();
   for (const t of L.tabs) {
-    if (o.hollow === t.id) continue;
+    if (o.hollow === t.id || !inPart(o, t, -L.tabsScroll)) continue;
     const x = t.x - L.tabsScroll;
     const on = t.id === `tab:${L.section?.id}`;
     const hot = o.hot === t.id;
@@ -814,7 +827,7 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     g.rect(1, L.rowsAt.y + 1, L.width - 2, L.rowsAt.h - 1);
     g.clip();
     g.translate(0, -scroll);
-    for (const b of L.rows) drawBox(g, view, b, o, { acc, ink, glass, warn: (a: number) => `rgba(${Wn}, ${a})`, box, textAt, scale });
+    for (const b of L.rows) if (inPart(o, b, 0, -scroll)) drawBox(g, view, b, o, { acc, ink, glass, warn: (a: number) => `rgba(${Wn}, ${a})`, box, textAt, scale });
     g.restore();
     // More of the list above or below what shows: that edge fades into the glass, as the flat list's does, and as
     // the tab strip's ends do here. A thumbstick's scroll isn't a thing a visitor looks for; a list cut off is.
@@ -1311,7 +1324,7 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
   };
   const B = LOOK.bar;
   const K = LOOK.key;
-  g.setTransform(k, 0, 0, k, 0, 0);
+  g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
   g.clearRect(0, 0, L.width, L.height);
   box(0, 0, L.width, L.height, [B.corners[0], B.corners[0], B.corners[1], B.corners[1]]);
   g.fillStyle = `rgba(${Gl}, ${o.glass ?? 0.95})`;
@@ -1325,7 +1338,7 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
   }
   const icon = LOOK.text.icon * S * scale;
   for (const key of L.keys) {
-    if (o.hollow === key.id) continue;
+    if (o.hollow === key.id || !inPart(o, key)) continue;
     const pin = key.id.startsWith("tab:");
     const item = key.item;
     // A key that is there but waiting: dimmed, as at a desk (hud.ts, `.key.faint`).
@@ -1390,6 +1403,11 @@ export interface MenuDrawingOptions {
   /** Local XR console only. Never draw a world's workspace on a client tab. */
   localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
   workspace?: boolean;
+  /**
+   * What is pointed at is shown by the caller, over the pictures (console-sheet.ts): they stay as they are while a hand
+   * goes from row to row. A world's workspace still draws its own.
+   */
+  aimedApart?: boolean;
   /** Told each time a picture has been drawn anew. */
   painted?: (what: "sheet" | "bar") => void;
 }
@@ -1484,12 +1502,15 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       // This drawing is a headset's (the console, and an engine's): its bar leads with what is in the hand.
       const view = headsetBar(controls.view());
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
-      const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
       const now = saidNow();
       const section = view.sections.find(s => s.id === d.section);
       const local = opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : undefined;
       const desk = local ?? (opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : undefined);
+      // What the pictures show of what is pointed at: nothing where the caller shows it over them.
+      const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
+      const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
+      const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now]);
       let drew = false;
       if (sig !== sheetDrawn) {
@@ -1525,18 +1546,18 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
           d.tabsScroll = sheetLayout.tabsScroll;
           sheet.width = Math.round(sheetLayout.width * k);
           sheet.height = Math.round(sheetLayout.height * k);
-          drawSheet(gs, view, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+          drawSheet(gs, view, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot, hollow, rowsScroll: d.rowsScroll });
         }
         opts.painted?.("sheet");
         drew = true;
       }
-      const barSig = JSON.stringify([view.theme, view.looks, view.hotbar, view.pins, d.section, d.barAimed, d.barHollow]);
+      const barSig = JSON.stringify([view.theme, view.looks, view.hotbar, view.pins, d.section, barHot, barHollow]);
       if (barSig !== barDrawn) {
         barDrawn = barSig;
         barLayout = layBar(view, { measure });
         bar.width = Math.max(1, Math.round(barLayout.width * k));
         bar.height = Math.max(1, Math.round(barLayout.height * k));
-        drawBar(gb, view, barLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.barAimed, hollow: d.barHollow, open: d.section });
+        drawBar(gb, view, barLayout, { scale: k, glass: opts.glass ?? 0.95, hot: barHot, hollow: barHollow, open: d.section });
         opts.painted?.("bar");
         drew = true;
       }

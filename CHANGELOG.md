@@ -5,6 +5,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Typing in a headset: the key you press is the key you get** (`packages/sdk/src/keyboard.ts`, `docs/backlog/the-keyboard-in-vr.md`). A key is typed as the trigger goes down, on the one under the hand then, not on whatever the hand has sunk to as it lets go. Between two keys it is the nearer one. Each hand lights its own key in white, more brightly as it is pressed. Delete goes on while it is held. A row can say what it holds (`holds`), and the keyboard opens with it. A page has this with three lines beside `createMenuAim` (`down`, `up`, `drop`); without them it types as before.
+- **Pointing along the headset's menu costs a fraction of what it did** (`packages/sdk/src/console-sheet.ts`, `trials/menu-row-cost.mjs`). The row a hand is on is drawn by itself, on a small picture of its own; the menu's whole picture is no longer drawn twice and sent to the graphics chip at each row. It looks as it did. A key on the bar under a world's own workspace now comes forward too when pointed at; before, it went out of sight.
+- **Forge: a performance test opens at the first press.** The browser could ask "Leave site?" when a test opened, between its parts and on the way back. In a headset nobody may see that question, and the page stayed where it was. Now nothing is asked, and what you were building is kept on the device first. If a test can't open, the reason stands beside the tests until your next press.
 
 ## 0.179.0
 
