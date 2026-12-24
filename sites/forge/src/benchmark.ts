@@ -39,6 +39,11 @@ export function viewRow(name: string, frames: number[][], split: number, gpuMs: 
     transitionPeakMs: sampleView(name, frames, split).transitionPeakMs,
   };
 }
+/** The same where nothing may be drawn at all: a frame without a draw is no fault there, and stays the nothing it was. */
+export function bareRow(name: string, frames: number[][], split: number): ReadoutRow {
+  const steady = frames.slice(split), middle = (k: number) => steady.map((f) => f[k] ?? 0).sort((a, b) => a - b)[Math.floor(steady.length / 2)] ?? 0;
+  return { ...viewRow(name, frames.map(([gap, calls, triangles, work]) => [gap!, calls || 1, triangles || 1, work!]), split, null), calls: middle(1), triangles: middle(2) };
+}
 export function installBenchmark(
   kit: WorldKit,
   forge: Forge,
@@ -198,7 +203,7 @@ export function installBenchmark(
         return { frames, restart, settle, pass, still };
       };
       /** One counted step where they stand. `run` reads the headset, where it isn't done yet. */
-      const count = async (place: string, { frames, restart, settle, pass, still }: Awaited<ReturnType<typeof stand>>, s: number, run?: DrawnRun, unchanged = () => true) => {
+      const count = async (place: string, { frames, restart, settle, pass, still }: Awaited<ReturnType<typeof stand>>, s: number, run?: DrawnRun, unchanged = () => true, bare = false) => {
         restart();
         await pass(settleS);
         await settle(true);
@@ -210,7 +215,7 @@ export function installBenchmark(
         forge.benchmarkFrame = undefined;
         still();
         if (!unchanged()) throw Error("Drawing changed");
-        const own = forge.testClock.gpu.take(), told = run ? (await run.read(), run.chip) : await asked, seen = viewRow(place, frames, split, null);
+        const own = forge.testClock.gpu.take(), told = run ? (await run.read(), run.chip) : await asked, seen = bare ? bareRow(place, frames, split) : viewRow(place, frames, split, null);
         guard();
         gaps.push(frames.slice(split).map((f) => f[0]));
         return { frames: seen.frames, calls: seen.calls, triangles: seen.triangles, gpuMs: told ? told.gpuMs : emulatedXR() ? own : null, MHz: told?.MHz ?? null, busy: told?.busy ?? null, seconds: told?.seconds ?? null };
@@ -263,7 +268,7 @@ export function installBenchmark(
               switches.heavy(loops);
             }
             let held = true as boolean;
-            const { busy: _, ...step } = await count(place, spot, costS(what), drawn, () => (held = switches!.inPlace(what), true));
+            const { busy: _, ...step } = await count(place, spot, costS(what), drawn, () => (held = switches!.inPlace(what), true), what === "hidden");
             // Time and clock of the same seconds: the two are multiplied.
             list.push({ place, what, ...step, ...(!emulatedXR() && (drawn!.paired ?? { gpuMs: null, MHz: null, seconds: null })), ...(!held && { out: true as const }) });
           }
