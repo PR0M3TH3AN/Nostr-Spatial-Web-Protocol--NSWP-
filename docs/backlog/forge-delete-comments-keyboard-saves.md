@@ -80,6 +80,21 @@ speed). Until then: list every place in both where one types in VR, and what eac
 - **So, in this order:** say plainly in the save panel how large the world is and where it goes; a retry that keeps the parts already
   confirmed; a way for worlds above the limit that needs no second step from the person; and a count of how saves end, by size class and
   step, without names or addresses.
+- **Decided by the orchestrator for the owner, 2026-12-23** (told the owner; nothing is built, so it can still change):
+  - **A permission of its own in BitLogin,** given once by the person: "Save your worlds in your files, in a folder of their own". A
+    site sees only the files it made itself, publishes nothing and pays nothing. It comes after BitLogin's Drive work and before
+    Files inside VR.
+  - **One folder for each world.** Versions are files in it, and one folder "Checkpoints" holds the named ones. A folder for every
+    version would use up the folders an account can have.
+  - **20 unnamed versions stay:** the newest 10, and the last one of each of the 10 latest earlier days that have any. One is
+    removed only once the new save is stored and read back. A named version, and the one that is open, never go by themselves. The
+    list says: "Older versions make room for new ones. Name one to keep it."
+  - They don't go through the bin, or it would fill up with them. That is the bin's one exception.
+  - Saves go to BitRelay unless the person chose another server, and nobody has to choose one first. When storage runs full, this
+    world's oldest unnamed versions go first, down to the newest five. If that isn't enough, the world stays on the device and the page
+    says how much is used and by what.
+- **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
+  building, that a world is getting too large for the account.
 
 ## Order
 

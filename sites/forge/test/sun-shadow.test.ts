@@ -91,6 +91,10 @@ it("lets a builder switch them off and keep the sun, and a visitor on a slow dev
   a.shadowsHere = undefined; a.computer = false; expect(seen()).toBe(false);
   a.shadowsHere = true; expect(seen()).toBe(true); a.shadowsHere = undefined;
   a.apply({ ...at(720), light: "soft" }, new T.Color(), new T.Vector4()); expect(seen()).toBe(true);
+  // The switch tells what is so here. In a world without shadows it says what this device would do elsewhere.
+  expect(a.shadowsOn()).toBe(true);
+  a.apply({ ...at(720), atmosphere: undefined } as never, new T.Color(), new T.Vector4()); expect([seen(), a.shadowsOn()]).toEqual([false, false]);
+  a.computer = true; expect(a.shadowsOn()).toBe(true); a.shadowsHere = false; expect(a.shadowsOn()).toBe(false);
 });
 
 it("takes only a real computer for one, and a headset's flat page for a headset", () => {

@@ -95,13 +95,13 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **119. The wrist menus as you set them** (four minutes; live since kit 0.173.1, the open menu's place since kit 0.176.0, the free
   arch since kit 0.177.0, 2026-12-23): on each arm, palm up and turned over, see that the arch, the world's button and the open menu sit where you
   want them. Then open it with your hand before your chest and press the arch. See 119 below.
-- **138. BitAgents over any world** (two minutes, in BitBrowser; once kit 0.178.0 is live): in the Grove, menu, Travel,
+- **138. BitAgents over any world** (two minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu, Travel,
   **BitAgents**. Your agents open over the world and you stay there. See 138 below.
 - **123. A message must not cover what you are reading** (three minutes; live since kit 0.175.0, 2026-12-22): in the
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
-- **140. Files and Wallet over any world** (three minutes, in BitBrowser; once kit 0.178.0 is live): in the Grove, menu,
+- **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
@@ -2525,7 +2525,7 @@ to hit, and in steps 4 and 5 whether the arch or a key lit up, and about where y
 **Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
 and whether either was ever in your way.
 
-## 139. Finding the buttons on a menu (three minutes; not live yet, meant for kit 0.178.0)
+## 139. Finding the buttons on a menu (three minutes; live since 2026-12-23, kit 0.178.0)
 
 You said: "Some menus I still need to hunt around for buttons." This is for that. Tried in a made-up headset at most, so the
 distances are first guesses.
@@ -2602,7 +2602,7 @@ Press **Join room** once more if you want to be with others again.
 
 **Say:** right or wrong at 3 and at 4, and what you saw if it was wrong.
 
-## 138. BitAgents over any world (two minutes, in BitBrowser; once kit 0.178.0 is live)
+## 138. BitAgents over any world (two minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0)
 
 You asked why BitAgents only works in your room. In BitBrowser it now opens in every world on the new kit.
 
@@ -2668,7 +2668,7 @@ moment. It looks through your unsaved drawings now, and that hasn't been tried o
 **Say:** which browser you used first, and anything that looked wrong: waves that jump or cut through the sand, trees that change
 as you come near, ground that flickers, or a place where turning your head felt rough.
 
-## 140. Files and Wallet over any world (three minutes, in BitBrowser; once kit 0.178.0 is live)
+## 140. Files and Wallet over any world (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0)
 
 Your files, money and agents are to be there wherever you are. Until now these rows asked for a panel that a headset
 doesn't show. You need to be signed in.
@@ -2796,3 +2796,16 @@ two early stops, the next start opens without your last tabs and offers them bac
 - **Right:** it opens both times, with your tabs and your sign-in as they were.
 
 **Say:** whether both starts worked. The next build waits for it.
+
+## 137. The Forge: sun shadows around you (two minutes; live since 2026-12-23, Forge 7d515215)
+
+**In a headset the shadows Bellwater had in its middle are off now, for the speed. Settings → Sun shadows · This device switches them on.**
+
+The steps are in point 5i of [the short list](owner-checklist.md). You asked for more contrast in the shadows. They used to cover only
+the middle of a map; now they go along with you. Not tried on a Quest.
+
+- **Right:** shadows lie under the trees wherever you walk. Their edge far away doesn't show as a line, and they don't crawl or flicker
+  as you move.
+- **Look at the speed:** the fires cost the most on the laptop. If it stutters there, switch the shadows off again and say so.
+
+**Say:** whether the shadows are worth their speed on the Quest, and whether they are dark enough.

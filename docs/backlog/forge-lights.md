@@ -19,8 +19,10 @@
 - **Decided:** 2026-12-23, by the owner, asked whether the stronger sun should go to all worlds or only new ones: "All worlds. Nothing
   in world design matters yet". So every world with a time of day gets it, saved ones too. Each also has **Deep light** or **Soft
   light, as before** as a choice (the BitPortal Orchestrator's addition). Shadows that go along come on once their cost is known.
-- **State (2026-12-23):** light through leaves is merged. The deep light is built, with its choice (world format 19). The shadow that
-  goes along is built on a branch; its cost is not measured. The light kit is not started.
+- **State (2026-12-23):** live: light through leaves and the deep light with its choice (Forge bc9d3595, world format 19), and the
+  shadow that goes along, with the darker shade (Forge 7d515215, 23:45 UTC). Bellwater on the laptop, at the Quest's eye size and on
+  power-saver, graphics time at the fires: 21.9 ms before, 21.9 with the new shadows, 19.3 with them off, as a headset starts. Not
+  measured on a Quest. The light kit is not started.
 - **Related:** [the lighting plan](../plans/forge-lighting-probes.md),
   [the building plan](../plans/forge-districts-and-buildings.md),
   [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md), [forge-engine-areas](forge-engine-areas.md).
