@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: sending several worlds to your account says how it went.** The newest goes first, "4 of 5 worlds are in your account" counts along, and at the
+  end it names the ones there was no room for. One without room no longer holds up the others: it is tried again later.
 - **In a headset, a hand that swings off the menu and back has the line again.** The hand beside it got the line meanwhile and kept it, so coming back did nothing until a press. Now the other leads from the moment it was given the line, and coming back counts as a clear movement.
 - **Forge: worlds that never reached your account come to light.** A full browser could lose the note of an unfinished save without a word. My Worlds now says, for example, "2 worlds aren't in your account yet", and one press saves the newest version of each. Nothing is sent without it.
 - **Forge: an old, unfinished save never goes out after a newer one.** And where the browser can't note down a save at all, it says "Keep this page open until it's saved."

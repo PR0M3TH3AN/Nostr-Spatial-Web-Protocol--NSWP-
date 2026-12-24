@@ -234,6 +234,32 @@ try {
   check("three worlds saved quickly all arrive", ["North shore", "South shore", "West shore"].every((n) => got.includes(n)), { got, note: await f.note() });
   await three.ctx.close();
 
+  // 3b. Three worlds that never reached the account go there with one press, and no relay has room for one of them.
+  const trio = await visitor(), given = ["Alder", "Birch", "Cedar"], listed = given.map((name, i) => ({ ...rows[0], world: id(), name, date: Date.now() - (i + 1) * 60000 }));
+  await trio.side.evaluate((e) => { for (const [k, v] of e) localStorage.setItem(k, v); }, [[prefix + "library", writeList(listed)], [prefix + "last", rows[0].root], old[2]]);
+  // The second one to go is refused as full, piece after piece; every other place takes what it is given.
+  const came = [], blocked = new Set();
+  kept.lose = (slot) => {
+    if (!/^fg-v-/.test(slot ?? "")) return false;
+    const base = slot.split("-").slice(0, 3).join("-");
+    if (!came.includes(base)) { came.push(base); if (came.length === 2) blocked.add(base); }
+    return blocked.has(base) && "restricted: your 2 MB on this relay is full";
+  };
+  f = await forge(trio.ctx);
+  got = await until(() => f.label("fg-behind-line"), Boolean, 40000);
+  check("three worlds with the same drawing come to light", got.startsWith("3 worlds aren't in your account yet"), got);
+  await f.press("fg-behind-save");
+  const arrived = async () => (await unpackShelf(kept.read("forge-library-v1").data)).rows.filter((r) => given.includes(r.name)).map((r) => r.name);
+  got = await until(f.note, (s) => /No room for/.test(s) && /2 of 3/.test(s), 90000);
+  check("two get in, and the one without room holds none of them up", (await arrived()).length === 2 && !(await arrived()).includes("Birch"), { got: await arrived(), note: await f.note(), came });
+  check("it says how many got in and which one didn't", got.includes("2 of 3 worlds are in your account.") && got.includes("No room for Birch yet, the Forge tries again later."), got);
+  await f.page.getByRole("button", { name: "Worlds", exact: true }).first().click();
+  await f.page.waitForTimeout(600);
+  await f.picture("full-3b-three");
+  check("the one left out is still on the device", (await look(trio.side)).small[prefix + "sending"]?.includes(listed[1].world) === true);
+  kept.lose = undefined;
+  await trio.ctx.close();
+
   // 4. What an older Forge left there: the note of a save, and a newer version it could no longer note down.
   const four = await visitor(), sent = () => [...kept.db.values()].length, shelf = async () => (await unpackShelf(kept.read("forge-library-v1").data)).rows.filter((r) => r.world === lone);
   const lone = id(), own = rows.map((r) => ({ ...r, world: lone, name: "Old harbour" })), { event: _, ...noted } = own[1];
