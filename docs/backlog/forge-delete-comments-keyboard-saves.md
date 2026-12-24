@@ -133,7 +133,12 @@ speed). Until then: list every place in both where one types in VR, and what eac
      - **While BitRelay is full, the earlier days give way too** (built 2026-12-24, not live yet): the oldest that is large enough for the
        next save, one at a time, down to each world's 5 newest. Never a named one or an open one, and only after a yes to words that say
        so: an account that said yes to the words before is asked once more. It counts only when BitRelay says that *this account* is full,
-       not when the relay is, nor at the day's limit. Once BitRelay has said it, every save makes room for the next for 30 days.
+       not when the relay is, nor at the day's limit. Once BitRelay has said it, every save makes room for the next for 6 hours. A later save
+       asks again first (built 2026-12-24, not live yet; before, it was 30 days without asking): it is sent as a new one. Refused, it goes
+       into the place that waits, in the same save, which costs one signature more, and up to 23 where a part of it had fitted. Taken, no more
+       earlier days go. So no more than the saves of six hours can let one go although there is room. Versions of more than 12 pieces
+       don't ask: for them nothing goes until BitRelay says "full" again, so every second such save misses it. Deleting a world in the
+       Forge frees nothing on BitRelay yet (see below); room comes from deleting at BitRelay, or from the 10 MB.
      - An account full to the last bytes has no room even for the list of older versions. Then one piece of a version already let go is
        written over with nearly nothing first. With less than about 2.5 KB left, some saves still miss BitRelay (at most 14 of 23 in 54
        made-up accounts; none piled up). Letting a second version go in that case was tried and brought nothing.

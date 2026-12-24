@@ -55,13 +55,14 @@ function setup() {
   /** A device: what it keeps lives on from page to page. */
   const device = () => {
     const kept = new Map<string, string>(), used: string[] = [], me = id();
+    let empty: string | undefined;
     const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
     return (chars?: number) => {
       const c = new Cloud(signer, query, publish);
       c.waits = [0, 1, 1];
       c.unsent = new Unsent(store, "sending");
       c.signings = new Signings(undefined);
-      c.device = { id: me, used: () => used, use: (s) => used.push(s), forget: (s) => used.splice(used.indexOf(s), 1) };
+      c.device = { id: me, used: () => used, use: (s) => used.push(s), forget: (s) => used.splice(used.indexOf(s), 1), emptied: () => { const base = empty; empty = undefined; return base; }, keepEmpty: (s) => (empty = s) };
       if (chars) c.most = { parts: 48, chars };
       return c;
     };
@@ -397,6 +398,10 @@ test("a browser that keeps nothing has no number, so nothing can be let go there
   one.use("x");
   one.use("y");
   expect(thisDevice(store, "forge:user:a:")!.used()).toEqual(["y", "x"]);
+  // Emptied slots go to one save only.
+  const slots = id();
+  one.keepEmpty(slots);
+  expect([thisDevice(store, "forge:user:b:")!.emptied(), thisDevice(store, "forge:user:a:")!.emptied(), one.emptied()]).toEqual([undefined, slots, undefined]);
   expect(thisDevice(store, "forge:user:b:")).toMatchObject({ id: one.id });
   expect(thisDevice(store, "forge:user:b:")!.used()).toEqual([]);
   expect(thisDevice({ getItem: () => null, setItem: () => {} }, "forge:")).toBeUndefined();
@@ -597,8 +602,10 @@ async function days(spare = 3000, grows = 0) {
     let c = a();
     for (let i = 0; i < n; i++) {
       now += DAY;
-      drawn.set((last = await draw(last, now, large(strokes += grows))).info.root, last);
-      rows = await (c = a()).save(last, rows);
+      const next = await draw(last, now, large(strokes += grows));
+      drawn.set(next.info.root, next);
+      rows = await (c = a()).save(next, rows);
+      last = next;
     }
     return c;
   };
@@ -672,9 +679,31 @@ test("a full account: asking whether there is room again costs no save, and what
     expect((await listed()).filter((x) => x > d - 5)).toHaveLength(5);
     expect(now - (await older()).full).toBeLessThan(DAY / 2);
     // Asking fills nothing up: about as much stays free as before.
-    expect(net.room - size()).toBeGreaterThan(9_000);
+    expect(net.room - size()).toBeGreaterThan(14_000);
   }
 });
+
+test("room comes and goes for forty days, and saves break off: every listed version can be read whole", async () => {
+  const { a, day, net, size, drawn, listed, older } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  let next = 7, asked = 0, broken = 0, freed = 0;
+  const any = (n: number) => (next = (next * 48271) % 2147483647) % n;
+  for (let d = 8; d < 48; d++) {
+    if (!any(5)) net.room = size() + [0, 18_000, 80_000][any(3)]!;
+    let left = any(4) ? Infinity : any(12);
+    net.refuse = () => (left-- < 0 ? "rejected: error: slow" : undefined);
+    const before = (await older()).full, c = await day().catch(() => void broken++);
+    net.refuse = () => undefined;
+    if (c) await c.tidy();
+    const full = (await older()).full;
+    if (full > before) asked++;
+    if (before && !full) freed++;
+    await whole(a(), drawn);
+    expect((await listed()).length).toBeGreaterThanOrEqual(5);
+  }
+  expect([asked > 20, broken > 2, freed > 0]).toEqual([true, true, true]);
+}, 60_000);
 
 test("a full account: several saves in one day don't ask each time", async () => {
   const { a, day, net, drawn, rows } = await days();

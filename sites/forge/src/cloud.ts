@@ -131,7 +131,7 @@ export class Cloud {
    * This device, by a random number, and the slots it began to use again: slots that are free belong to one device at a
    * time, and are used once. Without this none are.
    */
-  device?: { id: string; used: () => string[]; use: (slots: string) => void; forget: (slots: string) => void };
+  device?: { id: string; used: () => string[]; use: (slots: string) => void; forget: (slots: string) => void; emptied: () => string | undefined; keepEmpty: (base: string) => void };
   /** The versions kept by hand that this device knows of. */
   kept: Kept[] = [];
   /** The versions in use here, by hash. Asked each time: another may be opened while a save is on its way. */
@@ -570,18 +570,23 @@ export class Cloud {
   }
   /** What a version before this one left over in the slots used again shrinks to nearly nothing. No harm if it can't. */
   async tidy() {
-    const left = this.over;
+    const left = this.over, asked = this.askedIn;
     this.over = [];
+    this.askedIn = "";
     try {
       for (const name of left) {
         if ((this.signings?.all().length ?? 0) > SAVE_LIMITS.hourly / 2) return;
         await this.put(name, "-", true);
       }
+      // Only now, that no save holds them any more and nothing stands in them.
+      if (asked) this.device?.keepEmpty(asked);
     } catch {
       /* It takes a little room. */
     }
   }
   private over: string[] = [];
+  /** The slots in which this save asked for room and was refused. */
+  private askedIn = "";
   private async tip(e: NostrEvent, world?: string): Promise<Tip> {
     const { slot: name, data } = await this.opened(e, world && slot(world));
     const tip = JSON.parse(data) as Tip;
@@ -896,7 +901,7 @@ export class Cloud {
         return free && await this.claim(free) ? { base: "fg-v-" + free.base, ids: [], reused: free.n } : undefined;
       };
       let asks = !from?.reused && this.asksAgain(parts.length), left: string[] = [];
-      from ??= (asks ? undefined : await place()) ?? { base: "fg-v-" + id(), ids: [], reused: undefined };
+      from ??= (asks ? undefined : await place()) ?? { base: "fg-v-" + ((asks && this.device!.emptied()) || id()), ids: [], reused: undefined };
       let { base, ids, reused }: { base: string; ids: (string | null)[]; reused?: number } = from;
       if (!reused) this.held = undefined;
       const done = () => this.told((this.going = { done: ids.filter(Boolean).length, of: parts.length }));
@@ -931,6 +936,7 @@ export class Cloud {
         if (to) {
           await this.settled();
           left = ids.flatMap((e, n) => (e && this.taken.has(e) ? [n ? base + "-" + n : base] : []));
+          this.askedIn = base.slice(5);
           this.missed.clear();
           ({ base, ids, reused } = to);
         }

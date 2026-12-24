@@ -156,7 +156,7 @@ export function takeOver(o: Older, by: string, now = Date.now()): Older {
 /** This device's number and the slots it used, where the browser keeps such things. Else there is none, and nothing goes. */
 export function thisDevice(store: Pick<Storage, "getItem" | "setItem">, prefix: string) {
   try {
-    const name = "forge:this-device", list = prefix + "used";
+    const name = "forge:this-device", list = prefix + "used", empty = prefix + "emptied";
     if (!validId(store.getItem(name))) store.setItem(name, id());
     const me = store.getItem(name);
     if (!validId(me)) return;
@@ -171,6 +171,13 @@ export function thisDevice(store: Pick<Storage, "getItem" | "setItem">, prefix: 
       /** Throws where the device is full. */
       use: (slots: string) => store.setItem(list, JSON.stringify([slots, ...used()].slice(0, 300))),
       forget: (slots: string) => store.setItem(list, JSON.stringify(used().filter((s) => s !== slots))),
+      /** Slots in which a save asked for room and was refused, empty again: the next one asks there. Given to one save only. */
+      emptied: () => {
+        const base = store.getItem(empty);
+        store.setItem(empty, "");
+        return validId(base) ? base : undefined;
+      },
+      keepEmpty: (base: string) => store.setItem(empty, base),
     };
   } catch {
     return;
