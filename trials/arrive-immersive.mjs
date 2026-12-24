@@ -172,6 +172,12 @@ try {
   else results[`asked at ${times.asked} ms from the page's start (measured only: a world from before arriveImmersive)`] = "measured";
   check("asked once only, and given", asks.length === 1 && asks[0].given, asks);
   check("the world's view took that session over: presenting, in the one session asked for", presentingAt !== null && same, { presentingAt, same, readyAt });
+  // How long the arrival took, as the kit itself says it (arrival-time.ts; a world with an older kit has no such mark):
+  // the headset's first picture of the world comes after the view took the session over, and soon after. This page was
+  // never pressed, so the headset's figure is given.
+  const took = await until(() => ev(() => { const m = Object.fromEntries(performance.getEntriesByType("mark").filter((x) => x.name.startsWith("nswp-arrival:")).map((x) => [x.name.slice(13), x.detail])); return "headset" in m ? m : null; }), 5000);
+  console.log(`arrival as the kit says it, ms from the page's start: ${JSON.stringify(took)}`);
+  if (EXPECT === "fast") check("the kit gives the time to the first picture, and to the first in the headset, once the world has the session", !!took && took.drawn <= took.headset && took.headset > times.asked && took.headset < times.presenting + 3000, { took, times });
   // The controllers, in the session taken over: three connects a controller only when the session says a source was
   // added, and a session held before the world's view took it had said so already (Worlds, COMBATRIG, 2026-12-15: a
   // carried arrival couldn't press anything). Where the world has the kit's hooks: both hands known, and a trigger

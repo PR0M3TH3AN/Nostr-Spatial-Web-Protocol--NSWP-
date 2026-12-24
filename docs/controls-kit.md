@@ -2941,6 +2941,13 @@ open, the words on how to move stand aside, so the log has the tab to itself.
   was new in the worst one; a part of the frame that stopped (`frame-guard`);
   a door and what came of it; the room's state; the graphics being lost; a
   headset session beginning and ending.
+- **How long the arrival took** (`arrival`): from the page's start to the first
+  picture (`drawn`), to the first in the headset for someone who arrives in VR
+  without a press (`headset`), and the long tasks in the ten seconds after,
+  added up (`busy`). A page that keeps daily totals of its own hears them with
+  `onArrivalTimed((figure, ms) => count(figure, arrivalStep(ms)))` from
+  `nswp-sdk/three`: `arrivalStep` gives a coarse step, never the time itself.
+  The kit sends nothing, and a figure it can't have isn't given.
 - **What it ran in** is its first line: the browser and its version,
   BitBrowser's build, the kit, the day, and the device where the browser says
   which. BitBrowser names no Quest, so there it says "Device not given".
