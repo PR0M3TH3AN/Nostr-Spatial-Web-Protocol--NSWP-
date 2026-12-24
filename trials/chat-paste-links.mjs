@@ -161,11 +161,22 @@ try {
   const linkAt = await until(() => where("chat:link:0"), 4000);
   check("an address in someone's line is drawn as a link that can be pressed", !!linkAt, { linkAt, follows: await page.evaluate(() => window.__nswpTest.controls.view().chat.follows) });
   await page.screenshot({ path: join(SHOTS, "chat-link.png") });
+  // The room shuts at once and the page leaves at once, before a look from out here could see it: the page says each state
+  // of it as it comes.
+  const states = [];
+  await page.exposeFunction("crossingIs", (state) => void states.push(state));
+  await page.evaluate(() => {
+    let last = null;
+    setInterval(() => {
+      const now = window.__nswpTest.crossing?.() ?? "none";
+      if (now !== last) window.crossingIs((last = now));
+    }, 4);
+  });
   if (linkAt) await aimAt("right", linkAt);
   await page.waitForTimeout(300);
   await trigger("right");
-  const crossing = await until(() => page.evaluate(() => { const c = window.__nswpTest.crossing?.(); return c && c !== "none" ? c : null; }), 4000);
-  check("pressed, the crossing's room shuts round the visitor", !!crossing, crossing);
+  const crossing = await until(() => states.find((c) => c !== "none"), 4000);
+  check("pressed, the crossing's room shuts round the visitor", crossing === "shut", states);
   // The page's own address once it has gone: a request never carries what is after the "#", where the Airlock is told.
   const went = await until(() => (toAirlock.length && page.url().startsWith(AIRLOCK) ? page.url() : null), 15000);
   const hash = went ? new URL(went).hash : "";
