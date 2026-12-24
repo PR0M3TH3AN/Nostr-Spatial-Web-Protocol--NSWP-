@@ -60,6 +60,10 @@ BitPortal's "Report a world" is for moderation: public, signed, and about somebo
 or spend. Ideas are gathered for the owner; bugs may be mended without a question. Money, keys, sign-in, deleting and
 terms go to the owner first. No form on sign-in, approval or checkout screens.
 
+**The owner's word on mending, 2026-12-24:** "And yes to bug fixes and pushes live without asking me. So long as the bug was verified
+as genuine". Verified means: the app's session has seen the fault itself, and a test fails before the mend and passes after it. What can't
+be seen again is kept with its count and isn't guessed at.
+
 **What changes in BitPulse's promise:** until now no typed text goes there. This is the one exception, only what a person
 writes in this form and sends by their own press, sealed, deleted after 90 days.
 
