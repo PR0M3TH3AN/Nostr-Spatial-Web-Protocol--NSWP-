@@ -7,6 +7,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: older versions of a world can make room for new ones.** Until now every save stayed in your account until it was full. My Worlds now says how many older versions could go and from which worlds, and nothing goes until you press. Each world keeps its 5 newest saves, the last save from each of 5 earlier days, and every version you name. After that new saves take the place of older ones by themselves.
 - **Forge: "Keep this version".** Open a version from a world's history and give it a name. It then stays until you take the name away.
 - **Forge: a full account says that it is full.** So does a relay that takes no more today, with the time when the save goes on. When only BitRelay is full, My Worlds says that public relays have the save. The largest worlds are now written in up to 48 pieces.
+- **Forge: a world you have been in opens with less waiting.** Its files stay in your browser and are checked again each time, so a second visit doesn't download them once more. On a first visit four files come at a time, where it was two.
 
 - **Forge: a performance test opens at the first press.** The browser could ask "Leave site?" when a test opened, between its parts and on the way back. In a headset nobody may see that question, and the page stayed where it was. Now nothing is asked, and what you were building is kept on the device first. If a test can't open, the reason stands beside the tests until your next press.
 
