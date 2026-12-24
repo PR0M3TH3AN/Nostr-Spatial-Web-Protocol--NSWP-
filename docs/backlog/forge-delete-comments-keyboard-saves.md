@@ -134,7 +134,7 @@ speed). Until then: list every place in both where one types in VR, and what eac
        next save, one at a time, down to each world's 5 newest. Never a named one or an open one, and only after a yes to words that say
        so: an account that said yes to the words before is asked once more. It counts only when BitRelay says that *this account* is full,
        not when the relay is, nor at the day's limit. Once BitRelay has said it, every save makes room for the next for 6 hours. A later save
-       asks again first (built 2026-12-24, not live yet; before, it was 30 days without asking): it is sent as a new one. Refused, it goes
+       asks again first (live since 2026-12-24, Forge 37bdea70; before, it was 30 days without asking): it is sent as a new one. Refused, it goes
        into the place that waits, in the same save, which costs one signature more, and up to 23 where a part of it had fitted. Taken, no more
        earlier days go. So no more than the saves of six hours can let one go although there is room. Versions of more than 12 pieces
        don't ask: for them nothing goes until BitRelay says "full" again, so every second such save misses it. Deleting a world in the
@@ -151,10 +151,24 @@ speed). Until then: list every place in both where one types in VR, and what eac
        fresh one is taken. Today that pair means "the account is full", so an earlier day would go although there is room. Sign such a
        piece anew and send it once more; only a refusal of a fresh one counts. A test for it: a save that pauses for an hour, 10 MB free,
        nothing goes. BitLogin also stops at 800 of the day's 1,000 records, maybe in the middle of a save: that is "today", never "full".
-     - **What BitRelay says late counts too** (built 2026-12-24, not live yet): once another relay has a piece, BitRelay is waited for only half
+     - **What BitRelay says late counts too** (live since 2026-12-24, Forge 37bdea70): once another relay has a piece, BitRelay is waited for only half
        a second more. Its "full" after that went unread, and the save could say it was in the account. A save now waits up to 4 seconds
        at its end for what BitRelay still has to say.
-     - What it doesn't do: versions of a deleted world make no room yet, and a link to one exact older version stops working once that goes.
+     - What it doesn't do: versions of a deleted world make no room yet (the next piece, below), and a link to one exact older version stops working once that goes.
+     - **Next on saves: a deleted world makes room** (asked by the orchestrator, 2026-12-24; not started). Deleting is the first thing one tries
+       when an account is full, and today it frees nothing: the world leaves the list, but its versions stay on BitRelay, and "Deleted
+       worlds" can bring it back **without any time limit**. So a limit comes first. Proposed:
+       - A deleted world can be brought back for 30 days. The question before deleting says so, and "Deleted worlds" shows the days left.
+         Worlds deleted before this change were promised no end: their 30 days begin when an account first sees the new words.
+       - After that its versions make room like older ones: at most one save at a time is written over them, by the same rule (BitRelay itself
+         shows the list without them, the yes to making room was given). They go before any earlier day of a world that is still there.
+       - Whoever is full now needn't wait: a deleted world gets "Delete for good", with how much it frees, and its own question that it can't
+         be undone. It empties the pieces, about 290 KB for a version of seven pieces, at most six pieces a minute.
+       - A named version never goes with its world by itself. It needs its own yes, by name. Until then it stays, and so does the way back to it.
+       - A world saved again after it was deleted is a living one, on every device. That is looked up on BitRelay, in the world's own save, right
+         before the first piece goes. An older Forge drops the deleted marks when it saves, so a missing mark alone decides nothing.
+       - Tests: day 29 and day 31; brought back on another device in between; saved again after deleting; a named version; a clock that is wrong;
+         an account full to the last bytes; a removal that breaks off in the middle.
   3. **The folder of its own,** as above, is the lasting home. There the 20 versions hold.
 - **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
   building, that a world is getting too large for the account.
