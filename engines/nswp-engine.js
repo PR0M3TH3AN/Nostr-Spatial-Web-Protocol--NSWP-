@@ -69179,6 +69179,7 @@ void main() {
 
   // packages/sdk/src/ui/lent-tab.ts
   var LENT = "lent:";
+  var OPENS_WITHIN_MS = 5e3;
   var lentNow = /* @__PURE__ */ new WeakMap();
   var tabLent = (controls2, id2) => lentNow.get(controlsOf(controls2)) === id2;
   function createLentTab(controls2, say3) {
@@ -69186,6 +69187,7 @@ void main() {
     let section = "";
     let rows = [];
     let letters = null;
+    let pressedAt = -Infinity;
     const up = (id2, typed) => say3({ tabPress: id2, ...typed === void 0 ? {} : { typed } });
     const putAway = () => {
       for (const id2 of rows) controls2.remove(id2);
@@ -69225,8 +69227,10 @@ void main() {
               ...r.kind === "copy" ? { copy: r.copy ?? "" } : {},
               // A line is read, and a copy row is copied here: neither goes up. A field goes up with what was typed.
               act: (typed) => {
+                if (r.kind !== "button" && !(r.kind === "field" && typed !== void 0)) return;
+                pressedAt = Date.now();
                 if (r.kind === "button") up(r.id);
-                else if (r.kind === "field" && typed !== void 0) up(r.id, typed);
+                else up(r.id, typed);
               }
             })
           )
@@ -69238,6 +69242,7 @@ void main() {
         }
         const which = l.id.endsWith("-letters") ? `${l.id} ${l.with}` : l.id;
         if (letters === which) return void controls2.letters.touch();
+        const first = letters === null;
         letters = which;
         const now = () => tab?.letters;
         controls2.letters.attach({
@@ -69258,7 +69263,7 @@ void main() {
             return { ok: true, said: "" };
           }
         });
-        controls2.signal("open:letters");
+        if (first || Date.now() - pressedAt < OPENS_WITHIN_MS) controls2.signal("open:letters");
       }
     };
   }

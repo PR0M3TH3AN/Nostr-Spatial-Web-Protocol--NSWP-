@@ -3,6 +3,7 @@ import { describeWorld, portAbove } from "../src/menu-above.js";
 import { resetSettings } from "../src/settings.js";
 import { LEND_EVERY_MS } from "../src/ui/lend-tab.js";
 import { LENT } from "../src/ui/lent-tab.js";
+import { createChatBox, readersOf } from "../src/ui/chat-box.js";
 import { createControls } from "../src/ui/model.js";
 import { portBelow } from "../src/ui/port-below.js";
 
@@ -217,6 +218,58 @@ describe("a tab the client lends", () => {
     vi.advanceTimersByTime(LEND_EVERY_MS);
     w.down(c.sent.at(-1));
     expect(w.controls.letters.about()).toBe(first);
+  });
+
+  it("words left for one session wait for it at the world's end, and a press for it is refused while another is lent", () => {
+    const c = client();
+    const w = world();
+    const sends: string[] = [];
+    const talk = (key: string) => {
+      c.controls.letters.attach({ with: "Fix the build", key, lines: () => [], send: async (text) => (sends.push(`${key}: ${text}`), { ok: true, said: "" }) });
+      vi.advanceTimersByTime(LEND_EVERY_MS);
+      w.down(c.sent.at(-1));
+    };
+    c.below.lendTab("agents", { letters: () => true });
+    const box = createChatBox(() => "me", w.controls);
+    let field = "";
+    const look = () => (field = box.turn(readersOf(w.controls, "letters"), field));
+    talk("the-first-key");
+    const first = (c.lent().at(-1)!.letters as { id: string }).id;
+    look();
+    field = "yes, but";
+    talk("the-second-key");
+    expect(look()).toBe("");
+    c.from({ nswp: "menu", tabPress: first, typed: "yes, but" });
+    expect(sends).toEqual([]);
+    talk("the-first-key");
+    expect(look()).toBe("yes, but");
+    expect((c.lent().at(-1)!.letters as { id: string }).id).toBe(first);
+    c.from({ nswp: "menu", tabPress: first, typed: "yes, but" });
+    expect(sends).toEqual(["the-first-key: yes, but"]);
+    // Only a number tells them apart: the world isn't told the key.
+    expect(first).toBe("agents-letters-1");
+    expect(JSON.stringify(c.sent)).not.toMatch(/-key/);
+  });
+
+  it("another conversation opens the panel only where the visitor pressed for it", async () => {
+    const c = client();
+    const w = world();
+    const talk = (key: string) => {
+      c.controls.letters.attach({ with: key, key, lines: () => [], send: async () => ({ ok: true, said: "" }) });
+      vi.advanceTimersByTime(LEND_EVERY_MS);
+      w.down(c.sent.at(-1));
+    };
+    const opened = () => w.signals.filter((s) => s === "open:letters").length;
+    c.below.lendTab("agents", { letters: () => true });
+    talk("one");
+    expect(opened()).toBe(1);
+    vi.advanceTimersByTime(60_000);
+    talk("two");
+    expect([opened(), w.controls.view().letters.with]).toEqual([1, "two"]);
+    w.controls.run(`${LENT}agents-s-1`);
+    await flush();
+    talk("one");
+    expect(opened()).toBe(2);
   });
 
   it("an older client gives every conversation one id: its name tells them apart", () => {
