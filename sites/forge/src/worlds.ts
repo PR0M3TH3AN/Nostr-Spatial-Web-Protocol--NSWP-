@@ -107,7 +107,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let older: Older | undefined, going: Entry[] = [], earlier = 0, makingRoom = false, notNow = false;
   // Without those deleted for good.
   const binned = () => deleted(rows, marks).filter((m) => !endedOf(older, m.world, m.at)?.done);
-  const beingEnded = (m: Mark) => !!endedOf(older, m.world, m.at);
+  const beingEnded = (m: Mark) => !!endedOf(older, m.world, m.at) || (!!sending && !sending.root && sending.world === m.world);
   /** The deleted world somebody is asked about before it goes for good: what the account has of it, once that was looked at. */
   let ending: { world: string; left?: Awaited<ReturnType<Cloud["leftOf"]>>; doors?: boolean; no?: string } | undefined;
   /** What the account itself says was deleted. */

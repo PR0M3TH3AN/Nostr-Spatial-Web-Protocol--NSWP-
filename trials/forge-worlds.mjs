@@ -216,7 +216,10 @@ try {
   await g.button("Delete for good…").first().click();
   await g.says(/^Delete Meadow for good\? Its 2 versions leave your account on all your devices and free about .* That can't be undone/);
   await g.button("Delete Meadow for good").click();
-  await g.says(/^Deleting Meadow for good: 1 of 2 versions\./);
+  // Every answer takes half a second here, and it looks around well before it empties anything.
+  await g.panel.getByText(/^Deleting Meadow for good: 1 of 2 versions\./).first().waitFor({ timeout: 60000 });
+  await g.says("Meadow · being deleted for good");
+  assert.equal(await g.button("Bring back Meadow").count(), 0);
   await g.shot("for-good-going");
   await g.page.reload();
   await ready(g.page);
