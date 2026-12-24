@@ -110,6 +110,13 @@ export interface CommentToolWorld {
   place?: () => string;
   /** What a comment says of the world, over what the kit knows (its title, its address, the build it is). */
   world?: () => Partial<SpatialComment["world"]>;
+  /** What this address is called in a sentence ("the Forge"), where they are told to allow it on their phone. "this site" unless said. */
+  siteName?: string;
+  /**
+   * False: never straight to a session from here, even where their sign-in address offers it. A comment is laid ready
+   * for BitAgents, as everywhere it isn't offered.
+   */
+  toSession?: false;
 }
 
 export interface CommentToolOptions extends CommentToolWorld {
@@ -118,8 +125,6 @@ export interface CommentToolOptions extends CommentToolWorld {
   camera: THREE.Camera;
   /** The scene, asked for as it is needed. */
   scene: () => THREE.Object3D;
-  /** What this address is called in a sentence ("the Forge"), where they are told to allow it on their phone. */
-  siteName?: string;
   /** For tests: what the kit has for these otherwise. */
   send?: (comment: SpatialComment, later: (sent: CommentSent) => void) => Promise<CommentSent>;
   store?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
@@ -492,7 +497,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   const stands = new Map<string, CommentStanding["step"]>();
   const quiet = new Map<string, ReturnType<typeof setTimeout>>();
   /** Only in a world of its own: inside a client, that client has the say on who gets it. */
-  const lineNow = o.line ?? (() => (o.send || commentGoesUp() ? null : worldSigner().commentLine));
+  const lineNow = o.toSession === false ? () => null : o.line ?? (() => (o.send || commentGoesUp() ? null : worldSigner().commentLine));
   const choice = (): CommentChoice => {
     if (!choiceMade) {
       choiceMade = createCommentChoice({ line: lineNow, who: o.who ?? (() => (o.line ? "" : worldSigner().pubkey)) });
