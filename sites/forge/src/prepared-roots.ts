@@ -3,17 +3,18 @@ import type { Paint } from "./catalog.js";
 import { design, oakStyle, plantHeight, type Growth } from "./growth.js";
 import type { Plant } from "./voxel/studio.js";
 import type { Ground } from "./voxel/sketch.js";
+import { woodAt, woodMap, type WoodMap } from "./wood-shade.js";
 
 // Worker-local placement, never saved. Pack just the nonzero entries of
 // the yaw/scale transform. Doubles preserve boundary decisions and exact
 // editor vs streamed root contacts at negative and positive coordinates.
-export const rootStride = 11;
+export const rootStride = 13;
 type Design = {kind:Plant["kind"]; key:string; form?:Growth; count:number};
-export type PreparedRoots = {rows:Float64Array; designs:Design[]};
+export type PreparedRoots = {rows:Float64Array; designs:Design[]; wood?:WoodMap};
 
 export function prepareRoots(
   plants:Plant[], ground:Float64Array | Ground | undefined,
-  clear:Uint8Array | ((x:number,y:number,z:number,h:number)=>boolean), paint:Paint, maxHeightM=24,
+  clear:Uint8Array | ((x:number,y:number,z:number,h:number)=>boolean), paint:Paint, maxHeightM=24, widthM=0,
 ):PreparedRoots {
   const rows=new Float64Array(plants.length*rootStride);
   const designs:Design[]=[], ids=new Map<string,number>();
@@ -54,6 +55,18 @@ export function prepareRoots(
     rows[i++]=(size*Math.max(form?.height??100,form?.spread??100))/100;
     rows[i++]=grass?0:(detailed?.25:footOf(p.kind))*size*(form?.spread??100)/100;
     rows[i++]=y+2.35*tallness(p.kind)*size*(form?.height??100)/100;
+    rows[i++]=1;
+    rows[i++]=0;
   }
-  return {rows:rows.subarray(0,i),designs};
+  // How much sky each has over it, once all the trees stand (wood-shade.ts).
+  const trees=function*(){
+    for(let at=0;at<i;at+=rootStride)if(rows[at+9]>0)yield {x:rows[at+1],y:rows[at+2],z:rows[at+3],height:rows[at+10]-rows[at+2]};
+  };
+  const wood=widthM?woodMap(trees(),widthM):undefined, here={open:1,height:0};
+  if(wood)for(let at=0;at<i;at+=rootStride){
+    woodAt(wood,rows[at+1],rows[at+3],here);
+    rows[at+11]=here.open;
+    rows[at+12]=here.height;
+  }
+  return {rows:rows.subarray(0,i),designs,...(wood?{wood}:{})};
 }

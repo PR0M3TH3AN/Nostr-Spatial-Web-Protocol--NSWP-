@@ -149,5 +149,5 @@ export function prepareCover(recipe:Recipe):RegionCover{
     canopy??=new Uint8Array(side*side*4);
     addCanopy(canopy,side,width,p.x/1000,p.z/1000,radius);
   }
-  return {plan,plants,canopy,roots:prepareRoots(plants,roots,clear,s.paint??original,recipe.boundsMm[4]/1000),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
+  return {plan,plants,canopy,roots:prepareRoots(plants,roots,clear,s.paint??original,recipe.boundsMm[4]/1000,width),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
 }
