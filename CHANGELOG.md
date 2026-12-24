@@ -12,6 +12,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   ground. Where one lies within its reach the brush now ends above the cave's ceiling, also in the middle of a stroke, and says so when it gets much
   smaller. With too little ground over the cave it changes nothing and says why. Everywhere else, and in every world saved before, it is as it was.
 - **Forge: a button says that it changes what is there** (`sites/forge/src/comment-pen.ts`, `dialogue-tools.ts`, `ranger-tools.ts`, `worlds.ts`). In the headset a field opens with what it holds, so that one wrong word can be corrected. A spoken comment's button said "Type it anew" and is now "Change the words"; "New line", "New reply", "New greeting" and a kept version's "Another name" now begin with "Change the". Clear on the keyboard starts over.
+- **A door says rightly what is paid.** Pointed at, a door's "Paid" tile said "It costs money to go in." Walking into a paid world is free: its gate stands
+  inside, and everything before it is open to anyone (NSWP-10, "The front room"). The tile now says "Walking in is free. Part of this world is paid."
+  (`packages/core/src/offers.ts`). Doors in a hall also light "By invitation" where a world's announcement says so, as every other door does (`packages/sdk/src/follow-hall.ts`).
 
 ## 0.182.0
 
