@@ -131,6 +131,8 @@ it("exercises build, planting, roads, water, paint and volume gestures without o
   finish(97,63,1,0);
   expect(b.state.plants!.length).toBeGreaterThan(planting);
   b.tool="land";
+  // The pond by brush, along a line. Its outline has tests of its own (draw-a-pond.test.ts).
+  b.enclosePond=false;
   for(const [i,layer] of (["road","pond","river","grass","rock","forest"] as const).entries()){
     b.layer=layer;
     finish(61,75+i*8,8,3);
