@@ -157,6 +157,8 @@ export class CommentPen {
   private status = "";
   private speechToken = 0;
   private note = "";
+  /** Lines or words of this visit that aren't a saved comment yet. */
+  get unsaved() { return !!this.book?.touched || !!this.note || !!this.speaking; }
   private noteId = "";
   get finishing() {
     return this.phase !== "draw";

@@ -25,6 +25,7 @@ import { PageReuse } from "./page-reuse.js";
 import { type Pending, type Pin } from "./release-codec.js";
 import { openForgePage, opening } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
+import { costsSomething, writes } from "./leaving.js";
 import { carry, type Test } from "./carried-test.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
 import { outboxRows } from "./outbox.js";
@@ -87,6 +88,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const link = level ? null : params.get("open") || params.get("nevent") || params.get("naddr");
   let who = account(signer),
     busy = false,
+    job = "",
     status = "",
     terrain:TerrainChoice = "flat",
     choosingTerrain = false,
@@ -264,7 +266,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       return;
     }
     busy = true;
-    status = text;
+    status = job = text;
     c.add();
     try {
       await task();
@@ -813,6 +815,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const safe = () => !busy && !sending && f.ready && !f.hydrating && !f.busyDrawing && !f.placing &&
     !f.team?.active && !f.team?.blocked && !f.stream?.editing && !f.pen.book?.draft &&
     (!f.bench || f.bench.safeToRefresh) && who === account(signer);
+  f.leavingCosts = () => costsSomething({
+    drawing: f.unfinished,
+    unkept: f.unkept && f.root !== active?.root && !rows.some((r) => r.root === f.root),
+    saving: !!sending || (busy && writes(job)),
+    comment: f.pen.unsaved,
+    model: !!f.bench && !f.bench.safeToRefresh,
+  });
   f.refreshSafe = () => {
     const final = verifiedRefresh;
     verifiedRefresh = undefined;
