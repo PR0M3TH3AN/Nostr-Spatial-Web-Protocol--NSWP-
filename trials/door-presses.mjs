@@ -54,6 +54,12 @@ try {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 700 }, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
     await ctx.addInitScript(() => {
       window.__nswpTrial = { gate: true };
+      // At a desk, moving the casual way, where the cursor presses: a first visit there moves the intense way.
+      try {
+        localStorage.setItem("nswp:fps", "0");
+      } catch {
+        /* a frame of the kit's own that keeps nothing */
+      }
     });
     if (!phone) await ctx.addInitScript(() => {
       const media = window.matchMedia.bind(window);

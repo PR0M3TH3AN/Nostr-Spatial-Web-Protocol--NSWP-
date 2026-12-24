@@ -64,7 +64,7 @@ const PRESS_EXACT = `
   bag-*-* bag-kept-*-* bag-try-* bag-offer-*-* bag-tint-* bag-add bag-away bag-hold bag-keep bag-off bag-remove bag-take bag-wear
   your-look-hat-* your-look-hat-offered-* your-look-hat-none your-look-keep look-reset log-clear log-on item-use item-second
   identity signer sign-in-* sign-in-other sessions-sign-in keep-guest switch-account other-save-* world-sign-in world-sign-out world-secure
-  account agents files library wallet fresh refresh-world fullscreen home main vr door-travel hall-see-* hall-check-* brought-terminal
+  account agents files library wallet fresh refresh-world fullscreen home main vr door-travel door-about hall-see-* hall-check-* brought-terminal
   offer-*-show offer-*-not-now lent:*`;
 /** The two lists, for the test that every row of the kit is in one of them. */
 export const pressRows = () => ({ beside: PRESS_BESIDE.trim().split(/\s+/), exact: PRESS_EXACT.trim().split(/\s+/) });

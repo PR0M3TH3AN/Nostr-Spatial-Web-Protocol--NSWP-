@@ -17,6 +17,7 @@ import { categoryWords, itemsWords, checkDestination, checkPictureBytes, encodeN
 import { createAlloy, type Alloy } from "./alloy.js";
 import { createEnvironment } from "./environment.js";
 import { MeshBuilder } from "./mesh.js";
+import { createDoorTitle } from "./door-title.js";
 import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, PORTAL_SIGN_HEIGHT, PORTAL_SPRING as SPRING } from "./gate-size.js";
 import { hyperspaceClocks, leadsToMainPlace, mainDoorDetail, mainDoorGeometry, mainDoorMaterial, mainDoorStill } from "./main-door.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
@@ -63,6 +64,14 @@ export interface PortalGate {
   group: THREE.Group;
   /** The surface to aim at: test rays against this. */
   target: THREE.Mesh;
+  /**
+   * The door's title: its sign, to aim at (test rays against this too, with the visitor's camera on the raycaster: it
+   * turns to face them, as the sign does). A press on it is about the place, never through the door (`pressOf`'s
+   * `title`). Null for the door to the main place, whose sign opens nothing.
+   */
+  title: THREE.Object3D | null;
+  /** 1 while a visitor is aiming at the title, near enough to press it: it lights, and says what a press does. */
+  titleAimed: number;
   destination: PortalDestination;
   /** Whether it is the door to the visitor's main place, drawn as that door (`PortalGateOptions.main`). */
   readonly main: boolean;
@@ -403,6 +412,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   group.add(frame, target, glow.group, offers.group);
 
   let sign: THREE.Sprite | null = null;
+  const doorTitle = main ? null : createDoorTitle(color, textColor);
+  if (doorTitle) group.add(doorTitle.group);
   /** The main door's sign's picture, drawn by its light (`mainDoorLight`): no sprite of its own. */
   let signMap: THREE.Texture | null = null;
   let said = opts.label ?? "Portal";
@@ -424,10 +435,12 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       return;
     }
     // Drawn again on the same sign: in the label atlas, only its own rectangle is sent again.
-    if (sign && setLabelText(sign, words)) return;
-    sign = textSprite(words, textColor, 2.2);
-    sign.position.set(0, PORTAL_SIGN_HEIGHT, 0);
-    group.add(sign);
+    if (!sign || !setLabelText(sign, words)) {
+      sign = textSprite(words, textColor, 2.2);
+      sign.position.set(0, PORTAL_SIGN_HEIGHT, 0);
+      group.add(sign);
+    }
+    doorTitle?.fit(sign.scale.x, sign.scale.y);
   };
   setLabel(said);
   /**
@@ -451,6 +464,8 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   const gate: PortalGate = {
     group,
     target,
+    title: doorTitle?.target ?? null,
+    titleAimed: 0,
     destination,
     main,
     aimed: 0,
@@ -515,6 +530,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
         glowColor.copy(glowEase.from).lerp(glowEase.to, k * k * (3 - 2 * k));
       }
       aim += (gate.aimed - aim) * Math.min(1, dt * 12);
+      doorTitle?.light(gate.titleAimed, dt);
       // Hyperspace's own clock, held while the visitor wants things still: its turning with the angle stays.
       if (batched) {
         batched.aim = aim;
@@ -536,6 +552,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
         sign.material.map?.dispose();
         sign.material.dispose();
       }
+      doorTitle?.dispose();
       if (batched) unbatchDoor(batched);
       oneDraw?.dispose();
       plane.dispose();

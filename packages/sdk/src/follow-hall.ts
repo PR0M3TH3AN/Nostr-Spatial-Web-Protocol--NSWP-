@@ -38,6 +38,8 @@ export interface HallPageHooks {
   drop(gate: PortalGate): void;
   /** Take this door: the page's own way, through the visitor's Airlock. */
   travel(gate: PortalGate): void;
+  /** Show what this door's world says of itself (door-details.ts): the menu's "More about this world". Left out, no such row. */
+  about?(gate: PortalGate): void;
   controls: Controls;
   /** The menu section's name. Left out, `HALL_SECTION`. */
   section?: string;
@@ -221,6 +223,14 @@ export function followHall(hall: DoorHall, page: HallPageHooks): FollowedHall {
       const gate = gateById(d.id);
       if (gate) page.travel(gate);
     },
+    ...(page.about
+      ? {
+          about: (d: MenuDoor) => {
+            const gate = gateById(d.id);
+            if (gate) page.about!(gate);
+          },
+        }
+      : {}),
     also: (d) => {
       const gate = gateById(d.id);
       const door = gate ? doorOf(gate) : null;

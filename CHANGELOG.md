@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Press the title over a door, and read about that world before you go** (`nswp-sdk/three`: `createDoorDetails`, `PortalGate.title`; core `pressOf`'s
+  `title`). Pointed at from close by, the sign over a door lights and says "More about this world". A press shows that world's own signed announcement in a
+  panel here: its picture, what it is, what it costs, where it plays. **Enter** there is the door itself. A press on the title never goes through the door. The
+  same row stands in the menu's Travel tab under "Travel here". It works moving either way at a desk, on a phone and in VR. The relays are asked for the
+  announcement at the press, never before. The panel now opens clear of the bars along the screen's edges, square to where you look. Nothing is sold there.
 - **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
   of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
   memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out

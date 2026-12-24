@@ -71,4 +71,53 @@ foot, always: **Enter**, **Buy** where a price was read, and **Close**.
   sound button. A content-warned world's gallery fetches nothing until the visitor presses **Show its pictures**.
 - **For a page's own fetching or a test:** `fetch` and `decode` options stand in for the kit's own.
 
+- **Clear of the page's bars:** hand `cover` (what `controls.cover()` says, as shares of the screen's height) and it
+  opens in the part of a flat screen no bar covers, square to the view whether they look level or up at a door's title.
+- **While its details are read:** `open(d, { standing: "Reading…" })` says so in their place, with **Enter** and
+  **Close** at its foot, and `open.update(d)` puts them in. No cost is said meanwhile, so nothing looks free that isn't.
+- **Where nothing can be bought:** without `onBuy` there is no **Buy**, and a paid world whose price wasn't read says
+  "Walking in is free. Part of this world is paid."
+
 `trials/world-details-panel.mjs` presses it at a desk, on a phone and in a made-up headset.
+
+## From a door: its title, and "More about this world"
+
+`createDoorDetails` (from `nswp-sdk/three`) opens that panel for a door, the same in every world. A visitor opens it
+two ways, at a desk, on a phone and in a headset:
+
+- **The door's title,** the sign over it (`PortalGate.title`, null over the way to the main place). Pointed at from
+  within the door's own reach (`PRESS.doorReach`, 3.05 m) it lights, with "More about this world" under it. A press on it
+  never goes through the door: from further off it walks, or in a headset jumps, to just inside reach.
+- **"More about this world"** in the menu's Travel tab, under **Travel here**, once a door is chosen.
+
+```ts
+import { pressOf } from "@nswp/core";
+import { addDoorControls, createDoorDetails, followHall } from "nswp-sdk/three";
+
+const details = createDoorDetails({ panels, camera, flat: () => !renderer.xr.isPresenting, say: controls.say });
+const about = (i: number) => details.about({
+  title: doors[i].label,
+  url: doors[i].url,
+  coordinate: doors[i].coordinate, // 37300:<key>:<d>: asked for at the press, never before
+  enter: () => go(i),              // the door's own way, with every check a door has
+});
+addDoorControls(controls, { doors, travel, about: (door) => about(Number(door.id)) }); // the menu's row
+followHall(hall, { ...page, about: (gate) => about(gates.indexOf(gate)) });            // a hall's doors
+
+// Pressing: test the titles as you test the doors, and hand `pressOf` the one the ray met before any door.
+const met = raycaster.intersectObjects(gates.flatMap((g) => g.title ?? []), false)[0]; // raycaster.camera must be set
+const press = pressOf("click", { title: { door: i, far }, floor: true });
+if (press.does === "title") about(press.door);
+
+// Each frame:
+gate.titleAimed = lit === i ? 1 : 0;
+details.update(headPosition); // put away once they are 5 m from it
+```
+
+- **What it shows** is that world's own signed announcement and nothing else: a hall's door shows the one it came with
+  at once; for any other the relays are asked for that one note at the press, and it is kept for five minutes. Where none
+  comes, it says so. One that names another address than the door's isn't shown, because Enter would lead elsewhere.
+- **Whose words they are:** hand `verified` where the page knows, or `check` to ask the world's own site at the press.
+- **Buying** isn't offered here yet.
+
+`trials/door-title.mjs` presses both in the Grove, moving either way at a desk, on a phone and in a made-up headset.

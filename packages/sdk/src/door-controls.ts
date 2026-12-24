@@ -18,6 +18,9 @@ import type { Offer } from "@nswp/core";
 import { OFFER_LINE_ICONS } from "./offer-icons.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./ui/model.js";
 
+/** What opens a door's world's details, over its door and in the menu: one wording everywhere. */
+export const DOOR_ABOUT = "More about this world";
+
 /** One door, as a list shows it. */
 export interface MenuDoor {
   /** Unique among the doors listed: a coordinate, a name, an index. */
@@ -46,6 +49,8 @@ export interface DoorControlsOptions {
   doors(): readonly MenuDoor[];
   /** Take this door: the page's own way, through the visitor's Airlock. */
   travel(door: MenuDoor): void;
+  /** Show what the chosen door's world says of itself (door-details.ts): "More about this world", under "Travel here". Left out, no such row. */
+  about?(door: MenuDoor): void;
   /** What else this page offers for a chosen door (saving it, say), as the menu's own actions. Shown after "Travel here". */
   also?(door: MenuDoor): UiAction[];
 }
@@ -98,6 +103,7 @@ export function addDoorControls(controls: Controls, opts: DoorControlsOptions): 
     }
     return [
       { id: "door-travel", icon: "door", label: "Travel here", tone: "primary", act: () => opts.travel(door) },
+      ...(opts.about ? [{ id: "door-about", icon: "note", label: DOOR_ABOUT, act: () => opts.about!(door) } satisfies UiAction] : []),
       ...(opts.also?.(door) ?? []),
       { id: "door-back", icon: "list", label: "Back to every door", act: () => choose(null) },
       // What it offers: read, never pressed. The same words as the tiles beside the door.

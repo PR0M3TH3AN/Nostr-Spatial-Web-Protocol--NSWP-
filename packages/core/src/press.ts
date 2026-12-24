@@ -55,6 +55,11 @@ export interface PressHit {
   person?: boolean;
   /** The first door along the ray, whatever its distance, by the page's own number for it, and how far it is over the floor (`floorFar`). */
   door?: { door: number; far: number };
+  /**
+   * The title over a door (its sign), where the ray met it before any door: the door's number and how far the door is
+   * over the floor. Left out by a page whose doors' titles open nothing.
+   */
+  title?: { door: number; far: number };
   /** A world's shut gate (a paid world's front room), and how far it is along the ray. */
   gate?: { far: number };
   /** The floor, somewhere to stand. */
@@ -71,6 +76,8 @@ export type PressDoes =
   | { does: "person" }
   /** Go through this door. */
   | { does: "door"; door: number }
+  /** Show what this door's world says of itself. Never through the door. */
+  | { does: "title"; door: number }
   /** A door too far off to choose: a few steps towards it, stopping just inside reach. */
   | { does: "towards-door"; door: number }
   | { does: "gate" }
@@ -92,17 +99,21 @@ const isDoor = (d: unknown): d is { door: number; far: number } =>
  * 3a. a thing the world gave a meaning, by a headset's trigger: after the held thing, as the hand that holds something
  *    that fires has its trigger taken by it (aimed at the thing, it fires at it), and the other hand means the thing.
  * 4. someone's picture;
+ * 4a. the title over a door within `PRESS.doorReach`: about that door's world, never through it;
  * 5. a door within `PRESS.doorReach`;
  * 6. a shut gate within `PRESS.doorReach`;
- * 7. a door beyond reach: towards it;
+ * 7. a door beyond reach, or the title over one: towards it;
  * 8. the floor.
  *
- * "use" is a panel, then someone, then nothing: moving the intense way, a doorway is walked into.
+ * "use" is a panel, then someone, then a door's title within reach, then nothing: moving the intense way, a doorway is
+ * walked into.
  */
 export function pressOf(way: PressWay, hit: PressHit): PressDoes {
   const h = hit && typeof hit === "object" ? hit : {};
   if (h.panel === true) return { does: "panel" };
-  if (way === "use") return h.person === true ? { does: "person" } : { does: "nothing" };
+  const title = isDoor(h.title) ? h.title : null;
+  const titleNear = title && near(title.far, PRESS.doorReach) ? title : null;
+  if (way === "use") return h.person === true ? { does: "person" } : titleNear ? { does: "title", door: titleNear.door } : { does: "nothing" };
   const meant = h.meant && typeof h.meant.meaning === "string" ? h.meant : null;
   const mean = (m: { meaning: Meaning; far: number }): PressDoes => ({ does: "mean", walk: m.meaning !== "fire" && !near(m.far, PRESS.meanReach) });
   if ((way === "click" || way === "touch") && meant) return mean(meant);
@@ -112,7 +123,9 @@ export function pressOf(way: PressWay, hit: PressHit): PressDoes {
   }
   if (way === "trigger" && meant) return mean(meant);
   if (h.person === true) return { does: "person" };
-  const door = isDoor(h.door) ? h.door : null;
+  if (titleNear) return { does: "title", door: titleNear.door };
+  // Nearer than any door the ray met: a far title is its own door, to walk towards.
+  const door = title ?? (isDoor(h.door) ? h.door : null);
   if (door && near(door.far, PRESS.doorReach)) return { does: "door", door: door.door };
   if (h.gate && near(h.gate.far, PRESS.doorReach)) return { does: "gate" };
   if (door) return { does: "towards-door", door: door.door };

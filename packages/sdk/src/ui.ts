@@ -14,7 +14,7 @@ export { signInHere } from "./ui/sign-in-here.js";
 export { mayFetchUnasked } from "./unasked.js";
 export { portHere, type WorldPort } from "./ui/port.js";
 // A door's details in the menu, with "Travel here" (door-controls.ts).
-export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
+export { addDoorControls, DOOR_ABOUT, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
 // What the people in a room write to each other, as the controls hold it, and the visitor's switch for it.
 export { CHAT_KEY, chatParts, onChatChange, setShowsChat, showsChat, type ChatLine, type ChatPart, type ChatView, type UiChat } from "./ui/chat.js";
 export { ago, FEED_LIMITS, type FeedOptions, type FeedPost, type FeedSource, type FeedView, type UiFeed } from "./ui/feed.js";

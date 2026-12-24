@@ -59,7 +59,7 @@ export { createPresence, createRoomIds, speechSprite, textSprite, type AvatarInf
 // held thing without the kit's hand (`presence.holdOwn` draws it for you).
 export { createHeldTag, heldTagLines, HELD_TAG, type HeldDoes, type HeldTag } from "./held-tag.js";
 export { addRoomControls, type RoomFollows, type RoomNotes, type Travelling } from "./room-controls.js";
-export { addDoorControls, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
+export { addDoorControls, DOOR_ABOUT, vouchedWords, type DoorControls, type DoorControlsOptions, type MenuDoor } from "./door-controls.js";
 // A world's controls, here too: a world that takes them from this entry and its menu from `nswp-sdk/menu` keeps the
 // menu's code in a file of its own (`nswp-sdk/ui` carries the menu with it, for a page that wants both at once).
 export { CLICKED_MEANINGS, MEAN_REACH, MEANT_THINGS_MOST, type Means, type MeaningSaid, type MeantThing, type MeantValue } from "./means.js";
@@ -1026,7 +1026,9 @@ export { createLibrary, type Library, type LibraryOptions } from "./library.js";
 export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type ArriveOptions, type Chamber, type Crossing, type CrossingOptions, type CrossingRead, type CrossingState, type SignRow } from "./chamber.js";
 // The client's Airlock card in the chamber (`crossing.ask`): its shape, its answer, and what a trial reads.
 export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
-export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, fetchWorldFile, layDetails, markdownToText, priceWords, type DetailsFetch, type DetailsHandle, type DetailsOpen, type DetailsPanel, type DetailsPanelOptions, type DetailsTarget } from "./world-details-panel.js";
+export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, fetchWorldFile, layDetails, markdownToText, priceWords, type DetailsCover, type DetailsFetch, type DetailsHandle, type DetailsOpen, type DetailsPanel, type DetailsPanelOptions, type DetailsTarget } from "./world-details-panel.js";
+// "More about this world": a door's world in that panel, from the door's title or the menu.
+export { createDoorDetails, DOOR_DETAILS_LEFT, DOOR_DETAILS_SAY, newestAnnouncement, type DoorAbout, type DoorDetails, type DoorDetailsOptions } from "./door-details.js";
 
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
 export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";

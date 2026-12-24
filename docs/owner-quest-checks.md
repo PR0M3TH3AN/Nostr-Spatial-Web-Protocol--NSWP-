@@ -111,6 +111,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
+- **153. Read about a world at its door** (two minutes; once the next kit release is live): point at the name over a door in the Grove, press it, and
+  read. See 153 below.
 - **149. The Forge: the bunker, with its own materials** (two minutes; live since 2026-12-24, Forge 5fb8172a): walk through the first
   bunker, and say whether the picture stands still as its walls come into view. See 149 below.
 - **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
@@ -2961,6 +2963,18 @@ may stop for a moment while it makes them. A made-up headset can't show that.
 1. In the headset, open `forge.bitblocks.network/?example=bunker` and walk in.
 2. Does the picture stand still for a moment as the first cracked or stained wall comes into view? About how long?
 3. Look at the concrete, steel and wood from close up, and into the darkest corner. What looks wrong?
+
+## 153. Read about a world at its door (two minutes; once the next kit release is live)
+
+You asked for this on 8 December: the title over a door lights up, and a press opens a page about that world. Nobody has tried it on a Quest yet.
+
+1. In the Grove, in VR, stand two steps from the door to the Gallery and point at the name over it. **Right:** a line lights round the name, and
+   "More about this world" stands under it.
+2. Press the trigger. **Right:** a panel opens in front of you with the Gallery's picture, what it is, and "Free". You stay in the Grove.
+3. Press **Close**, then point at the door itself and press. **Right:** you go through, as before.
+
+**Say:** whether the panel's words are large enough to read where it stands, and whether you ever opened it when you meant the door, or the other way
+round.
 
 ## 150. The Forge: a pond, a cave's floor and a dark wood (five minutes; live since 2026-12-24, Forge 5c6571a6)
 
