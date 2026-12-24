@@ -193,6 +193,13 @@ export function lookedWords(got: { found: Entry[]; broken: number; newer?: numbe
     got.next ? got.own ? "Keep looking asks Forge's usual relays too." : "Keep looking goes on from here." : "",
   ].filter(Boolean).join(" ");
 }
+/** What a save in this browser alone means, said where it is one. */
+export const ONLY_HERE = "Only in this browser. Clearing its site data deletes it.";
+/** Without an account: `n` worlds are kept here. */
+export const guestWords = (n: number) => (n ? ONLY_HERE + " Sign in with BitLogin to keep your worlds in your account." : "Local only · Sign in with BitLogin to sync.");
+/** Signed in, and the newest version of `n` worlds isn't in the account. */
+export const behindWords = (n: number) => n === 1 ? "1 world isn't in your account yet. " + ONLY_HERE
+  : n + " worlds aren't in your account yet. Only in this browser. Clearing its site data deletes them.";
 /** So many days a world deleted from the account can be brought back. */
 export const BACK_DAYS = 30;
 /** What the owner is asked. `door`: the name of its public door, null for none, undefined when that isn't known. */

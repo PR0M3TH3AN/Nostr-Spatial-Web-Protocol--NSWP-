@@ -48,6 +48,9 @@ import {
   title,
   deleted,
   BACK_DAYS,
+  ONLY_HERE,
+  behindWords,
+  guestWords,
   deleteQuestion,
   lookedWords,
   plural,
@@ -315,7 +318,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     } else
       status = signer.device
         ? "Device-only pairing. Sign in fully for saves."
-        : "Local only · Sign in with BitLogin to sync.";
+        : guestWords(living(rows, marks).length);
   }
   /** The account's saves, with what this device knows of older versions. */
   function connect() {
@@ -541,7 +544,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         localSaved=false;
       }
       reset();
-      if (!who) return say("Saved on this device only. Sign in for account saves.");
+      if (!who) return say("Saved. " + ONLY_HERE + " Sign in for account saves.");
       const { event: _, address: __, ...info } = doc.info as Entry, next = { info, over };
       if (localSaved) noRoom.delete(info.root); else noRoom.add(info.root);
       inHand.set(info.root, doc);
@@ -1357,7 +1360,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }});
   const outside=()=>main()||!heads||!editable();
   add({id:"fg-district-info",kind:"line",hidden:outside,act(){},
-    label:()=> "On this device only. Save before switching. Sculpt strokes continue across edges. Water simulation and objects stay in one district. Account saves cover the current district only."});
+    label:()=> "Only in this browser, signed in or not: clearing its site data deletes every district. Save before switching. Sculpt strokes continue across edges. Water simulation and objects stay in one district. Account saves cover the current district only."});
   function district(step:Address,resume?:AtlasHead){
     if(outside())return;
     void load(async()=>{
@@ -1550,7 +1553,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
             dated(selected),
             "Seed " + selected.seed,
             selected.count + " strokes",
-            selected.event ? "Account" : "Local only",
+            selected.event ? "Account" : "Only in this browser",
           ].join(" · ")
         : "",
     hidden: none,
@@ -1652,7 +1655,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     label: () => dropping ? "Delete this drawing (" + draftWords(dropping) + ")? " + (sure ? "It is only on this device and can't be brought back." : "Your account's list couldn't be read, so it may be saved there. On this device it can't be brought back.") + (dropping.kin ? " Others begun the same way stay." : "") : "" });
   add({ id: "fg-drop-yes", icon: "close", tone: "warn", label: "Delete drawing", hidden: () => !dropping, act: () => drop(dropping!) });
   const few = () => behind().length;
-  add({ id: "fg-behind-line", kind: "line", label: () => few() === 1 ? "1 world isn't in your account yet" : few() + " worlds aren't in your account yet", hidden: () => main() || !few(), act() {} });
+  add({ id: "fg-behind-line", kind: "line", label: () => behindWords(few()), hidden: () => main() || !few(), act() {} });
   add({ id: "fg-behind-save", icon: "save", label: () => few() === 1 ? "Save it to your account" : "Save them to your account", hidden: () => main() || !few(), act: sendBehind });
   add({ id: "fg-loose", icon: "save", label: () => whole() ? "Not saved yet · " + whole() : "Not saved yet · small steps", hidden: () => main() || !drafts.length,
     act() { loose = true; page = 0; } });
@@ -2152,7 +2155,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (!who && !busy)
         status = signer.device
           ? "Device-only pairing. Sign in fully for saves."
-          : "Local only · Sign in with BitLogin to sync.";
+          : guestWords(living(rows, marks).length);
       return;
     }
     previewFor(f)?.reset();

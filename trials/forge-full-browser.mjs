@@ -240,7 +240,7 @@ try {
   await fill(four.side, [[prefix + "library", writeList(own)], [prefix + "last", own[0].root], [prefix + "sending", JSON.stringify([{ info: noted, over: [], ids: [] }])], ...old]);
   f = await forge(four.ctx);
   got = await until(() => f.label("fg-behind-line"), Boolean, 40000);
-  check("a world that never got to the account comes to light", got === "1 world isn't in your account yet", { got, note: await f.note() });
+  check("a world that never got to the account comes to light", got === "1 world isn't in your account yet. Only in this browser. Clearing its site data deletes it.", { got, note: await f.note() });
   const quietly = sent();
   await f.page.waitForTimeout(6000);
   check("nothing of it is sent without a press, and the old note is gone", sent() === quietly && !(await shelf()).length && !(await look(four.side)).small[prefix + "sending"], { before: quietly, now: sent(), shelf: (await shelf()).length });
