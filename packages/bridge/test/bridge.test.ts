@@ -12,6 +12,7 @@ import { RTCPeerConnection, type RTCDataChannel } from "werift";
 import { bridgeTopic, buildWorldGrant, decodeNpub, encodeNpub, buildBridgeGrant, buildBridgeSignal, buildRoomPass, finalizeEvent, getPublicKey, grantCode, openBridgeSignal, type NostrEvent } from "@nswp/core";
 import { createBridge, lastingTerminal, type AskAbout, type Bridge, type BridgeOptions } from "../src/bridge.js";
 import { commandEars, wav, whisperEars } from "../src/ears.js";
+import { describeRunning } from "../src/index.js";
 import { Tail } from "../src/tail.js";
 import { startRelay, type TestRelay } from "./relay.js";
 
@@ -344,7 +345,7 @@ describe("a program whose page went", () => {
     // Asked about as it was opened, not as it came back; and the computer's screen says that it did.
     expect(again.waited).toBe(false);
     expect(k.questions.map((q) => q.again)).toEqual([false]);
-    expect(k.said.at(-1)).toMatch(/taken up again after .* by your home.*isn't asked about here/);
+    expect(k.said.at(-1)).toMatch(/taken up again after .* by your home.*without asking here \(once so far\)\. Type end 1 to end it/);
     again.type("echo still-$$\n");
     await again.until(new RegExp(`still-${pid}`));
     expect(k.b.state()).toMatchObject({ sessions: 1, kept: 0, opened: 1 });
@@ -554,6 +555,77 @@ describe("a program whose page went", () => {
     expect(await k.pid(again)).toBe(pid);
     await again.close();
     await k.over();
+  }, 60000);
+
+  it("says how often and when its home came back, and is ended at the computer at once, with a page or without", async () => {
+    const k = await kept();
+    let a = await k.go();
+    let { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    expect(k.b.running()).toEqual([{ number: 1, label: "Terminal 1", returns: [] }]);
+    const from = Date.now();
+    for (let i = 0; i < 2; i++) {
+      await k.leave(a);
+      a = await k.go({ back: back as string });
+      ({ back } = await k.frame(a, "ready"));
+    }
+    expect(k.said.at(-1)).toMatch(/without asking here \(2 times so far\)/);
+    const [it1] = k.b.running();
+    expect(it1!.returns).toHaveLength(2);
+    expect(it1!.returns.every((at) => at >= from && at <= Date.now())).toBe(true);
+    expect(it1).not.toHaveProperty("leftMs");
+    // One a page is at: ended at once, and the page is told that it is over, so it doesn't offer to come back.
+    expect(k.b.end(1)).toBe(true);
+    expect(await k.frame(a, "exit")).toEqual({ t: "exit", code: 0 });
+    await k.until(() => !k.alive(pid));
+    expect(k.b.running()).toEqual([]);
+    // One without a page, and there is no way back to it.
+    const other = await k.go();
+    const had = await k.frame(other, "ready");
+    const two = await k.pid(other);
+    await k.leave(other);
+    expect(k.b.running()).toEqual([{ number: 2, label: "Terminal 1", leftMs: expect.any(Number), returns: [] }]);
+    expect(k.b.end(2)).toBe(true);
+    await k.until(() => !k.alive(two));
+    const late = await k.go({ back: had.back as string });
+    expect(late.waited).toBe(true);
+    expect(k.questions.at(-1)).toMatchObject({ again: false, kept: 0 });
+    await Promise.all([a.close(), late.close()]);
+    await k.over();
+  }, 60000);
+
+  it("is listed on the computer's screen in words", () => {
+    const at = new Date(2026, 11, 23, 20, 14).getTime();
+    expect(describeRunning({ number: 3, label: "Terminal 1", returns: [at - 60_000, at] })).toBe("  3  Terminal 1: its page is there. Your home came back to it 2 times without asking here, last at 20:14. Type end 3 to end it now.");
+    expect(describeRunning({ number: 4, label: "Terminal 2", leftMs: 29.6 * MIN, returns: [] })).toBe("  4  Terminal 2: no page, kept for 30 min more. Type end 4 to end it now.");
+  });
+
+  it("is let back in anew after each return, until its 12 hours are over", async () => {
+    const k = await kept();
+    let a = await k.go();
+    let { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    for (const at of [25, 50, 75]) {
+      await k.leave(a);
+      later(at * MIN);
+      a = await k.go({ back: back as string });
+      expect(a.waited).toBe(false);
+      ({ back } = await k.frame(a, "ready"));
+    }
+    expect(await k.pid(a)).toBe(pid);
+    expect(k.questions).toHaveLength(1);
+    await a.close();
+    await k.over();
+    const short = await kept({ maxMs: 1500 });
+    const b = await short.go();
+    const had = await short.frame(b, "ready");
+    await short.leave(b);
+    const again = await short.go({ back: had.back as string }); // coming back gives the terminal no more time
+    await short.frame(again, "ready");
+    await short.until(() => short.b.state().sessions === 0);
+    expect(short.said.at(-1)).toMatch(/had been open as long as a session may be/);
+    await again.close();
+    await short.over();
   }, 60000);
 
   it("is asked about for a world each time, its own too", async () => {

@@ -25,8 +25,11 @@ change anything you can.
   home may take up the terminal it had, in the same browser and signed in as
   you. So a headset that fell asleep doesn't send you to your computer. It
   also means that somebody holding your unlocked headset could get back into
-  that terminal in that time. Close the terminal, or sign out, and there is
-  no way back. `--keep 0` turns it off.
+  that terminal in that time. Each return starts the 30 minutes anew, so they
+  could keep coming back until the terminal's own 12 hours are over. Closing
+  the terminal ends the way back at once, there or at your computer
+  (`end 3`). So does signing out, in a home that then forgets the secret, as
+  every home must. `--keep 0` turns it off.
 - **You can loosen that, knowingly:** `--allow-for 480` accepts sessions for
   eight hours after you allow one. During that time, your home page alone
   decides when a terminal opens.
@@ -175,12 +178,13 @@ a page back in without asking at the computer, only when all of this holds:
   for 25 seconds. A terminal is never taken without a yes from a page that is
   still there.
 - That page was last heard from at most 30 minutes ago, by the computer's
-  clock, however long `--keep` keeps the program.
+  clock, however long `--keep` keeps the program. Each return starts these 30
+  minutes anew. The terminal's own 12 hours are the end of it.
 
 The page is let in to that program and to nothing else. If it ended while the
 two were connecting, the Bridge hangs up: it offers no list and opens no
-other terminal, because nobody said yes to one. The Bridge's screen says that
-the home came back, and when. The secret is worth nothing once the terminal
+other terminal, because nobody said yes to one. The Bridge's screen says each
+time that the home came back, when, and how often so far. The secret is worth nothing once the terminal
 was closed, the program ended or the Bridge was stopped, and the page forgets
 it at sign-out.
 
@@ -315,7 +319,9 @@ and prefers the owner's own computer whenever one is connected.
   from its page for a minute is over, whatever the connection claims.
 - **Keeps the program of a page that went without a word**, for 30 minutes
   (see "Coming back to a program"). Its screen says so. Type `kept` there to
-  see what it keeps, and `end 3` to end number 3. Stopping the Bridge ends all.
+  see every terminal, with a page or without, and how often the home came back
+  to it. `end 3` ends number 3 at once, whether a page is at it or not.
+  Stopping the Bridge ends all.
 - **Says so on its own screen** when a session opens and when it ends, with
   the time.
 - **Ends a terminal** that has run for 12 hours. One whose page is there is

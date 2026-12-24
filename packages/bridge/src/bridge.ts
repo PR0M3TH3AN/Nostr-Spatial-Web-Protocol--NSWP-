@@ -119,7 +119,12 @@ export interface Bridge {
   state(): { busy: "no" | "asking" | "connecting" | "open"; relays: number; opened: number; refused: number; sessions: number; kept: number };
   /** The programs that run on without a page. */
   kept(): { number: number; label: string; leftMs: number }[];
-  /** End one of them, by its number, from the computer itself. False where there is none. */
+  /**
+   * Every program there is, for this computer's own screen. `leftMs`: how long it runs on, where it has no page.
+   * `returns`: when its home came back to it without a question here.
+   */
+  running(): { number: number; label: string; leftMs?: number; returns: number[] }[];
+  /** End one, by its number, from the computer itself, whether a page is at it or not. False where there is none. */
   end(number: number): boolean;
 }
 
@@ -188,6 +193,8 @@ export function createBridge(o: BridgeOptions): Bridge {
     /** When its page went, when that page was last heard from, and when it is ended for that. */
     gone: number;
     heard: number;
+    /** When its home came back to it without a question here: each time. */
+    returns: number[];
     ends?: NodeJS.Timeout;
     end(why: string): void;
   }
@@ -319,6 +326,7 @@ export function createBridge(o: BridgeOptions): Bridge {
       back: null,
       gone: 0,
       heard: 0,
+      returns: [],
       pty: openTerminal({
         command,
         ...(o.cwd ? { cwd: o.cwd } : {}),
@@ -377,7 +385,8 @@ export function createBridge(o: BridgeOptions): Bridge {
       last.session.terminal = null;
       last.session.end("its terminal was taken up on another page");
     }
-    log(`${it.label}${it.world ? "," : ""} taken up again${it.gone ? ` after ${sayMinutes(Date.now() - it.gone)}` : ""}${unasked ? " by your home, in the browser that had it. That isn't asked about here" : ""}.`);
+    if (unasked) it.returns.push(Date.now());
+    log(`${it.label}${it.world ? "," : ""} taken up again${it.gone ? ` after ${sayMinutes(Date.now() - it.gone)}` : ""}${unasked ? ` by your home, in the browser that had it, without asking here (${it.returns.length === 1 ? "once" : `${it.returns.length} times`} so far). Type end ${it.number} to end it` : ""}.`);
     it.gone = 0;
     ready(it, channel, true);
     it.pty.resume();
@@ -574,8 +583,12 @@ export function createBridge(o: BridgeOptions): Bridge {
       kept: [...running].filter((x) => !x.page).length,
     }),
     kept: () => [...running].filter((x) => !x.page).map((x) => ({ number: x.number, label: x.label, leftMs: Math.max(0, x.gone + keepMs - Date.now()) })),
+    running: () => [...running].map((x) => ({ number: x.number, label: x.label, ...(x.page ? {} : { leftMs: Math.max(0, x.gone + keepMs - Date.now()) }), returns: [...x.returns] })),
     end(number) {
-      const it = [...running].find((x) => x.number === number && !x.page);
+      const it = [...running].find((x) => x.number === number);
+      // A page that is there is told that it is over, so it doesn't offer to come back.
+      const channel = it?.page?.channel;
+      if (channel?.readyState === "open") channel.send(JSON.stringify({ t: "exit", code: 0 }));
       it?.end("it was ended here");
       return !!it;
     },

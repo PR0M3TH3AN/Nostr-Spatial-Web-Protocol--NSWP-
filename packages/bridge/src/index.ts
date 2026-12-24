@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { randomBytes } from "node:crypto";
 import { cleanWorldOrigin, decodeNpub, encodeNpub, getPublicKey, LIVE_RELAYS } from "@nswp/core";
-import { createBridge, lastingTerminal } from "./bridge.js";
+import { createBridge, lastingTerminal, type Bridge } from "./bridge.js";
 import { commandEars, whisperEars, type Ears, type Transcribe } from "./ears.js";
 
 export { createBridge, lastingTerminal, type Bridge, type BridgeOptions, type AskAbout } from "./bridge.js";
@@ -36,6 +36,7 @@ const HELP = `nswp-bridge: a terminal on this computer, opened from your home.
 It asks here, on this screen, before a terminal opens, unless told --allow-for. Only a
 home that comes back for the terminal it had, in the same browser and within 30 minutes,
 is let in without asking, and this screen says so. With --keep 0 it is always asked.
+Type kept here to see every terminal, and end 3 to end number 3 at once.
 Whoever can open a terminal can do anything you can. Read browser/bridge.md.`;
 
 function fail(message: string): never {
@@ -65,7 +66,14 @@ function parse(argv: string[]) {
   return o;
 }
 
-const stamp = () => new Date().toTimeString().slice(0, 5);
+const stamp = (at = new Date()) => at.toTimeString().slice(0, 5);
+
+/** One terminal, as this computer's screen lists it. */
+export function describeRunning(x: ReturnType<Bridge["running"]>[number]): string {
+  const page = x.leftMs === undefined ? "its page is there" : `no page, kept for ${Math.max(1, Math.round(x.leftMs / 60_000))} min more`;
+  const came = x.returns.length ? ` Your home came back to it ${x.returns.length === 1 ? "once" : `${x.returns.length} times`} without asking here, last at ${stamp(new Date(x.returns.at(-1)!))}.` : "";
+  return `  ${x.number}  ${x.label}: ${page}.${came} Type end ${x.number} to end it now.`;
+}
 
 function main() {
   const args = parse(process.argv.slice(2));
@@ -147,15 +155,15 @@ function main() {
   let waiting: ((yes: boolean) => void) | null = null;
   let nobody = false;
   lines.on("line", (line) => {
-    // What runs on without a page can be seen and ended here, also while a question waits for its answer.
+    // What runs can be seen and ended here, with a page or without, also while a question waits for its answer.
     const said = /^\s*(kept|end\s+(\d+))\s*$/i.exec(line);
     if (said) {
       if (said[2]) {
-        if (!bridge.end(Number(said[2]))) console.log(`[${stamp()}] Nothing is kept as number ${said[2]}. Type kept to see what is.`);
+        if (!bridge.end(Number(said[2]))) console.log(`[${stamp()}] There is no number ${said[2]}. Type kept to see what there is.`);
         return;
       }
-      const list = bridge.kept();
-      console.log(list.length ? list.map((x) => `  ${x.number}  ${x.label}, for ${Math.max(1, Math.round(x.leftMs / 60_000))} min more. Type end ${x.number} to end it now.`).join("\n") : "  Nothing is kept: every terminal has its page.");
+      const list = bridge.running();
+      console.log(list.length ? list.map(describeRunning).join("\n") : "  No terminal runs.");
       return;
     }
     const answer = waiting;
@@ -219,7 +227,7 @@ function main() {
   Starting in     ${cwd}
   Worlds          ${worlds.length ? worlds.join(", ") : "none (--world names one you are building)"}
   Voice           ${typeof args.transcribe === "string" ? "heard by your own command, on this computer" : args.voice ? `Whisper (${model}), on this computer. It is loading` : "off (--voice turns it on)"}
-  Kept            ${keep ? `${keep} min, when a page goes without a word (type kept to see what is)` : "no (--keep 30 lets a terminal outlive its page)"}
+  Kept            ${keep ? `${keep} min, when a page goes without a word (type kept to see every terminal)` : "no (--keep 30 lets a terminal outlive its page)"}
   ${allowFor ? `After you say yes once, it opens without asking for ${allowFor} minutes.` : keep ? `It asks here before a terminal opens. Your home may come back to one it had within ${Math.min(keep, 30)} min without asking.` : "It asks here before every session."}
 
 To add this computer to your home, open this while signed in as that key:
