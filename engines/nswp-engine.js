@@ -73652,6 +73652,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     if (y + row.h < L2.rowsAt.y + 1 || y > L2.rowsAt.y + L2.rowsAt.h) return null;
     return { ...row, y };
   }
+  var inPart = (o, b, dx = 0, dy = 0) => !o.part || b.x + dx - 8 < o.part.x + o.part.w && b.x + dx + b.w + 8 > o.part.x && b.y + dy - 8 < o.part.y + o.part.h && b.y + dy + b.h + 8 > o.part.y;
   function iconAt(g, name, x, y, size, color) {
     if (!name || !ICONS[name]) return;
     g.save();
@@ -73692,7 +73693,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       g.beginPath();
       g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
     };
-    g.setTransform(k, 0, 0, k, 0, 0);
+    g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
     g.clearRect(0, 0, L2.width, L2.height);
     g.textAlign = "left";
     box(0, 0, L2.width, L2.height, SHEET_LOOK.sheet.corners);
@@ -73729,7 +73730,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     g.rect(band.from, 1, Math.max(0, band.to - band.from), stripBottom - 1);
     g.clip();
     for (const t of L2.tabs) {
-      if (o.hollow === t.id) continue;
+      if (o.hollow === t.id || !inPart(o, t, -L2.tabsScroll)) continue;
       const x = t.x - L2.tabsScroll;
       const on4 = t.id === `tab:${L2.section?.id}`;
       const hot = o.hot === t.id;
@@ -73790,7 +73791,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       g.rect(1, L2.rowsAt.y + 1, L2.width - 2, L2.rowsAt.h - 1);
       g.clip();
       g.translate(0, -scroll);
-      for (const b of L2.rows) drawBox(g, view2, b, o, { acc, ink, glass, warn: (a) => `rgba(${Wn}, ${a})`, box, textAt, scale });
+      for (const b of L2.rows) if (inPart(o, b, 0, -scroll)) drawBox(g, view2, b, o, { acc, ink, glass, warn: (a) => `rgba(${Wn}, ${a})`, box, textAt, scale });
       g.restore();
       const more = scrollMore(scroll, L2.rowsAt.h, L2.rowsContent);
       const F = Math.min(SHEET_LOOK.rows.fade, (L2.rowsAt.h - 1) / 2);
@@ -74170,7 +74171,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     const B = SHEET_LOOK.bar;
     const K = SHEET_LOOK.key;
-    g.setTransform(k, 0, 0, k, 0, 0);
+    g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
     g.clearRect(0, 0, L2.width, L2.height);
     box(0, 0, L2.width, L2.height, [B.corners[0], B.corners[0], B.corners[1], B.corners[1]]);
     g.fillStyle = `rgba(${Gl}, ${o.glass ?? 0.95})`;
@@ -74184,7 +74185,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     const icon2 = SHEET_LOOK.text.icon * S * scale;
     for (const key of L2.keys) {
-      if (o.hollow === key.id) continue;
+      if (o.hollow === key.id || !inPart(o, key)) continue;
       const pin = key.id.startsWith("tab:");
       const item = key.item;
       g.globalAlpha = item?.faint ? FAINT_KEY : 1;
@@ -74284,12 +74285,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (opts.shown && !opts.shown()) return false;
         const view2 = headsetBar(controls2.view());
         if (!view2.sections.some((s) => s.id === d.section)) d.section = view2.sections[0]?.id ?? "";
-        const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
         const now = saidNow();
         const section = view2.sections.find((s) => s.id === d.section);
         const local2 = opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : void 0;
         const desk = local2 ?? (opts.workspace && section?.world && view2.theme.scale <= 1 ? section.workspace?.() : void 0);
+        const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
+        const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
+        const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
         const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now]);
         let drew = false;
         if (sig !== sheetDrawn) {
@@ -74340,18 +74343,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             d.tabsScroll = sheetLayout.tabsScroll;
             sheet.width = Math.round(sheetLayout.width * k);
             sheet.height = Math.round(sheetLayout.height * k);
-            drawSheet(gs, view2, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+            drawSheet(gs, view2, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot, hollow, rowsScroll: d.rowsScroll });
           }
           opts.painted?.("sheet");
           drew = true;
         }
-        const barSig = JSON.stringify([view2.theme, view2.looks, view2.hotbar, view2.pins, d.section, d.barAimed, d.barHollow]);
+        const barSig = JSON.stringify([view2.theme, view2.looks, view2.hotbar, view2.pins, d.section, barHot, barHollow]);
         if (barSig !== barDrawn) {
           barDrawn = barSig;
           barLayout = layBar(view2, { measure });
           bar.width = Math.max(1, Math.round(barLayout.width * k));
           bar.height = Math.max(1, Math.round(barLayout.height * k));
-          drawBar(gb, view2, barLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.barAimed, hollow: d.barHollow, open: d.section });
+          drawBar(gb, view2, barLayout, { scale: k, glass: opts.glass ?? 0.95, hot: barHot, hollow: barHollow, open: d.section });
           opts.painted?.("bar");
           drew = true;
         }

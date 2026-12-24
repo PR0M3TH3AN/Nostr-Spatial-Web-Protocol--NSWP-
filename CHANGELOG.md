@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Pointing along the headset's menu costs a fraction of what it did** (`packages/sdk/src/console-sheet.ts`, `trials/menu-row-cost.mjs`). The row a hand is on is drawn by itself, on a small picture of its own; the menu's whole picture is no longer drawn twice and sent to the graphics chip at each row. It looks as it did. A key on the bar under a world's own workspace now comes forward too when pointed at; before, it went out of sight.
+
 ## 0.179.0
 
 - **The kit's plugin, cut for kit 0.179.0** (`plugins/bitportal-kit/`, version 0.179.0): nothing in it changed since kit 0.178.0, so there is nothing new to publish.
