@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCrossing } from "../src/chamber.js";
 import { createConsole } from "../src/console.js";
-import { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type AimedMenus, type MenuAimFrame } from "../src/menu-aim.js";
+import { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type MenuAimFrame } from "../src/menu-aim.js";
 import { createPanels } from "../src/panels.js";
 import { carefulRow, type PressBoard } from "../src/press-boxes.js";
 import { PRESS_POINTER } from "../src/press-pointer.js";
@@ -31,7 +31,7 @@ afterEach(() => {
 
 const act = () => {};
 /** A room with all of the kit's menus in it, none of them up. */
-function room(more: Pick<AimedMenus, "beside"> = {}) {
+function room() {
   const scene = new THREE.Scene();
   const rig = new THREE.Group();
   const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 100);
@@ -69,7 +69,7 @@ function room(more: Pick<AimedMenus, "beside"> = {}) {
     scene.updateMatrixWorld(true);
   };
   const ticks: number[] = [];
-  const aim = createMenuAim(scene, { console: con, panels, crossing, ...more, tick: (hand) => void ticks.push(hand) });
+  const aim = createMenuAim(scene, { console: con, panels, crossing, tick: (hand) => void ticks.push(hand) });
   frames(4);
   return { scene, camera, grips, controls, con, panels, crossing, frames, aim, ticks, pressed };
 }
@@ -196,29 +196,6 @@ describe("a press just beside a button", () => {
     expect(carefulRow({ label: "Go on", tone: "warn" })).toBe(true);
     expect(carefulRow({ label: "Go on", careful: true })).toBe(true);
     expect(carefulRow({ label: "Send", careful: false })).toBe(false);
-  });
-
-  it("is nobody's for a hand the page takes the help from: not lit, not pressed; on the button itself as ever", () => {
-    const fires = 1; // the hand whose trigger must always fire
-    const r = room({ beside: (hand) => hand !== fires });
-    up["the menu, its bar and its tabs"]!(r);
-    r.frames();
-    const { b, box, at } = middleOf(r, "sheet:act:row0");
-    // Just past its left end, half a degree off it, where nothing else is.
-    const end = boardPoint(b, box.x, box.y + box.h / 2, new THREE.Vector3());
-    const away = end.clone().sub(at).normalize();
-    const past = rayTo(end.clone().addScaledVector(away, HAND.distanceTo(end) * Math.tan(0.5 * DEG)));
-    const at0 = { id: box.id, button: true };
-    expect(r.aim.pick(past, 0)).toMatchObject(at0);
-    expect(r.aim.pick(past, fires)?.button ?? false).toBe(false);
-    expect(r.aim.pick(past)?.button ?? false).toBe(false); // no hand said: never more than what is lit
-    expect(r.aim.pick(rayTo(at), fires)).toMatchObject(at0);
-    const look = (hand: number, ray: THREE.Raycaster) => r.aim.update(0.05, r.camera, [{ hand, down: false }], { ray: () => ray });
-    expect(look(0, past)).toMatchObject({ says: "button", on: at0 });
-    const ticks = r.ticks.length;
-    expect(look(fires, past).says).not.toBe("button");
-    expect(r.ticks.length).toBe(ticks);
-    expect(look(fires, rayTo(at))).toMatchObject({ says: "button", on: at0 });
   });
 
   it("is pressed on the real menu as it is lit, and a row that deletes only on itself", async () => {

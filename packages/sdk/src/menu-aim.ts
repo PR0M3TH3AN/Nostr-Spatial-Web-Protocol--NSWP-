@@ -161,12 +161,6 @@ export interface AimedMenus {
   own?: () => readonly Aimable[];
   /** True while only the keyboard may be pointed at (one docked over a menu being typed into). */
   typing?: () => boolean;
-  /**
-   * Whether a press just beside a button is that button's, for this hand now: false for a hand whose trigger must do its
-   * own thing (a gun's, a cockpit's). Then a button counts, and is lit, only while the ray is on it. Yes where not given.
-   * A page that gives it says which hand in `pick` as well, so that what is lit is what is pressed.
-   */
-  beside?: (hand: number) => boolean;
   /** The light tick as a hand arrives on a button: `(hand) => input.pulse(hand, ...MENU_AIM.tick)`. */
   tick?: (hand: number) => void;
 }
@@ -204,11 +198,8 @@ export interface MenuSeen {
 
 export interface MenuAim {
   readonly pointer: PressPointer;
-  /**
-   * What this ray is on of the kit's, or the button just beside it. The ray is left as it was. `hand`: whose ray it is,
-   * for `beside`. Where the page gives `beside` and no hand is said, only the button the ray is on counts.
-   */
-  pick(raycaster: THREE.Raycaster, hand?: number): MenuOn | null;
+  /** What this ray is on of the kit's, or the button just beside it. The ray is left as it was. */
+  pick(raycaster: THREE.Raycaster): MenuOn | null;
   press(on: MenuOn): void;
   /** Each frame in a headset: lights what is pointed at, ticks, and draws the line and dot. `hands`: the lead first. */
   update(dt: number, camera: THREE.Camera, hands: readonly AimingHand[], frame: MenuAimFrame): MenuSeen;
@@ -253,7 +244,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     const panel = o.panels?.pick(raycaster);
     return panel ? { of: "panel", id: panel } : null;
   };
-  const pick = (raycaster: THREE.Raycaster, hand?: number): MenuOn | null => {
+  const pick = (raycaster: THREE.Raycaster): MenuOn | null => {
     const up = boards();
     if (!up.length) {
       // A panel that is only looked at still stops the ray.
@@ -264,9 +255,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     const on = ask(raycaster);
     const box = boxOf(on);
     if (on && box) return { ...on, button: !box.off };
-    const helped = !o.beside || (hand !== undefined && o.beside(hand));
     // Off all of the kit's, only a menu that is up reaches past its edge: never what hangs in the room.
-    if (helped && besideButton(on ? up : up.filter((b) => b.menu), raycaster.ray, meant)) {
+    if (besideButton(on ? up : up.filter((b) => b.menu), raycaster.ray, meant)) {
       was.copy(raycaster.ray.direction);
       raycaster.ray.direction.copy(meant).sub(raycaster.ray.origin).normalize();
       const beside = ask(raycaster);
@@ -299,7 +289,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       // The lead has the say; the other only where the lead is on nothing.
       for (const h of hands) {
         const raycaster = frame.ray(h.hand);
-        on = pick(raycaster, h.hand);
+        on = pick(raycaster);
         const hit = on ? lastHit(raycaster) : null;
         // The ray is copied before the world is asked: a page may turn it to look about.
         from.copy(raycaster.ray.origin);
