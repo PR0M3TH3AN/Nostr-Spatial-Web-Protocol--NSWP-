@@ -83,7 +83,8 @@ export const near = {
   /** Whether what an earlier visit put beside it is known. */
   loaded: false,
   ready: Promise.resolve(),
-  /** The large store refused as well: what was just written is on this page only. */
+  /** Neither store took something that was written: it is on this page only. */
+  get lost() { return !large && spill.size > 0; },
   onLost: undefined as (() => void) | undefined,
   getItem: (key: string) => beside(key)?.value ?? legacy(key),
   setItem(key: string, value: string) {

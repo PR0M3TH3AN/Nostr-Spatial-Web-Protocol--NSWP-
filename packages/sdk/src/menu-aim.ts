@@ -39,8 +39,14 @@ export const MENU_AIM = {
   /** The tick as a hand arrives on a button: how strong, and for how many milliseconds; and the least time between two. */
   tick: [0.18, 12],
   apartMs: 50,
-  /** How long a hand keeps the line on an empty place between two buttons, with the other on one. */
-  keepsS: 0.4,
+  /**
+   * How long a hand keeps the line on an empty place of a menu, with the other on a button: longer than an arm's sway off
+   * a button and back, or the line hops from hand to hand while both only sway (at 0.4 s, 32 times in 20 s; BitPortal,
+   * 2026-12-24). The other's press takes it at once, a clear movement as it arrives.
+   */
+  keepsS: 1.5,
+  /** A hand clearly moved has arrived, and takes the line, once it turns by less than this, in degrees a second. */
+  arrives: 25,
 } as const;
 
 /** Scratch, so nothing is made anew each frame. */
@@ -256,6 +262,10 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   /** The hand that has the line, and when it was last on something to press. */
   let holder: number | null = null;
   let holderOnAt = -Infinity;
+  /** The lead was clearly moved, or pressed, and hasn't had the line since: it was on nothing yet. */
+  let claims = false;
+  /** Where each hand was a moment ago, twice, the older first: how fast it goes is read from them. */
+  let past: [older: { pose: HandPose; t: number } | undefined, newer: { pose: HandPose; t: number }][] = [];
   const body = new THREE.Matrix4();
   const at = new THREE.Vector3();
   const toward = new THREE.Vector3();
@@ -366,7 +376,16 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     }
     return f;
   };
-  /** The hand that has it this frame. The one that leads is asked first, and the other only where that is on nothing to press. */
+  /** Whether a hand has all but stopped: how fast it turned and went since a twentieth of a second ago, or the frame before. */
+  const slowed = (hand: number, now: HandPose): boolean => {
+    const [older, newer] = past[hand] ?? [];
+    const was = newer && clock - newer.t >= 0.05 ? newer : older;
+    if (!was) return false;
+    const most = MENU_AIM.arrives * (clock - was.t);
+    const turned = (from.set(...was.pose.toward).angleTo(along.set(...now.toward)) * 180) / Math.PI;
+    return turned <= most && from.set(...was.pose.at).distanceTo(along.set(...now.at)) <= most / 100;
+  };
+  /** The hand that has it this frame. The one that has it already is asked first, and the other only where that is on nothing to press. */
   const whose = (hands: readonly AimingHand[], frame: MenuAimFrame, camera: THREE.Camera): HandFound | null => {
     if (camera.parent) body.copy(camera.parent.matrixWorld).invert();
     else body.identity();
@@ -383,9 +402,22 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       else wasDown.delete(h.hand);
     }
     const order = lead.order(poses, clock);
-    if (order[0] !== leads) [leads, lentAt] = [order[0] ?? null, clock];
-    // While its trigger is held, only the other's press takes it: not that arm moving.
-    if (holder !== null && wasDown.has(holder) && order.includes(holder)) order.sort((a, b) => Number(b === holder) - Number(a === holder));
+    const held = holder !== null && wasDown.has(holder) && order.includes(holder);
+    if (order[0] !== leads) {
+      [leads, lentAt] = [order[0] ?? null, clock];
+      // Clearly moved, it has a claim. While the other's trigger is held only a press takes the line: not this arm moving.
+      claims = leads !== holder && !held;
+    }
+    // The one that has it is asked first, be it the lead or the one it was lent to: a lead that only sways never takes it
+    // back. One that was clearly moved has it where it arrives, and not in passing: swung over the menu's edge and back, it
+    // had it, lost it and had it again.
+    const arrives = claims && leads !== null && !!poses[leads] && slowed(leads, poses[leads]!);
+    const first = arrives ? leads : holder;
+    if (first !== null && order.includes(first)) order.sort((a, b) => Number(b === first) - Number(a === first));
+    poses.forEach((pose, i) => {
+      const [, newer] = past[i] ?? [];
+      if (pose && (!newer || clock - newer.t >= 0.05)) past[i] = [newer, { pose, t: clock }];
+    });
     let best: HandFound | null = null;
     let last: HandFound | null = null;
     let slot = 0;
@@ -393,6 +425,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       const h = hands.find((x) => x.hand === i);
       if (!h) continue;
       const f = (last = look(h, frame, slot++));
+      if (arrives && i === leads && f.worth >= 2) [holder, holderOnAt] = [i, clock];
       // Between two buttons of a menu for a moment, or with its trigger held, the one that has it keeps it.
       const stays = best?.on && best.worth === 2 && best.hand.hand === holder && (best.hand.down || clock - holderOnAt < MENU_AIM.keepsS);
       if (!best || (f.worth > best.worth && !stays)) best = f;
@@ -401,8 +434,11 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     // Asked last, the other hand left the menu thinking of its own place: this one's is said again.
     if (best?.on && last !== best) pick(frame.ray(best.hand.hand));
     holder = best && best.worth >= 2 ? best.hand.hand : null;
+    if (holder === leads) claims = false;
     if (best?.worth === 3) holderOnAt = clock;
     // Lent for as long as a lead rests, it is this hand's own: the other, hanging, gets it back only by a move or a press.
+    // Gone to the other with no movement of its own, it leads: so the first, clearly brought back, is a hand that moved.
+    if (holder !== null && holder !== leads && !claims) lead.given((leads = holder));
     if (holder === null || holder === leads) lentAt = clock;
     else if (clock - lentAt >= LEAD_HAND.restS) lead.pressed(holder);
     return best?.worth ? best : null;
@@ -485,6 +521,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       felt = "";
       holder = leads = null;
       lead = createLeadHand();
+      claims = false;
+      past = [];
       wasDown.clear();
       pointer.hide();
     },
