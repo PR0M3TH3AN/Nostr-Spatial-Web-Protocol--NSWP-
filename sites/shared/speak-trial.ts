@@ -37,10 +37,10 @@ const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 const SAME: Record<string, string> = { metres: "meters", metre: "meter", colours: "colors", colour: "color" };
 
 /** The words of a sentence as they are compared: no case, no signs, numbers written out. */
-export function spokenWords(text: string): string[] {
+export function spokenWords(text: string, names: readonly string[] = SPEAK_NAMES): string[] {
   let t = text.toLowerCase().replace(/[’']/g, "");
   // "Bit Portal" is a name written wrongly, and no word heard wrongly: the name's own count says so.
-  for (const name of SPEAK_NAMES) {
+  for (const name of names) {
     const parts = name.split(/(?<=[a-z])(?=[A-Z])/);
     if (parts.length > 1) t = t.replaceAll(parts.join(" ").toLowerCase(), name.toLowerCase());
   }
@@ -67,9 +67,9 @@ export interface SpeakScore {
 const times = (text: string, name: string) => text.toLowerCase().split(new RegExp(`(?<![\\p{L}\\p{N}])${name.toLowerCase()}(?![\\p{L}\\p{N}])`, "u")).length - 1;
 
 /** What was heard against what was read, by the fewest changes from one to the other. */
-export function speakScore(read: string, heard: string): SpeakScore {
-  const a = spokenWords(read);
-  const b = spokenWords(heard);
+export function speakScore(read: string, heard: string, ours: readonly string[] = SPEAK_NAMES): SpeakScore {
+  const a = spokenWords(read, ours);
+  const b = spokenWords(heard, ours);
   type Way = { cost: number; right: number; wrong: number; missing: number; added: number };
   let row: Way[] = [{ cost: 0, right: 0, wrong: 0, missing: 0, added: 0 }];
   for (let j = 1; j <= b.length; j++) row.push({ ...row[j - 1]!, cost: j, added: j });
@@ -90,7 +90,7 @@ export function speakScore(read: string, heard: string): SpeakScore {
   const { right, wrong, missing, added } = row[b.length]!;
   let names = 0;
   let namesRight = 0;
-  for (const name of SPEAK_NAMES) {
+  for (const name of ours) {
     const n = times(read, name);
     names += n;
     namesRight += Math.min(n, times(heard, name));
