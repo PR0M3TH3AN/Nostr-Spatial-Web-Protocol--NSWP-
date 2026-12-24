@@ -253,7 +253,7 @@ export interface SpeakTrial {
   forget(): void;
   /** One frame of the world, in seconds. */
   frame(dt: number): void;
-  /** Rows for a world's menu. */
+  /** Rows for a world's menu: one that opens the others, and is there only where something can listen. */
   rows(section: string): UiAction[];
 }
 
@@ -265,6 +265,8 @@ export function createSpeakTrial(o: SpeakTrialOptions): SpeakTrial {
   let said = "";
   let own: Listener | null = null;
   let loading = false;
+  /** Whether its rows are shown. */
+  let open = false;
   let endReading: (() => void) | null = null;
   let find = sentenceIn();
   let called = { off: false };
@@ -422,9 +424,25 @@ export function createSpeakTrial(o: SpeakTrialOptions): SpeakTrial {
     },
     rows: (section) => {
       const busy = () => state === "opening" || state === "reading" || state === "listening";
-      const line = (id: string, label: () => string): UiAction => ({ id: `speak-trial-${id}`, section, kind: "line", hidden: () => !label(), label, act() {} });
-      const button = (id: string, label: () => string, hidden: () => boolean, act: () => void): UiAction => ({ id: `speak-trial-${id}`, section, label, hidden, act });
+      const line = (id: string, label: () => string): UiAction => ({ id: `speak-trial-${id}`, section, kind: "line", hidden: () => !open || !label(), label, act() {} });
+      const button = (id: string, label: () => string, hidden: () => boolean, act: () => void): UiAction => ({ id: `speak-trial-${id}`, section, label, hidden: () => !open || hidden(), act });
+      const none = () => !open && !o.page && !all().length;
       return [
+        {
+          id: "speak-trial",
+          section,
+          // A minute to read them, and about one for each listener.
+          label: () => (open ? "Close the speech trial" : `Speech trial · about ${1 + Math.max(1, all().length)} minutes`),
+          on: () => open,
+          hidden: none,
+          act() {
+            open = !open;
+            // Closed, nothing of it goes on or is kept.
+            if (open) show("");
+            else trial.forget();
+          },
+        },
+        { id: "speak-trial-where", section, kind: "line", label: "Nothing leaves your device without a press.", hidden: () => open || none(), act() {} },
         line("about", () => (state === "idle" ? `Read ${SPEAK_SENTENCES.length} short sentences aloud, once. It goes on by itself after each. ${whereTo()}` : "")),
         // A row and no line, so that it stands out: it is what one reads. Pressed, it begins this sentence afresh.
         button("sentence", () => `${recordings.length + 1} of ${SPEAK_SENTENCES.length}:  ${trial.sentence ?? ""}`, () => !trial.sentence, () => void (find = sentenceIn())),
@@ -456,7 +474,6 @@ export function createSpeakTrial(o: SpeakTrialOptions): SpeakTrial {
           },
         ),
         { id: "speak-trial-copy", section, kind: "copy", label: "Copy the figures", hidden: () => state !== "done" || !results.length, copy: () => results.map(resultLine).join("\n"), act() {} },
-        button("forget", () => "Forget the recordings", () => state !== "done", () => trial.forget()),
       ];
     },
   };
