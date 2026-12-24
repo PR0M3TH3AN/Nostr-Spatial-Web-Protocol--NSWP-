@@ -46,9 +46,12 @@ export { SCHEMA } from "./strokes.js";
  *  20: rooms with walls taken out (`gone`), 2026-12-24. Written since the release after that one.
  *  22: a material on one wall, floor or ceiling of a room (`skins`), 2026-12-23. Read, kept and drawn; the tool that
  *      writes one is still closed.
+ *  23: models that know what they fit (`fit`), copies fastened to a building (`fix`) and lasting numbers on building pieces
+ *      (`id`), 2026-12-23. Read, kept and drawn; the tool stays out of the menus for a round.
  */
-export const FORMAT = 22;
+export const FORMAT = 23;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.blocks.some(b=>b.id) || studio?.models?.some(a=>a.model.fit || a.poses.some(p=>p.fix))) return 23;
   if (studio?.blocks.some(b=>b.skins)) return 22;
   if (studio?.blocks.some(b=>b.gone)) return 20;
   if (studio?.light) return 19;

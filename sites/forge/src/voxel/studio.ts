@@ -10,6 +10,8 @@ import {readMotion, type Motion} from "../motion.js";
 import {growth,specimenLimit,type Growth} from "../growth.js";
 import {roadSettings,type Road} from "../road-data.js";
 import {readAssets,fitBodies,type Asset} from "../studio-assets.js";
+import {seated} from "./attach.js";
+import {maxId} from "./fastening.js";
 import {surfaces3D} from "../geology.js";
 import {readRanger,type Ranger} from "../ranger.js";
 import {readRules,type PlayRule} from "../play-rules.js";
@@ -38,6 +40,8 @@ export type Finish = "gray" | "orange";
 export const faces = ["+Z", "-X", "-Z", "+X"] as const;
 export type Face = (typeof faces)[number];
 export interface Block {
+  /** A lasting number, only on a piece something is fastened to (format 23): its place in the list changes. */
+  id?: number;
   loft?: Loft;
   openings?: Opening[];
   /** Walls taken out of a room (see `readGone`). */
@@ -343,7 +347,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     }
     const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
-    return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
+    return { ...(b.id!==undefined?{id:n(b.id,1,maxId)}:{}), ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
       ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
       ...(sketch ? { sketch } : {}),
@@ -365,6 +369,8 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
   checkRegions(lights,REGION_LIGHTS,"lights");
+  const named=blocks.filter(b=>b.id);
+  if(new Set(named.map(b=>b.id)).size!==named.length)throw Error("Two building pieces have the same number.");
   const joints = links(blocks, s.joints);
   if(blocks.some(b=>b.openings&&!b.sketch)){
     const ports=sockets(blocks,joints);
@@ -392,7 +398,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       return {x:(left+right)/2,z:(front+back)/2};
     }),MAX_BLOCKS,"building brushes");
   }
-  const models=s.models===undefined?undefined:readAssets(s.models,half);
+  const models=s.models===undefined?undefined:seated(readAssets(s.models,half),{blocks,joints},half);
   const palette=s.paint!==undefined?paint(s.paint):undefined;
   const rules=s.rules===undefined?undefined:readRules(s.rules);
   const effects=sites(s.effects,half,s.effects&&s.effects.length>24?{...s,models,rules,paint:palette}:undefined);

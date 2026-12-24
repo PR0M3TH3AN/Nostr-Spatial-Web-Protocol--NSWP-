@@ -82,6 +82,7 @@ import { PlacedModels } from "./studio-instances.js";
 import { looseProp } from "./fx-data.js";
 import { resizedMap, type MapSide } from "./map-size.js";
 import { putModel, assetId, studioStamps } from "./studio-assets.js";
+import { Fastening } from "./attach-tools.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, sculptBudget, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
@@ -304,6 +305,7 @@ export class Forge {
     this.note();
     this.kit.controls.add();
   }
+  readonly fastening = new Fastening(this, text => this.kit.controls.say(text));
   readonly fx:Workshop;
   readonly stickers=new Stickers(this.group);
   readonly blockout: Blockout;
@@ -927,7 +929,7 @@ export class Forge {
     this.blockout.refreshPlants(false,!ground.length,undefined,false,cover,maps);
     // Tracked models and their supports stay pinned for the entire visit.
     this.objects.apply(recipe.studio?.models,(x,z,from)=>this.groundBelow(recipe,x,z,from)??
-      this.groundBelow(recipe,x,z,recipe.boundsMm[4]/1000,from),recipe.studio?.effects,true,maps?.models);
+      this.groundBelow(recipe,x,z,recipe.boundsMm[4]/1000,from),recipe.studio?.effects,true,maps?.models,recipe.studio);
     this.fx.apply(false,true);
     if(ground.length || JSON.stringify(before.studio?.decals)!==JSON.stringify(recipe.studio?.decals))this.stickers.apply(this.blockout,true);
   }
@@ -1257,7 +1259,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), this.fastening.ghost, ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -1400,6 +1402,7 @@ export class Forge {
     if(this.placing){
       if(!this.ready)return false;
       try{
+        if(this.fastening.takes){void this.fastening.place()?.catch(e=>this.refuse(e.message));return false;}
         const {model,yaw,scale,loose}=this.placing;
         const state=this.blockout.state;
         const models=putModel(state.models,model,{x:Math.round(at.x*1000),y:Math.round(at.y*1000),z:Math.round(at.z*1000),yaw,scale});
@@ -1918,6 +1921,7 @@ export class Forge {
     if (!this.ready) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
     validateClearance(value, this.blockout.state);
+    value = this.fastening.follow(value);
     if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
     const before = this.recipe().studio;
     if (await this.setLayout(value, true)) {
@@ -2236,7 +2240,7 @@ export class Forge {
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
     if(!interfaceOnly || previous.studio?.models!==r.studio?.models)this.objects.apply(r.studio?.models,(x,z,from)=>
-      this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from),r.studio?.effects);
+      this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from),r.studio?.effects,false,undefined,r.studio);
     const ms = performance.now() - start;
     this.generationMs=Math.round(ms);
     if (kind === "load") {
@@ -2722,7 +2726,7 @@ export class Forge {
       o.copy(start);
     }
     const aim = (p: THREE.Vector3 | null) => {
-      if(this.placing)return this.blockout.aim(o,d,p,true);
+      if(this.placing)return this.fastening.aim(o,d,p)??this.blockout.aim(o,d,p,true);
       if (this.pen.enabled || this.blockout.tool === "sign") {
         return this.displays.aim(o, d, this.blockout.aim(o, d, p, false));
       }
@@ -2969,6 +2973,7 @@ export class Forge {
     this.blockout.clearRoad();
     this.elevation.close();
     this.placing=undefined;
+    this.fastening.stop();
     this.closeStudio();
     this.cancel();
     if(this.stream && (tool||comments||(!this.stream.editing&&mode!=="off")))return this.editStream?.();

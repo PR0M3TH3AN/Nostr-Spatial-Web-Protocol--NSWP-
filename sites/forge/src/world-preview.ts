@@ -1,5 +1,6 @@
 // A low-resolution oblique illustration of a saved recipe. No session camera,
 // moving objects, editor overlays, new WebGL context or image in the event.
+import { Seating } from "./voxel/attach.js";
 import { isLow, tallness } from "./flora.js";
 import { resolveSky } from "./solar.js";
 import { original, waters } from "./catalog.js";
@@ -219,7 +220,8 @@ export function worldPreview(r: Recipe) {
       }
     });
   }
-  for(const asset of s?.models ?? [])for(const p of asset.poses){
+  const seating=s&&new Seating(s);
+  for(const asset of s?.models ?? [])for(const p of asset.poses.flatMap(p=>p.fix?seating!.drawn(asset.model,p).map(at=>({...p,...at})):p)){
     const j=row(p.z);
     objects[clamp(Math.floor(j),0,n-1)].push(()=>{
       for(const part of asset.model.parts) {

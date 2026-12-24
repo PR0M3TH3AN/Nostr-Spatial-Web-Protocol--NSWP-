@@ -22,5 +22,10 @@ export const waterJoins: { open: boolean } = { open: true };
  * format has been live for one release.
  */
 export const wallMaterials: { open: boolean } = { open: false };
+/**
+ * The menus for pieces that fasten to a building (format 23): what a model fits, snapping, rows and letting go. Closed for one
+ * release, so that the Forge we would go back to reads such a world.
+ */
+export const attachPieces: { open: boolean } = { open: false };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;
 export const comingNext = "The new plants and the rolling sea are only in Palm Bay for now. They come to your own worlds with the next update.";

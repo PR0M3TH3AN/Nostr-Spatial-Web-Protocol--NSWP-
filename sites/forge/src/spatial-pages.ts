@@ -56,11 +56,12 @@ export function footprint(rows:Row[]){
         break;
       case "plants": extend(box,v.x,v.z,4000);break;
       case "lights": extend(box,v.x,v.z,v.range);break;
-      case "poses": extend(box,v.x,v.z,Math.ceil(16000*v.scale/100));break;
+      // A row reaches as far as its wall does.
+      case "poses": extend(box,v.x,v.z,Math.ceil(16000*v.scale/100)+(v.fix?.gap||v.fix?.count?64000:0));break;
       case "decals": extend(box,v.x,v.z,v.size);break;
       case "effects": extend(box,v.x,v.z,Math.max(v.w,v.d)+8000);break;
       case "models":
-        for(const p of v.poses)extend(box,p.x,p.z,Math.ceil(16000*p.scale/100));
+        for(const p of v.poses)extend(box,p.x,p.z,Math.ceil(16000*p.scale/100)+(p.fix?.gap||p.fix?.count?64000:0));
         break;
     }
   }

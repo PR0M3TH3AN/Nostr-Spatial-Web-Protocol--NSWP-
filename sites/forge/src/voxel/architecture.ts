@@ -268,6 +268,7 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   if(source.openings?.some(o=>o.wall===side)||connection(s,index,side))
     throw Error("Choose a free wall without fitted openings.");
   const wing:Block={...source,door:side===(source.door??"+Z")?side:opposite[side]};
+  delete wing.id;
   delete wing.steps;
   delete wing.openings;
   delete wing.gone;

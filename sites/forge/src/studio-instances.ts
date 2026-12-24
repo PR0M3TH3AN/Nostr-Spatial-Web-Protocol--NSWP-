@@ -4,6 +4,7 @@ import { Parts, prepareGlaze } from "./studio-mesh.js";
 import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
 import type { Asset, Pose } from "./studio-assets.js";
+import { Seating, type Buildings } from "./voxel/attach.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
 
 const turnScale = new T.Vector3();
@@ -307,7 +308,7 @@ export class PlacedModels {
     const missing = assets.filter(a=>!this.groups.has(a.hash));
     return missing.length ? new PreparedModels(this.parent,missing) : undefined;
   }
-  apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false, prepared?: PreparedModels) {
+  apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false, prepared?: PreparedModels, buildings?: Buildings) {
     // During a page swap, simulation batches are pinned by the scene.
     // Keep the original motions, collision references and live body matrices.
     if (!region) {
@@ -316,6 +317,7 @@ export class PlacedModels {
       this.tracks.length = 0;
     }
     this.sample.invalidate();
+    const seating = assets.some(a => a.poses.some(p => p.fix)) ? new Seating(buildings ?? { blocks: [] }) : undefined;
     for (const [hash, batch] of this.groups)
       if (!assets.some((a) => a.hash === hash)) {
         batch.dispose();
@@ -335,6 +337,14 @@ export class PlacedModels {
       }
       batch.copies.length = 0;
       for (const [slot,p] of a.poses.entries()) {
+        // Fastened to a building, not standing on the ground. A row is one entry in the world and many copies here.
+        if (p.fix) {
+          for (const at of seating!.drawn(a.model, p)) {
+            const m = new T.Matrix4().makeRotationY((at.yaw * Math.PI) / 18000);
+            batch.add(m.scale(scale.setScalar(p.scale / 100)).setPosition(at.x / 1000, at.y / 1000, at.z / 1000), p.scale / 100, slot, p);
+          }
+          continue;
+        }
         const x = p.x / 1000,
           z = p.z / 1000;
         let y = ground(x, z, p.y / 1000 + 0.08);
