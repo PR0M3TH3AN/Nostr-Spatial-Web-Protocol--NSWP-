@@ -76,10 +76,21 @@ test("whatever goes wrong on the way, the save waits, and says why once", async 
   expect(page.line()).toMatch(/Safe on this device/);
 }, 40_000);
 
-/** So much made-up time, in steps: what the page does in between with real ones (packing, hashing) gets its turn. */
-const pass = async (ms: number, ok?: () => unknown) => { for (const end = Date.now() + ms; Date.now() < end && !ok?.(); ) { await vi.advanceTimersByTimeAsync(Math.min(ok ? 500 : 5000, end - Date.now())); await new Promise((r) => setImmediate(r)); } return !!ok?.(); };
+/** Real work under way that the made-up clock doesn't know of: hashing. And a real pause for the rest (packing, stores, imports). */
+const realPause = globalThis.setTimeout, digest = crypto.subtle.digest.bind(crypto.subtle), slower = { ms: 0 };
+let working = 0;
+vi.spyOn(crypto.subtle, "digest").mockImplementation(async (...of) => {
+  working++;
+  try {
+    if (slower.ms) await new Promise((r) => realPause(r, slower.ms));
+    return await digest(...of);
+  } finally { working--; }
+});
+const worked = async () => { do await new Promise((r) => realPause(r, 1)); while (working); };
+/** So much made-up time, in steps. Between two of them the clock stands still until the real work is done: on a busy computer a made-up minute was over before the first save was packed. */
+const pass = async (ms: number, ok?: () => unknown) => { for (const end = Date.now() + ms; Date.now() < end && !ok?.(); ) { await vi.advanceTimersByTimeAsync(Math.min(ok ? 500 : 5000, end - Date.now())); await worked(); } return !!ok?.(); };
 const clocked = () => vi.useFakeTimers({ now: Date.now(), toFake: ["Date", "setTimeout", "clearTimeout"] });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); slower.ms = 0; });
 
 for (const it of ["said no", "didn't answer in time"] as const) test("BitLogin " + it + ": it is asked once in half an hour, says so once, and both saves go with the next press on Save", async () => {
   how.it = "open";
@@ -148,8 +159,9 @@ for (const it of ["counted here", "said by BitLogin"] as const) test("BitLogin's
   expect(page.warned).toEqual([]);
 }, 60_000);
 
-test("a Save pressed while BitLogin has still to answer for another one has its own try", async () => {
+for (const ms of [0, 20]) test("a Save pressed while BitLogin has still to answer for another one has its own try" + (ms ? ", on a slow computer" : ""), async () => {
   how.it = "open";
+  slower.ms = ms;
   const w = await world(2);
   let answer!: () => void;
   const asked = new Promise<void>((r) => (answer = r)), save = signer.save;
