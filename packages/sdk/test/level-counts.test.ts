@@ -19,14 +19,22 @@ function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dn
   let clock = 0;
   const sent: Record<string, string>[] = [];
   const kept = new Map<string, string>([...(o.told ? [["bitpulse.usage.words", "3"]] : []), ...(o.unseen ? [["nswp:unseen", "1"]] : [])] as [string, string][]);
-  const document = { cookie: "", visibilityState: "visible", body: {}, addEventListener() {}, removeEventListener() {},
+  const jar = new Map<string, string>();
+  const document = {
+    get cookie() { return [...jar].map(([k, v]) => `${k}=${v}`).join("; "); },
+    set cookie(set: string) {
+      const [, name, value] = /^([^=]+)=([^;]*)/.exec(set)!;
+      if (/Max-Age=0$/.test(set)) jar.delete(name!);
+      else jar.set(name!, value!);
+    },
+    visibilityState: "visible", body: {}, addEventListener() {}, removeEventListener() {},
     createElement: () => ({ getContext: () => new Proxy({}, { get: (_t, k) => (k === "measureText" ? (s: string) => ({ width: s.length * 16 }) : () => {}), set: () => true }) }) };
   const window: Record<string, unknown> = { addEventListener() {}, removeEventListener() {} };
   window.top = window;
   const globals = {
     window, document, innerWidth: 1600, innerHeight: 900,
     location: { origin: o.origin ?? `https://${site}.bitblocks.network`, ancestorOrigins: [] },
-    navigator: { userAgent: o.agent ?? "Mozilla/5.0 (X11; Linux x86_64) Chrome/150", doNotTrack: o.dnt ? "1" : null, webdriver: !!o.webdriver },
+    navigator: { userAgent: o.agent ?? "Mozilla/5.0 (X11; Linux x86_64) Chrome/150", doNotTrack: o.dnt ? "1" : null, webdriver: !!o.webdriver, userActivation: { isActive: true } },
     localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) },
     performance: { now: () => clock },
     fetch: (_url: string, init: { body: string }) => (sent.push(JSON.parse(init.body)), Promise.resolve()),
@@ -36,13 +44,14 @@ function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dn
   for (const [k, v] of Object.entries(globals)) vi.stubGlobal(k, v);
   // eslint-disable-next-line no-new-func
   Function(script(site))();
-  let row: { on(): boolean; act(): void } | undefined;
+  let row: { on(): boolean; act(): void; label(): string; detail(): string } | undefined;
+  let said = "";
   let panel: { onPress(x: number, y: number): void; onClose(): void; aspect: number } | undefined;
   const scene = new THREE.Scene();
   const kit = {
     scene, accent: new THREE.Color(0xffffff), head: new THREE.Vector3(0, 1.6, 5), sound() {}, crossingActive: () => false, editorCovered: () => false,
     editorXR: () => ({ isPresenting: false, getSession: () => null }),
-    controls: { add: (r?: typeof row) => { if (r) row = r; }, say() {} },
+    controls: { add: (r?: typeof row) => { if (r) row = r; }, say(text: string) { said = text; } },
     panel: (content: NonNullable<typeof panel>) => { panel = content; return () => content.onClose(); },
   };
   const level = countLevel(kit as unknown as Parameters<typeof countLevel>[0], site);
@@ -50,7 +59,7 @@ function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dn
   camera.position.copy(kit.head);
   camera.updateMatrixWorld();
   return {
-    level, sent, kept, scene, row: () => row, panel: () => panel,
+    level, sent, kept, scene, said: () => said, row: () => row, panel: () => panel,
     names: () => sent.map((b) => [b.count, b.a, b.b].filter(Boolean).join(" ")),
     wait(seconds: number) { for (let i = 0; i < seconds * 10; i++) { clock += 100; level.update(); } },
     look(seconds: number) { for (let i = 0; i < seconds * 10; i++) { clock += 100; for (const c of [...scene.children]) (c as THREE.Mesh).onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never); } },
@@ -94,6 +103,47 @@ describe("a visitor told before", () => {
     expect(v.row()!.on()).toBe(false);
     expect(v.sent).toEqual([]);
   });
+});
+
+describe("a browser that asks sites not to count", () => {
+  it("counts nothing until their own press, then says so, shows the words first, and counts for this site", () => {
+    const v = visit("tour", { dnt: true });
+    v.wait(1);
+    expect(v.row()!.on()).toBe(false);
+    expect(v.row()!.label()).toBe("Daily counts on this site");
+    expect(v.row()!.detail()).toContain("You can turn it on for this site.");
+    expect(v.panel()).toBeUndefined();
+    v.row()!.act();
+    expect(v.row()!.on()).toBe(true);
+    expect(v.row()!.detail()).toContain("You turned counting on for this site.");
+    expect(v.sent, "not before the words").toEqual([]);
+    v.panel()!.onPress(0.2, 0.9);
+    v.level.area("tour.looking");
+    expect(v.names()).toEqual(["level-start tour desktop", "level-area tour.looking"]);
+    v.row()!.act();
+    v.level.area("tour.moving");
+    expect(v.names()).toHaveLength(2);
+  });
+  it("stays off, and says so, where the press wasn't in this page", () => {
+    const v = visit("tour", { dnt: true });
+    v.wait(1);
+    (navigator as unknown as { userActivation: { isActive: boolean } }).userActivation.isActive = false;
+    v.row()!.act();
+    expect(v.row()!.on()).toBe(false);
+    expect(v.said()).toBe("Daily counts are still off");
+    expect(v.panel()).toBeUndefined();
+  });
+});
+
+it("turned off on the board and on again in the menu, it shows the words again, and only what comes after is counted", () => {
+  const v = visit("tour");
+  v.wait(1);
+  v.panel()!.onPress(0.5, 0.9);
+  v.row()!.act();
+  v.level.area("tour.looking");
+  expect(v.sent).toEqual([]);
+  v.panel()!.onPress(0.2, 0.9);
+  expect(v.names()).toEqual(["level-area tour.looking"]);
 });
 
 describe("how long the arrival took", () => {

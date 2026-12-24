@@ -4,8 +4,9 @@
  * most two words from fixed lists, added to a day's total. Nothing says who, where they stood, or that two counts belong together.
  *
  * BitPulse's own script (`usage-client.js` beside each world's main.ts) does the sending, and refuses any name or word
- * that isn't on its list. It sends nothing on another address, with Do Not Track or Global Privacy Control on, once
- * switched off, or before this visitor has been shown its words. A sentence of them stands on a small board by the
+ * that isn't on its list. It sends nothing on another address, once switched off, or before this visitor has been shown
+ * its words. Where the browser asks sites not to count (Do Not Track, Global Privacy Control) it is off, until the
+ * visitor's own press on the switch turns it on for this one site. A sentence of them stands on a small board by the
  * arrival, once, with the rest one press away; the switch is a row in the menu's View tab.
  */
 import * as THREE from "three";
@@ -24,6 +25,8 @@ export interface UsageClient {
   /** The same in a sentence or two, for a small notice with the whole text one press away. */
   shortWords: string;
   needsNotice(): boolean;
+  /** What to say beside the switch where the browser asks sites not to count; "" anywhere else. */
+  switchWords(): string;
   noticeShown(): void;
 }
 
@@ -188,14 +191,20 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
     kit.controls.add({
       id: "daily-counts",
       section: "view",
-      label: "Daily counts across bitblocks.network",
+      label: () => (client.switchWords() ? "Daily counts on this site" : "Daily counts across bitblocks.network"),
+      detail: () => client.switchWords(),
       short: "Daily counts",
       careful: false,
       on: usage.enabled,
       act() {
-        usage.setEnabled(!usage.enabled());
+        const on = !usage.enabled();
+        usage.setEnabled(on);
         kit.controls.add();
-        kit.controls.say(usage.enabled() ? "Daily counts on" : "Daily counts off");
+        // Against the browser's wish the script takes only a press in this page, and a menu drawn by a client's page above
+        // isn't one.
+        if (on && !usage.enabled()) return kit.controls.say("Daily counts are still off", "Open this world in a tab of its own to turn them on.");
+        kit.controls.say(on ? "Daily counts on" : "Daily counts off");
+        if (on && started) begin();
       },
     });
 
@@ -205,6 +214,13 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
       if (step) client.count(`world-${figure}`, step, arrivalDevice(navigator.userAgent));
     });
 
+    let started = false;
+    let standing = false;
+    /** The start, and the words for whoever hasn't seen them: as they arrive, or as they turn the counts on. */
+    const begin = () => {
+      client.count("level-start", level, deviceWord(navigator.userAgent));
+      if (client.needsNotice() && !standing) stand();
+    };
     /** Stands until it is answered, or this visit is over. In view for ten seconds, its words have been shown. */
     const stand = () => {
       const { texture, aspect, show } = boardPicture(client.shortWords || client.words, client.words, `#${kit.accent.getHexString()}`);
@@ -214,6 +230,7 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
       eye.position.set(...place.position);
       let gone = false;
       let whole = false;
+      standing = true;
       const close = kit.panel({
         kind: "custom",
         title: "Daily counts",
@@ -237,6 +254,7 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
         onClose() {
           if (gone) return;
           gone = true;
+          standing = false;
           kit.scene.remove(eye);
           eye.geometry.dispose();
           eye.material.dispose();
@@ -258,7 +276,6 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
       kit.scene.add(eye);
     };
 
-    let started = false;
     let last: number | null = null;
     let here = 0;
     const smooth = new Smoothness();
@@ -272,8 +289,7 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
         }
         if (!started) {
           started = true;
-          client.count("level-start", level, deviceWord(navigator.userAgent));
-          if (client.needsNotice()) stand();
+          begin();
         }
         if (last !== null) here += Math.min(1000, now - last);
         last = now;
