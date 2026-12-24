@@ -232,7 +232,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({
     id:"fg-path-width",kind:"field",
-    holds:()=>String((b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth)/1000),
+    holds:()=>String((b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth)/1000), fits:"number",
     hidden:()=>b.tool==="path"?f.inXR:!(b.tool==="select" && b.selectedBlock?.sketch?.width),
     label:()=>"Path width · "+metres(b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth),
     act(value) {
@@ -257,7 +257,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     on: () => !!b.guides.value, act() { b.guides.value = b.guides.value ? 0 : 1; },
   });
   add({
-    id: "fg-angle", kind: "field", holds: () => String((b.selectedBlock?.frame?.angle ?? 0) / 100), hidden: noBlock,
+    id: "fg-angle", kind: "field", holds: () => String((b.selectedBlock?.frame?.angle ?? 0) / 100), fits: "number", hidden: noBlock,
     label: () => (b.state.joints?.some(pair => pair.includes(b.pick?.index ?? -1)) ? "Group angle" : "Angle") +
       " · " + (b.selectedBlock?.frame?.angle ?? 0)/100 + "°",
     act: value => change(s => {
@@ -587,6 +587,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       id: "fg-size-" + axis,
       kind: "field",
       holds: () => String((b.selectedBlock?.[axis] ?? 0) / 1000),
+      fits: "number",
       label: () => name + " · " + metres(b.selectedBlock?.[axis] ?? 0),
       hidden: () => noBlock() || (!!b.selectedBlock?.sketch && axis!=="h"),
       act: (v) =>
@@ -623,15 +624,15 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }),
   });
   add({
-    id:"fg-coat-tint",kind:"field",holds:()=>hex(b.selectedBlock?.tint??(b.state.paint??original)[b.selectedBlock?.finish??"gray"]),hidden:noBlock,
+    id:"fg-coat-tint",kind:"field",holds:()=>hex(b.selectedBlock?.tint??(b.state.paint??original)[b.selectedBlock?.finish??"gray"]),fits:"color",hidden:noBlock,
     label:()=>{
       const block=b.selectedBlock;
       const color=block?.tint??(b.state.paint??original)[block?.finish??"gray"];
       return "Selected color · #"+color.toString(16).padStart(6,"0");
     },
     act:value=>{
-      if(!value||!/^#[0-9a-f]{6}$/i.test(value))return f.refuse("Enter #RRGGBB.");
-      return change(s=>{s.blocks[b.pick!.index].tint=parseInt(value.slice(1),16)});
+      if(!value||!/^#?[0-9a-f]{6}$/i.test(value.trim()))return f.refuse("Enter #RRGGBB.");
+      return change(s=>{s.blocks[b.pick!.index].tint=parseInt(value.trim().replace("#",""),16)});
     }
   });
   environment.link({
@@ -1008,7 +1009,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   environment.slider("fg-sky-turn","Rotate sky",absent,()=>Math.round((b.state.backdrop?.yaw??0)/15)%24,
     async n=>{await change(s=>{s.backdrop!.yaw=n*15;});},23,0,n=>n*15+"°");
   for (const axis of ["x","y","z"] as const) add({
-    id: "fg-sky-" + axis, kind: "field", holds: () => String((b.state.backdrop?.[axis] ?? 0) / 1000), hidden: absent,
+    id: "fg-sky-" + axis, kind: "field", holds: () => String((b.state.backdrop?.[axis] ?? 0) / 1000), fits: "number", hidden: absent,
     label: () => "Sky origin " + axis.toUpperCase() + " · " + metres(b.state.backdrop?.[axis] ?? 0),
     act: value => change(s => {
       if (!value?.trim() || !Number.isFinite(Number(value))) throw Error("Enter the source coordinate in metres.");
@@ -1041,10 +1042,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       max,min,key==="range"?metres:n=>n+" cd");
   environment.slider("fg-light-height","Placement height",()=>false,()=>Math.round(b.lightHeight/100),
     async n=>{b.lightHeight=n*100;c.add();},40,5,n=>metres(n*100));
-  add({id:"fg-sky", kind:"field", holds:()=>hex(b.state.sky), hidden:()=>!!b.state.atmosphere,
+  add({id:"fg-sky", kind:"field", holds:()=>hex(b.state.sky), fits:"color", hidden:()=>!!b.state.atmosphere,
     label:()=>"Sky · "+hex(b.state.sky), act(value){
-      if(!value || !/^#[0-9a-f]{6}$/i.test(value)) return f.refuse("Use a color such as #637184.");
-      return change(s=>{s.sky=parseInt(value.slice(1),16);});
+      if(!value || !/^#?[0-9a-f]{6}$/i.test(value.trim())) return f.refuse("Use a color such as #637184.");
+      return change(s=>{s.sky=parseInt(value.trim().replace("#",""),16);});
     }});
   for(const [key,name,max] of [
     ["fill","Ambient",400],["sun","Sun",600],["azimuth","Sun direction",359],["elevation","Sun altitude",90]
@@ -1067,7 +1068,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       act(v){const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=max){stamp[key]=min+n*step;c.add();}}});
   }
   add({id:"fg-decal-opacity",hidden:noDecal,label:"Opacity",kind:"slider",slider:{value:()=>stamp.opacity,max:()=>100,text:()=>stamp.opacity+"%"},act(v){stamp.opacity=Number(v);c.add();}});
-  add({id:"fg-decal-tint",hidden:noDecal,label:()=>"Tint #"+stamp.tint.toString(16).padStart(6,"0"),kind:"field",holds:()=>hex(stamp.tint),act(v){if(v&&/^#?[a-f0-9]{6}$/i.test(v)){stamp.tint=parseInt(v.replace("#",""),16);c.add();}}});
+  add({id:"fg-decal-tint",hidden:noDecal,label:()=>"Tint #"+stamp.tint.toString(16).padStart(6,"0"),kind:"field",holds:()=>hex(stamp.tint),fits:"color",act(v){if(v&&/^#?[a-f0-9]{6}$/i.test(v)){stamp.tint=parseInt(v.replace("#",""),16);c.add();}}});
   add({id:"fg-decal-erase",hidden:noDecal,label:"Erase decals",on:()=>stamp.erase,act(){stamp.erase=!stamp.erase;c.add();}});
   const panels=f.displays;
   const sign=()=>panels.current;
@@ -1125,12 +1126,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   control({id:"fg-sign-font",label:()=>"Typeface · "+sign().font,act:()=>update({font:cycle(fonts,sign().font)})});
   control({id:"fg-sign-style",label:()=>"Surface · "+sign().style,act:()=>update({style:cycle(styles,sign().style)})});
-  control({id:"fg-sign-custom",kind:"field",holds:()=>hex(sign().color),label:"Custom color · #RRGGBB",act:v=>{
+  control({id:"fg-sign-custom",kind:"field",holds:()=>hex(sign().color),fits:"color",label:"Custom color · #RRGGBB",act:v=>{
     if(!v||!/^#?[0-9a-f]{6}$/i.test(v.trim()))return f.refuse("Use a color such as #ffedc0.");
     return update({color:parseInt(v.trim().replace("#",""),16)});
   }});
   control({id:"fg-sign-color",label:()=>"Color · "+hex(sign().color),act:()=>update({color:cycle(tones,sign().color)})});
-  control({id:"fg-sign-width",kind:"field",holds:()=>String(sign().width/1000),label:()=>"Width 0.2–8 m · "+metres(sign().width),act:v=>update({width:Math.round(Number(v)*1000)})});
+  control({id:"fg-sign-width",kind:"field",holds:()=>String(sign().width/1000),fits:"number",label:()=>"Width 0.2–8 m · "+metres(sign().width),act:v=>update({width:Math.round(Number(v)*1000)})});
   for(const dir of [-1,1]){
     const suffix=dir>0?"-plus":"-minus";
     control({id:"fg-sign-y"+suffix,hidden:()=>!panels.selected,label:()=>dir>0?"Lift 10 cm":"Lower 10 cm",act:()=>update({y:sign().y+dir*100})});

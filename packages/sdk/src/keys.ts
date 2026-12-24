@@ -24,7 +24,13 @@ export interface PlacedKey extends Key {
   height: number;
 }
 
-export type Layer = "letters" | "symbols" | "more";
+export type Layer = "letters" | "symbols" | "more" | "number" | "color";
+
+/**
+ * What a field is for, where that decides its keys: a number and a color open on a pad of large keys, and "plain" (an
+ * address, a key, a search) on the letters. None of the three begins with a capital of its own accord.
+ */
+export type FieldFits = "number" | "color" | "plain";
 
 /** The keys of the menu's sheet (menu-drawing.ts, `layKeys`) that aren't a letter or a sign, by their ids. */
 const SHEET_KEYS: Record<string, KeyKind> = { back: "back", shift: "shift", layer: "layer", more: "layer", space: "space", enter: "enter", done: "done", close: "cancel", mic: "mic", paste: "paste", clear: "clear", system: "system", left: "left", right: "right" };
@@ -102,9 +108,12 @@ export class TextEntry {
   layer: Layer = "letters";
   readonly multiline: boolean;
   readonly maxLength: number;
+  readonly fits: FieldFits | undefined;
 
-  constructor(o: { value?: string; multiline?: boolean; maxLength?: number } = {}) {
+  constructor(o: { value?: string; multiline?: boolean; maxLength?: number; fits?: FieldFits } = {}) {
     this.multiline = o.multiline ?? false;
+    this.fits = o.fits;
+    if (this.pad) this.layer = this.pad;
     this.maxLength = o.maxLength ?? 2000;
     this.value = [...(o.value ?? "")].slice(0, this.maxLength).join("");
     this.caret = this.value.length;
@@ -112,9 +121,14 @@ export class TextEntry {
     this.sentence();
   }
 
+  /** The pad of large keys it opens on, where a number or a color is asked for. */
+  get pad(): "number" | "color" | undefined {
+    return this.fits === "plain" ? undefined : this.fits;
+  }
+
   /** Whether the next letter begins a sentence, and so is a capital unless the visitor says otherwise. */
   private startsSentence(): boolean {
-    return /(^|[.!?]\s|\n)$/.test(this.before);
+    return !this.fits && /(^|[.!?]\s|\n)$/.test(this.before);
   }
 
   private get before(): string {
@@ -198,7 +212,7 @@ export class TextEntry {
         this.auto = false;
         return "typing";
       case "layer":
-        this.layer = k.id === "more" ? (this.layer === "more" ? "symbols" : "more") : this.layer === "letters" ? "symbols" : "letters";
+        this.layer = k.id === "more" ? (this.layer === "more" ? "symbols" : "more") : this.layer === "letters" ? "symbols" : this.layer === this.pad ? "letters" : (this.pad ?? "letters");
         return "typing";
       case "enter":
         if (!this.multiline) return "done";

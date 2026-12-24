@@ -32,3 +32,24 @@ it("a typed row says what it holds, or is known to start empty", () => {
   expect(unknown).toEqual([]);
   expect(without).toHaveLength(START_EMPTY.length);
 });
+
+it("a typed row that asks for a number or a color opens on the keys for it", () => {
+  const src = join(import.meta.dirname, "../src");
+  const found = { number: 0, color: 0 };
+  for (const file of readdirSync(src).filter((f) => f.endsWith(".ts"))) {
+    const text = readFileSync(join(src, file), "utf8");
+    for (const { index } of text.matchAll(/kind: ?"field"/g)) {
+      // The row, as far as the next one begins.
+      const row = text.slice(index, index + 900).split(/(?<=.{9}[^]*)(?:kind: ?"|\n *(?:environment\.)?(?:add|row|control|button|slider)\()/)[0]!;
+      if (/f\.inXR,\s*label: "Set radius/.test(row)) continue; // flat only
+      const asks = /\{6\}/.test(row) ? "color" : /Number\(v|\\d\{1,10\}/.test(row) ? "number" : null;
+      if (!asks) {
+        expect(row, `${file}: ${row.slice(0, 160)}`).not.toMatch(/fits: ?"(number|color)"/);
+        continue;
+      }
+      found[asks]++;
+      expect(row, `${file}: ${row.slice(0, 160)}`).toMatch(new RegExp(`fits: ?"${asks}"`));
+    }
+  }
+  expect(found).toEqual({ number: 7, color: 9 });
+});

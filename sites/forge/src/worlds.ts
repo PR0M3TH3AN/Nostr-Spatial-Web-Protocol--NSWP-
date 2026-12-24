@@ -1250,7 +1250,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const atlasParam=params.get("atlas");
   add({id:"fg-atlas-link",icon:"link",label:"Open linked public atlas",hidden:()=>main()||!atlasParam,
     act:()=>openDistrict(atlasParam!)});
-  add({id:"fg-atlas-open",kind:"field",label:"Open public atlas link",hidden:main,act:s=>{
+  add({id:"fg-atlas-open",kind:"field",fits:"plain",label:"Open public atlas link",hidden:main,act:s=>{
     const text=(s??"").trim();
     let ref:string|null=text;
     try{if(text.startsWith("https://"))ref=new URL(text).searchParams.get("atlas");}catch{ref=null;}
@@ -1717,6 +1717,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-seed",
     kind: "field",
+    fits: "number",
     icon: "raise",
     label: "New from seed",
     hidden: () => main() || choosingTerrain,
@@ -1783,6 +1784,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-reference",
     kind: "field",
+    fits: "plain",
     icon: "link",
     label: "Open nevent or naddr",
     hidden: main,

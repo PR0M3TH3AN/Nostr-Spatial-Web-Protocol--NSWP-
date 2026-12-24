@@ -12,7 +12,7 @@
  * Lengths are the flat menu's CSS pixels. A caller draws them at any scale (`scale`): a headset's sheet is 1.0 m
  * for the flat menu's 780.
  */
-import { shifted } from "./keys.js";
+import { shifted, type Layer } from "./keys.js";
 import { carefulRow, type PressBox } from "./press-boxes.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
@@ -92,7 +92,9 @@ export interface Writing {
   caret?: number;
   /** What the key that ends it says: "Search", "Send", "Save". */
   does: string;
-  layer?: "letters" | "symbols" | "more";
+  layer?: Layer;
+  /** The pad this field opened on: the way back to it from the signs. */
+  pad?: "number" | "color";
   shift?: boolean;
   /** Shift was pressed by hand: the comma and the full stop have their other signs too. */
   byHand?: boolean;
@@ -273,13 +275,15 @@ export function caretAt(view: UiView, piece: UiPiece, m: Measure, words: MenuPar
 const writingTall = (m: Measure, view: UiView, w: number, o: Writing): number => (useSkin(view, "console"), writingBox(m, (view.theme.scale || 1) * skinNow.size, w, o).h);
 
 /** The keys on the sheet's lower part, from `top`: a number row, the letters or the signs, and Speak always in one place. */
-export function layKeys(width: number, top: number, o: Pick<Writing, "does" | "layer" | "shift" | "byHand" | "lines">): { keys: MenuBox[]; height: number } {
+export function layKeys(width: number, top: number, o: Pick<Writing, "does" | "layer" | "pad" | "shift" | "byHand" | "lines">): { keys: MenuBox[]; height: number } {
   const K = LOOK.keys;
   const unit = (width - 2 - 2 * K.pad[1] + K.gap) / K.across;
+  const height = K.pad[0] + 5 * (K.height + K.gap) - K.gap + K.pad[2];
+  if (o.layer === "number" || o.layer === "color") return { keys: layPad(unit, top, o.layer, o.does), height };
   type Row = [id: string, words: string, wide?: number][];
   const each = (s: string): Row => [...s].map((c) => [`kb:${c}`, o.shift ? shifted(c, o.byHand) : c]);
   const act: [string, string, number] = ["kb:done", o.does, 2];
-  const last: Row = [["kb:layer", (o.layer ?? "letters") === "letters" ? "#+=" : "ABC", 1.5], ["kb:mic", "Speak", 2.5], ["kb:space", "space", o.lines ? 3 : 4], ...(o.lines ? ([["kb:enter", "", 1]] as Row) : []), ["kb:left", ""], ["kb:right", ""], ["kb:close", ""]];
+  const last: Row = [["kb:layer", (o.layer ?? "letters") === "letters" ? "#+=" : o.pad ? PADS[o.pad].name : "ABC", 1.5], ["kb:mic", "Speak", 2.5], ["kb:space", "space", o.lines ? 3 : 4], ...(o.lines ? ([["kb:enter", "", 1]] as Row) : []), ["kb:left", ""], ["kb:right", ""], ["kb:close", ""]];
   const rows: Row[] =
     o.layer === "more"
       ? [[...each("1234567890"), ["kb:back", ""]], each("éèêëàâäáãåæ"), [...each("üùûúöôóòõ"), act], [["kb:more", "#+=", 2], ...each("çñß€£¥°…–")], last]
@@ -294,7 +298,34 @@ export function layKeys(width: number, top: number, o: Pick<Writing, "does" | "l
       return b;
     });
   });
-  return { keys, height: K.pad[0] + rows.length * (K.height + K.gap) - K.gap + K.pad[2] };
+  return { keys, height };
+}
+
+/** The pads of large keys, for a number and for a color: what is on them, and what the key back to one says. */
+const PADS = {
+  number: { name: "123", rows: ["789", "456", "123", ".0-"] },
+  color: { name: "0–F", rows: ["cdef", "89ab", "4567", "0123"] },
+} as const;
+
+/** A pad: four rows as tall together as the five of the letters, so that the sheet keeps its size from one to the other. */
+function layPad(unit: number, top: number, pad: "number" | "color", does: string): MenuBox[] {
+  const K = LOOK.keys;
+  const tall = (5 * K.height + 4 * K.gap - 3 * K.gap) / 4;
+  const at = (id: string, words: string, x: number, wide: number, r: number, rows = 1): MenuBox => ({
+    id, kind: "typekey", x: 1 + K.pad[1] + x * unit, y: top + K.pad[0] + r * (tall + K.gap), w: wide * unit - K.gap, h: rows * (tall + K.gap) - K.gap, lines: [words],
+  });
+  const { rows } = PADS[pad];
+  const each = 6 / rows[0].length;
+  return [
+    ...(pad === "color" ? [at("kb:layer", "ABC", 0, 1.5, 0), at("kb:#", "#", 1.5, 1, 0)] : [at("kb:layer", "ABC", 0, 2.5, 0)]),
+    at("kb:mic", "Speak", 0, 2.5, 1, 2),
+    at("kb:close", "", 0, 2.5, 3),
+    ...rows.flatMap((row, r) => [...row].map((c, i) => at(`kb:${c}`, c.toUpperCase(), 2.5 + i * each, each, r))),
+    at("kb:back", "", 8.5, 2.5, 0),
+    at("kb:done", does, 8.5, 2.5, 1, 2),
+    at("kb:left", "", 8.5, 1.25, 3),
+    at("kb:right", "", 9.75, 1.25, 3),
+  ];
 }
 
 /** The most lines a said line takes in the sheet's strip, as the flat strip's `line-clamp`. */
@@ -1054,7 +1085,7 @@ function drawKeys(g: G, L: WritingPlaces, draw: DrawOptions, p: Paint, width: nu
       g.textAlign = "center";
     } else textAt(words, b.x + b.w / 2, mid, f, color);
     // What shift makes of the comma and the full stop, small in the corner.
-    const second = !o.byHand && ({ "kb:,": "!", "kb:.": "?" } as Record<string, string>)[b.id];
+    const second = !o.byHand && o.layer !== "number" && ({ "kb:,": "!", "kb:.": "?" } as Record<string, string>)[b.id];
     if (second) textAt(second, b.x + b.w - 9, b.y + 11, font(scale, K.second), ink(0.6));
   }
   g.textAlign = "left";
@@ -1588,7 +1619,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
       const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
       const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
-      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view, (opts.width ?? LOOK.sheet.wide) - 2 - 2 * LOOK.rows.pad - 2 - 2 * LOOK.field.pad[1], w)]]);
+      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.pad, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view, (opts.width ?? LOOK.sheet.wide) - 2 - 2 * LOOK.rows.pad - 2 - 2 * LOOK.field.pad[1], w)]]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;

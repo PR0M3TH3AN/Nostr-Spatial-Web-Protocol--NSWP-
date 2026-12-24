@@ -121,6 +121,48 @@ describe("a field of the menu, written in", () => {
     expect(w.xr.open).toBe(true);
   });
 
+  it("has keys that fit what is asked: a pad for a number or a color, and an address as it is written", async () => {
+    const w = world();
+    const got: string[] = [];
+    for (const fits of ["number", "color", "plain"] as const) w.controls.add({ id: fits, section: "play", kind: "field", fits, does: "Set", label: `The ${fits}`, act: (typed) => void got.push(typed ?? "") });
+    const sizes = new Set<number>();
+    const field = async (label: string, ...ids: string[]) => {
+      w.frames(1);
+      expect(w.press(label)).toBe(true);
+      w.frames(1);
+      const { boxes, height } = w.keyboard.boards()[0]!;
+      const keys = boxes.filter((b) => b.id !== "kb:words");
+      for (const [i, a] of keys.entries()) for (const b of keys.slice(i + 1)) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} and ${b.id}`).toBe(true);
+      sizes.add(height);
+      w.strike(...ids);
+      const { value } = w.keyboard.info();
+      w.strike("done");
+      await new Promise((r) => setTimeout(r));
+      return value;
+    };
+    expect(await field("The number", "-", "2", ".", "4")).toBe("-2.4");
+    expect(await field("The color", "#", "8", "e", "c", "a")).toBe("#8eca");
+    expect(await field("The plain", "n", "p", "u", "b", "1")).toBe("npub1");
+    expect(got).toEqual(["-2.4", "#8eca", "npub1"]);
+    // A pad has no letters, and ABC brings them: on a sheet of the same size, still with no capital, and the way back.
+    w.frames(1);
+    w.press("The number");
+    w.frames(1);
+    expect(w.keyboard.pointOf("kb:q")).toBeNull();
+    const tall = w.keyboard.boards()[0]!.height;
+    w.strike("layer");
+    w.frames(1);
+    w.strike("q");
+    expect(w.keyboard.info()).toMatchObject({ value: "q", layer: "letters" });
+    expect(w.keyboard.boards()[0]!.height).toBe(tall);
+    w.strike("layer");
+    w.frames(1);
+    w.strike("%", "layer");
+    w.frames(1);
+    w.strike("7");
+    expect(w.keyboard.info()).toMatchObject({ value: "q%7", layer: "number" });
+  });
+
   it("stands in front of the eyes, facing them, and comes along when they walk and turn", () => {
     const w = world();
     w.press("Search the songs");

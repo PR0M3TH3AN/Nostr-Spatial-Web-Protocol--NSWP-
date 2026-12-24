@@ -14882,7 +14882,7 @@ ${e.o.says}`;
         const bar = [...barInOrder(own2.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
-          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "field" && a.holds !== void 0 ? { holds: read2(a.holds) } : {}, ...a.kind === "field" && a.does !== void 0 ? { does: read2(a.does) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "field" && a.holds !== void 0 ? { holds: read2(a.holds) } : {}, ...a.kind === "field" && a.fits ? { fits: a.fits } : {}, ...a.kind === "field" && a.does !== void 0 ? { does: read2(a.does) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
@@ -15128,7 +15128,7 @@ ${e.o.says}`;
       let text2 = typed ?? "";
       const keyboard2 = opts.presenting?.() ? opts.keyboard?.() ?? null : null;
       if (typed !== void 0) {
-      } else if (keyboard2) text2 = await keyboard2.ask({ title: "Their key: npub1\u2026 Paste it, or type it. Done follows them.", maxLength: 80 }).catch(() => null) ?? "";
+      } else if (keyboard2) text2 = await keyboard2.ask({ title: "Their key: npub1\u2026 Paste it, or type it. Done follows them.", fits: "plain", maxLength: 80 }).catch(() => null) ?? "";
       else {
         try {
           text2 = await (opts.copied ? opts.copied() : navigator.clipboard.readText());
@@ -15211,7 +15211,7 @@ ${e.o.says}`;
         }
         return;
       }
-      add({ id: "following-key", icon: "key", kind: "field", label: "Follow by key (npub1\u2026)", short: "By key", act: (typed) => void byKey(typed) });
+      add({ id: "following-key", icon: "key", kind: "field", fits: "plain", label: "Follow by key (npub1\u2026)", short: "By key", act: (typed) => void byKey(typed) });
       if (chosen) {
         const them = chosen;
         const following = follows.includes(them);
@@ -21306,6 +21306,7 @@ ${e.o.says}`;
       // world shown in its client's frame, which a browser never lets read what was copied. Where the menu has no box
       // (a headset's console draws the row as a button), what was copied is read, as before.
       kind: "field",
+      fits: "plain",
       label: "Add someone by key (npub1\u2026)",
       short: "By key",
       act: async (given) => {
@@ -68928,6 +68929,7 @@ void main() {
         id: "wallet-receive",
         section: VR_WALLET_TAB,
         kind: "field",
+        fits: "number",
         icon: "coin",
         label: "Receive: how many sats?",
         short: "Receive",
@@ -68946,6 +68948,7 @@ void main() {
         id: "wallet-send",
         section: VR_WALLET_TAB,
         kind: "field",
+        fits: "plain",
         icon: "tip",
         label: "Pay a lightning invoice",
         short: "Pay",
@@ -68963,6 +68966,7 @@ void main() {
         id: "wallet-take",
         section: VR_WALLET_TAB,
         kind: "field",
+        fits: "plain",
         icon: "coin",
         label: "Take a token you were given",
         short: "Take",
@@ -73450,9 +73454,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function layKeys(width, top, o) {
     const K = SHEET_LOOK.keys;
     const unit2 = (width - 2 - 2 * K.pad[1] + K.gap) / K.across;
+    const height = K.pad[0] + 5 * (K.height + K.gap) - K.gap + K.pad[2];
+    if (o.layer === "number" || o.layer === "color") return { keys: layPad(unit2, top, o.layer, o.does), height };
     const each = (s) => [...s].map((c) => [`kb:${c}`, o.shift ? shifted(c, o.byHand) : c]);
     const act = ["kb:done", o.does, 2];
-    const last = [["kb:layer", (o.layer ?? "letters") === "letters" ? "#+=" : "ABC", 1.5], ["kb:mic", "Speak", 2.5], ["kb:space", "space", o.lines ? 3 : 4], ...o.lines ? [["kb:enter", "", 1]] : [], ["kb:left", ""], ["kb:right", ""], ["kb:close", ""]];
+    const last = [["kb:layer", (o.layer ?? "letters") === "letters" ? "#+=" : o.pad ? PADS[o.pad].name : "ABC", 1.5], ["kb:mic", "Speak", 2.5], ["kb:space", "space", o.lines ? 3 : 4], ...o.lines ? [["kb:enter", "", 1]] : [], ["kb:left", ""], ["kb:right", ""], ["kb:close", ""]];
     const rows = o.layer === "more" ? [[...each("1234567890"), ["kb:back", ""]], each("\xE9\xE8\xEA\xEB\xE0\xE2\xE4\xE1\xE3\xE5\xE6"), [...each("\xFC\xF9\xFB\xFA\xF6\xF4\xF3\xF2\xF5"), act], [["kb:more", "#+=", 2], ...each("\xE7\xF1\xDF\u20AC\xA3\xA5\xB0\u2026\u2013")], last] : o.layer === "symbols" ? [[...each("1234567890"), ["kb:back", ""]], each("@#$%&*-+=/\\"), [...each("()[]{}<>|"), act], [["kb:more", "\xE9 \xFC \u20AC", 2], ...each(':;"_~^`!?')], last] : [[...each("1234567890"), ["kb:back", ""]], each("qwertyuiop'"), [...each("asdfghjkl"), act], [["kb:shift", "", 2], ...each("zxcvbnm,.")], last];
     const keys = rows.flatMap((row, r) => {
       let x = 1 + K.pad[1];
@@ -73462,7 +73468,36 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return b;
       });
     });
-    return { keys, height: K.pad[0] + rows.length * (K.height + K.gap) - K.gap + K.pad[2] };
+    return { keys, height };
+  }
+  var PADS = {
+    number: { name: "123", rows: ["789", "456", "123", ".0-"] },
+    color: { name: "0\u2013F", rows: ["cdef", "89ab", "4567", "0123"] }
+  };
+  function layPad(unit2, top, pad, does) {
+    const K = SHEET_LOOK.keys;
+    const tall = (5 * K.height + 4 * K.gap - 3 * K.gap) / 4;
+    const at = (id2, words2, x, wide, r, rows2 = 1) => ({
+      id: id2,
+      kind: "typekey",
+      x: 1 + K.pad[1] + x * unit2,
+      y: top + K.pad[0] + r * (tall + K.gap),
+      w: wide * unit2 - K.gap,
+      h: rows2 * (tall + K.gap) - K.gap,
+      lines: [words2]
+    });
+    const { rows } = PADS[pad];
+    const each = 6 / rows[0].length;
+    return [
+      ...pad === "color" ? [at("kb:layer", "ABC", 0, 1.5, 0), at("kb:#", "#", 1.5, 1, 0)] : [at("kb:layer", "ABC", 0, 2.5, 0)],
+      at("kb:mic", "Speak", 0, 2.5, 1, 2),
+      at("kb:close", "", 0, 2.5, 3),
+      ...rows.flatMap((row, r) => [...row].map((c, i) => at(`kb:${c}`, c.toUpperCase(), 2.5 + i * each, each, r))),
+      at("kb:back", "", 8.5, 2.5, 0),
+      at("kb:done", does, 8.5, 2.5, 1, 2),
+      at("kb:left", "", 8.5, 1.25, 3),
+      at("kb:right", "", 9.75, 1.25, 3)
+    ];
   }
   var SAYS_MOST_LINES = 4;
   function rowParts(measure, scale, item, w) {
@@ -74089,7 +74124,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         textAt(words2, b.x + (b.w - wide) / 2 + size + 6, mid, f, color);
         g.textAlign = "center";
       } else textAt(words2, b.x + b.w / 2, mid, f, color);
-      const second2 = !o.byHand && { "kb:,": "!", "kb:.": "?" }[b.id];
+      const second2 = !o.byHand && o.layer !== "number" && { "kb:,": "!", "kb:.": "?" }[b.id];
       if (second2) textAt(second2, b.x + b.w - 9, b.y + 11, font(scale, K.second), ink(0.6));
     }
     g.textAlign = "left";
@@ -74545,7 +74580,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
         const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
         const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
-        const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view2, (opts.width ?? SHEET_LOOK.sheet.wide) - 2 - 2 * SHEET_LOOK.rows.pad - 2 - 2 * SHEET_LOOK.field.pad[1], w)]]);
+        const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.pad, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view2, (opts.width ?? SHEET_LOOK.sheet.wide) - 2 - 2 * SHEET_LOOK.rows.pad - 2 - 2 * SHEET_LOOK.field.pad[1], w)]]);
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
@@ -74720,7 +74755,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         () => controls2.say(words2)
       );
     } else if (item?.kind === "field" && o.ask) {
-      void o.ask({ id: id2, does: rowDoes(item), ...item.holds ? { value: item.holds } : {}, title: `${item.label}: what you type goes to ${view2.title}.`, maxLength: MENU_LIMITS.field }).then((text2) => {
+      void o.ask({ id: id2, does: rowDoes(item), ...item.holds ? { value: item.holds } : {}, ...item.fits ? { fits: item.fits } : {}, title: `${item.label}: what you type goes to ${view2.title}.`, maxLength: MENU_LIMITS.field }).then((text2) => {
         if (text2?.trim() || text2 !== null && item.holds) controls2.run(item.id, text2);
       });
     } else if (item?.kind === "slider" && item.slider) {
@@ -75696,7 +75731,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const fromCopy = async () => {
       let text2 = "";
       const keyboard2 = opts.presenting?.() ? opts.keyboard?.() ?? null : null;
-      if (keyboard2) text2 = await keyboard2.ask({ title: "The item's address: naddr1\u2026 Paste it, or type it.", maxLength: 420 }).catch(() => null) ?? "";
+      if (keyboard2) text2 = await keyboard2.ask({ title: "The item's address: naddr1\u2026 Paste it, or type it.", fits: "plain", maxLength: 420 }).catch(() => null) ?? "";
       else {
         try {
           text2 = await (opts.copied ? opts.copied() : navigator.clipboard.readText());
