@@ -55,6 +55,7 @@ it("names what is chosen, and nothing where nothing is", () => {
   const cut = { wall: "+Z", offset: 0, width: 1000, sill: 900, height: 1200 }, room = { ...s.blocks[2], openings: [cut] };
   expect(name({ selectedBlock: room, pick: { index: 2 } })).toBe("room");
   expect(name({ selectedBlock: room, pick: { index: 2 }, wallTarget: { index: 2, wall: "+Z", cut: 0 } })).toBe("window");
+  expect(name({ selectedBlock: room, pick: { index: 2 }, wallTarget: { index: 2, wall: "+Z", cut: -1 } })).toBe("wall");
   const one = chosen(forge(s, { selectedBlock: s.blocks[2], pick: { index: 2 }, wallTarget: { index: 2, wall: "+X", cut: 0 } }));
   expect(one).toEqual({ name: "wall", row: "fg-room-wall-delete" });
   expect(name({ selectedBlock: { ...s.blocks[2], gone: ["+X"] }, pick: { index: 2 }, wallTarget: { index: 2, wall: "+X", cut: 0 } })).toBeUndefined();
@@ -124,4 +125,25 @@ it("pointing at a chosen room chooses the wall there, and once more the room", (
     expect(chosen({ blockout: b, displays: {}, fx: {}, panel: "build" } as unknown as Forge)?.name).toBe("room");
   }
   expect(b.state.blocks[0]).toMatchObject({ x: 0, z: 0 });
+});
+
+it("a press on a wall's resize dot chooses that wall, and a pull still moves it", () => {
+  const b = new Blockout(new Scene(), new Group(), new MeshBasicMaterial());
+  b.apply(layout({ ...studio(), blocks: [block("room", 0, 0, 6000, 6000)] }));
+  b.tool = "select";
+  b.pick = { index: 0, light: false }; b.apply(b.state);
+  const down = new Vector3(0, -1, 0), press = (x: number, z: number, to?: [number, number]) => {
+    const aim = (u: number, v: number) => b.aim(new Vector3(u, 40, v), down, null, false)!.clone();
+    b.begin(aim(x, z));
+    if (to) b.move(aim(...to));
+    b.apply(b.finishDrag());
+  };
+  press(3, 6);
+  expect(b.wallTarget).toMatchObject({ index: 0, wall: "+Z" });
+  press(6, 3);
+  expect(b.wallTarget).toMatchObject({ index: 0, wall: "+X" });
+  press(6, 3);
+  expect(b.wallTarget).toBeUndefined();
+  press(6, 3, [7, 3]);
+  expect([b.wallTarget, b.state.blocks[0].w]).toEqual([undefined, 7000]);
 });

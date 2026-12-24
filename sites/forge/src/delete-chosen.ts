@@ -5,7 +5,7 @@ import type { Forge } from "./forge.js";
 import { corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
 import { removeBrush } from "./voxel/joints.js";
-import { hosts, readGone, type Host } from "./voxel/openings.js";
+import { chosenCut, hosts, readGone, type Host } from "./voxel/openings.js";
 import { contains, knots, nearest } from "./voxel/sketch.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
@@ -67,10 +67,10 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   if (b.selectedLight) return { name: "light", row: "fg-lighting-delete" };
   const piece = b.selectedBlock;
   if (!piece) return;
-  // An opening chosen in the list has its own frame around it, so that is what goes.
+  // An opening chosen in the list has its own frame around it, so that is what goes. A wall that was pointed at goes as a whole.
   const at = b.tool === "select" && b.wallTarget?.index === b.pick?.index ? b.wallTarget : undefined;
   if (at && piece.gone?.includes(at.wall)) return;
-  const cuts = at && piece.openings?.filter((o) => o.wall === at.wall), cut = cuts?.[at!.cut] ?? cuts?.[0];
+  const cut = at && chosenCut(piece.openings?.filter((o) => o.wall === at.wall), at.cut);
   // Never the whole room for one wall of it.
   if (at && !cut) return { name: "wall", row: "fg-room-wall-delete" };
   return cut ? { name: cut.sill ? "window" : "passage", row: "fg-room-wall-remove" } : { name: brushName(piece), row: "fg-build-delete" };

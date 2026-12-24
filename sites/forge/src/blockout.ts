@@ -35,7 +35,7 @@ import { surfaceTile, surfaceKind } from "./finishes.js";
 import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
 import { corners } from "./voxel/face-edit.js";
-import { hosts, type Host } from "./voxel/openings.js";
+import { chosenCut, hosts, type Host } from "./voxel/openings.js";
 import { nearest } from "./voxel/sketch.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
@@ -1497,9 +1497,10 @@ export class Blockout {
       // A first tap selects. Drag the selected surface itself to reposition.
       if (selected && (this.handles.begin(this.ray, at, this.screenUp) ||
           (this.hover && !this.hover.light && this.pick?.index === this.hover.index && this.handles.slide(this.ray, at)))) {
-        if (this.handles.active === "move") {
-          this.moving = [...connected(this.state,this.pick!.index)];
-          this.tapped = { wall: this.hover ? this.wallAt(this.hover.index, at) : undefined, was: this.wallTarget };
+        const body = this.handles.active === "move", wall = body ? this.hover ? this.wallAt(this.hover.index, at) : undefined : this.wallOfDot();
+        if (body) this.moving = [...connected(this.state,this.pick!.index)];
+        if (body || wall !== undefined) {
+          this.tapped = { wall, was: this.wallTarget };
           this.wallTarget = undefined;
         }
         this.start = at.toArray();
@@ -1951,17 +1952,25 @@ export class Blockout {
     const bulb=this.pick?.light && this.bulbs[this.pick.index];
     this.lightGuides.select(bulb && bulb.visible ? bulb.position : undefined,this.selectedLight);
   }
+  /** One wall of the chosen room and which of its openings, -1 for the wall itself. */
   wallTarget?:{index:number;wall:Host;cut:number};
   /** A press on a room that is chosen already. It moves the room, or chooses one wall of it where nothing moved. */
   private tapped?:{wall?:Host;was?:{index:number;wall:Host;cut:number}};
   private chooseWall(wall:Host|undefined,was:typeof this.wallTarget){
     if(wall===undefined||!this.pick||was?.index===this.pick.index&&was.wall===wall)return;
-    this.wallTarget={index:this.pick.index,wall,cut:0};
+    this.wallTarget={index:this.pick.index,wall,cut:-1};
+  }
+  /** The wall whose resize dot is held. Seen from above, the dot stands in the middle of the wall, where one presses. */
+  private wallOfDot():Host|undefined{
+    const b=this.selectedBlock,side=this.handles.active;
+    if(b?.type!=="room"||this.handles.clipping)return;
+    const all=hosts(b),wall=typeof side==="number"?side<0?all[-side-1]:undefined:all.find(w=>w===side);
+    return wall===undefined||b.gone?.includes(wall)?undefined:wall;
   }
   /** The wall of a room at this place, in metres. None on its floor or roof, or where the wall is gone. */
   private wallAt(index:number,at:THREE.Vector3):Host|undefined{
     const b=this.state.blocks[index],y=at.y*1000;
-    if(b?.type!=="room"||y<b.y+100||y>b.y+b.h)return;
+    if(b?.type!=="room"||y<b.y+100||y>b.y+b.h+5)return;
     const p=toPlan(b.frame,at.x*1000,at.z*1000,true),rim=corners(b),all=hosts(b);
     let best=b.thickness/2+60,found:Host|undefined;
     rim.forEach((a,i)=>{
@@ -1977,8 +1986,7 @@ export class Blockout {
     if(i<0)return;
     const pts=corners(b),a=pts[i],c=pts[(i+1)%pts.length],dx=c[0]-a[0],dz=c[1]-a[1];
     const length=Math.hypot(dx,dz);
-    const cuts=b.openings?.filter(o=>o.wall===target.wall);
-    const cut=cuts?.[target.cut]??cuts?.[0];
+    const cut=chosenCut(b.openings?.filter(o=>o.wall===target.wall),target.cut);
     const along=(cut?.offset??0)*(!b.sketch&&i>=2?-1:1)/length;
     const height=cut?.height??b.loft?.rise??b.h;
     this.threshold.visible=false;
@@ -2062,7 +2070,7 @@ export class Blockout {
     if (!b && this.sketching) throw Error("Trace a longer shape.");
     if (pulled !== undefined && b && this.pick) {
       const p = this.selectedBlock!;
-      if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) { if (tapped && pulled === "move") { this.chooseWall(tapped.wall, tapped.was); this.highlight(); } return this.state; }
+      if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) { if (tapped && (pulled === "move" || tapped.wall !== undefined)) { this.chooseWall(tapped.wall, tapped.was); this.highlight(); } return this.state; }
       if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
       return layout(s,this.halfExtent,this.maxHeightM>24);
