@@ -53,10 +53,13 @@ export async function onDevice(page, w, how) {
     db.close?.();
   }, { prefix, row, body, edits, empty: writeList([]) });
 }
-/** The version, the world's own save, the list and the slot of edits, as `kept.write(slot, data)` seals them. Set `kept.replaces`. */
-export async function inAccount(kept, w, { edits = "whole" } = {}) {
-  const packed = await pack(privateFile({ info: w.info, recipe: w.version, made: w.made }), PRIVATE_BYTES);
-  const event = kept.write("fg-v-" + id(), JSON.stringify({ format: "forge-chunks/1", first: packed, ids: [] })).id;
+/**
+ * The version, the world's own save, the list and the slot of edits, as `kept.write(slot, data)` seals them. Set `kept.replaces`.
+ * `table: false`: the version has none, as a Forge from before saves it. `torn`: its second piece is nowhere.
+ */
+export async function inAccount(kept, w, { edits = "whole", table = true, torn = false } = {}) {
+  const packed = await pack(privateFile({ info: w.info, recipe: w.version, ...(table ? { made: w.made } : {}) }), PRIVATE_BYTES);
+  const event = kept.write("fg-v-" + id(), JSON.stringify({ format: "forge-chunks/1", first: packed, ids: torn ? ["0".repeat(64)] : [] })).id;
   kept.write("fg-h-" + w.info.world, JSON.stringify({ event, root: w.info.root, world: w.info.world }));
   const had = kept.read("forge-library-v1"), { rows, marks } = had ? await unpackShelf(had.data) : { rows: [], marks: [] };
   // Any address will do for the row: the Forge asks BitLogin for the real one.

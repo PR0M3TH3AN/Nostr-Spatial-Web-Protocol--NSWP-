@@ -9,8 +9,8 @@ vi.stubGlobal("indexedDB", large.indexedDB);
 vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
 vi.stubGlobal("localStorage", small.store);
 const { Cloud } = await import("../src/cloud.js"), { device } = await import("../src/device.js"), { id, Library, thumbnail } = await import("../src/library.js");
-const { stampOf, worldText } = await import("../src/lasting-table.js"), { packEdits, editsSlot } = await import("../src/stream-edits.js"), { withOurs, withTheirs, retrieve } = await import("../src/stream-open.js"), { deviceEdits, dropEdits, keepEdit } = await import("../src/stream-device.js");
-const { Lasting } = await import("../src/stream-state.js"), { NewerForm, streamed } = await import("../src/streamed.js"), { newRecipe, normalize, recipeText, stateRoot } = await import("../src/voxel/recipe.js"), { Newer } = await import("../src/sending.js");
+const { stampOf, worldText } = await import("../src/lasting-table.js"), { packEdits, editsSlot } = await import("../src/stream-edits.js"), { withOurs, withTheirs, retrieve, whenFree, withTable } = await import("../src/stream-open.js"), { deviceEdits, dropEdits, keepEdit } = await import("../src/stream-device.js");
+const { Lasting } = await import("../src/stream-state.js"), { NewerForm, streamed } = await import("../src/streamed.js"), { newRecipe, normalize, recipeText, stateRoot } = await import("../src/voxel/recipe.js"), { Late, Newer, Unsure, Untabled } = await import("../src/sending.js");
 import type { Document, Entry } from "../src/library.js";
 import type { Base } from "../src/stream-open.js";
 import type { Recipe } from "../src/voxel/recipe.js";
@@ -23,7 +23,7 @@ const key = crypto.getRandomValues(new Uint8Array(32)), pubkey = getPublicKey(ke
 let clock = 1800000000;
 /** An account whose relays keep the newest at each address. */
 function account() {
-  const db = new Map<string, NostrEvent>(), asked: Filter[] = [], signed: string[] = [], calls: string[] = [], net = { hide: (_: string) => false };
+  const db = new Map<string, NostrEvent>(), asked: Filter[] = [], signed: string[] = [], calls: string[] = [], net = { hide: (_: string) => false, silent: (_: string) => false };
   const seal = (slot: string, data: string) => finalizeEvent(sealSave({ conversationKey, world, slot, data, now: ++clock })!, key);
   const signer = { state: "unlocked" as const, pubkey, guest: false, device: false, sign: async () => null, find: async (slot: string) => (calls.push("find " + slot.replace(/[0-9a-f]{24}/, "…")), saveAddress(conversationKey, world, slot)),
     open: async (e: NostrEvent) => { const o = openSave(e, { conversationKey, world, pubkey }); calls.push("open " + o?.slot.replace(/[0-9a-f]{24}/, "…")); return o; },
@@ -31,7 +31,7 @@ function account() {
   const query = async (urls: string[], filter: Filter | Filter[]) => {
     const f = Array.isArray(filter) ? filter[0]! : filter;
     asked.push(f);
-    return { relays: Object.fromEntries(urls.map((u) => [u, "eose"])), events: [...db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !net.hide(openSave(e, { conversationKey, world, pubkey })!.slot)) };
+    return { relays: Object.fromEntries(urls.map((u) => [u, net.silent(u) ? "timeout" : "eose"])), events: urls.every(net.silent) ? [] : [...db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !net.hide(openSave(e, { conversationKey, world, pubkey })!.slot)) };
   };
   const publish = async (urls: string[], e: NostrEvent) => { db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }; };
   const cloud = () => { const c = new Cloud(signer, query, publish); c.waits = [0, 1, 1, 1]; return c; };
@@ -343,7 +343,7 @@ test("two worlds of the same content in the account: the one this device hasn't 
   const away = await opened(pubkey, rb);
   expect(away.recipe).toEqual(b.doc.recipe);
   expect(away.made).toBeUndefined();
-  expect(away.shut).toContain("can't be reached");
+  expect([away.shut, away.lacks]).toEqual([undefined, expect.stringContaining("can't be reached")]);
   net.hide = () => false;
   expect(await opened(pubkey, rb, cloud)).toMatchObject({ recipe: b.doc.recipe, made: b.doc.made });
   await lib.put(rb, b.doc.recipe, true, b.doc.made);
@@ -397,12 +397,12 @@ test("two tabs: each opens one of two worlds of the same content, and both save"
   expect((await opened(null, saved[0]!.info)).made).toEqual(bigger);
 });
 
-test("a damaged table on this device: the account's is taken, and without the account nothing is saved over it", async () => {
+test("a damaged table on this device: the account's is taken, and without the account that is said", async () => {
   const { cloud } = account(), { doc } = await drawn(), row = (await cloud().save(doc, []))[0]!, lib = new Library(device, pubkey), said = vi.spyOn(console, "warn").mockImplementation(() => {});
   await lib.put(row, doc.recipe, true, doc.made);
   const at = lib.prefix + row.root + ":" + row.world, store = small.raw.has(at) ? small.raw : large.raw;
   store.set(at, JSON.stringify({ ...JSON.parse(store.get(at) as string), made: { v: 1, world: row.world } }));
-  expect((await opened(pubkey, row)).shut).toContain("can't be reached");
+  expect(await opened(pubkey, row)).toMatchObject({ recipe: doc.recipe, lacks: expect.stringContaining("can't be reached") });
   expect((await opened(pubkey, row, cloud)).made).toEqual(doc.made);
   said.mockRestore();
 });
@@ -418,4 +418,141 @@ test("content with a table is content like any other: found by its hash, moved, 
     await device.forget(lib.prefix, [doc.info.root]);
     expect([large.raw.size, small.raw.size]).toEqual([0, 0]);
   }
+});
+
+/** A version in several pieces, one of them gone for good. Opened as its owner's own public world is: the content is seen elsewhere. */
+const broken = async (made: boolean) => {
+  const { cloud: plain, net, signed, asked } = account(), { doc: d } = await drawn(), doc = made ? d : { recipe: d.recipe, info: d.info };
+  const cloud = () => { const c = plain(); c.most = { ...c.most, chars: 440 }; return c; };
+  const row = (await cloud().save(doc, []))[0]!, lib = new Library(device, pubkey);
+  const tail = signed.find((s) => /^fg-v-.*-1$/.test(s))!, tear = () => { net.hide = (s) => s === tail; };
+  expect(tail).toBeTruthy();
+  const open = async () => withOurs(pubkey, row.world, await retrieve(lib, row, (e) => cloud().exact(e), doc.recipe, (e) => cloud().tableOf(e)));
+  return { cloud, net, row, open, doc, signed, tear };
+};
+
+test("one's own public world, and a piece of the private version is gone for good: it can be saved as ever", async () => {
+  const { cloud, row, open, doc, tear } = await broken(false);
+  tear();
+  const got = await open();
+  expect(got).toEqual({ recipe: doc.recipe, info: row });
+  // Saved with nothing changed: it is whole again.
+  const again = (await cloud().save(doc, [row]))[0]!;
+  expect(again.event).not.toBe(row.event);
+  expect((await cloud().exact(again.event!)).recipe).toEqual(doc.recipe);
+});
+
+test("the same, and drawn on: over it, in the account", async () => {
+  const { cloud, net, row, tear } = await broken(false);
+  tear();
+  const next = await docOf(strokes(2), undefined, row.world), c = cloud();
+  next.info.parent = row.root;
+  c.plain = async () => false;
+  const err = await c.save(next, [row]).catch((e) => e);
+  expect(err).toBeInstanceOf(Untabled);
+  expect(await withTable(next, err.event, (e) => cloud().exact(e), (e) => cloud().tableOf(e))).toBe(next);
+  net.hide = () => false;
+  expect((await cloud().save(next, [row]))[0]!.root).toBe(next.info.root);
+});
+
+test("the same, and the version had a table: it opens and can be saved here, and the account's step says why it doesn't", async () => {
+  const { cloud, net, row, open, doc, signed, tear } = await broken(true);
+  tear();
+  const got = await open();
+  expect([got.shut, got.lacks]).toEqual([undefined, expect.stringContaining("Save keeps yours on this device")]);
+  expect(got.lacks).toContain("Save As");
+  expect(got.recipe).toEqual(doc.recipe);
+  const next = await docOf(strokes(2), undefined, row.world), look = (e: string) => cloud().tableOf(e);
+  await expect(withTable(next, row.event!, (e) => cloud().exact(e), look)).rejects.toThrow("Save As sends yours");
+  // Nobody answers: that is no answer, and it is tried again.
+  net.silent = () => true;
+  await expect(cloud().tableOf(row.event!)).rejects.toBeInstanceOf(Late);
+  await expect(withTable(next, row.event!, (e) => cloud().exact(e), look)).rejects.toBeInstanceOf(Unsure);
+  expect((await open()).lacks).toContain("can't be reached");
+  // All of it is there again: the save gets the table, with this drawing in it.
+  net.silent = net.hide = () => false;
+  signed.length = 0;
+  const c = cloud();
+  c.plain = async () => false;
+  next.info.parent = row.root;
+  await expect(c.save(next, [row])).rejects.toBeInstanceOf(Untabled);
+  expect(signed).toEqual([]);
+  const whole = await withTable(next, row.event!, (e) => cloud().exact(e), look);
+  expect(whole.made).toMatchObject({ world: row.world, from: expect.arrayContaining([await stampOf(doc.recipe, doc.made)]) });
+  expect(whole.made!.authors.map((a) => a[3])).toContain("You");
+  expect((await cloud().exact((await cloud().save(whole, [row]))[0]!.event!)).made).toEqual(whole.made);
+});
+
+test("the table comes before the question whether it has all the edits: ones the version has in it aren't newer", async () => {
+  const { cloud, put } = account(), { edits, on, last, full } = await drawn(), whole = await docOf(last, full), w = whole.info.world, row = (await cloud().save(whole, []))[0]!;
+  // Not cleared away yet, though the version has them all.
+  await put(editsSlot(w), await packEdits(on, edits));
+  const next = await docOf(strokes(5), undefined, w), c = cloud();
+  next.info.parent = row.root;
+  c.plain = async () => false;
+  await expect(c.save(next, [row])).rejects.toBeInstanceOf(Untabled);
+  const sent = await withTable(next, row.event!, (e) => cloud().exact(e), (e) => cloud().tableOf(e));
+  expect((await cloud().save(sent, [row]))[0]!.root).toBe(next.info.root);
+});
+
+test("a version is given up only when BitRelay too says that it hasn't got it", async () => {
+  const { cloud, net, row } = await broken(true);
+  net.hide = (s) => /^fg-v-/.test(s);
+  net.silent = (u) => u.includes("relay.bitblocks.network");
+  await expect(cloud().tableOf(row.event!)).rejects.toBeInstanceOf(Late);
+  net.silent = () => false;
+  expect(await cloud().tableOf(row.event!)).toBe("none");
+});
+
+test("only what this device opened or saved here is known to have no table", async () => {
+  const lib = new Library(device, pubkey), doc = await docOf(strokes(1)), event = "e".repeat(64), row = { ...doc.info, event, address: "f".repeat(64) }, { doc: named } = await drawn();
+  expect(await lib.plain(row)).toBe(false);
+  // Saved here while nobody knew, with the same content.
+  await lib.put({ ...doc.info, date: doc.info.date + 5 }, doc.recipe, true);
+  expect(await lib.plain(row)).toBe(false);
+  await lib.put(row, doc.recipe);
+  expect(await lib.plain(row)).toBe(true);
+  const own = { ...named.info, event, address: "f".repeat(64) };
+  await lib.put(own, named.recipe, true, named.made);
+  expect(await lib.plain(own)).toBe(false);
+});
+
+test("a world without a table, and edits stand beside it: found with the list, in no question of its own, and it says so", async () => {
+  const { cloud, asked, put } = account(), { edits, on } = await drawn(), one = await docOf(strokes(1)), two = await docOf(strokes(2));
+  let rows = await cloud().save(one, []);
+  rows = await cloud().save(two, rows);
+  const [w, other] = [one.info.world, two.info.world];
+  await put(editsSlot(w), await packEdits(on, edits));
+  const before = (asked.length = 0, await cloud().index(), asked.length), c = cloud();
+  asked.length = 0;
+  expect((await c.index([w, other])).map((r) => r.world).sort()).toEqual([w, other].sort());
+  expect(asked.length).toBe(before);
+  expect([[...c.beside.asked].sort(), [...c.beside.found]]).toEqual([[w, other].sort(), [w]]);
+  const base = { recipe: one.recipe };
+  expect(await withTheirs(pubkey, w, base, base, () => cloud().edits(w))).toEqual({ ...base, shut: expect.stringContaining("made on a version that isn't here") });
+});
+
+test("a relay that gives the edits and not the list: the list is asked for alone, and no account looks empty", async () => {
+  const { cloud, asked, net, put } = account(), one = await docOf(strokes(1)), w = one.info.world, { edits, on } = await drawn();
+  await cloud().save(one, []);
+  await put(editsSlot(w), await packEdits(on, edits));
+  const c = cloud();
+  asked.length = 0;
+  net.hide = (s) => s === "forge-library-v1" && (asked.at(-1)!["#d"]?.length ?? 0) > 1;
+  expect((await c.index([w])).map((r) => r.world)).toEqual([w]);
+  expect(c.beside.asked.size).toBe(0);
+});
+
+test("what comes late waits until nobody walks, and not for a world that was left", async () => {
+  let walking = true, wanted = true;
+  const told: string[] = [], tell = () => (walking && told.push("wait"), walking), go = (free: () => boolean) => whenFree(free, () => wanted, tell, 5);
+  const waits = go(() => !walking);
+  await new Promise((r) => setTimeout(r, 40));
+  expect(told).toEqual(["wait"]);
+  walking = false;
+  expect(await waits).toBe(true);
+  walking = true;
+  const left = go(() => !walking);
+  wanted = false;
+  expect(await left).toBe(false);
 });

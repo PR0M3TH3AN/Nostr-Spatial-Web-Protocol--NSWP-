@@ -27,16 +27,18 @@ import {
   type NostrEvent,
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
-import { covers, holds, numberOf, type Made } from "./lasting-table.js";
+import { covers, holds, MADE_FORMAT, numberOf, type Made } from "./lasting-table.js";
+import { FORMAT } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
-import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Today, Newer } from "./sending.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Today, Newer, Untabled } from "./sending.js";
 import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
 import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
 import {
+  beginning,
   id,
   fileOf,
   fromPrivate,
@@ -107,6 +109,10 @@ type Tip = { event: string; root: string; world: string; gone?: number; rows?: s
 export type Look = { walks: string[][]; asked: string[][]; until?: number; heads: Map<string, Dated>; seen: Set<string>; silent: Set<string> };
 /** `sure`: enough relays answered to say that nothing else is missing. `own`: on the owner's own relays, the usual ones weren't asked. */
 export type Looked = { rows: Entry[]; found: Entry[]; broken: number; newer: number; read: number; stopped: boolean; sure: boolean; own: boolean; next?: Look };
+/** The worlds whose edits were asked for together with the list, and those of them that have some. */
+export type Beside = { asked: Set<string>; found: Set<string> };
+/** So many of them with one look at the list. */
+const BESIDE = 24;
 const HEAD_CHARS = 2000,
   PAGE = 50,
   MOST_PAGES = 40;
@@ -270,14 +276,33 @@ export class Cloud {
   stretch = MOST_PAGES;
   /** The worlds that were deleted or brought back, as the last look at the list had them. */
   marks: Mark[] = [];
-  async index() {
-    return withoutGone(await this.listed(), this.older);
+  beside: Beside = { asked: new Set(), found: new Set() };
+  /** `worlds`: look with the same question whether these have edits after their version. */
+  async index(worlds: readonly string[] = []) {
+    return withoutGone(await this.listed(worlds), this.older);
+  }
+  /** The newest save of the list. With other addresses in the question a relay may give only those: then it is asked for alone. */
+  private async newestList(d: string, worlds: readonly string[]) {
+    const some = worlds.slice(0, BESIDE), alone = async () => (await this.read({ "#d": [d], limit: 4 }))[0];
+    if (!some.length) return alone();
+    try {
+      const at = await Promise.all(some.map((w) => this.address(editsSlot(w)))), got = await this.read({ "#d": [d, ...at], limit: 4 + 2 * at.length });
+      const list = got.find((e) => getTagValue(e, "d") === d);
+      if (list) for (const [i, w] of some.entries()) {
+        this.beside.asked.add(w);
+        if (got.some((e) => getTagValue(e, "d") === at[i])) this.beside.found.add(w);
+      }
+      return list ?? (await alone());
+    } catch {
+      this.check();
+      return alone();
+    }
   }
   /** The list as it stands, with versions let go that an older Forge put back. */
-  private async listed() {
+  private async listed(worlds: readonly string[] = []) {
     const d = await this.address(indexSlot);
     // Two questions, never one for both: a look ends once something was found, and a missing list reads as an empty account.
-    const [latest, older] = await Promise.all([this.read({ "#d": [d], limit: 4 }).then((all) => all[0]), this.readOlder().catch(() => undefined)]);
+    const [latest, older] = await Promise.all([this.newestList(d, worlds), this.readOlder().catch(() => undefined)]);
     this.check();
     this.older = older;
     this.marks = [];
@@ -851,6 +876,8 @@ export class Cloud {
     if (state) this.unsent!.put({ info: state.info, over: state.over, ids: [] });
     return true;
   }
+  /** Whether this version is known to have no table. Asked for a save without one, which would drop it. */
+  plain: (r: { world: string; root: string; event: string }) => Promise<boolean> = async () => true;
   private async write(doc: Document, known: Entry[], over: string[]): Promise<Entry[]> {
     const { world, root } = doc.info;
     // Begun before: it goes on as the same version, with the date it had, so that its pieces are the same.
@@ -882,11 +909,11 @@ export class Cloud {
     const [current, edits] = await this.tops(address, beside);
     /** Whether these edits are all in what is saved here. Else nothing goes over them. */
     const allIn = async (e: NostrEvent) => { if (!covers(holds(doc.made), readSlotHead((await this.opened(e, editsSlot(world))).data).upTo)) throw new Newer("This world has newer changes in your account. Open it again, or Save As a copy."); };
-    if (edits) await allIn(edits);
-    let currentEvent: string | undefined, whole: string | undefined;
+    let currentEvent: string | undefined, currentRoot: string | undefined, whole: string | undefined;
     if (current) {
       const tip = JSON.parse((await this.opened(current, slot(world))).data) as Tip;
       currentEvent = tip.event;
+      currentRoot = tip.root;
       if (!ours.has(tip.root)) throw new Newer("Newer version available. Open it or Save As a copy.");
       // All of it but the list got there last time.
       if (tip.root === root && !tip.gone && await this.exact(tip.event).then((d) => d.info.root === root, () => false)) whole = tip.event;
@@ -894,9 +921,13 @@ export class Cloud {
       const lost = tip.root !== root && !tip.gone && !all.some((r) => r.event === tip.event) && known.find((r) => r.world === world && r.root === tip.root);
       if (lost) all = merge(all, [{ ...lost, event: tip.event, address }]);
     }
+    // What this save goes over: by the world's own save, else by the list.
+    const under = currentEvent ? { root: currentRoot!, event: currentEvent } : all.find((r) => r.world === world && r.event);
+    if (!doc.made && under?.event && !await this.plain({ world, root: under.root, event: under.event })) throw new Untabled(under.event);
+    if (edits) await allIn(edits);
     const prior = all.find((r) => r.world === world && r.root === root);
-    if (prior && conflict?.root === root && currentEvent === prior.event) {
-      await this.exact(prior.event!);
+    // Nothing to do where all of it is there. A piece of it is gone: it is sent anew, which makes the world whole again.
+    if (prior && conflict?.root === root && currentEvent === prior.event && await this.exact(prior.event!).then(() => true, (e) => { if (e instanceof Late) throw e; return false; })) {
       this.unsent?.drop(world);
       return all;
     }
@@ -1020,6 +1051,28 @@ export class Cloud {
     }
 
     return fromPrivate(await unpack(packed, PRIVATE_BYTES));
+  }
+  /**
+   * What can be said of a version that didn't come whole: it has a table (`there`), it is of a newer Forge (`newer`), or
+   * there is none that a save could lose (`none`): its first piece says so, or it is nowhere any more. Nobody can say: `Late`.
+   */
+  async tableOf(event: string): Promise<"there" | "newer" | "none"> {
+    let e: NostrEvent | undefined = (await this.read({ ids: [event] }))[0];
+    if (!e) {
+      // BitRelay's silence counts for nothing in a look. Before a version is given up it has to say so itself.
+      const got = await this.query([BITRELAY], { kinds: [SAVE_KIND], authors: [this.owner], ids: [event] }, 15000).catch(() => null);
+      this.check();
+      if (got?.relays[BITRELAY] !== "eose") throw new Late("BitRelay didn't answer.");
+      e = got.events.find((x) => x.id === event && x.pubkey === this.owner && verifyEvent(x));
+      if (!e) return "none";
+    }
+    const o = JSON.parse((await this.opened(e)).data);
+    if (o?.format !== "forge-chunks/1" || typeof o.first !== "string") return "newer";
+    const start = await beginning(o.first).catch(() => "");
+    const at = /"recipe":\{(?:"schema":"[^"]*",)?(?:"format":(\d+))?/.exec(start), format = Number(at?.[1] ?? 0);
+    // Not to be made out: then it isn't said that there is none.
+    if (!at) return "there";
+    return format > FORMAT ? "newer" : format >= MADE_FORMAT ? "there" : "none";
   }
   /** What stands at two of the account's addresses, with one question. */
   private async tops(a: string, b: string): Promise<(NostrEvent | undefined)[]> {

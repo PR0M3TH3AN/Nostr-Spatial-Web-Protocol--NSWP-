@@ -2,6 +2,10 @@
 // spill to a transactional store before edits crowd out login and preferences.
 /** A function gets what stands there at that moment, written by whichever page, and says what comes in its place. */
 type Pair = [string, string | ((now: string | null) => string)];
+/** The browser's large store failed: nothing is known of what stands there. It never means that something is gone or damaged. */
+export class Closed extends Error {
+  constructor() { super("This browser can't read its storage just now. Reload and try again."); }
+}
 let opening: Promise<IDBDatabase> | undefined;
 function db() {
   if (!opening) {
@@ -17,6 +21,16 @@ function db() {
     });
   }
   return opening;
+}
+/** A transaction in the large store. A connection the browser has closed meanwhile is opened once more. */
+async function looking(mode: IDBTransactionMode = "readonly", options?: IDBTransactionOptions) {
+  const base = await db();
+  try {
+    return base.transaction("revisions", mode, options);
+  } catch {
+    opening = undefined;
+    return (await db()).transaction("revisions", mode, options);
+  }
 }
 let remaining: number | undefined;
 const prepared = new Set<string>();
@@ -41,26 +55,25 @@ function nearOwn(key: string) {
 }
 async function largeOwn(key: string) {
   if (!ONE.test(key)) return null;
-  const base = await db();
+  const tx = await looking();
   return new Promise<string | null>((resolve, reject) => {
-    const req = base.transaction("revisions").objectStore("revisions").getAll(IDBKeyRange.bound(key + ":", key + ":g"));
+    const req = tx.objectStore("revisions").getAll(IDBKeyRange.bound(key + ":", key + ":g"));
     req.onsuccess = () => resolve(req.result[0] ?? null);
     req.onerror = () => reject(req.error);
   });
 }
 async function read(key: string) {
-  const base = await db();
+  const tx = await looking();
   return new Promise<string | null>((resolve, reject) => {
-    const req = base.transaction("revisions").objectStore("revisions").get(key);
+    const req = tx.objectStore("revisions").get(key);
     req.onsuccess = () => resolve(req.result ?? null);
     req.onerror = () => reject(req.error);
   });
 }
 /** One change of the large store, done when it is written. `durability`: "strict" waits for the disk. */
 async function change(work: (store: IDBObjectStore) => void, durability: IDBTransactionDurability = "default") {
-  const base = await db();
+  const tx = await looking("readwrite", { durability });
   await new Promise<void>((resolve, reject) => {
-    const tx = base.transaction("revisions", "readwrite", { durability });
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error ?? Error("Device storage unavailable"));
     try {
@@ -217,7 +230,18 @@ export const device = {
   getItem(key: string) {
     return heads.get(key) ?? legacy(key);
   },
+  /** What stands under this key. The large store failed, and the small one hasn't got it: `Closed`. */
   async body(key: string) {
+    try {
+      return await device.found(key);
+    } catch {
+      // The content of a hash is the same wherever it stands. A version with a table may have a newer one in the large store.
+      const here = ONE.test(key) ? legacy(key) ?? nearOwn(key) : null;
+      if (here === null) throw new Closed();
+      return here;
+    }
+  },
+  async found(key: string): Promise<string | null> {
     if (heads.size && typeof indexedDB !== "undefined") {
       const value = await read(key);
       if (value !== null) return value;
@@ -261,16 +285,17 @@ export const device = {
     }
     return [...found];
   },
-  /** Everything whose key begins like this, in the order of the keys. From the large store alone. Never for `forge:`. */
+  /** Everything whose key begins like this, in the order of the keys. From the large store alone. Never for `forge:`. It failed: `Closed`. */
   async under(from: string): Promise<[string, string][]> {
     if (typeof indexedDB === "undefined") return [];
-    // Closed to this page: then nothing was ever written there either.
-    const base = await db().catch(() => null);
-    if (!base) return [];
-    const store = base.transaction("revisions").objectStore("revisions"), range = IDBKeyRange.bound(from, from + "\uffff");
-    const all = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
-    const [keys, values] = await Promise.all([all(store.getAllKeys(range)), all(store.getAll(range))]);
-    return keys.map((k, i) => [String(k), String(values[i])]);
+    try {
+      const store = (await looking()).objectStore("revisions"), range = IDBKeyRange.bound(from, from + "\uffff");
+      const all = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+      const [keys, values] = await Promise.all([all(store.getAllKeys(range)), all(store.getAll(range))]);
+      return keys.map((k, i) => [String(k), String(values[i])]);
+    } catch {
+      throw new Closed();
+    }
   },
   /** Written together or not at all, and on the disk when this ends. */
   keep: (entries: [string, string][]) => change((store) => { for (const [k, v] of entries) store.put(v, k); }, "strict"),

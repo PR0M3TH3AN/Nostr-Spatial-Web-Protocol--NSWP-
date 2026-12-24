@@ -4,14 +4,20 @@ import type { Document, Entry, Library } from "./library.js";
 import { deviceEdits } from "./stream-device.js";
 import { inOrder, type Slot } from "./stream-edits.js";
 import { withEdits } from "./stream-state.js";
-import { Apart, Gap, NewerForm, Unreadable, UNREACHED } from "./streamed.js";
+import { Closed } from "./device.js";
+import { Late, Unsure } from "./sending.js";
+import { Lasting } from "./stream-state.js";
+import { Apart, BROKEN, Gap, isUnsure, NewerForm, Unreadable, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { EditRecord } from "./workshop-records.js";
 export { Lasting } from "./stream-state.js";
 
 export type Base = { recipe: Recipe; made?: Made };
-/** `kept`: the version itself, where edits were put onto it. `shut`: why nothing may be saved over this world. */
-export type Opened = Base & { kept?: Base; shut?: string };
+/**
+ * `kept`: the version itself, where edits were put onto it. `shut`: why nothing may be saved over this world. `lacks`: it may
+ * have a table that isn't here (`isUnsure`), and may be saved. `tell`: something else to say when it opens.
+ */
+export type Opened = Base & { kept?: Base; shut?: string; lacks?: string; tell?: string };
 
 /**
  * The edits that aren't in this version yet. Ones made on a version this one doesn't come from can't be put onto it, nor
@@ -41,13 +47,14 @@ export async function newest(base: Base, ...sets: readonly EditRecord[][]): Prom
 /**
  * A version of My Worlds with its own table, or with why it isn't here (`lacks`). This device knows it where the version was
  * opened or saved here. Content that is here for another world may be shown, but whether this one has a table is then the
- * account's to say. `seen`: the content, where it was read already. Nothing to show at all: this throws.
+ * account's to say. `seen`: the content, where it was read already. `look`: what the account can say of a version that didn't
+ * come whole. Nothing to show at all: this throws.
  */
-export async function retrieve(lib: Library, row: Entry, exact: (event: string) => Promise<Document>, seen?: Recipe): Promise<Document> {
+export async function retrieve(lib: Library, row: Entry, exact: (event: string) => Promise<Document>, seen?: Recipe, look?: Look): Promise<Document> {
   let wrong: unknown;
   const here = await lib.get(row).catch((e) => void (wrong = e)), of = (doc: Document | { recipe: Recipe }): Document => ({ ...doc, info: row });
-  if (here && (!row.event || (here.lacks !== UNREACHED && (here.made || here.lacks || lib.has(row))))) return of(here);
-  if (!row.event) { if (seen) return of({ recipe: seen }); throw wrong ?? Error("No local recipe. Refresh your account."); }
+  if (here && (!row.event || (!isUnsure(here.lacks) && (here.made || here.lacks || lib.has(row))))) return of(here);
+  if (!row.event) { if (seen) return { ...of({ recipe: seen }), ...(wrong instanceof Closed ? { lacks: UNREAD } : {}) }; throw wrong ?? Error("No local recipe. Refresh your account."); }
   try {
     const doc = await exact(row.event);
     if (doc.info.world !== row.world || doc.info.root !== row.root) throw Error("Wrong account revision.");
@@ -55,17 +62,54 @@ export async function retrieve(lib: Library, row: Entry, exact: (event: string) 
   } catch (e) {
     const recipe = seen ?? here?.recipe;
     if (!recipe) throw e;
-    return { ...of({ recipe }), lacks: UNREACHED };
+    // Nobody answered: asking for less of it wouldn't help.
+    const what = e instanceof Late ? undefined : await look?.(row.event).catch(() => undefined);
+    if (what === "none") return of({ recipe });
+    return { ...of({ recipe }), lacks: what === "there" ? BROKEN : what === "newer" ? new NewerForm().message : UNREACHED };
   }
+}
+/** `Cloud.tableOf`. */
+type Look = (event: string) => Promise<"there" | "newer" | "none">;
+/**
+ * A save without a table, over a version that may have one: with the table that belongs to it. Who made what is then told
+ * from the version before. It has none, or it is nowhere any more: the save goes as it is. Nobody can say: `Unsure`.
+ */
+export async function withTable(doc: Document, event: string, exact: (event: string) => Promise<Document>, look: Look): Promise<Document> {
+  let before: Document;
+  try {
+    before = await exact(event);
+  } catch (e) {
+    const what = e instanceof Late ? undefined : await look(event).catch(() => undefined);
+    if (what === "none") return doc;
+    if (what) throw Error(what === "there" ? "A part of its last version is missing in your account. Save As sends yours, as a world of its own." : new NewerForm().message);
+    throw new Unsure("Its last version in your account can't be read just now. It is sent when that answers. Save As sends it now, as a world of its own.");
+  }
+  if (before.lacks) throw Error(before.lacks);
+  if (!before.made) return doc;
+  return { ...doc, made: (await Lasting.open(before.recipe, before.made, { name: "You", kind: "person" })).table(doc.recipe, doc.info.world) };
+}
+/**
+ * Something came late, and the world would have to open again for it. Never under somebody who walks in it or has something
+ * in hand: it waits, and that is told once (`told`: whether there was something to tell). `still`: whether it is wanted at all.
+ */
+export async function whenFree(free: () => boolean, still: () => boolean, told: () => boolean, pause = 1000): Promise<boolean> {
+  for (let said = false; still(); ) {
+    if (free()) return true;
+    said ||= told();
+    await new Promise((r) => setTimeout(r, pause));
+  }
+  return false;
 }
 const shut = (base: Base, e: NewerForm): Opened => ({ ...base, shut: e.message });
 /** With what this device has. It takes no question to anybody. Whatever is wrong with the edits, the version opens. */
 export async function withOurs(who: string | null, world: string, base: Base & { lacks?: string }): Promise<Opened> {
-  if (base.lacks) return { ...base, shut: base.lacks };
+  if (base.lacks && !isUnsure(base.lacks)) return { ...base, shut: base.lacks };
   try {
     const got = await newest(base, await deviceEdits(who, world, base.made));
     return got ? { ...got, kept: base } : base;
   } catch (e) {
+    // Couldn't be asked, which says nothing of the edits. Any that are there wait for the next opening.
+    if (e instanceof Closed) return base.made ? { ...base, tell: UNASKED } : base;
     return shut(base, e instanceof NewerForm ? e : new Unreadable());
   }
 }
@@ -74,7 +118,8 @@ export async function withTheirs(who: string, world: string, base: Base, shown: 
   try {
     const got = await slot();
     if (!got || covers(holds(shown.made), got.upTo)) return;
-    const all = await newest(base, await deviceEdits(who, world, base.made), got.edits);
+    const ours = await deviceEdits(who, world, base.made).catch((e) => { if (e instanceof Closed) return []; throw e; });
+    const all = await newest(base, ours, got.edits);
     return all && { ...all, kept: base };
   } catch (e) {
     if (e instanceof NewerForm) return shut(shown, e);

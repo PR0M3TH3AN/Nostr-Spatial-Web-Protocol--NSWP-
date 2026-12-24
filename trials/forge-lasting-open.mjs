@@ -8,18 +8,20 @@ import { isDeepStrictEqual } from "node:util";
 import { chromium } from "playwright-core";
 import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 import { simulateAccount, kept } from "./forge-private.mjs";
+import { PRIVATE_BYTES, unpack } from "../sites/forge/src/library.ts";
 import { inAccount, lastingWorld, onDevice, slotOnly } from "./forge-lasting.mjs";
+import { worldText } from "../sites/forge/src/lasting-table.ts";
 import { editsSlot } from "../sites/forge/src/stream-edits.ts";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
-setTimeout(() => { console.error("forge-lasting-open: over 5 minutes"); process.exit(2); }, 300000).unref();
+setTimeout(() => { console.error("forge-lasting-open: over 7 minutes"); process.exit(2); }, 420000).unref();
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".webp": "image/webp", ".svg": "image/svg+xml", ".png": "image/png", ".glb": "model/gltf-binary", ".ogg": "audio/ogg" };
 let bad = 0;
 const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : JSON.stringify(got)); if (!ok) bad++; };
 const errors = [], browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 const until = async (what, ok, ms = 20000) => { const end = performance.now() + ms; let got; do { got = await what(); if (ok(got)) return got; await new Promise((r) => setTimeout(r, 150)); } while (performance.now() < end); return got; };
-async function visitor(account) {
+async function visitor(account, closed = false) {
   const ctx = await browser.newContext({ viewport: { width: 1180, height: 900 }, serviceWorkers: "block" });
   await ctx.route("**/*", (route) => {
     const u = new URL(route.request().url());
@@ -31,6 +33,7 @@ async function visitor(account) {
     return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
   });
   if (account) await simulateAccount(ctx);
+  if (closed) await ctx.addInitScript(() => { IDBFactory.prototype.open = () => { const q = { error: new DOMException("refused", "InvalidStateError") }; setTimeout(() => q.onerror?.(new Event("error")), 0); return q; }; });
   const side = await ctx.newPage();
   await side.goto(origin + "/seed");
   if (!account) await side.evaluate(() => localStorage.setItem("kit:seen", "1"));
@@ -54,7 +57,12 @@ async function forge(ctx) {
   /** Opens a world of My Worlds by its name. */
   t.open = async (name) => {
     let at = -1;
-    await until(async () => { for (let i = 0; i < 6; i++) if ((await t.label("fg-tile-" + i)).includes(name)) return (at = i); return -1; }, (i) => i >= 0);
+    // Its list has pages: from this one on, then from the first.
+    await until(async () => {
+      for (let i = 0; i < 6; i++) if ((await t.label("fg-tile-" + i)).startsWith(name + " ·")) return (at = i);
+      if (await t.label("fg-next")) await t.press("fg-next"); else for (let i = 0; i < 9 && (await t.label("fg-prev")); i++) await t.press("fg-prev");
+      return -1;
+    }, (i) => i >= 0, 40000);
     if (at < 0) throw Error("Not on the list: " + name);
     await t.press("fg-tile-" + at);
     await t.press("fg-open");
@@ -137,23 +145,99 @@ try {
   await t.open("Late");
   check("account: opened again, it has them", (await until(t.root, (r) => r === late.wholeRoot)) === late.wholeRoot, await t.root());
   // A small save of an account stands in the browser's small store, a big one in the large one: looked for in both.
-  // The account doesn't give out this one just now. Its content is here, of the other worlds: it opens, without anybody's table.
-  const away = await lastingWorld("Away"), event = await inAccount(kept, away, { edits: "none" }), gone = kept.db.get(event);
-  await t.page.reload();
-  await t.page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 60000 });
-  await until(async () => (await Promise.all([0, 1, 2, 3, 4, 5].map((i) => t.label("fg-tile-" + i)))).some((l) => l.includes("Away")), (ok) => ok);
-  kept.db.delete(event);
+  // Newer edits come in while somebody walks in the world. Nothing moves under their feet.
+  const walk = await lastingWorld("Walk"), away = await lastingWorld("Away"), torn = await lastingWorld("Torn"), plain = await lastingWorld("Plain"), beside = await lastingWorld("Beside");
+  await inAccount(kept, walk, { edits: "whole" });
+  const event = await inAccount(kept, away, { edits: "none" });
+  await inAccount(kept, torn, { edits: "none", torn: true });
+  await inAccount(kept, plain, { edits: "none", table: false, torn: true });
+  await inAccount(kept, beside, { edits: "whole", table: false });
+  const places = new Map([["walk", walk], ["beside", beside]].map(([k, w]) => [kept.addressOf(editsSlot(w.info.world)), k]));
+  let slotAsked = 0;
+  kept.late = (filters) => {
+    if (filters.some((f) => f.ids?.includes(event)) && offline) return Infinity;
+    const which = filters.flatMap((f) => f["#d"] ?? []).map((d) => places.get(d));
+    if (which.includes("beside") && !filters.some((f) => f["#d"].length > 1)) slotAsked++;
+    return which.includes("walk") && filters.every((f) => f["#d"].length === 1) ? 4000 : 0;
+  };
+  let offline = true;
+  const reload = async () => {
+    await t.page.reload();
+    await t.page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 60000 });
+  };
+  await reload();
+  const exploring = () => t.page.evaluate(() => !!window.__nswpTest.state.forge.exploring), walks = async (on) => { if (await exploring() !== on) await t.page.keyboard.press("F2"); return until(exploring, (is) => is === on, 8000); };
+  await t.open("Walk");
+  await until(t.root, (r) => r === walk.info.root);
+  await until(t.said, (s) => /Opened Walk/.test(s));
+  check("walk: somebody walks in it", (await walks(true)) === true);
+  said = await until(t.said, (s) => /They open when you are back/.test(s), 15000);
+  check("walk: it says that newer changes came in", /They open when you are back in the editor/.test(said), said);
+  await t.page.waitForTimeout(2500);
+  check("walk: and leaves the world as it is", (await exploring()) && (await t.root()) === walk.info.root);
+  if (shots) await t.page.screenshot({ path: join(shots, "lasting-walk.png") });
+  await walks(false);
+  check("walk: back in the editor they are there", (await until(t.root, (r) => r === walk.wholeRoot)) === walk.wholeRoot, await t.root());
+  // An older Forge saved over a version with edits after it, and left the table out. The edits are still there.
+  await t.open("Beside");
+  said = await until(t.said, (s) => /made on a version that isn't here/.test(s));
+  check("beside: a world without a table, with edits beside it, says so on opening", /made on a version that isn't here/.test(said) && (await t.root()) === beside.info.root, said);
+  const rowOf = async (w) => (JSON.parse((await t.page.evaluate(() => { const k = Object.keys(localStorage).find((k) => /^forge:user:.*:library$/.test(k)); return k && localStorage.getItem(k); })) ?? (Object.entries(await store(t.page)).find(([k]) => /^forge:user:.*:library$/.test(k)) ?? [])[1] ?? '{"rows":[]}').rows).find((r) => r.world === w.info.world);
+  // The account doesn't answer for this one. Its content is here, of the other worlds: it opens, says so, and Save keeps it here.
+  const headOf = (w) => kept.read("fg-h-" + w.info.world)?.data;
+  const tipOf = async (w) => { const v = JSON.parse(headOf(w)).event; return { event: v, made: JSON.parse(new TextDecoder().decode(await unpack(JSON.parse(kept.opened(v)).first, PRIVATE_BYTES))).recipe.made }; };
   await t.open("Away");
-  check("away: the content opens", (await until(t.root, (r) => r === away.info.root)) === away.info.root);
-  const before = kept.read("fg-h-" + away.info.world)?.data, at = "forge:user:" + gone.pubkey + ":" + away.info.root + ":" + away.info.world, on = async () => JSON.parse((await t.page.evaluate((k) => localStorage.getItem(k), at)) ?? (await store(t.page))[at] ?? "{}").made;
+  said = await until(t.said, (s) => /Opened Away/.test(s), 60000);
+  check("away: it opens, and says that the account can't be reached", /can't be reached just now.*Save As/.test(said) && (await t.root()) === away.info.root, said);
+  if (shots) await t.page.screenshot({ path: join(shots, "lasting-away.png") });
+  const before = headOf(away);
   await t.press("fg-save");
-  said = await until(t.said, (s) => /can't be reached just now/.test(s));
-  check("away: Save says that the account can't be reached, and writes nothing", /can't be reached just now/.test(said) && kept.read("fg-h-" + away.info.world)?.data === before && !(await on()), said);
-  kept.db.set(event, gone);
+  said = await until(t.said, (s) => /can't be read just now/.test(s), 60000);
+  check("away: Save keeps it on this device, and says why the account hasn't got it", /Safe on this device.*can't be read just now.*Save As/.test(said) && !!(await rowOf(away)) && headOf(away) === before, said);
+  offline = false;
   await t.press("fg-save");
-  const table = await until(on, (m) => !!m);
-  check("away: the account is back: Save goes on, with the world's own table", isDeepStrictEqual(table, away.made), { table, wanted: away.made });
+  said = await until(t.said, (s) => /Saved to your account/.test(s), 60000);
+  check("away: the account answers: it is saved, with the world's own table", /Saved to your account/.test(said) && isDeepStrictEqual((await tipOf(away)).made, away.made), { said, tip: await tipOf(away) });
+  // A piece of the last version is gone for good. It had a table: that is said. It had none: everything is as ever.
+  await t.open("Torn");
+  said = await until(t.said, (s) => /Opened Torn/.test(s), 60000);
+  check("torn: it opens, and says that a part is missing", /part of this world's last version is missing.*Save As/.test(said) && (await t.root()) === torn.info.root, said);
+  await t.press("fg-save");
+  said = await until(t.said, (s) => /on this device only/.test(s), 60000);
+  check("torn: Save keeps it on this device, and names Save As", /on this device only.*Save As sends yours/.test(said) && !!(await rowOf(torn)), said);
+  await t.press("fg-as", "Torn away");
+  said = await until(t.said, (s) => /Saved to your account · Torn away/.test(s), 60000);
+  check("torn: Save As sends it", /Saved to your account · Torn away/.test(said), said);
+  await t.open("Plain");
+  said = await until(t.said, (s) => /Opened Plain/.test(s), 60000);
+  check("plain: it opens as ever", /Opened Plain *(\||$)/.test(said) && (await t.root()) === plain.info.root, said);
+  await t.press("fg-save");
+  said = await until(t.said, (s) => /Saved to your account · Plain|isn't|missing|can't/.test(s), 60000);
+  check("plain: and is saved to the account as ever", /Saved to your account · Plain/.test(said), said);
   await ctx.close();
+  // A browser whose large store doesn't open. A world from before stands in the small one; of another only the note is here
+  // that it has to be sent, and its drawing can't be read.
+  kept.late = undefined;
+  const closed = await visitor(true, true), small = await lastingWorld("Small"), unsent = await lastingWorld("Unsent"), mine = "forge:user:" + kept.db.get(event).pubkey + ":";
+  const rows = [small, unsent].map((w) => ({ ...w.info, root: w === unsent ? "ab".repeat(32) : w.info.root }));
+  await closed.side.evaluate(({ mine, rows, text }) => {
+    localStorage.setItem(mine + "library", JSON.stringify({ format: "forge-library/1", rows }));
+    localStorage.setItem(mine + rows[0].root, text);
+    localStorage.setItem(mine + "sending", JSON.stringify([{ info: rows[1], over: [], ids: [] }]));
+  }, { mine, rows, text: worldText(small.version) });
+  const u = await forge(closed.ctx), notes = () => u.page.evaluate((k) => localStorage.getItem(k) ?? "", mine + "sending");
+  said = await until(u.said, (s) => /Unsent isn't in your account yet/.test(s), 40000);
+  check("closed: a save that waits isn't forgotten because it can't be read", /Unsent isn't in your account yet/.test(said) && (await notes()).includes(unsent.info.world), { said, notes: await notes() });
+  await u.open("Small");
+  check("closed: a world in the small store opens", (await until(u.root, (r) => r === small.info.root)) === small.info.root, await u.said());
+  // The menu's line goes on about the save that waits: this one is a message on the page.
+  const seen = await until(() => u.page.getByText(/Opened Small.*can't read all it keeps/).first().isVisible(), (is) => is, 5000);
+  check("closed: and a message says that not all could be read", seen, await u.said());
+  if (shots) await u.page.screenshot({ path: join(shots, "lasting-closed.png") });
+  await u.press("fg-save");
+  said = await until(u.said, (s) => /Saved to your account · Small/.test(s), 40000);
+  check("closed: and it can be saved, to the account too", /Saved to your account · Small/.test(said), said);
+  await closed.ctx.close();
   check("no page errors", !errors.length, errors);
 } catch (e) { bad++; console.log("FAIL", e?.stack ?? e); }
 await browser.close();

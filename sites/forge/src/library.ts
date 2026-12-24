@@ -1,5 +1,5 @@
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
-import { UNREACHED } from "./streamed.js";
+import { UNREACHED, UNREAD } from "./streamed.js";
 import { keepsNames, MADE_BYTES, MADE_FORMAT, madeOf, worldText, type Made, type Table } from "./lasting-table.js";
 import { DEFAULTS, newerWords, normalize, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
@@ -295,9 +295,13 @@ export class Library {
     for (const [k, v] of [...(text ? [[at, stands(this.store.getItem(at))]] : []), [key, list], ...end]) this.store.setItem(k!, v!);
   }
   /** Where a version with a table stands: two worlds of the same content have a place each. One without stands under its hash alone. */
-  private own(info: Revision) { return this.prefix + info.root + ":" + info.world; }
+  private own(info: Pick<Revision, "world" | "root">) { return this.prefix + info.root + ":" + info.world; }
   /** Whether what stands under this hash without a table is this very version, and not another world of the same content. */
   has(info: Entry) { const row = this.list().find((r) => r.world === info.world && r.root === info.root); return !!row && (row.event === info.event || (!row.event && row.date === info.date)); }
+  /** Whether this device knows that this version has no table: it was opened or saved here, and has no place of its own. */
+  async plain(info: Pick<Entry, "world" | "root" | "event">) {
+    return this.has(info as Entry) && await Promise.resolve(this.body(this.own(info))).then((text) => text === null, () => false);
+  }
   private body(key:string){
     return "body" in this.store?this.store.body(key):this.store.getItem(key);
   }
@@ -313,9 +317,14 @@ export class Library {
     if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:"Recovered draft",date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
   }
   async get(info: Entry) {
-    const own = await this.body(this.own(info)), text = own ?? (await this.body(this.prefix + info.root));
-    if (!text) return null;
+    let closed: unknown;
+    // Its own place first. That may fail while the content is here all the same, under its hash.
+    const at = async (key: string) => { try { return await this.body(key); } catch (e) { closed ??= e; } };
+    const own = await at(this.own(info)), text = own ?? (await at(this.prefix + info.root));
+    // Nothing is only said where everything was read.
+    if (!text) { if (closed) throw closed; return null; }
     const doc = await verifyMade(info, JSON.parse(text));
+    if (own === undefined && !doc.made && !doc.lacks) return { ...doc, lacks: UNREAD };
     // The table here is damaged. The account's may not be.
     return own && !doc.made && !doc.lacks && info.event ? { ...doc, lacks: UNREACHED } : doc;
   }
@@ -328,13 +337,17 @@ export function fileOf(doc: Document) {
   if (bytes.length > MAX_BYTES) throw Error("This terrain exceeds the file budget.");
   return bytes;
 }
-/** For the account only, where nobody else reads it: with the names. They take nothing of the room a world has. */
+const withoutFormat = ({ schema: _, format: __, ...rest }: Recipe) => rest;
+/**
+ * For the account only, where nobody else reads it: with the names. They take nothing of the room a world has. Its format
+ * stands at the beginning, so the first part of a save alone says whether there is a table (`Cloud.tableOf`).
+ */
 export function privateFile(doc: Document) {
   if (doc.lacks) throw Error(doc.lacks);
   const bytes = fileOf(doc), { made } = doc;
   if (made?.world !== doc.info.world) return bytes;
   const { format, info, recipe } = JSON.parse(new TextDecoder().decode(bytes));
-  return new TextEncoder().encode(JSON.stringify({ format, info, recipe: { ...recipe, format: Math.max(MADE_FORMAT, recipe.format ?? 0), made } }));
+  return new TextEncoder().encode(JSON.stringify({ format, info, recipe: { schema: recipe.schema, format: Math.max(MADE_FORMAT, recipe.format ?? 0), ...withoutFormat(recipe), made } }));
 }
 export const PRIVATE_BYTES = MAX_BYTES + MADE_BYTES;
 export const fromFile = (bytes: Uint8Array) => read(bytes, MAX_BYTES, verify);
@@ -369,6 +382,12 @@ export async function transform(bytes: Uint8Array, compress: boolean, limit = MA
   return out;
 }
 
+/** What the first piece of a packed world begins with, whether the rest is here or not. */
+export async function beginning(text: string) {
+  const { readable, writable } = new DecompressionStream("gzip"), to = writable.getWriter(), first = readable.getReader().read();
+  void to.write(Uint8Array.from(atob(text.slice(0, text.length & ~3)), (c) => c.charCodeAt(0))).then(() => to.close()).catch(() => {});
+  return new TextDecoder().decode((await first).value);
+}
 export async function pack(bytes: Uint8Array, most = MAX_BYTES) {
   const data = await transform(bytes, true, most);
   let text = "";

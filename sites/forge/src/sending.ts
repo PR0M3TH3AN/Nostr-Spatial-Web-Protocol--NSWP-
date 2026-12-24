@@ -29,6 +29,15 @@ export class Late extends Error {
     super(words);
   }
 }
+/** Something has to be read first and couldn't be just now. It waits, others go first, and the words are for the person. */
+export class Unsure extends Late {
+  /** `here`: the drawing itself could be read on this device. */
+  constructor(words: string, readonly here = true) { super(words); }
+}
+/** The version this one goes over may have a table that isn't in it: see `withTable` in stream-open.ts. Nothing was written. */
+export class Untabled extends Error {
+  constructor(readonly event: string) { super("The last version has to be read first."); }
+}
 /** No relay took it, and at least one said the account has no more room: asking again soon wouldn't help. */
 export class Full extends Late {
   /** `after`: when there is room, where some was just made. */

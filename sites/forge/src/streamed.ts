@@ -7,8 +7,18 @@ export const streamed = { open: false };
 export class NewerForm extends Error {
   constructor(words = "This world has newer changes that this Forge can't read yet. Reload to get the newest Forge.") { super(words); }
 }
-/** The account may have a table of this world, and didn't answer. Not wrong: it is said when somebody saves. */
-export const UNREACHED = "Your account can't be reached just now, and it may have more of this world. Save tries again. Save As keeps yours as a world of its own.";
+/**
+ * This world may have a table, and nobody could say so. It opens, that is said, and Save keeps the drawing on this device.
+ * Only the way to the account waits, until the version before it could be read (`withTable` in stream-open.ts).
+ */
+export const UNREACHED = "Your account can't be reached just now, and it may have more of this world. Save keeps yours on this device and sends it later. Save As makes it a world of its own.";
+/** It has one: the version says so, and a part of it is missing. */
+export const BROKEN = "A part of this world's last version is missing in your account. Save keeps yours on this device. Save As makes it a world of its own, and sends it.";
+/** This browser's large store failed, and a table may stand there. */
+export const UNREAD = "This browser can't read all it keeps just now, so the names of who built what may be missing. Save keeps your drawing.";
+export const isUnsure = (lacks?: string) => lacks === UNREACHED || lacks === BROKEN || lacks === UNREAD;
+/** The world is here with its table, and the edits after it couldn't be asked for. */
+export const UNASKED = "This browser can't read all it keeps just now, so the latest changes may be missing. Open the world again to look for them.";
 /** Changes that are damaged, or that this device couldn't give out just now. */
 export class Unreadable extends NewerForm {
   constructor() { super("This world has newer changes that can't be read. They are kept as they are. Save As keeps yours as a world of its own."); }
