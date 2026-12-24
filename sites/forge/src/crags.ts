@@ -1,3 +1,4 @@
+import { BEFORE_GROUND } from "./before-ground.js";
 import { worldBounds } from "./visibility.js";
 import { forgeLighting } from "./light-lod.js";
 import { registerWireTiers } from "./editor-preview.js";
@@ -372,6 +373,7 @@ export class Crags {
       };
     }
     mesh.name="forge-crags";
+    mesh.renderOrder=BEFORE_GROUND;
     mesh.visible=true;
     mesh.geometry.dispose();
     mesh.geometry=batch.geometry;

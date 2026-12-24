@@ -70,10 +70,19 @@ menus.hide();
 ```
 
 `world` is asked only for a hand that is on nothing of the kit's. Return `{ what, hit }` where the line and dot should show
-(`pointsTo` says when), `{ what }` where not, or null for nothing. A panel of your own joins in through `own: () => [palette]`:
+(`pointsTo` says when), `{ what }` where not, or null for nothing. Say `what: "floor"` for the floor: a hand that hangs points
+there, so it is the least of all. Both hands may be asked in one frame: light what the hand that has it is on
+(`MenuSeen.hand`), after `update`.
+
+**One hand points and the other hangs:** the one on something to press has the line, whichever hand that is. With both on
+something it stays with the hand that has it, until the other presses or is clearly moved there: 10 degrees or 8 cm within half
+a second (`LEAD_HAND`), as the body holds it, so walking or turning with a stick moves neither. A hanging hand sways
+about 3 degrees, and never takes it. A panel of your own joins in through `own: () => [palette]`:
 an object with `pick`, `aim` and `press` as the kit's have them, and a `boards()` that says which plane it is on and where its
 buttons are (`PressBoard`; `menu: true` where the way to it should show). A row that leaves, deletes or pays under a label the kit can't
-know by its first word ("Leave", "Delete", "Pay", "Buy", "Send") says `careful: true`.
+know by its first word ("Leave", "Delete", "Pay", "Buy", "Send", "Allow", "Go to") says `careful: true`. On a sheet you
+draw yourself (`WorldSheet`, `ConsolePanel`), give every button its `label`, and `careful: true` or `off: true` where they
+hold: with neither a label nor `careful`, it takes only a press on itself. `off` is a button that does nothing now.
 
 **A board that people read, in a headset.** The first time somebody is in a
 headset, one line tells them where the menu is, and everything else the kit
@@ -114,11 +123,13 @@ board with `kit.readable(board)`; a scene made from the template, with
 controllers each frame and keeps the last one's target lights the right hand's
 row while the left presses another. Ask `createLeadHand()` (from `nswp-sdk`)
 which hand to aim with first: the one that last pressed (`lead.pressed(i)` on
-`selectstart`), or the other once it moves of itself, more than 2° or 2 cm
-within half a second (`LEAD_HAND`; a hand held still never takes it). Each
+`selectstart`), or the other once it is clearly moved, more than 10° or 8 cm
+within half a second, at most once a second (`LEAD_HAND`; an arm that only
+sways never takes it, nor does walking or turning with a stick). Each
 frame, `lead.order(poses, seconds)` gives the hands lead first; light the
 first target found (a menu row, a panel, a door, the floor) and nothing from
-the other hand. Our worlds' page does (`state.aimLit` says what, for trials:
+the other hand. "Nothing" includes the floor: a hanging hand points there, and may lead. `createMenuAim` (above)
+sees to all of that by itself. Our worlds' page does (`state.aimLit` says what, for trials:
 `trials/two-hands-aim.mjs`); the template's takes it with the release after.
 
 ## Adding to it
@@ -383,7 +394,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
 | Points a hand at something its trigger would act on now, in a headset: the menu, a keyboard, a panel, a card, a sign or seat in reach, a person, a door in reach | A short white line from the controller's tip, fading out after 28 cm, and a dot on the thing, 0.9° across to the eye however far it is: a small bright middle in a see-through disc, so that a word under it can be read. Only from the hand that leads. Nothing over the floor, on what is out of reach, on the world behind an open menu, while they move faster than 0.6 m a second, or from a hand whose trigger is the held thing's (`createPressPointer`, `pointsTo`, `PRESS_POINTER`, from `nswp-sdk/three`) |
-| Points a hand at an open menu, a keyboard or a card, or near it, in a headset | On a button: it is lit, the dot is large and see-through, and the hand feels one light tick as it arrives. On an empty place: a smaller, plain dot, 0.6° across. Up to 15° outside the menu's edge: the line, faint, along the hand, and the same plain dot on the edge nearest to where it points, so it shows which way to go; not from the hand that wears the menu. A press up to 1.5° beside a button is that button's, where no other is as near, and what is lit is what is pressed. Never one that leaves, deletes, pays or the like (`careful`, below): only a press on the row itself is one. With nothing open, none of this (`createMenuAim`, `MENU_AIM`, from `nswp-sdk/three`) |
+| Points a hand at an open menu, a keyboard or a card, or near it, in a headset | On a button: it is lit, with a white line round it and a light over it (`SHEET_LOOK.aimed`; the menu's own colour only ever says what is open or on), the dot is large and see-through, and the hand feels one light tick as it arrives. On an empty place: a smaller, plain dot, 0.6° across. Up to 15° outside the menu's edge: the line, faint, along the hand, and the same plain dot on the edge nearest to where it points, so it shows which way to go; not from the hand that wears the menu. A press up to 1.5° beside a button is that button's, where no other is as near, and what is lit is what is pressed. Never one that leaves, deletes, pays or the like (`careful`, below): only a press on the row itself is one. With nothing open, none of this (`createMenuAim`, `MENU_AIM`, from `nswp-sdk/three`) |
 | Brings a hand within 35 cm of a thing that can be taken | A soft ring round the place to hold, in the world's accent. Where a squeeze takes the thing, it is smaller, bright and filled, with one light buzz. One for each hand, on what that hand would take; no line and dot from that hand meanwhile. None on what may not be taken, what the other hand holds, while a menu is open, or while they move faster than 0.6 m a second (`GRAB_MARK`, from `nswp-sdk/three`) |
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
