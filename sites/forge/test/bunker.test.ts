@@ -148,6 +148,8 @@ it("has its marks and signs flat on something, and no copy stuck in a wall", () 
   for (const { model, poses } of s.models!) for (const p of poses) {
     const k = p.scale / 100, turned = p.yaw % 180 !== 0, back = p.yaw === 180 || p.yaw === 270 ? -1 : 1, y = p.y + (p.liftMm ?? 0);
     for (const q of model.parts) {
+      // The water is one sheet through all the lower rooms, and runs on through their walls.
+      if (q.name === "Water") continue;
       // Quarter turns only: x and z change places, and one of the two its sign.
       const u = turned ? q.z * back : q.x * back, v = turned ? -q.x * back : q.z * back, w = turned ? q.depth : q.width, d = turned ? q.width : q.depth;
       const lo = [p.x + (u - w / 2) * k, y + (q.y - q.height / 2) * k, p.z + (v - d / 2) * k], hi = [p.x + (u + w / 2) * k, y + (q.y + q.height / 2) * k, p.z + (v + d / 2) * k];
@@ -155,6 +157,42 @@ it("has its marks and signs flat on something, and no copy stuck in a wall", () 
     }
   }
   expect(wrong).toEqual([]);
+});
+
+it("shows no mark twice in one room, unless far apart, turned and at another size", () => {
+  const alike: string[] = [], marks = s.decals!.filter((d) => d.kind !== "Hazard");
+  const inRoom = (d: { x: number; y: number; z: number; normal: number[] }) => {
+    // Half a metre off its surface, so on the inner side of its wall.
+    const [x, y, z] = [d.x + d.normal[0]! / 2, d.y + d.normal[1]! / 2, d.z + d.normal[2]! / 2];
+    return rooms.findLast((n) => { const b = block(n); return x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h && z > b.z && z < b.z + b.d; }) ?? "outside";
+  };
+  for (const [i, a] of marks.entries()) for (const b of marks.slice(i + 1)) {
+    if (a.kind !== b.kind || inRoom(a) !== inRoom(b)) continue;
+    const turn = Math.abs(((a.angle - b.angle + 540) % 360) - 180), size = Math.max(a.size, b.size) / Math.min(a.size, b.size);
+    if (a.kind === "Damp" || turn < 40 || size < 1.5 || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 4000) alike.push([a.kind, inRoom(a), a.x, a.z, b.x, b.z].join());
+  }
+  expect(alike).toEqual([]);
+});
+
+it("hangs no light so close to a wall or a ceiling that it burns out", () => {
+  const close: string[] = [];
+  for (const l of s.lights) {
+    // The brightest spot of a surface is the one nearest to the point: power over the square of the distance, in metres.
+    const d = Math.min(...boxes.map((b) => Math.hypot(Math.max(b.x - l.x, 0, l.x - b.x - b.w), Math.max(b.y - l.y, 0, l.y - b.y - b.h), Math.max(b.z - l.z, 0, l.z - b.z - b.d)) / 1000));
+    if (l.power / d ** 2 > 14) close.push([l.x, l.y, l.z, l.power, d.toFixed(2)].join());
+  }
+  expect(close).toEqual([]);
+});
+
+it("lights the room one stands in, and what one should walk towards, with the four lamps that shine", () => {
+  // As the Forge chooses: the least distance for its range, from eye height. One that shines already counts as a bit nearer, so a lamp must win even if all others do.
+  const wins = (x: number, floor: number, z: number) => { const far = s.lights.map((l) => ((l.x - x) ** 2 + (l.y - floor - 1600) ** 2 + (l.z - z) ** 2) / l.range! ** 2); return s.lights.filter((_, i) => far.filter((d, j) => j !== i && d * 0.82 < far[i]!).length < 4); };
+  const shines = (x: number, floor: number, z: number, lx: number, lz: number) => wins(x, floor, z).some((l) => l.x === lx && l.z === lz);
+  const within = (l: { x: number; y: number; z: number }, name: Room) => { const b = s.blocks[rooms.indexOf(name)]!; return l.x > b.x && l.x < b.x + b.w && l.y > b.y && l.y < b.y + b.h && l.z > b.z && l.z < b.z + b.d; };
+  expect(rooms.filter((name) => !wins(...spots[name]).some((l) => within(l, name)))).toEqual([]);
+  // The foot of the stairs from their top, the far end of the passage, the clean room behind the lab's dark half; down the corridor, into control, and back out of it; the way out's stairs from the lobby.
+  expect([shines(0, 0, -14200, 0, -22750), shines(2200, -3000, -22500, 11400, -22500), shines(2400, 0, -5300, 11200, -8300),
+    shines(0, 0, 2600, 0, -4200), shines(0, 0, 2600, 4500, 0), shines(6800, 0, 1800, 0, 1000), shines(15000, 0, -12000, 15000, -17500)]).toEqual(Array(7).fill(true));
 });
 
 it("has water 15 cm deep on the lower floor, and none above", () => {
@@ -170,7 +208,7 @@ it("uses what the note says", async () => {
   const used = new Set([...[...s.zones!.filter((z) => z.kind !== "boundary"), ...s.signs!.filter((g) => g.action !== "none"), ...s.effects!].map((e) => e.channel), ...s.rules!.map((r) => r.channel)].filter(Boolean));
   expect({ pieces: s.blocks.length, models: s.models!.length, copies, lights: s.lights.length, marks: s.decals!.length, signs: s.signs!.length, signals: used.size,
     rules: s.rules!.length, crates, effects: s.effects!.length, volumes: s.zones!.length, strokes: world.edits.length })
-    .toEqual({ pieces: 43, models: 8, copies: 64, lights: 24, marks: 48, signs: 16, signals: 14, rules: 8, crates: 8, effects: 24, volumes: 24, strokes: 19 });
+    .toEqual({ pieces: 96, models: 8, copies: 62, lights: 24, marks: 41, signs: 16, signals: 14, rules: 8, crates: 8, effects: 24, volumes: 24, strokes: 19 });
 });
 
 it("costs what the note says, counted from what builds the shapes", async () => {
@@ -205,8 +243,8 @@ it("costs what the note says, counted from what builds the shapes", async () => 
   bytes.poses = await without((r) => { for (const a of r.studio!.models!) a.poses.length = 1; });
   bytes.crates = await without((r) => { r.studio!.effects = r.studio!.effects!.filter((e) => e.kind !== "Crate"); });
   bytes.edits = await without((r) => { r.edits = []; });
-  expect({ building, terrain, copies, water }).toEqual({ building: { draws: 2, triangles: 2472 }, terrain: { draws: 93, triangles: 248416 }, copies: { draws: 24, triangles: 8168 }, water: 512 });
+  expect({ building, terrain, copies, water }).toEqual({ building: { draws: 2, triangles: 3108 }, terrain: { draws: 93, triangles: 248416 }, copies: { draws: 24, triangles: 8616 }, water: 512 });
   // Another zlib packs a little differently, so to the nearest few per cent only.
-  const note = { whole: 8448, blocks: 988, models: 2656, poses: 532, lights: 336, decals: 800, signs: 612, zones: 488, rules: 208, effects: 824, crates: 156, edits: 600 };
+  const note = { whole: 10348, blocks: 1780, models: 3548, poses: 480, lights: 400, decals: 852, signs: 608, zones: 488, rules: 200, effects: 832, crates: 160, edits: 600 };
   for (const [k, n] of Object.entries(note)) expect(Math.abs(bytes[k]! - n), k + " " + bytes[k]).toBeLessThan(40 + n * 0.05);
 }, 60_000);
