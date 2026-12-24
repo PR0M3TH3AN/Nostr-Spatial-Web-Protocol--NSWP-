@@ -427,6 +427,18 @@ async function flatVisit(v, device, words) {
   const after = await v.comments();
   check(n("the sentence stands, and the comment stays with its words"), (await v.note()) === SIGN_IN_FIRST && after.kept.length === 1 && after.kept[0].text === wrote, { note: await v.note(), kept: after.kept });
   check(n("Send is there to be pressed again"), await v.button("Send to an agent").isEnabled(), null);
+  if (device !== "phone") {
+    const h = await v.card().locator("h2").boundingBox();
+    await v.page.mouse.move(h.x + 2, h.y + h.height / 2);
+    await v.page.mouse.down();
+    await v.page.mouse.move(h.x + h.width - 2, h.y + h.height / 2 + 4, { steps: 6 });
+    await v.page.mouse.up();
+    const marked = await box.evaluate((e) => String((e.getRootNode().getSelection?.() ?? getSelection()) || ""));
+    check(n("a drag over the card's heading marks none of its words"), !marked, marked);
+    await box.selectText();
+    const own = await box.evaluate((e) => e.value.slice(e.selectionStart, e.selectionEnd));
+    check(n("and the words in the box can still be marked"), own === wrote, own);
+  }
   // Its tallest: the words, and a line of its own.
   await stand("the words refused");
   await v.shot(`${device}-card`);
