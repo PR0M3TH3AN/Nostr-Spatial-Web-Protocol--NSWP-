@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, a near miss never presses "Allow", "Stop" or "Delete" on a sheet a page draws itself.** The kit gives a press just beside a button to that button, but not one that leaves, deletes, pays or allows. On a page's own sheet it couldn't tell which those are. Now the button's `label` says so, or its own `careful`; one with neither is careful. A button can also be `off`: there, and not pressable now (`WorldButton`). "Go home" and "Go to …" are careful in every menu.
+
 ## 0.178.0
 
 - **The kit's plugin, cut for kit 0.178.0** (`plugins/bitportal-kit/`, version 0.178.0): changed since kit 0.177.0: add-the-kit-to-an-existing-site, controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

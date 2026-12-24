@@ -31,7 +31,7 @@ afterEach(() => {
 
 const act = () => {};
 /** A room with all of the kit's menus in it, none of them up. */
-function room() {
+function room(own: Parameters<typeof createConsole>[1] | object = {}) {
   const scene = new THREE.Scene();
   const rig = new THREE.Group();
   const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 100);
@@ -53,7 +53,7 @@ function room() {
     controls.addSection({ id: `tab${i}`, label: `Another tab ${i}` });
     controls.add({ id: `in${i}`, section: `tab${i}`, label: "Something", act });
   }
-  const con = createConsole(controls, { renderer, rig });
+  const con = createConsole(controls, { renderer, rig, ...own });
   scene.add(con.group);
   const panels = createPanels({ scene, camera });
   const crossing = createCrossing({ scene, camera, accent: "#ffb65c", motion: () => false });
@@ -189,8 +189,8 @@ describe("a press just beside a button", () => {
     expect(beside(two(30, { off: true }), to(506))).toBeNull();
   });
   it("knows what leaves, deletes and pays by its words, or by what the row says of itself", () => {
-    for (const label of ["Leave", "Delete this", "Pay 21 sats", "Buy a lamp · 5 sats", "Sign out", "Block them", "🗑 Remove it"]) expect(carefulRow({ label }), label).toBe(true);
-    for (const label of ["Settings", "Payments", "Leaves on the floor", "Close", "Sound"]) expect(carefulRow({ label }), label).toBe(false);
+    for (const label of ["Leave", "Delete this", "Pay 21 sats", "Buy a lamp · 5 sats", "Sign out", "Block them", "🗑 Remove it", "Go to Cyberspace", "Go home"]) expect(carefulRow({ label }), label).toBe(true);
+    for (const label of ["Settings", "Payments", "Leaves on the floor", "Close", "Sound", "Go on", "Back to every door"]) expect(carefulRow({ label }), label).toBe(false);
     expect(carefulRow({ label: "Go on", tone: "warn" })).toBe(true);
     expect(carefulRow({ label: "Go on", careful: true })).toBe(true);
     expect(carefulRow({ label: "Send", careful: false })).toBe(false);
@@ -213,6 +213,55 @@ describe("a press just beside a button", () => {
     await Promise.resolve(); // a row's act runs after the press
     expect(r.pressed).toEqual(["row0"]);
     for (const k of r.aim.boards().flatMap((q) => q.boxes)) if (k.id === "sheet:act:gone") expect(k.careful).toBe(true);
+  });
+});
+
+describe("a sheet a page draws itself (BitPortal's BitAgents tab)", () => {
+  /** One button in the middle of an otherwise empty sheet, and a ray 1 degree over its top edge, or on it. */
+  const drawn = (button: { label?: string; careful?: boolean; off?: boolean }) => {
+    const pressed: string[] = [];
+    const localPanel = (section: string) =>
+      section === "play"
+        ? { key: JSON.stringify(button), width: 1000, height: 600, press: (id: string) => void pressed.push(id), scroll: act, draw: () => ({ fixed: [{ id: "local:1", x: 400, y: 280, w: 200, h: 60, ...button }], rows: [], viewport: { y: 48, h: 552 }, content: 552 }) }
+        : undefined;
+    const r = room({ localPanel });
+    up["the menu, its bar and its tabs"]!(r);
+    r.frames();
+    const { b, box } = middleOf(r, "sheet:local:1");
+    const middle = rayTo(boardPoint(b, box.x + box.w / 2, box.y + box.h / 2, new THREE.Vector3()));
+    const over = rayTo(boardPoint(b, box.x + box.w / 2, box.y, new THREE.Vector3()));
+    turned(over, 1);
+    const press = (ray: THREE.Raycaster) => {
+      const on = r.aim.pick(ray);
+      if (on) r.aim.press(on);
+      return pressed.splice(0);
+    };
+    return { r, b, box, middle, over, press };
+  };
+
+  it("beside a harmless button, the press is that button's", () => {
+    const d = drawn({ label: "Show more" });
+    expect(d.r.aim.pick(d.over)).toEqual({ of: "menu", id: "sheet:local:1", button: true });
+    expect(d.press(d.over)).toEqual(["local:1"]);
+  });
+
+  it("beside one that allows, stops, sends or deletes, it is nobody's; on it, it is", () => {
+    for (const button of [{ label: "Allow" }, { label: "Stop" }, { label: "Send" }, { label: "Delete" }, { label: "Run it", careful: true }, {}]) {
+      const d = drawn(button);
+      expect(d.box.careful, JSON.stringify(button)).toBe(true);
+      expect(d.r.aim.pick(d.over)?.button ?? false, JSON.stringify(button)).toBe(false);
+      expect(d.press(d.over), JSON.stringify(button)).toEqual([]);
+      expect(d.press(d.middle), JSON.stringify(button)).toEqual(["local:1"]);
+    }
+    expect(drawn({ label: "Send", careful: false }).box.careful).toBeUndefined();
+  });
+
+  it("one that does nothing now takes no press, beside it or on it", () => {
+    const d = drawn({ label: "Show more", off: true });
+    expect(d.box.off).toBe(true);
+    expect(d.r.aim.pick(d.middle)).toEqual({ of: "menu", id: "sheet:local:1", button: false });
+    expect(d.press(d.over)).toEqual([]);
+    expect(d.press(d.middle)).toEqual([]);
   });
 });
 
