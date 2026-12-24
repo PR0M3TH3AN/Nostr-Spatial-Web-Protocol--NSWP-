@@ -611,7 +611,7 @@ export class CommentPen {
     );
     row(
       "step-type",
-      () => (this.note ? "Type it anew" : "Type"),
+      () => (this.note ? "Change the words" : "Type"),
       (v) => {
         if (!v?.trim() || v.length > limits.text) return this.say("Enter 1–500 characters.");
         this.note = v.trim();
