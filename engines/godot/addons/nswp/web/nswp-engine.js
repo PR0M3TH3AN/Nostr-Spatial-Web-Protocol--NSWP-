@@ -73836,6 +73836,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     g.stroke();
     g.lineWidth = 1;
   }
+  var groundOf = (o) => o.writing ? 1 : o.glass ?? 0.95;
   function drawSheet(g, view2, L2, o) {
     const C0 = useSkin(view2, "console");
     const k = o.scale;
@@ -73855,7 +73856,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     g.clearRect(0, 0, L2.width, L2.height);
     g.textAlign = "left";
     box(0, 0, L2.width, L2.height, SHEET_LOOK.sheet.corners);
-    g.fillStyle = glass(o.glass ?? 0.95);
+    g.fillStyle = glass(groundOf(o));
     g.fill();
     g.lineWidth = 1;
     g.strokeStyle = acc(SHEET_LOOK.glass.edge);
@@ -74067,7 +74068,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (o.aimed?.includes(b.id)) lightAimed(g, box, ink, b, round3);
       const mid = b.y + b.h / 2;
       const words2 = b.id === "kb:mic" && o.listening ? "Listening" : b.lines?.[0] ?? "";
-      const color = on4 ? acc(1) : ink(1);
+      const color = on4 ? acc(1) : ink(b.id === "kb:mic" && o.deaf ? 0.4 : 1);
       const f = font(scale, small ? SHEET_LOOK.writing.button.text : [...words2].length === 1 ? K.letter : K.word, main2 ? R.primaryWeight : 500);
       if (KEY_SIGNS[b.id]) {
         const size = SHEET_LOOK.text.icon * S * scale;
@@ -74423,7 +74424,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
     g.clearRect(0, 0, L2.width, L2.height);
     box(0, 0, L2.width, L2.height, [B.corners[0], B.corners[0], B.corners[1], B.corners[1]]);
-    g.fillStyle = `rgba(${Gl}, ${o.glass ?? 0.95})`;
+    g.fillStyle = `rgba(${Gl}, ${groundOf(o)})`;
     g.fill();
     g.lineWidth = 1;
     g.strokeStyle = acc(SHEET_LOOK.glass.edge);
@@ -74544,7 +74545,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
         const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
         const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
-        const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.shift, w.byHand, w.lines, w.listening, w.paste, w.system, !!w.says, writingTall(measure, view2, (opts.width ?? SHEET_LOOK.sheet.wide) - 2 - 2 * SHEET_LOOK.rows.pad - 2 - 2 * SHEET_LOOK.field.pad[1], w)]]);
+        const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view2, (opts.width ?? SHEET_LOOK.sheet.wide) - 2 - 2 * SHEET_LOOK.rows.pad - 2 - 2 * SHEET_LOOK.field.pad[1], w)]]);
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;

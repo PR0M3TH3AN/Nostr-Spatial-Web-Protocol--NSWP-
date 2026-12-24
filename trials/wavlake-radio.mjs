@@ -242,7 +242,10 @@ try {
   for (const k of ["kb:o", "kb:w", "kb:l", "kb:enter"]) await press(await page.evaluate((k) => window.__nswpTest.panels.keyboard.pointOf(k)?.toArray() ?? null, k));
   const owl = await until(async () => ((await tab())?.includes("Night Owl, by Zoe Ray (1:00)") ? true : null), 8000);
   check("its box asks the kit's keyboard, and what is typed there is searched", kb.open && !!owl, { keyboard: { open: kb.open, title: kb.title }, tab: await tab(), said: (await said()).slice(-2) });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(700);
+  const read = await page.evaluate(() => { const c = window.__nswpTest.console; return { scale: c.group.scale.x, arm: c.describe().mount }; });
+  check("what was found stands as large as it was asked for, with no arm up to go home to", read.scale === 1 && read.arm === "floating", read);
+  await page.screenshot({ path: join(SHOTS, "typing-wavlake-found.png") });
   await press(await where("Night Owl, by Zoe Ray (1:00)"));
   const waits = await juke();
   check("a song pressed while the album plays waits its turn, and says so", waits.playing && waits.current?.title !== "Night Owl" && waits.queued.at(-1) === "Night Owl" && (await said()).at(-1) === "Night Owl plays after what is queued. Press it again to play it now.", { juke: waits, said: (await said()).slice(-1) });

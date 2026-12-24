@@ -206,8 +206,10 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   };
   const canPaste = () => typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
   const systemOffered = () => !!(o.session?.() as unknown as { isSystemKeyboardSupported?: boolean } | null | undefined)?.isSystemKeyboardSupported;
+  /** Nothing here can listen, now: Speak stays in its place, dim, and says so when it is pressed. */
+  const deaf = () => voice.state === "idle" && !voice.source;
   const lay = () => {
-    if (live) keys = placeLiveKeys(live.keys.layer, { mic: !!voice.source });
+    if (live) keys = placeLiveKeys(live.keys.layer, { mic: true });
     stale = true;
   };
   /** What the keys are drawn on now, and which part of it they are placed over, in its own units. */
@@ -235,7 +237,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     seat.sheet.write(
       {
         id: seat.id, words: entry.value.slice(0, entry.caret) + more + entry.value.slice(entry.caret), caret, does: seat.does, layer: entry.layer, shift: entry.shift !== "off", byHand,
-        paste: canPaste(), system: systemOffered(), lines: entry.multiline, listening: voice.state === "listening", ...(notice ? { says: notice } : {}),
+        paste: canPaste(), system: systemOffered(), lines: entry.multiline, listening: voice.state === "listening", ...(deaf() ? { deaf: true } : {}), ...(notice ? { says: notice } : {}),
       },
       () => finish(null),
     );
@@ -291,10 +293,12 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
         g.fillRect(x + w / 2 - 22, y + h - 16, 44, 5);
       }
       g.fillStyle = on ? "#04070b" : ink;
+      g.globalAlpha = k.kind === "mic" && deaf() ? 0.4 : 1;
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.font = k.kind === "char" ? "44px system-ui, sans-serif" : "bold 28px system-ui, sans-serif";
       g.fillText(live.keys.label(k), x + w / 2, y + h / 2 + 2, w - 12);
+      g.globalAlpha = 1;
       g.textAlign = "left";
     }
     texture.needsUpdate = true;

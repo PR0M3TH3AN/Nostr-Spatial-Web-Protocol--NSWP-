@@ -14,14 +14,20 @@ import type { Voice, VoiceState } from "../src/speech.js";
 const g = globalThis as Record<string, unknown>;
 /** How many canvas pixels were drawn over anew, by the size of the canvas. */
 let cleared: number[] = [];
+/** What was drawn: each colour filled with, and each word with the colour it had. */
+let fills: string[] = [];
+let written: [string, string][] = [];
 const canvas = () => {
   const c: Record<string, unknown> = { width: 0, height: 0, style: {}, addEventListener() {}, remove() {}, focus() {} };
-  const pen: object = new Proxy(function () {}, { get: (_t, key) => (key === "canvas" ? c : key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "clearRect" ? () => void cleared.push((c.width as number) * (c.height as number)) : () => pen), set: () => true, apply: () => pen });
+  let ink = "";
+  const pen: object = new Proxy(function () {}, { get: (_t, key) => (key === "canvas" ? c : key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "clearRect" ? () => void cleared.push((c.width as number) * (c.height as number)) : key === "fillText" ? (s: string) => void written.push([s, ink]) : () => pen), set: (_t, key, value) => (key === "fillStyle" && typeof value === "string" && fills.push((ink = value)), true), apply: () => pen });
   c.getContext = () => pen;
   return c;
 };
 beforeEach(() => {
   cleared = [];
+  fills = [];
+  written = [];
   g.addEventListener = g.removeEventListener = () => {};
   g.Path2D = class {};
   g.document = { createElement: canvas, body: { append() {} } };
@@ -41,7 +47,7 @@ function world(o: { olderPage?: boolean } = {}) {
   const heard = new Set<() => void>();
   let to: Parameters<Voice["toggle"]>[0] | null = null;
   const voice = {
-    source: null, state: "idle" as VoiceState, cancelled: 0,
+    source: null as Voice["source"], state: "idle" as VoiceState, cancelled: 0,
     toggle(into: Parameters<Voice["toggle"]>[0]) {
       to = into;
       voice.go(voice.state === "listening" ? "working" : "listening");
@@ -153,6 +159,54 @@ describe("a field of the menu, written in", () => {
     w.frames(0.4, w.key("l"));
     expect(cleared).toHaveLength(1);
     expect(cleared[0]).toBeLessThan(480 * 2 * 160 * 2);
+  });
+
+  it("lets nothing through its ground, over whatever stands behind it", () => {
+    const w = world();
+    w.press("Search the songs");
+    w.frames(1);
+    const glass = (a: string) => fills.filter((f) => f === `rgba(10, 16, 24, ${a})`).length;
+    expect(glass("1")).toBeGreaterThan(0);
+    // A letter draws the field alone: on the same ground, not on the menu's glass, which is a twentieth clear.
+    fills = [];
+    w.strike("o");
+    w.frames(0.1);
+    expect(fills).toContain("rgba(10, 16, 24, 1)");
+    expect(fills).not.toContain("rgba(10, 16, 24, 0.95)");
+  });
+
+  it("has Speak in its place where nothing can listen: dim, and it says why; lit as soon as something can", () => {
+    const w = world();
+    w.press("Search the songs");
+    w.frames(1);
+    const ink = () => written.filter(([s]) => s === "Speak").at(-1)![1];
+    const at = w.keyboard.pointOf("kb:mic")!.clone();
+    expect(ink()).toMatch(/, 0\.4\)$/);
+    w.voice.source = { name: "your computer", private: true };
+    w.voice.go("idle");
+    w.frames(0.1);
+    expect(ink()).toMatch(/, 1\)$/);
+    expect(w.keyboard.pointOf("kb:mic")!.distanceTo(at)).toBeLessThan(1e-6);
+  });
+
+  it("with no arm up to go home to, stays as large as it was read, till it is put away", async () => {
+    const w = world();
+    w.xr.setOpen(true);
+    w.frames(0.5);
+    const arms = w.xr.group.scale.x;
+    expect(arms).toBeLessThan(1);
+    w.press("Search the songs");
+    w.frames(1);
+    w.strike("o", "done");
+    await new Promise((r) => setTimeout(r));
+    w.frames(1);
+    expect(w.keyboard.open).toBe(false);
+    expect(w.xr.open).toBe(true);
+    expect(w.xr.group.scale.x).toBe(1);
+    w.xr.setOpen(false);
+    w.xr.setOpen(true);
+    w.frames(0.5);
+    expect(w.xr.group.scale.x).toBe(arms);
   });
 
   it("is over when another row is pressed, which is done, and what was typed waits in its field", async () => {

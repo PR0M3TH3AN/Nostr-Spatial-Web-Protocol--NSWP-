@@ -294,6 +294,15 @@ try {
   const long = await page.evaluate(() => window.__nswpTest.panels.keyboard.info().value);
   check("a long text is written in the chat whole", long.toLowerCase() === LONG, long);
   await page.screenshot({ path: join(SHOTS, "typing-chat-long.png") });
+  // Its ground, along the sheet's edges and between its parts: a lit sign or a white wall behind it doesn't show.
+  const thin = await page.evaluate(() => {
+    const c = window.__nswpTest.console.group.getObjectByName("chat").material.map.image;
+    const g = c.getContext("2d");
+    let least = 255;
+    for (const x of [0.02, 0.25, 0.5, 0.75, 0.98]) for (let y = 0.06; y < 0.95; y += 0.02) least = Math.min(least, g.getImageData(Math.round(x * c.width), Math.round(y * c.height), 1, 1).data[3]);
+    return least;
+  });
+  check("written on, the sheet lets nothing behind it through", thin === 255, { leastAlphaOf255: thin });
   await page.evaluate(() => { const k = window.__nswpTest.panels.keyboard; for (let n = k.info().value.length; n > 0; n--) k.press("kb:back"); });
   await page.waitForTimeout(300);
   for (const key of ["kb:y", "kb:o", "kb:enter"]) {

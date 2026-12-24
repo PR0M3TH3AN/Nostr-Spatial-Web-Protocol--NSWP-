@@ -103,6 +103,8 @@ export interface Writing {
   lines?: boolean;
   /** Somebody is speaking to it. */
   listening?: boolean;
+  /** Nothing here can turn speech into words: Speak is dim, in its place, and says so when it is pressed. */
+  deaf?: boolean;
   /** A line in place of what the field is for, while it matters more: "The room can't hear you now." */
   says?: string;
   /** The keys the hands are on. */
@@ -764,6 +766,12 @@ function lightAimed(g: G, box: Paint["box"], ink: Paint["ink"], b: { x: number; 
   g.lineWidth = 1;
 }
 
+/**
+ * How dense the ground under it all is. Written on, it lets nothing through: in a headset light is added up as light, and
+ * a twentieth of a white wall or a lit sign behind it is a grey one can read through the words.
+ */
+const groundOf = (o: DrawOptions): number => (o.writing ? 1 : (o.glass ?? 0.95));
+
 /** Paint a laid-out sheet onto `g`, at `o.scale`. The canvas is the layout's size times the scale. */
 export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): void {
   const C0 = useSkin(view, "console");
@@ -785,7 +793,7 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
   g.textAlign = "left";
   // The glass, its edge, and its lit top.
   box(0, 0, L.width, L.height, LOOK.sheet.corners);
-  g.fillStyle = glass(o.glass ?? 0.95);
+  g.fillStyle = glass(groundOf(o));
   g.fill();
   g.lineWidth = 1;
   g.strokeStyle = acc(LOOK.glass.edge);
@@ -1024,7 +1032,7 @@ function drawKeys(g: G, L: WritingPlaces, draw: DrawOptions, p: Paint, width: nu
     if (o.aimed?.includes(b.id)) lightAimed(g, box, ink, b, round);
     const mid = b.y + b.h / 2;
     const words = b.id === "kb:mic" && o.listening ? "Listening" : (b.lines?.[0] ?? "");
-    const color = on ? acc(1) : ink(1);
+    const color = on ? acc(1) : ink(b.id === "kb:mic" && o.deaf ? 0.4 : 1);
     const f = font(scale, small ? LOOK.writing.button.text : [...words].length === 1 ? K.letter : K.word, main ? R.primaryWeight : 500);
     if (KEY_SIGNS[b.id]) {
       const size = LOOK.text.icon * S * scale;
@@ -1391,7 +1399,7 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
   g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
   g.clearRect(0, 0, L.width, L.height);
   box(0, 0, L.width, L.height, [B.corners[0], B.corners[0], B.corners[1], B.corners[1]]);
-  g.fillStyle = `rgba(${Gl}, ${o.glass ?? 0.95})`;
+  g.fillStyle = `rgba(${Gl}, ${groundOf(o)})`;
   g.fill();
   g.lineWidth = 1;
   g.strokeStyle = acc(LOOK.glass.edge);
@@ -1580,7 +1588,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
       const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
       const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
-      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.shift, w.byHand, w.lines, w.listening, w.paste, w.system, !!w.says, writingTall(measure, view, (opts.width ?? LOOK.sheet.wide) - 2 - 2 * LOOK.rows.pad - 2 - 2 * LOOK.field.pad[1], w)]]);
+      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view, (opts.width ?? LOOK.sheet.wide) - 2 - 2 * LOOK.rows.pad - 2 - 2 * LOOK.field.pad[1], w)]]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
@@ -1716,7 +1724,7 @@ export function drawAsk(g: G, view: UiView, L: AskLayout, o: DrawOptions & { wri
   g.clearRect(0, 0, L.width, L.height);
   g.textAlign = "left";
   p.box(0, 0, L.width, L.height, LOOK.sheet.corners);
-  g.fillStyle = p.glass(o.glass ?? 0.95);
+  g.fillStyle = p.glass(groundOf(o));
   g.fill();
   g.lineWidth = 1;
   g.strokeStyle = p.acc(LOOK.glass.edge);
@@ -1991,7 +1999,7 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: DrawOptions): voi
   g.clearRect(0, 0, L.width, L.height);
   // Written in, it is a sheet of the menu's like any other: the same corners, and no edge in the menu's colour.
   box(0, 0, L.width, L.height, o.writing ? LOOK.sheet.corners : C.corners);
-  g.fillStyle = `rgba(${Gl}, ${o.glass ?? 0.95})`;
+  g.fillStyle = `rgba(${Gl}, ${groundOf(o)})`;
   g.fill();
   g.lineWidth = 1;
   g.strokeStyle = acc(LOOK.glass.edge);

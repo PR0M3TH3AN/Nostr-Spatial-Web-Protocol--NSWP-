@@ -38,9 +38,13 @@
    - Pointing at a key draws nothing anew. A letter typed sends only the field to the graphics chip, not the sheet.
    - Words show where the cursor is while they are being heard, where the listener can say them early.
    - Done pressed before the words have come waits for them; pressed once more, it goes on without them.
+   - Speak is always there. Where nothing can listen it is dim, and says so when it is pressed.
+   - Its ground lets nothing through while it is written on, so that a sign or a white wall behind it doesn't show.
+   - Not built: keys that fit the question (a number, a colour, an address), and an address or a search begun without a capital.
 3. **Where it stands:** the menu comes forward with its keys, in every world and the Forge (`packages/sdk/src/in-front.ts`). The
    small one in the Forge's palette is gone. BitPortal's pages, the template and COMBATRIG get it by not putting the menu away
    while `keyboard.inMenu`; until then the keys come up there on a sheet of their own.
+   Written, with no arm up to go home to, the menu stays as large as it was read, until an arm comes up or it is put away.
 4. **Speak.** The kit holds the microphone and the recording; a listener only turns sound into words. The room doesn't hear
    the person meanwhile, and the sheet says so; it hears them again the moment they stop, however that comes about, with a
    trial for each way. The sound is the voice chat's own where there is one. The order of listeners is one line of code.

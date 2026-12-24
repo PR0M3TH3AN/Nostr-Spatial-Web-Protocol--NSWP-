@@ -655,8 +655,8 @@ other page of the kit's in a frame between the two lines.
 ### Speaking instead of typing
 
 `panels.keyboard.voice` is one button's worth of speech: press to start,
-press again to finish, and the words are typed. The drawn keyboard has a
-**Speak** key wherever something can do the work.
+press again to finish, and the words are typed. The drawn keyboard always has a
+**Speak** key, in the same place. Where nothing can listen it is dim, and says so when it is pressed.
 
 ```js
 panels.keyboard.voice.toggle({ onText: (words) => field.value += words, say: (line) => status.textContent = line });
@@ -682,7 +682,7 @@ panels.keyboard.voice.add(clipListener({ name: "my computer", stays: "yours", tr
 - **BitBrowser** can be such a listener on the headset, from the release that has it: the kit takes it up by itself, in a page that
   isn't in a frame.
 - A browser's own recognition can't be handed a recording, so it is used where no listener can hear.
-- Not every browser has it. Where nothing can listen there is no Speak key.
+- Not every browser has it. `voice.source` is null where nothing can listen: that is when the key is dim.
 
 ### Pasting
 

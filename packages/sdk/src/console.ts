@@ -145,6 +145,8 @@ export function createConsole(
   const front = createInFront();
   let inFront = false;
   let homing = false;
+  /** Written in with no arm up to go home to: it stays as large as it was read, until an arm comes up or it is put away. */
+  let staysNear = false;
 
   // ------------------------------------------- the arch and the world's tile
   // Two of the kit's glass tiles, as the flat menu's (ui/mark.ts): the arch, and the world's in its colour beside it.
@@ -433,6 +435,7 @@ export function createConsole(
     if (open !== next) controls.signal(next ? "menuOpen" : "menuClose");
     open = next;
     mount = where;
+    staysNear = false;
     placed = false;
     aimedTile = null;
     // Floating, it unfolds upward as it opens. On the arm it is there whole from its first frame, where it will stay: an
@@ -696,7 +699,8 @@ export function createConsole(
         front.begin(t.motion);
         // Written, and no arm up to go home to: it stays near, with what came of the words, until one is.
         homing = !typing;
-        if (!typing && open && mount === "wrist" && !onForearm) mount = "floating";
+        staysNear = !typing && open && !onForearm;
+        if (staysNear) mount = "floating";
       }
       if (typing) {
         front.update(dt, camera, group);
@@ -729,7 +733,7 @@ export function createConsole(
       } else {
         // Open with no forearm to hold it, for a visitor whose hands are the way to it: the arm's size, near, where a
         // forearm would hold it (`ARM_MENU.ahead`), so it is the same size to the eyes as it will be on the arm.
-        const near = open && armVisitor;
+        const near = open && armVisitor && !staysNear;
         group.scale.setScalar(near ? ARM_MENU.scale : 1);
         const reach = near ? ARM_MENU.ahead : open ? 1.05 : 0.75;
         want.set(head.x + (facing.x / flat) * reach, Math.max(0.4, head.y - (near ? ARM_MENU.below : open ? 0.18 : 0.52)), head.z + (facing.z / flat) * reach);
