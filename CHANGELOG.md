@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.179.0
+
+- **The kit's plugin, cut for kit 0.179.0** (`plugins/bitportal-kit/`, version 0.179.0): nothing in it changed since kit 0.178.0, so there is nothing new to publish.
 - **In a headset, what you point at lights up clearly, in white.** A tab, a row, a key, a tile, Close or an arrow beside the tabs gets a white line round it and a light over it, like the pointer's own dot. It used to get a faint touch of the menu's colour, which also says what is open or on. That colour now means only that. The same in Godot worlds. On a desk and a phone nothing changes.
 - **In a headset, a near miss never presses "Allow", "Stop" or "Delete" on a sheet a page draws itself.** The kit gives a press just beside a button to that button, but not one that leaves, deletes, pays or allows. On a page's own sheet it couldn't tell which those are. Now the button's `label` says so, or its own `careful`; one with neither is careful. A button can also be `off`: there, and not pressable now (`WorldButton`). "Go home" and "Go to …" are careful in every menu.
 - **In a headset, the pointer stays with the hand that points while the other one hangs.** A hanging hand sways, and points at the floor; with the menu closed that took the pointer from the other hand, on a hung panel, a world's sign or door, a page's own panel and the crossing's card. Now the hand on something to press has it. A page with `createMenuAim` has nothing to change.
