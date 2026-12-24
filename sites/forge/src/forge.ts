@@ -352,6 +352,8 @@ export class Forge {
   published = false;
   hudInspect = false;
   inspectingComments = false;
+  /** Something covers the panel of Comments, or somebody signed in from there: it opens again once nothing covers it. */
+  commentsBack = false;
   gameSession = 0;
   studioController(side: "left" | "right", ray = false) {
     const i = this.hands.findIndex(source => source?.handedness === side && !source.hand);
