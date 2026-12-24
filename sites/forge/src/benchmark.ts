@@ -101,7 +101,7 @@ export function installBenchmark(
     const before = same ? last() : null, again = before && !before.why ? before.loops : null;
     const steps = loaded, ordered = ordering, earlier = sizing, seconds = steps ? stepS : viewS, stops = steps ? loadViews.map((v) => route.find(([name]) => name === v)!) : route;
     let extra: AddedLoad | undefined, amount: Pick<Steps, "loops" | "loopsFrom"> | undefined;
-    let hold: ReturnType<typeof holdDetail> | undefined;
+    let hold: ReturnType<typeof holdDetail> | undefined, shade: ReturnType<typeof forge.blockout.atmosphere.holdStart> | undefined;
     forge.testClock.gpu.stop();
     const simple = lowPoly(),
       monitor = kit.monitor;
@@ -128,12 +128,13 @@ export function installBenchmark(
       session.addEventListener("visibilitychange", stop);
       session.addEventListener("end", stop);
       forge.blockout.planting.lowPoly = false;
+      shade = forge.blockout.atmosphere.holdStart();
       if (restoreMonitor) monitor!.stop();
       restoreRate = await ask72(session);
       await wait(450);
       if (!current() || lowPoly()) throw Error("Interrupted");
       const reported = refresh();
-      const valid = () => current() && !lowPoly() && refresh() === reported;
+      const valid = () => current() && !lowPoly() && shade!.same() && refresh() === reported;
       const guard = () => {
         if (!valid()) throw Error("Interrupted");
       };
@@ -406,6 +407,7 @@ export function installBenchmark(
       forge.testClock.gpu.stop();
       hold?.release();
       forge.blockout.planting.lowPoly = simple;
+      shade?.release();
       if (restoreMonitor && xr?.getSession() === session && !monitor!.active) monitor!.toggle();
       if (restoreRate && xr?.getSession() === session) {
         try {

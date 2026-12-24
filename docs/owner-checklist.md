@@ -22,6 +22,13 @@ You never type an address on the Quest: each step names the menu or button.
   3. If it doesn't open: in the Quest's own browser, open browser.bitblocks.network and press **Download plainback**.
 
   After it, one at a time: BitAgents over any world, then windows that fit your room, then Files and Wallet built in.
+- [ ] **2b. New in our worlds, live since 2026-12-23 (kit 0.178.0)** (Quest checks 139, 138 and 140, eight minutes). Best in the Gallery and
+  the Grove. Your own room and Cyberspace get the pointer with BitPortal's next release.
+  1. **The pointer:** open the menu and point just beside it. A faint line and a dot should show the way, and the button you point at
+     should light up. Can you find every button without hunting? The menu must stay where it is.
+  2. **In BitBrowser, in VR:** open the menu, then **Travel**, then **BitAgents**. It should open over the world you are in.
+  3. **The same with You → Files and You → Wallet,** signed in. Your room may flash up for a moment and should then close by itself. If it
+     stays, tell the orchestrator.
 - [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
   press Leave room on your wrist. The line should come up above the board, not on its words.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
@@ -99,6 +106,12 @@ You never type an address on the Quest: each step names the menu or button.
      jump?
   3. Look at the sun through leaves. They should glow.
   4. Is the light strong enough now? **Scene → Sky → Sun & time** has **Deep light** and **Soft light, as before**.
+- [ ] **5i. The Forge: shadows that go along with you** (Quest check 137, two minutes; live since 2026-12-23, Forge 7d515215).
+  1. In a headset the sun's shadows now start off, for the speed. Bellwater had some in its middle; they are gone there until you switch
+     them on. **Do the speed tests first** (points 5c and 5f), with the shadows off: they would make the results slower.
+  2. Press the Forge's button on your wrist, then **My Worlds**, and open **Bellwater · Edit 640 m**. Press the button again, then
+     **Settings**, and switch on **Sun shadows · This device**. (The Bellwater under Performance tests has no Settings.)
+  3. Walk from the wood to the fires and look around. Are the shadows dark enough, and does it still run smoothly?
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
