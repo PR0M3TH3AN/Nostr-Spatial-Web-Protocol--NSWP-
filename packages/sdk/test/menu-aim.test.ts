@@ -433,7 +433,7 @@ describe("the line and dot say what they are on", () => {
 describe("a page's own panel that names its buttons", () => {
   const hung = (r: Room) => {
     const at: [number, number][] = [];
-    let list = [{ id: "day", x: 0.1, y: 0.7, w: 0.2, h: 0.2 }, { id: "week", x: 0.6, y: 0.7, w: 0.2, h: 0.2 }];
+    let list = [{ id: "day", x: 0.1, y: 0.7, w: 0.2, h: 0.2 }, { id: "week", x: 0.6, y: 0.7, w: 0.2, h: 0.2, careful: false }];
     const panel = r.panels.open({ kind: "custom", title: "Counts", texture: new THREE.Texture(), aspect: 2, onPress: (x, y) => void at.push([x, y]), buttons: () => list });
     r.frames();
     const b = r.panels.boards().find((k) => k.boxes.some((x) => x.id.endsWith("#week")))!;
@@ -459,7 +459,7 @@ describe("a page's own panel that names its buttons", () => {
     expect(light(r)).toBeUndefined();
   });
 
-  it("hears the press where it was, and just beside one as on it", () => {
+  it("hears the press where it was, and just beside one that says it is harmless as on it, beside any other not", () => {
     const r = room();
     const { at, b, id } = hung(r);
     r.aim.press(r.aim.pick(straightAt(b, 0.65, 0.75))!);
@@ -474,6 +474,8 @@ describe("a page's own panel that names its buttons", () => {
     r.aim.press(on);
     expect(at[2]![0]).toBeGreaterThan(0.6);
     expect(at[2]![0]).toBeLessThanOrEqual(0.8);
+    // The other says nothing of itself: only a press on it is one.
+    expect(r.aim.pick(rayTo(boardPoint(b, 0.305, 0.8, new THREE.Vector3())))?.button ?? false).toBe(false);
   });
 
   it("follows a picture drawn anew: the light goes with the button, and out with it", () => {

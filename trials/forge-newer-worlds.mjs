@@ -59,7 +59,7 @@ async function person() {
     },
     // The panel's line, once it has settled.
     note: () => page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note),
-    async after(act) { await act(); let last, same = 0; for (let i = 0; i < 80 && same < 6; i++) { await page.waitForTimeout(150); const n = await me.note(); if (n === last && !/…$/.test(n)) same++; else { same = 0; last = n; } } return last; },
+    async after(act) { await act(); let last, same = 0; for (let i = 0; i < 80 && same < 6; i++) { await page.waitForTimeout(150); const n = await me.note(); if (n === last && !/…$|Saving to your account/.test(n)) same++; else { same = 0; last = n; } } return last; },
     async saveAs(name) { await panel.getByLabel("Save as", { exact: true }).fill(name); return me.after(() => button("Apply Save as").click()); },
     async open(name) { return me.after(async () => { await button(new RegExp("^" + name + " ·")).click(); await button("Open world").click(); }); },
     has: async (...names) => { for (const n of names) if (!(await button(new RegExp("^" + n + " ·")).count())) return false; return true; },
@@ -69,12 +69,14 @@ async function person() {
   return me;
 }
 /** What the old Forge can read: a world it can't must be refused in words, one it can must open whole. */
+// What a finished save says: the Forge before 24 December 2026, and the ones after.
+const saved = /confirmed|Saved to your account/;
 const oldReads = Number(process.env.OLD_READS ?? 17);
 const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format 1[34789]/;
 const roots = {};
 try {
   const a = await person();
-  for (const name of ["Oaks", "Palms", "Surf", "Tarn"]) { await a.go("new", "/?recipe=/made-" + name + ".json"); check("the new Forge saves " + name, /confirmed/.test(await a.saveAs(name)), await a.note()); roots[name] = await a.root(); }
+  for (const name of ["Oaks", "Palms", "Surf", "Tarn"]) { await a.go("new", "/?recipe=/made-" + name + ".json"); check("the new Forge saves " + name, saved.test(await a.saveAs(name)), await a.note()); roots[name] = await a.root(); }
   // 1. The old Forge on another device, then on the same one.
   const b = await person();
   for (const [who, p] of [["another device", b], ["the same browser", a]]) {
@@ -84,7 +86,7 @@ try {
   }
   await b.shot("old-list");
   // 2. It saves, deletes and brings back; the newer ones must come through whole.
-  await b.go("old", "/?recipe=/made-Oaks.json"); check("2. old saves another world", /confirmed/.test(await b.saveAs("Mill")), await b.note());
+  await b.go("old", "/?recipe=/made-Oaks.json"); check("2. old saves another world", saved.test(await b.saveAs("Mill")), await b.note());
   await b.after(async () => { await b.button(/^Mill ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); });
   check("2. old deletes it", !(await b.has("Mill")), await b.note());
   await b.after(async () => { await b.button(/^Deleted worlds · /).click(); await b.button(/^Mill · deleted/).click(); }); check("2. and brings it back", await b.has("Mill"), await b.note());

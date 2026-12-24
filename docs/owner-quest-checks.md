@@ -101,6 +101,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
+- **145. The guide's answers light up under your hand** (one minute; once the next kit release is live): in the Tour, talk to
+  the guide and point at the answers. See 145 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -2525,7 +2527,7 @@ to hit, and in steps 4 and 5 whether the arch or a key lit up, and about where y
 **Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
 and whether either was ever in your way.
 
-## 139. Finding the buttons on a menu (three minutes; live since 2026-12-23, kit 0.178.0)
+## 139. Finding the buttons on a menu (three minutes; live since 2026-12-23, kit 0.179.0)
 
 You said: "Some menus I still need to hunt around for buttons." This is for that. Tried in a made-up headset at most, so the
 distances are first guesses.
@@ -2536,13 +2538,13 @@ wrist as at a watch, or turn that hand palm up, and press the arch: the menu ope
 1. Point your right hand beside the open menu, about a hand's breadth off its edge.
    - Expect: a faint line from the controller, and a white dot on the nearest edge of the menu. Farther away: nothing.
 2. **Move slowly on to the menu, and across its buttons.**
-   - Expect: the dot is plain on an empty place. On a button it is larger and see-through, and you can read the word under it. The button lights up, and you feel one light tick on each. (In kit 0.178.0 that light is faint. From the next kit on it is a white line round the button.)
+   - Expect: the dot is plain on an empty place. On a button it is larger and see-through, and you can read the word under it. The button gets a white line round it, and you feel one light tick on each.
 3. **Aim just beside a button, so that it still lights up, and press.**
    - Expect: that button is pressed.
 4. **Put the menu away and point around the room.**
    - Expect: no line, but on a door or a sign close by.
-5. **In the Tour, talk to the guide, and point at the answers.**
-   - Expect: the answer you point at lights up, and no other. Pull the trigger, and that one is said.
+5. **Point at a door close by with one hand, and let the other arm hang and swing a little.**
+   - Expect: the door stays lit and the line stays with the hand that points. Then the same with the hands changed over.
 
 **Say:** whether you still had to look for a button, or for the dot, whether the ticks are pleasant or too many, and whether the faint line was
 ever in your way.
@@ -2826,3 +2828,43 @@ Quest.
 
 **A save that was cut off** now goes on by itself the next time that world is open. There is nothing to try. If a save fails again, say
 which world and what stood there.
+
+## 142. The Forge: a large world in your account, and one wall out of a room (five minutes; live since 2026-12-23, Forge f8704bec)
+
+The steps are in point 5k of [the short list](owner-checklist.md). You wrote from the headset on 23 December, when your island was
+refused as too large: "this is a problem we need to permanently fix". Not tried on a Quest.
+
+- **The save, right:** it is taken, you can build on while it goes, and after leaving VR it goes on by itself. It never asks you to
+  press again.
+- **The wall, right:** only that wall goes, with its windows and what hung on it. The place where it was stays marked in red until you
+  choose something else. A second press on the bin takes nothing more.
+- **Still to come:** every save stays in your account for good, so many saves of a large world can fill it. How older ones make room
+  is the next step. The Forge will first show how many would go and from which worlds, and deletes nothing until you press.
+
+**Say:** what stood there if a save didn't end with "Saved to your account", and whether it's clear which wall is chosen.
+
+## 144. The Forge: older versions make room (three minutes; live since 2026-12-24, Forge 0e7d1bb2)
+
+The steps are in point 5l of [the short list](owner-checklist.md). It is the lasting mend for "this is a problem we need to permanently
+fix" (23 December). Not tried on a Quest.
+
+- **Right:** it says how many versions would go and from which worlds, and nothing goes until you press. "Not now" is a fine answer.
+- **After the press:** your worlds open as before, and the next saves take the place of older ones by themselves.
+- **In the same Forge:** a world you have been in opens again without downloading its ground a second time.
+
+**Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
+
+## 145. The guide's answers light up under your hand (one minute; once the next kit release is live)
+
+You said on 23 December: "still in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I still need
+to hunt around for buttons." The menus light up since kit 0.179.0. This does the same for the answers when you talk to somebody. BitPortal's list of doors gets
+it after that, with BitPortal's own next release. Tried only on a computer so far.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Tour, and enter VR.
+
+1. Go up to the guide and talk to them. Point at their answers, one after the other.
+   - **Right:** the answer you point at lights up, and no other. When you point away, none is lit.
+2. Pull the trigger on one.
+   - **Right:** that one is said. A press just beside an answer says nothing: an answer can't be taken back.
+
+**Say:** whether you still had to look for a button anywhere, and where.

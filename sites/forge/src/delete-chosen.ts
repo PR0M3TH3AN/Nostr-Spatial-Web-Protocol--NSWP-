@@ -5,6 +5,7 @@ import type { Forge } from "./forge.js";
 import { corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
 import { removeBrush } from "./voxel/joints.js";
+import { chosenCut, hosts, readGone, type Host } from "./voxel/openings.js";
 import { contains, knots, nearest } from "./voxel/sketch.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
@@ -13,8 +14,9 @@ const reach = 120;
 
 export const brushName = (b?: Block) => (b?.sketch?.width ? "path" : (b?.type ?? "piece"));
 
-/** Whether something at this place hangs on this piece. What stands inside a room isn't on it. */
-function hangsOn(b: Block, p: { x: number; y: number; z: number }) {
+type Place = { x: number; y: number; z: number; soil?: true };
+/** Whether something at this place hangs on this piece, or on one wall of a room. What stands inside a room isn't on it. */
+function hangsOn(b: Block, p: Place, wall?: Host) {
   if (p.y < b.y - reach || p.y > b.y + b.h + b.thickness + reach) return false;
   const q = toPlan(b.frame, p.x, p.z, true);
   if (b.sketch && b.type === "wall") {
@@ -23,20 +25,38 @@ function hangsOn(b: Block, p: { x: number; y: number; z: number }) {
   }
   const rim = corners(b);
   if (b.type !== "room") return contains(rim, q.x, q.z, reach);
-  return rim.some((a, i) => { const n = nearest(a, rim[(i + 1) % rim.length], [q.x, q.z]); return Math.hypot(n[0] - q.x, n[1] - q.z) <= b.thickness / 2 + reach; });
+  const all = hosts(b);
+  return rim.some((a, i) => { if (wall !== undefined ? all[i] !== wall : b.gone?.includes(all[i])) return false; const n = nearest(a, rim[(i + 1) % rim.length], [q.x, q.z]); return Math.hypot(n[0] - q.x, n[1] - q.z) <= b.thickness / 2 + reach; });
 }
 
 /** Takes a piece out, with the signs and decals on it. One that also touches a piece that stays, stays with it. */
 export function deletePiece(s: Studio, index: number) {
   const gone = s.blocks[index];
   removeBrush(s, index);
-  const stays = (p: { x: number; y: number; z: number; soil?: true }) => !!p.soil || !hangsOn(gone, p) || s.blocks.some((b) => hangsOn(b, p));
+  unhang(s, (p) => hangsOn(gone, p));
+}
+function unhang(s: Studio, hung: (p: Place) => boolean) {
+  const stays = (p: Place) => !!p.soil || !hung(p) || s.blocks.some((b) => hangsOn(b, p));
   if (s.signs) s.signs = s.signs.filter(stays);
   if (s.decals) s.decals = s.decals.filter(stays);
 }
 
-/** What is chosen now: its plain name, and the row that takes it out. `no`: it can't be, and why. */
-export function chosen(f: Forge): { name: string; row?: string; no?: string } | undefined {
+/** Takes one wall out of a room, with its windows and passages and what hangs on it. The room keeps its floor and roof. */
+export function deleteWall(s: Studio, index: number, wall: Host) {
+  const before = s.blocks[index], room: Block = { ...before, gone: [...(before.gone ?? []), wall], openings: before.openings?.filter((o) => o.wall !== wall) };
+  if (!room.openings?.length) delete room.openings;
+  room.gone = readGone(room);
+  s.blocks[index] = room;
+  unhang(s, (p) => hangsOn(before, p, wall));
+}
+/** Puts it back, plain. */
+export function restoreWall(s: Studio, index: number, wall: Host) {
+  const room = s.blocks[index], gone = room.gone?.filter((w) => w !== wall);
+  if (gone?.length) room.gone = gone; else delete room.gone;
+}
+
+/** What is chosen now: its plain name, and the row that takes it out. */
+export function chosen(f: Forge): { name: string; row?: string } | undefined {
   const b = f.blockout;
   if (f.playing || f.exploring || f.panel === "studio" || f.panel === "comments" || f.panel === "hud") return;
   if (b.tool === "zone") return b.state.zones?.some((z) => z.id === b.zoneSelection) ? { name: "volume", row: "fg-zone-delete" } : undefined;
@@ -47,12 +67,19 @@ export function chosen(f: Forge): { name: string; row?: string; no?: string } | 
   if (b.selectedLight) return { name: "light", row: "fg-lighting-delete" };
   const piece = b.selectedBlock;
   if (!piece) return;
-  // An opening chosen in the list has its own frame around it, so that is what goes.
+  // An opening chosen in the list has its own frame around it, so that is what goes. A wall that was pointed at goes as a whole.
   const at = b.tool === "select" && b.wallTarget?.index === b.pick?.index ? b.wallTarget : undefined;
-  const cuts = at && piece.openings?.filter((o) => o.wall === at.wall), cut = cuts?.[at!.cut] ?? cuts?.[0];
+  if (at && piece.gone?.includes(at.wall)) return;
+  const cut = at && chosenCut(piece.openings?.filter((o) => o.wall === at.wall), at.cut);
   // Never the whole room for one wall of it.
-  if (at && !cut) return { name: "wall", no: "One wall can't be taken out of a room yet. To delete the whole room, point at it and choose it again." };
+  if (at && !cut) return { name: "wall", row: "fg-room-wall-delete" };
   return cut ? { name: cut.sill ? "window" : "passage", row: "fg-room-wall-remove" } : { name: brushName(piece), row: "fg-build-delete" };
+}
+
+/** What a press on the wrist's bin takes now, in words beside it: the bin itself has none. */
+export function deleteWords(f: Forge): string | undefined {
+  const it = chosen(f);
+  return it && "Delete: " + (it.row === "fg-room-wall-delete" ? "only this wall" : it.name === "room" ? "the whole room" : "this " + it.name);
 }
 
 export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio) => void) => unknown, say: (words: string) => void): UiAction {
@@ -63,7 +90,6 @@ export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio)
     async act() {
       const it = chosen(f), b = f.blockout, before = b.state;
       if (!it || f.transitioning || f.busyDrawing) return;
-      if (it.no) return void say(it.no);
       if (it.row) await rows.find((r) => r.id === it.row)?.act();
       else {
         const spot = b.specimen;

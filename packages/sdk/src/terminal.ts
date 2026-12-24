@@ -476,7 +476,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
         if (status.at === "closed" || status.at === "ended") return connect();
         focus();
       },
-      buttons: () => placed.map((b) => ({ id: b.id, x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H, ...(usableNow(b.id) ? {} : { off: true }) })),
+      buttons: () => placed.map((b) => ({ id: b.id, x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H, careful: b.id === "speak", ...(usableNow(b.id) ? {} : { off: true }) })),
       onClose() {
         if (closed) return;
         blur();

@@ -18,7 +18,7 @@ import {handsOff,heardPad,noteWorld,startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { regionCover, regionTiles } from "./release.js";
-import { unpackPlants, type RegionCover } from "./region-cover.js";
+import { unpackPlants, type RegionCover, type WorkerCover } from "./region-cover.js";
 import type { SizePart } from "./size-test.js";
 import type { BlossomTiles, Stage } from "./blossom-tiles.js";
 import { EditorPreview } from "./editor-preview.js";
@@ -57,6 +57,7 @@ import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { waterName } from "./water-choice.js";
+import { picturesFor } from "./leaf-pictures.js";
 import { FreshGround } from "./fresh-ground.js";
 import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
@@ -146,6 +147,8 @@ class Timings {
   }
 }
 
+/** A world being opened, ready to be put in. */
+type Opened = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover: WorkerCover };
 type Crossing = {
   r:Recipe; focus:Focus; plan:ReturnType<typeof streamedPlan>;
   encoded:ReturnType<typeof strokeFrame>; hash:string;
@@ -1673,6 +1676,11 @@ export class Forge {
         const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0, !!(this.recipe().edits.length || this.recipe().terrain.heightMm));
         if (next !== this.blockout.state) await this.change(next);
         else if(this.blockout.pickedRock)this.kit.controls.add();
+        // Pressed, not pulled: one wall of the room, or the room again.
+        else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
+          this.kit.controls.say(this.blockout.chosenWords);
+          this.kit.controls.add();
+        }
       } catch (err) {
         this.refuse((err as Error).message,{operation:this.blockout.tool==="select"?"move":"create"});
       }
@@ -2044,9 +2052,41 @@ export class Forge {
     return this.recipe().edits.length;
   }
 
+  /** Ground, plants and water of a world being opened, sent to the graphics chip a little in each picture. Nothing is shown yet. */
+  private async stageOpening(r: Recipe, answers: MeshAnswer[], cover: WorkerCover, valid: () => boolean): Promise<Opened | undefined> {
+    const maps = new RegionMaps(cover);
+    let meshes: (THREE.Mesh | null)[] | undefined, done = false;
+    // No picture was drawn yet: there is nothing to keep smooth, and nothing to send it with.
+    const preparing = this.renderer ? this.preparing = new RegionStage(this.kit.scene, this.renderer, !this.built) : undefined;
+    try {
+      if (preparing) {
+        meshes = await preparing.prepare(answers, (a) => this.makeMesh(a), valid, maps);
+        if (!meshes) return;
+        for (const picture of this.blockout.planting.leaves.waiting) {
+          this.renderer!.initTexture(picture);
+          await preparing.flush();
+          if (!valid()) return;
+        }
+        await preparing.assemble(unpackPlants(cover), valid);
+        if (valid()) maps.vegetation = await preparing.assemble(this.blockout.stagePlants(cover, r.studio ?? studio()), valid);
+        if (!valid()) return;
+      } else {
+        meshes = answers.map((a) => this.makeMesh(a));
+        for (const _ of unpackPlants(cover));
+      }
+      done = true;
+      return { meshes, maps, cover };
+    } finally {
+      if (this.preparing === preparing) this.preparing = undefined;
+      if (!done) {
+        for (const m of meshes ?? []) m?.geometry.dispose();
+        maps.dispose();
+      }
+    }
+  }
   private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing): Promise<boolean> {
     const start = performance.now();
-    let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [];
+    let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [], opened: Opened | undefined;
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;
     const remapping=kind==="load" && resizing && r.boundsMm[3]===previous.boundsMm[3];
@@ -2133,11 +2173,20 @@ export class Forge {
       // The shore reads the same exact ground, off the page. It waits for the ground's own answers, never the other way round.
       const moved=!interfaceOnly && ground && wide && !crossing ? kind==="load"||groundChanged ? undefined : chunkColumns(kind!=="layout"||recut?keys:[],r.boundsMm[3]) : null;
       const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
-      const [answers, hash, read] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading]);
+      // A world opened in pieces, or by a visitor: its plants, roads and water are worked out off the page as well. An editor's
+      // own map keeps what the page learns while planting, for quick strokes.
+      const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
+        ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
+      const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
+      const [answers, hash, read, cover] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, painting]);
       shore = read;
       meshedAt = performance.now();
       made = answers;
       if (!valid()) return false;
+      if (cover) {
+        opened = await this.stageOpening(r, answers, cover, valid);
+        if (!opened) return false;
+      }
       const stream=crossing?crossing.stream:this.stream;
       root = stream?.index.info.root ?? hash;
       if(stream?.editing){
@@ -2162,7 +2211,8 @@ export class Forge {
         }
       }else if(!interfaceOnly){
         if(crossing)for(const m of crossing.meshes)if(m)m.castShadow=true;
-        this.draw(answers,false,!!crossing,crossing?.meshes);
+        this.draw(answers,false,!!crossing,crossing?.meshes ?? opened?.meshes);
+        if(opened)opened.meshes=[];
         if(crossing){
           this.stream?.cancel();
           this.stream=crossing.stream;
@@ -2205,6 +2255,8 @@ export class Forge {
         }
       }
     } catch (err) {
+      for(const m of opened?.meshes??[])m?.geometry.dispose();
+      opened?.maps.dispose();
       this.clearPreviews();
       this.refuse("Ground unchanged. " + String(err),{
         operation:kind==="layout"||kind==="commit"?"edit":kind,
@@ -2309,12 +2361,14 @@ export class Forge {
     this.volumes.play(this.playing);
     this.blockout.resolvedLand(land,recut);
     this.blockout.water.coast.stage(shore);
+    this.blockout.water.coast.prepare(opened?.cover.shore && {plan:opened.cover.plan,ready:opened.cover.shore});
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
     if(prepared && wide && ground)
       this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm);
-    else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys);
+    else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
+    opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     this.fx.apply(kind==="load");

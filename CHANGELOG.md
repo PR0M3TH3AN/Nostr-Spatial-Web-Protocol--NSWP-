@@ -4,7 +4,18 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **A conversation's answers and a drawn panel's buttons light up when you point at them.** In a headset the answer your hand points at is lit, and no other; under a mouse the mark goes to the line you are over. Both are found like a menu's buttons, with the dot and one light tick. A panel a world draws itself (`panels.open({ kind: "custom", … })`) can now name its buttons with `buttons: () => [{ id, x, y, w, h }]`, and the kit lights them. The world's details panel and the terminal do so already.
+- **Forge: older versions of a world can make room for new ones.** Until now every save stayed in your account until it was full. My Worlds now says how many older versions could go and from which worlds, and nothing goes until you press. Each world keeps its 5 newest saves, the last save from each of 5 earlier days, and every version you name. After that new saves take the place of older ones by themselves.
+- **Forge: when your BitRelay storage is full, the earlier days make room too.** One goes for each new save, the oldest first, and each world keeps its 5 newest. Named versions and the open one stay. My Worlds asks once before this starts.
+- **Forge: earlier days stop making room as soon as there is room again.** The Forge asks BitRelay again every few hours while you save, and it costs you no save.
+- **Forge: a full BitRelay is noticed also when it answers late.** A save could say it was in your account although BitRelay had just refused it.
+- **Forge: "Keep this version".** Open a version from a world's history and give it a name. It then stays until you take the name away.
+- **A conversation's answers and a drawn panel's buttons light up when you point at them.** In a headset the answer your hand points at is lit, and no other; under a mouse the mark goes to the line you are over. Both are found like a menu's buttons, with the dot and one light tick. A panel a world draws itself (`panels.open({ kind: "custom", … })`) can now name its buttons with `buttons: () => [{ id, x, y, w, h }]`, and the kit lights them. A button that only shows something, or changes it back at the same press, says `careful: false`; then a press just beside it counts too. The world's details panel and the terminal do so already.
+- **Forge: a full account says that it is full.** So does a relay that takes no more today, with the time when the save goes on. When only BitRelay is full, My Worlds says that public relays have the save. The largest worlds are now written in up to 48 pieces.
+- **Forge: opening a world no longer freezes the picture for half a second.** The pictures of the leaves are painted beside the page, and so are the plants, roads and water of a world that opens in pieces. They come in a little at a time.
+- **Forge: a world by the sea opens more smoothly.** Where the water is deep, where it meets the land and how far the waves go is worked out beside the page as well.
+- **Forge: a world you have been in opens with less waiting.** Its files stay in your browser and are checked again each time, so a second visit doesn't download them once more. On a first visit four files come at a time, where it was two.
+
+- **Forge: a performance test opens at the first press.** The browser could ask "Leave site?" when a test opened, between its parts and on the way back. In a headset nobody may see that question, and the page stayed where it was. Now nothing is asked, and what you were building is kept on the device first. If a test can't open, the reason stands beside the tests until your next press.
 
 ## 0.179.0
 

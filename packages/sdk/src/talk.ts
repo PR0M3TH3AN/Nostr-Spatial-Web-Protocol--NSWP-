@@ -38,7 +38,7 @@ import * as THREE from "three";
 import { DialogueRunner, type Conversation, type DialogueHost, type StoryStore, type Turn } from "./dialogue.js";
 import { kitBoard } from "./kit-boards.js";
 import { MEAN_REACH, type Means } from "./means.js";
-import { carefulRow, type PressBoard } from "./press-boxes.js";
+import type { PressBoard } from "./press-boxes.js";
 import { noteHit } from "./press-pointer.js";
 import type { Controls, ControlsMoving } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
@@ -371,7 +371,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     sheet.scale.set(TALK_PANEL.wide, height * perPx, 1);
     // Hung under their face, a taller panel would reach up over it: placed again.
     if (grew && open) place(true);
-    board = { surface: sheet, width: W, height, menu: true, boxes: lines.map((l, i) => ({ id: `line:${i}`, x: PAD, y: rowsTop + i * (ROW + GAP), w: textW, h: ROW, ...(carefulRow({ label: l }) ? { careful: true } : {}) })) };
+    // An answer can't be taken back, so only a press on it says it, never one just beside it.
+    board = { surface: sheet, width: W, height, menu: true, boxes: lines.map((_, i) => ({ id: `line:${i}`, x: PAD, y: rowsTop + i * (ROW + GAP), w: textW, h: ROW, careful: true })) };
     view = { open, name: o.name, says: shown(said || turn?.says || ""), lines, marked, lit: lit >= 0 && lit < lines.length ? lit : null, hint, way: way() };
     // The lines' planes and their meaning, made again only when the lines or the sheet's height have changed.
     const key = `${height}\n${lines.join("\n")}`;

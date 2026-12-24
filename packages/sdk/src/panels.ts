@@ -46,7 +46,8 @@ export { PANEL_LOOKS } from "./panel-store.js";
  * measure: the kit then lights the one pointed at, by a hand or a mouse, and a
  * hand's pointer finds it as it finds a menu's (menu-aim.ts). It is asked each
  * time, so a page that draws its picture anew has nothing to tell. A press still
- * comes to `onPress`, with where.
+ * comes to `onPress`, with where. A press just beside a button counts as its own only where that says `careful: false`:
+ * say it of one that only shows or changes something the same press puts back.
  */
 export type PanelButton = PressBox;
 export type PanelContent = PanelSource | { kind: "custom"; title: string; texture: THREE.Texture; aspect: number; onPress?: (x: number, y: number) => void; buttons?: () => readonly PanelButton[]; onClose?: () => void };
@@ -736,7 +737,7 @@ export function createPanels(o: PanelsOptions): Panels {
         for (const [part, mesh] of p.buttons) all.push(whole(mesh, part === "close"));
         // A video's picture plays and pauses it, and a world's own may take a press; a note or a picture is only looked at.
         const named = namedOn(p);
-        if (named.length) all.push({ surface: p.body, width: 1, height: 1, boxes: named.map((b) => ({ ...b, id: `${p.body.name}#${b.id}` })), menu: false });
+        if (named.length) all.push({ surface: p.body, width: 1, height: 1, boxes: named.map(({ careful, ...b }) => ({ ...b, id: `${p.body.name}#${b.id}`, ...(careful === false ? {} : { careful: true }) })), menu: false });
         else if (p.video || (p.source.kind === "custom" && p.source.onPress)) all.push(whole(p.body));
       }
       return all;
