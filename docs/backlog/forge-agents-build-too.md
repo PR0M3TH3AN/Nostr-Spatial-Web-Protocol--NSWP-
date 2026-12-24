@@ -16,6 +16,8 @@
 - **And, the same day:** "this all needs to be added to the backlog", and "we also need to support claude build (the new 3d
   build artifact in claude) so that claude can import meshes into forge as items or meshes we can edit together in studio
   or the level". And: "if we can support GLB that would be good too".
+- **Asked again:** 2026-12-24, by the owner, after drawing a ring in the Forge with the words "Can you make a house here?": "and how can the agent edit
+  and update that map? would the new save streaming be required first for that? I want to co-edit with agents while in game. (not agent browser use)"
 - **Who:** the Forge session. The chat and the comments' shared half: BitAgents. The skill: the Tessera session, with the
   Forge checking the facts. The shop: BitRoad and the NSWP builder ([forge-asset-store](forge-asset-store.md)).
 - **State (2026-12-22):** asked, nothing built. Everything under "Proposed" is the Forge session's and waits for the owner.
@@ -133,6 +135,27 @@ headset can do is asked for at the start, so better hardware gets more without t
 ### 8. The marketplace
 
 In [forge-asset-store](forge-asset-store.md), widened the same day to everything the owner named.
+
+## First slice: "make a house here", seen while it happens
+
+Set on 24 December 2026, after the owner's question. The Forge's plan, agreed by the orchestrator:
+
+- **Saves in parts aren't needed first.**
+- **The person's open Forge page is the workshop.** The agent sends commands over a relay; the page checks them, builds, and answers what changed. No browser is
+  driven, and the person can walk around meanwhile. Today's room for several builders isn't used: it can't run while somebody walks.
+- The agent can look, try a change without building it, build, change and remove. It can't save, publish or delete a world.
+- **In the headset, live, like another person.** The owner, 2026-12-24: "we need to be able to have agents edit maps that the player is in and commenting on in
+  real time like a user." The page in the headset is the workshop just the same; the agent itself runs on the person's computer. The first slice counts as done
+  when it works in VR on a Quest 3S: the agent has a place and a name in the world, hears further comments while it builds, and both can edit at once.
+- **A version is kept first.** The owner, 2026-12-24: "how will an agent edit a map in only in my browser? Should we have the comment trigger a save so the
+  agent can edit that version of the file?" A map that is only in this browser works too, as the open page does the building. The press that lets the agent in
+  first keeps a version by itself, "Before Claude built here": on the device always, in the account when there is room. A plain comment saves nothing.
+- One press on the comment lets it in: "Send to an agent · it may build here". Then "Claude is building", with Pause, Send away, and an Undo of its whole job.
+- In order: the commands in the page; building while walking, measured on a Quest; the invitation and the seat; the helper's MCP; the press on the comment.
+- **From any computer, with [saves in parts](forge-shared-saves.md).** The owner, 2026-12-24: "streaming save data i think would make this doable from
+  whatever computer". So an agent's change and a streamed save write down the same numbered edit with its author, from the first command on. Once saves go in
+  parts, an agent can read the map from the account and work on it while the headset is off. Its work is then shown as its own, taken back with one press,
+  and never written over the person's. It gets a right for one world, never the person's key. The live building doesn't wait for this.
 
 ## Order
 
