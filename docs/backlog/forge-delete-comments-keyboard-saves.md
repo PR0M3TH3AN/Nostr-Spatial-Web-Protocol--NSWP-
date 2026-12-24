@@ -94,6 +94,16 @@ speed). Until then: list every place in both where one types in VR, and what eac
   - Saves go to BitRelay unless the person chose another server, and nobody has to choose one first. When storage runs full, this
     world's oldest unnamed versions go first, down to the newest five. If that isn't enough, the world stays on the device and the page
     says how much is used and by what.
+- **Asked again, 2026-12-23, late evening,** from the headset, when the owner's own island was refused: "this is a problem we need to
+  permanently fix". In three steps:
+  1. **The refusal goes** (NSWP 2354, merged the same evening): 16 parts instead of four; the largest world tried takes seven. The world is
+     safe on the device at once and goes to the account while one builds on, part by part.
+  2. **Older versions make room in the account.** Every version stays for good today, about 300 KB for a world of seven parts, and BitRelay
+     gives 2 MB for posts and settings, 10 MB once claimed. The plan: a new save is written over a version the rule lets go, so nothing is
+     needed from BitLogin or BitRelay. For each world the 5 newest stay, the last one of each of 5 earlier days, and every one marked
+     "Keep this version". The first time the Forge says how many will go and waits for a press. **The owner is asked for their yes to this
+     rule; until then nothing is built in that deletes anything.**
+  3. **The folder of its own,** as below, is the lasting home. There the 20 versions hold.
 - **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
   building, that a world is getting too large for the account.
 
