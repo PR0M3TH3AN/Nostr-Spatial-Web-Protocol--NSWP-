@@ -4,9 +4,12 @@
   as good as the new palm trees up close? And at a distance? We need to get rid of the low poly LOD version of our trees in favor of
   using the flat sprites from various angles. That works and looks the best. A lower res sprite version of the higher quality model
   looks better"
+- **And, the same day:** "I don't like the low poly look of the evergreen trees. Search how stalker or half life 2 episode 2 does its
+  evergreen trees and lets do something more like that. And the trunks need a nice texture and more mesh detail at close distances to
+  the player"
 - **Who:** the Forge session.
-- **State (2026-12-23):** every plant has been photographed near, in the middle and far, beside the palm. Nothing is changed yet. It
-  comes before the page about what a level is made of and before the light kit.
+- **State (2026-12-23):** step 1 is built (NSWP 2287). The evergreen is built, with its own bark and a rounder trunk. Next: bark and a
+  finer trunk for the oak, then fern and grass. All of it comes before the page about what a level is made of and before the light kit.
 
 ## What the pictures show
 
@@ -20,6 +23,15 @@
 | Fern | **poor:** flat facets | dark lumps | dark lumps |
 | Grass | **poor:** a few wide blades | wider blades | wider blades |
 | Sword fern, elephant ear, long grass | good | good | fewer leaves, still fine |
+
+## What the two games do with an evergreen
+
+Seen on their own pictures in the Steam store. Nothing of theirs is copied.
+
+- A tall slim cone of twenty or more thin layers that hang and are never even, with sky between them.
+- Each branch is a flat jagged spray, lighter on top and at its tip, nearly black underneath.
+- Bare dead twigs between the lowest branches and down the trunk.
+- A long thin trunk that shows through the crown, with rough grey-brown bark.
 
 ## The order
 

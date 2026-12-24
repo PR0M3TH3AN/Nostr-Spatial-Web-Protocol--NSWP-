@@ -12,10 +12,13 @@
  * Where: low in front of the eyes, `SAID_LINE.ahead` out and `below` down (about 24 degrees under the line of sight),
  * just above the console's Menu button while the menu is put away, and under the open menu's bar: below what is
  * aimed at, which is mostly ahead. It is never in the way of a ray: what is pointed at through it is what is pressed.
- * Only a line with the rest of its words behind More (`controls.say(text, more)`, the room's notice) can be pointed
- * at and pressed, by the console's own `pick` (`hit`): pressed, the rest shows in place, as the flat strip's More does
- * (the orchestrator, 2026-12-15: "VR is the point: the headset should be able to read the rest too"). A line of more than
- * three rows with nothing behind More gets a More of its own: cut short, the end of what it said about money was lost.
+ * Only the word More, on a line with the rest of its words behind it (`controls.say(text, more)`, the room's notice),
+ * can be pointed at and pressed, by the console's own `pick` (`hit`): pressed, the rest shows in place, as the flat
+ * strip's More does (the orchestrator, 2026-12-15: "VR is the point: the headset should be able to read the rest too").
+ * And More gives way to a door or a button behind it, which is what they came for (`SAID_MORE`, menu-aim.ts): just
+ * arrived, a near door's middle is behind this line, and a press meant for it read out the rest (BitPortal, 2026-12-24).
+ * A line of more than three rows with nothing behind More gets a More of its own: cut short, the end of what it said about
+ * money was lost.
  *
  * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
  */
@@ -24,6 +27,7 @@ import { sayStays, sayWhole, type Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { hypot } from "@nswp/core";
 import { noteHit } from "./press-pointer.js";
+import type { PressBoard } from "./press-boxes.js";
 
 export const SAID_LINE = {
   /** How far ahead of the eyes, and how far below them, in metres. */
@@ -45,6 +49,14 @@ export const SAID_LINE = {
   order: 35,
 } as const;
 
+/**
+ * What the console's `pick` says for the word More. A page that asks `pick` itself, not through `createMenuAim`, lets a
+ * door or a button of its own on the same ray go first where it hears this.
+ */
+export const SAID_MORE = "said-more";
+/** How far round the word More a press is still More's, in the line's own pixels (a millimetre each, at arm's length and a little more). */
+const MORE_ROUND = 8;
+
 /** The canvas's pixels for each of the line's own. */
 const SHARP = 2;
 const PAD = [10, 14] as const;
@@ -57,8 +69,10 @@ export interface SaidLine {
   readonly showing: string;
   /** Up now with the rest of its words behind More, not yet pressed: the console picks it then (`hit`). */
   readonly pressable: boolean;
-  /** Whether a ray falls on the painted line (only while `pressable`): the console's `pick` asks. */
+  /** Whether a ray falls on the word More (only while `pressable`): the console's `pick` asks. */
   hit(raycaster: THREE.Raycaster): boolean;
+  /** Where it can be pressed, while it can (menu-aim.ts). */
+  board(): PressBoard | null;
   /**
    * Each frame, with the eyes, the way they face (level part used), and the object it hangs in (the console's group),
    * or with `presenting` false to put it away.
@@ -120,6 +134,8 @@ export function createSaidLine(controls: Controls): SaidLine {
   let long = false;
   /** How much of the plane's height the painted box takes, from its top: 0 to 1. */
   let painted = 1;
+  /** Where the word More can be pressed, in parts of the plane from its top left. */
+  let moreAt = { x: 0, y: 0, w: 0, h: 0 };
   /** When the words came up, and when they go, by the clock (seconds): a slow headset's frames are each counted as
    * no more than a tenth of a second (world.ts), so their steps can't be added up for this. */
   let since = 0;
@@ -202,7 +218,11 @@ export function createSaidLine(controls: Controls): SaidLine {
       c.font = `700 ${TEXT}px ${LOOK.text.family}`;
       c.fillStyle = t.accent;
       c.fillText("More", at, y);
-      c.fillRect(at, y + TEXT * 0.55, c.measureText("More").width, 1.5);
+      const wide = c.measureText("More").width;
+      c.fillRect(at, y + TEXT * 0.55, wide, 1.5);
+      const [left, top] = [at - MORE_ROUND, y - LINE / 2 - MORE_ROUND];
+      const high = canvas.height / SHARP;
+      moreAt = { x: left / SAID_LINE.px, y: Math.max(0, top / high), w: (wide + 2 * MORE_ROUND) / SAID_LINE.px, h: (LINE + 2 * MORE_ROUND) / high };
       c.font = `500 ${TEXT}px ${LOOK.text.family}`;
     });
     texture.needsUpdate = true;
@@ -243,11 +263,11 @@ export function createSaidLine(controls: Controls): SaidLine {
       if (!((more || long) && !opened && words && object.visible)) return false;
       hits.length = 0;
       THREE.Mesh.prototype.raycast.call(object, raycaster, hits);
-      // On the painted box only: the plane is taller than a short line, and the rest of it is see-through.
-      const on = hits.find((h) => !!h.uv && h.uv.y >= 1 - painted);
+      const on = hits.find(({ uv }) => !!uv && uv.x >= moreAt.x && uv.x <= moreAt.x + moreAt.w && 1 - uv.y >= moreAt.y && 1 - uv.y <= moreAt.y + moreAt.h);
       if (on) noteHit(raycaster, on);
       return !!on;
     },
+    board: () => ((more || long) && !opened && words && object.visible ? { surface: object, width: 1, height: 1, boxes: [{ id: SAID_MORE, ...moreAt, careful: true }], areas: [moreAt], menu: false } : null),
     update(dt, head, facing, parent, presenting, beside) {
       if (!presenting || !words) {
         object.visible = false;

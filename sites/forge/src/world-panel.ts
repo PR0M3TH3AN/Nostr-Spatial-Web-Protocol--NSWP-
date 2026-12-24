@@ -69,21 +69,26 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     main.append(p);
   };
   let dirty = true,
-    previous = "";
+    previous = "",
+    rows = "";
   function render() {
     const section = c.view().sections.find((s) => s.id === "my-worlds");
     if (!section) return;
-    const panel = section.items.map(row => row.id).join(" ");
+    // Its line stands above the list already. The headset's menu has only the row.
+    const items = section.items.filter((row) => row.id !== "fg-status");
+    const panel = items.map(row => row.id).join(" "), saving = section.note.includes("your account") && !/fg-(door|terrain|new)-/.test(panel);
+    const shown = saving ? items.map((row) => [row.id, row.label, row.on, row.kind === "tile" && !!row.picture?.()].join("=")).join("\n") : "";
     const terrainChange = panel.includes("fg-flat") && previous.includes("fg-flat") &&
       panel.includes("fg-terrain-flat") !== previous.includes("fg-terrain-flat");
     const graphChange=panel.includes("fg-new-curve") && previous.includes("fg-new-curve") &&
       (panel.includes("fg-new-elevation-graph") || previous.includes("fg-new-elevation-graph"));
     const scroll = panel === previous || terrainChange || graphChange ? main.scrollTop : 0;
     const openingGraph=panel.includes("fg-new-elevation-graph")&&!previous.includes("fg-new-elevation-graph");
-    const samePanel = previous === panel;
+    const samePanel = previous === panel, sameRows = rows === shown;
     previous = panel;
-    // Only the count changes while Forge looks for missing worlds. New buttons each time would swallow a press on Stop.
-    if (samePanel && panel.includes("fg-stop") && main.firstChild) {
+    rows = shown;
+    // Only the count changes while Forge saves, or looks for missing worlds. New buttons each time would swallow a press.
+    if (samePanel && ((saving && sameRows) || panel.includes("fg-stop")) && main.firstChild) {
       main.firstChild.textContent = section.note;
       dirty = false;
       return;
@@ -95,7 +100,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     heading.textContent = doorPanel?"Publish a door":"My Worlds";
     main.replaceChildren();
     text(section.note);
-    for (const row of section.items) {
+    for (const row of items) {
       if (elevationRow(main,row,c)) continue;
       if (row.kind === "line") {
         text(row.label);

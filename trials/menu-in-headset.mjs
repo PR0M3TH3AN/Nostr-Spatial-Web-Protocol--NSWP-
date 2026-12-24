@@ -225,7 +225,23 @@ try {
   if (fieldAt) await aimAt("right", fieldAt);
   await page.waitForTimeout(300);
   await trigger("right");
+  // It comes forward to be written in.
+  await page.waitForTimeout(700);
   const kb = await page.evaluate(() => window.__nswpTest.panels.keyboard.info());
+  const seat = await page.evaluate(() => {
+    const { panels, console: con } = window.__nswpTest;
+    const on = panels.keyboard.boards()[0]?.surface;
+    let top = con.group;
+    while (top.parent) top = top.parent;
+    let cam = null;
+    top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+    const eye = cam.getWorldPosition(cam.position.clone());
+    const to = con.group.getWorldPosition(eye.clone()).sub(eye);
+    const face = con.group.getWorldDirection(eye.clone());
+    return { inMenu: panels.keyboard.inMenu, sheet: on?.name, one: !!con.group.getObjectByName("sheet") && con.group.getObjectByName("sheet") === on, open: con.open, far: to.length(), squarely: -face.dot(to.normalize()) };
+  });
+  check("its keys are the lower part of the menu's own sheet, near and square to the eyes", seat.inMenu && seat.one && seat.open && seat.far > 0.5 && seat.far < 0.8 && seat.squarely > 0.98, seat);
+  await page.screenshot({ path: join(SHOTS, "menu-in-headset-written.png") });
   check("a row to type in, pressed, brings up the kit's keyboard, saying what it is for", kb.open && kb.title.includes("Name a star"), { open: kb.open, title: kb.title });
   for (const key of ["kb:h", "kb:i", "kb:enter"]) {
     const at = await page.evaluate((key) => window.__nswpTest.panels.keyboard.pointOf(key)?.toArray() ?? null, key);
@@ -233,6 +249,7 @@ try {
     await page.waitForTimeout(200);
     await trigger("right");
   }
+  await page.waitForTimeout(700);
   // The kit's keyboard begins a sentence with a capital, as a phone's does: "h", "i" is "Hi".
   check("and what is typed on it, pressed key by key with the trigger, is what the row is given", (await page.evaluate(() => window.__typed)) === "Hi", await page.evaluate(() => window.__typed ?? null));
 
@@ -260,16 +277,43 @@ try {
   if (writeAt) await aimAt("right", writeAt);
   await page.waitForTimeout(300);
   await trigger("right");
-  const kb2 = await page.evaluate(() => window.__nswpTest.panels.keyboard.info());
+  await page.waitForTimeout(700);
+  const kb2 = await page.evaluate(() => ({ ...window.__nswpTest.panels.keyboard.info(), inChat: window.__nswpTest.panels.keyboard.boards()[0]?.surface.name === "chat" }));
+  await page.screenshot({ path: join(SHOTS, "menu-in-headset-chat-written.png") });
+  // The chat with a long text half written, and a few lines above it: a picture to judge the look by.
+  const LONG = "the arch looks good from below. the third stone on the left sits a little too far out, and the lantern hook could be lower";
+  await page.evaluate((text) => {
+    const { controls, panels } = window.__nswpTest;
+    controls.chat.add({ id: "l1", who: "Juniper", text: "The bridge is nearly done. Can you look at the arch from below?", mine: false, color: "#f0a04b" });
+    controls.chat.add({ id: "l2", who: "Rook", text: "Bring the lantern, it's dark down there", mine: false, color: "#f0a04b" });
+    for (const c of text) panels.keyboard.press(`kb:${c === " " ? "space" : c}`);
+  }, LONG);
+  const onT = await page.evaluate(() => window.__nswpTest.panels.keyboard.pointOf("kb:t")?.toArray() ?? null);
+  if (onT) await aimAt("right", onT);
+  await page.waitForTimeout(700);
+  const long = await page.evaluate(() => window.__nswpTest.panels.keyboard.info().value);
+  check("a long text is written in the chat whole", long.toLowerCase() === LONG, long);
+  await page.screenshot({ path: join(SHOTS, "typing-chat-long.png") });
+  // Its ground, along the sheet's edges and between its parts: a lit sign or a white wall behind it doesn't show.
+  const thin = await page.evaluate(() => {
+    const c = window.__nswpTest.console.group.getObjectByName("chat").material.map.image;
+    const g = c.getContext("2d");
+    let least = 255;
+    for (const x of [0.02, 0.25, 0.5, 0.75, 0.98]) for (let y = 0.06; y < 0.95; y += 0.02) least = Math.min(least, g.getImageData(Math.round(x * c.width), Math.round(y * c.height), 1, 1).data[3]);
+    return least;
+  });
+  check("written on, the sheet lets nothing behind it through", thin === 255, { leastAlphaOf255: thin });
+  await page.evaluate(() => { const k = window.__nswpTest.panels.keyboard; for (let n = k.info().value.length; n > 0; n--) k.press("kb:back"); });
+  await page.waitForTimeout(300);
   for (const key of ["kb:y", "kb:o", "kb:enter"]) {
     const at = await page.evaluate((key) => window.__nswpTest.panels.keyboard.pointOf(key)?.toArray() ?? null, key);
     if (at) await aimAt("right", at);
     await page.waitForTimeout(200);
     await trigger("right");
   }
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(700);
   const lines = await page.evaluate(() => window.__nswpTest.controls.view().chat.lines.map((l) => ({ text: l.text, mine: l.mine })));
-  check("its box to write in asks the keyboard, and what is typed is said in the room", kb2.open && kb2.title.startsWith("Write to the room") && lines.some((l) => l.mine && l.text === "Yo"), { title: kb2.title, lines });
+  check("its box to write in asks the keyboard, and what is typed is said in the room", kb2.open && kb2.inChat && kb2.title.startsWith("Write to the room") && lines.some((l) => l.mine && l.text === "Yo"), { title: kb2.title, lines });
   await page.screenshot({ path: join(SHOTS, "menu-in-headset-chat.png") });
 
   // ---- Close, pressed, puts it away.

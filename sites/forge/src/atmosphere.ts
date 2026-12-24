@@ -1,9 +1,11 @@
+import { onComputer } from "./computer.js";
 import * as T from "three";
 import type { Studio } from "./voxel/studio.js";
 import { weatherTile } from "./weathering.js";
 
 import { Celestial, celestialShader } from "./celestial.js";
-import { resolveSky } from "./solar.js";
+import { castsShadows, resolveSky } from "./solar.js";
+import { onShadowPoints, shadowReach } from "./shadow-edge.js";
 export { daylight } from "./solar.js";
 
 export class Atmosphere {
@@ -15,6 +17,10 @@ export class Atmosphere {
   private shift = new T.Matrix4();
   private shadowKey = "";
   private requested = false;
+  /** From the middle of the sun's shadow to the sun, in metres; where that middle is, and where the visitor was then. */
+  private readonly aim = new T.Vector3();
+  private readonly centre = new T.Vector3();
+  private readonly stood = new T.Vector3();
   private state?: Studio;
   private reflectionColor = new T.Color();
   private sunlight = new T.Vector4();
@@ -104,7 +110,7 @@ export class Atmosphere {
     this.dome.renderOrder = 999;
     scene.add(this.dome);
     const s = sun.shadow;
-    Object.assign(s.camera, { left: -47, right: 47, top: 47, bottom: -47, near: 0.2, far: 195 });
+    Object.assign(s.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 0.2, far: 195 });
     s.camera.updateProjectionMatrix();
     s.mapSize.set(1024, 1024);
     s.bias = -0.00032;
@@ -136,8 +142,9 @@ export class Atmosphere {
       this.fill.color.setHex(0xf3f7ff);
       this.sun.intensity = s.sun / 100;
       this.fill.intensity = s.fill / 100;
-      this.sun.position.setFromSphericalCoords(90, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
-      u.sunDir.value.copy(this.sun.position).normalize();
+      this.aim.setFromSphericalCoords(90, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
+      this.place();
+      u.sunDir.value.copy(this.aim).normalize();
       u.horizon.value.copy(this.airColor);
       u.zenith.value.copy(this.airColor);
       u.coverage.value = 0;
@@ -148,11 +155,15 @@ export class Atmosphere {
     this.celestial.apply(d, sky.glare, sky.lit);
     this.exposure = sky.exposure;
     this.light.copy(sky.light);
-    this.sun.position.copy(sun).multiplyScalar(90);
+    this.aim.copy(sun).multiplyScalar(90);
+    this.place();
     this.sun.intensity = sky.sunPower;
     this.sun.color.lerp(new T.Color(0xff9152), sky.glow);
     this.fill.color.copy(sky.fill);
-    this.fill.groundColor.lerp(sky.fill, .45);
+    // What comes up from the ground: sunlit earth, warm, in the deep light; a cool gray in the soft one.
+    if (sky.deep) { this.fill.groundColor.setHex(0xbcb193).multiply(sky.fill); this.sun.color.setHex(0xffe8c2).lerp(new T.Color(0xff9152), sky.glow); }
+    else this.fill.groundColor.lerp(sky.fill, .45);
+    this.sun.shadow.intensity = sky.shade; this.sun.shadow.radius = sky.shadeSky;
     this.fill.intensity = sky.fillPower;
     this.reflectionColor.copy(horizon);
     this.sunlight.set(sun.x, sun.y, sun.z, Math.min(1, sky.sunPower * .65));
@@ -166,10 +177,27 @@ export class Atmosphere {
     u.skyLight.value.set(sky.lit, sky.glow, 13 / (d.scale + 12));
     u.cloudTint.value.copy(sky.cloudTint);
     u.glare.value = sky.glare;
-    this.requested = d.shadows && this.sun.intensity > 0;
+    // Under a sky so overcast that hardly any would show, none are drawn.
+    this.requested = castsShadows(s) && (!sky.deep || sky.shade > .2) && this.sun.intensity > 0;
     const key = [s.azimuth, d.minutes].join("/");
     if (key !== this.shadowKey) this.invalidate();
     this.shadowKey = key;
+  }
+  private place() {
+    onShadowPoints(this.centre.copy(this.stood), this.aim, this.sun.shadow.mapSize.x);
+    this.sun.target.position.copy(this.centre);
+    this.sun.position.copy(this.centre).add(this.aim);
+  }
+  /**
+   * The sun's shadow covers 94 metres. In a wider world it goes along with the visitor, in steps, so that it is drawn again
+   * only after a walk of 12 metres and not in every frame. `eye` and `half`, half the world's width, are in the world's metres.
+   */
+  follow(eye: T.Vector3, half: number) {
+    const whole = half <= shadowReach;
+    if (whole ? !this.stood.lengthSq() : this.stood.distanceToSquared(eye) < 144) return;
+    if (whole) this.stood.set(0, 0, 0); else this.stood.copy(eye);
+    this.place();
+    this.invalidate();
   }
   invalidate() {
     this.sun.shadow.needsUpdate = true;
@@ -207,7 +235,7 @@ export class Atmosphere {
       visible: this.dome.visible, exposure:this.exposure,
       phase: this.celestial.phase, space: u.airless.value, rings: u.ringed.value, stars: u.starPower.value,
       sun: u.sunDir.value.clone().applyQuaternion(this.dome.quaternion).toArray(),
-      light: this.sun.position.clone().normalize().applyQuaternion(this.model.quaternion).toArray(),
+      light: this.aim.clone().normalize().applyQuaternion(this.model.quaternion).toArray(),
       sunPower: this.sun.intensity, fillPower: this.fill.intensity, clouds: u.coverage.value,
       horizon: u.horizon.value.toArray(), zenith: u.zenith.value.toArray(),
       reflection: this.reflectionColor.toArray(), fog: this.haze.color.toArray(),
@@ -222,8 +250,31 @@ export class Atmosphere {
       ? 2.64/this.haze.density : Infinity;
   }
   localShadow=false;
+  /** This visitor's own choice about the sun's shadows, kept on the device. Lamps have none of this. */
+  shadowsHere?:boolean;
+  /** Decided once, when the page opens. Asked again on the way into a headset, every lit material would be built anew there. */
+  computer = onComputer();
+  /**
+   * Whether this visitor sees them. Without a choice of their own: on a computer yes, on a headset or a phone not yet
+   * (docs/backlog/forge-lights.md). A soft or airless world whose builder switched them on in the days before keeps them
+   * everywhere.
+   */
+  shadowsShown() {
+    return this.shadowsHere ?? (this.computer || !this.state?.atmosphere || this.state.light === "soft" || !!this.state.atmosphere.space);
+  }
+  /** What the switch says: in a world that casts no shadows, what this device would do in one that does. */
+  shadowsOn() { return this.requested ? this.shadowsShown() : this.shadowsHere ?? this.computer; }
+  /**
+   * For a speed test: every run draws the shadows this kind of device starts with, whatever its person chose, so that two
+   * runs compare. `same` is false once somebody presses the switch meanwhile. Released, their choice stands again.
+   */
+  holdStart() {
+    const kept = this.shadowsHere;
+    this.shadowsHere = undefined;
+    return { same: () => this.shadowsHere === undefined, release: () => { this.shadowsHere ??= kept; } };
+  }
   before(renderer: T.WebGLRenderer, overview: boolean) {
-    const enabled = this.requested && !overview && this.model.visible;
+    const enabled = this.requested && this.shadowsShown() && !overview && this.model.visible;
     if (enabled && !this.sun.castShadow) this.invalidate();
     this.sun.castShadow = enabled;
     if (!enabled && !this.localShadow) {

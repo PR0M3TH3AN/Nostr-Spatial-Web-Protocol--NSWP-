@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
+import { ROOT as NSWP, GRAPHICS, SOFTWARE, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 setTimeout(
   () => {
@@ -68,9 +68,7 @@ const browser = await pw.chromium.launch({
   args: [
     "--host-resolver-rules=MAP * ~NOTFOUND",
     "--disable-features=WebRtcHideLocalIpsWithMdns",
-    ...(physicsTrial
-      ? ["--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu"]
-      : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
+    ...(physicsTrial ? GRAPHICS : SOFTWARE),
     "--autoplay-policy=no-user-gesture-required",
   ],
 });

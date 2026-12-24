@@ -59,5 +59,6 @@ export const toolPaths = {
   VR: "M4 5h16q2 0 2 3v8q0 3-3 3h-3l-3-4h-2l-3 4H5q-3 0-3-3V8q0-3 2-3ZM5 11a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 11a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   Fit: "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6",
   Undo: "M4 10h10a5 5 0 0 1 0 10H9M10 4l-6 6 6 6",
+  Delete: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6",
   Redo: "M20 10H10a5 5 0 0 0 0 10h5M14 4l6 6-6 6",
 } as const;

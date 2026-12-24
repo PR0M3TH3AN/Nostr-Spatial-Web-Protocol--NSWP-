@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 14:00. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-24, 12:42 UTC. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -13,16 +13,26 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **1. BitBrowser: what it wrote down about the crash** (one minute). The first build of 22 December wouldn't open on your Quest. We took
   it back and know the likely cause, but not for certain. BitBrowser keeps a short note of its last crash. Open Menu → Settings →
   About & help → Last crash. Send a picture of that page, or say "empty". A clear note lets us bring the faster way of building back.
-- [ ] **2. BitBrowser: put a working build back** (five minutes). The build of 23 December with the reports, 2026-12-23-reports, crashes at
-  the start on your Quest and is withdrawn. **2026-12-23-safeback** takes its place: the code of 22 December with a newer number.
-  Nobody has seen it start on a Quest yet either. If it doesn't open, a second one is being built from the last build you said works.
-  1. In the Quest's own browser, open browser.bitblocks.network and press **Download Dev APK**.
-  2. In Files, open Downloads, press the three dots beside the file, then **Open with → Package Installer → Update**.
-  3. If it asks you to uninstall, press Cancel. Uninstalling deletes what BitBrowser keeps, such as your sign-in.
+- [ ] **2. BitBrowser: start the new build twice** (Quest check 136, two minutes). 2026-12-23-safeback opened for you, thank you. The next one
+  is **2026-12-23-handy**. Nobody has started it on a Quest yet. **This is the step that matters most now:** the build with windows that
+  fit your room waits for it.
+  1. In BitBrowser: **Menu → Updates → Check for updates**, and install it. If it asks you to uninstall, press Cancel. Uninstalling
+     deletes what BitBrowser keeps, such as your sign-in.
+  2. Open it, close it completely, and open it again. Did it work both times?
+  3. If it doesn't open: in the Quest's own browser, open browser.bitblocks.network and press **Download safeagain**.
 
-  Then tell the orchestrator: does it open? What do the first lines say under Menu → Settings → About & help → Last crash? Had you
-  switched **Room layout** on in the build that crashed? Room layout, Agents kept open and the reports come back in later builds, a few
-  at a time, and their steps come back here with them.
+  After it, one at a time: windows that fit your room, a Speak key that listens on the headset itself, then Files and Wallet built in.
+- [ ] **2b. New in our worlds, live since 2026-12-23 (kit 0.178.0)** (Quest checks 139, 138 and 140, eight minutes). Best in the Gallery and
+  the Grove, and since 2026-12-24 in your own room and Cyberspace too.
+  1. **The pointer:** open the menu and point just beside it. A faint line and a dot should show the way, and the button you point at
+     should get a white line round it. Can you find every button without hunting? The menu must stay where it is.
+     Then put the menu away, point at a door close by and let your other arm hang: the door must stay lit (kit 0.179.0).
+  2. **In BitBrowser, in VR:** open the menu, then **Travel**, then **BitAgents**. It should open over the world you are in.
+  3. **The same with You → Files and You → Wallet,** signed in. Your room may flash up for a moment and should then close by itself. If it
+     stays, tell the orchestrator.
+- [ ] **2c. A comment from a world to your agents** (Quest check 143, three minutes; live in our worlds since 2026-12-24, kit 0.181.0). In the
+  Gallery, in VR: menu, **Travel**, **Comment to an agent**. Mark a spot, say what it is about, press Send. Then open BitAgents: the
+  comment waits there with **Send here**. The Forge has its own check, 5m.
 - [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
   press Leave room on your wrist. The line should come up above the board, not on its words.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
@@ -38,9 +48,8 @@ You never type an address on the Quest: each step names the menu or button.
   should light up, and a press should put the menu away. The menu opens a little nearer your hand there. Does that look right? Close
   and reopen any BitPortal page that was still open first.
 - [ ] **5c. The Forge: how much does sharpness cost?** (Quest check 127, about four minutes, in BitBrowser; live since 2026-12-23, Forge
-  8a6d9c05). **Please wait with this one** until BitBrowser has a mended build with
-  speed reports. This is the test that helps most then. It shows whether a slightly less sharp picture would make BitBrowser
-  smooth, or whether we have to draw less.
+  8a6d9c05). **You can do this one now,** right after the two starts of point 2, with that same build. It shows whether a slightly less
+  sharp picture would make BitBrowser smooth, or whether we have to draw less.
   1. First, in BitBrowser: Settings → Display → "Smoother edges in VR worlds". Only read whether it says 2x or 4x, and tell the
      orchestrator. Don't change it.
   2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
@@ -73,17 +82,67 @@ You never type an address on the Quest: each step names the menu or button.
 
   Say what still looks wrong, best with a picture.
 - [ ] **5f. The Forge: the speed test with a river mouth and a lake** (Quest check 130, about three minutes, in BitBrowser; live since
-  2026-12-23, Forge 02f9c112). **Please wait with this one, and with the Forge's other speed tests:** the BitBrowser build with speed
-  reports is withdrawn, because it crashed at the start on your Quest. The orchestrator tells you when a mended one is out. The test
-  shows what the new water costs on your Quest. If it costs too much, that is what we make cheaper next.
-  1. Do all of the Forge's speed tests with that one mended build. Results from two builds can't be compared.
+  2026-12-23, Forge 02f9c112). **You can do this one now too, after 5c,** if you feel like it. It shows what the new water costs on your
+  Quest. If it costs too much, that is what we make cheaper next. It needs two runs, about six minutes together, because one run can
+  be off by more than what we look for.
+  1. Don't update BitBrowser between 5c and this one, nor between its two runs. Results from two builds can't be compared.
   2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
   3. Open the Forge and go into VR. Raise your left hand, press the Forge's button on your wrist, then the tab **My Worlds**.
   4. Scroll down to **Performance tests** and press **Trees, land and sea · Palm Bay 640 m**. That is the only press it needs.
   5. It takes you to twelve places by itself, a few seconds at each. Look straight ahead and leave the menu closed. The result sends
      itself.
+  6. When it is done, press **Run it again** once.
 
   Say whether it said that it was sent, and at which place it felt worst.
+- [ ] **5g. The Forge: settings for one water, and a brush that spares what is far away** (Quest checks 133 and 134, five minutes; live
+  since 2026-12-23, Forge 74b72c60).
+  1. In a world with a lake or a river, press the Forge's button on your wrist, then **Water**, and press **Choose one water by
+     pointing**. Point at the lake and pull the trigger. The top row should now say **This lake**.
+  2. Change its **Shallow color** or **Wave height**. Only that lake should change. **Back to the world's settings** takes it back.
+  3. Try the same with a lake or river that is far away. Is it easy to hit?
+  4. In walk mode, take **Raise** or **Dig** and sculpt near your feet, then on a hill far away. Up to 12 metres the brush is as strong
+     as you set it; beyond that it gets weaker. Is 12 metres right, or should it be more or less?
+- [ ] **5h. The Forge: new trees and stronger light** (Quest check 135, five minutes; live since 2026-12-23, Forge bc9d3595). Close and
+  reopen the Forge first if it was still open.
+  1. Press the Forge's button on your wrist, then **My Worlds**, and open **Bellwater · Edit 640 m**. Walk into the wood. Do the
+     evergreens look right close up, the bark too, and from far away?
+  2. Walk toward a single oak, then away from it. At about 12 metres it changes between the whole tree and its picture. Do you see a
+     jump?
+  3. Look at the sun through leaves. They should glow.
+  4. Is the light strong enough now? **Scene → Sky → Sun & time** has **Deep light** and **Soft light, as before**.
+- [ ] **5i. The Forge: shadows that go along with you** (Quest check 137, two minutes; live since 2026-12-23, Forge 7d515215).
+  1. In a headset the sun's shadows now start off, for the speed. Bellwater had some in its middle; they are gone there until you switch
+     them on. **Do the speed tests first** (points 5c and 5f), with the shadows off: they would make the results slower.
+  2. Press the Forge's button on your wrist, then **My Worlds**, and open **Bellwater · Edit 640 m**. Press the button again, then
+     **Settings**, and switch on **Sun shadows · This device**. (The Bellwater under Performance tests has no Settings.)
+  3. Walk from the wood to the fires and look around. Are the shadows dark enough, and does it still run smoothly?
+- [ ] **5j. The Forge: Delete, and words at your hands** (Quest check 141, four minutes; live since 2026-12-23, Forge 5626bc68).
+  1. Open a world of your own in the Forge in VR and look at your hands. A word stands beside each button that does something now. Pick
+     another tool: the words change with it.
+  2. Put up a wall. Choose **Select**, point at the wall and pull the trigger. Press the red bin beside **Undo** on your wrist. The wall
+     goes. **Undo** brings it back.
+  3. The words can be switched off, or left on all the time: **Settings → Button names · This device**.
+- [ ] **5k. The Forge: your island in your account, and one wall out of a room** (Quest check 142, five minutes; live since 2026-12-23,
+  Forge f8704bec).
+  1. Reload the Forge once. Open your island in VR, then **My Worlds → Save to account**. It counts the pieces: "Safe on this device. Saving to
+     your account: 2 of 7." Keep building meanwhile. At the end it says "Saved to your account".
+  2. Do it again and leave VR in the middle. Open the island again: the rest goes on by itself.
+  3. Choose **Select**, point at a room and pull the trigger, then point at one of its walls and pull again. That wall turns mint. On your
+     wrist it says "Delete: only this wall". Press the red bin, then **Undo**.
+- [ ] **5l. The Forge: older versions make room** (Quest check 144, three minutes; live since 2026-12-24,
+  Forge 0e7d1bb2).
+  1. Open **My Worlds**. Under your worlds it may say "Make room · 12 older versions…". Press it and read which worlds they come from.
+  2. Is there a version you want for good? Press **Not now**. Open the world's version history, choose the version, and give it a name
+     under **Keep this version**.
+  3. Go back and press **Let … older versions go**. Those can't be brought back. Then save a world and open it again.
+  4. Later it may say once more that your BitRelay storage is full. The new words say that the earlier days go too while it is full.
+- [ ] **5m. The Forge: say a comment and send it to an agent** (Quest check 147, four minutes; live since 2026-12-24,
+  Forge d290ada8).
+  1. Reload the Forge once and open a world of yours in VR. Choose **Comments** on your wrist.
+  2. Point at something, hold **A** or **X**, say what should change, and let go. The pin and your words are the comment.
+  3. Press **B**, or **Send to an agent** on your wrist. The Forge says "Waiting in BitAgents. Open it to send."
+  4. Open BitAgents. A card shows your words and what goes along. Choose the conversation and press **Send here**.
+  5. To draw instead: pull the trigger and draw, then hold **A** or **X** and say what you mean. **Y** takes a line back.
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
@@ -110,25 +169,10 @@ You never type an address on the Quest: each step names the menu or button.
 
 ## Questions only you can answer
 
-- [ ] **9. Which Lightning address should receive BitRoad's 8%?** A Lightning address looks like an e-mail address and receives sats. The
-  old one no longer works, so sellers now get the whole price and BitRoad earns nothing. Any address of yours will do; it will
-  be public. Nothing else waits for it.
-- [ ] **10. Seven early orders of 100 sats in one of your stores: your own tests, or real buyers?** They are paid but were never marked as
-  delivered. If they were yours, we close the matter. If they were real people, sending the sats back is yours to do, and the
-  orchestrator gives you the days and what is known of each. No session sends money.
-
-- [ ] **11. May BitUnlock add one small table to its live database?** It gets one row a night about a check that runs by itself: when it
-  began, when it finished, and four counts. No names, orders or amounts, and nothing that's there changes. The orchestrator is for it;
-  BitUnlock's own rule asks for your word before its live database changes. With a no, the check runs on as now, only without a record.
-  It isn't needed before 24 December.
-- [ ] **12. Coming back to a terminal from the headset: without a press at the computer?** When you use a terminal from the headset and
-  the page goes away, for example because the headset slept, your computer keeps the program running for 30 minutes. To come back,
-  somebody has to press yes at the computer again.
-  - **A, which the orchestrator is for:** you come straight back, in the same browser and signed in as you, for those 30 minutes only.
-    Closing the terminal or signing out ends it at once. The risk: somebody holding your unlocked headset in that time gets back in too.
-  - **B:** it stays as it is, and you walk to the computer each time.
-
-  It can wait; nothing stops without your answer.
+- [x] **9. Which Lightning address should receive BitRoad's 8%?** Answered on 2026-12-24: the one in your Nostr profile. BitRoad sets it in
+  a small update of its own; from then on sellers get 92% of the price, and the seller's form says so. Not live yet.
+- [x] **10. Seven early orders of 100 sats: your own tests, or real buyers?** Answered on 2026-12-24: most likely your tests. The matter is
+  closed, the records are kept, and nothing is sent back.
 
 ## Not ready yet, nothing to do
 
@@ -137,6 +181,17 @@ You never type an address on the Quest: each step names the menu or button.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
 
 The older Quest checks are all in [owner-quest-checks.md](owner-quest-checks.md). They wait as long as you like.
+
+## Decided for you, 2026-12-24
+
+You wrote on 23 December, at night: "Always always put everything live once tests are green and whatever it is is ready. Please don't let me hold
+stuff up because you need me to say yes." So what is tested, ready and has a way back goes live at once, and you hear of it afterwards.
+
+- [x] **BitPortal asks a world's site for its public details once you stand still at its door,** about half a second, so that the door opens
+  faster. It sends nothing about you; the site sees that somebody asked, as with any page. Built, not live yet. Say so if you'd rather not.
+- [x] **A button that pays, sends, signs or deletes counts only when you point right at it.** Everything else also takes a press just beside it.
+- [x] **The keyboard in VR is one sheet with the menu,** in the menu's own look. You saw the first pictures. It comes with kit 0.182.0.
+- [x] **Older versions of a Forge world make room for new ones;** a named one always stays. A deleted world is kept for 30 days. Live.
 
 ## Decided for you, 2026-12-23
 
@@ -154,14 +209,45 @@ the overall vision in mind." These are the orchestrator's decisions, not your wo
   notice has been in view for five seconds, or at "OK".
 - [x] **Lines of text at the wrist in VR are drawn over the arm that wears the menu,** and still under your other hand. Today your own
   hand dims up to a third of the letters. In November you said "lets draw the hands last": this is an exception for those lines only,
-  and easy to take back. Not built yet; you judge it on the Quest.
+  and easy to take back. Built, comes with the next kit; you judge it on the Quest.
 - [x] **BitLogin's checkout says what you are buying** beside the price, the seller and your account, and Pay works only while all of it
-  is in view. Being tested.
+  is in view. Live since 19:40 UTC. BitUnlock's own window follows on 24 December, so that all of it fits a phone without scrolling.
+- [x] **A purchase inside VR can't be larger than the limit you set for payments in BitLogin.** Live.
+- [x] **BitUnlock's checkout says the price and how long a purchase lasts** before the buyer chooses how to pay. Being tested.
+- [x] **The Forge's sun casts shadows,** on from the start on a computer. In a headset and on a phone they start switched off, because
+  there every picture must be ready in time; a switch turns them on. Built; it goes live next. The new trees and the stronger sun are live.
+- [x] **After two stops at the start, BitBrowser opens without your last tabs** and offers them in a note. Built, not in a build you have yet.
 
 Still yours: money and prices; your main keys and passwords; terms, licences and promises in your name; deleting for good; and what
 only you can see or try.
 
 ## Answered
+
+2026-12-24, in the morning:
+
+- [x] **BitUnlock's private message about its backup reached you:** "Yes bitunlock message came through to me". The way to you works.
+- [x] **BitUnlock's two updates and its small table, BitPulse's switch, and the playground:** your yes, typed in each of their chats. The first
+  update has been live since 11:34 UTC; the rest follows as each is tested. BitPulse and the playground may put later releases live by themselves.
+- [x] **Google's Android emulator on the desktop stays.** "We might use that Android emulator at some point on the desktop. Do we need the space? If
+  not then leave it." We don't. Nothing more is downloaded for it without asking you.
+
+2026-12-23, in the evening: "Yes to all three."
+
+- [x] **Counting:** somebody whose browser says "don't count me" may switch daily totals on by their own press, for that site in that
+  browser. Nothing asks them to. Speed and fault reports stay stopped for them. Not built yet.
+- [x] **Terminals:** when the page went away, for example because the headset slept, you come straight back for 30 minutes, in the same browser and signed
+  in as you. A terminal opened in a world is still asked about at the computer each time. Not built yet.
+- [x] **BitUnlock's small table** for its nightly check: one row a night, times and four counts. It comes after BitUnlock's two releases of
+  24 December.
+- [x] BitRelay's corrected text before somebody claims more free storage: yes, in BitRelay's own chat. Live since 2026-12-24, 00:44 UTC.
+
+2026-12-23, in the afternoon:
+
+- [x] BitRelay's front page with its counting notice: yes, in BitRelay's own chat. Live since 22:32 UTC, and its first counts have arrived.
+- [x] BitBrowser's safeback build opens on your Quest ("The main APK download worked on the Quest. I didn't try the backup option").
+- [x] Google's Android 11 test image and its licence, for the desktop: yes ("Yes accept the Google license").
+- [x] BitAgents, Files and Wallet are to be everywhere, with all functions: [the rule](plans/files-money-and-agents-everywhere.md).
+- [x] The Forge's stronger light goes into every world, saved ones too ("All worlds. Nothing in world design matters yet").
 
 2026-12-23, around midday:
 

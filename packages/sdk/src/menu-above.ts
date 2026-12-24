@@ -337,7 +337,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   // menu's lines do (core `MenuWorld.buttons`). Looked at on the same slow tick as the rest, and said only as they change.
   const buttonsOnView = (): { buttons?: { x: number; y: number; width: number; height: number }[] } => {
     const px = (n: number) => Math.min(MENU_LIMITS.covers, Math.max(0, Math.round(n)));
-    const boxes = viewCovers(["buttons"])
+    const boxes = viewCovers(["buttons", "card"])
       .map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) }))
       .filter((b) => b.width > 0 && b.height > 0)
       .slice(0, MENU_LIMITS.buttons);
@@ -645,6 +645,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   // as the menu's key would.
   const stopOpening = controls.onSignal((name) => {
     if (name === "openMenu" && has) tell("menu");
+    // Something pressed in it that needs the view clear (comment-tool.ts): the summons puts it away while it is up.
+    if (name === "closeMenu" && has && open) tell("summon");
   });
   const swallow = (e: KeyboardEvent) => {
     if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();

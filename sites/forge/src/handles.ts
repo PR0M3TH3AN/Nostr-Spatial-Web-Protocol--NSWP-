@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { MAX_KNOTS, knots, knotHeights, isStrip } from "./voxel/sketch.js";
 import { radians, toPlan } from "./voxel/frame.js";
 import { canClip, corners, clipCorner, pullEdge } from "./voxel/face-edit.js";
+import { settle } from "./voxel/skins.js";
 import type { Block, Face } from "./voxel/studio.js";
 
 export type Handle = Face | "up" | "turn";
@@ -21,11 +22,11 @@ export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number, half
   const start = b[axis], end = start + b[size];
   if (b.frame) {
     const length = Math.max(min,b[size]+(side.startsWith("+") ? delta : -delta));
-    return { ...b, [size]: length, [axis]: side.startsWith("+") ? start : end-length };
+    return settle(b, { ...b, [size]: length, [axis]: side.startsWith("+") ? start : end-length });
   }
   if (side.startsWith("+")) return { ...b, [size]: clamp(b[size] + delta, min, half - start) };
   const next = clamp(start + delta, -half, end - min);
-  return { ...b, [axis]: next, [size]: end - next };
+  return settle(b, { ...b, [axis]: next, [size]: end - next });
 }
 
 // Selection beads in one draw. The same centres and pick radii serve both eyes,

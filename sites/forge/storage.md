@@ -53,9 +53,11 @@ At an open edge the scene origin shifts by exactly 640 m. Heading and the tracke
 
 ## World format
 
+Format 21 saves a planted area as a rule, in `sow` on a `forest` stroke: `v` (the generator's version, 1), `seed`, `plants` (each plant's name and its share in percent; trees and low plants count to 100 separately), and optionally `gap` (room between plants, 50–200 percent of the brush's), `vary` (size up and down, 0–50 percent) and `without` (the places of up to 1,024 single plants a person took out). A plant keeps its room where water, a slope, a road or a person takes it away, so nothing else appears in its place. The stroke's `scale` is in percent of a real plant. [The generator](src/sown.ts) grows the same plants on every device, so a changed one gets a new version and the old one stays. Several such strokes can lie over each other. Later `clear`, `grow` and `shrink` strokes change what stands. The Forge reads and grows these areas. No tool sows one yet.
+
 Format 11 stores up to twelve fitted openings per room in `blocks[].openings`. Each cut records a local wall face or traced edge number, a signed centre offset, width, sill and height in millimetres. A zero sill represents a passage. The primary entrance stays implicit. The renderer and collision queries derive the same wall pieces from those cuts. Removing the last manual cut drops this extension.
 
-A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 11 and refuses a newer world with a message that names both numbers.
+A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 21 and refuses a newer world with a message that names both numbers.
 
 - **Format 10** adds optional room fields `roofStyle` (flat, gable, hip or shed), `roofPitch` (5–60 cm of rise per metre of span, default 25, total rise limited to 3 m) and `openingProfile` (a kit profile for window dimensions). Omitting the roof override follows the kit. Flat roofs have no rise. This format also allows up to 24 lights per 128 m region, with 64 total on 640 m maps and 24 total on smaller maps. Existing 640 m maps with up to four lights per region keep their previous format unless they use a new feature. Rendering still uses at most four point lights.
 

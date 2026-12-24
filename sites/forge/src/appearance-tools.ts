@@ -5,6 +5,7 @@ import { sliderStep } from "./slider-steps.js";
 import { sliderText } from "./slider-steps.js";
 import { packGlobe } from "./celestial.js";
 import { brightness, daySliders, setBrightness } from "./sky-controls.js";
+import { castShadows, castsShadows } from "./solar.js";
 import { calm } from "./wind-settings.js";
 import { applyMaterial, decodeMaterial, encodeMaterial, shelf, saveShelf, type Material } from "./material-library.js";
 import { starterMaterials } from "./finish-presets.js";
@@ -318,6 +319,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-import",
       kind: "field",
+      fits: "plain",
       hidden: outside,
       label: "Preview material code",
       async act(input) {
@@ -446,6 +448,8 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-color",
       kind: "field",
+      holds: () => hex(baseColor(palette(), slot)),
+      fits: "color",
       hidden: () => !active("color"),
       label: () => "Base color · " + hex(baseColor(palette(), slot)),
       act: (value) => {
@@ -506,6 +510,8 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-tint",
       kind: "field",
+      holds: () => { const { tint } = finish(); return tint === undefined ? "" : hex(tint); },
+      fits: "color",
       hidden: fold,
       label: () => "Second color · " + hex(finish().tint ?? 0xffffff),
       act(value) {
@@ -787,6 +793,8 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       add({
         id: "fg-mat-ground-" + key,
         kind: "field",
+        holds: () => hex(baseColor(rules(), from)),
+        fits: "color",
         hidden: () => noGround() || !groundSet,
         label: () => label + " · " + hex(baseColor(rules(), from)),
         act(value) {
@@ -798,6 +806,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-ground-name",
       kind: "field",
+      holds: () => regionsList()[groundSet - 1]?.name ?? "",
       hidden: () => noGround() || !groundSet,
       label: () => "Name · " + setName(groundSet),
       act(value) {
@@ -1136,15 +1145,19 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         s.atmosphere ??= { ...noon };
         setBrightness(s, n);
       }), 300);
+    // Soft is how every world was lit before the deep light (world format 19). Deep is what a world without a word on it has.
+    for (const [id, label, soft] of [["deep", "Deep light", false], ["soft", "Soft light, as before", true]] as const)
+      add({ id: "fg-day-light-" + id, label, hidden: () => !d() || !!d()?.space, on: () => (state().light === "soft") === soft,
+        act: () => change(s => { if (soft) s.light = "soft"; else if (s.light === "soft") delete s.light; }) });
     slider("fg-day-bearing", "Sun path", () => !d(), () => state().azimuth,
       (n) => change(s => { s.azimuth = n; }), 359, 0, n => n + "°");
     add({
-      id: "fg-day-shadow", label: "Cached sun shadows",
-      on: () => !!d()?.shadows,
-      act: () => set({ shadows: !d()?.shadows }),
+      id: "fg-day-shadow", label: "Sun shadows", hidden: () => !d(),
+      on: () => castsShadows(state()),
+      act: () => change(s => castShadows(s, !castsShadows(s))),
     });
     add({ id: "fg-day-info", kind: "line", act() {},
-      label: () => d() ? "Time sets the light and sky. Walk to see shadows." : "Flat sky active. Set a time or adjust clouds to switch to daylight." });
+      label: () => d() ? "Time sets the light and sky. Shadows show when you walk." : "Flat sky active. Set a time or adjust clouds to switch to daylight." });
     const weather = () => state().climate;
     const space = () => !!d()?.space;
     const body = () => d()?.body ?? "Moon";

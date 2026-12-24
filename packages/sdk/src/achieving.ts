@@ -94,7 +94,7 @@ export function addAchievementControls(controls: Controls, opts: AchievingOption
       const others = h ? h.holders - (h.mine ? 1 : 0) : 0;
       const held = others > 0 ? ` Shown by ${others === 1 ? "1 other" : `${others} others`}${h!.known.length ? `, ${h!.known.length} you follow` : ""}.` : "";
       add({
-        id: `achievements-${one.id}`,
+        id: `achievements-${one.id}`, careful: false,
         icon: mine ? "check" : "step",
         on: () => mine,
         label: `${title}${about}.${held}`.replace(/\.\./g, "."),

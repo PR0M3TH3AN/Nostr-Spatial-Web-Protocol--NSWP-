@@ -9,11 +9,17 @@
  */
 import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
-import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout } from "./menu-drawing.js";
+import { barPresses, boxAt, caretAt, chatAt, keyRound, chatPresses, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sheetPresses, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout, type Writing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
+import { readersOf } from "./ui/chat-box.js";
 import type { Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { noteHit } from "./press-pointer.js";
+import type { PressBoard, PressBox } from "./press-boxes.js";
+import { paintOn, sheetPlaces } from "./sheet-place.js";
+import { fieldPart, KEY_SHEET, type KeySheet, type SheetKeys } from "./key-sheet.js";
+import type { AskWords } from "./menu-press.js";
+import { onSignerKey, signerKeyNow } from "./ui/identity.js";
 
 /** The sheet's width, in metres, floating (the owner's B) and on the wrist. */
 export const SHEET_M = { floating: 1.0, wrist: 0.36 } as const;
@@ -24,6 +30,11 @@ const BAR_GAP = 0.05;
 const BAR_TILT = (28 * Math.PI) / 180;
 /** The sheet's top, above where the console stands. */
 const TOP = 0.3;
+/** How tall the chat panel is while it is written in, in the flat menu's pixels. */
+const CHAT_WRITTEN = 560;
+const ROOM_MADE_MS = 500;
+/** How far the picture of a thing's place reaches round it, in the flat menu's pixels: its edge's own softness. */
+const ROUND = 2;
 /** Canvas pixels to each of the flat menu's: sharper than a Quest 3S shows the sheet. */
 const SCALE = 2;
 /**
@@ -52,6 +63,8 @@ export interface SheetMenu {
   paint(mount: "wrist" | "floating"): void;
   /** What this ray points at: "sheet:<id>", "bar:<id>", "pane" (the glass, nothing on it), or null. */
   pick(raycaster: THREE.Raycaster): string | null;
+  /** What of it can be pressed now, and where, the front one first (menu-aim.ts). */
+  boards(worn?: "left" | "right"): PressBoard[];
   /** How far along its ray the last `pick` met the menu, in metres. */
   readonly far: number;
   /** How wide the bar is, in metres at the menu's own size: 0 where none is shown. */
@@ -63,6 +76,13 @@ export interface SheetMenu {
   update(dt: number, session: XRSession | null | undefined, mount: "wrist" | "floating", presence: string): void;
   /** Whether a ray rests on it: the sticks are its, and don't walk or turn the visitor. */
   readonly holding: boolean;
+  /** A field of its own is being written in: it stands in front of the eyes, with the keys on its lower part. */
+  readonly writing: boolean;
+  /**
+   * The menu is put away. Within a moment of the first letter that is a page that makes room for a keyboard of the older
+   * kind: the keyboard goes on on a sheet of its own. Later it is the person, and the writing is over.
+   */
+  away(): void;
   /** For tests: the tabs, and the pressable things of the open tab, by their words. */
   describe(): { sections: string[]; buttons: string[]; lines: string[]; note: string; card: string; section: string };
   /** For tests: press the thing with these words. */
@@ -88,7 +108,7 @@ export interface SheetMenuOptions {
   motion: () => boolean;
   shown: () => boolean;
   /** Ask for words on the kit's keyboard (keyboard.ts, `ask`), for a typed row and the chat panel. Null: no keyboard. */
-  ask?: (o: { title: string; value?: string; maxLength?: number; multiline?: boolean }) => Promise<string | null>;
+  ask?: AskWords;
   /** Bring the menu up: the chat panel stands beside it, so asking for the panel brings it up too. */
   open?: () => void;
 }
@@ -97,14 +117,19 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   const order = opts.menuOrder ?? MENU_ORDER;
   const root = new THREE.Group();
   root.name = "nswp-menu-sheet";
-  const desk = createMenuDrawing(controls, { width: LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, workspace:true, ...(opts.localPanel && { localPanel: opts.localPanel }), shown: opts.shown });
-  const narrow = createMenuDrawing(controls, { width: LOOK.sheet.narrow, scale: SCALE, glass: 0.95, most: SHEET_MOST.wrist, shown: opts.shown });
+  const desk = createMenuDrawing(controls, { width: LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, workspace:true, aimedApart: true, ...(opts.localPanel && { localPanel: opts.localPanel }), shown: opts.shown });
+  const narrow = createMenuDrawing(controls, { width: LOOK.sheet.narrow, scale: SCALE, glass: 0.95, most: SHEET_MOST.wrist, aimedApart: true, shown: opts.shown });
   let mount: "wrist" | "floating" = "floating";
-  const drawing = (): MenuDrawing => (mount === "wrist" ? narrow : desk);
+  /** A field of the menu's being written in: what the keyboard says of it, where it is, and how to put the keyboard away. */
+  let writing: { w: Writing; on: "sheet" | "chat"; end: () => void; since: number } | null = null;
+  const typed = document.createElement("canvas");
+  /** What that picture shows: drawn once for each letter, however often the menu is looked over. */
+  let typedAs: { w?: Writing; L?: SheetLayout | ChatLayout } = {};
+  const drawing = (): MenuDrawing => (mount === "wrist" || writing?.on === "sheet" ? narrow : desk);
 
   const plane = (name: string, renderOrder: number) => {
     const material = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+    const mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
     mesh.name = name;
     mesh.renderOrder = renderOrder;
     return mesh;
@@ -112,8 +137,14 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   const sheet = plane("sheet", order);
   const bar = plane("bar", order);
   const piece = plane("forward", order + 1);
+  /** Each small picture's canvas, kept from one thing to the next. */
+  const cuts = new Map<THREE.Mesh, CanvasRenderingContext2D>();
   const chat = plane("chat", order);
   bar.rotation.x = -BAR_TILT;
+  /** On each: the words being typed, and over them what is pointed at, lit, or its slot while it has come forward. */
+  const [sheetWords, sheetSpot] = sheetPlaces(sheet);
+  const [, barSpot] = sheetPlaces(bar);
+  const [chatWords] = sheetPlaces(chat);
   piece.visible = false;
   chat.visible = false;
   chat.rotation.y = -CHAT_TURN;
@@ -133,25 +164,8 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   /** Where on the sheet the last ray met it, in the flat menu's pixels: where a press along a song's bar lands. */
   let lastPoint = { x: 0, y: 0 };
 
-  /** A canvas to a material: a new texture where its size has changed, the same one told to load again where not. */
-  const upload = (mesh: THREE.Mesh, canvas: HTMLCanvasElement) => {
-    const material = mesh.material as THREE.MeshBasicMaterial;
-    const had = material.map as THREE.CanvasTexture | null;
-    if (had && had.image === canvas && had.userData.w === canvas.width && had.userData.h === canvas.height) {
-      had.needsUpdate = true;
-      return;
-    }
-    had?.dispose();
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
-    texture.userData = { w: canvas.width, h: canvas.height };
-    material.map = texture;
-    material.needsUpdate = true;
-  };
-
   /** Metres to each of the flat menu's pixels, for the mount it is on. */
-  const perPx = () => (drawing().sheetLayout?.workspace ? 1.52 : SHEET_M[mount]) / (drawing().sheetLayout?.width ?? LOOK.sheet.wide);
+  const perPx = () => writing ? KEY_SHEET.perPx : (drawing().sheetLayout?.workspace ? 1.52 : SHEET_M[mount]) / (drawing().sheetLayout?.width ?? LOOK.sheet.wide);
 
   const place = () => {
     const d = drawing();
@@ -161,6 +175,16 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     const h = L.height * per;
     sheet.scale.set(L.width * per, h, 1);
     sheet.position.set(0, mount === "wrist" ? 0 : TOP - h / 2, 0);
+    if (writing) {
+      // Its middle, sideways, and where the field meets the keys are at the menu's own place (in-front.ts).
+      const [mesh, at] = writing.on === "sheet" ? [sheet, L] : [chat, chatLayout];
+      if (!at?.writing) return;
+      mesh.scale.set(at.width * per, at.height * per, 1);
+      mesh.position.set(0, (at.height / 2 - (at.height - at.writing.keys[0]!.y)) * per, 0);
+      mesh.rotation.y = 0;
+      return;
+    }
+    chat.rotation.y = -CHAT_TURN;
     if (chatLayout) {
       const cw = chatLayout.width * per;
       const ch = chatLayout.height * per;
@@ -178,53 +202,131 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   let aimed: string | null = null;
   let lift = 0;
   let pieceFor = "";
+  let pieceLifts = false;
   let barShown = false;
 
-  /** The thing come forward: its own piece of the same picture, lit, lifted off the sheet or the bar. */
-  const makePiece = (hit: string) => {
+  /**
+   * The thing pointed at, over the sheet or the bar, whose own picture stays as it is: only this one thing is drawn, on a
+   * small canvas, and sent to the graphics chip (trials/menu-row-cost.mjs). `lifts`: it comes forward, and an empty
+   * slot is shown in its place. Else it is shown there itself, lit.
+   */
+  const makePiece = (hit: string, lifts: boolean) => {
     const d = drawing();
-    const view = headsetBar(controls.view());
     const onBar = hit.startsWith("bar:");
     const id = hit.slice(onBar ? 4 : 6);
-    let box: MenuBox | null = null;
-    const full = document.createElement("canvas");
-    const g = full.getContext("2d")!;
-    if (onBar) {
-      const B = d.barLayout;
-      box = B?.keys.find((k) => k.id === id) ?? null;
-      if (!B || !box) return false;
-      full.width = Math.round(B.width * SCALE);
-      full.height = Math.round(B.height * SCALE);
-      drawBar(g, view, B, { scale: SCALE, glass: 0.95, hot: id, open: d.section });
-      box = { ...box, y: box.y - 6, h: box.h + 6 };
-    } else {
-      const L = d.sheetLayout;
-      if (!L) return false;
-      box = boxAt(L, id, d.rowsScroll);
-      if (!box) return false;
-      full.width = Math.round(L.width * SCALE);
-      full.height = Math.round(L.height * SCALE);
-      drawSheet(g, view, L, { scale: SCALE, glass: 0.95, hot: id, rowsScroll: d.rowsScroll });
-    }
-    const cut = document.createElement("canvas");
-    cut.width = Math.max(1, Math.round(box.w * SCALE));
-    cut.height = Math.max(1, Math.round(box.h * SCALE));
-    cut.getContext("2d")!.drawImage(full, box.x * SCALE, box.y * SCALE, box.w * SCALE, box.h * SCALE, 0, 0, cut.width, cut.height);
-    upload(piece, cut);
-    const per = perPx();
+    const S = onBar ? null : d.sheetLayout;
+    const B = onBar ? d.barLayout : null;
+    let box: MenuBox | null = S ? boxAt(S, id, d.rowsScroll) : (B?.keys.find((k) => k.id === id) ?? null);
+    if (!box) return false;
+    if (onBar) box = { ...box, y: box.y - 6, h: box.h + 6 };
+    const view = headsetBar(controls.view());
+    const w = S?.writing ? writing?.w : undefined;
+    const cut = (mesh: THREE.Mesh, look: { hot?: string; hollow?: string }, by: number) => {
+      const g = (cuts.get(mesh) ?? cuts.set(mesh, document.createElement("canvas").getContext("2d")!).get(mesh))!;
+      // Whole canvas pixels of the picture under it, so that the two lie true to each other.
+      const x = Math.floor((box.x - by) * SCALE) / SCALE;
+      const y = Math.floor((box.y - by) * SCALE) / SCALE;
+      const part = { x, y, w: Math.ceil((box.x + box.w + by) * SCALE) / SCALE - x, h: Math.ceil((box.y + box.h + by) * SCALE) / SCALE - y };
+      g.canvas.width = Math.max(1, Math.round(part.w * SCALE));
+      g.canvas.height = Math.max(1, Math.round(part.h * SCALE));
+      if (S) drawSheet(g, view, S, { scale: SCALE, glass: 0.95, ...look, rowsScroll: d.rowsScroll, part, ...(w ? { writing: w } : {}) });
+      else drawBar(g, view, B!, { scale: SCALE, glass: 0.95, ...look, open: d.section, part });
+      return part;
+    };
     const from = onBar ? bar : sheet;
+    const L = (S ?? B)!;
+    const p = cut(from, lifts ? { hollow: id } : { hot: id }, ROUND);
+    (onBar ? barSpot : sheetSpot).show(cuts.get(from)!.canvas, p, L);
+    if (!lifts) return true;
+    const at = cut(piece, { hot: id }, 0);
+    paintOn(piece, cuts.get(piece)!.canvas);
     // Where its middle is, on the sheet or the bar, in the console's own space.
-    const L = onBar ? d.barLayout! : d.sheetLayout!;
-    const local = new THREE.Vector3(((box.x + box.w / 2) / L.width - 0.5), 0.5 - (box.y + box.h / 2) / L.height, 0);
+    const per = perPx();
     from.updateMatrix();
-    local.applyMatrix4(from.matrix);
-    piece.position.copy(local);
+    piece.position.set((at.x + at.w / 2) / L.width - 0.5, 0.5 - (at.y + at.h / 2) / L.height, 0).applyMatrix4(from.matrix);
     piece.rotation.copy(from.rotation);
-    piece.scale.set(box.w * per * 1.03, box.h * per * 1.03, 1);
+    piece.scale.set(at.w * per * 1.03, at.h * per * 1.03, 1);
     piece.userData.normal = new THREE.Vector3(0, 0, 1).applyEuler(from.rotation);
-    piece.userData.base = local.clone();
+    piece.userData.base = piece.position.clone();
     return true;
   };
+
+  /** The words as they are now, on the sheet or the chat panel: the field alone is drawn, the rest stays as it was sent. */
+  const typeIn = (mesh: THREE.Mesh, L: SheetLayout | ChatLayout | null, w: Writing) => {
+    if (!L?.writing || (typedAs.w === w && typedAs.L === L)) return;
+    typedAs = { w, L };
+    const view = headsetBar(controls.view());
+    const part = fieldPart(L.writing.field);
+    typed.width = part.w * SCALE;
+    typed.height = part.h * SCALE;
+    const g = typed.getContext("2d")!;
+    if (mesh === chat) drawChat(g, view, L as ChatLayout, { scale: SCALE, glass: 0.95, writing: w, part });
+    else drawSheet(g, view, L as SheetLayout, { scale: SCALE, glass: 0.95, writing: w, rowsScroll: drawing().rowsScroll, part });
+    (mesh === chat ? chatWords : sheetWords).show(typed, part, L);
+  };
+  /** How tall the chat's field is with these words: a line more, and the panel is laid out anew. */
+  const chatFieldTall = (w: Writing) => (chatSide ? (layChat(controls.view(), chatSide, { measure, height: CHAT_WRITTEN, width: KEY_SHEET.width, writing: w }).writing?.field.h ?? 0) : 0);
+
+  /** One of the menu's fields, for the keyboard to be drawn under (key-sheet.ts). */
+  const keySheet = (on: "sheet" | "chat"): KeySheet => ({
+    write(w, end) {
+      if (w && !(root.visible && opts.shown())) return;
+      const first = !writing && !!w;
+      if (first) narrow.section = desk.section;
+      writing = w ? { w, on, end: end ?? writing?.end ?? (() => {}), since: writing?.since ?? performance.now() } : null;
+      narrow.writing = writing?.on === "sheet" ? w : null;
+      if (first || !w) {
+        aimed = chatHot = null;
+        chatDrawn = "";
+        typedAs = {};
+        sheetWords.clear();
+        chatWords.clear();
+        desk.again();
+        narrow.again();
+      }
+      s.paint(mount);
+    },
+    get keys(): SheetKeys | null {
+      if (!writing || !root.visible || !opts.shown()) return null;
+      const { w } = writing;
+      const L = on === "chat" ? chatLayout : drawing().sheetLayout;
+      const at = L?.writing;
+      if (!L || !at) return null;
+      const view = controls.view();
+      return { ...at, surface: on === "chat" ? chat : sheet, width: L.width, height: L.height, round: keyRound(view), caretAt: (x, y) => caretAt(view, on === "chat" ? "panels" : "console", measure, at.words, w, x, y) };
+    },
+  });
+  /**
+   * What was typed and not sent, by its field and what that was about (another person's letter is another thing), with what
+   * the field held then: there again the next time it is pressed, for the same thing, while that is as it was. It is
+   * whoever's typed it, and forgotten as somebody signs in or out.
+   */
+  const unsent = new Map<string, { words: string; held: string }>();
+  let typist = signerKeyNow();
+  onSignerKey(() => {
+    const now = signerKeyNow();
+    if (now === typist) return;
+    typist = now;
+    unsent.clear();
+  });
+  const askOn = async (on: "sheet" | "chat", id: string, o: Parameters<AskWords>[0]): Promise<string | null> => {
+    const spot = o.about ? JSON.stringify([id, o.about]) : null;
+    const held = o.value ?? "";
+    const was = spot ? unsent.get(spot) : undefined;
+    const value = was?.held === held ? was.words : o.value;
+    const by = typist;
+    let left = value ?? "";
+    const under = keySheet(on);
+    const text = await opts.ask!({ ...o, ...(value ? { value } : {}), id, on: { write: (w, end) => ((left = w?.words ?? left), under.write(w, end)), get keys() { return under.keys; } } });
+    if (spot && by === typist) {
+      if (text === null && left.trim() && left !== held) unsent.set(spot, { words: left, held });
+      else unsent.delete(spot);
+    }
+    return text;
+  };
+  /** Who writes on a side of the chat panel, and to whom: the room, their own feed, or the one person. */
+  const readers = (side: ChatSide): string => `${signerKeyNow()} ${readersOf(controls, side)}`;
+  let writingTo = "";
 
   /** The chat panel, beside the floating sheet, while a side of it is up and there is a side to show. */
   const paintChat = () => {
@@ -232,17 +334,25 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     const sides = chatSides(view);
     if (chatSide && !sides.includes(chatSide)) chatSide = sides[0] ?? null;
     const L = drawing().sheetLayout;
-    const show = !!chatSide && mount === "floating" && !!L && !L.local;
+    const w = writing?.on === "chat" ? writing.w : undefined;
+    // Another conversation came up, or somebody else signed in: those words weren't for them. They wait where they belong.
+    if (w && (!chatSide || readers(chatSide) !== writingTo)) {
+      const mine = writing!.since;
+      queueMicrotask(() => writing?.since === mine && writing.end());
+    }
+    const show = !!chatSide && mount === "floating" && !!L && !L.local && writing?.on !== "sheet";
     chat.visible = show;
     if (!show || !chatSide || !L) return;
-    const sig = JSON.stringify([chatSide, view.theme, view.chat.version, view.feed.version, view.letters.version, view.letters.suggestion, sides, chatHot, L.height, Math.floor(Date.now() / 60000)]);
-    if (sig === chatDrawn) return;
+    const sig = JSON.stringify([chatSide, view.theme, view.chat.version, view.feed.version, view.letters.version, view.letters.suggestion, sides, chatHot, L.height, w ? { ...w, words: "", caret: 0, says: !!w.says } : null, w ? chatFieldTall(w) : 0, Math.floor(Date.now() / 60000)]);
+    if (sig === chatDrawn) return w && typeIn(chat, chatLayout, w);
     chatDrawn = sig;
-    chatLayout = layChat(view, chatSide, { measure, height: L.height });
+    chatLayout = layChat(view, chatSide, { measure, height: w ? CHAT_WRITTEN : L.height, ...(w ? { width: KEY_SHEET.width, writing: w } : {}) });
     chatCanvas.width = Math.round(chatLayout.width * SCALE);
     chatCanvas.height = Math.round(chatLayout.height * SCALE);
-    drawChat(chatG, view, chatLayout, { scale: SCALE, glass: 0.95, hot: chatHot });
-    upload(chat, chatCanvas);
+    drawChat(chatG, view, chatLayout, { scale: SCALE, glass: 0.95, hot: chatHot, ...(w ? { writing: w } : {}) });
+    paintOn(chat, chatCanvas);
+    chatWords.clear();
+    typedAs = {};
     place();
     if (chatSide === "room") controls.chat.seen();
     if (chatSide === "letters") controls.letters.seen();
@@ -263,17 +373,30 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     const side = chatSide;
     const ask =
       side === "feed"
-        ? { title: "Write a post. Done sends it out, for anyone to read.", maxLength: view.feed.limit, ...(view.feed.unsent ? { value: view.feed.unsent } : {}) }
+        ? { title: "Write a post, for anyone to read.", maxLength: view.feed.limit, ...(view.feed.unsent ? { value: view.feed.unsent } : {}) }
         : side === "letters"
-          ? { title: `Write to ${view.letters.with}. Only they can read it. Done sends it.`, maxLength: view.letters.limit, multiline: true }
-          : { title: "Write to the room. Done sends it.", maxLength: view.chat.limit };
-    void opts.ask(ask).then((text) => {
+          ? { title: `Write to ${view.letters.with}. Only they can read it.`, maxLength: view.letters.limit, multiline: true }
+          : { title: "Write to the room.", maxLength: view.chat.limit };
+    const about = (writingTo = readers(side));
+    void askOn("chat", "chat-write", { ...ask, about, does: side === "feed" ? "Post" : "Send" }).then((text) => {
       if (!text?.trim()) return;
+      if (readers(side) !== about) return controls.say("Not sent: who it would go to has changed.");
       const trouble = side === "feed" ? controls.feed.send(text) : side === "letters" ? controls.letters.send(text) : controls.chat.send(text);
       if (trouble) controls.say(trouble);
     });
   };
+  const lifts = (dt: number) => {
+    // Coming forward, eased, over its time.
+    if (piece.visible && piece.userData.base) {
+      lift = Math.min(1, lift + dt / FORWARD.takes);
+      const eased = 1 - (1 - lift) * (1 - lift);
+      piece.position.copy(piece.userData.base as THREE.Vector3).addScaledVector(piece.userData.normal as THREE.Vector3, eased * FORWARD.by);
+    }
+  };
   let far = Infinity;
+  let kept: { L: SheetLayout; rows: number; tabs: number; boxes: PressBox[] } | null = null;
+  let keptChat: { L: ChatLayout; boxes: PressBox[] } | null = null;
+  let keptBar: { B: NonNullable<MenuDrawing["barLayout"]>; boxes: PressBox[] } | null = null;
   const s: SheetMenu = {
     surface: sheet,
     get far() { return far; },
@@ -310,6 +433,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     paint(next) {
       mount = next;
       const d = drawing();
+      sheet.visible = writing?.on !== "chat";
       const forward = opts.motion();
       const hit = aimed;
       d.aimed = hit?.startsWith("sheet:") ? hit.slice(6) : null;
@@ -318,24 +442,28 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       // down: it is lit where it is, as on a flat screen.
       d.hollow = forward ? d.aimed : null;
       d.barHollow = forward ? d.barAimed : null;
-      const before = [d.sheet.width, d.sheet.height, d.bar.width, d.bar.height].join();
       const repainted = d.paint();
       if (repainted) {
-        upload(sheet, d.sheet);
-        if (d.barLayout?.keys.length) upload(bar, d.bar);
-        void before;
+        paintOn(sheet, d.sheet);
+        if (d.barLayout?.keys.length) paintOn(bar, d.bar);
+        sheetWords.clear();
+        typedAs = {};
         place();
       }
+      if (writing?.on === "sheet" && !repainted) typeIn(sheet, d.sheetLayout, writing.w);
       paintChat();
-      const wantPiece = !d.sheetLayout?.workspace && forward && hit && hit !== "pane" && !hit.startsWith("chat:") ? hit : "";
-      if (wantPiece !== pieceFor) {
+      // On a world's workspace the row is lit in its own drawing; the bar under it is the kit's.
+      const wantPiece = hit && (hit.startsWith("bar:") || (hit.startsWith("sheet:") && !d.sheetLayout?.workspace && hit !== `sheet:${writing?.w.id}`)) ? hit : "";
+      // Drawn anew too where the menu was under it, the same thing still pointed at: its words may have changed (a switch
+      // row just pressed reads "on", then "off"). It stays as far forward.
+      const other = wantPiece !== pieceFor || forward !== pieceLifts;
+      if (other || (wantPiece && repainted)) {
+        if (other) lift = 0;
         pieceFor = wantPiece;
-        lift = 0;
-        piece.visible = !!wantPiece && makePiece(wantPiece);
-      } else if (wantPiece && repainted) {
-        // The same thing still pointed at, the menu drawn anew under it: its words may have changed (a switch row
-        // just pressed reads "on", then "off"), so it is cut again from the new picture. It stays as far forward.
-        piece.visible = makePiece(wantPiece);
+        pieceLifts = forward;
+        sheetSpot.clear();
+        barSpot.clear();
+        piece.visible = !!wantPiece && makePiece(wantPiece, forward) && forward;
       }
     },
     pick(raycaster) {
@@ -350,6 +478,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
           const id = chatAt(chatLayout, onChat.uv.x * chatLayout.width, (1 - onChat.uv.y) * chatLayout.height);
           return id ? `chat:${id}` : "pane";
         }
+        if (writing?.on === "chat") return null;
       }
       const onSheet = raycaster.intersectObject(sheet, false)[0];
       if (onSheet?.uv) {
@@ -382,6 +511,26 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       }
       return null;
     },
+    boards(worn) {
+      const d = drawing();
+      const L = d.sheetLayout;
+      if (!L) return [];
+      const named = (of: string, boxes: PressBox[]) => boxes.map((b) => ({ ...b, id: `${of}:${b.id}` }));
+      const board = (surface: THREE.Mesh, size: { width: number; height: number }, boxes: PressBox[]): PressBoard => ({ surface, width: size.width, height: size.height, boxes, menu: true, ...(worn ? { worn } : {}) });
+      // Kept until something is laid out anew or slid: this is asked for every frame the menu is up.
+      // The field being written in is the keyboard's (key-sheet.ts).
+      const others = (boxes: PressBox[]) => (writing ? boxes.filter((b) => b.id !== writing!.w.id && b.id !== "chat-send" && b.id !== "chat-suggestion") : boxes);
+      if (kept?.L !== L || kept.rows !== d.rowsScroll || kept.tabs !== L.tabsScroll) kept = { L, rows: d.rowsScroll, tabs: L.tabsScroll, boxes: named("sheet", others(sheetPresses(L, d.rowsScroll))) };
+      if (chatLayout && keptChat?.L !== chatLayout) keptChat = { L: chatLayout, boxes: named("chat", others(chatPresses(chatLayout))) };
+      if (writing?.on === "chat") return chat.visible && chatLayout ? [board(chat, chatLayout, keptChat!.boxes)] : [];
+      const B = d.barLayout;
+      if (B && keptBar?.B !== B) keptBar = { B, boxes: named("bar", barPresses(B)) };
+      return [
+        ...(chat.visible && chatLayout ? [board(chat, chatLayout, keptChat!.boxes)] : []),
+        { ...board(sheet, L, kept.boxes), ...(L.workspacePanels ? { areas: L.workspacePanels } : {}) },
+        ...(barShown && bar.visible && B ? [board(bar, B, keptBar!.boxes)] : []),
+      ];
+    },
     aim(hit) {
       if (hit === aimed) return;
       aimed = hit;
@@ -389,9 +538,18 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       s.paint(mount);
     },
     press(hit) {
+      // Another row, a tab: the writing is over, and what was typed waits in its field.
+      // Slid along the tabs, it goes on; a song's bar is only where it was on the sheet that was up.
       const d = drawing();
+      if (writing && !["sheet:tabs-left", "sheet:tabs-right"].includes(hit)) {
+        if (hit === "pane") return;
+        const { sheetLayout: L, rowsScroll } = d;
+        writing.end();
+        if (L && boxAt(L, hit.slice(6), rowsScroll)?.kind === "slider") return;
+      }
       if (hit.startsWith("sheet:local:")) {
-        d.sheetLayout?.local?.press(hit.slice(6));
+        const L = d.sheetLayout;
+        if (!L?.tabs.find((b) => b.id === hit.slice(6))?.off) L?.local?.press(hit.slice(6));
         return;
       }
       if (hit.startsWith("chat:")) {
@@ -415,7 +573,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       }
       const said = pressMenu(controls, d, hit.startsWith("sheet:") ? hit.slice(6) : hit, {
         at: lastPoint,
-        ...(opts.ask ? { ask: opts.ask } : {}),
+        ...(opts.ask ? { ask: (o) => askOn("sheet", o.id ?? "", o) } : {}),
         measure,
         section: () => s.section,
         setSection: (id) => (s.section = id),
@@ -425,9 +583,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     },
     update(dt, session, next, presence) {
       mount = next;
-      barShown = next === "floating" && s.barWide(presence) > 0;
+      barShown = !writing && next === "floating" && s.barWide(presence) > 0;
       bar.visible = barShown;
       // The sticks, while a ray is on the sheet: up and down the list, or along the strip of tabs.
+      if (writing) return lifts(dt);
       if (aimed && aimed !== "pane" ? aimed.startsWith("sheet:") : aimed === "pane") {
         let x = 0;
         let y = 0;
@@ -452,12 +611,18 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
           s.paint(mount);
         }
       }
-      // Coming forward, eased, over its time.
-      if (piece.visible && piece.userData.base) {
-        lift = Math.min(1, lift + dt / FORWARD.takes);
-        const eased = 1 - (1 - lift) * (1 - lift);
-        piece.position.copy(piece.userData.base as THREE.Vector3).addScaledVector(piece.userData.normal as THREE.Vector3, eased * FORWARD.by);
-      }
+      lifts(dt);
+    },
+    get writing() {
+      return !!writing;
+    },
+    away() {
+      if (!writing) return;
+      const { since, end } = writing;
+      if (performance.now() - since > ROOM_MADE_MS) return end();
+      writing = narrow.writing = null;
+      chatDrawn = "";
+      desk.again();
     },
     get holding() {
       return aimed !== null && !aimed.startsWith("chat:");

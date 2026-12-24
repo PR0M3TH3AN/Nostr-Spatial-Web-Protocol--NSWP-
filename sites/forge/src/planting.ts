@@ -1,17 +1,18 @@
 import { flora, isGrown, isLow, tallness } from "./flora.js";
-import { frondAtlas, glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
+import { glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
 import { clumps, growClump, type ClumpName } from "./clump-recipe.js";
 import { growLow, lowRecipes, type LowName } from "./low-recipe.js";
-import { forgeLighting } from "./light-lod.js";
+import { leafLighting } from "./leaf-light.js";
 import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
 import { detailAt, type Detail } from "./detail.js";
-import {oak,oakAtlas} from "./oak.js";
+import {oak} from "./oak.js";
 import type {Growth} from "./growth.js";
 import {prepareRoots,rootStride,type PreparedRoots} from "./prepared-roots.js";
 import {windGLSL,type Wind} from "./wind.js";
 import * as T from "three";
-import {needles} from "./needles.js";
+import { LeafPictures } from "./leaf-pictures.js";
+import {evergreen,roughBark} from "./evergreen.js";
 import {canopy} from "./canopy.js";
 import {cardGeometry} from "./plant-card-draw.js";
 import {PlantCards} from "./plant-cards.js";
@@ -44,8 +45,11 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 // Original templates remain unchanged for worlds saved before styled oaks.
 /** How far a tree keeps its full shape, in metres for a tree of the first oak's size, and how many full trees there are at most: in number, and in triangles together. */
 export const treeNear = 18, treeCount = 40, treeBudget = 50000;
+/** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
+export const oakNear = 12;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   if(kind==="oak"&&form?.style)return oak(form,detail);
+  if(kind==="pine")return detail ? shaped(evergreen(form),form) : canopy("pine",form);
   if(isGrown(kind)){
     const seed=form?.seed??359,leafy=(form?.density??4)/4;
     return shaped(isLow(kind) ? growLow(lowRecipes[kind as LowName],seed,detail,leafy) :
@@ -54,7 +58,6 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   const points: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
-  const fans:number[]=[];
   const vert = ([x, y, z]: V, c: T.Color) => {
     points.push(x, y, z);
     colors.push(c.r, c.g, c.b);
@@ -93,7 +96,6 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
       }
     }
   };
-  const pine = kind === "pine";
   if(kind==="fern"){
     for(let i=0;i<branches*2+1;i++){
       const a=i*(2.4+twist*.3),l=.29+random()*.30,h=.21+random()*.22;
@@ -129,56 +131,14 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
         [0, -0.3, 0],
         [0, 0.48, 0],
         [0.07, 1.7, 0.02],
-        [0, pine ? 4 : 2.9, 0],
+        [0, 2.9, 0],
       ],
       [0.26, 0.15, 0.12, 0.05],
       6,
       0x996347,
       0.15,
     );
-    if (pine) {
-      for (let j = 0; j < branches; j++) {
-        const step=j*3/(branches-1);
-        const y = 2.08 + step * 0.47,
-          r = 1.32 - 0.21 * step;
-        // Keep the opaque core away from eye level. Individual sprigs
-        // carry the outer silhouette at walking distances.
-        const core=detail===2?.48:detail?.56:1;
-        const lift=(1-core)*.68*r;
-        ring(
-          [
-            [0, y - .15 + lift, 0],
-            [0, y+lift, 0],
-            [0, y + .39 + lift, 0],
-            [0.06+twist*.16, y + 1.75, 0],
-          ],
-          [0, r*core, r*core*.66, 0],
-          9,
-          [0x286353, 0x38775b, 0x598958, 0x84ab6e][Math.round(step)],
-          0.36,
-        );
-        // Staggered, creased branch fans grow from the same tier at both
-        // distances. Keep the original far silhouette and RNG sequence.
-        if (detail) {
-          const count = detail === 2 ? 6 : 5;
-          for (let i = 0; i < count; i++) {
-            const a = i * Math.PI * 2 / count + j * 1.83 + twist;
-            const length = r * (1.06 + .25 * Math.sin(a * 5 + j));
-            const dx = Math.cos(a), dz = Math.sin(a);
-            const c = new T.Color([0x24574a,0x336954,0x4f825d,0x719867][Math.round(step)])
-              .multiplyScalar(.91 + .23 * Math.cos(a * 3));
-            const fan = (d: number, h: number, w: number) =>
-              vert([length * (dx*d - dz*w), y + h*r, length * (dz*d + dx*w)], c);
-            const drop=.08*Math.cos(a*4+j);
-            const root = fan(.08,.8,0), left = fan(.83,drop-.04,-.32),
-              ridge = fan(.75,.23+drop,0), right = fan(.83,drop-.04,.32), tip = fan(1.12,drop-.07,0);
-            fans.push(root);
-            indices.push(root,ridge,left,root,right,ridge,left,ridge,tip,ridge,right,tip);
-          }
-        }
-      }
-    } else
-      for (let j = 0; j <= branches; j++) {
+    for (let j = 0; j <= branches; j++) {
         const a = j * 6.28/branches + 0.2 + twist*j*.23,
           x = j === branches ? 0 : Math.cos(a) * 0.89,
           z = j === branches ? 0 : Math.sin(a) * 0.89,
@@ -235,11 +195,6 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
     }
   }
   const g = new T.BufferGeometry();
-  if(fans.length){
-    const uv=new Float32Array(points.length/3*2).fill(.5);
-    for(const root of fans)uv.set([.5,0,0,.64,.5,.6,1,.64,.5,1],root*2);
-    g.setAttribute("uv",new T.BufferAttribute(uv,2));
-  }
   g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   // Flex per template vertex. Roots stay fixed and the upper crown bends
@@ -281,6 +236,7 @@ export class Planting {
   private miniature=false;
   private coverFade={value:0};
   readonly cards=new PlantCards(this.material);
+  readonly leaves=new LeafPictures();
   private coverCells=new Map<number,{x:number;z:number;active:boolean;plants:Instance[]}>();
   private activeCover:Instance[]=[];
   // Dense grass already fades out completely at 22 m. Keep the 23/24 m
@@ -443,7 +399,7 @@ export class Planting {
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*tall*p.size;
       p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:1);
-      if(this.simple || p.distance>=treeNear)this.change(p,0,blend);
+      if(this.simple || p.distance>=(p.kind==="oak"?oakNear:treeNear))this.change(p,0,blend);
       else this.closeTrees.push(p);
     }
     if(miniature!==this.miniature){
@@ -572,7 +528,7 @@ export class Planting {
         }
         `);
       // Complementary coverage, opaque depth writes and no sorted alpha pass.
-      shader.fragmentShader="varying float vForgeFade;\n"+shader.fragmentShader.replace("#include <lights_fragment_begin>",forgeLighting).replace(
+      shader.fragmentShader="varying float vForgeFade;\n"+shader.fragmentShader.replace("#include <lights_fragment_begin>",leafLighting).replace(
         "#include <clipping_planes_fragment>",`#include <clipping_planes_fragment>
         if(vForgeFade!=0.){
           float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
@@ -657,9 +613,11 @@ export class Planting {
   private pineMaterial(){
     if(!this.spruce){
       this.spruce=this.material.clone();
-      this.spruce.onBeforeCompile=this.material.onBeforeCompile;
-      this.spruce.alphaTest=.43;
-      this.spruce.map=needles();
+      this.spruce.onBeforeCompile=(shader,renderer)=>{this.material.onBeforeCompile(shader,renderer);glow(shader);roughBark(shader);};
+      this.spruce.customProgramCacheKey=()=>"forge-evergreen";
+      this.spruce.flatShading=false;
+      this.spruce.alphaTest=.4;
+      this.spruce.map=this.leaves.take("needles");
     }
     return this.spruce;
   }
@@ -670,7 +628,7 @@ export class Planting {
       this.frond.onBeforeCompile=(shader,renderer)=>{this.material.onBeforeCompile(shader,renderer);glow(shader);};
       this.frond.flatShading=false;
       this.frond.alphaTest=.4;
-      this.frond.map=frondAtlas();
+      this.frond.map=this.leaves.take("fronds");
     }
     return this.frond;
   }
@@ -681,7 +639,7 @@ export class Planting {
     material.onBeforeCompile = this.material.onBeforeCompile;
     material.flatShading = false;
     if (textured) {
-      material.map = oakAtlas();
+      material.map = this.leaves.take("oak");
       material.alphaTest = 0.44;
       this.natural = material;
     } else this.wood = material;
@@ -740,7 +698,9 @@ export class Planting {
       const solid=!grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
       const geometry=far ? cardGeometry(far.card,solid) : solid;
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
-      mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
+      const batch = mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
+      // A whole tree's leaves cover what is behind them. At most a few dozen trees are whole at a time.
+      batch.nearFirst = p.trunk>0 && detail===2 && !far;
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1));
       mesh.castShadow = !grass;
       if(far){

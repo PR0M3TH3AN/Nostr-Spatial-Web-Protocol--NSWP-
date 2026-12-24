@@ -1,4 +1,4 @@
-import { fitted } from "./openings.js";
+import { entrance, fitted, readEntrance, stairWidth, standardDoor } from "./openings.js";
 import { inn, stairClearance } from "./inn.js";
 import { approachPoint, intersectRims, solids, worldPoint, type Point } from "./sketch.js";
 import { radians, toPlan, type Frame } from "./frame.js";
@@ -19,10 +19,11 @@ export const MAX_PARTS = 80;
 // One room has at most 1 slab, 4 × (4 wall fragments + 4 trim pieces),
 // 1 ceiling, up to 24 decorative pieces and 15 steps. No overlapping cutters or boolean meshes.
 export function architecture(b: Block, cuts: Sockets = {}): Part[] {
+  readEntrance(b); // A drag shows its walls before the world is checked.
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
-  if (!b.openings && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
+  if (!b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
     return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));
   const { x, y, z, w, d, h, thickness: t } = b;
   const style = roomStyle(b);
@@ -34,27 +35,31 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
     const across = side.endsWith("X"), sign = side[0] === "+" ? 1 : -1;
     const width = across ? d : w, start = across ? z : x;
     const edge = (across ? x : z) + (sign > 0 ? across ? w : d : 0);
-    const inset = across ? t : 0;
-    const span = width - 2 * inset;
+    // The X walls stand between the Z walls. Where one of those is gone they run on to the edge of the floor.
+    const inset = across && !b.gone?.includes("-Z") ? t : 0, outset = across && !b.gone?.includes("+Z") ? t : 0;
+    const span = width - inset - outset;
     const add = (u: number, bottom: number, length: number, height: number, depth = t, offset = -t, detail = false) => {
       if (length <= 0 || height <= 0) return;
       const v = sign > 0 ? edge + offset : edge - offset - depth;
       out.push({ x: across ? v : start + u, z: across ? start + u : v, y: y + bottom,
         w: across ? depth : length, d: across ? length : depth, h: height, detail, accent: detail });
     };
+    const gone = !!b.gone?.includes(side);
+    if (!gone) {
     const linked = cuts[side] !== undefined;
     const passage = linked || side === front;
+    const door = linked ? standardDoor : entrance(b);
     const center = linked ? cuts[side]! - start : width / 2;
     const manual=fitted(b,side,width,t+250,linked);
-    const bays=manual??(passage||b.windows?[{center,width:passage?1500:Math.min(style.window,span-600),
-      sill:passage?0:style.sill,head:passage?2200:style.head}]:[]);
+    const bays=manual??(passage||b.windows?[{center,width:passage?door.width:Math.min(style.window,span-600),
+      sill:passage?0:style.sill,head:passage?door.height:style.head}]:[]);
     let cursor=inset;
     for (const [i,bay] of bays.entries()) {
       const {width:opening,sill,head,center}=bay;
       const a = center - opening / 2, end = a + opening;
       add(cursor,0,a-cursor,h);
       cursor=end;
-      if(i===bays.length-1)add(end,0,width-inset-end,h);
+      if(i===bays.length-1)add(end,0,width-outset-end,h);
       add(a,head,opening,h-head);
       add(a,0,opening,sill);
       if (b.trim && !linked) {
@@ -82,7 +87,7 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
       if (b.profile) {
         const post = b.profile === "timber" ? 155 : b.profile === "civic" ? 250 : 120;
         const gap = b.profile === "hull" ? Math.min(230,span/12) : 0;
-        for (const u of [inset+gap,width-inset-post-gap]) {
+        for (const u of [inset+gap,width-outset-post-gap]) {
           add(u,0,post,h-band,85,0,true);
           if (b.profile === "tower") out[out.length-1].glow = true;
         }
@@ -92,16 +97,17 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
             add(start,0,bay.center-bay.width/2-start,180,90,0,true);
             start=bay.center+bay.width/2;
           }
-          add(start,0,width-inset-start,180,90,0,true);
+          add(start,0,width-outset-start,180,90,0,true);
         }
-        if (b.profile === "civic" && passage) add(center-1100,2250,2200,125,550,0,true);
+        if (b.profile === "civic" && passage) add(center-door.width/2-350,door.height+50,door.width+700,125,550,0,true);
       }
     }
+    }
     if (side === front && b.steps) {
-      const count = stairCount(b.steps);
+      const count = stairCount(b.steps), wide = stairWidth(b);
       for (let i = 0; i < count; i++) {
         const height = b.steps - Math.round((i + 1) * b.steps / (count + 1));
-        add(width/2 - 900, -b.steps, 1800, height, 320, i*320);
+        add(width/2 - wide/2, -b.steps, wide, height, 320, i*320);
         out[out.length-1].support = true;
       }
     }
@@ -133,8 +139,9 @@ function overlapsPlan(a: Part, fa: Frame | undefined, b: Part, fb: Frame | undef
 export function passageSpace(b: Block, face: Face, center: number): Part {
   const across = face.endsWith("X");
   const edge = (across ? b.x : b.z) + (face[0] === "+" ? across ? b.w : b.d : 0);
-  return { x: across ? edge-700 : center-750, y: b.y, z: across ? center-750 : edge-700,
-    w: across ? 1400 : 1500, h: 2200, d: across ? 1500 : 1400 };
+  const { width, height } = standardDoor;
+  return { x: across ? edge-700 : center-width/2, y: b.y, z: across ? center-width/2 : edge-700,
+    w: across ? 1400 : width, h: height, d: across ? width : 1400 };
 }
 
 export function connection(s: Studio, index: number, face: Face) {
@@ -172,7 +179,8 @@ export function validateClearance(s: Studio, previous?: Studio) {
   // to the sockets. Match duplicates once each, even after a block deletion.
   const kept = new Set<number>();
   if (previous) {
-    const key = (b: Block, socket: Sockets) => JSON.stringify([b, socket]);
+    // A material on a wall takes no room.
+    const key = (b: Block, socket: Sockets) => JSON.stringify([b.skins ? { ...b, skins: undefined } : b, socket]);
     const old = sockets(previous.blocks, previous.joints);
     const counts = new Map<string, number>();
     previous.blocks.forEach((b,i) => {
@@ -259,11 +267,16 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   const source=s.blocks[index];
   if(source.type!=="room"||source.sketch||depth<3000||!Number.isSafeInteger(depth))
     throw Error("Choose a rectangular room and at least 3 m of depth.");
+  if(source.gone?.includes(side))throw Error("Choose a side that still has its wall.");
   if(source.openings?.some(o=>o.wall===side)||connection(s,index,side))
     throw Error("Choose a free wall without fitted openings.");
   const wing:Block={...source,door:side===(source.door??"+Z")?side:opposite[side]};
   delete wing.steps;
   delete wing.openings;
+  delete wing.gone;
+  delete wing.skins;
+  delete wing.doorWidth;
+  delete wing.doorHeight;
   if(wing.loft){wing.h-=wing.loft.rise;delete wing.loft;}
   const alongX=side.endsWith("X");
   if(alongX){wing.x+=side==="+X"?source.w:-depth;wing.w=depth;}

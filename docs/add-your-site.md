@@ -142,7 +142,9 @@ that is only an ordinary web page gives a `flat` instead, added to
 360° picture, at most 4096 × 2048 and 2 MB. Name the file by its SHA-256
 (`sha256sum picture.webp`) and serve it with `Access-Control-Allow-Origin: *`.
 A lobby keeps its own copy, checked against the hash, and shows that, so
-looking at your door never contacts your site.
+looking at your door never contacts your site. In a headset, a lobby may ask
+your site for its manifest once somebody has stood at your door for a moment
+([NSWP-08](../protocol/08-lists.md), "Rules for a client").
 
 ### A logo, pictures and clips (optional)
 
@@ -328,11 +330,31 @@ One thing more, which is your host's to do and not your interface's:
 `Cache-Control: no-cache`, so a browser asks before it uses a copy it kept
 ([NSWP-09](../protocol/09-what-a-world-owes.md), "They always get the
 latest"). Without it a visitor can be in last week's version of your world
-and never know. A file with a hash in its name may be kept for good.
+and never know. A file with a hash in its name may be kept for good, but
+see first what your host sends with "not found": where it sends the same
+rule, a visitor who once met a missing file stays without it, reload or not.
+What makes a world start sooner is naming its code files in its page, so that
+a browser asks for them together: `<link rel="modulepreload" href="…">` for
+each, before your module script. With esbuild, `loadedAtStart` and
+`preloadCode` of `@nswp/core` do that, as our own worlds' build does.
 `nswp check https://your.site/` says which you are sending. Don't clear a
 visitor's storage to make an update take: nothing in it is yours. A page
 that is already open is the kit's to deal with: it notices the update and
 offers the latest, or loads it when the visitor comes back to the tab.
+
+**Keep files for good by name, never by folder.** A rule such as "everything
+under `/chunks/` is `immutable`" is sent with "not found" too, and a visitor
+who once met a missing file is then without it for as long as the rule says,
+also after a reload. Name the files that are in your build. `keptForGood` of
+`@nswp/core` gives the paths for Vercel's rules, only of files with a hash in
+their name; everything else stays `no-cache`:
+
+```js
+const kept = keptForGood("chunks", readdirSync("dist/chunks"))
+  .map((source) => ({ source, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] }));
+```
+
+Put them after your `no-cache` rule: of two that fit, Vercel uses the later.
 
 If you would rather not draw the list yourself, the SDK's controls kit draws
 it, and can shrink to one small mark in a corner while your own interface has
