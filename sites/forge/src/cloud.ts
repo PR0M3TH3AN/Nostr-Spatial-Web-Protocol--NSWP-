@@ -149,6 +149,18 @@ export class Cloud {
   get inPlace() {
     return !!this.held;
   }
+  /** What BitRelay hasn't answered yet, though others have it. */
+  private unheard = new Set<Promise<void>>();
+  /** BitRelay's late answers are in, or it had its time. */
+  private async settled() {
+    if (!this.unheard.size) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([Promise.all(this.unheard), new Promise((done) => (timer = setTimeout(done, this.patience)))]);
+    clearTimeout(timer);
+    this.check();
+  }
+  /** So long BitRelay may take at the end of a save. */
+  patience = 4000;
   /** The page knows that BitRelay is full, from a save before. */
   private isFull = false;
   /** Whether an older version makes room for the next save. */
@@ -349,6 +361,7 @@ export class Cloud {
     }
     // They are hidden everywhere by now. Where this can't be written, the next save does it.
     await this.clearList(before).catch(() => this.check());
+    await this.settled();
     // A full BitRelay didn't take what is new to it. The list is shorter now, so there is room for this one.
     if (this.missed.delete(this.record)) await this.writeOlder((o) => o).catch(() => this.check());
   }
@@ -698,16 +711,26 @@ export class Cloud {
     if (reused && this.held && name === "fg-v-" + this.held.base) this.held.first = e.id;
     // Relays can say they took it before they show it. Ask again, and send the same one again. Never sign a second.
     let took = false;
-    const heard: string[] = [], publish: typeof publishEvent = async (...a) => {
-      const got = await this.publish(...a);
-      heard.push(...Object.values(got.relays));
-      const said = got.relays[BITRELAY];
+    const heard: string[] = [], hear = (relays: Record<string, string>) => {
+      heard.push(...Object.values(relays));
+      const said = relays[BITRELAY];
       if (said === "ok") {
         this.missed.delete(e.id);
         this.tookMore ||= [...this.missed.values()].includes("allowance");
       } else if (said && saysFull(said)) this.missed.set(e.id, saysMine(said) ? "full" : "relay");
       else if (said && saysAllowance(said)) this.missed.set(e.id, "allowance");
       else if (said && saysToday(said)) this.missed.set(e.id, "today");
+    };
+    // Once another relay has it, BitRelay is waited for only half a second more. What it says after that counts as well.
+    const publish: typeof publishEvent = async (relays, event, ms, o) => {
+      let told!: () => void;
+      const late = new Promise<void>((done) => (told = done));
+      const got = await this.publish(relays, event, ms, { ...o, onLate: (l) => { hear(l); o?.onLate?.(l); if (BITRELAY in l) told(); } });
+      hear(got.relays);
+      if (relays.includes(BITRELAY) && !(BITRELAY in got.relays)) {
+        this.unheard.add(late);
+        void late.then(() => this.unheard.delete(late));
+      }
       return got;
     };
     // It said so for a piece before this one. What it still took of a version it can't have whole would only use up the room.
@@ -886,6 +909,7 @@ export class Cloud {
     const confirmed = await this.index();
     if (confirmed.find((r) => r.world === world)?.event !== event) throw new Late("Your list of worlds doesn't show this version yet.");
     this.unsent?.drop(world);
+    await this.settled();
     // Older ones go by themselves once the owner has agreed, a few at a time: it takes a signature. Only now that the new one is there.
     const going = this.older?.agreed ? mayGo(confirmed.filter((r) => r.world === world), this.older, new Set([...this.open(), ...ours].filter((r): r is string => !!r))) : [];
     if (going.length >= 3) await this.letGo(going.filter((r) => confirmed.filter((o) => o.event === r.event).length === 1)).catch(() => {});

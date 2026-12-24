@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
+import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent, type publishEvent } from "@nswp/core";
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
@@ -19,7 +19,7 @@ function setup() {
   const db = new Map(DEFAULT_RELAYS.map((r) => [r, new Map<string, NostrEvent>()]));
   const net = { signed: [] as string[], silent: new Set<string>(), refuse: (_relay: string, _slot: string, _isNew: boolean): string | undefined => undefined,
     /** How many bytes BitRelay keeps for this account, and what it says when they are used up. */
-    room: Infinity, says: "rejected: restricted: your 2 MB on BitRelay is full. Delete old records at https://relay.bitblocks.network/account",
+    room: Infinity, /** BitRelay answers so many milliseconds after the others. */ late: undefined as number | undefined, says: "rejected: restricted: your 2 MB on BitRelay is full. Delete old records at https://relay.bitblocks.network/account",
     /** What happens elsewhere between a look and the save that follows it. */
     meanwhile: undefined as undefined | ((slot: string) => Promise<unknown>) };
   const signer = {
@@ -35,7 +35,7 @@ function setup() {
     const events = answering.flatMap((u) => [...db.get(u)!.values()]).filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)));
     return { relays: Object.fromEntries(urls.map((u) => [u, answering.includes(u) ? "eose" : "timeout"])), events: [...new Map(events.map((e) => [e.id, e])).values()] };
   };
-  const publish = async (urls: string[], e: NostrEvent) => {
+  const publish: typeof publishEvent = async (urls, e, _ms, o) => {
     const relays: Record<string, string> = {}, d = getTagValue(e, "d")!;
     for (const u of urls) {
       const all = db.get(u), old = all?.get(d);
@@ -44,6 +44,11 @@ function setup() {
       const no = !all || net.silent.has(u) ? "timeout" : net.refuse(u, read(e)!.slot, !old) ?? (over ? net.says : undefined);
       relays[u] = no ?? "ok";
       if (!no && (!old || old.created_at < e.created_at)) all!.set(d, e);
+    }
+    if (net.late !== undefined && relays[BITRELAY] && urls.some((u) => u !== BITRELAY && relays[u] === "ok")) {
+      const { [BITRELAY]: said, ...rest } = relays;
+      if (net.late >= 0) setTimeout(() => o?.onLate?.({ [BITRELAY]: said }), net.late);
+      return { relays: rest };
     }
     return { relays };
   };
@@ -727,6 +732,23 @@ test.each([[0, 16], [600, 16], [4900, 3]])("full to the brim, %i bytes left: at 
   expect(missed).toBeLessThanOrEqual(most);
   expect((await listed()).length).toBeLessThan(9);
   await whole(a(), drawn);
+});
+
+test("BitRelay answers later than the others: that it is full is still heard, and one that never answers holds nothing up", async () => {
+  const { net, device, db } = setup(), a = device();
+  net.late = 15;
+  net.refuse = (relay, slot, isNew) => (relay === BITRELAY && isNew && slot.startsWith("fg-v-") ? net.says : undefined);
+  const first = a(), doc = await draw();
+  let rows = await first.save(doc, []);
+  expect([rows.length, first.bitrelay]).toEqual([1, "full"]);
+  // It says so to nobody any more, and takes no longer than it is given.
+  net.refuse = () => undefined;
+  net.late = -1;
+  const next = a();
+  next.patience = 20;
+  rows = await next.save(await draw(doc), rows);
+  expect([rows.length, next.bitrelay]).toEqual([2, undefined]);
+  expect([...db.get(DEFAULT_RELAYS[1]!)!.keys()].length).toBeGreaterThan(3);
 });
 
 test("a full account: a version BitRelay doesn't have makes no room there, so it isn't let go for that", async () => {
