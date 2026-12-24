@@ -208,6 +208,35 @@ try {
   await release("right");
   const nowOn = await page.evaluate(() => window.__nswpTest.console.section);
   check("a press just beside a tab is that tab's, and it was lit", over.says === "button" && nowOn !== other.now, { over, other, nowOn });
+  // What is pointed at, lit (`LOOK.aimed`), for the pictures: the tab that is open, a row, the same on the Room tab, a
+  // row there that is on, and Close. Nothing is pressed but the Room tab.
+  const point = async (label) => {
+    const at = await page.evaluate((label) => window.__nswpTest.console.sheet.whereIs(label), label);
+    return at ? pointed(at) : null;
+  };
+  const rowOf = (words) => page.evaluate((words) => window.__nswpTest.console.describe().buttons.find((b) => (words ? b.includes(words) : true)) ?? "", words);
+  const lit = {};
+  lit.open = await point(other.label);
+  await close("lit-open-tab");
+  lit.row = await point(await rowOf(""));
+  await close("lit-row");
+  await point(tab.label);
+  await trigger("right");
+  await release("right");
+  await page.waitForTimeout(400);
+  lit.off = await point(await rowOf("microphone"));
+  await close("lit-row-that-is-off");
+  lit.on = await point(await rowOf("Written chat"));
+  await close("lit-row-that-is-on");
+  // The arrow beside the tabs, where there are more of them than fit.
+  const arrow = (await point("tabs-right")) ?? (await point("tabs-left"));
+  if (arrow) {
+    lit.arrow = arrow;
+    await close("lit-arrow-beside-the-tabs");
+  }
+  lit.close = await point("Close");
+  await close("lit-close");
+  check("each thing pointed at for its picture is a button", Object.values(lit).every((s) => s?.says === "button"), lit);
   // Up and to the right, 69 degrees off it. Straight up and ahead is only 8 degrees off so near a menu.
   const off = await pointed([9, 9, 4.55]);
   check("with the menu open, pointing well away from it shows nothing", off.on === null && off.dot === 0, off);
@@ -266,6 +295,47 @@ try {
   check("on the same sign out of reach: nothing", farSign.on === null && farSign.dot === 0, farSign);
   await page.evaluate(() => window.__sign.removeFromParent());
 
+  // ---- A panel the page draws itself, which names its buttons: the one pointed at is lit.
+  const drawn = await page.evaluate(() => {
+    const t = window.__nswpTest;
+    const [W, H] = [960, 600];
+    const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#0b1822";
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = "#eafffa";
+    g.font = "bold 54px sans-serif";
+    g.fillText("Visits this week", 50, 100);
+    const names = ["Day", "Week", "Month"];
+    const boxes = names.map((id, i) => ({ id, x: (50 + i * 295) / W, y: 440 / H, w: 265 / W, h: 110 / H }));
+    names.forEach((n, i) => {
+      g.fillStyle = "#1c2f3d";
+      g.fillRect(50 + i * 295, 440, 265, 110);
+      g.fillStyle = "#eafffa";
+      g.fillText(n, 85 + i * 295, 513);
+    });
+    const Texture = window.__sign.material.map.constructor;
+    window.__heard = [];
+    const at = window.__sign.position;
+    const panel = t.panels.open({ kind: "custom", title: "Counts", texture: new Texture(canvas), aspect: W / H, onPress: (x, y) => window.__heard.push([x, y]), buttons: () => boxes }, { keep: false, place: { position: [at.x, 1.4, at.z + 2.5], yaw: 0, pitch: 0, width: 0.9 } });
+    panel.group.updateMatrixWorld(true);
+    window.__drawn = panel;
+    const place = (x, y) => panel.group.localToWorld(at.clone().set(x - 0.5, (0.5 - y) * (H / W), 0)).toArray();
+    return { week: place(boxes[1].x + boxes[1].w / 2, boxes[1].y + boxes[1].h / 2), empty: place(0.5, 0.4) };
+  });
+  const litHere = () => page.evaluate(() => { const m = window.__drawn.group.getObjectByName("nswp-panel-lit"); return m ? Math.round((m.position.x + 0.5) * 100) / 100 : null; });
+  const named = await pointed(drawn.week);
+  const drawnLit = await litHere();
+  check("on a drawn panel's own button: it is lit, with the dot on it", named.says === "button" && named.dot === 1 && Math.abs((drawnLit ?? 0) - 0.5) < 0.03, { named, lit: drawnLit });
+  await shot("drawn-panel");
+  await trigger("right");
+  await release("right");
+  const heard = await page.evaluate(() => window.__heard);
+  check("and the page hears the press there", heard.length === 1 && Math.abs(heard[0][0] - 0.5) < 0.05 && heard[0][1] > 0.73, heard);
+  const blank = await pointed(drawn.empty);
+  check("on an empty place of it: a quiet dot, and nothing lit", blank.says === "empty" && (await litHere()) === null, { blank, lit: await litHere() });
+  await page.evaluate(() => window.__drawn.close());
+
   // ---- A door.
   await page.evaluate(() => window.__nswpTest.teleport(0, -6));
   await page.waitForTimeout(900);
@@ -273,6 +343,31 @@ try {
   const door = await pointed(doors[0]);
   check("on a door in reach: the dot is on it", door.on === "door" && door.dot === 1, { door, doors });
   await shot("door");
+  // Just arrived: the line the kit says hangs in front of a near door, its word More on the way to the door's middle.
+  const behindMore = async (x, z) => {
+    await page.evaluate(([x, z]) => window.__nswpTest.teleport(x, z), [x, z]);
+    await page.waitForTimeout(900);
+    await page.evaluate(() => window.__nswpTest.controls.say("You are in the room.", "Others here can see you, and your microphone is off."));
+    await page.waitForTimeout(400);
+    const more = await page.evaluate(() => {
+      const b = window.__nswpTest.console.boards().find((k) => k.boxes[0]?.id === "said-more");
+      if (!b) return null;
+      const { min, max } = b.surface.geometry.boundingBox ?? (b.surface.geometry.computeBoundingBox(), b.surface.geometry.boundingBox);
+      const k = b.boxes[0];
+      return b.surface.localToWorld(b.surface.position.clone().set(min.x + (k.x + k.w / 2) * (max.x - min.x), max.y - (k.y + k.h / 2) * (max.y - min.y), 0)).toArray();
+    });
+    return { more, seen: more && (await pointed(more)) };
+  };
+  const nearDoor = await behindMore(doors[0][0], doors[0][2] + 1.5);
+  check("through the word More at a near door: the hand is on the door", nearDoor.seen?.on === "door" && nearDoor.seen.dot === 1, nearDoor);
+  await shot("door-behind-more");
+  const open = await behindMore(0, -2);
+  check("with only the floor behind it: the hand is on More", open.seen?.on === "panel" && open.seen.says === "button", open);
+  await shot("more");
+  await trigger("right");
+  await release("right");
+  const rest = await page.evaluate(() => window.__nswpTest.console.saying ?? null);
+  check("and a press there shows the rest of the words", /your microphone is off/.test(rest ?? ""), rest);
   await page.evaluate(() => window.__nswpTest.teleport(0, -2));
   await page.waitForTimeout(900);
   const farDoor = await pointed(doors[0]);

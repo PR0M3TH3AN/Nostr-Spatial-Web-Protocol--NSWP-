@@ -135,25 +135,27 @@ try {
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: WORLD });
   await page.evaluate((t) => navigator.clipboard.writeText(t), copied);
   await press(await where("chat:write"));
+  await page.waitForTimeout(700); // it comes forward to be written in
   const asked = await kb();
   check("the box to write in asks the kit's keyboard, which has a Paste key", asked.open && asked.keys.includes("paste"), { open: asked.open, keys: asked.keys });
   await press(await key("kb:paste"));
   const pasted = await until(async () => ((await kb()).value === copied ? true : null), 5000);
   check("Paste, pressed with the trigger, types what is on the clipboard", !!pasted, await kb());
   await press(await key("kb:enter"));
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(700);
   check("Enter says it in the room, whole", (await lines()).some((l) => l.mine && l.text === copied), await lines());
   check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
 
   // ---- Paste, with the clipboard kept from the page.
   await ctx.clearPermissions();
   await press(await where("chat:write"));
+  await page.waitForTimeout(700);
   await press(await key("kb:paste"));
   const refused = await until(async () => ((await kb()).notice ? await kb() : null), 6000);
   check("kept from the page, Paste says so in the headset and types nothing", !!refused && /^What you copied couldn't be read here\. Copy the words, /.test(refused.notice) && refused.value === "", refused ?? (await kb()));
   await page.screenshot({ path: join(SHOTS, "chat-paste-refused.png") });
   await press(await key("kb:cancel"));
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(700);
 
   // ---- A link from someone else, pressed.
   await page.evaluate(() => window.__nswpTest.controls.chat.add({ who: "Ana", text: "come to https://grove.bitblocks.network/ now", id: "ana" }));

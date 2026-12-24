@@ -4,7 +4,10 @@
   opens a browser tab. i hate that. it should be built into the browser. same for bitsgents too. and the bitlogin wallet. they
   should all feel native when accessingthem from a browser tab. and why do they open the camera???"
 - **Who:** BitBrowser leads; BitLogin draws the bare views of Files and Wallet; BitAgents has its panel already.
-- **State (2026-12-23):** asked. The room window's fault is being mended first; the rest is being planned.
+- **State (2026-12-23, evening):** BitLogin's half of the room window's fault is live (its build de0db8c0): signed in, the window closes on
+  Files, Wallet and Purchases. BitBrowser's half is in its next build: the window opens only for a code on screen or a scan. In a
+  world on kit 0.178.0 the rows Files, Wallet, Purchases and Account open the person's own page over it, in BitBrowser's VR. Files as
+  a panel of BitBrowser's own is written and not tested yet. Nothing here has been tried on a Quest.
 - **Related:** [bitlogin-panels-feel-native](bitlogin-panels-feel-native.md), [agents-panel-in-bitbrowser](agents-panel-in-bitbrowser.md),
   [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md).
 

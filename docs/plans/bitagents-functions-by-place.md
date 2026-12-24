@@ -63,9 +63,9 @@ These hurt most, since no place has them:
 | | Gap | Who | When |
 |---|---|---|---|
 | 1 | The same unsent words, open thread and reading place in every place on a device. Today, words begun in the room are lost on leaving it | BitAgents | first after the counting's round |
-| 2 | BitAgents in the person's own worlds, in any headset browser (the lent tab) | BitPortal, BitAgents | with it |
-| 3 | The lent tab's later rows: written answers, New thread, search | BitPortal (one field row), BitAgents | right after its first version |
-| 4 | Answer Claude from everywhere; stop a turn | BitAgents (helper) | proposed: before the smaller extras |
+| 2 | BitAgents in the person's own worlds, in any headset browser (the lent tab) | BitPortal, BitAgents | next |
+| 3 | The lent tab's later rows: written answers, New thread, search | BitPortal (one field row), BitAgents | after gaps 4 and 5 |
+| 4 | Answer Claude from everywhere; stop a turn | BitAgents (helper) | before gap 3 (the orchestrator, 2026-12-23) |
 | 5 | Being told, in a world and on the phone: a count, no words | BitAgents, the kit, BitBrowser | needs a short plan of its own |
 | 6 | Somebody else's world in a headset | BitAgents, BitPortal, BitLogin | [bitagents-in-strangers-worlds](bitagents-in-strangers-worlds.md), once the owner has read its sentence |
 | 7 | Comments at a spot, first from the Forge; with them the place and the picture from anywhere | BitAgents, Forge | with the shared client |

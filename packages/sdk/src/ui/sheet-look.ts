@@ -23,12 +23,24 @@ export const SHEET_LOOK = {
   /** The list of rows under the strip: its gap, its room, and the line over it. */
   /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
   rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
+  /**
+   * What a hand points at in a headset, whatever it is (a tab, a row, a key): a light in the colour of the words, round
+   * it and over it, as the pointer's own dot is. Never in the accent, which says what is open or on.
+   */
+  aimed: { fill: 0.2, edge: 0.95, line: 2 },
   /** A row to press. */
   row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailAt: 2, detailInk: 0.68 },
   /** A line to read. */
   line: { pad: [4, 12], gap: 12, dim: 0.55, iconDim: 0.55, iconAt: 1 },
   /** A row typed into: a box and its button, and a line under them. */
   field: { pad: [8, 12], gap: [6, 8], box: 40, boxPad: [6, 10], boxCorners: 8, boxEdge: 0.25, boxGlass: 0.6, buttonPad: [6, 14], to: 0.86, toInk: 0.6 },
+  /**
+   * A field while it is written in, in a headset: what it is for and two small buttons over it (`head`), then its box
+   * across the whole row, its words `text` large, `most` lines of them.
+   */
+  writing: { head: 30, gap: 6, says: 0.8, text: 1.4, pad: [9, 12], most: 4, button: { height: 28, padX: 11, corners: 8, text: 0.93 } },
+  /** The keys under it, on the same sheet: eleven across, each a row to press; `letter` for a single letter or sign. */
+  keys: { pad: [10, 10, 12], gap: 5, across: 11, height: 40, corners: 9, letter: 1.5, word: 1, second: 0.86 },
   /** A song's bar: its words, the bar, and where it is. */
   slide: { pad: [8, 12], gap: [4, 12], bar: 28, time: 0.86, timeInk: 0.7, onEdge: 0.5 },
   /** A row that takes a file, and the line under it. */

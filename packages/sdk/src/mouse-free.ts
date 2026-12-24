@@ -10,19 +10,35 @@
 import { clientMouse, onClientMouseWord } from "./client-frame.js";
 import { clientBelieved } from "./index.js";
 
-/** Whether the client above asks for the mouse to be left free just now. */
+/** A tool of the kit's own that points with the mouse (comment-tool.ts) has it for now. */
+let toolFreesMouse = false;
+const toolFreeWatchers = new Set<() => void>();
+/** Leave the mouse free on this page while a tool of the kit's points with it, and give it back after. */
+export function freeMouseForTool(free: boolean): void {
+  if (free === toolFreesMouse) return;
+  toolFreesMouse = free;
+  for (const fn of [...toolFreeWatchers]) fn();
+}
+
+/** Whether the mouse is to be left free just now: the client above asks for it, or a tool of the kit's points with it. */
 export const clientFreesMouse = (): boolean => {
   const word = clientMouse();
-  return word.free && clientBelieved(word.origin);
+  return toolFreesMouse || (word.free && clientBelieved(word.origin));
 };
 
 /** Be told when that changes. Returns how to stop. */
 export function onClientFreesMouse(fn: (free: boolean) => void): () => void {
   let was = clientFreesMouse();
-  return onClientMouseWord(() => {
+  const looked = () => {
     const now = clientFreesMouse();
     if (now === was) return;
     was = now;
     fn(now);
-  });
+  };
+  toolFreeWatchers.add(looked);
+  const stopClient = onClientMouseWord(looked);
+  return () => {
+    toolFreeWatchers.delete(looked);
+    stopClient();
+  };
 }

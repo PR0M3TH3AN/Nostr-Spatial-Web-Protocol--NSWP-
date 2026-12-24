@@ -8,9 +8,10 @@ import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCrossing } from "../src/chamber.js";
 import { createConsole } from "../src/console.js";
-import { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type MenuAimFrame } from "../src/menu-aim.js";
+import { besideButton, boardPoint, createMenuAim, holdHands, MENU_AIM, offEdge, type MenuAimFrame } from "../src/menu-aim.js";
+import { createLeadHand } from "../src/lead-hand.js";
 import { createPanels } from "../src/panels.js";
-import { carefulRow, type PressBoard } from "../src/press-boxes.js";
+import type { PressBoard } from "../src/press-boxes.js";
 import { PRESS_POINTER } from "../src/press-pointer.js";
 import { createControls } from "../src/ui/model.js";
 
@@ -31,7 +32,7 @@ afterEach(() => {
 
 const act = () => {};
 /** A room with all of the kit's menus in it, none of them up. */
-function room() {
+function room(own: Parameters<typeof createConsole>[1] | object = {}) {
   const scene = new THREE.Scene();
   const rig = new THREE.Group();
   const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 100);
@@ -44,7 +45,7 @@ function room() {
   const controls = createControls({ title: "The Gallery" });
   const pressed: string[] = [];
   controls.addSection({ id: "play", label: "Play", icon: "bag" });
-  for (let i = 0; i < 24; i++) controls.add({ id: `row${i}`, section: "play", icon: "door", label: `Row ${i}`, act: () => pressed.push(`row${i}`) });
+  for (let i = 0; i < 24; i++) controls.add({ id: `row${i}`, section: "play", icon: "door", label: `Row ${i}`, careful: false, act: () => pressed.push(`row${i}`) });
   controls.add({ id: "gone", section: "play", label: "Delete it all", act: () => pressed.push("gone") });
   controls.add({ id: "line", section: "play", kind: "line", label: "Only words", act });
   controls.add({ id: "loud", section: "play", kind: "slider", label: "Volume", act, slider: { value: () => 1, max: () => 20 } });
@@ -53,7 +54,7 @@ function room() {
     controls.addSection({ id: `tab${i}`, label: `Another tab ${i}` });
     controls.add({ id: `in${i}`, section: `tab${i}`, label: "Something", act });
   }
-  const con = createConsole(controls, { renderer, rig });
+  const con = createConsole(controls, { renderer, rig, ...own });
   scene.add(con.group);
   const panels = createPanels({ scene, camera });
   const crossing = createCrossing({ scene, camera, accent: "#ffb65c", motion: () => false });
@@ -111,6 +112,8 @@ const up: Record<string, (r: Room) => void> = {
   "the library": (r) => (r.panels.library.showing = true),
   "a note that hangs": (r) => void r.panels.open({ kind: "note", title: "Read me", text: "Hello" }),
   "a world's own panel": (r) => void r.panels.open({ kind: "custom", title: "A board", texture: new THREE.Texture(), aspect: 1.5, onPress: act }),
+  "a world's own panel that names its buttons": (r) =>
+    void r.panels.open({ kind: "custom", title: "Counts", texture: new THREE.Texture(), aspect: 1.5, onPress: act, buttons: () => [{ id: "week", x: 0.05, y: 0.8, w: 0.2, h: 0.12 }, { id: "a:b#c", x: 0.3, y: 0.8, w: 0.2, h: 0.12 }, { id: "off", x: 0.55, y: 0.8, w: 0.2, h: 0.12, off: true }] }),
   "the crossing's card": (r) =>
     void r.crossing.ask({ title: "The Gallery", address: "gallery.test", lines: Array.from({ length: 30 }, (_, i) => ({ text: `Line ${i}` })), switches: [{ id: "mic", label: "Microphone", on: false }], buttons: [{ id: "go", label: "Go" }, { id: "off", label: "Not now", enabled: false }] } as never),
 };
@@ -188,14 +191,6 @@ describe("a press just beside a button", () => {
     expect(beside(b, to(494))).toBe("left");
     expect(beside(two(30, { off: true }), to(506))).toBeNull();
   });
-  it("knows what leaves, deletes and pays by its words, or by what the row says of itself", () => {
-    for (const label of ["Leave", "Delete this", "Pay 21 sats", "Buy a lamp · 5 sats", "Sign out", "Block them", "🗑 Remove it"]) expect(carefulRow({ label }), label).toBe(true);
-    for (const label of ["Settings", "Payments", "Leaves on the floor", "Close", "Sound"]) expect(carefulRow({ label }), label).toBe(false);
-    expect(carefulRow({ label: "Go on", tone: "warn" })).toBe(true);
-    expect(carefulRow({ label: "Go on", careful: true })).toBe(true);
-    expect(carefulRow({ label: "Send", careful: false })).toBe(false);
-  });
-
   it("is pressed on the real menu as it is lit, and a row that deletes only on itself", async () => {
     const r = room();
     up["the menu, its bar and its tabs"]!(r);
@@ -212,7 +207,80 @@ describe("a press just beside a button", () => {
     r.aim.press(on!);
     await Promise.resolve(); // a row's act runs after the press
     expect(r.pressed).toEqual(["row0"]);
-    for (const k of r.aim.boards().flatMap((q) => q.boxes)) if (k.id === "sheet:act:gone") expect(k.careful).toBe(true);
+    for (const k of r.aim.boards().flatMap((q) => q.boxes)) if (["sheet:act:gone", "sheet:act:key0", "bar:act:key0"].includes(k.id)) expect(k.careful, k.id).toBe(true);
+    // Its tabs, Close and a bar that is moved along need nothing said.
+    for (const k of r.aim.boards().flatMap((q) => q.boxes)) if (/^sheet:(tab:|close$|act:loud$)/.test(k.id)) expect(k.careful, k.id).toBeUndefined();
+  });
+
+  it("beside the microphone, a tip or a world's own row does nothing; beside a harmless one of the kit's it counts", async () => {
+    // Each alone on a tab, so no other row is as near.
+    for (const [row, counts] of [[{ id: "room-mic", label: "Turn microphone on" }, false], [{ id: "person-tip-21", label: "21 sats to Ada" }, false], [{ id: "map", label: "Show the map" }, false], [{ id: "map", label: "Show the map", careful: false }, true], [{ id: "sound-hum", label: "The room's hum: on" }, true], [{ id: "person-ab54e8d3e1a7", label: "Stop" }, true]] as const) {
+      const r = room();
+      r.controls.addSection({ id: "alone", label: "Alone" });
+      r.controls.add({ ...row, section: "alone", act: () => void r.pressed.push(row.id) });
+      r.con.setOpen(true);
+      r.controls.signal("show:alone");
+      r.frames();
+      const { b, box } = middleOf(r, `sheet:act:${row.id}`);
+      const press = async (y: number) => {
+        const ray = rayTo(boardPoint(b, box.x + box.w / 2, y, new THREE.Vector3()));
+        const on = r.aim.pick(ray);
+        if (on) r.aim.press(on);
+        await Promise.resolve();
+        return r.pressed.splice(0);
+      };
+      expect(await press(box.y - 2), `beside ${row.label}`).toEqual(counts ? [row.id] : []);
+      expect(await press(box.y + box.h / 2), `on ${row.label}`).toEqual([row.id]);
+    }
+  });
+});
+
+describe("a sheet a page draws itself (BitPortal's BitAgents tab)", () => {
+  /** One button in the middle of an otherwise empty sheet, and a ray 1 degree over its top edge, or on it. */
+  const drawn = (button: { label?: string; careful?: boolean; off?: boolean }) => {
+    const pressed: string[] = [];
+    const localPanel = (section: string) =>
+      section === "play"
+        ? { key: JSON.stringify(button), width: 1000, height: 600, press: (id: string) => void pressed.push(id), scroll: act, draw: () => ({ fixed: [{ id: "local:1", x: 400, y: 280, w: 200, h: 60, ...button }], rows: [], viewport: { y: 48, h: 552 }, content: 552 }) }
+        : undefined;
+    const r = room({ localPanel });
+    up["the menu, its bar and its tabs"]!(r);
+    r.frames();
+    const { b, box } = middleOf(r, "sheet:local:1");
+    const middle = rayTo(boardPoint(b, box.x + box.w / 2, box.y + box.h / 2, new THREE.Vector3()));
+    const over = rayTo(boardPoint(b, box.x + box.w / 2, box.y, new THREE.Vector3()));
+    turned(over, 1);
+    const press = (ray: THREE.Raycaster) => {
+      const on = r.aim.pick(ray);
+      if (on) r.aim.press(on);
+      return pressed.splice(0);
+    };
+    return { r, b, box, middle, over, press };
+  };
+
+  it("beside a button that says it is harmless, the press is that button's", () => {
+    const d = drawn({ label: "Show more", careful: false });
+    expect(d.r.aim.pick(d.over)).toEqual({ of: "menu", id: "sheet:local:1", button: true });
+    expect(d.press(d.over)).toEqual(["local:1"]);
+  });
+
+  it("beside any other, whatever it is called, it is nobody's; on it, it is", () => {
+    for (const button of [{ label: "Allow" }, { label: "Sign it" }, { label: "Show more" }, { label: "Run it", careful: true }, {}]) {
+      const d = drawn(button);
+      expect(d.box.careful, JSON.stringify(button)).toBe(true);
+      expect(d.r.aim.pick(d.over)?.button ?? false, JSON.stringify(button)).toBe(false);
+      expect(d.press(d.over), JSON.stringify(button)).toEqual([]);
+      expect(d.press(d.middle), JSON.stringify(button)).toEqual(["local:1"]);
+    }
+    expect(drawn({ label: "Send", careful: false }).box.careful).toBeUndefined();
+  });
+
+  it("one that does nothing now takes no press, beside it or on it", () => {
+    const d = drawn({ label: "Show more", off: true });
+    expect(d.box.off).toBe(true);
+    expect(d.r.aim.pick(d.middle)).toEqual({ of: "menu", id: "sheet:local:1", button: false });
+    expect(d.press(d.over)).toEqual([]);
+    expect(d.press(d.middle)).toEqual([]);
   });
 });
 
@@ -331,7 +399,7 @@ describe("the line and dot say what they are on", () => {
     expect(r.ticks).toHaveLength(2);
   });
 
-  it("lights the lead's, and the other's only where the lead is on nothing; the world is asked only off the menus", () => {
+  it("lights the lead's, and the other's where the lead is on nothing, which then keeps it; the world is asked only off the menus", () => {
     const r = room();
     up["the menu, its bar and its tabs"]!(r);
     r.frames();
@@ -342,7 +410,9 @@ describe("the line and dot say what they are on", () => {
     const asked: number[] = [];
     expect(d.go([away, two], { world: (hand) => (asked.push(hand), null) })).toMatchObject({ hand: 1, on: { id: "sheet:act:row1" } });
     expect(new Set(asked)).toEqual(new Set([0]));
-    expect(d.go([away, two], { world: () => ({ what: "door", hit: { point: new THREE.Vector3(0, 1, -2), facing: new THREE.Vector3(0, 0, 1) } }) })).toMatchObject({ hand: 0, on: null, what: "door", says: "button" });
+    const door = { world: () => ({ what: "door", hit: { point: new THREE.Vector3(0, 1, -2), facing: new THREE.Vector3(0, 0, 1) } }) };
+    expect(d.go([away, two], door)).toMatchObject({ hand: 1, on: { id: "sheet:act:row1" } });
+    expect(d.go([away, away], door)).toMatchObject({ on: null, what: "door", says: "button" });
   });
 
   it("takes in a panel of the page's own, lit, pressed and pointed the way to like the kit's", () => {
@@ -375,5 +445,465 @@ describe("the line and dot say what they are on", () => {
     up["the crossing's card"]!(r);
     r.frames();
     expect(r.aim.boards().map((b) => b.surface.name)).toEqual(["nswp-crossing-card"]);
+  });
+});
+
+describe("a page's own panel that names its buttons", () => {
+  const hung = (r: Room) => {
+    const at: [number, number][] = [];
+    let list = [{ id: "day", x: 0.1, y: 0.7, w: 0.2, h: 0.2 }, { id: "week", x: 0.6, y: 0.7, w: 0.2, h: 0.2, careful: false }];
+    const panel = r.panels.open({ kind: "custom", title: "Counts", texture: new THREE.Texture(), aspect: 2, onPress: (x, y) => void at.push([x, y]), buttons: () => list });
+    r.frames();
+    const b = r.panels.boards().find((k) => k.boxes.some((x) => x.id.endsWith("#week")))!;
+    return { panel, at, b, id: (name: string) => `${panel.id}:body#${name}`, name: (next: typeof list) => void (list = next) };
+  };
+  const light = (r: Room) => r.scene.getObjectByName("nswp-panel-lit");
+
+  it("lights the one pointed at, just over it, and none beside them", () => {
+    const r = room();
+    const { panel, b, id } = hung(r);
+    r.panels.aim(r.panels.pick(straightAt(b, 0.7, 0.8)));
+    r.scene.updateMatrixWorld(true);
+    const lit = light(r)!;
+    expect(lit.parent).toBe(panel.group);
+    expect(lit.getWorldPosition(new THREE.Vector3()).distanceTo(boardPoint(b, 0.7, 0.8, new THREE.Vector3()))).toBeLessThan(0.006);
+    expect([lit.scale.x, lit.scale.y]).toEqual([0.2, 0.1]);
+    expect(r.panels.pick(straightAt(b, 0.45, 0.3))).toBe(`${panel.id}:body`);
+    r.panels.aim(`${panel.id}:body`);
+    expect(light(r)).toBeUndefined();
+    r.panels.aim(id("day"));
+    expect(light(r)!.position.x).toBeCloseTo(-0.3);
+    panel.close();
+    expect(light(r)).toBeUndefined();
+  });
+
+  it("hears the press where it was, and just beside one that says it is harmless as on it, beside any other not", () => {
+    const r = room();
+    const { at, b, id } = hung(r);
+    r.aim.press(r.aim.pick(straightAt(b, 0.65, 0.75))!);
+    expect(at[0]![0]).toBeCloseTo(0.65);
+    expect(at[0]![1]).toBeCloseTo(0.75);
+    r.panels.press(id("day"));
+    expect(at[1]![0]).toBeCloseTo(0.2);
+    expect(at[1]![1]).toBeCloseTo(0.8);
+    const edge = boardPoint(b, 0.805, 0.8, new THREE.Vector3());
+    const on = r.aim.pick(rayTo(edge))!;
+    expect(on).toMatchObject({ id: id("week"), button: true });
+    r.aim.press(on);
+    expect(at[2]![0]).toBeGreaterThan(0.6);
+    expect(at[2]![0]).toBeLessThanOrEqual(0.8);
+    // The other says nothing of itself: only a press on it is one.
+    expect(r.aim.pick(rayTo(boardPoint(b, 0.305, 0.8, new THREE.Vector3())))?.button ?? false).toBe(false);
+  });
+
+  it("follows a picture drawn anew: the light goes with the button, and out with it", () => {
+    const r = room();
+    const { id, name } = hung(r);
+    r.panels.aim(id("week"));
+    name([{ id: "week", x: 0, y: 0, w: 0.1, h: 0.1 }]);
+    r.panels.aim(id("week"));
+    expect(light(r)!.position.x).toBeCloseTo(-0.45);
+    name([]);
+    r.panels.aim(id("week"));
+    expect(light(r)).toBeUndefined();
+  });
+});
+
+describe("one hand points, and the other hangs", () => {
+  /** The left hangs by the hip and points at the floor ahead; the right points at `at`. Both as hands are: never still. */
+  const HIP = new THREE.Vector3(-0.28, 0.85, -0.05);
+  const wander = (t: number, k: number) => 0.6 * Math.sin(2 * Math.PI * 0.45 * t + k) + 0.4 * Math.sin(2 * Math.PI * 1.1 * t + 2.3 * k);
+  const swaying = (from: THREE.Vector3, at: THREE.Vector3, degrees: number, t: number, k: number) => {
+    const d = at.clone().sub(from).normalize();
+    d.applyAxisAngle(new THREE.Vector3(1, 0, 0), degrees * wander(t, k) * DEG).applyAxisAngle(new THREE.Vector3(0, 1, 0), degrees * wander(t, k + 1) * DEG);
+    return new THREE.Raycaster(from.clone().add(new THREE.Vector3(wander(t, k + 2), wander(t, k + 3), wander(t, k + 4)).multiplyScalar(0.003 * degrees)), d);
+  };
+  const HAND_AT = new THREE.Vector3(0.18, 1.4, -0.3);
+  /** Twenty seconds at 72 frames, with the page's own rule for who leads and what a world answers, as our worlds' page has them. */
+  const watch = (r: Room, right: THREE.Vector3, o: { sways: [number, number]; left?: THREE.Vector3; sign?: THREE.Object3D; menuUp?: boolean; rig?: (t: number) => void; seconds?: number }) => {
+    const lead = createLeadHand();
+    const rays: THREE.Raycaster[] = [];
+    let [off, changes, frames, was] = [0, 0, 0, ""];
+    for (let t = 0; t < (o.seconds ?? 20); t += 1 / 72) {
+      rays[0] = swaying(HIP, o.left ?? new THREE.Vector3(-0.3, 0, -0.9), o.sways[0], t, 1);
+      rays[1] = swaying(HAND_AT, right, o.sways[1], t, 5);
+      const order = lead.order(rays.map((k) => ({ at: k.ray.origin.toArray(), toward: k.ray.direction.toArray() })), t);
+      const seen = r.aim.update(1 / 72, r.camera, order.map((hand) => ({ hand, down: false })), {
+        ray: (hand) => rays[hand]!,
+        world: (hand) => {
+          const met = o.sign && rays[hand]!.intersectObject(o.sign, false)[0];
+          if (met) return { what: "mean", hit: { point: met.point, facing: new THREE.Vector3(0, 0, 1) } };
+          return rays[hand]!.ray.direction.y < 0 && !o.menuUp ? { what: "floor" } : null;
+        },
+      });
+      // The first half second is an arm coming up.
+      if (t < 0.5) continue;
+      frames++;
+      if (seen.says !== "button" || (!o.left && seen.hand !== 1)) off++;
+      const now = `${seen.hand}`;
+      if (was && now !== was) changes++;
+      was = now;
+    }
+    return { gone: Math.round((off / frames) * 100), changes };
+  };
+  /** Something to point at, large enough that a hand's own sway stays on it. */
+  const places: Record<string, (r: Room) => { at: THREE.Vector3; sign?: THREE.Object3D; menuUp?: boolean }> = {
+    "the menu": (r) => (r.con.setOpen(true), r.controls.signal("show:play"), r.frames(), { at: middleOf(r, "sheet:act:row0").at, menuUp: true }),
+    "a panel that hangs, the menu closed": (r) => {
+      const id = r.panels.open({ kind: "custom", title: "A board", texture: new THREE.Texture(), aspect: 1.5, onPress: act } as never);
+      r.frames();
+      const b = r.aim.boards()[0]!;
+      const box = b.boxes.find((x) => /:body$/.test(x.id)) ?? b.boxes[0]!;
+      void id;
+      return { at: boardPoint(b, box.x + box.w / 2, box.y + box.h / 2, new THREE.Vector3()) };
+    },
+    "the crossing's card": (r) => (up["the crossing's card"]!(r), r.frames(), { at: middleOf(r, "card:button:go").at }),
+    "a world's sign, the menu closed": (r) => {
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.6));
+      sign.position.set(0.3, 1.5, -2);
+      r.scene.add(sign);
+      r.scene.updateMatrixWorld(true);
+      return { at: sign.position.clone(), sign };
+    },
+  };
+  for (const [name, of] of Object.entries(places))
+    for (const sways of [[3, 0], [3, 0.4]] as [number, number][])
+      it(`${name}: the line stays, the other swaying ${sways[0]} degrees and this one ${sways[1]}`, () => {
+        const r = room();
+        const { at, ...o } = of(r);
+        expect(watch(r, at, { sways, ...o })).toEqual({ gone: 0, changes: 0 });
+      });
+
+  /** A board of the page's own a metre off, with one button on it, and each hand turned to a height on it (0 to 100 from the top). */
+  const small = () => {
+    // No menus of the kit's in it: a hundred of these are made in one test.
+    const [scene, camera] = [new THREE.Scene(), new THREE.PerspectiveCamera(90, 1, 0.05, 100)];
+    camera.position.set(0, 1.6, 0);
+    scene.add(camera);
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+    surface.position.set(0, 1.6, -1);
+    scene.add(surface);
+    scene.updateMatrixWorld(true);
+    const button = { id: "open", x: 10, y: 40, w: 30, h: 20 };
+    const own = {
+      pick: (k: THREE.Raycaster) => {
+        const uv = k.intersectObject(surface, false)[0]?.uv;
+        if (!uv) return null;
+        const [x, y] = [uv.x * 100, (1 - uv.y) * 100];
+        return x >= button.x && x <= button.x + button.w && y >= button.y && y <= button.y + button.h ? button.id : "pane";
+      },
+      aim: act,
+      press: act,
+      boards: () => [{ surface, width: 100, height: 100, boxes: [button], menu: true }],
+    };
+    const aim = createMenuAim(scene, { own: () => [own] });
+    const from = [new THREE.Vector3(-0.2, 1.6, 0), new THREE.Vector3(0.2, 1.6, 0)];
+    return (heights: [number, number], down: number | null = null, dt = 1 / 72) => {
+      const rays = heights.map((y, i) => rayTo(new THREE.Vector3(-0.25, 1.6 + 0.5 - y / 100, -1), from[i]));
+      return aim.update(dt, camera, [0, 1].map((hand) => ({ hand, down: hand === down })), { ray: (hand) => rays[hand]!, world: () => ({ what: "floor" }) }).hand;
+    };
+  };
+
+  it("both hands swaying on and off a menu's button: the line stays with the one that has it, and a press takes it at once", () => {
+    // The left's and the right's sway, in radians a second: a quick one, and an arm's slow one, 2.2 s there and back.
+    for (const [hz, l, k] of [[7, 5, 4], [72, 5, 4], [72, 2.4, 2.8]] as const)
+      for (const [left, right] of [[50, 40], [40, 40], [45, 60], [60, 40], [50, 60]] as const) {
+        const at = small();
+        // Three degrees each way, a metre off: over the button's edge and back.
+        const heights = (t: number): [number, number] => [left + 5.2 * Math.sin(l * t), right + 5.2 * Math.sin(k * t)];
+        at(heights(0), 1, 1 / hz);
+        const had: (number | null)[] = [];
+        for (let t = 0; t < 20; t += 1 / hz) {
+          const hand = at(heights(t), null, 1 / hz);
+          if (had.at(-1) !== hand) had.push(hand);
+        }
+        expect({ hz, left, right, had }).toEqual({ hz, left, right, had: [1] });
+        expect(at(heights(20), 0, 1 / hz)).toBe(0);
+      }
+  });
+
+  /** Placings of the two hands over the button and off it, the right pressed first and then both at rest for a while: who has it then. */
+  const placings = (ways: readonly (readonly [hz: number, rest: number])[], go: (at: ReturnType<typeof small>, left: number, right: number, hz: number, has: number | null) => void) => {
+    for (const [hz, rest] of ways)
+      for (let left = 32; left <= 68; left += 6)
+        for (let right = 32; right <= 68; right += 3) {
+          const at = small();
+          at([left, right], 1, 1 / hz);
+          let has: number | null = null;
+          for (let t = 0; t < rest; t += 1 / hz) has = at([left, right], null, 1 / hz);
+          go(at, left, right, hz, has);
+        }
+  };
+
+  it("whichever hand has it, the lead or the one it was lent to, keeps it while both sway", () => {
+    const hopped: object[] = [];
+    // Seven frames a second is a busy machine's made-up headset; a Quest's 72 for fewer seconds, as there are ten times as many.
+    placings([[7, 0.3], [10, 0.7], [10, 2], [72, 0.3]], (at, left, right, hz, has) => {
+      let [was, changes] = [has, 0];
+      for (let t = 0; t < (hz > 7 ? 4 : 20); t += 1 / hz) {
+        const hand = at([left + 5.2 * Math.sin(5 * t), right + 5.2 * Math.sin(4 * t)], null, 1 / hz);
+        if (hand !== was) changes++;
+        was = hand;
+      }
+      if (changes) hopped.push({ hz, left, right, changes });
+    });
+    expect(hopped).toEqual([]);
+  });
+
+  it("one clear movement of the other hand onto the button takes the line over once, from wherever it began", () => {
+    const wrong: object[] = [];
+    for (const hz of [7, 10, 72])
+      for (const takes of [0.3, 0.6])
+        // From above the menu, from an empty place of it, and from the floor, twenty degrees and more; a little past the
+        // button's middle and back.
+        for (const from of [-30, 10, 90, 130, 400])
+          for (const rests of [50, 58, 66]) {
+            const at = small();
+            at([from, rests], 1, 1 / hz);
+            // The right has just been on the button: it has the line, and sways where it rests.
+            const right = (t: number) => (t < 0.5 ? 50 : rests + 5.2 * Math.sin(4 * t));
+            for (let t = 0; t < 1; t += 1 / hz) at([from, right(t)], null, 1 / hz);
+            const had: (number | null)[] = [];
+            for (let t = 0; t < 3; t += 1 / hz) {
+              const k = Math.min(1, t / takes);
+              const past = 3 * Math.sin(Math.min(1, Math.max(0, t - takes) / 0.3) * Math.PI);
+              const hand = at([from + (50 - from) * k + past, right(1 + t)], null, 1 / hz);
+              if (had.at(-1) !== hand) had.push(hand);
+            }
+            if (`${had}` !== "1,0" && `${had}` !== "0") wrong.push({ hz, takes, from, rests, had });
+          }
+    expect(wrong).toEqual([]);
+  });
+
+  it("the hand that has the line, swung off the menu and back, has it again; the other has it meanwhile", () => {
+    const wrong: object[] = [];
+    placings([[7, 0.3], [7, 1.2], [20, 1.2], [72, 1.2]], (at, left, right, hz, has) => {
+      if (has !== 1) return;
+      for (const up of [1, -1]) {
+        const had: (number | null)[] = [has];
+        for (let t = 0; t < 1.3; t += 1 / hz) {
+          const swung = up * 40 * Math.sin(Math.min(1, t / 0.8) * Math.PI) * DEG;
+          const hand = at([left, 50 - 100 * Math.tan(swung + Math.atan((50 - right) / 100))], null, 1 / hz);
+          if (had.at(-1) !== hand) had.push(hand);
+        }
+        if (`${had}` !== "1,0,1") wrong.push({ hz, left, right, up, had });
+        // At rest again, on an empty place it would give the line up by itself.
+        if (Math.abs(right - 50) > 10) return;
+        for (let t = 0; t < 1.5; t += 1 / hz) at([left, right], null, 1 / hz);
+      }
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it("a hand swung over the menu's edge and back takes the line once, and has it afterwards", () => {
+    const wrong: object[] = [];
+    placings([[7, 0.3], [7, 1.5], [20, 1.5], [72, 1.5], [72, 3]], (at, left, right, hz, has) => {
+      const had = [has];
+      for (let t = 0; t < 1.6; t += 1 / hz) {
+        const swung = 25 * Math.sin(Math.min(1, t / 0.8) * Math.PI) * DEG;
+        const hand = at([50 - 100 * Math.tan(swung + Math.atan((50 - left) / 100)), right], null, 1 / hz);
+        if (had.at(-1) !== hand) had.push(hand);
+      }
+      // Its own already, the other has it only while this one is off the menu.
+      if (!(has === 1 ? ["1,0"] : ["0", "0,1,0"]).includes(`${had}`)) wrong.push({ hz, left, right, had });
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it("while one holds its trigger the other's arm takes nothing, however it is moved; its press does", () => {
+    const at = small();
+    at([50, 50], 1);
+    const had = new Set<number | null>();
+    for (let t = 0; t < 3; t += 1 / 72) had.add(at([50 + 30 * Math.sin(6 * t), 50 + 20 * Math.min(1, t)], 1));
+    expect([...had]).toEqual([1]);
+    expect(at([50, 70], 0)).toBe(0);
+  });
+
+  it("a hand that comes to rest on an empty place gives the line to the other, on a button, after `keepsS`", () => {
+    const at = small();
+    at([50, 50], 1);
+    for (let t = 0; t < 1; t += 1 / 72) at([50, 50]);
+    const given = (() => {
+      for (let n = 1; n < 400; n++) if (at([50, 66]) === 0) return n / 72;
+      return Infinity;
+    })();
+    expect(given).toBeGreaterThan(MENU_AIM.keepsS - 0.05);
+    expect(given).toBeLessThan(MENU_AIM.keepsS + 0.1);
+  });
+
+  /** Two signs, one for each hand, and what the page says of them: the world's own things, with the menu closed. */
+  const twoSigns = () => {
+    const r = room();
+    const signs = [-0.9, 0.9].map((x) => {
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4));
+      sign.position.set(x, 1.4, -2);
+      r.scene.add(sign);
+      return sign;
+    });
+    r.scene.updateMatrixWorld(true);
+    const rays: THREE.Raycaster[] = [];
+    const world = (hand: number) => {
+      const met = rays[hand]!.intersectObjects(signs, false)[0];
+      return met ? { what: "mean", hit: { point: met.point, facing: new THREE.Vector3(0, 0, 1) } } : { what: "floor" };
+    };
+    let t = 0;
+    const lead = createLeadHand();
+    /** Which hands had it, one after the other, over some seconds. */
+    const go = (seconds: number, at: (t: number) => [THREE.Vector3, THREE.Vector3], o: { sways?: number; down?: number; carried?: (t: number) => unknown } = {}) => {
+      const had: (number | null)[] = [];
+      for (const end = t + seconds; t < end; t += 1 / 72) {
+        const [left, right] = at(t);
+        // As the body holds them, and then where the rig has carried them.
+        o.carried?.(t);
+        r.camera.parent!.updateMatrixWorld(true);
+        rays[0] = swaying(HIP, left, o.sways ?? 0.4, t, 1);
+        rays[1] = swaying(HAND_AT, right, o.sways ?? 0.4, t, 5);
+        if (o.carried) for (const k of rays) k.ray.applyMatrix4(r.camera.parent!.matrixWorld);
+        const { hand } = r.aim.update(1 / 72, r.camera, lead.order(rays.map((k) => ({ at: k.ray.origin.toArray(), toward: k.ray.direction.toArray() })), t).map((h) => ({ hand: h, down: o.down === h })), { ray: (h) => rays[h]!, world: o.carried ? () => ({ what: "mean", hit: { point: new THREE.Vector3(), facing: new THREE.Vector3(0, 0, 1) } }) : world });
+        if (had.at(-1) !== hand) had.push(hand);
+      }
+      return had;
+    };
+    return { go, rig: r.camera.parent!, L: signs[0]!.position, R: signs[1]!.position, floor: new THREE.Vector3(-0.3, 0, -0.9) };
+  };
+
+  it("with both on something it stays with the one that has it, however both sway", () => {
+    const { go, L, R } = twoSigns();
+    go(1, () => [L, R]);
+    expect(go(20, () => [L, R], { sways: 3 })).toHaveLength(1);
+  });
+
+  it("goes to the other by a press, or as that one is clearly brought there; and to whichever is left on something at once", () => {
+    const { go, L, R, floor } = twoSigns();
+    expect(go(1, () => [floor, R]).at(-1)).toBe(1);
+    // The left is brought up from the floor in a third of a second: it has it, and keeps it while it stays.
+    const from = 1;
+    expect(go(1.5, (t) => [floor.clone().lerp(L, Math.min(1, (t - from) / 0.33)), R])).toEqual([1, 0]);
+    expect(go(3, () => [L, R], { sways: 3 })).toEqual([0]);
+    // The right presses, held still: it has it.
+    expect(go(0.2, () => [L, R], { down: 1 })).toEqual([1]);
+    expect(go(1, () => [L, R])).toEqual([1]);
+    // Held down, it keeps it though the left is moved about; the left's own press takes it.
+    expect(go(2, (t) => [L.clone().add(new THREE.Vector3(0.6 * Math.sin(6 * t), 0, 0)), R], { down: 1 })).toEqual([1]);
+    expect(go(0.2, () => [L, R], { down: 0 })).toEqual([0]);
+    expect(go(0.2, () => [L, R], { down: 1 })).toEqual([1]);
+    // It sinks to the floor: the left has it, still on its own.
+    expect(go(1, () => [L, floor]).at(-1)).toBe(0);
+    // Both brought up from the floor, the right 0.3 s after the left: the later one has it.
+    go(1, () => [floor, floor]);
+    expect(go(0.3, () => [L, floor]).at(-1)).toBe(0);
+    expect(go(0.4, () => [L, R]).at(-1)).toBe(1);
+  });
+
+  it("walked or turned with a stick, neither hand has moved: it stays", () => {
+    const { go, L, R, rig } = twoSigns();
+    // Three metres a second, and a turn of 30 degrees at once every second.
+    const carried = (t: number) => (rig.position.set(0, 0, -3 * t), rig.rotation.set(0, Math.floor(t) * 30 * DEG, 0));
+    go(1, () => [L, R], { carried });
+    expect(go(6, () => [L, R], { carried })).toHaveLength(1);
+  });
+});
+
+describe("the word More on a line just said gives way to what is behind it", () => {
+  const said = () => {
+    const r = room();
+    r.controls.say("You are in the room.", "Others here can see you, and your microphone is off.");
+    r.frames(2);
+    const more = middleOf(r, "said-more").at;
+    const ray = rayTo(more);
+    const behind = more.clone().addScaledVector(ray.ray.direction, 0.7);
+    const look = (world?: MenuAimFrame["world"]) => r.aim.update(0.02, r.camera, [{ hand: 0, down: false }], { ray: () => rayTo(more), ...(world ? { world } : {}) });
+    return { r, more, ray, behind, look, door: () => ({ what: "door", hit: { point: behind, facing: new THREE.Vector3(0, 0, 1) } }) };
+  };
+
+  it("a door behind it is what the hand is on, and what a press takes", () => {
+    const { ray, behind, look, door, r } = said();
+    const seen = look(door);
+    expect(seen).toMatchObject({ on: null, what: "door", says: "button", hand: 0 });
+    expect(r.aim.pick(ray)).toBeNull();
+    expect(behind.distanceTo(ray.ray.origin)).toBeGreaterThan(0.7);
+    // The other hand, on More itself with nothing behind, still presses it.
+    expect(r.aim.pick(rayTo(middleOf(r, "said-more").at, new THREE.Vector3(-0.3, 1.4, -0.2)))?.id).toBe("said-more");
+  });
+
+  it("a door too far to light goes first too, and the floor doesn't", () => {
+    const { ray, look, r } = said();
+    expect(look(() => ({ what: "door" }))).toMatchObject({ on: null, what: "door", says: null });
+    expect(look(() => ({ what: "floor" }))).toMatchObject({ on: { id: "said-more" }, says: "button" });
+    expect(r.aim.pick(ray)?.id).toBe("said-more");
+    expect(look()).toMatchObject({ on: { id: "said-more" }, says: "button" });
+  });
+
+  it("only the word itself: neither the words before it nor a place just beside it", () => {
+    const { r } = said();
+    const { b, box } = middleOf(r, "said-more");
+    expect(box.careful).toBe(true);
+    const y = box.y + box.h / 2;
+    for (const x of [box.x - 0.02, box.x - 0.2, box.x + box.w + 0.02, 0.01, 0.99]) {
+      expect(r.aim.pick(rayTo(boardPoint(b, x, y, new THREE.Vector3()))), `at ${x}`).toBeNull();
+    }
+  });
+
+  it("while a tool has the hands, what is behind it isn't lit through it", () => {
+    const { ray, look, door, r } = said();
+    holdHands(createMenuAim(r.scene, {}));
+    try {
+      expect(look(door)).toMatchObject({ on: { id: "said-more" }, what: null });
+      expect(r.aim.pick(ray)?.id).toBe("said-more");
+    } finally {
+      holdHands(null);
+    }
+    expect(look(door).what).toBe("door");
+  });
+
+  it("the door gone, More is there again", () => {
+    const { ray, look, door, r } = said();
+    look(door);
+    look(() => null);
+    expect(r.aim.pick(ray)?.id).toBe("said-more");
+  });
+
+  it("a button on a panel that hangs behind it goes first", () => {
+    const { r, more, ray, behind } = said();
+    const panel = r.panels.open({ kind: "custom", title: "A board", texture: new THREE.Texture(), aspect: 1.5, onPress: act }, { keep: false, place: { position: behind.toArray(), yaw: 0, pitch: 0, width: 0.6 } } as never);
+    r.frames(2);
+    expect(panel).toBeTruthy();
+    const on = r.aim.pick(ray);
+    expect(on?.of).toBe("panel");
+    expect(on?.button).toBe(true);
+    expect(r.aim.update(0.02, r.camera, [{ hand: 0, down: false }], { ray: () => rayTo(more) }).on?.of).toBe("panel");
+  });
+});
+
+describe("a tool that has the hands", () => {
+  it("rests every other aim until it gives them back, except on the menu: the way to it is never the tool's to take", () => {
+    const r = room();
+    r.con.setOpen(true);
+    r.controls.signal("show:play");
+    r.frames();
+    const { at } = middleOf(r, "sheet:act:row0");
+    const hands = [{ hand: 0, down: false }];
+    const menu: MenuAimFrame = { ray: () => rayTo(at) };
+    // Behind them, on a thing of the world's.
+    const away = HAND.clone().multiplyScalar(2).sub(at);
+    const world: MenuAimFrame = { ray: () => rayTo(away), world: () => ({ what: "door" }) };
+    expect(r.aim.update(0.05, r.camera, hands, world).what).toBe("door");
+    holdHands(createMenuAim(r.scene, {}));
+    try {
+      expect(r.aim.update(0.05, r.camera, hands, world)).toMatchObject({ hand: null, on: null, what: null });
+      expect(r.aim.update(0.05, r.camera, hands, menu).says).toBe("button");
+    } finally {
+      holdHands(null);
+    }
+    expect(r.aim.update(0.05, r.camera, hands, world).what).toBe("door");
+  });
+
+  it("closes the menu by its signal, and never opens it", () => {
+    const r = room();
+    r.controls.signal("closeMenu");
+    expect(r.con.open).toBe(false);
+    r.con.setOpen(true);
+    r.controls.signal("closeMenu");
+    expect(r.con.open).toBe(false);
   });
 });

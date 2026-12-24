@@ -262,6 +262,17 @@ export class Atmosphere {
   shadowsShown() {
     return this.shadowsHere ?? (this.computer || !this.state?.atmosphere || this.state.light === "soft" || !!this.state.atmosphere.space);
   }
+  /** What the switch says: in a world that casts no shadows, what this device would do in one that does. */
+  shadowsOn() { return this.requested ? this.shadowsShown() : this.shadowsHere ?? this.computer; }
+  /**
+   * For a speed test: every run draws the shadows this kind of device starts with, whatever its person chose, so that two
+   * runs compare. `same` is false once somebody presses the switch meanwhile. Released, their choice stands again.
+   */
+  holdStart() {
+    const kept = this.shadowsHere;
+    this.shadowsHere = undefined;
+    return { same: () => this.shadowsHere === undefined, release: () => { this.shadowsHere ??= kept; } };
+  }
   before(renderer: T.WebGLRenderer, overview: boolean) {
     const enabled = this.requested && this.shadowsShown() && !overview && this.model.visible;
     if (enabled && !this.sun.castShadow) this.invalidate();

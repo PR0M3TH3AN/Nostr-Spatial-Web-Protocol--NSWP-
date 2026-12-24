@@ -1,3 +1,4 @@
+import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
 import { waterHeight } from "./landscape.js";
@@ -30,12 +31,14 @@ import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { openForgePage, opening } from "./opening.js";
+import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { mapLabel, ourMaps, startMap } from "./map-label.js";
 import { short } from "./test-readout.js";
 
 import { doorAt, readLevel, visit } from "./doors.js";
 import { testMapAt, testMaps } from "./test-maps.js";
 import { arrive } from "./carried-test.js";
+import { costPages, costsBefore } from "./costs.js";
 import { drawSmall, partsBefore } from "./size-test.js";
 import { entryPoint, defaultEntrance } from "./entities.js";
 declare const __forgeErrorSharing: boolean;
@@ -71,6 +74,8 @@ void startWorld({
   roomPresence: !!level || pump,
   title: testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
+  // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
+  ...(visiting ? {} : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
@@ -92,6 +97,7 @@ void startWorld({
   manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    markBeside(kit.controls);
     // Reserve the kit's action before asynchronous landscape hydration. No
     // automatic reloads or unguarded fallback while opening a workspace.
     if (!visiting) kit.controls.add(freshAction(kit.controls, {
@@ -107,7 +113,7 @@ void startWorld({
     // controllers before the recipe loads or a window animation frame runs.
     const xr = kit.editorXR?.();
     // Before VR begins: a running headset can't change its picture's size.
-    if (xr && stress640 && came?.test === "size" && partsBefore(came.parts).length === 1) drawSmall(xr);
+    if (xr && stress640 && (came?.test === "size" && partsBefore(came.parts).length === 1 || came?.test === "costs" && costPages[costsBefore(came.parts).length]?.size === .75)) drawSmall(xr);
     const hands: (XRInputSource | null)[] = [null, null];
     if (xr) for (const i of [0, 1]) {
       const ray = xr.getController(i);
@@ -261,13 +267,14 @@ void startWorld({
             try { localStorage.setItem(preference, trees.lowPoly ? "1" : "0"); } catch { /* session only */ }
           },
         });
+        kit.controls.add({ ...forge.handButtons.row(), section: visiting ? "travel" : "world-settings" });
         const air = forge.blockout.atmosphere, shade = "forge.sunShadows";
         try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
         kit.controls.add({
           id: "fg-access-sun-shadows", section: visiting ? "travel" : "world-settings",
-          label: "Sun shadows · This device", on: () => air.shadowsShown(),
+          label: "Sun shadows · This device", on: () => air.shadowsOn(),
           act() {
-            air.shadowsHere = !air.shadowsShown();
+            air.shadowsHere = !air.shadowsOn();
             try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
           },
         });
@@ -423,6 +430,7 @@ void startWorld({
           act() {
             // Reload the same page, even when only the immersive fragment changes.
             if (xr?.isPresenting) history.replaceState(history.state, "", buildArrivalUrl(location.href, { immersive: true }));
+            leavingOnPurpose();
             location.reload();
           },
         });
@@ -501,6 +509,7 @@ void startWorld({
         refreshTools?.();
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         if (!visiting) forge.headsetFrame(dt);
+        forge.buttonNames(dt);
         forge.follow(kit.head, dt);
         forge.updateDetail(kit.head,dt);
         forge.updateEffects(dt);

@@ -116,11 +116,12 @@ async function commentSource(lang: string): Promise<VoiceSource | null> {
   };
 }
 
-// The kit explains any remote transcription and requires a second press. No
-// remembered consent on a shared headset. Nothing here saves or sends a draft.
-export function commentVoice(): Voice {
+// The kit says so where a browser sends the sound away, and takes a second press as the yes. It is
+// asked once and then carries on, in every world alike (the owner, 23 December 2026:
+// docs/backlog/forge-delete-comments-keyboard-saves.md, 3). Nothing here saves or sends a draft.
+export function commentVoice(session?: () => XRSession | null | undefined): Voice {
   const lang = globalThis.navigator?.language || "en";
-  return createVoice({ lang, storage: null, browser: commentSource(lang) });
+  return createVoice({ lang, browser: commentSource(lang), session });
 }
 
 export const nativeDictationAvailable = windowsShownInVr;

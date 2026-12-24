@@ -1,6 +1,6 @@
 /** A keyboard as data: where the keys are and what pressing them does. */
 import { describe, expect, it } from "vitest";
-import { keyAt, keyRows, placeKeys, TextEntry } from "../src/keys.js";
+import { endsWriting, keyAt, keyMeant, keyRows, placeKeys, TextEntry } from "../src/keys.js";
 
 const type = (e: TextEntry, ...ids: string[]) => ids.map((id) => e.press(id)).at(-1);
 
@@ -127,4 +127,34 @@ describe("Paste", () => {
     many.type("one\r\ntwo");
     expect(many.value).toBe("one\ntwo");
   });
+});
+
+describe("the key meant, where there is none", () => {
+  const keys = placeKeys("letters", { mic: true, paste: true, multiline: true });
+  it("is the nearest one: no place among the letters types nothing", () => {
+    const top = Math.max(...keys.filter((k) => k.kind === "space").map((k) => k.y + k.height));
+    for (let x = 0; x <= 1; x += 0.005) for (let y = 0; y < top; y += 0.005) expect(keyMeant(keys, x, y), `${x},${y}`).not.toBeNull();
+    const [q, w] = ["q", "w"].map((id) => keys.find((k) => k.id === id)!);
+    const middle = (q!.x + q!.width + w!.x) / 2;
+    expect(keyMeant(keys, middle - 0.001, q!.y + 0.05)?.id).toBe("q");
+    expect(keyMeant(keys, middle + 0.001, q!.y + 0.05)?.id).toBe("w");
+    expect(keyMeant(keys, 1.01, 0.1)).toBeNull();
+  });
+
+  it("is never one that ends the writing", () => {
+    for (let x = 0; x <= 1; x += 0.002)
+      for (let y = 0; y <= 1; y += 0.004) {
+        const k = keyMeant(keys, x, y);
+        if (k && endsWriting(k)) expect(keyAt(keys, x, y)).toBe(k);
+      }
+  });
+});
+
+it("a delete held down takes the last word, and what stands after it", () => {
+  const e = new TextEntry({ value: "two words  " });
+  e.eraseWord();
+  expect(e.value).toBe("two ");
+  e.eraseWord();
+  e.eraseWord();
+  expect(e.value).toBe("");
 });

@@ -1,7 +1,8 @@
+import { Atmosphere } from "../src/atmosphere.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BufferGeometry, Mesh, MeshBasicMaterial, Scene, type RawShaderMaterial } from "three";
 import { lastLoad, loadTest } from "../src/added-load.js";
-import { installBenchmark } from "../src/benchmark.js";
+import { bareRow, installBenchmark, viewRow } from "../src/benchmark.js";
 import route from "../src/benchmark-route.json";
 import { FrameBudget } from "../src/frame-budget.js";
 import { TerrainMesh } from "../src/visibility.js";
@@ -54,7 +55,7 @@ function setup(frameRate?: number, every = 14, href = "https://forge.bitblocks.n
   const forge = {
     displays: { comparison: undefined as undefined | (() => void) },
     startTest: undefined as undefined | ((order: boolean, size?: never) => boolean),
-    blockout: { planting: { lowPoly: false } },
+    blockout: { planting: { lowPoly: false }, atmosphere: { shadowsHere: undefined as boolean | undefined, holdStart: Atmosphere.prototype.holdStart } },
     published: true,
     ready: true,
     widenDetail: vi.fn(),
@@ -131,13 +132,14 @@ it("has the browser read the headset's load once over all nine views, saves the 
   expect([cut.running(), calls]).toEqual([false, ["start", "end", "start", "end"]]);
 });
 
-it.each(["movement", "menu", "refresh", "session", "stop", "trees"])(
+it.each(["movement", "menu", "refresh", "session", "stop", "trees", "shadows"])(
   "discards even transient %s during a view",
   async (reason) => {
     const { item, kit, session, forge, running, press } = setup();
     press("-start");
     await vi.advanceTimersByTimeAsync(1500);
     if (reason === "trees") forge.blockout.planting.lowPoly = true;
+    if (reason === "shadows") forge.blockout.atmosphere.shadowsHere = true;
     if (reason === "movement") kit.head.z += 1.01;
     if (reason === "menu") kit.editingBlocked.mockReturnValue(true);
     if (reason === "refresh") session.frameRate = 90;
@@ -161,7 +163,7 @@ it("opens the station without starting, uses detailed trees and no monitor, then
     session.frameRate = n;
   });
   Object.assign(session, { supportedFrameRates: [72, 90], updateTargetFrameRate: change });
-  forge.blockout.planting.lowPoly = true;
+  forge.blockout.planting.lowPoly = forge.blockout.atmosphere.shadowsHere = true;
   press("-cancel");
   expect(item("-start").hidden()).toBe(true);
   forge.displays.comparison?.();
@@ -171,7 +173,10 @@ it("opens the station without starting, uses detailed trees and no monitor, then
   item("-start").act();
   expect(running()).toBe(true);
   expect(kit.monitor.active || forge.blockout.planting.lowPoly).toBe(false);
+  // The sun's shadows too: as a headset starts, whatever this person chose, and theirs again afterwards.
+  expect(forge.blockout.atmosphere.shadowsHere).toBeUndefined();
   await vi.advanceTimersByTimeAsync(64000);
+  expect(forge.blockout.atmosphere.shadowsHere).toBe(true);
   expect(change.mock.calls).toEqual([[72], [90]]);
   expect(kit.monitor.active && forge.blockout.planting.lowPoly).toBe(true);
   // Finishing sends the result, once, and leaves nothing to press.
@@ -570,4 +575,11 @@ it("hands nothing on when a part is stopped, can't be timed or no longer fits th
   other.begin();
   await vi.advanceTimersByTimeAsync(45000);
   expect([other.next(), said(other.item("-status") as never)]).toEqual([null, "Smaller-picture test stopped · discarded · Between the parts Forge was updated"]);
+});
+
+it("takes a view without a single draw only where that is the point, and says zero", () => {
+  const frames = Array.from({ length: 12 }, () => [14, 0, 0, 2]);
+  expect(() => viewRow("fires", frames, 2, null)).toThrow("Incomplete view");
+  expect(bareRow("fires", frames, 2)).toMatchObject({ frames: 10, calls: 0, triangles: 0, p50Ms: 14 });
+  expect(bareRow("fires", frames.map(([gap, , , work]) => [gap!, 2, 9, work!]), 2)).toMatchObject({ calls: 2, triangles: 9 });
 });

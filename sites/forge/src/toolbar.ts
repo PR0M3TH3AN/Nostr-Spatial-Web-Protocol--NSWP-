@@ -2,6 +2,7 @@ import type { forgeWelcome } from "./welcome.js";
 import { fullscreenState } from "nswp-sdk/three";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
+import { chosen } from "./delete-chosen.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
@@ -50,6 +51,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     button:hover,button:focus-visible{background:#414141;border-color:var(--muted)}
     button:focus-visible{outline:2px solid var(--active);outline-offset:-2px}
     button:disabled{opacity:.44;cursor:default}
+    .delete:not(:disabled){color:#ff9d8f}
     button[aria-pressed=true]{background:var(--active);color:#141414;font-weight:650}
     button svg{height:17px;width:17px;flex-shrink:0;pointer-events:none}
     nav button{flex-shrink:0}
@@ -527,6 +529,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   divide();
   const undo = button("Undo", () => c.run("forge-undo"));
   const redo = button("Redo", () => c.run("forge-redo"));
+  const remove = button("Delete", () => c.run("forge-delete"));
+  remove.classList.add("delete");
   const label = (el: HTMLButtonElement, text: string) => {
     if (el.lastChild!.textContent !== text) el.lastChild!.textContent = text;
   };
@@ -608,7 +612,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   wide.addEventListener("change", () => { layout(); dirty = true; });
   document.body.append(host);
   let busy = false;
-  let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false;
+  let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget;
   let previousArrival = f.arrival;
   c.subscribe(() => { dirty = true; });
   return () => {
@@ -655,7 +659,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       const reading=lightViews[probeView]+" · "+f.previewMode.lightReadout+key;
       if(lightLegend.textContent!==reading)lightLegend.textContent=reading;
     }
-    if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
+    if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || lastWall !== f.blockout.wallTarget || scale !== f.group.scale.x)) return;
     if (dirty) updateDisplay();
     dirty = false;
     drawing = b.drawing;
@@ -698,6 +702,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     turn.hidden = b.selectedBlock?.type !== "room";
     scale = f.group.scale.x;
     lastUndo = f.canUndo;
+    lastWall = f.blockout.wallTarget;
     lastRedo = f.canRedo;
     bag.hidden = !f.exploring || !kit.gameItems?.();
     host.toggleAttribute("data-explore", f.exploring);
@@ -710,6 +715,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (release.disabled !== idle) release.disabled = idle;
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
+    const it = chosen(f);
+    remove.disabled = !it;
+    remove.hidden = !wide.matches && !it;
+    remove.title = it ? "Delete the " + it.name + " (Delete key)" : "Choose something with Select first, then delete it";
     refresh();
     const symbol = f.view.active ? toolPaths.Pan : toolPaths.Clear;
     const path = release.querySelector("path")!;
@@ -724,7 +733,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : "Escape or F2 to return.") : f.placing?"Click to place a copy · Esc to finish" :
       f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
       f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
-      f.pen.enabled ? "Tap to pin · Drag to draw · Comments to add text" :
+      f.pen.enabled ? "Tap a spot or drag to draw · Say what should change in Comments" :
       f.view.landing ? "Choose open ground to walk there." :
       tool==="effect"?f.fx.testing?"Tap a surface to test its reaction":f.fx.current.kind==="Paint"?"Drag to paint · [ ] diameter":"Tap to place · Timeline to animate":tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
       tool==="smooth" ? "Brush over bumps and seams · Repeat for a softer slope" :
@@ -735,6 +744,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
       tool === "select" && b.handles.clipping ? "Drag a coral corner to clip · Esc cancels" :
+      tool === "select" && !drawing && b.wallTarget && b.wallTarget.index === b.pick?.index && b.selectedBlock?.type === "room" ?
+        b.selectedBlock.gone?.includes(b.wallTarget.wall) ? "This wall is gone · Undo brings it back, Preview → Properties puts a plain one" :
+        b.wallTarget.cut < 0 ? "Delete takes only this wall · Press it again for the whole room" : "Preview → Properties to edit this wall" :
       tool === "select" && b.selectedBlock?.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Drag gold points to reshape · Mint lifts · Violet rotates" : "Gold moves corners · Blue pulls edges · Mint lifts · Violet rotates") :
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
         "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Preview → Properties to turn group" : "Violet rotates")) :

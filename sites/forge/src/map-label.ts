@@ -13,6 +13,7 @@ export const ourMaps: Readonly<Record<string, string>> = {
   "oak-grove": "Oak Grove",
   "woodland-dive": "Woodland Dive",
   "lantern-tarn": "Lantern Tarn 640 m",
+  bunker: "Bunker",
 };
 export const startMap = "Start map";
 const own = "own world", most = 4;

@@ -100,7 +100,8 @@ export class Displays {
   private normal = new T.Vector3();
   private signature = "";
   private playing = false;
-  private hit = "";
+  /** The sign under the last aim, or "". */
+  hit = "";
   private ray = new T.Raycaster();
   constructor(
     private group: T.Group,
@@ -300,6 +301,14 @@ export class Displays {
         this.signals.press(p);
       }
     }
+  }
+  /** What the switch in front of the player does in a headset, and the button it is on. */
+  offer(): { word: string; on: "A" | "B" | "Y" | "Trigger" } | undefined {
+    const t = this.focus;
+    if (!t || !this.playing || this.itemUse) return;
+    const action = this.binding(t);
+    if (this.panel(t)?.input && !action) return;
+    return { word: action?.name ?? this.title(t), on: action?.vr ?? this.inputs.vr ?? "Trigger" };
   }
   private reachable(t: T.Object3D) {
     if (t.userData.crate !== undefined && !t.visible) return false;

@@ -502,17 +502,17 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
       // swatch after it moved under the pointer.
       const kept = (opts.look() ?? generatedLook(""))[part];
       const theirs = list.some(([, h]) => h === kept) ? [] : ([["Your own", kept]] as [string, string][]);
-      return [...theirs, ...list].map(([name, hex]) => ({ id: `your-look-${part}-${hex.slice(1)}`, kind: "swatch" as const, color: hex, label: name, on: () => now()[part] === hex, act: () => change({ [part]: hex }) }));
+      return [...theirs, ...list].map(([name, hex]) => ({ id: `your-look-${part}-${hex.slice(1)}`, careful: false, kind: "swatch" as const, color: hex, label: name, on: () => now()[part] === hex, act: () => change({ [part]: hex }) }));
     }
-    if (part === "finish") return LOOK_PARTS.finish.map((f) => ({ id: `your-look-finish-${f}`, icon: "look" as const, label: FINISHES[f], on: () => now().finish === f, act: () => change({ finish: f }) }));
-    if (part === "accessory") return LOOK_PARTS.accessory.map((a) => ({ id: `your-look-top-${a}`, icon: "you" as const, label: TOPS[a], on: () => now().accessory === a, act: () => change({ accessory: a }) }));
+    if (part === "finish") return LOOK_PARTS.finish.map((f) => ({ id: `your-look-finish-${f}`, careful: false, icon: "look" as const, label: FINISHES[f], on: () => now().finish === f, act: () => change({ finish: f }) }));
+    if (part === "accessory") return LOOK_PARTS.accessory.map((a) => ({ id: `your-look-top-${a}`, careful: false, icon: "you" as const, label: TOPS[a], on: () => now().accessory === a, act: () => change({ accessory: a }) }));
     const words = part === "eye" ? ["picture", "mark"] : ["banner", "picture", "mark"];
     const field = part === "eye" ? "eye" : "chest";
     return [
-      ...words.map((w) => ({ id: `your-look-${field}-${w}`, icon: "you" as const, label: SCREEN_WORDS[w]!, on: () => now()[field] === w, act: () => change({ [field]: w }) })),
-      ...EMOJI.map((e, i) => ({ id: `your-look-${field}-emoji-${i}`, icon: "chat" as const, label: e, on: () => now()[field] === e, act: () => change({ [field]: e }) })),
+      ...words.map((w) => ({ id: `your-look-${field}-${w}`, careful: false, icon: "you" as const, label: SCREEN_WORDS[w]!, on: () => now()[field] === w, act: () => change({ [field]: w }) })),
+      ...EMOJI.map((e, i) => ({ id: `your-look-${field}-emoji-${i}`, careful: false, icon: "chat" as const, label: e, on: () => now()[field] === e, act: () => change({ [field]: e }) })),
       {
-        id: `your-look-${field}-type`,
+        id: `your-look-${field}-type`, careful: false,
         kind: "field" as const,
         icon: "chat" as const,
         label: "Type an emoji",
@@ -544,7 +544,7 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
       add(...(choosing === "hat" ? hatChoices() : choices(choosing)), { id: "your-look-done", icon: "list", label: "Done", act: () => ((choosing = null), (tryingHat = ""), refresh()) }, ...keepRows);
       return;
     }
-    const parts: UiAction[] = PARTS.map(([part, name]) => ({ id: `your-look-part-${part}`, icon: (part === "eye" || part === "chest" ? "you" : "look") as "you" | "look", label: () => `${name}: ${valueWords(part, now())}`, act: () => ((choosing = part), refresh()) }));
+    const parts: UiAction[] = PARTS.map(([part, name]) => ({ id: `your-look-part-${part}`, careful: false, icon: (part === "eye" || part === "chest" ? "you" : "look") as "you" | "look", label: () => `${name}: ${valueWords(part, now())}`, act: () => ((choosing = part), refresh()) }));
     // Their hats, after what is on top of the head, where hats are worn here: a hat is worn, not part of the look.
     if (opts.hats?.()) parts.splice(PARTS.findIndex(([p]) => p === "accessory") + 1, 0, { id: "your-look-part-hat", icon: "you", label: () => {
         const h = opts.hats?.();
