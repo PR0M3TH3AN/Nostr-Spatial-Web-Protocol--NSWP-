@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.178.0";
+  var KIT_VERSION = "0.179.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -70248,6 +70248,11 @@ void main() {
     /** The list of rows under the strip: its gap, its room, and the line over it. */
     /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
     rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
+    /**
+     * What a hand points at in a headset, whatever it is (a tab, a row, a key): a light in the colour of the words, round
+     * it and over it, as the pointer's own dot is. Never in the accent, which says what is open or on.
+     */
+    aimed: { fill: 0.2, edge: 0.95, line: 2 },
     /** A row to press. */
     row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailAt: 2, detailInk: 0.68 },
     /** A line to read. */
@@ -73697,6 +73702,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     g.restore();
   }
   var corners = (r) => (typeof r === "number" ? [r, r, r, r] : [...r]).map((n) => n * skinNow.roundness);
+  function lightAimed(g, box, ink, b, r, fill = SHEET_LOOK.aimed.fill) {
+    const A2 = SHEET_LOOK.aimed;
+    box(b.x, b.y, b.w, b.h, r);
+    g.fillStyle = ink(fill);
+    g.fill();
+    const inset = (A2.line - 1) / 2;
+    box(b.x + inset, b.y + inset, b.w - 2 * inset, b.h - 2 * inset, r);
+    g.lineWidth = A2.line;
+    g.strokeStyle = ink(A2.edge);
+    g.stroke();
+    g.lineWidth = 1;
+  }
   function drawSheet(g, view2, L2, o) {
     const C0 = useSkin(view2, "console");
     const k = o.scale;
@@ -73754,11 +73771,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const on4 = t.id === `tab:${L2.section?.id}`;
       const hot = o.hot === t.id;
       const T2 = SHEET_LOOK.tabs.tab;
-      if (on4 || hot) {
+      if (on4) {
         box(x, t.y, t.w, t.h, [T2.corners, T2.corners, 0, 0]);
-        g.fillStyle = acc(on4 ? T2.on : T2.on * 0.7);
+        g.fillStyle = acc(T2.on);
         g.fill();
       }
+      if (hot) lightAimed(g, box, ink, { ...t, x }, [T2.corners, T2.corners, 0, 0]);
       if (on4) {
         g.fillStyle = acc(1);
         g.fillRect(x, t.y + t.h - T2.under, t.w, T2.under);
@@ -73792,6 +73810,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       g.fillStyle = fade;
       g.fillRect(x, 1 + 2, M.width, stripBottom - 3);
+      if (o.hollow === `tabs-${side}`) continue;
+      const key = o.hot === `tabs-${side}` ? boxAt(L2, `tabs-${side}`, 0) : null;
+      if (key) lightAimed(g, box, ink, key, SHEET_LOOK.tabs.tab.corners);
       g.textAlign = side === "left" ? "left" : "right";
       textAt(side === "left" ? "\u2039" : "\u203A", side === "left" ? x + M.inset : x + M.width - M.inset, (1 + 2 + stripBottom) / 2, font(scale, SHEET_LOOK.text.icon), o.hot === `tabs-${side}` ? ink(1) : acc(1));
       g.textAlign = "left";
@@ -73836,30 +73857,28 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       n.lines.forEach((line3, i) => textAt(line3, n.x + 2 + SHEET_LOOK.note.pad[3], n.y + SHEET_LOOK.note.pad[0] + i * SHEET_LOOK.note.text * S * scale * LH, font(scale, SHEET_LOOK.note.text), ink(SHEET_LOOK.note.ink), false));
     }
     const P = SHEET_LOOK.foot.pin;
-    if (L2.pin) {
+    if (L2.pin && o.hollow !== "pin") {
       const on4 = !!L2.section?.pinned;
       const hot = o.hot === "pin";
       box(L2.pin.x, L2.pin.y, L2.pin.w, L2.pin.h, P.corners);
-      if (on4 || hot) {
-        g.fillStyle = acc(on4 ? 0.12 : 0.08);
+      if (on4) {
+        g.fillStyle = acc(0.12);
         g.fill();
       }
       g.lineWidth = 1;
-      g.strokeStyle = on4 || hot ? acc(0.8) : ink(P.edge);
+      g.strokeStyle = on4 ? acc(0.8) : ink(P.edge);
       g.stroke();
-      const color = on4 || hot ? acc(1) : ink(P.ink);
+      if (hot) lightAimed(g, box, ink, L2.pin, P.corners);
+      const color = on4 ? acc(1) : ink(hot ? 1 : P.ink);
       iconAt(g, "pin", L2.pin.x + 1 + P.pad[1], L2.pin.y + (L2.pin.h - P.icon) / 2, P.icon, color);
       textAt(L2.pin.lines?.[0] ?? "", L2.pin.x + 1 + P.pad[1] + P.icon + P.gap, L2.pin.y + L2.pin.h / 2, font(scale, P.text), color);
     }
+    if (o.hollow === "close") return;
     const C = SHEET_LOOK.foot.close;
-    const hotClose = o.hot === "close";
     box(L2.close.x, L2.close.y, L2.close.w, L2.close.h, C.corners);
-    if (hotClose) {
-      g.fillStyle = ink(0.06);
-      g.fill();
-    }
-    g.strokeStyle = hotClose ? ink(1) : ink(C.edge);
+    g.strokeStyle = ink(C.edge);
     g.stroke();
+    if (o.hot === "close") lightAimed(g, box, ink, L2.close, C.corners);
     textAt("Close", L2.close.x + 1 + C.padX, L2.close.y + L2.close.h / 2, font(scale), ink(1));
   }
   function drawBox(g, view2, b, o, p) {
@@ -73880,11 +73899,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const row = (item, h) => {
       const primary = item.tone === "primary";
       box(b.x, b.y, b.w, h, R.corners);
-      g.fillStyle = hot ? acc(R.hoverFill) : primary ? acc(R.primaryFill) : ink(R.fill);
+      g.fillStyle = primary ? acc(R.primaryFill) : ink(R.fill);
       g.fill();
       g.lineWidth = 1;
-      g.strokeStyle = hot ? acc(R.hoverEdge) : primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
+      g.strokeStyle = primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
       g.stroke();
+      if (hot) lightAimed(g, box, ink, { ...b, h }, R.corners);
       const color = item.tone === "warn" ? p.warn(1) : ink(1);
       const parts4 = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
       const detailLH = R.detail * S * scale * LH;
@@ -73960,10 +73980,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         textAt("Press to type", b.x + 1 + F.pad[1] + 1 + F.boxPad[1], inside + F.box / 2, f, ink(0.4));
         const bx = b.x + b.w - 1 - F.pad[1] - bw;
         box(bx, inside, bw, F.box, F.boxCorners);
-        g.fillStyle = hot ? acc(0.3) : acc(R.hoverFill);
+        g.fillStyle = acc(R.hoverFill);
         g.fill();
         g.strokeStyle = acc(R.hoverEdge);
         g.stroke();
+        if (hot) lightAimed(g, box, ink, { x: bx, y: inside, w: bw, h: F.box }, F.boxCorners);
         textAt(b.item.label, bx + 1 + F.buttonPad[1], inside + F.box / 2, f, ink(1));
         if (b.lines?.[0]) textAt(b.lines[0], b.x + 1 + F.pad[1], inside + F.box + F.gap[0], font(scale, F.to), ink(F.toInk), false);
         return;
@@ -73976,6 +73997,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         g.fill();
         g.strokeStyle = item.on ? acc(D2.onEdge) : ink(R.edge);
         g.stroke();
+        if (hot) lightAimed(g, box, ink, b, R.corners);
         const top = b.y + 1 + D2.pad[0];
         const rowH = Math.max(icon2, S * scale * LH);
         iconAt(g, item.icon, b.x + 1 + D2.pad[1], top + (rowH - icon2) / 2, icon2, item.on ? acc(1) : ink(1));
@@ -74022,6 +74044,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           g.stroke();
           g.restore();
         } else g.stroke();
+        if (hot) lightAimed(g, box, ink, { x: ax, y: ay, w: W.arch[0], h: W.arch[1] }, [W.corners[0], W.corners[0], W.corners[1], W.corners[1]], 0);
         g.fillStyle = item.on ? color : ink(W.sillInk);
         g.fillRect(b.x + (W.width - W.sill[0]) / 2, b.y + W.arch[1] + W.gap + W.sillAt, W.sill[0], W.sill[1]);
         g.textAlign = "center";
@@ -74044,10 +74067,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         g.fill();
         g.setLineDash(item.faint ? [5, 4] : []);
         g.lineWidth = item.on ? 2 : 1;
-        g.strokeStyle = item.on ? acc(1) : hot ? acc(R.hoverEdge) : ink(R.edge);
+        g.strokeStyle = item.on ? acc(1) : ink(R.edge);
         g.stroke();
         g.setLineDash([]);
         g.lineWidth = 1;
+        if (hot) lightAimed(g, box, ink, b, [T2.corners[0], T2.corners[0], T2.corners[1], T2.corners[1]]);
         const pic = b.w - 2 - 2 * T2.pad[1];
         const px = b.x + 1 + T2.pad[1];
         const py = b.y + 1 + T2.pad[0];
@@ -74208,15 +74232,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const ax = key.x + (key.w - K.arch[0]) / 2;
       const ay = key.y - (hot ? 2 : 0);
       box(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
-      g.fillStyle = primary ? acc(1) : on4 ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn2 ? `rgba(${Wn}, 0.08)` : acc(K.fill);
+      g.fillStyle = primary ? acc(1) : on4 ? acc(K.onFill) : warn2 ? `rgba(${Wn}, 0.08)` : acc(K.fill);
       g.fill();
       g.setLineDash(pin ? [4, 3] : []);
-      g.strokeStyle = primary || on4 || hot ? acc(1) : warn2 ? `rgba(${Wn}, 0.7)` : acc(K.edge);
+      g.strokeStyle = primary || on4 ? acc(1) : warn2 ? `rgba(${Wn}, 0.7)` : acc(K.edge);
       g.stroke();
       g.setLineDash([]);
+      if (hot) lightAimed(g, box, ink, { x: ax, y: ay, w: K.arch[0], h: K.arch[1] }, [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
       const name = pin ? view2.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu" : item?.icon ?? null;
       iconAt(g, name, ax + (K.arch[0] - icon2) / 2, ay + (K.arch[1] - icon2) / 2, icon2, primary ? `rgba(${Gl}, 1)` : on4 ? acc(1) : warn2 ? `rgba(${Wn}, 1)` : ink(1));
-      g.fillStyle = on4 || hot ? acc(1) : ink(K.sillInk);
+      g.fillStyle = on4 ? acc(1) : ink(hot ? 1 : K.sillInk);
       g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
       g.textAlign = "center";
       g.textBaseline = "top";
@@ -74631,7 +74656,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const barX = withBar && B ? (L2.width - B.width) / 2 : 0;
     const barY = L2.height + gap;
     if (withBar) g.drawImage(d.bar, Math.round(barX * k), Math.round(barY * k));
-    const lit = (corners2) => ({ fill: view2.theme.accent, fillAlpha: SHEET_LOOK.row.hoverFill, stroke: view2.theme.accent, strokeAlpha: SHEET_LOOK.row.hoverEdge, line: 1.5 * k, corners: corners2.map((c) => c * k) });
+    const lit = (corners2) => ({ fill: view2.theme.ink, fillAlpha: SHEET_LOOK.aimed.fill, stroke: view2.theme.ink, strokeAlpha: SHEET_LOOK.aimed.edge, line: SHEET_LOOK.aimed.line * k, corners: corners2.map((c) => c * k) });
     const at = (b, dx = 0, dy = 0) => ({ x: (b.x + dx) * k, y: (b.y + dy) * k, w: b.w * k, h: b.h * k });
     const rows = [];
     for (const t of L2.tabs) {
@@ -74640,7 +74665,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     for (const side of ["tabs-left", "tabs-right"]) {
       const b = boxAt(L2, side, d.rowsScroll);
-      if (b) rows.push({ id: side, ...at(b), lit: null });
+      if (b) rows.push({ id: side, ...at(b), lit: lit([SHEET_LOOK.tabs.tab.corners, SHEET_LOOK.tabs.tab.corners, SHEET_LOOK.tabs.tab.corners, SHEET_LOOK.tabs.tab.corners]) });
     }
     const T2 = SHEET_LOOK.tile.corners;
     for (const r of L2.rows) {

@@ -144,11 +144,11 @@ it("never syncs drafts, guest saves, switched accounts or a write without readba
   await expect(sync.put({ ...note(), text: "" })).rejects.toThrow();
   expect(() => new ReviewSync({ ...signer, guest: true })).toThrow();
   expect(() => new ReviewSync({ ...signer, device: true })).toThrow();
-  await expect(
-    new ReviewSync(signer, query, async (urls) => ({
-      relays: Object.fromEntries(urls.map((url) => [url, "ok"])),
-    })).put(note()),
-  ).rejects.toThrow(/confirm/);
+  const lost = new ReviewSync(signer, query, async (urls) => ({
+    relays: Object.fromEntries(urls.map((url) => [url, "ok"])),
+  }));
+  (lost as unknown as { cloud: { waits: number[] } }).cloud.waits = [0, 1, 1];
+  await expect(lost.put(note())).rejects.toThrow(/haven't shown/);
   signer.pubkey = "f".repeat(64);
   await expect(sync.list()).rejects.toThrow(/account/);
   expect(db.size).toBe(0);

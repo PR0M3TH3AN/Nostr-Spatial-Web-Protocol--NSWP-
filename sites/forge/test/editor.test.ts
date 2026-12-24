@@ -348,9 +348,9 @@ it("refuses readback loss, locked devices, altered files and oversized layouts",
   const { signer } = device(crypto.getRandomValues(new Uint8Array(32)));
   const net = relays();
   const data = await doc();
-  await expect(
-    new Cloud(signer, net.query, async (urls) => ({ relays: Object.fromEntries(urls.map((u) => [u, "ok"])) })).save(data, []),
-  ).rejects.toThrow(/confirm/);
+  const lost = new Cloud(signer, net.query, async (urls) => ({ relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }));
+  lost.waits = [0, 1, 1];
+  await expect(lost.save(data, [])).rejects.toThrow(/haven't shown/);
   expect(() => new Cloud({ ...signer, device: true })).toThrow();
   expect(() => new Cloud({ ...signer, guest: true })).toThrow();
   data.recipe.studio!.sky = 0;

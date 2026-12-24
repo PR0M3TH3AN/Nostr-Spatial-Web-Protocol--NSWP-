@@ -2525,7 +2525,7 @@ to hit, and in steps 4 and 5 whether the arch or a key lit up, and about where y
 **Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
 and whether either was ever in your way.
 
-## 139. Finding the buttons on a menu (three minutes; live since 2026-12-23, kit 0.178.0)
+## 139. Finding the buttons on a menu (three minutes; live since 2026-12-23, kit 0.179.0)
 
 You said: "Some menus I still need to hunt around for buttons." This is for that. Tried in a made-up headset at most, so the
 distances are first guesses.
@@ -2536,11 +2536,13 @@ wrist as at a watch, or turn that hand palm up, and press the arch: the menu ope
 1. Point your right hand beside the open menu, about a hand's breadth off its edge.
    - Expect: a faint line from the controller, and a white dot on the nearest edge of the menu. Farther away: nothing.
 2. **Move slowly on to the menu, and across its buttons.**
-   - Expect: the dot is plain on an empty place. On a button it is larger and see-through, and you can read the word under it. The button lights up, and you feel one light tick on each.
+   - Expect: the dot is plain on an empty place. On a button it is larger and see-through, and you can read the word under it. The button gets a white line round it, and you feel one light tick on each.
 3. **Aim just beside a button, so that it still lights up, and press.**
    - Expect: that button is pressed.
 4. **Put the menu away and point around the room.**
    - Expect: no line, but on a door or a sign close by.
+5. **Point at a door close by with one hand, and let the other arm hang and swing a little.**
+   - Expect: the door stays lit and the line stays with the hand that points. Then the same with the hands changed over.
 
 **Say:** whether you still had to look for a button, or for the dot, whether the ticks are pleasant or too many, and whether the faint line was
 ever in your way.
@@ -2809,3 +2811,18 @@ the middle of a map; now they go along with you. Not tried on a Quest.
 - **Look at the speed:** the fires cost the most on the laptop. If it stutters there, switch the shadows off again and say so.
 
 **Say:** whether the shadows are worth their speed on the Quest, and whether they are dark enough.
+
+## 141. The Forge: Delete, and words at your hands (four minutes; live since 2026-12-23, Forge 5626bc68)
+
+The steps are in point 5j of [the short list](owner-checklist.md). You asked for both from the headset on 23 December. Not tried on a
+Quest.
+
+- **Delete, right:** what you chose goes, with what hung on it, and nothing else. With nothing chosen the bin is off. The Forge can't
+  take one wall out of a room yet, and says so. That comes with the next release.
+- **The words, right:** you can read them at arm's length, each line ends on its button, and they are gone while you point at the menu,
+  pull the trigger or look away.
+
+**Say:** whether you find the bin without looking for it (it has no word beside it), and whether the words come when you want them.
+
+**A save that was cut off** now goes on by itself the next time that world is open. There is nothing to try. If a save fails again, say
+which world and what stood there.

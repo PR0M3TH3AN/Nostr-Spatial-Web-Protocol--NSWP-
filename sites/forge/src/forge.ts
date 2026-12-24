@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
@@ -89,6 +90,7 @@ import type { Plant } from "./voxel/studio.js";
 import { MeshJobs } from "./jobs.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
+import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -1143,6 +1145,7 @@ export class Forge {
     recipe: Recipe,
     private readonly hands: readonly (XRInputSource | null)[] = [null, null],
   ) {
+    this.handButtons = new HandButtons(kit);
     if (kit.monitor) kit.monitor.options.detail = () => detailReading(this.terrainStats, this.blockout.planting);
     kit.controls.onSignal?.(name => {
       // The console signals before its open flag changes. It also steps aside
@@ -1670,6 +1673,11 @@ export class Forge {
         const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0, !!(this.recipe().edits.length || this.recipe().terrain.heightMm));
         if (next !== this.blockout.state) await this.change(next);
         else if(this.blockout.pickedRock)this.kit.controls.add();
+        // Pressed, not pulled: one wall of the room, or the room again.
+        else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
+          this.kit.controls.say(this.blockout.chosenWords);
+          this.kit.controls.add();
+        }
       } catch (err) {
         this.refuse((err as Error).message,{operation:this.blockout.tool==="select"?"move":"create"});
       }
@@ -3390,6 +3398,12 @@ export class Forge {
         this.kit.controls.say(this.blockout.free ? "Free placement" : "Snap to grid");
         return;
       }
+      // Backspace too: a Mac's own key for this. Never while a stroke is being drawn, and never twice for one press.
+      if ((e.code === "Delete" || e.code === "Backspace") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.inXR && chosen(this)) {
+        e.preventDefault();
+        this.kit.controls.run("forge-delete");
+        return;
+      }
       if (e.code === "Escape" && !e.repeat && (this.editing || this.view.landing)) {
         e.preventDefault();
         this.setMode("off");
@@ -3490,6 +3504,32 @@ export class Forge {
     return !this.playing && !this.bench?.active && (this.mode !== "off" || tool === "land" || (tool==="effect"&&this.fx.current.kind==="Paint") || this.blockout.plantBrush);
   }
 
+  /** What each controller button does now, and the names beside the hands. */
+  readonly handButtons: HandButtons;
+  private buttonsNow() {
+    const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused, offer = this.displays.offer();
+    return this.handButtons.table({
+      blocked: this.switching || !!this.kit.crossingActive?.() || !!this.kit.editingBlocked?.(palette),
+      playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, tool: toolWord(this),
+      brush: this.ready && this.resizable(), undo: this.ready && this.editing && this.canUndo, vertical: this.playing && this.customMotion,
+      use: offer ? shortWord(offer.word) : "", useOn: offer?.on ?? "", keepsA: this.displays.inputs.vr === "A",
+    });
+  }
+  private readonly handNow = { left: { grip: null, buttons: undefined, onMenu: false } as HandNow, right: { grip: null, buttons: undefined, onMenu: false } as HandNow };
+  /** The names beside the hands, each frame and after its presses: for a builder and for a visitor. */
+  buttonNames(dt: number): void {
+    const x = this.renderer?.xr;
+    if (!x?.isPresenting) return this.handButtons.hide();
+    this.buttonsNow();
+    for (const side of ["left", "right"] as const) {
+      const now = this.handNow[side], i = this.hands.findIndex((h) => h?.handedness === side && !h.hand), grip = i < 0 ? undefined : x.getControllerGrip(i);
+      now.grip = grip?.visible ? grip : null;
+      now.buttons = i < 0 ? undefined : this.pressing(this.hands[i]);
+      now.onMenu = !!now.grip && !!this.kit.editorPaletteOpen?.() && !!this.kit.editorRayBlocked?.(i);
+    }
+    this.handButtons.frame(dt, this.handNow, this.kit.comfort, !this.playing && this.view.active, this.playing && !this.customMotion, x.getCamera());
+  }
+
   private offeredPalette = false;
   headsetFrame(dt = 1/72): void {
     const x = this.renderer?.xr;
@@ -3531,7 +3571,7 @@ export class Forge {
     const o = this.aimOrigin,
       q = this.aimRotation;
     let aimed: THREE.Vector3 | null = null;
-    const first = this.hands[1]?.handedness === "right" ? 1 : 0;
+    const first = this.hands[1]?.handedness === "right" ? 1 : 0, lines = this.buttonsNow();
     for (let slot = 0; slot < 2; slot++) {
       const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i], down = this.pressing(src);
@@ -3540,18 +3580,20 @@ export class Forge {
       if (!src || !down?.[4]?.pressed) this.repeatSize[i] = 0;
       else if (!this.ready || !this.resizable()) this.repeatSize[i] = Infinity;
       else if (performance.now() >= this.repeatSize[i]) {
-        this.resize(src.handedness === "right" ? 0.25 : -0.25);
+        const does = lines[src.handedness as "left" | "right"]?.lower?.does;
+        if (does === "grow" || does === "shrink") this.resize(does === "grow" ? 0.25 : -0.25);
         this.repeatSize[i] = performance.now() + (this.repeatSize[i] ? 125 : 350);
       }
       // B finishes a comment, Y still undoes a stroke. Both undo with other brushes.
       const up = !!down?.[5]?.pressed;
-      if (up && !this.upper[i] && this.pen.enabled && src?.handedness === "right") {
+      const press = up && !this.upper[i] ? lines[src?.handedness as "left" | "right"]?.upper?.does : undefined;
+      if (press === "finish") {
         this.upper[i] = true;
         this.triggerWas[i] = held;
         if (this.pen.finish()) this.kit.controls.signal("show:forge");
         return;
       }
-      if (up && !this.upper[i] && this.editing && this.ready) void this.undo();
+      if (press === "undo") void this.undo();
       this.upper[i] = up;
       const c = x.getController(i);
       if (c.visible && (palette || (held && !this.triggerWas[i])) && this.kit.editorRayBlocked?.(i)) {

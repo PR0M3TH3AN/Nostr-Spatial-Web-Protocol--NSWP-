@@ -109,6 +109,8 @@ export async function simulateAccount(ctx) {
         assert.match(id.content, /^A[A-Za-z0-9+/]+={0,2}$/, "something went out unsealed");
         assert.equal(Buffer.from(id.content, "base64")[0], 2, "not NIP-44 v2");
         assert.doesNotMatch(JSON.stringify({ ...id, content: "", pubkey: "", sig: "" }), /pond|grove|forge-review|fg-r-|forge-inbox|recipe-mm/);
+        // A relay that doesn't take this one, when a trial asks for it.
+        if (id.kind === SAVE_KIND && kept.lose?.(openSave(id, options)?.slot)) return send("OK", id.id, false, "error: try later");
         (id.kind === SAVE_KIND ? db : wraps).set(id.id, id);
         return send("OK", id.id, true, "");
       }

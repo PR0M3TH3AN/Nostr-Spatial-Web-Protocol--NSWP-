@@ -23,6 +23,11 @@ export const SHEET_LOOK = {
   /** The list of rows under the strip: its gap, its room, and the line over it. */
   /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
   rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
+  /**
+   * What a hand points at in a headset, whatever it is (a tab, a row, a key): a light in the colour of the words, round
+   * it and over it, as the pointer's own dot is. Never in the accent, which says what is open or on.
+   */
+  aimed: { fill: 0.2, edge: 0.95, line: 2 },
   /** A row to press. */
   row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailAt: 2, detailInk: 0.68 },
   /** A line to read. */
