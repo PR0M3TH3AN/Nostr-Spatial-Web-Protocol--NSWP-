@@ -94,6 +94,8 @@ controls.add(
 );
 ```
 
+A row that pays, signs or sends says `careful: true` itself, so that nothing else can ever decide it.
+
 The same goes for a button on a sheet you draw yourself (`WorldSheet`, `ConsolePanel`; give each its `label`, and `off: true`
 where it does nothing now) and for a crossing card's buttons (`careful: false` on "Back"). In the chat, a suggested answer's
 "Send it" and the links people wrote take only a press on themselves. Before kit 0.180.0 the kit guessed by a row's first word.
