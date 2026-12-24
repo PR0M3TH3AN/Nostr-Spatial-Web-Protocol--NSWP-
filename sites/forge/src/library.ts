@@ -251,6 +251,15 @@ export class Library {
     if ("write" in this.store) await this.store.write(this.prefix, [[key, text]]);
     else this.store.setItem(key, text);
   }
+  /** Takes versions off this device's list. Another world's row with the same drawing stays. */
+  async drop(rows: Entry[]) {
+    const shelf = this.shelf(), gone = new Set(rows.map((r) => r.world + "/" + r.root)), key = this.prefix + "library";
+    const left = shelf.rows.filter((r) => !gone.has(r.world + "/" + r.root));
+    if (left.length === shelf.rows.length) return;
+    const text = writeList(left, shelf.marks);
+    if ("write" in this.store) await this.store.write(this.prefix, [[key, text]]);
+    else this.store.setItem(key, text);
+  }
   async mark(...marks: Mark[]) {
     const shelf = this.shelf(), text = writeList(shelf.rows, mergeMarks(shelf.marks, marks)), key = this.prefix + "library";
     if (text === writeList(shelf.rows, shelf.marks)) return;

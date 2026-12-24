@@ -35,7 +35,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
 import { Late, Signings, unconfirmed, Unsent, type Wanted, Full, Today } from "./sending.js";
-import { allThatMayGo, daysLeft, endedOf, endQuestion, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
+import { allThatMayGo, daysLeft, endedOf, endedRows, endQuestion, goneFrom, isEnding, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { isHex64 } from "@nswp/core";
 import {
   checked,
@@ -345,7 +345,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     } catch {
       /* The account has them. */
     }
-    const was = goneFrom(older), gone = new Set([...rows, ...library().list()].filter((r) => was(r.event)).map((r) => r.event!));
+    await forgetEnded(owner).catch(() => check(owner));
+    check(owner);
+    const was = goneFrom(older), gone = new Set([...rows, ...library().list()].filter((r) => was(r.event) && !isEnding(older, r.world)).map((r) => r.event!));
     if (gone.size) {
       const here = new Set(await device.roots(localPrefix(owner)).catch(() => []));
       check(owner);
@@ -353,6 +355,23 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await library().release(gone, here).catch(() => {});
     }
     offer(cloud);
+  }
+  /**
+   * What was emptied with a world deleted for good leaves this device too, on every device that hears of it: the drawing first,
+   * then its row, so that one broken off goes on the next time. The drawing that is open, the last one, one on its way to the
+   * account and one that any other row has all stay.
+   */
+  async function forgetEnded(owner: string | null) {
+    if (!owner) return;
+    const lib = library(), sent = unsent(owner).all().flatMap((s) => [s.info.root, s.then?.info.root]);
+    const go = endedRows(merge(rows, lib.list()), marks, older, [f.root, active?.root, level?.root, device.getItem(lib.prefix + "last"), ...sent]);
+    if (!go.length) return;
+    const roots = new Set(go.map((r) => r.root));
+    await device.forget(lib.prefix, [...roots]);
+    await lib.drop(go);
+    check(owner);
+    for (const root of roots) images.forget(root);
+    rows = rows.filter((r) => !go.some((g) => key(g) === key(r)));
   }
   /** What could make room if the owner said yes: too many versions, or, where BitRelay is full, the earlier days. */
   function offer(cloud: Cloud) {

@@ -4,7 +4,8 @@ import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud, publicNote } from "../src/cloud.js";
 import { readLevel, type Door } from "../src/doors.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
-import { allThatMayGo, daysLeft, endedOf, endQuestion, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
+import { allThatMayGo, daysLeft, endedOf, endedRows, endQuestion, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
+import { memory } from "./device-memory.js";
 import { Full, saysAllowance, saysFull, saysMine, saysToday, Signings, Today, Unsent } from "../src/sending.js";
 import { newRecipe, normalizeEdits, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 
@@ -1129,4 +1130,31 @@ test("a public door has a copy of its own: after everything is emptied it opens 
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test("what was emptied with a world deleted for good leaves the device: nothing unsent, shared, named, open, or of a world that lives", async () => {
+  const [gone, other] = [id(), id()], hex = (n: number) => n.toString(16).padStart(64, "0");
+  const row = (world: string, n: number, root = n, event: string | undefined = hex(1000 + n)): Entry =>
+    ({ world, name: "W", root: hex(root), parent: null, date: 100 + n, seed: 1, count: 0, thumb: thumbnail([]), ...(event ? { event, address: hex(9) } : {}) });
+  const plain = [row(gone, 1), row(gone, 2), row(gone, 3)], unsent = { ...row(gone, 4), event: undefined }, shared = row(gone, 5, 50), copy = row(other, 6, 50), named = row(gone, 7), madeRoom = row(gone, 8);
+  const all = [...plain, unsent, shared, copy, named, madeRoom], marks = [{ world: gone, at: 500, name: "W" }];
+  const went = (r: Entry, at: number) => ({ event: r.event!.slice(0, 16), at });
+  // The first sixteen characters tell them apart.
+  for (const r of all) if (r.event) r.event = r.event.slice(-16) + r.event.slice(16);
+  const o: Older = { ...none(), gone: [...plain, shared, named].map((r) => went(r, 600)).concat(went(madeRoom, 400)), kept: [{ event: named.event!, at: 1, name: "Mine" }], ended: [{ world: gone, at: 600, done: true }] };
+  expect(endedRows(all, marks, o)).toEqual(plain);
+  expect(endedRows(all, marks, o, [plain[1]!.root])).toEqual([plain[0], plain[2]]);
+  // Not before it is done. With a version left that has a name, nothing stands there about it, and it is done all the same.
+  expect(endedRows(all, marks, { ...o, ended: [{ world: gone, at: 600, done: false }] })).toEqual([]);
+  expect(endedRows(all, marks, { ...o, ended: [] })).toEqual(plain);
+  // It is back, by a press or by a version saved since.
+  expect(endedRows(all, [{ world: gone, at: 700, name: null }], o)).toEqual([]);
+  expect(endedRows([...all, { ...row(gone, 900), event: undefined }], marks, o)).toEqual([]);
+  // Off the list, and only those.
+  const { store } = memory(), lib = new Library(store, "a".repeat(64));
+  for (const r of all) await lib.put(r);
+  await lib.mark(...marks);
+  await lib.drop(plain);
+  expect(new Set(lib.list().map((r) => r.root))).toEqual(new Set([unsent, copy, named, madeRoom].map((r) => r.root)));
+  expect([lib.list().filter((r) => r.world === gone).length, lib.marks().length]).toEqual([4, 1]);
 });

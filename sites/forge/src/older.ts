@@ -1,5 +1,5 @@
 import { fitsInSave, isHex64 } from "@nswp/core";
-import { BACK_DAYS, id, pack, title, unpack, validId, type Entry } from "./library.js";
+import { BACK_DAYS, deleted, id, pack, title, unpack, validId, type Entry, type Mark } from "./library.js";
 
 /**
  * Older versions make room for new ones. A version's pieces stand in slots named after a random number, and a relay
@@ -123,6 +123,20 @@ export function goneFrom(o?: Older) {
 /** Which of them went at exactly this moment: with the world that was deleted for good then, and not to make room. */
 export function goneAt(o: Older | undefined, at?: number) {
   return goneFrom(o && { ...o, gone: o.gone.filter((g) => g.at === at) });
+}
+/** Whether a world deleted for good is still being emptied: until that is done, nothing about its versions is settled. */
+export const isEnding = (o: Older | undefined, world: string) => !!o?.ended.some((e) => e.world === world && !e.done);
+/**
+ * The versions emptied together with a world that was deleted for good, once that is done: no device needs its copy then.
+ * One that only made room went before the world was deleted, and its copy stays. So does everything of a world that lives,
+ * and every drawing that is still wanted: `inUse` by its hash, or because any other row here has it.
+ */
+export function endedRows(rows: Entry[], marks: Mark[], o: Older | undefined, inUse: Iterable<string | null | undefined> = []): Entry[] {
+  if (!o?.gone.length) return [];
+  const at = new Map(deleted(rows, marks).map((m) => [m.world, m.at])), went = new Map(o.gone.map((g) => [g.event.slice(0, SHORT), g.at]));
+  const over = new Set(rows.filter((r) => r.event && at.has(r.world) && (went.get(r.event.slice(0, SHORT)) ?? 0) > at.get(r.world)! && !keptName(o, r.event) && !isEnding(o, r.world)));
+  const stays = new Set([...inUse, ...rows.filter((r) => !over.has(r)).map((r) => r.root)]);
+  return [...over].filter((r) => !stays.has(r.root));
 }
 export function mergeKept(...sets: Kept[][]): Kept[] {
   const seen = new Map<string, Kept>();
