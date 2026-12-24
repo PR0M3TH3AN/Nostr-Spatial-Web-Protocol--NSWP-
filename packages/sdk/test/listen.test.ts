@@ -407,6 +407,28 @@ describe("the Speak key, and the room", () => {
     vi.unstubAllGlobals();
   });
 
+  it("… and where the headset's session ends, though nothing says it is hidden: at once, and also while the microphone is still being asked for", async () => {
+    const worn = Object.assign(new EventTarget(), { visibilityState: "visible" as XRVisibilityState });
+    const s = set({ session: worn as unknown as XRSession });
+    s.press();
+    await pass(1);
+    s.sound(second(0));
+    worn.dispatchEvent(new Event("end"));
+    expect([s.voice.state, s.hushes]).toEqual(["working", [true, false]]);
+    await pass(1000);
+    heardAgain(s);
+    s.l.runs[0]!.words({ n: 0, text: "hello", settled: true, upTo: 16000 });
+    s.l.runs[0]!.end({ is: "done" });
+    expect([s.typed, s.voice.state]).toEqual([["hello"], "idle"]);
+    const early = set({ session: worn as unknown as XRSession });
+    early.press();
+    worn.dispatchEvent(new Event("end"));
+    await pass(1000);
+    heardAgain(early);
+    expect(early.voice.state).toBe("working");
+    early.voice.cancel();
+  });
+
   it("… and where nobody makes words of it: recorded to the end, asked once more, then kept for another press", async () => {
     const s = set();
     s.press();

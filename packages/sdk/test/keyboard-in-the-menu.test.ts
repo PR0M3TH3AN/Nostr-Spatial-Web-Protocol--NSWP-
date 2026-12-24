@@ -9,7 +9,9 @@ import { createInFront, IN_FRONT } from "../src/in-front.js";
 import { createKeyboard } from "../src/keyboard.js";
 import { createMenuAim } from "../src/menu-aim.js";
 import { createControls } from "../src/ui/model.js";
+import type { WorldSigner } from "../src/signer.js";
 import type { Voice, VoiceState } from "../src/speech.js";
+import { useWorldSigner } from "../src/ui/identity.js";
 
 const g = globalThis as Record<string, unknown>;
 /** How many canvas pixels were drawn over anew, by the size of the canvas. */
@@ -37,7 +39,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function world(o: { olderPage?: boolean } = {}) {
+function world(o: { olderPage?: boolean; session?: EventTarget } = {}) {
   const scene = new THREE.Scene();
   const rig = new THREE.Group();
   const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 100);
@@ -62,9 +64,9 @@ function world(o: { olderPage?: boolean } = {}) {
   };
   const controls = createControls({ title: "A world" });
   const ran: string[] = [];
-  controls.add({ id: "look-for", section: "play", kind: "field", label: "Search the songs", act: (typed) => void ran.push(typed ?? "") });
+  controls.add({ id: "look-for", section: "play", kind: "field", about: "search", label: "Search the songs", act: (typed) => void ran.push(typed ?? "") });
   controls.add({ id: "other", section: "play", label: "Something else", act: () => void ran.push("other") });
-  const keyboard = createKeyboard({ scene, camera, voice: voice as unknown as Voice });
+  const keyboard = createKeyboard({ scene, camera, voice: voice as unknown as Voice, ...(o.session ? { session: () => o.session as XRSession } : {}) });
   const renderer = { xr: { getControllerGrip: () => new THREE.Group(), getSession: () => null, isPresenting: true } } as unknown as THREE.WebGLRenderer;
   const xr = createConsole(controls, { renderer, rig, ask: (a) => keyboard.ask(a) });
   scene.add(xr.group);
@@ -301,6 +303,199 @@ describe("a field of the menu, written in", () => {
     w.xr.setOpen(false);
     expect(w.keyboard.open).toBe(false);
     vi.restoreAllMocks();
+  });
+});
+
+describe("words typed and not sent", () => {
+  const done = () => new Promise((r) => setTimeout(r));
+  /** A headset's menu with letters, a public feed and somebody signed in, or not. */
+  const people = () => {
+    const w = world();
+    const went: string[] = [];
+    const letter = (name: string, key?: string) => w.controls.letters.attach({ with: name, ...(key ? { key } : {}), lines: () => [], send: async (t) => (went.push(`${name} ${key ?? ""}: ${t}`), { ok: true, said: "" }) });
+    const feed = (who = "Me") => w.controls.feed.attach({ who, send: async (t) => (went.push(`post by ${who}: ${t}`), { ok: true, said: "" }) });
+    const signer = { state: "unlocked", pubkey: "me", fns: new Set<() => void>(), onChange: (fn: () => void) => (signer.fns.add(fn), () => signer.fns.delete(fn)), dispose() {} };
+    const as = (key: string | null) => {
+      Object.assign(signer, { state: key ? "unlocked" : "locked", pubkey: key });
+      signer.fns.forEach((fn) => fn());
+    };
+    useWorldSigner(signer as unknown as WorldSigner);
+    as("me");
+    const side = (name: string) => (w.xr.press(`chat:chat-tab:${name}`), w.frames(0.1));
+    const write = () => (w.xr.press("chat:chat-write"), w.frames(0.1), w.keyboard.info().value);
+    const close = async () => (w.keyboard.cancel(), await done(), w.frames(0.1));
+    letter("Ada", "a1");
+    feed();
+    w.controls.signal("open:letters");
+    w.frames(1);
+    return { ...w, went, letter, feed, as, side, write, close };
+  };
+
+  it("to one person are there again for that person, and nowhere else: not in a post, nor for someone of the same name", async () => {
+    const w = people();
+    expect(w.write()).toBe("");
+    w.strike("s", "e", "c");
+    await w.close();
+    w.letter("Ada", "a2");
+    w.frames(0.1);
+    expect(w.write()).toBe("");
+    await w.close();
+    w.side("feed");
+    expect([w.write(), w.keyboard.info().title]).toEqual(["", "Write a post, for anyone to read."]);
+    w.strike("done");
+    await done();
+    expect(w.went).toEqual([]);
+    w.side("letters");
+    w.letter("Ada", "a1");
+    w.frames(0.1);
+    expect(w.write()).toBe("Sec");
+    await w.close();
+    // Where nothing says which conversation it is, each time one is put up is another.
+    w.letter("Bob");
+    w.frames(0.1);
+    w.write();
+    w.strike("h", "i");
+    await w.close();
+    expect(w.write()).toBe("Hi");
+    await w.close();
+    w.letter("Bob");
+    w.frames(0.1);
+    expect(w.write()).toBe("");
+  });
+
+  it("are forgotten as they sign out, or somebody else signs in", async () => {
+    for (const next of [null, "somebody else"]) {
+      const w = people();
+      w.write();
+      w.strike("s", "e", "c");
+      await w.close();
+      w.press("Search the songs");
+      w.frames(0.1);
+      w.strike("o", "w");
+      await w.close();
+      w.as(next);
+      w.as("me");
+      expect(w.write()).toBe("");
+      await w.close();
+      w.press("Search the songs");
+      w.frames(0.1);
+      expect(w.keyboard.info().value).toBe("");
+      // Being written as it happens: it isn't kept either.
+      w.strike("o", "w");
+      w.as(next);
+      await w.close();
+      w.press("Search the songs");
+      w.frames(0.1);
+      expect(w.keyboard.info().value).toBe("");
+      w.keyboard.cancel();
+    }
+  });
+
+  it("never go to a conversation that came up meanwhile: the writing is over, and they wait for whom they were for", async () => {
+    const w = people();
+    w.write();
+    w.strike("s", "e", "c");
+    w.letter("Bob", "b1");
+    w.strike("done");
+    await done();
+    w.write();
+    w.strike("s", "e", "c");
+    w.letter("Ada", "a1");
+    w.frames(0.1);
+    await done();
+    expect([w.keyboard.open, w.went]).toEqual([false, []]);
+    w.side("feed");
+    w.write();
+    w.strike("h", "i");
+    w.as("somebody else");
+    w.feed("Else");
+    w.strike("done");
+    await done();
+    expect(w.went).toEqual([]);
+  });
+
+  it("wait in a row only for what it is about, and while that is as it was; a row that doesn't say opens with what it holds", async () => {
+    const w = world();
+    let [block, angle] = ["one", "12"];
+    const got: string[] = [];
+    const row = { section: "play", kind: "field" as const, fits: "number" as const, holds: () => angle, act: (v?: string) => void got.push(v ?? "") };
+    w.controls.add({ ...row, id: "angle", label: "Angle" }, { ...row, id: "turn", label: "Turn", about: () => block });
+    w.frames(0.1);
+    const open = (label: string) => (w.press(label), w.frames(0.1), w.keyboard.info().value);
+    const close = async () => (w.keyboard.cancel(), await done());
+    for (const label of ["Angle", "Turn"]) {
+      [block, angle] = ["one", "12"];
+      expect(open(label)).toBe("12");
+      await close(); // looked at, nothing typed
+      angle = "0"; // another block is chosen
+      expect(open(label)).toBe("0");
+      w.strike("5");
+      await close();
+      block = "two"; // and another, with the same angle
+      expect(open(label)).toBe("0");
+      await close();
+      block = "one";
+      expect(open(label)).toBe(label === "Turn" ? "05" : "0");
+      await close();
+      angle = "90"; // changed meanwhile, by hand or by someone else
+      expect(open(label)).toBe("90");
+      await close();
+    }
+    expect(got).toEqual([]);
+  });
+});
+
+describe("the headset's session over with the keyboard up", () => {
+  const done = () => new Promise((r) => setTimeout(r));
+  const keys = () => {
+    const heard = new Set<string>();
+    g.addEventListener = (name: string) => heard.add(name);
+    g.removeEventListener = (name: string) => heard.delete(name);
+    return heard;
+  };
+  it("is put away at once, takes no key at the desk, and what was typed waits in its field", async () => {
+    const heard = keys();
+    const session = new EventTarget();
+    const w = world({ session });
+    w.press("Search the songs");
+    w.frames(0.1);
+    w.strike("o", "w");
+    expect(heard).toContain("keydown");
+    session.dispatchEvent(new Event("end"));
+    expect([w.keyboard.open, w.keyboard.group.visible, heard.has("keydown"), heard.has("paste")]).toEqual([false, false, false, false]);
+    await done();
+    w.press("Search the songs");
+    w.frames(0.1);
+    expect([w.keyboard.info().value, w.ran]).toEqual(["Ow", []]);
+    w.keyboard.cancel();
+    const asked = w.keyboard.ask({ title: "A name" });
+    session.dispatchEvent(new Event("end"));
+    expect(await asked).toBe(null);
+  });
+
+  it("while they speak: the words still come, wait in the field, and are sent by nobody", async () => {
+    const heard = keys();
+    const session = new EventTarget();
+    const w = world({ session });
+    w.press("Search the songs");
+    w.frames(0.1);
+    w.strike("mic");
+    expect(w.voice.state).toBe("listening");
+    session.dispatchEvent(new Event("end"));
+    w.voice.go("working");
+    expect(heard.has("keydown")).toBe(false);
+    w.keyboard.update(100);
+    w.xr.update(1 / 72, w.camera, false);
+    expect([w.keyboard.group.visible, w.voice.cancelled]).toEqual([false, 0]);
+    w.voice.to.onText("night owl");
+    w.voice.go("idle");
+    await done();
+    expect([w.keyboard.open, w.ran]).toEqual([false, []]);
+    w.xr.setOpen(true);
+    w.frames(1);
+    w.press("Search the songs");
+    w.frames(0.1);
+    expect(w.keyboard.info().value.toLowerCase()).toBe("night owl");
   });
 });
 

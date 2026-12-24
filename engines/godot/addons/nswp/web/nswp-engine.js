@@ -14150,6 +14150,7 @@ ${e.o.says}`;
     let version = 0;
     let count3 = 0;
     let asked2 = 0;
+    let ups = 0;
     const bump2 = () => {
       version++;
       changed();
@@ -14162,6 +14163,7 @@ ${e.o.says}`;
     return {
       attach(next) {
         opts = next;
+        ups++;
         posts = [];
         unsent = "";
         loading4 = false;
@@ -14239,6 +14241,7 @@ ${e.o.says}`;
         });
         return null;
       },
+      about: () => opts ? ups : 0,
       view() {
         const who2 = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
         const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
@@ -14264,6 +14267,8 @@ ${e.o.says}`;
     let said3 = "";
     let version = 0;
     let count3 = 0;
+    let about = "";
+    let ups = 0;
     let taken = "";
     const suggested = () => {
       const mine = opts;
@@ -14283,6 +14288,7 @@ ${e.o.says}`;
     const ui = {
       attach(next) {
         opts = next;
+        about = next.key ? `key ${next.key}` : `no ${++ups}`;
         waiting3 = [];
         said3 = "";
         taken = "";
@@ -14291,6 +14297,7 @@ ${e.o.says}`;
       detach() {
         if (!opts) return;
         opts = null;
+        about = "";
         waiting3 = [];
         said3 = "";
         bump2();
@@ -14323,6 +14330,7 @@ ${e.o.says}`;
         });
         return null;
       },
+      about: () => about,
       view() {
         const name = typeof opts?.with === "function" ? opts.with() : opts?.with ?? "";
         const given = opts ? opts.lines().map((l) => ({ ...l, state: l.state ?? "out" })) : [];
@@ -14882,7 +14890,7 @@ ${e.o.says}`;
         const bar = [...barInOrder(own2.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
-          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "field" && a.holds !== void 0 ? { holds: read2(a.holds) } : {}, ...a.kind === "field" && a.fits ? { fits: a.fits } : {}, ...a.kind === "field" && a.does !== void 0 ? { does: read2(a.does) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "field" && a.holds !== void 0 ? { holds: read2(a.holds) } : {}, ...a.kind === "field" && a.fits ? { fits: a.fits } : {}, ...a.kind === "field" && a.does !== void 0 ? { does: read2(a.does) } : {}, ...a.kind === "field" && a.about !== void 0 ? { about: read2(a.about) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
@@ -15211,7 +15219,7 @@ ${e.o.says}`;
         }
         return;
       }
-      add({ id: "following-key", icon: "key", kind: "field", fits: "plain", label: "Follow by key (npub1\u2026)", short: "By key", act: (typed) => void byKey(typed) });
+      add({ id: "following-key", icon: "key", kind: "field", fits: "plain", about: "a key", label: "Follow by key (npub1\u2026)", short: "By key", act: (typed) => void byKey(typed) });
       if (chosen) {
         const them = chosen;
         const following = follows.includes(them);
@@ -21307,6 +21315,7 @@ ${e.o.says}`;
       // (a headset's console draws the row as a button), what was copied is read, as before.
       kind: "field",
       fits: "plain",
+      about: "a key",
       label: "Add someone by key (npub1\u2026)",
       short: "By key",
       act: async (given) => {
@@ -69228,6 +69237,7 @@ void main() {
         const now = () => tab?.letters;
         controls2.letters.attach({
           with: () => now()?.with ?? "",
+          key: `lent ${l.id}`,
           lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...x.state ? { state: x.state } : {} })),
           ordered: true,
           limit: l.limit,
@@ -74826,7 +74836,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         () => controls2.say(words2)
       );
     } else if (item?.kind === "field" && o.ask) {
-      void o.ask({ id: id2, does: rowDoes(item), ...item.holds ? { value: item.holds } : {}, ...item.fits ? { fits: item.fits } : {}, title: `${item.label}: what you type goes to ${view2.title}.`, maxLength: MENU_LIMITS.field }).then((text2) => {
+      void o.ask({ id: id2, does: rowDoes(item), ...item.holds ? { value: item.holds } : {}, ...item.fits ? { fits: item.fits } : {}, ...item.about ? { about: item.about } : {}, title: `${item.label}: what you type goes to ${view2.title}.`, maxLength: MENU_LIMITS.field }).then((text2) => {
         if (text2?.trim() || text2 !== null && item.holds) controls2.run(item.id, text2);
       });
     } else if (item?.kind === "slider" && item.slider) {
@@ -77276,6 +77286,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       void profiles.fetch([pubkey], { fresh: true });
       controls2.letters.attach({
         with: () => nameOf(pubkey),
+        key: pubkey,
         lines: () => m.thread(pubkey).map((x) => ({ key: x.id, mine: x.from !== pubkey, who: nameOf(x.from), text: x.text, at: x.at })),
         send: (text2) => m.send(pubkey, text2, profiles.get(pubkey)?.name ?? ""),
         seen: () => m.seen(pubkey)
@@ -77687,6 +77698,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       withWhom = key;
       controls2.letters.attach({
         with: () => nameOf(key),
+        key: `session ${key}`,
         lines: () => threaded(s.thread(key)).map((m) => ({ key: m.id, mine: m.from !== key, who: m.from === key ? nameOf(key) : "You", text: m.text, at: m.at })),
         ordered: true,
         send: (text2) => s.send(key, text2),

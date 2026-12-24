@@ -4639,6 +4639,8 @@ async function worldTrials() {
     await ev(()=>window.__nswpTest.panels.keyboard.cancel());
     await frames(45);
     check("Written, the palette is on the wrist again",(await consoleState()).mount==="wrist" && (await consoleState()).scale<1,await consoleState());
+    // Back from Materials to the tool that was up before it, as what follows expects.
+    await ray("Raise");
     await ray("Done");
     check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
     // Reach the monitor through the actual wrist inspector. Count a completed

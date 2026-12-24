@@ -18,6 +18,7 @@ import type { PressBoard, PressBox } from "./press-boxes.js";
 import { paintOn, sheetPlaces } from "./sheet-place.js";
 import { fieldPart, KEY_SHEET, type KeySheet, type SheetKeys } from "./key-sheet.js";
 import type { AskWords } from "./menu-press.js";
+import { onSignerKey, signerKeyNow } from "./ui/identity.js";
 
 /** The sheet's width, in metres, floating (the owner's B) and on the wrist. */
 export const SHEET_M = { floating: 1.0, wrist: 0.36 } as const;
@@ -294,17 +295,37 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       return { ...at, surface: on === "chat" ? chat : sheet, width: L.width, height: L.height, round: keyRound(view), caretAt: (x, y) => caretAt(view, on === "chat" ? "panels" : "console", measure, at.words, w, x, y) };
     },
   });
-  /** What was typed and not sent, by its field: there again the next time it is pressed. */
-  const unsent = new Map<string, string>();
+  /**
+   * What was typed and not sent, by its field and what that was about (another person's letter is another thing), with what
+   * the field held then: there again the next time it is pressed, for the same thing, while that is as it was. It is
+   * whoever's typed it, and forgotten as somebody signs in or out.
+   */
+  const unsent = new Map<string, { words: string; held: string }>();
+  let typist = signerKeyNow();
+  onSignerKey(() => {
+    const now = signerKeyNow();
+    if (now === typist) return;
+    typist = now;
+    unsent.clear();
+  });
   const askOn = async (on: "sheet" | "chat", id: string, o: Parameters<AskWords>[0]): Promise<string | null> => {
-    const value = unsent.get(id) ?? o.value;
+    const spot = o.about ? JSON.stringify([id, o.about]) : null;
+    const held = o.value ?? "";
+    const was = spot ? unsent.get(spot) : undefined;
+    const value = was?.held === held ? was.words : o.value;
+    const by = typist;
     let left = value ?? "";
     const under = keySheet(on);
     const text = await opts.ask!({ ...o, ...(value ? { value } : {}), id, on: { write: (w, end) => ((left = w?.words ?? left), under.write(w, end)), get keys() { return under.keys; } } });
-    if (text === null && left.trim()) unsent.set(id, left);
-    else unsent.delete(id);
+    if (spot && by === typist) {
+      if (text === null && left.trim() && left !== held) unsent.set(spot, { words: left, held });
+      else unsent.delete(spot);
+    }
     return text;
   };
+  /** Who writes on a side of the chat panel, and to whom: the room, their own feed, or the one person. */
+  const readers = (side: ChatSide): string => (side === "letters" ? `letters ${typist} ${controls.letters.about()}` : side === "feed" ? `feed ${typist} ${controls.feed.about()}` : "room");
+  let writingTo = "";
 
   /** The chat panel, beside the floating sheet, while a side of it is up and there is a side to show. */
   const paintChat = () => {
@@ -313,6 +334,11 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     if (chatSide && !sides.includes(chatSide)) chatSide = sides[0] ?? null;
     const L = drawing().sheetLayout;
     const w = writing?.on === "chat" ? writing.w : undefined;
+    // Another conversation came up, or somebody else signed in: those words weren't for them. They wait where they belong.
+    if (w && (!chatSide || readers(chatSide) !== writingTo)) {
+      const mine = writing!.since;
+      queueMicrotask(() => writing?.since === mine && writing.end());
+    }
     const show = !!chatSide && mount === "floating" && !!L && !L.local && writing?.on !== "sheet";
     chat.visible = show;
     if (!show || !chatSide || !L) return;
@@ -350,8 +376,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         : side === "letters"
           ? { title: `Write to ${view.letters.with}. Only they can read it.`, maxLength: view.letters.limit, multiline: true }
           : { title: "Write to the room.", maxLength: view.chat.limit };
-    void askOn("chat", "chat-write", { ...ask, does: side === "feed" ? "Post" : "Send" }).then((text) => {
+    const about = (writingTo = readers(side));
+    void askOn("chat", "chat-write", { ...ask, about, does: side === "feed" ? "Post" : "Send" }).then((text) => {
       if (!text?.trim()) return;
+      if (readers(side) !== about) return controls.say("Not sent: who it would go to has changed.");
       const trouble = side === "feed" ? controls.feed.send(text) : side === "letters" ? controls.letters.send(text) : controls.chat.send(text);
       if (trouble) controls.say(trouble);
     });

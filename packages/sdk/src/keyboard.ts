@@ -59,6 +59,8 @@ export interface AskOptions {
   does?: string;
   /** The menu's own: which of its fields this is, and the sheet its keys come up on. */
   id?: string;
+  /** Which thing the field is about (`UiAction.about`): what isn't sent is kept for it. Left out, nothing is kept. */
+  about?: string;
   on?: KeySheet;
 }
 
@@ -190,6 +192,9 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   let unsettled = "";
   /** They have pressed Done while their words were still being worked out. */
   let ending = false;
+  /** The headset's session is over: it is put away once words still being worked out have come. */
+  let leaving = false;
+  let unworn: (() => void) | null = null;
   /** The key each hand is on; -1 for a page that doesn't say which hand. */
   const over = new Map<number, string>();
   const held = new Map<number, { id: string; since: number; next: number; late: boolean }>();
@@ -230,8 +235,8 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     const [before, after] = [entry.value.slice(0, entry.caret), entry.value.slice(entry.caret)];
     return `${before && !/\s$/.test(before) ? " " : ""}${text}${after && !/^\s/.test(after) ? " " : ""}`;
   };
-  /** Say to the sheet how the words stand, and take from it where its keys are. */
-  const write = () => {
+  /** Say to the sheet how the words stand. */
+  const tellSheet = () => {
     if (!seat) return;
     const more = unsettled ? spaced(unsettled) : "";
     const caret = entry.caret + more.length;
@@ -241,8 +246,14 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
         id: seat.id, words: entry.value.slice(0, entry.caret) + more + entry.value.slice(entry.caret), caret, does: seat.does, layer: entry.layer, ...(entry.pad ? { pad: entry.pad } : {}), shift: entry.shift !== "off", byHand,
         paste: canPaste(), system: systemOffered(), lines: entry.multiline, listening: voice.state === "listening", ...(deaf() ? { deaf: true } : {}), ...(notice ? { says: notice } : {}),
       },
-      () => finish(null),
+      // The headset gone, the menu goes too: the words still on their way are waited for (`putAway`).
+      () => void (leaving || finish(null)),
     );
+  };
+  /** The same, and take from it where its keys are. */
+  const write = () => {
+    tellSheet();
+    if (!seat) return;
     const L = seat.sheet.keys;
     if (!L) {
       // No menu to be part of, or it has been put away: a sheet of its own, with the same words.
@@ -306,11 +317,40 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     texture.needsUpdate = true;
   };
 
+  /** The session it was opened in ends with it up: nobody sees it now, and it mustn't take a desk's keys. */
+  const whileWorn = () => {
+    takenOff();
+    const session = o.session?.();
+    if (!session?.addEventListener) return;
+    const gone = () => {
+      removeEventListener("keydown", onKey, true);
+      removeEventListener("paste", onPaste, true);
+      group.visible = false;
+      leaving = true;
+      putAway();
+    };
+    session.addEventListener("end", gone);
+    unworn = () => session.removeEventListener("end", gone);
+  };
+  const takenOff = () => {
+    unworn?.();
+    unworn = null;
+    leaving = false;
+  };
+  /** As Close: a menu's field keeps what was written, where it says what it is about; a scene that asked gets null. */
+  const putAway = () => {
+    if (!leaving || ["listening", "working"].includes(voice.state)) return;
+    if (done) tellSheet();
+    finish(null);
+    closeLive();
+  };
+
   const finish = (value: string | null) => {
     if (!done) return;
     voice.cancel();
     notice = unsettled = "";
     ending = false;
+    takenOff();
     const resolve = done;
     const was = seat;
     done = null;
@@ -430,6 +470,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     if (!done && !live) return;
     lay();
     if (voice.state === "idle") unsettled = "";
+    if (leaving) return queueMicrotask(putAway);
     if (!ending) return;
     // Their words have come, or were not to be made out: then they are still here to see so.
     if (voice.state === "kept") ending = false;
@@ -453,6 +494,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     if (!live) return;
     const was = live;
     live = null;
+    takenOff();
     over.clear();
     lately.clear();
     voice.cancel();
@@ -510,6 +552,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       lay();
       board.visible = true;
       putUnder();
+      whileWorn();
       voice.warm?.();
     },
     closeLive,
@@ -523,6 +566,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       seat = { sheet: a.on ?? own, id: a.id ?? "", does: a.does || "Done" };
       if (a.on) write();
       else sitOnOwn();
+      whileWorn();
       voice.warm?.();
       addEventListener("keydown", onKey, true);
       addEventListener("paste", onPaste, true);
@@ -622,7 +666,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     update(t) {
       const sincePut = Math.max(0, Math.min(0.1, t - clock));
       clock = t;
-      if (!done && !live) return;
+      if ((!done && !live) || leaving) return;
       // Its own sheet comes along; a menu's is the menu's to move, and put away with it.
       if (seat?.sheet === own) front.update(sincePut, o.camera, group);
       else if (seat && !seat.sheet.keys) sitOnOwn();

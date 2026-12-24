@@ -383,6 +383,11 @@ export function signerPlace(): { under: string | undefined; airlock: string | nu
   return { under: arrival.signer(), airlock: back && namedHere(back) ? back : null };
 }
 
+/** Whose key is unlocked here now, or null. Asked of the signer there is: unlike `worldSigner()`, it makes none. */
+export const signerKeyNow = (): string | null => (signerNow?.state === "unlocked" ? signerNow.pubkey : null);
+/** Told as `worldSigner().onChange` tells, now or once there is a signer. It makes none either. */
+export const onSignerKey = (fn: () => void): (() => void) => (signerChangeFns.add(fn), () => void signerChangeFns.delete(fn));
+
 const signerInUse = (): WorldSigner => {
   if (signerNow) return signerNow;
   // Where their own client said it is, or the one this world offers; or beside the Airlock of the client that brought them.

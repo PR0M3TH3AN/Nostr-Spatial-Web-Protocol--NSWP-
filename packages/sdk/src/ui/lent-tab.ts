@@ -86,6 +86,7 @@ export function createLentTab(controls: Controls, say: (word: Record<string, unk
       const now = () => tab?.letters;
       controls.letters.attach({
         with: () => now()?.with ?? "",
+        key: `lent ${l.id}`,
         lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...(x.state ? { state: x.state } : {}) })),
         ordered: true,
         limit: l.limit,

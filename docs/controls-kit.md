@@ -677,7 +677,7 @@ panels.keyboard.voice.add(clipListener({ name: "my computer", stays: "yours", tr
 - **The room doesn't hear them meanwhile,** and the keyboard says so. It hears them again as they finish, or as the
   keyboard closes, or as anything fails. `createPresence` sees to it for
   every voice on the page, one of your own from `createVoice` too.
-- **The headset taken off** ends the recording as a press on Speak would, and the words still come. At a desk they may look at
+- **The headset taken off, or its session over,** ends the recording as a press on Speak would, and the words still come. At a desk they may look at
   another page while they speak. The kit's keyboard knows its session; a voice of your own is told it:
   `createVoice({ session: () => renderer.xr.getSession() })`.
 - **A listener of your own** is a `Listener` (`packages/sdk/src/listen.ts`): it takes 16-bit, one-channel sound at 16,000 a
@@ -716,7 +716,15 @@ off. The console's own rows are written the same way.
 - **For a field of the console it is the lower part of the console.** The keys are on the menu's own sheet, right under the
   field that was pressed, with the menu's colours and corners. The menu comes forward to be written in, 66 cm from the
   eyes and square to them, and goes back to the arm afterwards. Another tab or row pressed meanwhile ends the writing and is
-  then done; what was typed and not sent waits in its field for the rest of the visit.
+  then done.
+- **What was typed and not sent waits in its field,** where that is safe. In the chat panel it waits for the room, for the feed
+  or for the one conversation, each by itself; `controls.letters.attach({ key })` says which conversation it is, since two
+  people can share a name, and without `key` it is forgotten when a conversation is put up again. A row says what it is about:
+  `about: "search"`, or `about: () => sign.id` where it depends on what is chosen. It waits for that thing alone, and only while
+  `holds` is as it was. A row that doesn't say opens with what it holds, every time. Whenever somebody signs in or out, all of
+  it is forgotten.
+- **The headset's session over, the keyboard is put away,** as Close puts it away, and takes no key at the desk. Words still
+  being worked out are waited for first; nothing is sent. A scene that asked gets `null`.
 - **Asked for by your scene, with no menu up, it is a sheet of its own** with the same look: your title, the field and the keys.
 - It goes along as a stick walks or turns the visitor, and comes after them when they turn or step well away themselves. It
   is drawn over the room, so it is never behind a wall, and under the visitor's hands.
