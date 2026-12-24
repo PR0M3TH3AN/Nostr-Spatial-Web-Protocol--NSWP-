@@ -1,6 +1,6 @@
 // A world made from the template, in a made-up Quest 3 (iwer): its page shows what a hand can do as our own worlds do.
 // The short line and the dot on the menu, on a thing with a meaning and on a door in reach, and nothing on the floor or
-// on what is too far; the ring on a thing to pick up, never with the line and dot for that hand; a thing let go of and
+// on what is too far; beside the open menu the way to it, and just beside a tab that tab's press; the ring on a thing to pick up, never with the line and dot for that hand; a thing let go of and
 // taken back by the world's own code, also one given before the headset's input was there; no ring behind a keyboard;
 // and nothing left of the pointer once the headset is off.
 //
@@ -148,7 +148,7 @@ try {
       ctx.scene.traverse((o) => void (o.name === "nswp-grab-mark" && o.visible && o.material.opacity > 0 && rings.push(1)));
       const input = t.input();
       const right = input.slots.findIndex((s) => s.hand === "right");
-      return { on: t.state.aimLit?.points ?? null, dot: g?.visible ? dot.material.opacity : 0, line: g?.visible && line.visible ? line.material.opacity : 0, at: dot?.position.toArray().map((n) => Math.round(n * 100) / 100), rings: rings.length, mark: input.marks[right], holding: input.holding[right] };
+      return { on: t.state.aimLit?.points ?? null, says: t.state.aimLit?.says ?? null, dot: g?.visible ? dot.material.opacity : 0, line: g?.visible && line.visible ? line.material.opacity : 0, at: dot?.position.toArray().map((n) => Math.round(n * 100) / 100), rings: rings.length, mark: input.marks[right], holding: input.holding[right] };
     });
   const pointed = async (at) => {
     await aimAt("right", at);
@@ -175,6 +175,24 @@ try {
   const menu = tab && (await pointed(tab.at));
   check("on the menu: the dot is where the hand points, and the line with it", menu?.on === "panel" && menu.dot > 0.9 && menu.line > 0.5 && near(menu.at, tab.at, 0.04), { menu, tab });
   await shot("1-menu");
+  // As our own worlds' menus (`createMenuAim`; trials/press-pointer.mjs has the rest of it): beside the menu, a faint line
+  // and the dot on its nearest edge; 3 mm over its top edge, above a tab, that tab is lit and is what a press takes.
+  const left = await page.evaluate(() => {
+    const sheet = window.__nswpTest.console.group.getObjectByName("sheet");
+    return [0.5, 0].map((y) => sheet.localToWorld(sheet.position.clone().set(-0.5, y, 0)).toArray());
+  });
+  const beside = await pointed([left[1][0] - 0.12, left[1][1], left[1][2]]);
+  check("beside the menu: a faint line, and the dot on the menu's nearest edge", beside.says === "near" && beside.on === null && beside.line > 0.1 && beside.line < menu.line * 0.6 && Math.abs(beside.at[0] - left[1][0]) < 0.03, { beside, left });
+  await shot("1-menu-near");
+  const other = await page.evaluate(() => {
+    const c = window.__nswpTest.console;
+    const label = c.describe().sections[2];
+    return { now: c.section, at: c.sheet.whereIs(label) };
+  });
+  const over = other.at && (await pointed([other.at[0], left[0][1] + 0.003, other.at[2]]));
+  await trigger();
+  const nowOn = await page.evaluate(() => window.__nswpTest.console.section);
+  check("a press just beside a tab is that tab's, and it was lit", over?.says === "button" && nowOn !== other.now, { over, other, nowOn });
   await page.evaluate(() => window.__nswpTest.console.setOpen(false));
   await page.waitForTimeout(500);
 
