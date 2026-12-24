@@ -160,28 +160,15 @@ try {
   // read from the picture's own pixels, since the scene says it is there even where the card is painted over it.
   await aimAt("switch:mic");
   await page.waitForTimeout(900);
-  const dotSeen = async (name) => {
-    const at = await ev(() => {
-      let top = window.__nswpTest.console.group;
-      while (top.parent) top = top.parent;
-      const g = top.getObjectByName("nswp-press-pointer");
-      const dot = g?.getObjectByName("nswp-press-dot");
-      return g?.visible && dot.material.opacity > 0.9 ? window.__nswpTest.crossingCard.onScreen(dot.position.toArray()) : null;
-    });
-    // The same view with the pointer put out of sight and nothing else changed: what differs is what it draws.
-    const show = (on) => ev((on) => {
-      let top = window.__nswpTest.console.group;
-      while (top.parent) top = top.parent;
-      for (const m of top.getObjectByName("nswp-press-pointer").children) m.layers.mask = on ? 1 : 0;
-    }, on);
-    const withIt = await shot(name);
-    await show(false);
-    await page.waitForTimeout(400);
-    const without = await shot(`${name}-without`);
-    await show(true);
+  /**
+   * What differs between two pictures of the same view, one thing in it put out of sight and nothing else changed: so what
+   * that thing draws. How many pixels, how many of them within 14 of `at`, and the box round them (a row or a column of
+   * it with fewer than three is a stray).
+   */
+  const differ = async (a, b, at = null) => {
     // Read in an empty page: this world's own content rules are its own.
     const blank = await ctx.newPage();
-    const differ = await blank.evaluate(async ([a, b, at]) => {
+    const got = await blank.evaluate(async ([a, b, at]) => {
       const read = async (png) => {
         const img = new Image();
         img.src = `data:image/png;base64,${png}`;
@@ -192,22 +179,64 @@ try {
         g.drawImage(img, 0, 0);
         return g.getImageData(0, 0, c.width, c.height);
       };
-      const [x, y] = [await read(a), await read(b)];
-      let n = 0;
-      // How much of what differs is within 14 pixels of where the dot is said to be: the rest is the line, by the hand.
-      let there = 0;
-      for (let i = 0; i < x.data.length; i += 4) if (Math.abs(x.data[i] - y.data[i]) + Math.abs(x.data[i + 1] - y.data[i + 1]) + Math.abs(x.data[i + 2] - y.data[i + 2]) > 60) {
-        n++;
-        if (at && Math.hypot(((i / 4) % x.width) - at[0], Math.floor(i / 4 / x.width) - at[1]) < 14) there++;
+      const [p, q] = [await read(a), await read(b)];
+      const [across, down] = [new Array(p.width).fill(0), new Array(p.height).fill(0)];
+      let [all, there] = [0, 0];
+      for (let i = 0; i < p.data.length; i += 4) {
+        const by = Math.abs(p.data[i] - q.data[i]) + Math.abs(p.data[i + 1] - q.data[i + 1]) + Math.abs(p.data[i + 2] - q.data[i + 2]);
+        const [x, y] = [(i / 4) % p.width, Math.floor(i / 4 / p.width)];
+        if (by > 24) (across[x]++, down[y]++);
+        if (by <= 60) continue;
+        all++;
+        if (at && Math.hypot(x - at[0], y - at[1]) < 14) there++;
       }
-      return { all: n, there };
-    }, [withIt.toString("base64"), without.toString("base64"), at]);
+      const from = (n) => n.findIndex((k) => k >= 3);
+      const to = (n) => n.length - [...n].reverse().findIndex((k) => k >= 3);
+      return { all, there, box: from(across) < 0 || from(down) < 0 ? null : [from(across), from(down), to(across), to(down)] };
+    }, [a.toString("base64"), b.toString("base64"), at]);
     await blank.close();
     await page.bringToFront();
-    return { at, differ };
+    return got;
   };
-  const dot = await dotSeen("1-dot-on-the-card");
-  check("the dot that points at the card is seen on it", !!dot.at && dot.differ.there >= 12, dot);
+  const dotAt = await ev(() => {
+    let top = window.__nswpTest.console.group;
+    while (top.parent) top = top.parent;
+    const g = top.getObjectByName("nswp-press-pointer");
+    const dot = g?.getObjectByName("nswp-press-dot");
+    return g?.visible && dot.material.opacity > 0.9 ? window.__nswpTest.crossingCard.onScreen(dot.position.toArray()) : null;
+  });
+  /** Draw this thing of the scene or don't; what a ray meets of it stays as it is. */
+  const drawn = (name, on) => ev(([name, on]) => {
+    let top = window.__nswpTest.console.group;
+    while (top.parent) top = top.parent;
+    top.getObjectByName(name).traverse((o) => o.material && (o.material.visible = on));
+  }, [name, on]);
+  const withAll = await shot("1-dot-on-the-card");
+  await drawn("nswp-press-pointer", false);
+  await page.waitForTimeout(400);
+  const withoutDot = await shot("1-dot-on-the-card-without");
+  const dot = await differ(withAll, withoutDot, dotAt);
+  check("the dot that points at the card is seen on it", !!dotAt && dot.there >= 12, { at: dotAt, ...dot });
+  // ---- The card's picture is as large as the card a ray meets, and in its place: once it was drawn at half size in a
+  // corner, and every press still went by the whole card, so nothing but a picture showed it.
+  await drawn("nswp-crossing-card", false);
+  await page.waitForTimeout(400);
+  const withoutCard = await shot("1-dot-on-the-card-no-card");
+  await drawn("nswp-crossing-card", true);
+  await page.waitForTimeout(400);
+  const cardAgain = await shot("1-dot-on-the-card-again");
+  await drawn("nswp-press-pointer", true);
+  // Looked at twice, going and coming back: a line said over the card may end between two pictures, never in both pairs.
+  const seenCards = [(await differ(withoutDot, withoutCard)).box, (await differ(cardAgain, withoutCard)).box];
+  const pressedCard = await ev(() => {
+    let top = window.__nswpTest.console.group;
+    while (top.parent) top = top.parent;
+    const mesh = top.getObjectByName("nswp-crossing-card");
+    const at = [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]].map(([x, y]) => window.__nswpTest.crossingCard.onScreen(mesh.localToWorld(mesh.position.clone().set(x, y, 0)).toArray()));
+    const [xs, ys] = [at.map((p) => p[0]), at.map((p) => p[1])];
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  });
+  check("the card is drawn as large as the card that is pressed, and where it is", seenCards.some((seen) => seen?.every((n, i) => Math.abs(n - pressedCard[i]) <= 8)), { seenCards, pressedCard });
   // ---- Within the guard, Go does nothing: the trigger held on Go, the buttons changed (the guard starts again), and
   // the trigger let go at once (a select is made as it is let go). A busy machine may draw the release late: whatever
   // answer comes, it came no sooner than the guard after the change.
