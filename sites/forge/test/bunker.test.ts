@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { Group, InstancedMesh, Mesh, Scene, Vector3 } from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { bunker, rooms, spots, ways, type Room } from "../src/bunker.js";
+import { designs, offered } from "../src/decal-data.js";
 import { checkArrival } from "../src/entities.js";
 import { Forge } from "../src/forge.js";
 import { Landscape, waterHeight } from "../src/landscape.js";
@@ -174,6 +175,25 @@ it("shows no mark twice in one room, unless far apart, turned and at another siz
   expect(alike).toEqual([]);
 });
 
+it("shows each picture of a crack once on a level, so no two rooms there have the same", () => {
+  const cracks = s.decals!.filter((d) => ["Crack", "Split", "Hairline", "Settling"].includes(d.kind)), upper = cracks.filter((d) => d.y > -500), lower = cracks.filter((d) => d.y <= -500);
+  for (const level of [upper, lower]) expect(new Set(level.map((d) => d.kind)).size).toBe(level.length);
+});
+
+it("adds its new cracks after the marks that saved worlds have, and offers them in no menu yet", () => {
+  expect(designs).toEqual(["Crack", "Splatter", "Damp", "Scuff", "Impact", "Lath", "Pothole", "Hazard", "Ash", "Split", "Hairline", "Settling"]);
+  expect(offered).toEqual(designs.slice(0, 9));
+});
+
+it("shows the drafting grid nowhere, with one finish for all concrete and one for all steel", () => {
+  // The grid is drawn on a piece without cladding.
+  expect(s.blocks.filter((b) => !b.cladding)).toEqual([]);
+  expect(Object.keys(s.paint!.finishes!)).toEqual(["gray", "orange", "water", "deep"]);
+  expect(new Set(s.models!.flatMap((m) => (m.model.glaze ? JSON.stringify(m.model.glaze) : []))).size).toBe(3);
+  // Paint and linings lie under the marks, which are drawn 3 mm out. Ceilings hide the roofs, which take no material.
+  for (const name of rooms) { const b = block(name); expect(filled(b.x + b.w / 2, b.y + b.h - 1, b.z + b.d / 2), name).toBe(true); expect(filled(b.x + b.w / 2, b.y + b.h - 3, b.z + b.d / 2), name).toBe(false); }
+});
+
 it("hangs no light so close to a wall or a ceiling that it burns out", () => {
   const close: string[] = [];
   for (const l of s.lights) {
@@ -208,7 +228,7 @@ it("uses what the note says", async () => {
   const used = new Set([...[...s.zones!.filter((z) => z.kind !== "boundary"), ...s.signs!.filter((g) => g.action !== "none"), ...s.effects!].map((e) => e.channel), ...s.rules!.map((r) => r.channel)].filter(Boolean));
   expect({ pieces: s.blocks.length, models: s.models!.length, copies, lights: s.lights.length, marks: s.decals!.length, signs: s.signs!.length, signals: used.size,
     rules: s.rules!.length, crates, effects: s.effects!.length, volumes: s.zones!.length, strokes: world.edits.length })
-    .toEqual({ pieces: 96, models: 8, copies: 62, lights: 24, marks: 41, signs: 16, signals: 14, rules: 8, crates: 8, effects: 24, volumes: 24, strokes: 19 });
+    .toEqual({ pieces: 157, models: 8, copies: 64, lights: 24, marks: 37, signs: 16, signals: 14, rules: 8, crates: 8, effects: 24, volumes: 21, strokes: 19 });
 });
 
 it("costs what the note says, counted from what builds the shapes", async () => {
@@ -243,8 +263,9 @@ it("costs what the note says, counted from what builds the shapes", async () => 
   bytes.poses = await without((r) => { for (const a of r.studio!.models!) a.poses.length = 1; });
   bytes.crates = await without((r) => { r.studio!.effects = r.studio!.effects!.filter((e) => e.kind !== "Crate"); });
   bytes.edits = await without((r) => { r.edits = []; });
-  expect({ building, terrain, copies, water }).toEqual({ building: { draws: 2, triangles: 3108 }, terrain: { draws: 93, triangles: 248416 }, copies: { draws: 24, triangles: 8616 }, water: 512 });
+  bytes.paint = await without((r) => { r.studio!.paint!.finishes = {}; delete r.studio!.paint!.tile; });
+  expect({ building, terrain, copies, water }).toEqual({ building: { draws: 2, triangles: 3840 }, terrain: { draws: 93, triangles: 248416 }, copies: { draws: 16, triangles: 14140 }, water: 512 });
   // Another zlib packs a little differently, so to the nearest few per cent only.
-  const note = { whole: 10348, blocks: 1780, models: 3548, poses: 480, lights: 400, decals: 852, signs: 608, zones: 488, rules: 200, effects: 832, crates: 160, edits: 600 };
+  const note = { whole: 13932, blocks: 2872, models: 5432, poses: 552, lights: 416, decals: 800, signs: 628, zones: 452, rules: 204, effects: 836, crates: 160, edits: 592, paint: 608 };
   for (const [k, n] of Object.entries(note)) expect(Math.abs(bytes[k]! - n), k + " " + bytes[k]).toBeLessThan(40 + n * 0.05);
 }, 60_000);
