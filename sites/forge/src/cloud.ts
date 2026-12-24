@@ -5,7 +5,7 @@ import { assetId } from "./studio-assets.js";
 import { decodeDraft, type Model } from "./studio-model.js";
 const studioSlot = "forge-studio-lantern-v1";
 import { decode as decodeFile, LAYERED, TREE, SPATIAL, TILED, RELEASE, readRelease, type Pin } from "./release-codec.js";
-import { openRelease, releaseOf } from "./release.js";
+import { openRelease, readPublicPin, releaseOf } from "./release.js";
 import { policyTag, type Policy } from "./policy.js";
 import {
   fileAt,
@@ -640,7 +640,7 @@ export async function share(doc: Document, signer: Signer, policy?: Policy, pins
     if(!current()||account(signer)!==author)throw Error("Review the current door again.");
   });
   // Re-read every dependency immediately before signing. Files can disappear during review.
-  if (pins) await openRelease(releaseOf(doc, pins));
+  if (pins) await openRelease(releaseOf(doc, pins), undefined, readPublicPin);
   if (!current() || account(signer) !== author) throw Error("World or account changed.");
   const e = await signer.sign(note);
   if (

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a world you have been in opens with less waiting.** Its files stay in your browser and are checked again each time, so a second visit doesn't download them once more. On a first visit four files come at a time, where it was two.
+
 ## 0.179.0
 
 - **The kit's plugin, cut for kit 0.179.0** (`plugins/bitportal-kit/`, version 0.179.0): nothing in it changed since kit 0.178.0, so there is nothing new to publish.
