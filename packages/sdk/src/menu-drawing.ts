@@ -566,6 +566,23 @@ function iconAt(g: G, name: IconName | null, x: number, y: number, size: number,
 
 const corners = (r: number | readonly number[]): number[] => (typeof r === "number" ? [r, r, r, r] : [...r]).map((n) => n * skinNow.roundness);
 
+/**
+ * The light on what a hand points at (`LOOK.aimed`), over its own fill and edge and under its words. Its line keeps
+ * inside the thing: come forward, a thing is cut out along its edge (console-sheet.ts).
+ */
+function lightAimed(g: G, box: Paint["box"], ink: Paint["ink"], b: { x: number; y: number; w: number; h: number }, r: number | readonly number[], fill: number = LOOK.aimed.fill): void {
+  const A = LOOK.aimed;
+  box(b.x, b.y, b.w, b.h, r);
+  g.fillStyle = ink(fill);
+  g.fill();
+  const inset = (A.line - 1) / 2;
+  box(b.x + inset, b.y + inset, b.w - 2 * inset, b.h - 2 * inset, r);
+  g.lineWidth = A.line;
+  g.strokeStyle = ink(A.edge);
+  g.stroke();
+  g.lineWidth = 1;
+}
+
 /** Paint a laid-out sheet onto `g`, at `o.scale`. The canvas is the layout's size times the scale. */
 export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): void {
   const C0 = useSkin(view, "console");
@@ -627,11 +644,12 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     const on = t.id === `tab:${L.section?.id}`;
     const hot = o.hot === t.id;
     const T = LOOK.tabs.tab;
-    if (on || hot) {
+    if (on) {
       box(x, t.y, t.w, t.h, [T.corners, T.corners, 0, 0]);
-      g.fillStyle = acc(on ? T.on : T.on * 0.7);
+      g.fillStyle = acc(T.on);
       g.fill();
     }
+    if (hot) lightAimed(g, box, ink, { ...t, x }, [T.corners, T.corners, 0, 0]);
     if (on) {
       g.fillStyle = acc(1);
       g.fillRect(x, t.y + t.h - T.under, t.w, T.under);
@@ -665,6 +683,10 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     }
     g.fillStyle = fade;
     g.fillRect(x, 1 + 2, M.width, stripBottom - 3);
+    // Come forward, only the fade stays: what is behind it is still under it.
+    if (o.hollow === `tabs-${side}`) continue;
+    const key = o.hot === `tabs-${side}` ? boxAt(L, `tabs-${side}`, 0) : null;
+    if (key) lightAimed(g, box, ink, key, LOOK.tabs.tab.corners);
     g.textAlign = side === "left" ? "left" : "right";
     textAt(side === "left" ? "‹" : "›", side === "left" ? x + M.inset : x + M.width - M.inset, (1 + 2 + stripBottom) / 2, font(scale, LOOK.text.icon), o.hot === `tabs-${side}` ? ink(1) : acc(1));
     g.textAlign = "left";
@@ -715,30 +737,28 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
   }
   // The foot: keep this tab on the bar, and Close.
   const P = LOOK.foot.pin;
-  if (L.pin) {
+  if (L.pin && o.hollow !== "pin") {
     const on = !!L.section?.pinned;
     const hot = o.hot === "pin";
     box(L.pin.x, L.pin.y, L.pin.w, L.pin.h, P.corners);
-    if (on || hot) {
-      g.fillStyle = acc(on ? 0.12 : 0.08);
+    if (on) {
+      g.fillStyle = acc(0.12);
       g.fill();
     }
     g.lineWidth = 1;
-    g.strokeStyle = on || hot ? acc(0.8) : ink(P.edge);
+    g.strokeStyle = on ? acc(0.8) : ink(P.edge);
     g.stroke();
-    const color = on || hot ? acc(1) : ink(P.ink);
+    if (hot) lightAimed(g, box, ink, L.pin, P.corners);
+    const color = on ? acc(1) : ink(hot ? 1 : P.ink);
     iconAt(g, "pin", L.pin.x + 1 + P.pad[1], L.pin.y + (L.pin.h - P.icon) / 2, P.icon, color);
     textAt(L.pin.lines?.[0] ?? "", L.pin.x + 1 + P.pad[1] + P.icon + P.gap, L.pin.y + L.pin.h / 2, font(scale, P.text), color);
   }
+  if (o.hollow === "close") return;
   const C = LOOK.foot.close;
-  const hotClose = o.hot === "close";
   box(L.close.x, L.close.y, L.close.w, L.close.h, C.corners);
-  if (hotClose) {
-    g.fillStyle = ink(0.06);
-    g.fill();
-  }
-  g.strokeStyle = hotClose ? ink(1) : ink(C.edge);
+  g.strokeStyle = ink(C.edge);
   g.stroke();
+  if (o.hot === "close") lightAimed(g, box, ink, L.close, C.corners);
   textAt("Close", L.close.x + 1 + C.padX, L.close.y + L.close.h / 2, font(scale), ink(1));
 }
 
@@ -772,11 +792,12 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
   const row = (item: UiItemView, h: number) => {
     const primary = item.tone === "primary";
     box(b.x, b.y, b.w, h, R.corners);
-    g.fillStyle = hot ? acc(R.hoverFill) : primary ? acc(R.primaryFill) : ink(R.fill);
+    g.fillStyle = primary ? acc(R.primaryFill) : ink(R.fill);
     g.fill();
     g.lineWidth = 1;
-    g.strokeStyle = hot ? acc(R.hoverEdge) : primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
+    g.strokeStyle = primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
     g.stroke();
+    if (hot) lightAimed(g, box, ink, { ...b, h }, R.corners);
     const color = item.tone === "warn" ? p.warn(1) : ink(1);
     const parts = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
     const detailLH = R.detail * S * scale * LH;
@@ -852,10 +873,11 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
       textAt("Press to type", b.x + 1 + F.pad[1] + 1 + F.boxPad[1], inside + F.box / 2, f, ink(0.4));
       const bx = b.x + b.w - 1 - F.pad[1] - bw;
       box(bx, inside, bw, F.box, F.boxCorners);
-      g.fillStyle = hot ? acc(0.3) : acc(R.hoverFill);
+      g.fillStyle = acc(R.hoverFill);
       g.fill();
       g.strokeStyle = acc(R.hoverEdge);
       g.stroke();
+      if (hot) lightAimed(g, box, ink, { x: bx, y: inside, w: bw, h: F.box }, F.boxCorners);
       textAt(b.item!.label, bx + 1 + F.buttonPad[1], inside + F.box / 2, f, ink(1));
       if (b.lines?.[0]) textAt(b.lines[0], b.x + 1 + F.pad[1], inside + F.box + F.gap[0], font(scale, F.to), ink(F.toInk), false);
       return;
@@ -868,6 +890,7 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
       g.fill();
       g.strokeStyle = item.on ? acc(D.onEdge) : ink(R.edge);
       g.stroke();
+      if (hot) lightAimed(g, box, ink, b, R.corners);
       const top = b.y + 1 + D.pad[0];
       const rowH = Math.max(icon, S * scale * LH);
       iconAt(g, item.icon, b.x + 1 + D.pad[1], top + (rowH - icon) / 2, icon, item.on ? acc(1) : ink(1));
@@ -914,6 +937,8 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
         g.stroke();
         g.restore();
       } else g.stroke();
+      // Round it only: its colour is what is being chosen.
+      if (hot) lightAimed(g, box, ink, { x: ax, y: ay, w: W.arch[0], h: W.arch[1] }, [W.corners[0], W.corners[0], W.corners[1], W.corners[1]], 0);
       g.fillStyle = item.on ? color : ink(W.sillInk);
       g.fillRect(b.x + (W.width - W.sill[0]) / 2, b.y + W.arch[1] + W.gap + W.sillAt, W.sill[0], W.sill[1]);
       g.textAlign = "center";
@@ -936,10 +961,11 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
       g.fill();
       g.setLineDash(item.faint ? [5, 4] : []);
       g.lineWidth = item.on ? 2 : 1;
-      g.strokeStyle = item.on ? acc(1) : hot ? acc(R.hoverEdge) : ink(R.edge);
+      g.strokeStyle = item.on ? acc(1) : ink(R.edge);
       g.stroke();
       g.setLineDash([]);
       g.lineWidth = 1;
+      if (hot) lightAimed(g, box, ink, b, [T.corners[0], T.corners[0], T.corners[1], T.corners[1]]);
       const pic = b.w - 2 - 2 * T.pad[1];
       const px = b.x + 1 + T.pad[1];
       const py = b.y + 1 + T.pad[0];
@@ -1107,15 +1133,16 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
     const ax = key.x + (key.w - K.arch[0]) / 2;
     const ay = key.y - (hot ? 2 : 0);
     box(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
-    g.fillStyle = primary ? acc(1) : on ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn ? `rgba(${Wn}, 0.08)` : acc(K.fill);
+    g.fillStyle = primary ? acc(1) : on ? acc(K.onFill) : warn ? `rgba(${Wn}, 0.08)` : acc(K.fill);
     g.fill();
     g.setLineDash(pin ? [4, 3] : []);
-    g.strokeStyle = primary || on || hot ? acc(1) : warn ? `rgba(${Wn}, 0.7)` : acc(K.edge);
+    g.strokeStyle = primary || on ? acc(1) : warn ? `rgba(${Wn}, 0.7)` : acc(K.edge);
     g.stroke();
     g.setLineDash([]);
+    if (hot) lightAimed(g, box, ink, { x: ax, y: ay, w: K.arch[0], h: K.arch[1] }, [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
     const name = pin ? (view.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu") : (item?.icon ?? null);
     iconAt(g, name, ax + (K.arch[0] - icon) / 2, ay + (K.arch[1] - icon) / 2, icon, primary ? `rgba(${Gl}, 1)` : on ? acc(1) : warn ? `rgba(${Wn}, 1)` : ink(1));
-    g.fillStyle = on || hot ? acc(1) : ink(K.sillInk);
+    g.fillStyle = on ? acc(1) : ink(hot ? 1 : K.sillInk);
     g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
     g.textAlign = "center";
     g.textBaseline = "top";
@@ -1610,11 +1637,7 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; 
   if (L.tabs.length) {
     for (const t of L.tabs) {
       const on = t.id === `chat-tab:${L.side}`;
-      if (o.hot === t.id) {
-        box(t.x, t.y, t.w, t.h, [8, 8, 0, 0]);
-        g.fillStyle = ink(0.08);
-        g.fill();
-      }
+      if (o.hot === t.id) lightAimed(g, box, ink, t, [8, 8, 0, 0]);
       if (on) {
         g.fillStyle = acc(1);
         g.fillRect(t.x, t.y + t.h - 2, t.w, 2);
@@ -1630,34 +1653,31 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; 
     g.fillStyle = ink(1);
     g.fillText(L.title, 1 + H.pad[3], H.pad[0] + H.tab / 2);
   }
-  if (o.hot === L.close.id) {
-    box(L.close.x, L.close.y, L.close.w, L.close.h, 8);
-    g.fillStyle = ink(0.1);
-    g.fill();
-  }
+  if (o.hot === L.close.id) lightAimed(g, box, ink, L.close, 8);
   iconAt(g, "close", L.close.x + (30 - 1.2 * S * scale) / 2, L.close.y + (30 - 1.2 * S * scale) / 2, 1.2 * S * scale, o.hot === L.close.id ? ink(1) : ink(0.7));
   g.fillStyle = acc(LOOK.rows.line);
   g.fillRect(1, headH, L.width - 2, 1);
   const small = font(scale, 0.9);
   L.lead.forEach((line, i) => text(line, 1 + 14, headH + 1 + 8 + i * 0.9 * LHpx, small, ink(0.7)));
   // Where to write: pressed, the kit's keyboard asks for the words.
-  const hot = o.hot === L.send.id;
   box(L.write.x, L.write.y, L.write.w, L.write.h, 9);
   g.fillStyle = ink(0.07);
   g.fill();
-  g.strokeStyle = o.hot === L.write.id ? acc(1) : ink(0.22);
+  g.strokeStyle = ink(0.22);
   g.stroke();
+  if (o.hot === L.write.id) lightAimed(g, box, ink, L.write, 9);
   g.textBaseline = "middle";
   g.font = font(scale, 16 / (S * scale) * scale);
   g.fillStyle = ink(0.5);
   g.fillText(L.writeLabel, L.write.x + 11, L.write.y + L.write.h / 2, L.write.w - 22);
   box(L.send.x, L.send.y, L.send.w, L.send.h, 9);
-  g.fillStyle = hot ? acc(1) : acc(0.18);
+  g.fillStyle = acc(0.18);
   g.fill();
   g.strokeStyle = acc(0.7);
   g.stroke();
+  if (o.hot === L.send.id) lightAimed(g, box, ink, L.send, 9);
   g.font = font(scale, 1, L.side === "feed" ? 650 : 500);
-  g.fillStyle = hot ? `rgba(${Gl}, 1)` : ink(1);
+  g.fillStyle = ink(1);
   g.fillText(L.send.lines?.[0] ?? "", L.send.x + 13, L.send.y + L.send.h / 2);
   const formTop = L.write.y - 1 - C.form.pad;
   g.fillStyle = acc(LOOK.rows.line);
