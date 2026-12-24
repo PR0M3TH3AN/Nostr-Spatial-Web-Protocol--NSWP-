@@ -59,3 +59,29 @@ it("refuses a direction that says nothing", () => {
     { op: "dig", strength: undefined }, { profile: { curve: "round", core: 40, height: 900, noise: 0, scale: 2000 } },
     { pointsMm: [[0, 8000, 0], [500, 8000, 0]], along: [[0, -1000, 0], [0, 1000, 0]] }]) expect(bad(more)).toThrow();
 });
+
+/** The ground's height read plainly: from the top of the world down in steps of a centimetre. */
+const plain = (r: Recipe, x: number, z: number) => { const g = fieldReader(r); let y = 24000; while (g(x, y, z) > 0) y -= 10; return y; };
+const world = (edits: object[]): Recipe => normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: 4000 }, edits });
+/** A cliff 8 m high whose upper part hangs 1.5 m over, along z, with its face at x = 0 below. */
+const cliff = [{ id: 1, op: "add", radiusMm: 3000, pointsMm: [[-3000, 6000, -9000], [-3000, 6000, 9000]] }, { id: 2, op: "add", radiusMm: 2000, pointsMm: [[-500, 10000, -9000], [-500, 10000, 9000]] }];
+it.each<[string, object[], object]>([
+  ["flat ground, taken sideways", [], { radiusMm: 2000, pointsMm: [[0, 4000, 0]], along: [[1000, 0, 0]] }],
+  ["a cliff, on its face", cliff.slice(0, 1), { radiusMm: 2000, pointsMm: [[0, 6000, 0]], along: [[1000, 0, 0]] }],
+  ["a cliff, well outside its face", cliff.slice(0, 1), { radiusMm: 6000, pointsMm: [[1500, 6000, 0]], along: [[1000, 0, 0]] }],
+  ["an overhang, on its lower face", cliff, { radiusMm: 3000, pointsMm: [[300, 7000, 0]], along: [[1000, 0, 0]] }],
+  ["an overhang, on its brow", cliff, { radiusMm: 3000, pointsMm: [[1500, 10000, 0]], along: [[1000, 0, 0]] }],
+  ["from the wall round to the ceiling under it", cliff, { radiusMm: 2000, pointsMm: [[0, 6000, 0], [300, 7600, 0], [1000, 8600, 0]], along: [[1000, 0, 0], [707, -707, 0], [0, -1000, 0]] }],
+])("the ground's height is the drawn one: %s", (_, made, stroke) => {
+  const r = world([...made, { id: 9, op: "smooth", strength: 3, ...stroke }]), g = fieldReader(r), off: string[] = [];
+  // Under an overhang the drawn top may stay: what counts is that the stroke moved ground somewhere.
+  let changed = 0;
+  const bare = fieldReader(world(made));
+  for (let x = -4000; x <= 6000; x += 250) for (const z of [0, 700, 1400]) {
+    const top = g.top(x, z), want = plain(r, x, z);
+    if (Math.abs(top - want) > 11) off.push(`${x},${z}: ${top}, drawn ${want}`);
+    for (let y = 1000; y < 14000; y += 50) if (g(x, y, z) > 0 !== bare(x, y, z) > 0) changed++;
+  }
+  expect(off).toEqual([]);
+  expect(changed).toBeGreaterThan(0);
+});

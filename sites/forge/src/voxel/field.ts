@@ -1069,8 +1069,9 @@ export function fieldReader(r: Recipe, base?: Sample) {
       const height = hillsHeight(r, x, z);
       let top = height;
       const nearby = column(x, z);
+      // Sideways smoothing (`along`) adds ground anywhere in its ball, also above its points.
       if (nearby) for (const { s, b } of nearby) {
-        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4]+laterLift(r,s,x,z) - (s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
+        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4]+laterLift(r,s,x,z) - (s.along ? 0 : s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
       }
       const grades:{y:number;weight:number}[]=[];
       for(const pad of pads){
