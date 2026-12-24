@@ -22,9 +22,10 @@ const until = async (what, ok = Boolean, ms = 12000) => { const end = performanc
 const OPEN = /agentCard:!1/g;
 
 // ---- BitLogin's half, and a computer behind it.
+// No session has a name that a button of the Forge has too: a press goes by the words.
 const now = () => Math.floor(Date.now() / 1000), handle = (n) => String(n).repeat(32).slice(0, 32);
 const line = {};
-const fresh = () => Object.assign(line, { allowed: false, heard: 3, computers: true, sessions: [["Forge", 1, "working"], ["Worlds", 2, "idle"]], answer: "sent", asks: [], sent: [], steps: new Map() });
+const fresh = () => Object.assign(line, { allowed: false, yes: false, heard: 3, computers: true, sessions: [["Forge", 1, "working"], ["Pond house", 2, "idle"]], answer: "sent", asks: [], sent: [], steps: new Map() });
 kept.agents = (d) => {
   line.asks.push(d.t);
   if (d.t === "agentsAllow") return line.yes ? ((line.allowed = true), { t: "agents-allowed" }) : { t: "refused", why: "not-allowed" };
@@ -194,22 +195,22 @@ async function visit(mode, browser) {
     // Allowed: another is chosen, then sent.
     await page.waitForTimeout(700);
     await press("other");
-    await says("who-2", "Worlds", "the list names both sessions");
+    await says("who-2", "Pond house", "the list names both sessions");
     await picture("the-list");
     await press("who-2");
-    await says("to-agent", "Send to: Worlds", "the one chosen is on the button");
+    await says("to-agent", "Send to: Pond house", "the one chosen is on the button");
     check(name("choosing sent nothing"), !line.sent.length, line.sent.length);
     await page.waitForTimeout(700);
     await press("to-agent");
-    await says("sent", "On its way to Worlds.", "it says that it is on its way");
+    await says("sent", "On its way to Pond house.", "it says that it is on its way");
     const got = line.sent[0], c = got?.comment;
     check(name("the session has the words, the drawing and the site"), got?.to === handle(2) && c?.text === "The path is too steep here" && c.site === origin && (mode === "phone" || c.marks.some((m) => m.pointsMm.length > 1)) &&
       JSON.stringify(readSpatialComment(c)) === JSON.stringify(c), got);
     check(name("no press is left that would send it twice"), !(await row("to-agent")).length, await rows());
     line.steps.set(c?.id, "waiting"); await news();
-    await says("sent", "Waiting its turn in Worlds.", "waiting is said");
+    await says("sent", "Waiting its turn in Pond house.", "waiting is said");
     line.steps.set(c?.id, "given"); await news();
-    await says("sent", "Sent to Worlds.", "that it has it is said");
+    await says("sent", "Sent to Pond house.", "that it has it is said");
     await picture("sent");
 
     // The computer is off.
@@ -228,14 +229,14 @@ async function visit(mode, browser) {
     await says("sent", "Your computer is off. It gets there when it's back on.", "after a reload it still says so");
     check(name("and offers no second Send"), !(await row("to-agent")).length, await rows());
     line.heard = 3; line.steps.set(off, "given"); await news();
-    await says("sent", "Sent to Worlds.", "days later it arrives");
+    await says("sent", "Sent to Pond house.", "days later it arrives");
 
     // Too many at once, then the session is gone, then nobody at all.
     await comment("A lamp by the door");
     line.answer = { refused: "slow" };
     await page.waitForTimeout(700); await press("to-agent");
     await says("sent", "That's many comments at once. Try again in a minute.", "slow is said");
-    line.answer = { refused: "no-session" }; line.sessions = [["Worlds", 2, "idle"]];
+    line.answer = { refused: "no-session" }; line.sessions = [["Pond house", 2, "idle"]];
     await page.waitForTimeout(700); await press("to-agent");
     await says("sent", "That session is gone. Choose another.", "a session that is gone is said");
     await says("to-agent", "Choose who gets it", "and nobody is chosen for them");

@@ -317,9 +317,9 @@ export class Straight {
   }
   /** Beside it: another one, or the way out of VR where only that is left to do. */
   other(c?: Comment): { label: string; detail: string } {
-    const { state, targets } = this.choice;
+    const { state, targets, chosen } = this.choice;
     if (c && this.leaves) return { label: WORDS.allowOut, detail: WORDS.outNote };
-    return { label: WORDS.others, detail: state === "ready" && targets.length > 1 ? WORDS.more(targets.length - 1) : WORDS.orLeave };
+    return { label: WORDS.others, detail: state === "ready" && chosen && targets.length > 1 ? WORDS.more(targets.length - 1) : WORDS.orLeave };
   }
   private get leaves() { return this.choice.state === "ask" && this.phoneSaid && this.way.noWindow(this.host.inXR()); }
   pressOther(c?: Comment) {

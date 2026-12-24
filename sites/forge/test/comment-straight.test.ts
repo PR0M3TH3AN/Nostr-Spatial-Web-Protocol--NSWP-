@@ -128,7 +128,7 @@ it("B sends only to the one it named", async () => {
   expect(t.said.at(-1)).toBe("Comment saved. B sends it to Forge.");
   // The session it named is gone meanwhile: B shows who there is, and sends nothing.
   l.got = list([["Worlds", 5]]); l.change(); await later();
-  expect([t.row("to-agent")?.label, t.pen.finish(), l.sent.length]).toEqual(["Choose who gets it", true, 0]);
+  expect([t.row("to-agent")?.label, t.row("other")?.detail, t.pen.finish(), l.sent.length]).toEqual(["Choose who gets it", "or leave it in BitAgents", true, 0]);
   await t.press("to-agent"); await later(); await t.press("who-1"); await later();
   expect([t.pen.finish(), t.said.at(-1), l.sent.length]).toEqual([false, "B sends it to Worlds.", 0]);
   t.pen.finish(); await settled();
