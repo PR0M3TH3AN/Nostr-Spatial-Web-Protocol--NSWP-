@@ -88,11 +88,28 @@ const PAD = 52;
 const BUTTON = { h: 92, gap: 24, foot: 40 };
 export type BoardPress = "ok" | "off" | "more";
 
+/** The board's buttons as they are drawn, in shares of its picture from its top left: the kit lights the one pointed at. */
+export function boardButtons(aspect: number): { id: BoardPress; x: number; y: number; w: number; h: number; careful?: boolean }[] {
+  const high = W / aspect;
+  const wide = (W - PAD * 2 - BUTTON.gap * 2) / 3;
+  return (["ok", "off", "more"] as const).map((id, i) => ({
+    id,
+    x: (PAD + i * (wide + BUTTON.gap)) / W,
+    y: (high - BUTTON.foot - BUTTON.h) / high,
+    w: wide / W,
+    h: BUTTON.h / high,
+    // Turning the page is taken back by the same press, so a press just beside it may count too.
+    ...(id === "more" ? { careful: false } : {}),
+  }));
+}
+
 /** What a press at (x, y) on the board means: x from its left, y from its top, both 0 to 1. "more" turns its page. */
 export function boardPress(x: number, y: number, aspect: number): BoardPress | null {
   const up = (1 - y) * (W / aspect);
   if (up < BUTTON.foot - 10 || up > BUTTON.foot + BUTTON.h + 10) return null;
-  return x < 1 / 3 ? "ok" : x < 2 / 3 ? "off" : "more";
+  // Between two of them, the nearer one.
+  const [ok, off] = boardButtons(aspect).map((b) => b.x + b.w + BUTTON.gap / 2 / W);
+  return x < ok! ? "ok" : x < off! ? "off" : "more";
 }
 
 /** The board's picture: a page with the sentence, and one of the same size with every word. */
@@ -189,6 +206,7 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
         title: "Daily counts",
         texture,
         aspect,
+        buttons: () => boardButtons(aspect),
         onPress(x, y) {
           const what = boardPress(x, y, aspect);
           if (!what) return;

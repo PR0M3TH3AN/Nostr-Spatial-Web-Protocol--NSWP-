@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { boardPlace, boardPress, countLevel, deviceWord, shareWord, Smoothness } from "../../../sites/shared/level-counts.js";
+import { boardButtons, boardPlace, boardPress, countLevel, deviceWord, shareWord, Smoothness } from "../../../sites/shared/level-counts.js";
 
 const script = (site: string) => readFileSync(fileURLToPath(new URL(`../../../sites/${site}/src/usage-client.js`, import.meta.url)), "utf8");
 
@@ -138,6 +138,16 @@ it("reads a press only on the board's buttons", () => {
   expect(boardPress(0.5, 0.9, 1.4)).toBe("off");
   expect(boardPress(0.8, 0.9, 1.4)).toBe("more");
   expect(boardPress(0.2, 0.4, 1.4)).toBeNull();
+});
+
+it("names its buttons where a press finds them, all on the picture and none over another", () => {
+  const found = boardButtons(1.4);
+  expect(found.map((b) => boardPress(b.x + b.w / 2, b.y + b.h / 2, 1.4))).toEqual(["ok", "off", "more"]);
+  for (const b of found) for (const x of [b.x + 0.001, b.x + b.w - 0.001]) for (const y of [b.y + 0.001, b.y + b.h - 0.001]) expect(boardPress(x, y, 1.4)).toBe(b.id);
+  expect(found[0]!.x + found[0]!.w).toBeLessThan(found[1]!.x);
+  expect(found[1]!.x + found[1]!.w).toBeLessThan(found[2]!.x);
+  expect(found[2]!.x + found[2]!.w).toBeLessThan(1);
+  expect(found.map((b) => b.careful)).toEqual([undefined, undefined, false]);
 });
 
 it("stands the board in view: to the right at a desk, nearly ahead on a phone, turned to whoever arrives", () => {
