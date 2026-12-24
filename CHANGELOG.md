@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, with both hands at a menu, the line stays with one hand.** It hopped between them while both arms only swayed over a button's edge. A hand now keeps it for 1.5 seconds on an empty place of the menu (`MENU_AIM.keepsS`, 0.4 before), whichever hand led before; a press of the other hand takes it at once, and a clear movement as it arrives, once (`MENU_AIM.arrives`).
 - **Forge: a browser whose storage is full keeps comments and saves again.** Old drawings from earlier Forge versions could fill the browser's small storage to the last character, and then no comment could be saved. They now move to the large storage by themselves, a few at a time while you do nothing else; each is read again and compared before the old copy goes. A comment that finds no room is kept there too, and a save to your account that is broken off goes on at your next visit.
 - **Forge: "Send to an agent" shows in Comments.** The row was missing; only B in a headset sent a comment.
 - **Forge: Comments stays open when you sign in from it.**
