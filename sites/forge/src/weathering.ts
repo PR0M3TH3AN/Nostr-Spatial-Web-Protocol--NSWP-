@@ -158,37 +158,47 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       }`;
   // A painted ground layer set (world format 1) is the same layering with
   // that set's uniforms, mixed over the world's by its painted weight. Only
-  // the strongest set is evaluated, so at most two layerings run per pixel.
-  const regionGLSL=`
+  // the strongest set is evaluated. Where it covers fully, the world's own
+  // ground would be worked out and thrown away: the one layering there takes
+  // the set's numbers at once. At a painted edge two layerings run per pixel.
+  const setNumbers=(pick:(set:string,world:string)=>string)=>`
+      vec4 forgeSlopes=${pick("forgeSetSlopes[regionSet]","forgeSlopes")};
+      vec4 forgeKinds=${pick("forgeSetKinds[regionSet]","forgeKinds")};
+      vec4 forgeClimate=${pick("vec4(forgeSetClimate[regionSet],forgeWind)","forgeClimate")};
+      vec3 forgeBedrock=${pick("forgeSetBedrock[regionSet]","forgeBedrock")},forgeSediment=${pick("forgeSetSediment[regionSet]","forgeSediment")},forgeCarpet=${pick("forgeSetCarpet[regionSet]","forgeCarpet")};
+      vec3 forgeGrass=${pick("forgeSetGrass[regionSet]","forgeGrass")},forgeRock=${pick("forgeSetRock[regionSet]","forgeRock")},forgeSoil=${pick("forgeSetSoil[regionSet]","forgeSoil")};
+      float forgeBedding=${pick("forgeSetMisc[regionSet].x","forgeBedding")},forgeEdges=${pick("forgeSetMisc[regionSet].y","forgeEdges")};`;
+  // Sand and its ripples come from the world's own numbers, and only depend on whether it has geology at all.
+  const setGLSL=`
       vec2 forgeWind=forgeClimate.zw;
+      vec4 forgeWorldKinds=forgeKinds;
+      float regionW=0.;
+      int regionSet=0;
       if(forgeRegionOn){
         vec2 regionUV=(p.xz+vec2(turf.r-.5,bed.g-.5)*1.6)/forgeRegionWidth+.5;
         vec3 sets=texture2D(forgeRegions,regionUV).rgb;
-        float regionW=min(1.,sets.r+sets.g+sets.b)*step(max(abs(p.x),abs(p.z)),forgeRegionWidth*.5);
-        if(regionW>.004){
-          int regionSet=sets.g>sets.r?(sets.b>sets.g?2:1):(sets.b>sets.r?2:0);
-          vec3 rGround,rCover,rEarth,rStrata;
-          float rSlope,rHeight,rShade,rStack;
-          int rCoat;
-          {
-            vec4 forgeSlopes=forgeSetSlopes[regionSet];
-            vec4 forgeKinds=forgeSetKinds[regionSet];
-            vec4 forgeClimate=vec4(forgeSetClimate[regionSet],forgeWind);
-            vec3 forgeBedrock=forgeSetBedrock[regionSet],forgeSediment=forgeSetSediment[regionSet],forgeCarpet=forgeSetCarpet[regionSet];
-            vec3 forgeGrass=forgeSetGrass[regionSet],forgeRock=forgeSetRock[regionSet],forgeSoil=forgeSetSoil[regionSet];
-            float forgeBedding=forgeSetMisc[regionSet].x,forgeEdges=forgeSetMisc[regionSet].y;
-            ${groundGLSL}
-            rGround=groundColor;rCover=cover;rEarth=earth;rStrata=strata;
-            rSlope=slope;rHeight=forgeHeight;rShade=forgeShade;rStack=stackWeight;rCoat=coatSlot;
-          }
-          groundColor=mix(groundColor,rGround,regionW);
-          cover=mix(cover,rCover,regionW);earth=mix(earth,rEarth,regionW);strata=mix(strata,rStrata,regionW);
-          slope=mix(slope,rSlope,regionW);forgeHeight=mix(forgeHeight,rHeight,regionW);forgeShade=mix(forgeShade,rShade,regionW);
-          if(regionW>.5){coatSlot=rCoat;stackWeight=rStack;}
+        regionW=min(1.,sets.r+sets.g+sets.b)*step(max(abs(p.x),abs(p.z)),forgeRegionWidth*.5);
+        regionSet=sets.g>sets.r?(sets.b>sets.g?2:1):(sets.b>sets.r?2:0);
+      }
+      bool regionFull=regionW>=1.&&(forgeKinds.x>=0.)==(forgeSetKinds[regionSet].x>=0.);`;
+  const regionGLSL=`
+      if(regionW>.004&&!regionFull){
+        vec3 rGround,rCover,rEarth,rStrata;
+        float rSlope,rHeight,rShade,rStack;
+        int rCoat;
+        {
+          ${setNumbers(set=>set)}
+          ${groundGLSL}
+          rGround=groundColor;rCover=cover;rEarth=earth;rStrata=strata;
+          rSlope=slope;rHeight=forgeHeight;rShade=forgeShade;rStack=stackWeight;rCoat=coatSlot;
         }
+        groundColor=mix(groundColor,rGround,regionW);
+        cover=mix(cover,rCover,regionW);earth=mix(earth,rEarth,regionW);strata=mix(strata,rStrata,regionW);
+        slope=mix(slope,rSlope,regionW);forgeHeight=mix(forgeHeight,rHeight,regionW);forgeShade=mix(forgeShade,rShade,regionW);
+        if(regionW>.5){coatSlot=rCoat;stackWeight=rStack;}
       }`;
   const prepare = mat.onBeforeCompile.bind(mat);
-  mat.customProgramCacheKey = () => (grid ? "weather-grid-v4" : "weather-natural-v4");
+  mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5");
   mat.onBeforeCompile = (shader, renderer) => {
     prepare(shader, renderer);
     // Share coatNoise so the probe volume costs no extra terrain sampler slot.
@@ -288,6 +298,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       vec4 bed=texture2D(coatNoise,vec2(side.x,level+.12*seam.r));
       float fleck=(turf.r-.5)*.40+(bed.r-.5)*.27+(turf.g-.5)*.15+(seam.r-.5)*.23;
       float exposure=clamp(vLand.w*(1.+fleck),0.,1.);
+      ${setGLSL}
+      ${setNumbers((set,world)=>`regionFull?${set}:${world}`)}
       ${groundGLSL}
       ${regionGLSL}
       diffuseColor.rgb=${grid ? "mix(diffuseColor.rgb,groundColor,smoothstep(0.,.26,vLand.w))" : "groundColor"};
@@ -372,7 +384,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       float paintTotal=dot(painted,vec4(1.))+vLayers.x;
       if(paintTotal>0.){
         terrainCoverage=max(terrainCoverage,min(1.,paintTotal));
-        vec3 spot=forgeAccent*(forgeKinds.w>.5?ripples:1.)*(.67+.37*bed.r+.29*seam.g);
+        vec3 spot=forgeAccent*(forgeWorldKinds.w>.5?ripples:1.)*(.67+.37*bed.r+.29*seam.g);
         vec3 hand=painted.r*cover+painted.g*earth+painted.b*strata+painted.a*sand+vLayers.x*spot;
         diffuseColor.rgb=diffuseColor.rgb*max(0.,1.-paintTotal)+hand/max(1.,paintTotal);
         // Sample one finish. Fade its noise, reflections and bump as well

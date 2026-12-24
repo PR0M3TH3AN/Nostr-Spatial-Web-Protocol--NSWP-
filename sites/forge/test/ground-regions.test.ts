@@ -83,6 +83,19 @@ it("hands the painted sets and their rules to the terrain shader", () => {
   expect(shader.uniforms.forgeRegionOn.value).toBe(false);
 });
 
+it("works out one ground where a set covers fully, and two only at its edge", () => {
+  const shader = { uniforms: {}, vertexShader: "", fragmentShader: "#include <map_fragment>\n#include <color_fragment>\n#include <alphamap_fragment>" };
+  groundMaterial().onBeforeCompile(shader as never, {} as never);
+  const text = shader.fragmentShader, layerings = [...text.matchAll(/float slope=1\.-smoothstep\(forgeSlopes/g)].map((m) => m.index);
+  expect(layerings).toHaveLength(2);
+  const second = text.indexOf("if(regionW>.004&&!regionFull){");
+  expect(layerings[0]).toBeLessThan(second);
+  expect(layerings[1]).toBeGreaterThan(second);
+  // Every number the ground is made from comes from the set in the first one, or it would be a mix of two grounds.
+  for (const name of ["Slopes", "Kinds", "Climate", "Bedrock", "Sediment", "Carpet", "Grass", "Rock", "Soil", "Bedding", "Edges"])
+    expect(text.slice(0, layerings[0]), name).toMatch(new RegExp(`forge${name}=regionFull\\?`));
+});
+
 it("makes, edits, paints and removes a set from Ground layers", async () => {
   const actions = new Map<string, UiAction>();
   const blockout = { state: layout({ ...studio(), paint: original }) as Studio, tool: null as string | null, layer: "grass", regionSet: 1,
