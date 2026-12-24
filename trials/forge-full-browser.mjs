@@ -250,6 +250,25 @@ try {
   check("one press saves its newest version, and only that one", got.length === 1 && got[0].root === own[0].root, got);
   check("and the line is gone", (await until(() => f.label("fg-behind-line"), (l) => !l, 8000)) === "", await f.label("fg-behind-line"));
   await four.ctx.close();
+
+  // 5. Saved here without a network, and meanwhile on another device: the account's newer one holds, and that is told once.
+  const five = await visitor(), theirs = (await shelf())[0], mine = { ...noted, date: theirs.date - 1000 };
+  await fill(five.side, [[prefix + "library", writeList([{ ...own[1], date: mine.date }])], [prefix + "sending", JSON.stringify([{ info: mine, over: [], ids: [] }])], ...old]);
+  f = await forge(five.ctx);
+  got = await until(() => f.label("fg-stayed-line"), Boolean, 40000);
+  check("a save that a newer one from elsewhere passed is told", got === "A save of Old harbour stayed on this device. A newer one is in your account.", { got, note: await f.note() });
+  check("it isn't offered as a world that never got there", !(await f.label("fg-behind-line")));
+  const calm = sent();
+  await f.page.waitForTimeout(3000);
+  check("nothing of it is sent", sent() === calm && (await shelf()).length === 1);
+  await f.picture("full-5-stayed");
+  await f.press("fg-stayed-open");
+  got = await until(() => f.label("fg-behind-line"), Boolean, 30000);
+  check("opened, it is a world of its own, and the line is gone", got === "1 world isn't in your account yet" && !(await f.label("fg-stayed-line")), { got, note: await f.note() });
+  await f.press("fg-behind-save");
+  got = await until(async () => (await unpackShelf(kept.read("forge-library-v1").data)).rows.find((r) => r.name === "Old harbour copy"), Boolean, 60000);
+  check("saved beside the other one", !!got && got.world !== lone && got.root === mine.root && (await shelf()).length === 1 && (await shelf())[0].root === theirs.root, got);
+  await five.ctx.close();
   check("no page errors", !errors.length, errors);
 } finally {
   await browser.close();

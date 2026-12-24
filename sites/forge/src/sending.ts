@@ -58,6 +58,9 @@ export const saysMine = (answer: string) => saysFull(answer) && /\byour\b/i.test
  */
 export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\b/i.test(words(answer));
 
+/** Another device saved this world meanwhile, from the same version before it: this save never takes its place. */
+export class Newer extends Error {}
+
 const HOUR = 3600_000, DAY = 24 * HOUR;
 /** When this browser last had saves signed, for an hour: BitLogin counts them, and doesn't say how many are left. */
 export class Signings {
@@ -169,6 +172,23 @@ export function notSent(here: Entry[], all: Entry[], going: Sending[]): Entry[] 
   const newest = new Map<string, Entry>(), mine = new Set(here.map((r) => r.world + r.root)), sent = new Set(going.map((s) => s.info.world));
   for (const r of all) if (r.date > (newest.get(r.world)?.date ?? -1)) newest.set(r.world, r);
   return [...newest.values()].filter((r) => !r.event && mine.has(r.world + r.root) && !sent.has(r.world)).sort((a, b) => b.date - a.date);
+}
+/** A save made here, while the account got a newer one of the same world from another device: it stays here, and that is said once. */
+export type Stayed = [world: string, root: string];
+export function readStayed(text: string | null): Stayed[] {
+  try {
+    const all: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(all) ? all.filter((s): s is Stayed => Array.isArray(s) && s.length === 2 && validId(s[0]) && isHex64(s[1])).slice(0, MOST) : [];
+  } catch {
+    return [];
+  }
+}
+/** Those of them that are still only here, of worlds that live. */
+export function stayedHere(stayed: Stayed[], here: Entry[], all: Entry[]): Entry[] {
+  return stayed.flatMap(([world, root]) => {
+    const it = (r: Entry) => r.world === world && r.root === root;
+    return all.some((r) => it(r) && r.event) || !all.some((r) => r.world === world && r.event) ? [] : here.filter(it).slice(0, 1);
+  });
 }
 /** The versions between the last one the account confirmed and this one: made here, one after the other, none confirmed. */
 export function unconfirmed(rows: Entry[], active: Entry | undefined): string[] {
