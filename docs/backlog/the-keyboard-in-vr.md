@@ -52,3 +52,8 @@
    What the kit asks of whatever listens is written down for BitBrowser and BitAgents.
 5. **A client's listener for a world in its frame:** the world's kit sends the sound up, and words come back down. Most people meet
    a world that way.
+6. **From the review of steps 1 to 4 (2026-12-24), to do before the first listener that sends sound away:**
+   - It needs a yes of its own that names who hears the sound. Today's one yes was asked about the browser's maker, and would
+     cover such a listener too. None exists yet.
+   - Where it is the only listener, Speak asks. Today it says that nothing can listen.
+   - `createVoice` listens for the headset's own listener and never stops. A page that makes many voices keeps them all.
