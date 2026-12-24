@@ -24,6 +24,8 @@ import { MENU_LIMITS, MENU_SHOW_KEEP_MS, menuFileKind, type MenuFileKind } from 
 import { onClientSignIn, setMenuPlace } from "../client-frame.js";
 import { plainPress } from "../means.js";
 import { placeAll, rowsKept } from "./rows-kept.js";
+import { createChatBox, readersOf } from "./chat-box.js";
+import { signerKeyNow } from "./identity.js";
 import { keysKept } from "./bar-keys.js";
 import { createBarStays, createNearing, createVrMay } from "./bar-stays.js";
 import { headsetBrowser } from "../headset-browser.js";
@@ -265,6 +267,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); width: min(340px, calc(100vw - 24px));
   display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
 .chat[data-state="closed"] { display: none; }
+.chat:focus { outline: none; }
 .chat [hidden] { display: none !important; }
 .chat .frame { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
 .chat[data-state="open"] .frame { pointer-events: auto; border-radius: 14px 6px 6px 14px; border-right: 2px solid rgb(var(--accent)); overflow: hidden; }
@@ -981,7 +984,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const chatHint = el("p", { class: "hint", role: "status" });
   const chatSend = el("button", { type: "submit" }, "Send");
   const chatForm = el("form", {}, chatField, chatSend);
-  const chat = el("section", { class: "chat", "aria-label": "Room chat", "data-state": "closed", "data-tab": "room" }, el("div", { class: "frame glass" }, chatWhose, el("header", {}, chatTitle, chatTabs, chatClose), feedLead, chatEmpty, chatLines, chatHint, feedSaid, chatForm));
+  const chat = el("section", { class: "chat", tabindex: "-1", "aria-label": "Room chat", "data-state": "closed", "data-tab": "room" }, el("div", { class: "frame glass" }, chatWhose, el("header", {}, chatTitle, chatTabs, chatClose), feedLead, chatEmpty, chatLines, chatHint, feedSaid, chatForm));
   // Everything outside the sheet, while the sheet is up. It lies over the page and under the rest of the menu, so
   // the bar, the marks and the sheet are pressed as before, and a press anywhere else lands here.
   const outside = el("div", { class: "outside", "aria-hidden": "true", hidden: "" });
@@ -1432,6 +1435,36 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   /** Which side of it is up while it is open: what the room writes, or the visitor's own public feed. */
   let dockTab: "room" | "feed" | "letters" = "room";
   let chatDrawn = "";
+  /** Whose the words in the box are: each side keeps its own (chat-box.ts). */
+  const box = createChatBox(signerKeyNow, controls);
+  /** The side drawn: the room's lines pass by while the panel is away. */
+  const sideUp = () => (chatState === "open" ? dockTab : "room");
+  const turnBox = () => {
+    if (box.anotherTypist()) chatField.value = "";
+    chatField.value = box.turn(readersOf(controls, sideUp()), chatField.value);
+  };
+  const readyNow = (side: typeof dockTab) => (side === "feed" ? controls.feed : side === "letters" ? controls.letters : controls.chat).view().ready;
+  /**
+   * What was up went away, or another came in its place, and not by their press. What they are writing never goes on
+   * into it: the keys are taken out of the box, to the panel itself, and it says why. Returns whether anything turned.
+   */
+  const turnedByItself = (gone: typeof dockTab | null): boolean => {
+    const writing = focused() === chatField;
+    const had = !!chatField.value.trim();
+    const other = box.anotherTypist();
+    if (other) chatField.value = "";
+    if (!other && gone === null && readersOf(controls, sideUp()) === box.for) return false;
+    const side = sideUp();
+    turnBox();
+    if (!writing && !had) return true;
+    const words = `${other ? "Who is signed in here has changed." : gone === "letters" ? "That conversation was closed." : gone === "feed" ? "Your feed was closed." : gone === "room" ? "You are no longer in that room." : side === "letters" ? "Another conversation is open now." : side === "feed" ? "Another feed is open now." : "This is another room now."}${had ? " What you were writing wasn't sent." : ""}`;
+    if (chatState !== "open") controls.say(words);
+    else {
+      if (writing) chat.focus({ preventScroll: true });
+      chatHint.textContent = words;
+    }
+    return true;
+  };
   /** The unsent post last put back in the box, so that it is put back once. */
   let putBack = "";
   let chatNewest = "";
@@ -1458,12 +1491,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const l = view.letters;
     const readyOf = (tab: "room" | "feed" | "letters") => (tab === "feed" ? f.ready : tab === "letters" ? l.ready : c.ready);
     // The side that is up has gone (the room was left, they signed out, a conversation was put away): another, or nothing.
-    if (chatState === "open" && !readyOf(dockTab)) {
+    const gone = chatState === "open" && !readyOf(dockTab) ? dockTab : null;
+    if (gone) {
       const other = (["room", "letters", "feed"] as const).find(readyOf);
       if (other) dockTab = other;
       else setChatState("closed");
     }
     if (chatState === "peek" && !c.ready) setChatState("closed");
+    turnedByItself(gone);
     // Something new was written while it was put away: it passes by, where it will be when the panel opens.
     const newest = c.lines[c.lines.length - 1]?.key ?? "";
     if (c.ready && newest && newest !== chatNewest && chatState !== "open" && !c.lines[c.lines.length - 1]!.mine) setChatState("peek");
@@ -1589,6 +1624,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       const was = chatState === "open";
       if (was && want === dockTab) return;
       dockTab = want;
+      if (was) turnBox();
       // Their posts are asked for when they ask to see them, and not before.
       if (want === "feed") controls.feed.opened();
       chatHint.textContent = "";
@@ -1598,6 +1634,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         chatCameFrom = focused();
         setChatState("open");
       }
+      turnBox();
       draw();
       chatLines.scrollTop = want === "feed" ? 0 : chatLines.scrollHeight;
       chatField.focus({ preventScroll: true });
@@ -1606,6 +1643,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     }
     if (chatState !== "open") return;
     setChatState("closed");
+    turnBox();
     draw();
     controls.signal("chatClose");
     const back = chatCameFrom;
@@ -1618,8 +1656,15 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   tabRoom.addEventListener("click", () => setChatOpen(true, "room"));
   tabFeed.addEventListener("click", () => setChatOpen(true, "feed"));
   tabLetters.addEventListener("click", () => setChatOpen(true, "letters"));
+  /** The box is still for whom it was drawn for: only then is anything sent from it. */
+  const boxStands = (): boolean => {
+    if (readyNow(dockTab) && !turnedByItself(null)) return true;
+    draw();
+    return false;
+  };
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (!boxStands()) return;
     const text = chatField.value;
     // Send on an empty box with a suggestion in it sends the suggestion.
     if (!text.trim() && dockTab === "letters" && controls.letters.view().suggestion) {
@@ -1646,8 +1691,17 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // Tab on an empty box sends the suggestion, as Claude Code's own input takes it. Elsewhere Tab moves on as ever.
     if (e.key === "Tab" && !e.shiftKey && !chatField.value.trim() && dockTab === "letters" && controls.letters.view().suggestion) {
       e.preventDefault();
-      chatHint.textContent = controls.letters.take() ?? "";
+      if (boxStands()) chatHint.textContent = controls.letters.take() ?? "";
     }
+  });
+  // The panel itself has the keys once the box was turned from under them (`turnedByItself`): what they go on typing is
+  // for nobody, and walks nobody anywhere. A press on the box, or Tab, and they write again.
+  chat.addEventListener("keydown", (e) => {
+    if (e.target !== chat) return;
+    e.stopPropagation();
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    setChatOpen(false);
   });
   chatField.addEventListener("keypress", (e) => e.stopPropagation());
   // A keyboard on the glass (a phone's) covers the bottom of the page without telling the layout. The window that
