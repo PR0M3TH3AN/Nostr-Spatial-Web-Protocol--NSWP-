@@ -38,7 +38,7 @@ it("gives no answer, and says which reason, before anything else", () => {
   expect(say(bad, { frames: 1199 }).line).toBe("No answer: only 1,199 pictures without building, and it takes 1,200.");
   expect(say(bad, {}, null).line).toBe("No answer: the refresh rate isn't known.");
   expect(answer({}, { late: 20 })).toBe("yes");
-  expect(say(bad, { late: 21 }).line).toBe("No answer: 21 pictures were late with nothing being built. Something else disturbed them.");
+  expect(say(bad, { late: 21 }).line).toBe("No answer: 21 pictures were late with nothing being built.");
   expect(answer({}, { longest: 150 })).toBe("yes");
-  expect(say(bad, { longest: 151 }).line).toBe("No answer: one picture took 151 ms with nothing being built. Something else disturbed it.");
+  expect(say(bad, { longest: 151 }).line).toBe("No answer: one picture took 151 ms with nothing being built.");
 });

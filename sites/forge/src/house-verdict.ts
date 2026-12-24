@@ -21,8 +21,8 @@ export function houseVerdict(without: Minute, building: Minute, hz: number | nul
   for (const [name, m] of [["without building", without], ["with a house going up", building]] as const)
     if (m.frames < l.pictures) return none(`only ${count(m.frames)} pictures ${name}, and it takes ${count(l.pictures)}.`);
   if (!hz) return none("the refresh rate isn't known.");
-  if (without.late > l.calmLate) return none(`${without.late} pictures were late with nothing being built. Something else disturbed them.`);
-  if (without.longest > l.calmMs) return none(`one picture took ${ms(without.longest)} with nothing being built. Something else disturbed it.`);
+  if (without.late > l.calmLate) return none(`${without.late} pictures were late with nothing being built.`);
+  if (without.longest > l.calmMs) return none(`one picture took ${ms(without.longest)} with nothing being built.`);
   const late = `${more} more late ${more === 1 ? "picture" : "pictures"} with a house going up`, long = `the longest wait was ${ms(building.longest)}`;
   if (more >= l.failsLate) return { answer: "no", line: `It doesn't hold: ${late}.` };
   if (building.longest > l.failsMs) return { answer: "no", line: `It doesn't hold: ${long} with a house going up.` };
