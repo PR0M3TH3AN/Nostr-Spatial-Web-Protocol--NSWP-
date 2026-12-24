@@ -1,8 +1,9 @@
 // B or Y in a headset while something is held (the owner, 2026-12-01: "B or Y"; docs/plans/intent-in-every-mode.md,
 // section 2): in this checkout's Grove under its built rules, in a made-up Quest 3 (iwer) entered with a real press
 // of Enter VR, holding the dart blaster as it would be signed again (five darts, a 1.4 s reload; signed here by a
-// key made for the run). Does the holding hand's B reload, the free hand's Y open and close the console, the holding
-// hand's B close the console when it is open (and reload nothing), and, put away, either hand's B or Y be the menu?
+// key made for the run). Does the holding hand's B reload, and nothing while the console is open; and do B and Y
+// leave the console alone everywhere else, with nothing held, on the free hand and once the thing is put away (the menu is
+// on the arm; the owner, 2026-12-09)?
 //
 // What is real: the Grove as built, its rules, the kit in it, the blaster's model and new script. What is made up:
 // the headset and its buttons (iwer, pressed by this script), and every relay (this script).
@@ -83,15 +84,14 @@ try {
   const consoleOpen = () => ev(() => !!window.__nswpTest.console?.open);
   const play = () => ev(() => window.__nswpTest.play());
 
-  // ---- Nothing held: B on the right and Y on the left are each the menu.
+  const setConsole = (open) => ev((o) => window.__nswpTest.console.setOpen(o), open);
+
+  // ---- Nothing held: B on the right and Y on the left are the world's own, and the Grove has nothing on them.
   await press("right", "b-button");
   const openByB = await consoleOpen();
-  await press("right", "b-button");
-  const closedByB = !(await consoleOpen());
   await press("left", "y-button");
   const openByY = await consoleOpen();
-  await press("left", "y-button");
-  check("nothing held: B and Y, either hand, open and close the console", openByB && closedByB && openByY && !(await consoleOpen()), { openByB, closedByB, openByY });
+  check("nothing held: neither B nor Y opens the console", !openByB && !openByY, { openByB, openByY });
 
   // ---- The blaster in hand (its new script asked, then let run).
   let held = await ev((c) => window.__nswpTest.hold(c), COORD);
@@ -111,23 +111,30 @@ try {
   await until(async () => (await play())?.words === "5 / 5", 5000);
   await press("left", "y-button");
   const openByFree = await consoleOpen();
-  check("the free hand's Y opens the console while holding", openByFree, openByFree);
-  // With the console open, the holding hand's B closes it, and reloads nothing.
+  check("the free hand's Y opens no console while holding, and reloads nothing", !openByFree && (await play())?.words === "5 / 5", { openByFree, words: (await play())?.words });
+  // With the console open, the holding hand's B reloads nothing, and the console stays.
   await ev(() => window.__nswpTest.itemUse());
   await until(async () => (await play())?.words === "4 / 5", 5000);
   const words = (await play())?.words;
+  await setConsole(true);
+  await until(consoleOpen, 5000);
+  const up = await consoleOpen();
   await press(holdingSide, "b-button");
-  const closed = !(await consoleOpen());
+  const stayed = await consoleOpen();
   const still = (await play())?.words;
-  check("the console open: the holding hand's B closes it, and reloads nothing", closed && words === "4 / 5" && still === "4 / 5", { closed, before: words, after: still });
+  check("the console open: the holding hand's B reloads nothing, and the console stays", up && stayed && words === "4 / 5" && still === "4 / 5", { up, stayed, before: words, after: still });
+  await setConsole(false);
+  await until(async () => !(await consoleOpen()), 5000);
+  await press(holdingSide, "b-button");
+  const again = (await play())?.words;
+  check("the console put away: the holding hand's B reloads again", /Reloading/.test(again ?? "") && !(await consoleOpen()), { words: again, console: await consoleOpen() });
 
-  // ---- Put away: the right's B is the menu again.
+  // ---- Put away: the right's B is the world's own again.
   await ev(() => window.__nswpTest.hold(""));
   await page.waitForTimeout(800);
   await press("right", "b-button");
   const openAgain = await consoleOpen();
-  await press("right", "b-button");
-  check("put away: the right's B is the menu again", openAgain && !(await consoleOpen()), openAgain);
+  check("put away: the right's B opens no console", !openAgain, openAgain);
   check("no page errors", errors.length === 0, errors);
   await ctx.close();
 } finally {

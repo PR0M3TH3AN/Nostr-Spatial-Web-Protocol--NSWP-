@@ -139,7 +139,7 @@ export interface XrInputOptions {
   onUpper?: (slot: number) => void;
   /**
    * The slot of the hand that holds an item now (`presence.holdingHand`), or -1: its B or Y is the item's second
-   * press (`onSecond`), and the menu is on the free hand's (the owner, 2026-12-01). Left out, nothing is held.
+   * press (`onSecond`; the owner, 2026-12-01). Left out, nothing is held.
    */
   holding?: () => number;
   /** B or Y went down on the hand that holds an item: its second press (Reload). */

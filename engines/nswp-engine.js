@@ -23657,8 +23657,8 @@ ${e.o.says}`;
     }
     /**
      * `holding` is the slot of the hand that holds something now, or -1: its B or Y is the item's second press. Left
-     * out, or -1 (nothing held, or the console open, where it still closes the console), B or Y on either hand is the
-     * menu, as it always was.
+     * out, or -1 (nothing held, or the console open), B or Y on either hand is `menu`: the world's own where the menu is
+     * on the arm, and the menu in an engine that puts none there (engine-hands.ts).
      */
     frame(dt, pads, comfort, holding2 = -1) {
       const intent = { turn: 0, walk: [0, 0], stepFrom: [], aiming: [], menu: false, upper: [], second: [], jump: false, summon: false, running: false, narrow: 0 };
