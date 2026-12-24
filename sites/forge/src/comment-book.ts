@@ -64,6 +64,8 @@ export class Notebook {
   private list: Kept[] = [];
   /** `raw`: what its own key holds. `places`: the other places that hold a copy. */
   private drawing: { c: Comment; raw: string | null; places: Place[] } | null = null;
+  /** The drawing was begun or changed since this book was opened. One only found here comes back by itself. */
+  touched = false;
   private chars = 0;
   private full = false;
   private undone: Comment[] = [];
@@ -307,6 +309,7 @@ export class Notebook {
       if (!validComment(c, c.root, c.world)) throw Error("This drawing can't be kept.");
       this.store.setItem(key, raw);
       this.drawing = { c, raw, places: before?.c.id === c.id ? before.places.filter((p) => !this.dropped(p)) : [] };
+      this.touched = true;
       this.seen(this.root);
     } else {
       // An old copy must not bring it back.
@@ -316,6 +319,7 @@ export class Notebook {
         throw Error("This drawing can't be taken back: an old record of it can't be changed. It is still here.");
       }
       this.drawing = null;
+      this.touched = false;
     }
   }
   append(mark: Mark, view: Comment["view"], ink: Ink, weight = 1, object?: Comment["object"]) {
@@ -364,6 +368,7 @@ export class Notebook {
     this.store.removeItem(this.base + "draft:" + c.id);
     this.add(c, key, this.drawing!.places.filter((p) => !this.dropped(p)));
     this.drawing = null;
+    this.touched = false;
     this.undone = [];
     return c;
   }

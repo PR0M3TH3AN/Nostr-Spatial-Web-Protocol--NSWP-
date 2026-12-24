@@ -252,7 +252,7 @@ export function hudTools(
         p.label = text?.trim() ?? "";
       }),
     detail,
-    { kind: "field" },
+    { kind: "field", holds: () => piece()?.label ?? "" },
   );
   control(
     "slot",
@@ -362,7 +362,7 @@ export function hudTools(
         p.rows![index].label = text?.trim() ?? "";
       }),
     hasRow,
-    { kind: "field" },
+    { kind: "field", holds: () => row()?.label ?? "" },
   );
   control(
     "action",

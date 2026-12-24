@@ -314,6 +314,11 @@ export interface WorldConfig {
   /** False for a world with comments of its own: no "Comment to an agent" from the kit (comment-tool.ts). */
   comments?: false;
   /**
+   * Whether leaving the page now would cost the visitor something they made. Left out: while a round is played
+   * (`setPlaying`). For a place that is worked in, not played: then `playing` only holds the keys.
+   */
+  leavingCosts?(): boolean;
+  /**
    * What this place sounds like as a room: `acoustics` from its world.json, such as
    * `{ "reverb": { "decay": 4.5, "wet": 0.35 } }` for a stone hall (core `cleanAcoustics`). Its cues, its music and the
    * voices of the people in it are heard with that echo; the visitor's own music and the menu's sounds stay dry, and
@@ -864,7 +869,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const desk = () => controls.moving() === "intense" || controls.moving() === "casual";
   /** The game's keys are in use: at a desk, while a round is played or a world here means something. */
   const keysInUse = () => desk() && (controls.view().playing || padMeanings(controls).meant().length > 0);
-  const kept = topPage ? keepOpen({ playing: () => controls.view().playing, keysInUse, atDesk: desk, say: (w) => controls.say(w) }) : null;
+  const kept = topPage ? keepOpen({ playing: () => cfg.leavingCosts ? cfg.leavingCosts() : controls.view().playing, keysInUse, atDesk: desk, say: (w) => controls.say(w) }) : null;
   if (kept) controls.onMoving(() => kept.check());
   // Under a client, the client's page asks before leaving and holds the keys; a press while this frame has the focus
   // reaches this page, so the refusing alone runs here, by the same rule (nswp-sdk/keep-open, `refuseShortcuts`).
@@ -2171,10 +2176,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // Made further down: asked for as they are used.
     get console() { return xrConsole; },
     get panels() { return panels ?? undefined; },
-    typing: () => typingOnWrist(),
     // A conversation's lines are found as a menu's rows are.
     own: openTalks,
     tick: (hand) => input?.pulse(hand, ...MENU_AIM.tick),
+    pressed: (hand) => input?.pulse(hand, ...MENU_AIM.pressed),
   });
   const triggerDown = [false, false];
   const handSide: (XRHandedness | "")[] = ["", ""];
@@ -2210,8 +2215,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const thingFor = lookedFor(meantAt, 0);
   const personFor = lookedFor(() => presence.personAt(raycaster), 1);
   const controllerLines: THREE.Line[] = [];
-  const typingOnWrist = () => renderer.xr.isPresenting && paletteOpen() && !!panels?.keyboard.open &&
-    !panels.keyboard.isLive && !panels.library.showing && crossing.state === "none";
   const guides: (THREE.Line | undefined)[] = [];
   const end = new THREE.Vector3();
   const pointAtPalette = (hand: number) => {
@@ -2220,9 +2223,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (guide) guide.visible = false;
     const sheet = xrConsole.guideSheet?.(hand);
     if (!sheet) return;
-    const typing = typingOnWrist();
-    if (!paletteRay(raycaster.ray, typing ? panels!.keyboard.group.children[0] : sheet.surface, end, tracking,
-        typing ? null : sheet.layout)) return;
+    if (!paletteRay(raycaster.ray, sheet.surface, end, tracking, sheet.layout)) return;
     if (!guide) {
       guide = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
@@ -2299,6 +2300,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       triggerDown[i] = true;
       aimDoorFrom(c);
       crossing.dragStart(i, raycaster);
+      // A key of the keyboard is typed as the trigger goes down, and that press is nobody else's (`MenuAim.down`).
+      if (menus.down(raycaster, i)) {
+        capture = "ui";
+        toolHeld[i] = false;
+        return;
+      }
       // The surface under the initial press owns the gesture through release.
       capture = undefined;
       if (handle.xrEditor?.() && crossing.state === "none") {
@@ -2313,7 +2320,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           sliderDrag = { slot: i, pose, start: pose.getWorldPosition(new THREE.Vector3()), grab, last: -1, next: 0 };
           slide();
         } else if (hit || panels?.pick(raycaster)) capture = "ui";
-        else if (toolActive() || paletteOpen()) capture = "tool";
+        // Not while words are being typed: a trigger beside the keys paints and digs nothing behind them.
+        else if (!panels?.keyboard.open && (toolActive() || paletteOpen())) capture = "tool";
       }
       toolHeld[i] = capture === "tool";
     });
@@ -2321,6 +2329,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       triggerDown[i] = false;
       toolHeld[i] = false;
       crossing.dragEnd(i);
+      menus.drop(i);
       if (sliderDrag?.slot === i) slide(true);
     });
     c.addEventListener("select", () => {
@@ -2329,6 +2338,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (crossing.dragEnd(i)) return;
       state.lastSelect = i;
       const doorHit = aimDoorFrom(c); // leaves the ray where this hand points
+      if (menus.up(raycaster, i)) return;
       // What is lit is what is pressed: the same pick (`createMenuAim`), the button just beside the ray included. A
       // client's Airlock card in the chamber is in front of everything, then the keyboard, the menu and the panels.
       const on = menus.pick(raycaster);
@@ -2337,7 +2347,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         return;
       }
       if (capture === "tool" || capture === "slider") return;
-      if (!on && typingOnWrist()) return;
       const button = on?.of === "menu" ? on.id : null;
       const onPanel = on?.of === "panel" ? on.id : null;
       if (!button && !onPanel && (capture === "ui" || toolActive() || paletteOpen())) return;
@@ -2646,6 +2655,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       cfg.localImpact(l.object,new THREE.Vector3(...l.at));
   } }));
   presence.setTransit(wormhole && !!context);
+  // Names a listener may be told to expect (speech.ts).
+  if (panels) panels.keyboard.voice.names = [cfg.title, "BitPortal"];
   // What the world asked to be told while it was built (`kit.heard`), now that there is a presence to tell it.
   for (const h of heardLater.splice(0)) if (!h.gone) h.stop = presence.heard(h.name, h.fn);
   // A trial's: say a value, and keep what is heard of a name to read back.
@@ -3322,10 +3333,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     guard("hands and the menu button", () => input!.update(dt));
     guard("panels", () => {
       panels!.update(t, dt);
-      // The keyboard and the library's board come up where the console is: it steps aside for them, and comes back
-      // when they have gone, on the same tab and with the chat panel beside it where that was up: what was typed was
-      // most often for it.
-      const busy = (panels!.keyboard.open && !typingOnWrist()) || panels!.library.showing;
+      // A field of the menu's own is written in on the menu, with the keys under it. A keyboard for anything else and the
+      // library's board come up where the console is: it steps aside for them, and comes back when they have gone, on
+      // the same tab and with the chat panel beside it where that was up.
+      const busy = (panels!.keyboard.open && !panels!.keyboard.inMenu) || panels!.library.showing;
       if (busy && !wasBusy) {
         steppedAside = xrConsole.open;
         xrConsole.setOpen(false);
@@ -3427,7 +3438,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     reticle.visible = false;
     if (sliderDrag) guard("wrist slider", slide);
     const editing = renderer.xr.isPresenting && !!handle.xrEditor?.() && crossing.state === "none" &&
-        (!panels?.keyboard.open || typingOnWrist()) && !panels?.library.showing;
+        !panels?.keyboard.open && !panels?.library.showing;
     const editorPointers = editing && (!xrConsole.open || paletteOpen());
     const guiding = editing && xrConsole.open;
     for (const [i, guide] of guides.entries()) if (guide && (!guiding || !controllers[i]?.visible)) guide.visible = false;
@@ -3610,10 +3621,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     guard("the menu", () => {
       xrConsole.update(dt, camera, renderer.xr.isPresenting);
       lookBeside?.update(dt, xrConsole, camera, rig.position.y);
-      // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
-      const dock = typingOnWrist() ? xrConsole.workspaceSurface : null;
-      panels!.keyboard.dock?.(dock ?? null);
-      if (panels!.keyboard.open && !dock) xrConsole.group.visible = false;
+      // The console's own button sits where a keyboard of its own comes up, and shows through it: away while typing there.
+      if (panels!.keyboard.open && !panels!.keyboard.inMenu) xrConsole.group.visible = false;
     });
     guard("what is pointed at", () => {
       const at = gates[aimed];
