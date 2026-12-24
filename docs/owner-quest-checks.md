@@ -115,6 +115,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   bunker, and say whether the picture stands still as its walls come into view. See 149 below.
 - **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
   cave, and look into the jungle at Palm Bay. See 150 below.
+- **151. A comment from VR straight to an agent** (four minutes; once the Forge shows it): first, on your phone, open BitLogin,
+  **Sites you allowed**, once. Then in the Forge, say a comment and press **Send to: …**. See 151 below.
 - **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -2975,3 +2977,21 @@ Three things you asked for on 24 December. Nobody has tried them on a Quest yet.
 
 **Say:** whether the pond's shape was the one you drew, whether anything in the cave moved that you didn't touch, and whether the wood is now
 dark enough, or too dark to see where you go.
+
+## 151. A comment from VR straight to an agent (four minutes; once the Forge shows it)
+
+You asked: "Should i not be able to select the session i want to send it to?", and "The comment should not need browsers to be
+logged in." Now the comment goes straight to the chat you choose, with no agents page open. It has been tried with a made-up BitLogin, not
+with a real computer and not on a Quest.
+
+**Once, before you put the headset on:** on your phone, open BitLogin, then **Sites you allowed**, so that it knows your computer. If
+**Forge** is there with a switch for comments to your agents, leave it off for step 1.
+
+1. In the Forge, in VR, make a comment and press the button that sends it.
+   - **Right:** the card says "Allow Forge on your phone, under Sites you allowed. Then press again." Nothing opens, and you stay in VR.
+2. On the phone, turn it on. In VR, press again.
+   - **Right:** the button now reads **Send to: …** with the session you used last. Beside it you can choose another.
+3. Press it. **Right:** a line says "On its way to …", then "Sent to …" or "Waiting its turn in …", and the pin goes once the session has it.
+4. Look at that chat. **Right:** the comment is there once.
+
+**Say:** whether the right session stood first, and how long it took from the press to the chat.

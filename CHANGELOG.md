@@ -12,6 +12,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   ground. Where one lies within its reach the brush now ends above the cave's ceiling, also in the middle of a stroke, and says so when it gets much
   smaller. With too little ground over the cave it changes nothing and says why. Everywhere else, and in every world saved before, it is as it was.
 - **Forge: a button says that it changes what is there** (`sites/forge/src/comment-pen.ts`, `dialogue-tools.ts`, `ranger-tools.ts`, `worlds.ts`). In the headset a field opens with what it holds, so that one wrong word can be corrected. A spoken comment's button said "Type it anew" and is now "Change the words"; "New line", "New reply", "New greeting" and a kept version's "Another name" now begin with "Change the". Clear on the keyboard starts over.
+- **A comment can go straight to an agent's session** (`packages/sdk/src/comment-choice.ts`, `comment-tool.ts`, core `comment-to-session.ts`,
+  protocol/19-spatial-comments.md). Where the visitor's sign-in address offers it to a world, the comment card's button names who gets it, "Send to:
+  <session>": the session used last stands first, the others behind the button beside it. The visitor says yes once for each world, on BitLogin's own page or on
+  their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
+  has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
+  world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
 
 ## 0.182.0
 

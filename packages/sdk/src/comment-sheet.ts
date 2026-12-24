@@ -20,6 +20,10 @@ export interface CommentButton {
   /** A choice of colour: drawn as that colour, its name read aloud. */
   swatch?: string;
   on?: boolean;
+  /** A row of its own, as wide as the card, its label at the left. */
+  wide?: boolean;
+  /** A second, smaller line under the label. With it, the button is one line of each and never grows with what they say. */
+  detail?: string;
   /** The one to press next. */
   main?: boolean;
   /** It loses something: in a headset, never taken by a press beside it. */
@@ -41,6 +45,21 @@ const sheetRgba = (css: string, a: number): string => {
   const n = parseInt(css.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 };
+
+/** The buttons in their rows, the same on the page and in a headset: the colours in one, then two to a row, one alone where no other stands beside it. */
+export function commentButtonRows(buttons: readonly CommentButton[]): { swatches: CommentButton[]; rows: CommentButton[][] } {
+  const rows: CommentButton[][] = [];
+  const rest = buttons.filter((b) => !b.swatch);
+  for (let i = 0; i < rest.length; i++) {
+    const [b, next] = [rest[i]!, rest[i + 1]];
+    if (b.wide || !next || next.wide) rows.push([b]);
+    else {
+      rows.push([b, next]);
+      i++;
+    }
+  }
+  return { swatches: buttons.filter((b) => b.swatch), rows };
+}
 
 // ------------------------------------------------------------------ on the page
 
@@ -73,13 +92,20 @@ p { margin: 0; color: var(--soft); }
 p:empty { display: none; }
 /* A press that slides over the card marks none of its words, only those they write. */
 textarea { -webkit-user-select: text; user-select: text; width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: max(16px, 1em); color: inherit; background: var(--box); border: 1px solid var(--line); border-radius: ${L.field.boxCorners}px; padding: 8px 10px; }
-div { display: flex; flex-wrap: wrap; gap: ${L.rows.gap}px; }
-button { flex: 1 1 auto; min-height: 44px; padding: 6px 12px; font: inherit; color: inherit; background: var(--fill); border: 1px solid var(--line); border-radius: ${L.row.corners}px; cursor: pointer; touch-action: manipulation;
+/* Two columns of one width: no button moves or grows with what another one says. */
+div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: ${L.rows.gap}px; }
+div div { grid-column: 1 / -1; display: flex; flex-wrap: wrap; }
+button { min-width: 0; min-height: 44px; padding: 6px 12px; font: inherit; color: inherit; background: var(--fill); border: 1px solid var(--line); border-radius: ${L.row.corners}px; cursor: pointer; touch-action: manipulation;
   display: inline-flex; gap: 7px; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
 button svg { width: 1.4em; height: 1.4em; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 button i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); }
 button.swatch { flex: 0 0 44px; padding: 0; }
 button[aria-pressed="true"] { border-color: var(--on); background: var(--onfill); }
+button.alone { grid-column: 1 / -1; }
+button.wide { justify-content: flex-start; text-align: left; }
+button svg { flex: none; }
+button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+button small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: .85em; font-weight: 500; color: var(--soft); }
 button.main { font-weight: 650; border-color: var(--strong); }
 button:hover:not(:disabled), button:focus-visible, textarea:focus-visible { border-color: var(--ink); outline: 0; box-shadow: 0 0 0 1px var(--ink); }
 button:disabled { opacity: .45; cursor: default; }`;
@@ -156,14 +182,14 @@ button:disabled { opacity: .45; cursor: default; }`;
       if (now !== ids && pressing) changed = performance.now();
       ids = now;
       const held = (root.activeElement as HTMLElement | null)?.dataset.id;
-      row.replaceChildren(
-        ...view.buttons.map((b) => {
+      const { swatches, rows } = commentButtonRows(view.buttons);
+      const made = (b: CommentButton, alone = false) => {
           const el = document.createElement("button");
           el.type = "button";
           el.dataset.id = b.id;
           if (b.careful) el.dataset.careful = "";
           el.disabled = !!b.off;
-          el.className = [b.swatch ? "swatch" : "", b.main ? "main" : ""].join(" ").trim();
+          el.className = [b.swatch ? "swatch" : "", alone ? "alone" : "", b.wide ? "wide" : "", b.main ? "main" : ""].filter(Boolean).join(" ");
           if (b.on !== undefined) el.setAttribute("aria-pressed", String(b.on));
           if (b.swatch) {
             el.setAttribute("aria-label", b.label);
@@ -172,11 +198,19 @@ button:disabled { opacity: .45; cursor: default; }`;
             el.append(dot);
           } else {
             if (b.icon) el.append(sheetIcon(b.icon));
-            el.append(b.label);
+            if (b.detail) {
+              const both = document.createElement("span");
+              const under = document.createElement("small");
+              under.textContent = b.detail;
+              both.append(b.label, under);
+              el.append(both);
+            } else el.append(b.label);
           }
           return el;
-        }),
-      );
+      };
+      const inks = document.createElement("div");
+      inks.append(...swatches.map((b) => made(b)));
+      row.replaceChildren(...(swatches.length ? [inks] : []), ...rows.flatMap((r) => r.map((b) => made(b, r.length === 1))));
       if (held) row.querySelector<HTMLElement>(`[data-id="${held}"]`)?.focus();
     },
     hide() {
@@ -201,7 +235,7 @@ function sheetIcon(name: IconName): SVGElement {
 
 // ------------------------------------------------------------------ in a headset
 
-export const COMMENT_BOARD = { wide: 480, pad: 16, row: 52, gap: 8, swatch: 52, px: 2, metres: 0.46, ahead: 0.6, below: 0.34, tilt: -35, order: 30 } as const;
+export const COMMENT_BOARD = { wide: 480, pad: 16, row: 52, gap: 8, swatch: 52, px: 2, tall: 60, metres: 0.46, ahead: 0.6, below: 0.34, tilt: -35, order: 30, foot: -0.2 } as const;
 
 interface BoardBox extends CommentButton {
   x: number;
@@ -210,22 +244,21 @@ interface BoardBox extends CommentButton {
   h: number;
 }
 
-/** Where each button stands: the colours in a line, then two to a row, the last alone where they are odd. */
+/** Where each button stands on the board. */
 export function commentButtonBoxes(buttons: readonly CommentButton[], top: number): { boxes: BoardBox[]; bottom: number } {
   const B = COMMENT_BOARD;
   const boxes: BoardBox[] = [];
   const room = B.wide - B.pad * 2;
   let y = top;
-  const swatches = buttons.filter((b) => b.swatch);
+  const { swatches, rows } = commentButtonRows(buttons);
   swatches.forEach((b, i) => boxes.push({ ...b, x: B.pad + i * (B.swatch + B.gap), y, w: B.swatch, h: B.swatch }));
   if (swatches.length) y += B.swatch + B.gap;
-  const rest = buttons.filter((b) => !b.swatch);
-  rest.forEach((b, i) => {
-    const alone = i === rest.length - 1 && i % 2 === 0;
-    const w = alone ? room : (room - B.gap) / 2;
-    boxes.push({ ...b, x: B.pad + (i % 2) * (w + B.gap), y, w, h: B.row });
-    if (i % 2 || alone) y += B.row + B.gap;
-  });
+  for (const r of rows) {
+    const w = (room - B.gap * (r.length - 1)) / r.length;
+    const h = r.some((b) => b.detail) ? B.tall : B.row;
+    r.forEach((b, i) => boxes.push({ ...b, x: B.pad + i * (w + B.gap), y, w, h }));
+    y += h + B.gap;
+  }
   return { boxes, bottom: y - B.gap };
 }
 
@@ -324,6 +357,8 @@ export function createCommentBoard(scene: THREE.Object3D, onPress: (id: string) 
       material.map = texture;
     } else texture.needsUpdate = true;
     sheet.scale.set(B.metres, (B.metres * height) / B.wide, 1);
+    // It grows upward: more words or a longer line above move no button under a hand on its way.
+    sheet.position.y = B.foot + sheet.scale.y / 2;
     g.setTransform(B.px, 0, 0, B.px, 0, 0);
     g.clearRect(0, 0, B.wide, height);
     const round = (x: number, y: number, w: number, h: number, r: number | number[]) => {
@@ -387,10 +422,27 @@ export function createCommentBoard(scene: THREE.Object3D, onPress: (id: string) 
         g.fill();
       } else {
         g.fillStyle = t.ink;
-        g.textAlign = "center";
         g.font = font(17, b.main ? 650 : 500);
-        g.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2, b.w - 16);
-        g.textAlign = "left";
+        if (b.wide) {
+          const most = b.w - 28;
+          const mid = b.y + b.h / 2;
+          g.fillText(sheetWrap(g, b.label, most, 1)[0] ?? "", b.x + 14, b.detail ? mid - 11 : mid, most);
+          if (b.detail) {
+            g.font = font(15);
+            g.fillStyle = sheetRgba(t.ink, 0.8);
+            g.fillText(sheetWrap(g, b.detail, most, 1)[0] ?? "", b.x + 14, mid + 12, most);
+          }
+        } else {
+          g.textAlign = "center";
+          const mid = b.y + b.h / 2;
+          g.fillText(b.label, b.x + b.w / 2, b.detail ? mid - 11 : mid, b.w - 16);
+          if (b.detail) {
+            g.font = font(15);
+            g.fillStyle = sheetRgba(t.ink, 0.8);
+            g.fillText(sheetWrap(g, b.detail, b.w - 16, 1)[0] ?? "", b.x + b.w / 2, mid + 12, b.w - 16);
+          }
+          g.textAlign = "left";
+        }
       }
       g.globalAlpha = 1;
     }
