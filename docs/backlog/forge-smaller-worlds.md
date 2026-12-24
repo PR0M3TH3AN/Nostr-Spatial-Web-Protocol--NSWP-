@@ -5,7 +5,7 @@
   to create the same quality and detail and various texture and look while also saving on our worlds storage sizes? Trying
   to think of how to optimize our blossom blob split stream system."
 - **Who:** the Forge session.
-- **State (2026-12-23):** answered with the figures below. Nothing is built, and the steps wait for the owner's word.
+- **State (2026-12-23):** the owner said "Sure let's do it next" to painted woods as a rule. The plan is below; nothing is built yet.
 - **Related:** [forge-worlds-grow](forge-worlds-grow.md), [forge-pbr-materials](forge-pbr-materials.md),
   [forge-vegetation-and-models](forge-vegetation-and-models.md).
 
@@ -31,6 +31,26 @@ So about 95 % of that world is the list of where each plant stands. More work on
 2. **The list of single plants packed tighter,** for the worlds that have one.
 3. **Meshes and pictures brought from outside** are what will be large. Each is one file by its hash, shared between
    worlds, with smaller versions for the distance.
+
+## The plan for woods as a rule
+
+Most of it is there already. The Forest brush stores a stroke and every device plants it: Palm Bay's 16 woods of oak and
+fir are saved that way. "Clear" strokes take plants out, and a single plant can be taken out of a wood and shaped. What is
+missing: a Forest stroke knows only oak, pine, fern and grass, and the plant brush stores every plant one by one.
+
+1. **Read it (first release).** A Forest stroke can name any plant with its share, the room between plants, a start number
+   and the version of the generator. The Forge reads, keeps and draws such a stroke. No tool writes one yet.
+2. **Write it (the release after).** The plant brush stores its stroke in place of a list. Moving or removing one plant
+   stores only that plant.
+3. **Palm Bay's jungle as strokes,** as a map of its own beside the old one, so that older speed results stay comparable.
+4. **An offer for older worlds:** "Make this world smaller". It shows before and after, because plants would stand in new
+   places. Nothing changes by itself.
+
+The new generator uses whole numbers only. Sines can differ in the last digit from one browser to another, and a plant
+could then stand on one device and be missing on the next.
+
+**Packing the lists tighter** is a smaller gain without any new places. Measured on Palm Bay: 53.5 KB of listed plants
+become 32.1 KB as columns in the same order, or 25.4 KB sorted by place. It comes after the rule, if a world still needs it.
 
 ## Must hold
 
