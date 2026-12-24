@@ -11,7 +11,9 @@ let events: Record<string, () => void> = {};
 let items: UiAction[] = [];
 let section = "view";
 let trial: { state: string; away: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; forget: ReturnType<typeof vi.fn>; frame: ReturnType<typeof vi.fn>; rows(): UiAction[] };
-const xr = { isPresenting: true, getSession: () => window, addEventListener: (name: string, fn: () => void) => void (events[name] = fn) };
+let hidden: Record<"page" | "session", () => void>;
+const session = { visibilityState: "visible", requestAnimationFrame: (f: (now: number) => void) => void frames.push(f), addEventListener: (_: string, fn: () => void) => void (hidden.session = fn) };
+const xr = { isPresenting: true, getSession: () => (xr.isPresenting ? session : null), addEventListener: (name: string, fn: () => void) => void (events[name] = fn) };
 const kit = {
   editorXR: () => xr,
   headsetSection: () => section,
@@ -28,7 +30,8 @@ const press = async () => {
   await new Promise((done) => setTimeout(done));
 };
 const frame = (now: number) => frames.splice(0).forEach((f) => f(now));
-const load = vi.fn(async () => ({ createSpeakTrial: () => trial }) as never);
+let changed: () => void;
+const load = vi.fn(async () => ({ createSpeakTrial: (o: { onChange(): void }) => ((changed = o.onChange), trial) }) as never);
 
 beforeEach(() => {
   frames = [];
@@ -38,6 +41,9 @@ beforeEach(() => {
   xr.isPresenting = true;
   load.mockClear();
   vi.stubGlobal("window", { requestAnimationFrame: (f: (now: number) => void) => void frames.push(f) });
+  hidden = { page() {}, session() {} };
+  session.visibilityState = "visible";
+  vi.stubGlobal("document", { hidden: false, addEventListener: (_: string, fn: () => void) => void (hidden.page = fn) });
   trial = {
     state: "idle",
     away: vi.fn(() => void (trial.state = "done")),
@@ -97,6 +103,40 @@ it("says that the microphone is on, and lets go of it when they open another pan
   // The headset's frames are over: the page's own carry on, once each.
   frame(3);
   expect(frames).toHaveLength(1);
+});
+
+it("lets go of the microphone with no frame when the headset is taken off or the page is hidden", async () => {
+  found({});
+  await press();
+  const hide = (how: "page" | "session", on: boolean) => {
+    if (how === "page") (document as { hidden: boolean }).hidden = on;
+    else session.visibilityState = on ? "hidden" : "visible";
+    hidden[how]();
+  };
+  for (const how of ["page", "session"] as const) {
+    trial.state = "reading";
+    trial.away.mockClear();
+    hide(how, false);
+    expect(trial.away).not.toHaveBeenCalled();
+    hide(how, true);
+    expect(trial.away).toHaveBeenCalledTimes(1);
+    // The browser's own question for the microphone may cover the page. Still covered as the reading begins, it ends.
+    trial.state = "opening";
+    trial.away.mockClear();
+    hidden[how]();
+    expect(trial.away).not.toHaveBeenCalled();
+    trial.state = "reading";
+    changed();
+    expect(trial.away).toHaveBeenCalledTimes(1);
+    hide(how, false);
+  }
+  // A headset entered later is watched too.
+  hidden.session = () => {};
+  events.sessionstart!();
+  trial.state = "reading";
+  trial.away.mockClear();
+  hide("session", true);
+  expect(trial.away).toHaveBeenCalledTimes(1);
 });
 
 it("says so when its code can't be fetched, and can be pressed again", async () => {

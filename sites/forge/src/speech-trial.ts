@@ -12,6 +12,13 @@ export function offerSpeechTrial(kit: WorldKit, load: () => Promise<Pick<typeof 
   let headset: Listener | null = null, trial: SpeakTrial | undefined, rows: string[] = [], open = false, loading = false, turn = 0;
   const micOn = () => trial?.state === "opening" || trial?.state === "reading";
 
+  // The headset taken off, or the page put away: no frames come then, so this isn't left to them. Not while the browser is
+  // still asking for the microphone, as its question may cover the page: looked at again once the reading begins.
+  const awayIfHidden = () => {
+    if (trial?.state === "reading" && (document.hidden || xr?.getSession()?.visibilityState === "hidden")) trial.away();
+  };
+  const watch = () => xr?.getSession()?.addEventListener("visibilitychange", awayIfHidden);
+
   // One frame of the world at a time, and only while the trial is open: a headset's own frames while in VR, the page's outside.
   const follow = () => {
     const mine = ++turn;
@@ -42,7 +49,7 @@ export function offerSpeechTrial(kit: WorldKit, load: () => Promise<Pick<typeof 
     c.add();
     try {
       const { createSpeakTrial } = await load();
-      trial = createSpeakTrial({ listeners: () => (headset ? [headset] : []), onChange: () => c.add() });
+      trial = createSpeakTrial({ listeners: () => (headset ? [headset] : []), onChange: () => { c.add(); awayIfHidden(); } });
       const mine = trial.rows("view");
       rows = mine.map((r) => r.id);
       open = true;
@@ -58,7 +65,12 @@ export function offerSpeechTrial(kit: WorldKit, load: () => Promise<Pick<typeof 
   c.onSignal?.((name) => {
     if (name === "menuClose" || name === "menuTab") trial?.away();
   });
-  xr?.addEventListener("sessionstart", () => open && follow());
+  document.addEventListener("visibilitychange", awayIfHidden);
+  watch();
+  xr?.addEventListener("sessionstart", () => {
+    watch();
+    if (open) follow();
+  });
   xr?.addEventListener("sessionend", () => {
     if (!open) return;
     // The frames it was measured against were the headset's.
