@@ -19,7 +19,7 @@ const NAMED_ELSEWHERE: Record<string, [places: number, ids: string[]]> = {
   "front-room.ts": [1, ["gate-buy", "gate-buy-*"]],
   "offer.ts": [3, ["offer-*-show", "offer-*-not-now"]],
   "room-controls.ts": [2, ["person-*", "unblock-*"]],
-  "sound.ts": [2, ["song-*", "sound-effects", "sound-music", "sound-voices"]],
+  "sound.ts": [1, ["sound-effects", "sound-music", "sound-voices"]],
   "ui/vr-wallet.ts": [1, ["files-*"]],
   "ui/vr-way.ts": [2, ["bitlogin-asks-*"]],
   "wavlake.ts": [1, ["wavlake-track-*"]],
@@ -62,7 +62,7 @@ const plain = (id: string) => id.replace(/[#&]/g, "*");
 
 describe("a press just beside a row of the menu, in a headset", () => {
   it("every row the kit adds is in one of the two lists", () => {
-    expect(rows.size).toBeGreaterThan(170);
+    expect(rows.size).toBeGreaterThan(160);
     const decided = new Set([...beside, ...exact].map(plain));
     expect([...rows].filter((id) => !decided.has(id))).toEqual([]);
   });
@@ -78,6 +78,11 @@ describe("a press just beside a row of the menu, in a headset", () => {
     expect(all.filter((id) => !rows.has(id))).toEqual([]);
   });
 
+  it("the harmless list is never wide enough to take in a world's own row", () => {
+    expect(beside.filter((id) => id.includes("*"))).toEqual([]);
+    for (const id of ["song-buy-3", "look-buy", "sessions-end", "achievements-sell", "scores-send-all", "your-look-gift-1", "files-delete", "person-pay", "messages-send"]) expect(carefulRow({ id, label: "Buy it" }), id).toBe(true);
+  });
+
   it("each is read as its list says, with something in each place that is filled in", () => {
     const real = (id: string) => id.replace(/#/g, "12").replace(/&/g, "ab54e8d3e1a7").replace(/\*/g, "Q7");
     // The words say the opposite each time: they never decide.
@@ -91,7 +96,7 @@ describe("a press just beside a row of the menu, in a headset", () => {
   });
 
   it("somebody called Stop, or a song called Leave, makes no row a careful one", () => {
-    for (const [id, label] of [["person-ab54e8d3e1a7", "Stop"], ["messages-ab54e8d3e1a7b2c4", "Pay Me, 2 new"], ["song-7", "Leave"], ["door-detail:3", "Block 9"], ["files-0", "delete-me.txt · 1 kB"]] as const)
+    for (const [id, label] of [["person-ab54e8d3e1a7", "Stop"], ["messages-ab54e8d3e1a7b2c4", "Pay Me, 2 new"], ["wavlake-track-7", "Leave"], ["door-detail:3", "Block 9"], ["files-0", "delete-me.txt · 1 kB"]] as const)
       expect(carefulRow({ id, label }), `${id}: ${label}`).toBe(false);
   });
 

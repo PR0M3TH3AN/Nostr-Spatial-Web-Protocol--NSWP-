@@ -14,7 +14,8 @@ it("names what each button does while building", () => {
   expect(words(buttonTable(at({ tool: "Raise", brush: true, undo: true, table: true })))).toEqual({
     left: "Raise | Move map | - | Smaller | Undo", right: "Raise | Move map | - | Bigger | Undo",
   });
-  expect(words(buttonTable(at({ tool: "Draw", comment: true, undo: true })))).toEqual({ left: "Draw | - | - | - | Undo", right: "Draw | - | - | - | Finish" });
+  expect(words(buttonTable(at({ tool: "Draw", comment: true, undo: true })))).toEqual({ left: "Draw | - | - | Hold to speak | Undo", right: "Draw | - | - | Hold to speak | Finish" });
+  expect(buttonTable(at({ tool: "Draw", comment: true, send: true })).right.upper?.word).toBe("Send to agent");
   expect(words(buttonTable(at({ tool: "Select", studio: true })))).toEqual({ left: "Select | Hold part | - | Hold to add | -", right: "Select | Hold part | - | Hold to add | -" });
   expect(words(buttonTable(at({ blocked: true, tool: "Raise", undo: true })))).toEqual({ left: "- | - | - | - | -", right: "- | - | - | - | -" });
 });

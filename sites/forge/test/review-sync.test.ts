@@ -12,21 +12,17 @@ import {
   type Filter,
   type NostrEvent,
 } from "@nswp/core";
-import { Notebook, viewpoint, type Comment } from "../src/comments.js";
+import { viewpoint, type Comment } from "../src/comments.js";
+import { Notebook } from "../src/comment-book.js";
+import { memory } from "./device-memory.js";
 import { ReviewSync } from "../src/review-sync.js";
 import { id } from "../src/library.js";
 
 const world = id(),
   root = "a".repeat(64);
 function book(revision = root, target: string | null = world) {
-  const store = new Map<string, string>();
   return new Notebook(
-    {
-      getItem: (k) => store.get(k) ?? null,
-      setItem: (k, v) => {
-        store.set(k, v);
-      },
-    },
+    memory().store,
     "forge:",
     revision,
     target,
@@ -105,7 +101,7 @@ it("syncs one finished XR comment privately and reopens it on a clean device", a
   expect(await b.list()).toEqual([row]);
 });
 
-it("preserves drafts and rejects wrong revisions and conflicting local copies", () => {
+it("preserves drafts, takes any version of the same world and rejects other worlds and conflicting local copies", () => {
   const saved = note(),
     notebook = book();
   notebook.append(saved.marks[0], saved.view, "Aqua");
@@ -115,8 +111,11 @@ it("preserves drafts and rejects wrong revisions and conflicting local copies", 
   expect(notebook.saved).toEqual([saved]);
   expect(notebook.draft).toBe(draft);
   expect(() => notebook.import({ ...saved, text: "Changed" })).toThrow(/different/);
-  expect(() => book("b".repeat(64)).import(saved)).toThrow(/revision/);
-  expect(() => book(root, null).import(saved)).toThrow(/revision/);
+  const later = book("b".repeat(64));
+  later.import(saved);
+  expect(later.saved).toEqual([saved]);
+  expect(() => book(root, id()).import(saved)).toThrow(/same world/);
+  expect(() => book(root, null).import(saved)).toThrow(/same world/);
 });
 
 it("bounds multipart drawings, validates their contents, and detects missing encrypted data", async () => {
