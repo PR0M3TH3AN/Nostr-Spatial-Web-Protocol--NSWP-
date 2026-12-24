@@ -13,6 +13,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   end it names the ones there was no room for. One without room no longer holds up the others: it is tried again later.
 - **Forge: woods stored as a rule stay quick however many strokes lie over them.** A plant looks only at the later strokes that can reach it, and the
   same plants grow as before.
+- **What an agent reads of a comment made in a world is written in one place** (`packages/core/src/comment-message.ts`, `protocol/19-spatial-comments.md`). It moved here from BitPortal, so that every program that hands one over uses the same words. Whoever writes it must say how the comment came: read and sent by the person in their own client, or sent from a world.
+
 ## 0.181.2
 
 - **The kit's plugin, cut for kit 0.181.2** (`plugins/bitportal-kit/`, version 0.181.2): nothing in it changed since kit 0.181.1, so there is nothing new to publish.
