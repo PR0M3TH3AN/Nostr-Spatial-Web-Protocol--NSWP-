@@ -6,9 +6,9 @@
 import type { Asset } from "./studio-assets.js";
 import { covers, holds, MOST_FROM, namesIn, numberOf, runsOf, stampOf, type Made, type Named } from "./lasting-table.js";
 import { checked } from "./library.js";
-import type { Recipe, Stroke } from "./voxel/recipe.js";
+import { recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
 import type { Studio } from "./voxel/studio.js";
-import { allSorts, listed, listOf, Names, type AnySort, type Author, type Content } from "./workshop-names.js";
+import { allSorts, listed, listOf, Names, text, type AnySort, type Author, type Content } from "./workshop-names.js";
 import { replay, stepsBetween, whats, type EditRecord, type Lists } from "./workshop-records.js";
 
 /** `done`: the last number of each author in it. */
@@ -100,12 +100,12 @@ export class Lasting {
   /** The last edit of each author this page knows of, and what each author here had taken up of the others' with theirs. */
   private last = new Map<string, number>();
   private taken = new Map<string, Map<string, number>>();
-  /** What the version holds that edits are made on: whoever has that one has those, so no edit names them. */
-  private base: { on: string; has: Record<string, number> };
+  /** The version this goes on from. What it holds no edit names: whoever has that one has those. */
+  private base: { on: string; r: Recipe; made?: Made };
   private constructor(r: Recipe, made: Made | undefined, who: Author, stamp: string, private record: boolean) {
     this.at = r;
     this.from = [stamp, ...(made?.from ?? [])].slice(0, MOST_FROM);
-    this.base = { on: stamp, has: made ? holds(made) : {} };
+    this.base = { on: stamp, r, made };
     if (made) {
       for (const [tag, last, kind, name] of made.authors) this.names.known(tag, { name, kind: kind ? "agent" : "person" }, last);
       const all = namesIn(made);
@@ -128,13 +128,18 @@ export class Lasting {
       this.last.set(e.by, Math.max(this.last.get(e.by) ?? 0, numberOf(e.n).n));
     }
   }
-  /** A version with this table and stamp was kept, and the next edits are made on it. Without this they name more than they need. */
-  saved(on: string, made: Made) { this.base = { on, has: holds(made) }; }
-  /** The table for the world as it stands now. Those who made nothing in it aren't named. */
+  /** This version was kept under this stamp: the next one comes from it, and the next edits are made on it. */
+  saved(on: string, r: Recipe, made: Made) {
+    this.base = { on, r, made };
+    this.from = [on, ...made.from].slice(0, MOST_FROM);
+  }
+  /** The table for the world as it stands now. Those who made nothing in it aren't named. Nothing changed: the same one as before. */
   table(r: Recipe): Made {
     this.follow(r);
     const authors: Made["authors"] = [...this.names.authors].flatMap(([tag, { name, kind }]) => (this.names.last(tag) ? [[tag, this.names.last(tag), kind === "agent" ? 1 : 0, Array.from(name).slice(0, 32).join("")] as Made["authors"][number]] : []));
-    return { v: 1, from: this.from, authors, runs: runsOf(Object.fromEntries(allSorts.map((s) => [s, listOf(r, s).map((i) => this.names.of(i.piece)!)])) as Named, authors) };
+    const runs = runsOf(Object.fromEntries(allSorts.map((s) => [s, listOf(r, s).map((i) => this.names.of(i.piece)!)])) as Named, authors), was = this.base.made;
+    if (was && text([was.authors, was.runs]) === text([authors, runs]) && recipeText(r) === recipeText(this.base.r)) return was;
+    return { v: 1, from: this.from, authors, runs };
   }
   /** What was done since the last time, as one edit: by hand, by Undo or Redo. `by`: another author's tag. Nothing where nothing changed. */
   change(r: Recipe, on: string, by = this.tag, at = Math.floor(Date.now() / 1000)): EditRecord | undefined {
@@ -144,7 +149,7 @@ export class Lasting {
     this.told = now;
     if (!steps.length) return;
     const { name, kind } = this.names.authors.get(by)!;
-    const n = this.names.next(by), prev = this.last.get(by) ?? 0, before = this.taken.get(by), has = on === this.base.on ? this.base.has : {};
+    const n = this.names.next(by), prev = this.last.get(by) ?? 0, before = this.taken.get(by), has = on === this.base.on ? holds(this.base.made) : {};
     const news = [...this.last].filter(([tag, last]) => tag !== by && last > (before?.get(tag) ?? 0) && !covers(has, { [tag]: last })), knew = news.length ? { knew: Object.fromEntries(news) } : {};
     this.last.set(by, numberOf(n).n);
     this.taken.set(by, new Map(this.last));

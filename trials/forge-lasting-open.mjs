@@ -1,0 +1,141 @@
+// Worlds with edits after their version, as a later Forge will keep them: opened from the device and from the made-up account.
+// Whole ones are shown with every edit. Where one is missing, or is in a newer form, the version opens, it says so, Save keeps
+// away from it and Save as makes a world of its own. Nothing that was there is ever changed. No outside network.
+// node --import tsx trials/forge-lasting-open.mjs      (after building Forge; DIST=<folder>, SHOTS=<folder>)
+import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { join, extname, normalize, resolve } from "node:path";
+import { chromium } from "playwright-core";
+import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
+import { simulateAccount, kept } from "./forge-private.mjs";
+import { inAccount, lastingWorld, onDevice, slotOnly } from "./forge-lasting.mjs";
+import { editsSlot } from "../sites/forge/src/stream-edits.ts";
+
+const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
+setTimeout(() => { console.error("forge-lasting-open: over 5 minutes"); process.exit(2); }, 300000).unref();
+const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".webp": "image/webp", ".svg": "image/svg+xml", ".png": "image/png", ".glb": "model/gltf-binary", ".ogg": "audio/ogg" };
+let bad = 0;
+const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : JSON.stringify(got)); if (!ok) bad++; };
+const errors = [], browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+const until = async (what, ok, ms = 20000) => { const end = performance.now() + ms; let got; do { got = await what(); if (ok(got)) return got; await new Promise((r) => setTimeout(r, 150)); } while (performance.now() < end); return got; };
+async function visitor(account) {
+  const ctx = await browser.newContext({ viewport: { width: 1180, height: 900 }, serviceWorkers: "block" });
+  await ctx.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.protocol === "blob:" || u.protocol === "data:") return route.continue();
+    if (u.origin !== origin) return route.abort();
+    if (u.pathname === "/seed") return fulfill(route, { status: 200, contentType: "text/html", body: "<!doctype html>" });
+    const file = normalize(join(dist, u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname));
+    if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
+    return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+  });
+  if (account) await simulateAccount(ctx);
+  const side = await ctx.newPage();
+  await side.goto(origin + "/seed");
+  if (!account) await side.evaluate(() => localStorage.setItem("kit:seen", "1"));
+  return { ctx, side };
+}
+async function forge(ctx) {
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("dialog", (d) => void d.accept().catch(() => {}));
+  await page.goto(origin + "/");
+  await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 60000 });
+  const start = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
+  if (await start.isVisible().catch(() => false)) await start.click();
+  const t = {
+    page,
+    label: (id) => page.evaluate((id) => { const i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === id); return !i || (typeof i.hidden === "function" ? i.hidden() : i.hidden) ? "" : String(typeof i.label === "function" ? i.label() : i.label); }, id),
+    root: () => page.evaluate(() => window.__nswpTest.state.forge.root),
+    said: () => page.evaluate(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"), n = s?.note, i = s?.items.find((i) => i.id === "fg-status"); return String(typeof n === "function" ? n() : n ?? "") + " | " + String(typeof i?.label === "function" ? i.label() : ""); }),
+    press: (id, value) => page.evaluate(([id, value]) => window.__nswpTest.controls.run(id, value), [id, value]),
+  };
+  /** Opens a world of My Worlds by its name. */
+  t.open = async (name) => {
+    let at = -1;
+    await until(async () => { for (let i = 0; i < 6; i++) if ((await t.label("fg-tile-" + i)).includes(name)) return (at = i); return -1; }, (i) => i >= 0);
+    if (at < 0) throw Error("Not on the list: " + name);
+    await t.press("fg-tile-" + at);
+    await t.press("fg-open");
+  };
+  return t;
+}
+/** All that the large store holds, but for the list and what was open last. */
+const store = (side) => side.evaluate(() => new Promise((done, fail) => {
+  const q = indexedDB.open("forge-device", 1);
+  q.onerror = () => fail(q.error);
+  q.onsuccess = () => { const s = q.result.transaction("revisions").objectStore("revisions"), k = s.getAllKeys(), v = s.getAll(); v.onsuccess = () => { q.result.close(); done(Object.fromEntries(k.result.map((key, i) => [key, String(v.result[i])]))); }; };
+}));
+const held = (before, after) => Object.entries(before).filter(([k]) => !/(library|last)$/.test(k)).filter(([k, v]) => after[k] !== v).map(([k]) => k);
+const words = { missing: /some of them are missing here/, newer: /newer changes that this Forge can't read yet/ };
+
+try {
+  // A guest, from the device.
+  for (const kind of ["whole", "missing", "newer", "none"]) {
+    const { ctx, side } = await visitor(false), home = await lastingWorld("Home"), w = await lastingWorld("Hills");
+    // Something else was open last, so the world is opened from My Worlds.
+    await onDevice(side, home, { edits: "none" });
+    await onDevice(side, w, { edits: kind });
+    const before = await store(side), t = await forge(ctx), wanted = kind === "whole" ? w.wholeRoot : w.info.root;
+    await t.open("Hills");
+    const root = await until(t.root, (r) => r === wanted);
+    check(kind + ": it opens as it should", root === wanted, { root, version: w.info.root, whole: w.wholeRoot });
+    if (shots) { await t.page.waitForTimeout(400); await t.page.screenshot({ path: join(shots, "lasting-" + kind + ".png") }); }
+    if (words[kind]) {
+      const said = await until(t.said, (s) => words[kind].test(s), 5000);
+      check(kind + ": it says why", words[kind].test(said), said);
+      await t.press("fg-save");
+      const again = await until(t.said, (s) => words[kind].test(s), 5000);
+      check(kind + ": Save keeps away from it, with the words", words[kind].test(again), again);
+      await t.press("fg-as", "Mine");
+      const list = await until(async () => JSON.parse((await store(side))["forge:library"]).rows, (r) => r.some((x) => x.name === "Mine"));
+      check(kind + ": Save as makes a world of its own", list.some((r) => r.name === "Mine" && r.world !== w.info.world) && list.some((r) => r.world === w.info.world && r.root === w.info.root), list.map((r) => r.name));
+    } else {
+      await t.press("fg-save");
+      const list = await until(async () => JSON.parse((await store(side))["forge:library"]).rows, (r) => r.some((x) => x.world === w.info.world && x.root === wanted));
+      check(kind + ": Save keeps it in the same world", list.some((r) => r.world === w.info.world && r.root === wanted), list.map((r) => [r.name, r.root.slice(0, 6)]));
+      const text = JSON.parse((await store(side))["forge:" + wanted] ?? "{}");
+      check(kind + ": with its names, those of the builder too", text.made?.authors.map((a) => a[3]).join() === (kind === "whole" ? "Here before,Robin,Builder" : "Here before"), text.made?.authors);
+      await t.page.reload();
+      await t.page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 60000 });
+      await t.open("Hills");
+      check(kind + ": and opens the same again", (await until(t.root, (r) => r === wanted)) === wanted);
+    }
+    const lost = held(before, await store(side));
+    check(kind + ": nothing on the device was changed or taken away", !lost.length, lost);
+    await ctx.close();
+  }
+
+  // Signed in: another device's edits stand in the account. The world is shown first, and asked about afterwards.
+  kept.replaces = true;
+  const whole = await lastingWorld("Whole"), gap = await lastingWorld("Gap"), late = await lastingWorld("Late");
+  await inAccount(kept, whole, { edits: "whole" });
+  await inAccount(kept, gap, { edits: "missing" });
+  await inAccount(kept, late, { edits: "none" });
+  const slot = (w) => kept.read(editsSlot(w.info.world))?.data, was = [slot(whole), slot(gap)], { ctx } = await visitor(true), t = await forge(ctx);
+  await t.open("Whole");
+  check("account: the other device's edits come in by themselves", (await until(t.root, (r) => r === whole.wholeRoot)) === whole.wholeRoot, await t.root());
+  await t.open("Gap");
+  let said = await until(t.said, (s) => words.missing.test(s));
+  check("account: a missing one is told, and the version stays open", words.missing.test(said) && (await t.root()) === gap.info.root, said);
+  await t.press("fg-save");
+  await t.page.waitForTimeout(1500);
+  check("account: nothing was written over the edits", slot(whole) === was[0] && slot(gap) === was[1]);
+  // It is open here while another device draws on. A save has to find out by itself.
+  await t.open("Late");
+  await until(t.root, (r) => r === late.info.root);
+  await t.page.waitForTimeout(2500);
+  const head = () => kept.read("fg-h-" + late.info.world)?.data, stood = head();
+  await slotOnly(kept, late, { edits: "whole" });
+  await t.press("fg-save");
+  said = await until(t.said, (s) => /newer version of Late/.test(s));
+  check("account: a save finds edits that came meanwhile, and stops", /newer version of Late\. Yours stayed on this device/.test(said) && head() === stood, said);
+  if (shots) await t.page.screenshot({ path: join(shots, "lasting-late.png") });
+  await t.open("Late");
+  check("account: opened again, it has them", (await until(t.root, (r) => r === late.wholeRoot)) === late.wholeRoot, await t.root());
+  await ctx.close();
+  check("no page errors", !errors.length, errors);
+} catch (e) { bad++; console.log("FAIL", e?.stack ?? e); }
+await browser.close();
+console.log(bad ? bad + " failed" : "all good");
+process.exit(bad ? 1 : 0);

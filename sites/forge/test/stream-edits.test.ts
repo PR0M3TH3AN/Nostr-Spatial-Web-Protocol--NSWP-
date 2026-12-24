@@ -195,10 +195,10 @@ test("an edit names only what is new to its author, and somebody alone names not
   expect(at.change(two, "")!.knew).toBeUndefined();
   // What the version holds that an edit is made on needn't be named. What came while it was being saved must be.
   const bot = at.names.author(agent), made = at.table(two), three = draw(two), four = draw(three), five = draw(four), hand = at.change(three, "")!;
-  at.saved("kept", made);
+  at.saved("kept", two, made);
   expect(at.change(four, "kept", bot)!.knew).toEqual({ [at.tag]: numberOf(hand.n).n, [tag]: 7 });
   const all = at.table(four), other = at.names.author(agent);
-  at.saved("again", all);
+  at.saved("again", four, all);
   expect(at.change(five, "again", other)!.knew).toEqual({ [tag]: 7 });
 });
 

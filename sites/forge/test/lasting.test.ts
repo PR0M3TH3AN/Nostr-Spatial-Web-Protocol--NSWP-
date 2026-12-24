@@ -142,6 +142,20 @@ test("a page that doesn't know the names never writes over them", async () => {
   expect((await lib.get(doc.info))!.made).toEqual(one);
 });
 
+test("each save of one visit comes from the one before it, and a save of nothing new is the same version", async () => {
+  const one = little(3), names = await Lasting.open(one, undefined, me), stamps = [await stampOf(one)];
+  for (const n of [4, 5, 5, 6]) {
+    const r = little(n), made = names.table(r), stamp = await stampOf(r, made);
+    if (n === 5 && stamps.length === 3) expect(stamp).toBe(stamps[0]);
+    else { expect(made.from).toEqual(stamps); stamps.unshift(stamp); }
+    names.saved(stamp, r, made);
+  }
+  expect(stamps).toHaveLength(4);
+  // Opened again and saved as it is: that one, too.
+  const r = little(6), made = names.table(r), again = await Lasting.open(r, made, me);
+  expect(again.table(structuredClone(r))).toEqual(made);
+});
+
 test("which version is newer is said without a clock", () => {
   const v = (stamp: string, from: string[] = [], h?: Record<string, number>) => ({ stamp, from, ...(h ? { holds: h } : {}) });
   expect(newer(v("a"), v("a"))).toBe("same");

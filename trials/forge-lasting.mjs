@@ -17,8 +17,10 @@ export const kinds = ["whole", "missing", "newer", "none"];
 const chosen = (w, kind) => { if (!kinds.includes(kind)) throw Error("Which edits? " + kinds.join(", ")); return kind === "none" ? [] : kind === "missing" ? w.edits.filter((_, i) => i !== 1) : w.edits; };
 
 export async function lastingWorld(name = "Hills", date = Date.now() - 3600_000) {
-  const hill = (n) => ({ id: n, op: "add", radiusMm: 3000, pointsMm: [[(n - 2.5) * 8000, 1000, -6000]] });
-  const hills = (n) => normalize({ ...newRecipe(11), edits: Array.from({ length: n }, (_, i) => hill(i + 1)) });
+  // No two of them alike: a version stands on the device under its content's hash, whichever world it is of.
+  const seed = 1 + Math.floor(Math.random() * 1e9);
+  const hill = (n) => ({ id: n, op: "add", radiusMm: 3000, pointsMm: [[(n - 2.5) * 8000, 4000, -6000]] });
+  const hills = (n) => normalize({ ...newRecipe(seed), edits: Array.from({ length: n }, (_, i) => hill(i + 1)) });
   const version = hills(1), names = await Lasting.open(version, undefined, { name: "Robin", kind: "person" }, true), agent = names.names.author({ name: "Builder", kind: "agent" });
   const made = names.table(version), on = await stampOf(version, made), edits = [names.change(hills(2), on), names.change(hills(3), on), names.change(hills(4), on, agent)];
   const info = { world: id(), name, root: await stateRoot(version), parent: null, date, seed: version.seed, count: 1, thumb: thumbnail([]) };

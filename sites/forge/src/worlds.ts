@@ -70,7 +70,7 @@ import { seaControls } from "./elevation-tools.js";
 import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
 import { needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.js";
 import type { Draft } from "./drafts.js";
-import { madeOf, type Made } from "./lasting-table.js";
+import { madeOf, stampOf, type Made } from "./lasting-table.js";
 import { Lasting, withOurs, withTheirs, type Base, type Opened } from "./stream-open.js";
 import { draftSearch } from "./draft-search.js";
 
@@ -553,6 +553,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   async function keep(doc: Document) {
     const lib = library();
+    // Before the device has it: without room there the version still goes to the account.
+    if (doc.made && lasting) lasting.names.saved(await stampOf(doc.recipe, doc.made), doc.recipe, doc.made);
     await lib.put(doc.info, doc.recipe,true,doc.made);
     if (doc.made && lasting) lasting.world = doc.info.world;
     check(lib.who);
