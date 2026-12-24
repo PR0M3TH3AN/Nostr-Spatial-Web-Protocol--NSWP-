@@ -1655,6 +1655,13 @@ await askSoon(filter, { own: [], usual: DEFAULT_RELAYS }, (got, whole) => show(g
 const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kept } }); // { events, state, relays, own }
 ```
 
+- **A signed-in person's records can have more room on BitRelay** than
+  anyone's do, once their account has claimed it. Saves use it by
+  themselves. For records your page sends itself, give `sendWell` a
+  `publish`: `publishWithRoom(() => worldSigner())`. It is called like
+  `publishEvent` and answers the same. Where BitRelay asks for a sign-in,
+  it hands the record to the visitor's sign-in address, which sends it as
+  them. With an address that can't, everything stays as it was.
 - **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
   `DEFAULT_RELAYS`), and always one more than would be asked without it, so
   no backup loses its place. It holds nobody up either: once the other

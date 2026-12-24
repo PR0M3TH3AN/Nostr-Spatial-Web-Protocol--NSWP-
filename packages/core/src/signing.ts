@@ -338,7 +338,13 @@ export type SignerRequest =
    */
   | { t: "sessionsAuth"; id: string; relay: string; challenge: string }
   | { t: "sessionsSeal"; id: string; to: string; text: string; replyTo?: string }
-  | { t: "sessionsOpen"; id: string; event: NostrEvent };
+  | { t: "sessionsOpen"; id: string; event: NostrEvent }
+  /**
+   * A record of the visitor's, signed for this page a moment ago, to be sent to BitRelay by the signer, signed in there
+   * as them: only so does it count towards the room their account has. Asked only of a signer whose state says
+   * `supportsRelayPublish`, and with no question put to anyone. Answered by `relayPublished`, or `refused`.
+   */
+  | { t: "relayPublish"; id: string; event: NostrEvent };
 
 /**
  * The careful kinds a world may put to its visitor, to be signed at their own press on the sign-in address's page:
@@ -382,7 +388,7 @@ export function cleanMore(input: unknown): SignerMore[] {
  */
 export type SignerReply =
   | { t: "ready" }
-  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[]; allowInVr?: boolean; supportsFileBatch?: boolean }
+  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[]; allowInVr?: boolean; supportsFileBatch?: boolean; supportsRelayPublish?: boolean }
   | { t: "signed"; id: string; event: NostrEvent; device?: NostrEvent }
   /** Answers `find`: the `d` of this world's save in that slot. */
   | { t: "found"; id: string; d: string }
@@ -460,7 +466,23 @@ export type SignerReply =
   /** Answers `sessionsSeal`: the message as written (never signed), and its two seals, for the session and then for the visitor. */
   | { t: "sessionsSealed"; id: string; message: SessionsRumor; seals: [NostrEvent, NostrEvent] }
   /** Answers `sessionsOpen`: a message of the threads, whole. */
-  | { t: "sessionsMessage"; id: string; message: SessionsRumor };
+  | { t: "sessionsMessage"; id: string; message: SessionsRumor }
+  /** Answers `relayPublish`. */
+  | ({ t: "relayPublished"; id: string } & RelayPublished);
+
+/**
+ * How a record handed to the signer for BitRelay went. `said`: BitRelay's own words where it didn't take it. `why`: it
+ * wasn't sent. "unclaimed", their account has no larger room there; "not-ours", not a record signed for this page
+ * lately; "limited", the same record asked too often; "offline", BitRelay couldn't be reached.
+ */
+export interface RelayPublished {
+  ok: boolean;
+  said?: string;
+  why?: (typeof RELAY_NOT_SENT)[number];
+}
+export const RELAY_NOT_SENT = ["offline", "limited", "unclaimed", "not-ours"] as const;
+/** The most of a relay's words that is passed on. */
+export const RELAY_SAID = 160;
 
 const ID = /^[0-9a-z-]{1,40}$/i;
 const wrapped = (data: unknown): Record<string, unknown> | null => {
@@ -524,6 +546,7 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if (d.t === "sessionsAuth" && typeof d.relay === "string" && d.relay.length <= 300 && cleanChallenge(d.challenge)) return { t: "sessionsAuth", id: d.id, relay: d.relay, challenge: d.challenge as string };
   if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === undefined || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...(isHex64(d.replyTo) ? { replyTo: d.replyTo } : {}) };
   if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
+  if (d.t === "relayPublish" && hasEventShape(d.event)) return { t: "relayPublish", id: d.id, event: d.event };
   if (d.t === "follow" && (d.list === null || (d.list && typeof d.list === "object")) && isHex64(d.add) !== isHex64(d.remove)) {
     return { t: "follow", id: d.id, list: d.list as NostrEvent | null, ...(isHex64(d.add) ? { add: d.add } : { remove: d.remove as string }) };
   }
@@ -574,6 +597,8 @@ export function readSignerReply(data: unknown): SignerReply | null {
       ...(d.allowInVr === true ? { allowInVr: true } : {}),
       // That it saves many public files at one press (`file-save-batch`). Left out by one that doesn't: one at a time.
       ...(pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {}),
+      // That it sends their records to BitRelay as them (`relayPublish`). Left out by one that doesn't, and for a guest.
+      ...(pubkey && d.unlocked && d.supportsRelayPublish === true ? { supportsRelayPublish: true } : {}),
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
@@ -628,6 +653,12 @@ export function readSignerReply(data: unknown): SignerReply | null {
   if (d.t === "sealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2) return { t: "sealed", id: d.id, message: d.message as SealedMessage["message"], seals: d.seals as SealedMessage["seals"] };
   if (d.t === "sessionsSealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2 && d.seals.every(hasEventShape)) return { t: "sessionsSealed", id: d.id, message: d.message as SessionsRumor, seals: d.seals as [NostrEvent, NostrEvent] };
   if (d.t === "sessionsMessage" && d.message && typeof d.message === "object") return { t: "sessionsMessage", id: d.id, message: d.message as SessionsRumor };
+  if (d.t === "relayPublished" && typeof d.ok === "boolean") {
+    if (d.ok) return { t: "relayPublished", id: d.id, ok: true };
+    const said = cleanLine(d.said, RELAY_SAID);
+    const why = RELAY_NOT_SENT.find((w) => w === d.why);
+    return { t: "relayPublished", id: d.id, ok: false, ...(said ? { said } : {}), ...(why ? { why } : {}) };
+  }
   if (d.t === "message" && cleanRead(d.message)) return { t: "message", id: d.id, message: cleanRead(d.message)! };
   if (d.t === "opened" && cleanSlot(d.slot) && fitsInSave(d.data) && typeof d.at === "number" && Number.isFinite(d.at)) return { t: "opened", id: d.id, slot: cleanSlot(d.slot), data: d.data, at: d.at };
   return null;

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A signed-in person's saves can use the room their account has on BitRelay.** An account that has claimed it gets 10 MB there, but until now a world's saves only had the 2 MB anyone gets. The kit now hands such a save to the visitor's sign-in address, which sends it on as them. Nobody is asked anything, and the world gets no sign-in of its own. It starts working once the sign-in address offers it. `publishWithRoom` does the same for records a page sends itself.
+- **A full account on BitRelay no longer keeps later saves from it.** One refusal used to close BitRelay to a person's saves for up to a week, even to a save that replaces an older one, which it would have taken.
 - **Forge: older versions of a world can make room for new ones.** Until now every save stayed in your account until it was full. My Worlds now says how many older versions could go and from which worlds, and nothing goes until you press. Each world keeps its 5 newest saves, the last save from each of 5 earlier days, and every version you name. After that new saves take the place of older ones by themselves.
 - **Forge: "Keep this version".** Open a version from a world's history and give it a name. It then stays until you take the name away.
 - **Forge: a full account says that it is full.** So does a relay that takes no more today, with the time when the save goes on. When only BitRelay is full, My Worlds says that public relays have the save. The largest worlds are now written in up to 48 pieces.

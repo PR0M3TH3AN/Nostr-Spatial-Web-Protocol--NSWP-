@@ -632,7 +632,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 
 | From the world | The signer answers |
 |---|---|
-| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"), and `supportsFileBatch: true` where it saves many public files at one press (`file-save-batch`). Said again, unasked, whenever it changes |
+| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"), `supportsFileBatch: true` where it saves many public files at one press (`file-save-batch`), and `supportsRelayPublish: true` where it sends this visitor's records to BitRelay as them (`relayPublish`). Said again, unasked, whenever it changes |
 | `sign`, with `event`: `kind`, `content`, `tags` | `signed`, with the whole signed note; or `refused`. Or, where the sign-in address puts it to the person first (a note to post, for a visitor signed in with no Allow), `asking` at once, then under the same `id` `signed` or `refused` ("Asking the person", below) |
 | `pass`, with `session`: a session public key | `signed`, with a room pass the signer wrote, and `device`, the grant behind it, where its own device key wrote it ("A device's own key", above); or `refused` ("A pass from the signer", below) |
 | `lock` | `state`, locked. The visitor's own way to end it, from the world's menu |
@@ -656,6 +656,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `reach`, with `relays` | `signed`, with the list of where the visitor's messages reach them (kind 10050); or `refused` |
 | `score`, with `world`, `board` and `score` | `signed`, with the visitor's score for that world's board; or `refused` ([NSWP-15](15-scores.md)) |
 | `achieve`, with `world`, `achievement` and `title` | `signed`, with a note that the visitor holds that achievement of that world; or `refused` ([NSWP-16](16-achievements.md)) |
+| `relayPublish`, with `event`: a record of the visitor's, signed for this page a moment ago | `relayPublished`: `ok: true` once BitRelay has it; `ok: false` with `said`, BitRelay's own words, where it didn't take it, or with `why` where it wasn't sent: `offline`, `limited`, `unclaimed` or `not-ours`; or `refused`. With no question put to anyone. Asked only where `state` says `supportsRelayPublish`, and only after BitRelay answered this page `auth-required:`. The signer signs in there itself: a world is never given a relay sign-in for this |
 | `confirmed`, with `confirm`, `yes`, `file` for a pick, and `answer` and `account` for an Allow | The visitor's press on a question the signer put as `confirm`: what the ask was for, or `refused` ("The VR way", under "Asking the person") |
 | `vrOff` | `state`, without `vr` ("The VR way") |
 | `walletState`, `walletReceive`, `walletClaim`, `walletSend`, `walletTake`, `filesList`, `fileOpen`, `fileSave` | The VR way's wallet and files, where `vr` names them ("The VR way") |

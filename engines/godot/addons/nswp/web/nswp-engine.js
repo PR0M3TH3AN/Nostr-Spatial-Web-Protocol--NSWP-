@@ -5433,6 +5433,8 @@ var NSWP = (() => {
       const clean3 = cleanRelayUrl(url);
       if (!clean3)
         continue;
+      if (clean3 === BITRELAY && /^rejected: (auth-required:|restricted: (your |storage-full))/.test(said3))
+        continue;
       const had = next[clean3] && now - next[clean3].at <= RELAY_PICK.staleMs ? next[clean3] : { ok: 0, failed: 0, at: now };
       let { ok, failed: failed2 } = had;
       if (said3 === "ok" || said3 === "eose")
@@ -5446,7 +5448,7 @@ var NSWP = (() => {
       const closed = { ...had.closed ?? {} };
       if (/^closed: (auth-required|restricted):/.test(said3))
         closed.read = now;
-      if (/^rejected: (auth-required|restricted):/.test(said3))
+      if (clean3 !== BITRELAY && /^rejected: (auth-required|restricted):/.test(said3))
         closed.write = now;
       next[clean3] = { ok, failed: failed2, at: now, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
     }
@@ -9854,6 +9856,8 @@ ${roomName}`)));
       return [];
     return SIGNER_MORE.filter((name) => input.includes(name));
   }
+  var RELAY_NOT_SENT = ["offline", "limited", "unclaimed", "not-ours"];
+  var RELAY_SAID = 160;
   var ID = /^[0-9a-z-]{1,40}$/i;
   var wrapped = (data) => {
     if (!data || typeof data !== "object")
@@ -9899,7 +9903,9 @@ ${roomName}`)));
         // That this world's Allow may be asked inside VR, at the visitor's press (`allow`), locked or not.
         ...d.allowInVr === true ? { allowInVr: true } : {},
         // That it saves many public files at one press (`file-save-batch`). Left out by one that doesn't: one at a time.
-        ...pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {}
+        ...pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {},
+        // That it sends their records to BitRelay as them (`relayPublish`). Left out by one that doesn't, and for a guest.
+        ...pubkey && d.unlocked && d.supportsRelayPublish === true ? { supportsRelayPublish: true } : {}
       };
     }
     if (typeof d.id !== "string" || !ID.test(d.id))
@@ -9966,6 +9972,13 @@ ${roomName}`)));
       return { t: "sessionsSealed", id: d.id, message: d.message, seals: d.seals };
     if (d.t === "sessionsMessage" && d.message && typeof d.message === "object")
       return { t: "sessionsMessage", id: d.id, message: d.message };
+    if (d.t === "relayPublished" && typeof d.ok === "boolean") {
+      if (d.ok)
+        return { t: "relayPublished", id: d.id, ok: true };
+      const said3 = cleanLine(d.said, RELAY_SAID);
+      const why = RELAY_NOT_SENT.find((w) => w === d.why);
+      return { t: "relayPublished", id: d.id, ok: false, ...said3 ? { said: said3 } : {}, ...why ? { why } : {} };
+    }
     if (d.t === "message" && cleanRead(d.message))
       return { t: "message", id: d.id, message: cleanRead(d.message) };
     if (d.t === "opened" && cleanSlot(d.slot) && fitsInSave(d.data) && typeof d.at === "number" && Number.isFinite(d.at))
@@ -18160,6 +18173,77 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/relay-room.ts
+  var HAND_OVER_MS = 1e4;
+  var NOT_HANDED = "rejected: auth-required: sign in as the author";
+  var handing = /* @__PURE__ */ new WeakMap();
+  var handedBy = (signer) => {
+    let mine = handing.get(signer);
+    if (!mine) {
+      const made = { asked: null, unclaimed: null, last: Promise.resolve() };
+      handing.set(signer, mine = made);
+      signer.onChange(() => {
+        if (made.asked !== signer.pubkey) made.asked = null;
+        if (made.unclaimed !== signer.pubkey) made.unclaimed = null;
+      });
+    }
+    return mine;
+  };
+  var pause = (ms) => new Promise((done) => setTimeout(() => done(null), ms));
+  function publishWithRoom(signer, publish = publishEvent) {
+    return async (relays, event, timeoutMs, o = {}) => {
+      const url = relays.find((r) => cleanRelayUrl(r) === BITRELAY);
+      const s = signer();
+      if (!url || !s?.canRelayPublish || s.pubkey !== event.pubkey || event.kind === WRAP_KIND) return publish(relays, event, timeoutMs, o);
+      const mine = handedBy(s);
+      if (mine.unclaimed === event.pubkey) return publish(relays, event, timeoutMs, o);
+      const handOver = (late) => {
+        const read6 = async (answer) => {
+          if (!answer) return NOT_HANDED;
+          if (answer.ok) return "ok";
+          if (answer.said) return `rejected: ${answer.said}`;
+          if (answer.why === "unclaimed" && s.pubkey === event.pubkey) mine.unclaimed = event.pubkey;
+          if (answer.why === "offline") return (await publish([url], event, timeoutMs)).relays[url] ?? "timeout";
+          return NOT_HANDED;
+        };
+        const turn2 = mine.last.then(async () => {
+          if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return NOT_HANDED;
+          const answer = s.relayPublish(event).then(read6).catch(() => NOT_HANDED);
+          const soon2 = await Promise.race([answer, pause(HAND_OVER_MS)]);
+          if (soon2 !== null) return soon2;
+          void answer.then((said3) => said3 === "ok" && late(said3));
+          return NOT_HANDED;
+        });
+        mine.last = turn2;
+        return turn2;
+      };
+      const tellLate = (said3) => o.onLate?.({ [url]: said3 });
+      const together = async (others2, handed) => {
+        const said3 = await (Object.values(others2).includes("ok") ? Promise.race([handed, pause(RELAY_PICK.oneMoreMs)]) : handed);
+        if (said3 !== null) return { relays: { ...others2, [url]: said3 } };
+        void handed.then(tellLate);
+        return { relays: others2 };
+      };
+      if (mine.asked === event.pubkey) {
+        const handed = handOver(tellLate);
+        const rest = relays.filter((r) => r !== url);
+        return together(rest.length ? (await publish(rest, event, timeoutMs, o)).relays : {}, handed);
+      }
+      const wants = (said3) => {
+        if (!said3?.startsWith("rejected: auth-required:")) return false;
+        if (s.pubkey === event.pubkey) mine.asked = event.pubkey;
+        return true;
+      };
+      const sent = await publish(relays, event, timeoutMs, {
+        ...o,
+        onLate: (late) => wants(late[url]) ? void handOver(tellLate).then(tellLate) : o.onLate?.(late)
+      });
+      if (!wants(sent.relays[url])) return sent;
+      const { [url]: _refused, ...others } = sent.relays;
+      return together(others, handOver(tellLate));
+    };
+  }
+
   // packages/sdk/src/saves.ts
   var SAVE_NEWS = {
     away: "Your account couldn't be reached, so this is the save on this device. It may not be your newest.",
@@ -18173,9 +18257,9 @@ ${e.o.says}`;
   function createSaves(opts = {}) {
     const now = opts.now ?? (() => Date.now());
     const query = opts.query ?? queryRelays;
-    const publish = opts.publish ?? publishEvent;
     const usual = () => opts.relays ?? DEFAULT_RELAYS;
     const signer = () => (typeof opts.signer === "function" ? opts.signer() : opts.signer) ?? null;
+    const publish = publishWithRoom(signer, opts.publish ?? publishEvent);
     const store2 = (() => {
       if (opts.storage !== void 0) return opts.storage;
       try {
@@ -18652,6 +18736,8 @@ ${e.o.says}`;
     sessionsAuth: async () => null,
     sessionsSeal: async () => null,
     sessionsOpen: async () => null,
+    canRelayPublish: false,
+    relayPublish: async () => null,
     score: async () => null,
     achieve: async () => null,
     bagAdd: async () => ({ refused: null }),
@@ -18713,6 +18799,7 @@ ${e.o.says}`;
     let confirming = null;
     let allowInVr = false;
     let filesAtOnce = false;
+    let relayAsThem = false;
     const answering = /* @__PURE__ */ new Map();
     const wordsHeard = /* @__PURE__ */ new Set();
     const heard = (words2) => {
@@ -18963,6 +19050,7 @@ ${e.o.says}`;
         vr2 = reply.unlocked ? [...reply.vr ?? []] : [];
         allowInVr = reply.allowInVr === true;
         filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
+        relayAsThem = reply.unlocked && reply.guest !== true && reply.supportsRelayPublish === true;
         if (confirming && !vr2.length && !(allowInVr && confirming.what === "allow")) confirming = null;
         const pressed = reply.id ? answering.get(reply.id) : void 0;
         if (pressed !== void 0) {
@@ -19509,6 +19597,13 @@ ${e.o.says}`;
       reach(relays) {
         if (state !== "unlocked" || !frame2 || !more.includes("messages")) return Promise.resolve(null);
         return askAbout({ t: "reach", id: `m${++n}`, relays: [...relays] }, (reply) => reply.t === "signed" && isReachAsked(reply.event, { pubkey, relays }) ? reply.event : null);
+      },
+      get canRelayPublish() {
+        return relayAsThem;
+      },
+      relayPublish(event) {
+        if (state !== "unlocked" || !frame2 || !relayAsThem || event.pubkey !== pubkey) return Promise.resolve(null);
+        return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => reply.t === "relayPublished" ? { ok: reply.ok, ...reply.said ? { said: reply.said } : {}, ...reply.why ? { why: reply.why } : {} } : null, 6e4);
       },
       sessionsAuth(relay, challenge2) {
         if (state !== "unlocked" || !frame2 || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge2)) return Promise.resolve(null);
