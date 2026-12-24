@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **Forge: a test that says what costs what.** It takes one part of the picture away at a time and times the rest, on four pages with one press, in BitBrowser. It stands under **Performance tests** with `?tests=all` for now, and sends nothing.
+- **Forge: a test that says what costs what.** It takes one part of the picture away at a time and times the rest, on four pages with one press, in BitBrowser. It stands under **Performance tests**. The result goes to BitPulse by itself when sharing is on, or can be saved as a file.
 
 ## 0.180.0
 

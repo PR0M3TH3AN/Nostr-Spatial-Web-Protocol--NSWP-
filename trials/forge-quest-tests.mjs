@@ -182,7 +182,7 @@ try {
     const first = (await items()).map(([id, label]) => [id, label]), line = first.findIndex(([id]) => id === "fg-test-size-first");
     check("what to do first stands right above the test", first[line]?.[1].endsWith("Close BitBrowser completely and open it again first. Don't open Agents before the test.") && first[line + 1]?.[0] === "fg-test-size", JSON.stringify(first.slice(line, line + 2)));
     const three = first.filter(([id]) => /^fg-test-(?!goes|share|out|size-first|costs-first)/.test(id)).map(([, label]) => label);
-    check("in BitBrowser it is the first of four, in the speed test's place", three.join() === "Smaller picture · BitBrowser only,What costs what · BitBrowser only,Trees, land and sea · Palm Bay 640 m,Sculpting · Lantern Tarn", three.join());
+    check("in BitBrowser it is the first of four, in the speed test's place", three.join() === "Smaller picture · BitBrowser only,Trees, land and sea · Palm Bay 640 m,What costs what · BitBrowser only,Sculpting · Lantern Tarn", three.join());
     // The station by the entrance still starts the speed test, though its row is gone.
     await ev(() => { window.__forge.it().displays.comparison(); return window.__nswpTest.controls.run("fg-open-comparison"); });
     check("the station still opens the speed test", await until(() => ev(() => location.search === "?example=stress640"), 30000) && await ready() && /^(Press VR\. )?The speed test /.test(await until(() => row("forge-route-waits"), 5000) ?? await row("forge-route") ?? ""), JSON.stringify([await row("forge-route-waits"), await row("forge-route")]));
