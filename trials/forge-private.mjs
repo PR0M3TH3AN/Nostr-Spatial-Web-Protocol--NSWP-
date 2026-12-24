@@ -79,6 +79,8 @@ export async function simulateAccount(ctx) {
     if (new URL(frame.url()).origin !== login) return { t: "refused" };
     switch (d.t) {
       case "state":
+        // Signed out until a trial says otherwise.
+        if (kept.out) return { t: "state", unlocked: false, more: [] };
         return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: allowed ? ["messages"] : [] };
       case "trial-allow":
         allowed = true;

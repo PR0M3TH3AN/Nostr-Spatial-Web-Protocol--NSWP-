@@ -17,7 +17,7 @@ import {defaultMotion, type Motion} from "./motion.js";
 import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
-import { device } from "./device.js";
+import { device, moveOld, near } from "./device.js";
 import { isTestMap } from "./test-maps.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
@@ -270,6 +270,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function refresh() {
     const owner = who;
     await device.prepare(localPrefix(owner));
+    await near.ready;
     check(owner);
     if (!level && !active) {
       try {
@@ -321,7 +322,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     cloud.device = thisDevice(localStorage, localPrefix(who));
     cloud.open = () => new Set([active?.root, f.root, level?.root].filter((r): r is string => !!r));
     try {
-      const all: unknown = JSON.parse(localStorage.getItem(name) ?? "[]");
+      const all: unknown = JSON.parse(near.getItem(name) ?? "[]");
       cloud.kept = (Array.isArray(all) ? all : []).filter((k: Kept) => k && isHex64(k.event) && Number.isSafeInteger(k.at) && (k.name === null || !!title(k.name)));
     } catch {
       /* Only what the account says is known. */
@@ -334,7 +335,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!cloud.older) return;
     older = cloud.older;
     try {
-      localStorage.setItem(localPrefix(owner) + "kept", JSON.stringify(older.kept));
+      near.setItem(localPrefix(owner) + "kept", JSON.stringify(older.kept));
     } catch {
       /* The account has them. */
     }
@@ -356,12 +357,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   const offered = () => going.length > 0 || earlier > 0;
   /** Whether BitRelay said at the last save that the account is full there. This device remembers it. */
-  const isFull = () => { try { return !!localStorage.getItem(localPrefix(who) + "full"); } catch { return false; } };
+  const isFull = () => { try { return !!near.getItem(localPrefix(who) + "full"); } catch { return false; } };
   function heardFull(cloud: Cloud) {
     try {
-      if (cloud.bitrelay === "full") localStorage.setItem(localPrefix(who) + "full", "1");
+      if (cloud.bitrelay === "full") near.setItem(localPrefix(who) + "full", "1");
       // In the place of an older one there is room in a full account, too: that says nothing.
-      else if (!cloud.bitrelay && !cloud.inPlace) localStorage.removeItem(localPrefix(who) + "full");
+      else if (!cloud.bitrelay && !cloud.inPlace) near.removeItem(localPrefix(who) + "full");
     } catch {
       /* Asked after the next save, then. */
     }
@@ -551,7 +552,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   // Saves go to the account while building goes on, one after the other. What the account hasn't confirmed goes on by
   // itself: a while after it stopped, and on the next visit.
-  const unsent = (owner: string) => new Unsent({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) },
+  const unsent = (owner: string) => new Unsent(near,
     localPrefix(owner) + "sending");
   /** Versions on their way, by root, and those of them this device had no room for. */
   const inHand = new Map<string, Document>(), noRoom = new Set<string>(), gaps = [15, 45, 120, 300];
@@ -585,7 +586,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function deliver(cloud: Cloud, doc: Document, over: string[]) {
     const owner = who!, times = localPrefix(owner) + "signed";
     cloud.unsent = unsent(owner);
-    cloud.signings = new Signings({ getItem: () => localStorage.getItem(times), setItem: (_, v) => localStorage.setItem(times, v) });
+    cloud.signings = new Signings(near, times);
     cloud.told = ({ done, of, wait }) => {
       if (owner !== who) return;
       sendingNow = safeHere(doc.info.root) + "Saving to your account" + (of > 1 ? ": " + done + " of " + of + "." : "…") + (wait ? " Goes on in " + wait + " seconds." : "");
@@ -670,6 +671,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         const at = e.after && new Date(e.after).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
         if (e.after) later = (e.after - Date.now()) / 1000;
         tries++;
+        // A browser that can't note it down goes on with it while this page is open.
+        if (!unsent(owner).of(world)) waiting ??= next;
         if (cloud && e instanceof Full) heardFull(cloud), offer(cloud);
         sendingNow = safeHere(root) + (e instanceof Full ? "Your account has no more room." + (roomHint(cloud) || " Save to Files keeps a second copy.") + " It tries again at " + at + "." : e instanceof Today ? "Your relays take no more saves today. The rest goes on at " + at + "." : at ? "BitLogin takes more saves at " + at + ". The rest goes on by itself." : "Still sending " + next.info.name + " to your account.");
       } else {
@@ -690,6 +693,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   addEventListener("online", () => { if (!sending) goOnSending(3); });
+  // Old drawings leave the small store while nothing else is going on.
+  const quiet = () => f.ready && !busy && !sending && !f.hydrating && !f.busyDrawing && !f.placing && !f.inXR && !f.playing && !document.hidden &&
+    !isTestMap(f.performanceSample?.test) && !f.pen.speaking;
+  const move = () => setTimeout(() => void (quiet() ? moveOld(quiet) : Promise.resolve(false)).then((done) => { if (!done) move(); }), 5000);
+  move();
   // A refresh must leave an independently readable local revision, even if
   // an account index already lists the root. No automatic uploads.
   let verifiedRefresh: (() => boolean) | undefined;
@@ -2105,6 +2113,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     previewFor(f)?.reset();
     const previous = who;
     if (previous) reviewAfterLogin = undefined;
+    const commenting = !previous && f.pen.enabled && f.panel === "comments";
     if (f.pen.enabled) f.setMode("off");
     accountSession = Symbol();
     clearTimeout(nextTry);
@@ -2144,6 +2153,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       location.reload();
     } else {
       f.prefix = localPrefix(who);
+      // Signed in from Comments: they come back, now this account's.
+      if (commenting) {
+        c.run("fg-tab-comments");
+        f.commentsBack = !f.inXR;
+      }
       if (busy) pendingRefresh = true;
       else void refreshNow();
     }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as T from "three";
 import { readSpatialComment } from "@nswp/core";
 import type { CommentToSend } from "nswp-sdk/three";
+import type { UiAction } from "nswp-sdk/ui";
 import { HANDS_ORDER } from "../../../packages/sdk/src/input.js";
 import { CommentPen } from "../src/comment-pen.js";
 import { pointedAt, Sends, spatialComment } from "../src/comment-send.js";
@@ -117,6 +118,19 @@ it("makes a comment with one hold: the spot, all that is said, and no more", asy
   const later = new CommentPen(f as unknown as Forge, () => {}, () => {});
   later.open();
   expect([!!later.selected, later.sendable]).toEqual([true, false]);
+});
+
+it("shows the press that sends it: no two rows of Comments have one id", async () => {
+  const { pen, at, camera } = await headset(), rows: UiAction[] = [];
+  pen.actions((row) => rows.push(row), () => {}, () => false, () => undefined, () => false);
+  const ids = rows.map((r) => r.id), is = (v: unknown) => (typeof v === "function" ? v() : v);
+  expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+  const shown = () => rows.filter((r) => !is(r.hidden) && is(r.label) === "Send to an agent").length;
+  expect(shown()).toBe(0);
+  pen.speak(at, 1, camera);
+  pen.letGo();
+  Mic.all[0].hears("Make the porch wider.");
+  expect(shown()).toBe(1);
 });
 
 it("says words about lines that are drawn already, and keeps the drawing when nothing was heard", async () => {
