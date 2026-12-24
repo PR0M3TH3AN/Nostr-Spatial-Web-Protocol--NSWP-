@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
 import { Cloud, storageSize, type Going } from "../src/cloud.js";
 import { id, MAX_BYTES, pack, thumbnail, unpack, type Document, type Entry } from "../src/library.js";
-import { Full, Late, notSent, overtaken, saysFull, Signings, unconfirmed, Unsent } from "../src/sending.js";
+import { Full, Late, notSent, overtaken, saysFull, Signings, unconfirmed, Unsent, readStayed, stayedHere } from "../src/sending.js";
 import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 import { studio } from "../src/voxel/studio.js";
 
@@ -313,6 +313,18 @@ test("an old note never wins over a newer save, and what was kept without a pres
   unsent.want({ info: first.info, over: [] });
   unsent.want({ info: later(first, 3), over: [] }, first.info.root);
   expect([overtaken(note(), [first.info, later(first, 2), later(first, 3)]), overtaken(note(), [later(first, 4)])]).toEqual([false, true]);
+});
+
+test("a save that stayed here is told while it is only here and the account has a newer one", async () => {
+  const [a, b] = await Promise.all([1, 2].map(async (n) => (await world(n, undefined, n)).info)), sent = { event: "e".repeat(64), address: "a".repeat(64) };
+  const newer = { ...a!, root: "1".repeat(64), date: a!.date + 5000, ...sent }, told = [[a!.world, a!.root], [b!.world, b!.root]] as [string, string][];
+  // b: the account has nothing of that world, so it isn't one that stayed behind another.
+  expect(stayedHere(told, [a!, b!], [a!, b!, newer])).toEqual([a]);
+  // In the account after all, deleted, or its drawing no longer listed here.
+  expect(stayedHere(told, [a!], [{ ...a!, ...sent }, newer])).toEqual([]);
+  expect([stayedHere(told, [a!], []), stayedHere(told, [], [newer])]).toEqual([[], []]);
+  expect(readStayed(JSON.stringify([...told, ["x", 1], null]))).toEqual(told);
+  expect([readStayed(null), readStayed("{"), readStayed("{}")]).toEqual([[], [], []]);
 });
 
 test("a device that keeps nothing says so", async () => {

@@ -34,7 +34,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
-import { Late, notSent, overtaken, Signings, unconfirmed, Unsent, type Wanted, Full, Today } from "./sending.js";
+import { Late, Newer, notSent, overtaken, readStayed, Signings, stayedHere, unconfirmed, Unsent, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { isHex64 } from "@nswp/core";
 import {
@@ -658,6 +658,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // An old note never wins over a newer save, here or in the account. What isn't in the account then stands in My Worlds.
     const old = list.of(world);
     if (old && old.info.root === root && overtaken(old, merge(rows, library().list()))) {
+      // The account has the newer one, from another device: what was saved here is told once, and never sent by itself.
+      if (merge(rows, library().list()).filter((r) => r.world === world).reduce((a, b) => (b.date > a.date ? b : a)).event) stays([world, (old.then ?? old).info.root]);
       list.drop(world, true);
       c.add();
       return goOnSending(1);
@@ -705,7 +707,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         list.drop(world);
         inHand.delete(root);
         sendingNow = "";
-        const words = (noRoom.has(root) ? "Not saved. Use Save to Files. " : next.info.name + " is on this device only. ") + (e as Error).message;
+        const elsewhere = e instanceof Newer && !noRoom.has(root);
+        if (elsewhere) stays([world, root]);
+        const words = elsewhere ? "Another device saved a newer version of " + next.info.name + ". Yours stayed on this device, under Worlds."
+          : (noRoom.has(root) ? "Not saved. Use Save to Files. " : next.info.name + " is on this device only. ") + (e as Error).message;
         if (!busy) status = words.slice(0, 180);
         f.warning(words.slice(0, 180), { tool: "world", operation: "save" });
       }
@@ -723,15 +728,38 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let listed = false;
   const unread = new Set<string>(), testNames = Object.values(testMaps).map((m) => m.name.split(" m")[0]!);
   /** Worlds of this account that never got there, and nothing sends them: an older Forge lost its notes when the browser was full. */
-  let seen: { of: unknown[]; rows: Entry[] } | undefined;
-  function behind(): Entry[] {
-    if (!who || !listed || isTestMap(f.performanceSample?.test)) return [];
+  let seen: { of: unknown[]; rows: Entry[]; stayed: Entry[] } | undefined;
+  const behind = () => onlyHere().rows, stayed = () => onlyHere().stayed;
+  function onlyHere(): Pick<NonNullable<typeof seen>, "rows" | "stayed"> {
+    if (!who || !listed || isTestMap(f.performanceSample?.test)) return { rows: [], stayed: [] };
     // Asked for with every look at the menu: worked out only when something it is made of has changed.
-    const lib = library(), of = [who, rows, marks, unread.size, waiting, device.getItem(lib.prefix + "library"), near.getItem(lib.prefix + "sending")];
-    if (seen && of.every((v, i) => v === seen!.of[i])) return seen.rows;
-    const here = lib.list();
-    seen = { of, rows: notSent(here, living(merge(rows, here), marks), unsent(who).all()).filter((r) => !unread.has(r.root) && r.root !== waiting?.info.root && !testNames.some((n) => r.name.startsWith(n))) };
-    return seen.rows;
+    const lib = library(), of = [who, rows, marks, unread.size, waiting, device.getItem(lib.prefix + "library"), near.getItem(lib.prefix + "sending"), near.getItem(lib.prefix + "stayed")];
+    if (seen && of.every((v, i) => v === seen!.of[i])) return seen;
+    const here = lib.list(), all = living(merge(rows, here), marks), kept = readStayed(near.getItem(lib.prefix + "stayed"));
+    seen = {
+      of,
+      // One that stayed would be refused again.
+      rows: notSent(here, all, unsent(who).all()).filter((r) => !kept.some(([world, root]) => r.world === world && r.root === root) && !unread.has(r.root) && r.root !== waiting?.info.root && !testNames.some((n) => r.name.startsWith(n))),
+      stayed: stayedHere(kept, here, all).filter((r) => !unread.has(r.root)),
+    };
+    return seen;
+  }
+  /** Note that a save stayed here, or that its owner has answered. One of each world: what is saved here later has it in it. */
+  function stays(it: Stayed, answered = false) {
+    const at = localPrefix(who) + "stayed", rest = readStayed(near.getItem(at)).filter(([world]) => world !== it[0]), all = answered ? rest : [it, ...rest].slice(0, 64);
+    try {
+      if (all.length) near.setItem(at, JSON.stringify(all)); else near.removeItem(at);
+    } catch {
+      /* Closed storage: the version is still under the world's older ones. */
+    }
+    c.add();
+  }
+  /** A copy is a world of its own from then on, and My Worlds offers to save it. */
+  async function openStayed() {
+    const row = stayed()[0], owner = who;
+    if (!row) return;
+    await load(() => retrieve(row), true);
+    if (owner === who && f.root === row.root && active && active.world !== row.world) stays([row.world, row.root], true);
   }
   function sendBehind() {
     const all = living(merge(rows, library().list()), marks);
@@ -1664,6 +1692,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const few = () => behind().length;
   add({ id: "fg-behind-line", kind: "line", label: () => few() === 1 ? "1 world isn't in your account yet" : few() + " worlds aren't in your account yet", hidden: () => main() || !few(), act() {} });
   add({ id: "fg-behind-save", icon: "save", label: () => few() === 1 ? "Save it to your account" : "Save them to your account", hidden: () => main() || !few(), act: sendBehind });
+  add({ id: "fg-stayed-line", kind: "line", hidden: () => main() || !stayed().length, act() {},
+    label: () => stayed()[0] ? "A save of " + stayed()[0]!.name + " stayed on this device. A newer one is in your account." : "" });
+  add({ id: "fg-stayed-open", icon: "folder", label: "Open it as a world of its own", hidden: () => main() || !stayed().length, act: openStayed });
+  add({ id: "fg-stayed-fine", icon: "close", label: "Don't show this again", hidden: () => main() || !stayed().length,
+    act() { const row = stayed()[0]; if (row) stays([row.world, row.root], true); } });
   add({ id: "fg-loose", icon: "save", label: () => whole() ? "Not saved yet · " + whole() : "Not saved yet · small steps", hidden: () => main() || !drafts.length,
     act() { loose = true; page = 0; } });
   add({ id: "fg-bin", icon: "rewind", label: () => "Deleted worlds · " + binned().length, hidden: () => main() || !binned().length,
@@ -2145,9 +2178,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   actions.push(...inputRows(f,false,()=>f.playing||!!confirm));
   // The builder's own worlds come first in My Worlds; everything else keeps the order it is written in.
-  const first = ["status", "back", "details", "meta", "login", "secure", "save", "as", "behind", "count", "tile", "gone", "prev", "next", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "draft"];
+  const first = ["status", "back", "details", "meta", "login", "secure", "save", "as", "behind", "stayed", "count", "tile", "gone", "prev", "next", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "draft"];
   const place = (a: UiAction) => {
-    const n = a.section === "my-worlds" ? first.indexOf(/^fg-((?:tile|gone|room|browse|test|behind)(?=-)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
+    const n = a.section === "my-worlds" ? first.indexOf(/^fg-((?:tile|gone|room|browse|test|behind|stayed)(?=-)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
     return n < 0 ? first.length : n;
   };
   c.add(...actions.sort((a, b) => place(a) - place(b)));
