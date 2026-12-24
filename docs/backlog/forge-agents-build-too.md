@@ -18,7 +18,8 @@
   or the level". And: "if we can support GLB that would be good too".
 - **And, on 2026-12-24,** after drawing a ring on the ground in the Forge and writing "Can you make a house here?" beside it: "and how can
   the agent edit and update that map? would the new save streaming be required first for that? I want to co-edit with agents while in
-  game. (not agent browser use)"
+  game. (not agent browser use)" And: "so how will an agent edit a map in only in my browser? Should we have the comment trigger a save so
+  the agent can edit that version of the file? How will this work?"
 - **Who:** the Forge session. The chat and the comments' shared half: BitAgents. The skill: the Tessera session, with the
   Forge checking the facts. The shop: BitRoad and the NSWP builder ([forge-asset-store](forge-asset-store.md)).
 - **State (2026-12-22):** asked, nothing built. Everything under "Proposed" is the Forge session's and waits for the owner.
@@ -161,6 +162,9 @@ the person's open Forge page, and the page checks, builds and answers.** No brow
 - **The person sees** "Claude is building" where it works, can pause it or send it away, and takes back its whole job with one press. A piece
   they changed afterwards stays.
 - **While walking and in a headset,** not only in Overview.
+- **A world that is only in this browser works too,** as the open page does the building. "It may build here" first keeps a version named "Before
+  Claude built here": on the device always, in the account too when signed in and there is room. If the device can't keep it, the agent isn't let in.
+  The agent's work stands on the device as it goes, and at the end one line offers Save. A plain comment saves nothing.
 - **Pull requests:** 1. the commands in the page, with a number and an author for every piece. 2. Building while walking. 3. The invitation, the
   sealed messages and the seat. 4. The helper's local MCP (BitAgents). 5. The comment's second press.
 - **Later:** lasting numbers and authors take the place of the visit's own, and with streamed saves
