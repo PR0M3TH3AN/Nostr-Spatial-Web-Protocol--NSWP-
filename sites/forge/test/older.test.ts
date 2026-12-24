@@ -657,10 +657,11 @@ test("a full account that has room again: the next save finds out, and the earli
 });
 
 test("a full account: asking whether there is room again costs no save, and what fitted in half shrinks again", async () => {
-  // Room for three pieces and a half beside the six versions.
-  const { a, day, on, listed, net, size, older } = await days(18_000);
+  const { a, day, on, listed, net, size, older } = await days();
   await day();
   await a().makeRoom(new Set(), true);
+  // Something else went: room for three pieces and a half.
+  net.room = size() + 18_000;
   for (let d = 8; d <= 14; d++) {
     net.signed.length = 0;
     const c = await day();
