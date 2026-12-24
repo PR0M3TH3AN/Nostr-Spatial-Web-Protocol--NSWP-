@@ -2319,7 +2319,7 @@ export class Forge {
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
-    let root: string, text: string, shore: ShoreGround | undefined;
+    let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined;
     try {
       if (prepared) text = prepared.text;
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
@@ -2335,13 +2335,17 @@ export class Forge {
       // The shore reads the same exact ground, off the page. It waits for the ground's own answers, never the other way round.
       const moved=!interfaceOnly && ground && wide && !crossing ? kind==="load"||groundChanged ? undefined : chunkColumns(kind!=="layout"||recut?keys:[],r.boundsMm[3]) : null;
       const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
+      // The plants near a stroke stand on that ground too: some thousand heights, each through all older strokes.
+      const places=prepared && wide && ground && !crossing ? this.blockout.plantPlaces(keys,r.grid.chunkCells*r.grid.cellMm) : [];
+      const standing=places.length ? this.jobs.heights(r,places).catch(()=>undefined) : undefined;
       // A world opened in pieces, or by a visitor: its plants, roads and water are worked out off the page as well. An editor's
       // own map keeps what the page learns while planting, for quick strokes.
       const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
         ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
       const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
-      const [answers, hash, read, cover] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, painting]);
+      const [answers, hash, read, cover, stood] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting]);
       shore = read;
+      heights = stood;
       meshedAt = performance.now();
       made = answers;
       if (!valid()) return false;
@@ -2532,7 +2536,7 @@ export class Forge {
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
     if(prepared && wide && ground)
-      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm);
+      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights);
     else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
@@ -3144,6 +3148,7 @@ export class Forge {
       this.blockout.cutaway(false);
       this.returnAbove=!this.published;
       this.exploring=!this.published;
+      this.jobs.forget();
       this.switching=false;
       this.setMode("off");
       this.placeSigns();

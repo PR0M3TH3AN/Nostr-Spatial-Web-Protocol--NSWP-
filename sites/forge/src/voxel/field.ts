@@ -1155,7 +1155,7 @@ export function profileSegments(s: Stroke, x:number, z:number, span:number) {
 }
 
 /** How much ground of older strokes one worker keeps, and how many strokes lower it stays while one takes strokes back. */
-const KEEP_BYTES = 12 * 1024 * 1024, BACK = 8;
+const KEEP_BYTES = 12 * 1024 * 1024, KEEP_LETTERS = 4_000_000, BACK = 8;
 /** A piece of ground before water and floors. `of` names the strokes in it, in order; `asked` is how many the last question had. */
 type Kept = { field: ChunkField; of: number[]; asked: number; run: number };
 const holds = (kept: Kept, of: readonly number[]) => kept.of.length <= of.length && kept.of.every((n, i) => n === of[i]);
@@ -1171,6 +1171,8 @@ export class BrushCache {
   /** One number for each different stroke text. The texts are kept, not the strokes, which would hold on to whole old worlds. */
   private readonly names = new Map<string, number>();
   private named = 0;
+  /** Letters in `names`. Undo and rivers bring ever new texts, and nothing else would let the old ones go. */
+  private letters = 0;
   private ground = "";
   private bytes = 0;
   private run = 0;
@@ -1178,9 +1180,10 @@ export class BrushCache {
   private readonly hills = new HillCache();
   get hits() { return this.hills.hits; }
   get kept() { return this.bytes; }
+  get lettersKept() { return this.letters; }
   checkpointHits = 0;
-  constructor(private readonly limit = KEEP_BYTES) {}
-  private clear() { this.fields.clear(); this.names.clear(); this.bytes = 0; }
+  constructor(private readonly limit = KEEP_BYTES, private readonly texts = KEEP_LETTERS) {}
+  private clear() { this.fields.clear(); this.names.clear(); this.bytes = this.letters = 0; }
   /** Gives the memory back. Nothing is kept again before the next change to the ground. */
   forget() { this.clear(); this.resting = true; }
   /** With `keep` false nothing is kept, and what there was goes: for a visit, where nobody sculpts. */
@@ -1191,7 +1194,7 @@ export class BrushCache {
     if (r.boundsMm[1]===-128000) return (c:ChunkKey)=>chunkField(r,c,undefined,undefined,0,true);
     if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
     const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
-    if (ground !== this.ground) this.clear();
+    if (ground !== this.ground || this.letters > this.texts) this.clear();
     this.ground = ground;
     this.resting = false;
     const run = ++this.run, start = r.edits.length - 1, base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
@@ -1204,7 +1207,7 @@ export class BrushCache {
       if (!edits.length) return chunkField(r, c, this.hills, undefined, start, true);
       const of = over.map(({ text }) => {
         let n = this.names.get(text);
-        if (n === undefined) this.names.set(text, (n = ++this.named));
+        if (n === undefined) { this.names.set(text, (n = ++this.named)); this.letters += text.length; }
         return n;
       });
       const key = keyOf(c), prior = this.fields.get(key), asked = of.length + (newest ? 1 : 0);

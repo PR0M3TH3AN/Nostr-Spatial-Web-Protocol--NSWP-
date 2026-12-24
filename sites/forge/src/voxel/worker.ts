@@ -29,6 +29,8 @@ export interface MeshJob {
   repaint?:Record<string,PaintInput>;
   /** The columns of the shore to read the exact ground of, for each key. */
   shores?: Record<string,number[]>;
+  /** Places to read the exact ground at, for each key: x and z in turn, in mm. */
+  places?: Record<string,number[]>;
   job: number;
   recipe?: Recipe;
   revision?: number;
@@ -47,6 +49,8 @@ export interface MeshAnswer {
   mesh: Levels & { bounds: number[]; positions: Float32Array; normals: Float32Array; wear: Uint8Array; paint:Uint8Array; worn: boolean; fullCount: number; } | null;
   prepared?: PreparedStroke;
   shore?: ShoreGround;
+  /** The ground's height at each of the places asked for; NaN where there is none. */
+  heights?: Float64Array;
   flow?:number[];
   weights?:Uint8Array;
   hillHit?: boolean;
@@ -123,13 +127,18 @@ scope.onmessage = async (e) => {
   }
   for (const key of keys) {
     try {
-      const shore=e.data.shores?.[key];
-      if(shore){
+      const shore=e.data.shores?.[key], places=e.data.places?.[key];
+      if(shore || places){
         const start=performance.now();
         sculptedBasin(recipe,beds);
         const top=resident?.top ?? fieldReader(recipe).top;
         if(resident)resident.top=top;
-        const read=shoreGround(recipe,top,shore);
+        if(places){
+          const heights=Float64Array.from({length:places.length/2},(_,i)=>top(places[i*2]!,places[i*2+1]!));
+          scope.postMessage({job,key,heights,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,[heights.buffer]);
+          continue;
+        }
+        const read=shoreGround(recipe,top,shore!);
         scope.postMessage({job,key,shore:read,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,
           [read.columns.buffer as ArrayBuffer,read.tops.buffer as ArrayBuffer,read.hollow.buffer as ArrayBuffer]);
         continue;
