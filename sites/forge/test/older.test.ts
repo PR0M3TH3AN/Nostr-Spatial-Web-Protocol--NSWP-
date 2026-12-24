@@ -3,7 +3,7 @@ import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicK
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
-import { allThatMayGo, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
+import { allThatMayGo, daysLeft, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
 import { Full, saysAllowance, saysFull, saysMine, saysToday, Signings, Today, Unsent } from "../src/sending.js";
 import { newRecipe, normalizeEdits, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 
@@ -115,7 +115,7 @@ test("the five newest stay, the last one of each of five earlier days, what was 
 });
 
 test("the list of older versions comes back as it was, and one that isn't understood lets nothing go", async () => {
-  const o: Older = { agreed: 5, earlier: 7, full: 6, kept: [], gone: [{ event: "b".repeat(16), at: 3 }], free: [{ event: "b".repeat(64), base: "c".repeat(24), n: 7, by: "d".repeat(24), at: 3 }] };
+  const o: Older = { agreed: 5, earlier: 7, full: 6, limit: 9, kept: [], gone: [{ event: "b".repeat(16), at: 3 }], free: [{ event: "b".repeat(64), base: "c".repeat(24), n: 7, by: "d".repeat(24), at: 3 }] };
   expect(await unpackOlder(await packOlder(o))).toEqual(o);
   await expect(unpackOlder("fg2:abc")).rejects.toThrow("Unknown list");
   await expect(unpackOlder(await packOlder({ ...o, free: [{ ...o.free[0]!, base: "x" }] }))).rejects.toThrow("Damaged list");
@@ -835,4 +835,53 @@ test("a full account: a version BitRelay doesn't have makes no room there, so it
   const c = a();
   expect([await c.makeRoom(new Set(), true), c.madeWay]).toEqual([0, false]);
   expect(await listed()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+});
+
+test("a deleted world can be brought back for 30 days, counted from the first time anybody was told", async () => {
+  const told = { ...none(), limit: noon };
+  expect(daysLeft(noon, none(), noon)).toBeUndefined();
+  expect(daysLeft(noon, undefined, noon)).toBeUndefined();
+  // Deleted long before there was a limit: all the days from then on.
+  expect([0, 0.5, 1, 29, 29.5, 30, 31].map((d) => daysLeft(noon - 400 * DAY, told, noon + d * DAY))).toEqual([30, 30, 29, 1, 1, 0, 0]);
+  // Deleted later, and by a clock that is ahead.
+  expect([daysLeft(noon + 10 * DAY, told, noon + 11 * DAY), daysLeft(noon + 90 * DAY, told, noon)]).toEqual([29, 30]);
+});
+test("deleting tells the account from when the days count, once, and nothing goes", async () => {
+  const { net, device, older, held } = setup(), a = device(), b = device(), drawn = new Map<string, Document>();
+  const one = await saves(a, 2, drawn), two = await saves(a, 1, drawn, undefined, one.rows);
+  await a().remove(one.last.info.world, two.rows);
+  const first = await older();
+  expect([first.limit, first.agreed, first.gone, first.free]).toEqual([now, 0, [], []]);
+  // Another device a day later: it is noted already.
+  now += DAY;
+  const c = b(), signed = net.signed.length;
+  await c.index();
+  await c.startDays();
+  expect([net.signed.length, (await older()).limit]).toEqual([signed, first.limit]);
+  await c.remove(two.last.info.world, []);
+  expect((await older()).limit).toBe(first.limit);
+  // Every piece still stands, and both come back.
+  await c.restore(one.last.info.world);
+  await c.restore(two.last.info.world);
+  expect((await whole(a(), drawn)).length).toBe(3);
+  expect(held(BITRELAY, olderSlot)).toBeTruthy();
+});
+test("an older Forge that forgets the limit gives the days anew, and a list that can't be read isn't written", async () => {
+  const { device, older, put } = setup(), a = device(), drawn = new Map<string, Document>();
+  const one = await saves(a, 1, drawn);
+  await a().remove(one.last.info.world, one.rows);
+  const { limit: _, ...rest } = await older();
+  await put(olderSlot, await packOlder(rest as Older));
+  now += 20 * DAY;
+  const c = a();
+  await c.index();
+  expect(c.older!.limit).toBe(0);
+  await c.startDays();
+  expect((await older()).limit).toBe(now);
+  await put(olderSlot, "fg1:nothing");
+  const d = a();
+  await d.index();
+  expect(d.older).toBeUndefined();
+  await d.startDays();
+  await expect(older()).rejects.toThrow();
 });

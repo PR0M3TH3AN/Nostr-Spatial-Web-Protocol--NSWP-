@@ -193,11 +193,13 @@ export function lookedWords(got: { found: Entry[]; broken: number; newer?: numbe
     got.next ? got.own ? "Keep looking asks Forge's usual relays too." : "Keep looking goes on from here." : "",
   ].filter(Boolean).join(" ");
 }
+/** So many days a world deleted from the account can be brought back. */
+export const BACK_DAYS = 30;
 /** What the owner is asked. `door`: the name of its public door, null for none, undefined when that isn't known. */
 export function deleteQuestion(name: string, versions: number, inAccount: boolean, door?: string | null) {
   const what = "Delete " + name + (versions > 1 ? " and its " + versions + " versions" : "") + "? It leaves My Worlds";
   if (!inAccount) return what + " on this device. You can bring it back from Deleted worlds.";
-  return what + " on all your devices. You can bring it back from Deleted worlds." +
+  return what + " on all your devices. You can bring it back from Deleted worlds for " + BACK_DAYS + " days." +
     (door ? " Its public door “" + door + "” stays open to visitors." : door === null ? "" : " If it has a public door, that stays open.") +
     " Copies stay on your relays, and anything you published stays public.";
 }
