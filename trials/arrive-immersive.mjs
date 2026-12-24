@@ -313,7 +313,7 @@ try {
     const url = new URL(route.request().url());
     if (url.origin !== "https://quiet.test") return route.abort();
     if (url.pathname === "/arrive.js") return fulfill(route, { status: 200, contentType: "text/javascript; charset=utf-8", body: bundled });
-    return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>${label}</title><body style="margin:0;background:#fff"><script type="module">import { arriveImmersive, arrivalTimes } from "/arrive.js"; arriveImmersive({ title: "The Grove", accent: "#ffb65c"${url.searchParams.has("stars") ? ', style: "wormhole"' : ""} }); window.__times = arrivalTimes;</script>` });
+    return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>${label}</title><body style="margin:0;background:#fff"><script type="module">import { arriveImmersive, arrivalTimes } from "/arrive.js"; arriveImmersive({ title: "The Grove", accent: "#ffb65c"${url.searchParams.has("stars") ? ', style: "wormhole"' : ""}${url.searchParams.has("motion") ? `, motion: () => ${url.searchParams.get("motion") === "yes"}` : ""} }); window.__times = arrivalTimes;</script>` });
   });
   const qp = await quiet.newPage();
   const qerrors = [];
@@ -337,12 +337,12 @@ try {
 
   // The same room among the crossing's stars: there from the first moment, moving on by themselves with the head at
   // rest, and still for someone who chose that, on this page or on the one before.
-  const looks = async (name, { hash = "", less = false, kept = false } = {}) => {
+  const looks = async (name, { hash = "", less = false, kept = false, says = "" } = {}) => {
     const p = await quiet.newPage();
     p.on("pageerror", (e) => qerrors.push(String(e).slice(0, 200)));
     if (less) await p.emulateMedia({ reducedMotion: "reduce" });
     if (kept) await p.addInitScript(() => localStorage.setItem("nswp:ui", JSON.stringify({ motion: false })));
-    await p.goto(`https://quiet.test/?stars${hash}`, { timeout: 30_000 });
+    await p.goto(`https://quiet.test/?stars${says && `&motion=${says}`}${hash}`, { timeout: 30_000 });
     for (let i = 0; i < 100 && (await p.evaluate(() => window.__times?.().given ?? null)) === null; i++) await p.waitForTimeout(50);
     await p.waitForTimeout(500);
     const one = await p.screenshot({ path: join(shots, `stars-${name}-1.png`) });
@@ -370,9 +370,11 @@ try {
     return read;
   };
   const chose = (motion) => `#nswp=${Buffer.from(JSON.stringify({ v: "nswp/arrival/1", immersive: true, settings: { motion } })).toString("base64url")}`;
-  const moving = await looks("moving");
-  check("among the stars: they are there, and moving", moving.lit > 3000 && moving.changed > 3000, moving);
-  for (const [name, how] of [["less", { less: true }], ["kept", { kept: true }], ["brought", { hash: chose(false) }], ["both", { hash: chose(true), less: true }]]) {
+  for (const [name, how] of [["moving", {}], ["page-says-yes", { kept: true, says: "yes" }]]) {
+    const got = await looks(name, how);
+    check(`among the stars: they are there, and moving (${name})`, got.lit > 3000 && got.changed > 3000, got);
+  }
+  for (const [name, how] of [["less", { less: true }], ["kept", { kept: true }], ["brought", { hash: chose(false) }], ["both", { hash: chose(true), less: true }], ["page-says-no", { says: "no" }], ["device-over-page", { says: "yes", less: true }]]) {
     const got = await looks(name, how);
     check(`among the stars: they are there and stand still (${name})`, got.lit > 3000 && got.changed === 0, got);
   }

@@ -64,17 +64,36 @@ The streaks move from the door gone into to the door come out of, on a screen an
 headset, however long the crossing waits (the owner, 2026-12-24; it replaces the still
 field of 2026-12-18). Always at one gentle pace: they never speed up, turn or tilt.
 
-- `packages/sdk/src/hyperspace.ts` is the whole recipe, with no three.js: the pattern,
-  its pace, its ground colour, and shaders for a page that draws it by itself.
-- **The clock of the day is the pattern's clock** (`hyperspaceTime`), so pages agree with
-  nothing passed between them. `hyperspaceClock` evens it out from frame to frame.
+- `packages/sdk/src/hyperspace.ts` holds the pattern, its pace, its clock and its ground
+  colour, with no three.js.
+- **The clock of the day is the pattern's clock,** so pages agree with nothing passed
+  between them. `starsClock` evens it out from frame to frame.
+- **`nswp-sdk/stars` draws them by themselves**, for a page that has no three.js: a
+  client's page over the frame a world stands in, say. It takes a WebGL 2 context of
+  yours, and asks nothing of the page, so it also runs in a worker on an `OffscreenCanvas`,
+  where a busy page can't hold it up:
+
+  ```js
+  import { createStars, flatView, starsClock } from "nswp-sdk/stars";
+  const stars = createStars(canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false }), { layers: 3 });
+  const clock = starsClock();
+  // each frame, `seconds` since the last one:
+  stars?.draw([flatView(canvas.width, canvas.height)], { time: clock(seconds, mayMove), open });
+  ```
+
+  `createStars` gives null, and `draw` says `"lost"`, where the context can't be had or is
+  gone. `open` from 0 to 1 lets what is behind the canvas through from the middle outwards;
+  a crossing does it in 0.9 s. A headset passes one view for each eye. The streaks keep the
+  main door's blue in every world, so there is no accent to give. `mayMove` is yours to
+  answer, the device's `prefers-reduced-motion` included.
 - **The quiet room draws them from its first frame** (`arriveImmersive({ style: "wormhole" })`),
   in WebGL of its own, while the world is built. Until its shader is ready it shows the
   pattern's plain ground colour, never a darker one. The world's own crossing goes on the way
   the room's stars ran.
 - **Still for less motion:** the device's `prefers-reduced-motion`, or Motion off in the
-  visitor's menu, kept here or brought with them (`settings.motion`). They then stand at
-  the same place on every page. `animated: false` on `createCrossing` holds them still too.
+  visitor's menu, kept here or brought with them (`settings.motion`). A page that knows
+  their setting otherwise says it with `motion: () => boolean`, on `arriveImmersive` as on
+  `createCrossing`. They then stand at the same place on every page. `animated: false` on `createCrossing` holds them still too.
 - A page that is busy building draws no frames, and the stars stand still with it. Keep
   each piece of work short. `trials/arrive-immersive.mjs` prints the longest standstill
   and what caused it.

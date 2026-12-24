@@ -28,7 +28,7 @@
  */
 import { DEFAULT_THEME, loadVisitorTheme } from "./ui/theme.js";
 import { whenSessionGranted } from "./ui/headset.js";
-import { HYPERSPACE, HYPERSPACE_FRAGMENT, HYPERSPACE_VERTEX, hyperspaceClock, linearLight } from "./hyperspace.js";
+import { createStars, HYPERSPACE, starsClock } from "./stars.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 
 /**
@@ -65,6 +65,12 @@ export const ARRIVE_CARD = { wide: 1.2, tall: 0.3, ahead: 2, px: [1024, 256] as 
 export interface ArriveImmersiveOptions {
   /** "wormhole": the crossing's own stars, moving on where the page before left them (hyperspace.ts), until the target renderer takes this same XR session. */
   style?: "chamber" | "wormhole";
+  /**
+   * Whether things may move here, asked each frame: a page's own answer, where it knows the visitor's setting (their
+   * client's menu, say). Left out, it is what they brought with them, or chose on this site. A device that asks for
+   * less motion always wins. For "wormhole".
+   */
+  motion?: () => boolean;
   /** The world's name on the card ("Arriving at …"). The page's title, or its host, if not given. */
   title?: string;
   /** The card's colour, as `#rrggbb`: the world's own accent. The kit's own, if not given. */
@@ -146,7 +152,7 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
           holding = null;
           front = null;
         });
-        if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent, o.style === "wormhole");
+        if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent, o.style === "wormhole", o.motion);
         return session;
       },
       () => {
@@ -231,7 +237,7 @@ export function heldFront(): [number, number] | null {
  * stars (`tunnel`, hyperspace.ts), and a card ahead at eye height, "Arriving at <world>", with a line moving under it.
  * Raw WebGL, so it needs nothing of the world's.
  */
-function holdArrival(session: XRSession, title: string, own?: string, tunnel = false): { stop(): void } | null {
+function holdArrival(session: XRSession, title: string, own?: string, tunnel = false, motion?: () => boolean): { stop(): void } | null {
   session.addEventListener("end", () => ended.add(session));
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -289,10 +295,7 @@ function holdArrival(session: XRSession, title: string, own?: string, tunnel = f
     gl.linkProgram(made);
     return made;
   };
-  // Where the browser makes programs on threads of its own, the stars' is waited for without holding up a frame.
-  const parallel = gl.getExtension("KHR_parallel_shader_compile");
-  const stars = tunnel ? link(HYPERSPACE_VERTEX, HYPERSPACE_FRAGMENT) : null;
-  let starsReady = false;
+  const stars = tunnel ? createStars(gl) : null;
   const program = link(`#version 300 es
 in vec2 corner;
 uniform mat4 proj, view;
@@ -329,7 +332,7 @@ void main() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const where = (n: string, of = program) => gl.getUniformLocation(of, n);
+  const where = (n: string) => gl.getUniformLocation(program, n);
   const u = { proj: where("proj"), view: where("view"), at: where("at"), size: where("size"), words: where("words"), accent: where("accent"), time: where("time") };
 
   let space: XRReferenceSpace | null = null;
@@ -340,36 +343,11 @@ void main() {
   );
   const start = performance.now();
   // Their own choice of moving things, as the menu will have it (ui/model.ts): brought with them, or kept here.
-  const still = tunnel && (came.motion ?? loadVisitorTheme().motion) === false;
-  const clock = hyperspaceClock();
-  const blue = linearLight(HYPERSPACE.blue);
+  const chose = (came.motion ?? loadVisitorTheme().motion) !== false;
+  const clock = starsClock();
   let last = start;
   let middle: DOMPointReadOnly | null = null;
   let ahead: [number, number] = [0, -1];
-  /** The stars, all round both eyes, from where the head was and the way it faced in the first frame. */
-  const drawStars = (layer: XRWebGLLayer, pose: XRViewerPose, time: number): void => {
-    if (!stars || gl.isContextLost()) return;
-    if (!starsReady) {
-      if (parallel && !gl.getProgramParameter(stars, parallel.COMPLETION_STATUS_KHR)) return;
-      if (!gl.getProgramParameter(stars, gl.LINK_STATUS)) return;
-      starsReady = true;
-    }
-    gl.useProgram(stars);
-    gl.uniform3f(where("front", stars), ahead[0], 0, ahead[1]);
-    gl.uniform3f(where("uBlue", stars), ...blue);
-    gl.uniform1f(where("uLayers", stars), HYPERSPACE.layers);
-    gl.uniform1f(where("uTime", stars), time);
-    for (const view of pose.views) {
-      const vp = layer.getViewport(view);
-      if (!vp) continue;
-      const eye = view.transform.position;
-      gl.viewport(vp.x, vp.y, vp.width, vp.height);
-      gl.uniformMatrix4fv(where("proj", stars), false, view.projectionMatrix);
-      gl.uniformMatrix4fv(where("view", stars), false, view.transform.inverse.matrix);
-      gl.uniform3f(where("eye", stars), eye.x - middle!.x, eye.y - middle!.y, eye.z - middle!.z);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
-  };
   const frame = (_now: number, f: XRFrame) => {
     if (stopped) return;
     const layer = session.renderState.baseLayer;
@@ -384,10 +362,7 @@ void main() {
     gl.clear(gl.COLOR_BUFFER_BIT);
     const pose = space ? f.getViewerPose(space) : null;
     if (!pose) return;
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const moving = !still && !(tunnel && prefersReducedMotion());
+    const moving = !tunnel || (!prefersReducedMotion() && (motion ? motion() : chose));
     if (tunnel) {
       if (!middle) {
         middle = pose.transform.position;
@@ -398,11 +373,20 @@ void main() {
         front = ahead;
       }
       const at = performance.now();
-      drawStars(layer, pose, clock((at - last) / 1000, moving));
+      const from = middle;
+      const views = pose.views.flatMap((view) => {
+        const vp = layer.getViewport(view);
+        const eye = view.transform.position;
+        return vp ? [{ x: vp.x, y: vp.y, width: vp.width, height: vp.height, proj: view.projectionMatrix, view: view.transform.inverse.matrix, eye: [eye.x - from.x, eye.y - from.y, eye.z - from.z] as const }] : [];
+      });
+      stars?.draw(views, { time: clock((at - last) / 1000, moving), front: ahead });
       last = at;
     }
     if (!ok) return;
     gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform1i(u.words, 0);

@@ -2,7 +2,8 @@
  * Hyperspace between two worlds: the streaks and stars round a visitor from the door they go into to the one they come out
  * of (docs/wormhole-crossing.md, "The same stars all the way"). Several pages draw it one after the other: the world being
  * left (wormhole.ts), the browser between the two (BitBrowser), and the world arrived at, before its own scene is there
- * (arrive.ts). So that they show one thing, the pattern, its pace and its moment are written here once, with no three.js.
+ * (arrive.ts). So that they show one thing, the pattern, its pace and its moment are written here once, with no
+ * three.js. A page that draws it by itself takes stars.ts.
  *
  * Its moment is the clock of the day: two pages agree with nothing passed on about the visitor.
  */
@@ -84,38 +85,3 @@ export const hyperspaceField = `
         c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
         return c;
       }`;
-
-/**
- * The same, whole, for a page with no three.js (WebGL 2): one view is two triangles over all of it (`corner`, -0.5 to 0.5).
- * `proj` and `view` are the view's own; `eye` is where its eye is from the pattern's middle, in metres; `front` is the
- * level way it runs, a unit vector; `uBlue` is `HYPERSPACE.blue` as linear light (`linearLight`).
- */
-export const HYPERSPACE_VERTEX = `#version 300 es
-in vec2 corner;
-uniform mat4 proj, view;
-out vec3 ray;
-void main() {
-  ray = (inverse(proj) * vec4(corner * 2.0, -1.0, 1.0)).xyz * mat3(view);
-  gl_Position = vec4(corner * 2.0, 0.0, 1.0);
-}`;
-export const HYPERSPACE_FRAGMENT = `#version 300 es
-precision highp float;
-in vec3 ray;
-uniform vec3 front, eye, uBlue;
-uniform float uTime, uLayers;
-out vec4 colour;
-${hyperspaceField}
-void main() {
-  vec3 v = normalize(ray);
-  vec3 right = vec3(-front.z, 0.0, front.x);
-  vec3 D = vec3(dot(v, right), v.y, dot(v, front));
-  vec3 c = hyperspace(D, vec2(dot(eye, right), eye.y), dot(eye, front), true);
-  colour = vec4(mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0);
-}`;
-
-/** A colour (`#rrggbb`) as linear light, 0 to 1 each. */
-export const linearLight = (hex: string): [number, number, number] =>
-  [1, 3, 5].map((i) => {
-    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];

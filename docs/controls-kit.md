@@ -1087,7 +1087,8 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   and holds it, showing the kit's quiet room: dark, a card ahead at eye height,
   "Arriving at <title>" in `accent` (`#rrggbb`), and a line that moves. With
   `style: "wormhole"` it stands among the crossing's moving stars instead of
-  the dark (`docs/wormhole-crossing.md`). Then
+  the dark (`docs/wormhole-crossing.md`), still where `motion: () => false` says
+  so or their device asks for less. Then
   `addViewControls` takes that session over (`renderer.xr.setSession`), turned
   to face the room, and never asks twice. The quiet room stays up while the
   world's shader programs are made (`warmPrograms`, below), so the world's first

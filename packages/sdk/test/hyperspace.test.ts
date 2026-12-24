@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HYPERSPACE, hyperspaceClock, hyperspaceTime, linearLight } from "../src/hyperspace.js";
+import { HYPERSPACE, hyperspaceClock, hyperspaceTime } from "../src/hyperspace.js";
 import { MAIN_DOOR_HYPERSPACE } from "../src/gate-size.js";
 
 const held = vi.hoisted(() => ({ front: null as [number, number] | null }));
@@ -70,10 +70,8 @@ describe("the stars' clock", () => {
     expect(clock(0.01, true)).toBeCloseTo(hyperspaceTime(now), 6);
   });
 
-  it("hands on the door's own blue as three.js does", () => {
+  it("are the main door's own blue", () => {
     expect(HYPERSPACE.blue).toBe(MAIN_DOOR_HYPERSPACE);
-    const c = new THREE.Color(HYPERSPACE.blue);
-    linearLight(HYPERSPACE.blue).forEach((v, i) => expect(v).toBeCloseTo([c.r, c.g, c.b][i]!, 5));
   });
 });
 
