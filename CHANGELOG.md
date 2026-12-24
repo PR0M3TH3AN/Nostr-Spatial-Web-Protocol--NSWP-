@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: worlds that never reached your account come to light.** A full browser could lose the note of an unfinished save without a word. My Worlds now says, for example, "2 worlds aren't in your account yet", and one press saves the newest version of each. Nothing is sent without it.
+- **Forge: an old, unfinished save never goes out after a newer one.** And where the browser can't note down a save at all, it says "Keep this page open until it's saved."
+
 ## 0.181.1
 
 - **The kit's plugin, cut for kit 0.181.1** (`plugins/bitportal-kit/`, version 0.181.1): nothing in it changed since kit 0.181.0, so there is nothing new to publish.
