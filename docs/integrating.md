@@ -98,9 +98,11 @@ leaves for their own client and comes back wearing it. Draw
 their look your own way if your world has a style, but never edit it or send
 one back ([NSWP-05](../protocol/05-looks.md), "Changing a look").
 
-**So are their agents.** "BitAgents · opens in your room", under Travel, leaves
-for their own client's room with its BitAgents panel open, and brings them back
-where they stood. A page that keeps where they stand with `createStay` reads
+**So are their agents.** The menu's BitAgents row, under Travel, opens their
+own client's BitAgents over your world where the browser can show it
+(BitBrowser). Elsewhere it says "BitAgents · opens in your room", leaves for
+their own client's room with its panel open, and brings them back where they
+stood. A page that keeps where they stand with `createStay` reads
 `stay.cameBack` on arrival (docs/controls-kit.md, "Their agents").
 
 The protocol itself names no sign-in. Another client may use another signer.
@@ -114,6 +116,7 @@ last is the one thing that has to stay true when you do.
 | Default | To change it | What stays true |
 |---|---|---|
 | **The menu** (the visitor's console): the way home, sound, how they move, fullscreen, the way into VR | `controls.setPresence("quiet")` or `"hidden"`; `controls.claimInput(true)`; add sections of your own; or draw your own from `controls.view()` ([controls-kit.md](controls-kit.md)) | The visitor's things stay in it, and the summons still brings it up ([NSWP-11](../protocol/11-the-visitors-console.md)) |
+| **"Comment to an agent"**: a pin or a drawing in your world with a few words, laid ready for the visitor's own agents | `addViewControls(controls, { comments: false })` leaves it out; `comments: { place, world }` says what a comment says of your world ([controls-kit.md](controls-kit.md), "A comment to their agents") | A comment goes only at the visitor's own press on Send, only to their own agents, and it is never a command ([NSWP-19](../protocol/19-spatial-comments.md)) |
 | **[VR performance monitor](vr-performance.md)** | Supply a shared monitor or pass `monitor: false` to Three.js `addViewControls` | Off until requested. The display stays local. Showing it gives no consent to send diagnostics. |
 | **Desktop shortcut bar** | Consume the wheel first on an editor canvas for zoom or sizing, or claim the keyboard during play | Wheel steps highlight a visible key only. Enter or clicking that key confirms it. Keep scrolling in panels, browser zoom and the visitor's summons available. |
 | **Sounds**: seventeen cues, a room's hum | Name your own file for any cue, or `null` for silence, in the world's settings ([controls-kit.md](controls-kit.md), "Sound") | The visitor's volumes are theirs. Footsteps stay quieter than everything else |

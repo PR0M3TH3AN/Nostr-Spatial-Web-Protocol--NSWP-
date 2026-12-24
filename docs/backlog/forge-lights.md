@@ -16,8 +16,13 @@
 - **Asked again:** 2026-12-23, by the owner: "Could we do that same lighting effect as crysis where light bleeds through the back of
   the leaves? I think it's like subscattering or some. Also, when can we pickup our lighting engine work so we can get global
   illumination and dynamic shadows in? Everything related to lighting is way too low contrast and kinda monotoned."
-- **State (2026-12-23):** light through leaves is built, not merged. Why the light looks flat is found, and a fix is tried in pictures
-  (below). The light kit is not started.
+- **Decided:** 2026-12-23, by the owner, asked whether the stronger sun should go to all worlds or only new ones: "All worlds. Nothing
+  in world design matters yet". So every world with a time of day gets it, saved ones too. Each also has **Deep light** or **Soft
+  light, as before** as a choice (the BitPortal Orchestrator's addition). Shadows that go along come on once their cost is known.
+- **State (2026-12-23):** live: light through leaves and the deep light with its choice (Forge bc9d3595, world format 19), and the
+  shadow that goes along, with the darker shade (Forge 7d515215, 23:45 UTC). Bellwater on the laptop, at the Quest's eye size and on
+  power-saver, graphics time at the fires: 21.9 ms before, 21.9 with the new shadows, 19.3 with them off, as a headset starts. Not
+  measured on a Quest. The light kit is not started.
 - **Related:** [the lighting plan](../plans/forge-lighting-probes.md),
   [the building plan](../plans/forge-districts-and-buildings.md),
   [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md), [forge-engine-areas](forge-engine-areas.md).
@@ -38,15 +43,54 @@
   shaded meadow keeps more than half the light of a sunny one. On a clear day outside it is nearer a fifth.
 - Light from below is nearly the same grey as light from above, so undersides look like tops.
 
-Tried on Palm Bay: the shadow goes along with the visitor and is drawn again after 12 metres of walking, the sun is up to 45 %
-stronger, the fill up to a third weaker while the sun shines, and light from below is a warm ground colour. Dusk and bad weather stay
-as they are. To do before it ships: what it costs on this laptop, also in the frame where the shadow is drawn again; the edge 47 metres
-away, where shadows end; a Quest 3S; and the owner's yes, because it changes the look of saved worlds.
+The deep light: with a high sun and a clear sky the sun is up to 60 % stronger and a little warmer, the fill up to a fifth weaker, and
+light from below is the warm light of sunlit ground. A shadow takes away 84 % of the sun, less with a low sun, and hardly anything
+under an overcast sky. Dusk and dawn keep their light from the sky. Night, airless worlds and flat skies stay as they are.
+
+The shadow that goes along with the visitor (built 23 December): drawn again after 12 metres of walking, thinner over its last 9
+metres, read once for each point of the picture instead of five times. On a computer it is on in every world with a time of day; on a
+headset or a phone it is off until the visitor switches **Sun shadows · This device** on, and becomes the default on a headset once the
+place stays smooth with it. Which device it is, is decided once when the page opens, so that nothing is built anew on the way into VR.
+**Darker shade** (the owner, 23 December: "Can we increase contrast on the shadows", "Look up some crysis or farcry 3 screenshots"): the
+darkest twentieth of the games' day pictures lies at 18 to 32 of 255, Forge's jungle at 40. The shade now also loses up to half of the
+sky's light by day and a sixth at dusk, and the jungle lies at 27 by day. What is left to reach them: dark under the plants (next step) and light that is thrown back
+between things (global illumination). A builder can switch it off and keep the stronger sun. Ferns, grass and other low plants cast none, for the cost.
 
 ## Wanted, in this order
 
 0. **Depth in the sunlight** (from the owner's words of 23 December): light through leaves, then the shadow that goes along and the
    stronger sun. Both before the light kit.
+
+   **A darker foot under small plants**, before god rays (the BitPortal Orchestrator, 23 December): ferns and grass cast no shadow and look
+   set on top of the ground. Darken the ground a little where a plant stands, baked into the plant or the ground, not another shadow.
+   It helps in the headset too, where the sun's shadows are off.
+
+   **God rays** (the owner, 23 December: "can we also add god rays?"), right after the shadows: beams of sunlight between trees and
+   through gaps in the leaves.
+   - They need the shadow that goes along: each beam looks up in the sun's shadow where the light gets through, so it ends where a
+     trunk stands and moves when a tree does.
+   - A small, fixed number of soft see-through sheets near the visitor, along the direction of the sun. They show most when looking
+     toward the sun, and more in haze, at dusk and dawn. None at night, under heavy cloud or in an airless world.
+   - Not the usual blur over the finished picture: on a Quest that means reading the picture back, for each eye.
+   - See-through sheets drawn over each other are what costs on a Quest. So it is measured on the laptop first, in a wood and in
+     Palm Bay, with a limit on how much of the view they may cover, then looked at on the Quest.
+   - A builder gets one slider for their strength, a visitor the same switch as for the sun's shadows.
+   - Window rays (step 3) can use the same beams later, in the shape of the window.
+
+   **Dark deep in a wood** (the owner, 23 December: "Can we add even deeper darks in the deeper areas of dense forests? Based like on
+   how much sky is visible or something?"), in one piece with the darker foot under plants and before the god rays:
+   - Today the ground gets darker under each tree's leaves. The trees, ferns and trunks standing there don't, and the middle of a wood
+     is as light as its edge.
+   - For each place in a wood: how much of the sky is still open, from the trees around it, not only the one above. Worked out once in
+     the worker when the plants are placed, and again when they change. So a clearing and the edge stay light, and it gets darker with
+     every few steps in.
+   - The ground takes it from the leaf cover map it reads already. Each plant gets one number of its own: dark at the foot, light at
+     the top of the crown. Neither needs one more read of a texture, so it is meant for the headset too, without the sun's shadows.
+   - It takes away the light of the sky most, and only part of the sun, because sunbeams still reach the ground of a wood. Never quite
+     black: a visitor can still find the way. Rooms, night and airless worlds stay as they are.
+   - The measure: the darkest twentieth of the picture, 18 to 32 of 255 in the games by day. Pictures before and after at the edge, 10 and
+     30 metres in, and in a clearing, by day, at dusk and in the rain, where shade gets too dark first. The cost on this laptop, then a look on the Quest.
+   - A builder sets the strength with the slider for the shade of trees that is there already.
 
 1. **The light kit.**
    - Spotlights a builder can place, with angle, soft edge, reach and colour.

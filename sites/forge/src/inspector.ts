@@ -6,6 +6,7 @@ import { palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, r
 import { influence } from "./voxel/field.js";
 import type { Voice } from "nswp-sdk/three";
 import { commentVoice } from "./comment-voice.js";
+import { commentLook, kitColours } from "./comment-look.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 
@@ -94,7 +95,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    }
  }
  `;
-  style.textContent += materialStyles;
+  style.textContent += materialStyles + commentLook;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
     heading = document.createElement("strong"),
@@ -152,6 +153,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   document.addEventListener("visibilitychange",()=>{if(document.hidden){restoreSky();stopVoice();f.pen.reviews.cancelSend();}});
   window.addEventListener("pagehide",stopVoice);
   function dismiss() {
+    f.commentsBack = false;
     restoreSky();
     if(f.elevation.open)f.elevation.close();
     f.closeStudio();
@@ -243,6 +245,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
     host.toggleAttribute("data-layout", !composing && f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
+    kitColours(host, f.panel === "comments", c.theme);
     heading.textContent =
       f.panel === "comments" && f.pen.reviews.open ? "Private reviews" :
       f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
@@ -286,6 +289,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       // The brush profile editor under the curve row already has these four.
       if (compact && f.panel === "terrain" && /^fg-tune-(core|height|noise|scale)$/.test(id)) continue;
       if (isStepRow(id)) continue;
+      // Its own button stands beside Undo on every screen.
+      if (id === "forge-delete") continue;
       if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-continue|fg-blank)$/.test(id)) continue;
       if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant" && current!=="land") continue;
@@ -295,6 +300,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       const title = focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-group-")?"Groups":id.startsWith("fg-studio-solid-")?"Solids":id.startsWith("fg-studio-surface-")?"Materials & FX":id.startsWith("fg-studio-mesh-")?"Mesh":id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(held|handle|grip)$/.test(id)?"Hand grip":/^fg-studio-(save|load|export|cost|public|review|cancel)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(physics|place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-room-wall-/.test(id) ? "Walls & openings" :
+        /^fg-skin-/.test(id) ? "Wall material" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
         /^(forge-(smaller|bigger)|fg-(range-|tune-resolution|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
         /^fg-(coat-|mat-|cladding|repaint|pin-tint|surface|road-(walk-)?mat|paint-mat|water-mat)/.test(id) ? "Materials" :
@@ -422,7 +428,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             if(voice.source){
               const mic=document.createElement("button");
               mic.dataset.id="fg-comment-mic";
-              mic.textContent=voice.state==="listening"?"Stop and review":voice.state==="working"?"Transcribing…":voice.state==="asking"?"Allow browser transcription":"Dictate";
+              mic.textContent=voice.state==="listening"?"Done":voice.state==="working"?"Working out what you said…":voice.state==="asking"?"Go ahead":"Speak";
               mic.disabled=voice.state==="working";
               mic.dataset.tone="primary";
               mic.onclick=dictate;
@@ -575,7 +581,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     },
     update(covered: boolean) {
       if (contextual && !host.hidden && !f.editing) dismiss();
-      if (covered && !host.hidden) { if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials"); f.pen.reviews.cancelSend(); }
+      if (covered && !host.hidden) { f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials"); f.pen.reviews.cancelSend(); }
+      if (f.commentsBack && !covered && host.hidden) {
+        f.commentsBack = false;
+        if (f.panel === "comments" && f.pen.enabled && !f.inXR) this.open();
+      }
       update();
       f.inspectingComments = !host.hidden && f.panel==="comments" && f.pen.enabled;
       f.hudInspect = !host.hidden && f.panel === "hud";

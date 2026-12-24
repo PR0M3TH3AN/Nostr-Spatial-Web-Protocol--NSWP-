@@ -190,6 +190,8 @@ export function zoneTools(
     id: "fg-zone-naddr",
     hidden: () => !isExit(kind()),
     kind: "field",
+    holds: () => (level().startsWith("naddr1") ? level() : ""),
+    fits: "plain",
     label: "Link a BitPortal door · naddr",
     act(v) {
       const id = v?.trim().replace(/^nostr:/, "") ?? "";
@@ -211,6 +213,8 @@ export function zoneTools(
     row({
       id: "fg-zone-" + key,
       kind: "field",
+      holds: () => String(selected()![key] / scale),
+      fits: "number",
       hidden: () => !selected(),
       label: () => label + " · " + selected()![key] / scale + (scale === 1 ? "°" : " m"),
       act(v) {

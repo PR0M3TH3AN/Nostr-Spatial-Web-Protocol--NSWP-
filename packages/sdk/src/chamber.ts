@@ -33,14 +33,15 @@ import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
 import { createAlloy, type Alloy } from "./alloy.js";
 import { MeshBuilder } from "./mesh.js";
-import { CARD, cardAt, createCardModel, drawCard, layCard, wrapWhole, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
+import { CARD, cardAt, cardPresses, createCardModel, drawCard, layCard, wrapWhole, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 import { noteWorld } from "./noted.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 import type { DoorSurface } from "./portal-threshold.js";
 import { wormhole } from "./wormhole.js";
 import { hypot } from "@nswp/core";
 import { noteHit } from "./press-pointer.js";
-import { kitBoard } from "./kit-boards.js";
+import type { PressBoard } from "./press-boxes.js";
+import { kitBoard, kitFront } from "./kit-boards.js";
 
 const R = 1.8; // from the middle to the wall
 /**
@@ -409,6 +410,8 @@ export interface Crossing {
   read(): CrossingRead | null;
   /** What this ray points at on the card ("card:<what>"), or null. Ask it before anything else: the card is in front. */
   pick(raycaster: THREE.Raycaster): string | null;
+  /** What of the card can be pressed now, and where, while it is up (menu-aim.ts). */
+  boards(): PressBoard[];
   aim(hit: string | null): void;
   /** Press what `pick` said: true where it did something. */
   press(hit: string): boolean;
@@ -773,7 +776,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
     return sign;
   };
 
-  return {
+  const made: Crossing = {
     frameMode,
     warm(renderer) { tunnel?.warm(renderer); },
     preview(decision, surface) {
@@ -972,6 +975,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       if (target) noteHit(raycaster, hit);
       return target ? `card:${target}` : null;
     },
+    boards: () => (cardMesh?.visible && laid && model.up ? [{ surface: cardMesh, width: laid.width, height: laid.height, boxes: cardPresses(laid, scroll).map((b) => ({ ...b, id: `card:${b.id}` })), menu: true }] : []),
     aim(hit) {
       aimed = !!hit;
       const next = hit && hit !== "card:pane" ? hit.slice(5) : null;
@@ -1037,6 +1041,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       return cardMesh.localToWorld(local).toArray().map((n) => Math.round(n * 1000) / 1000) as [number, number, number];
     },
     dispose() {
+      unfront();
       generation++;
       dropSign();
       tunnel?.dispose();
@@ -1058,4 +1063,6 @@ export function createCrossing(o: CrossingOptions): Crossing {
       backLine = null;
     },
   };
+  const unfront = kitFront(made);
+  return made;
 }

@@ -3,7 +3,7 @@ import {reviewTrial} from "./forge-comments.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
-import { ROOT, SEALED, siteRules, fulfill } from "./lib.mjs";
+import { ROOT, GRAPHICS, SEALED, SOFTWARE, siteRules, fulfill } from "./lib.mjs";
 import { chromium } from "playwright-core";
 
 const dist = join(ROOT, "sites/forge/dist");
@@ -14,7 +14,7 @@ const origin = privateTrial ? "https://forge.bitblocks.network" : "https://forge
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
-  args: [...SEALED(), ...(process.argv.includes("--vulkan") ? ["--use-angle=vulkan", "--enable-features=Vulkan","--enable-gpu"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--ignore-gpu-blocklist"],
+  args: [...SEALED(), ...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)],
 });
 const errors = [];
 async function profile(mode) {
@@ -95,6 +95,9 @@ async function profile(mode) {
     await page.goto(origin + path);
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"]);
     if (mode === "mobile") await page.getByRole("button", { name: "Continue on mobile" }).tap();
+    // On a computer each browser greets an account once, and the workspace waits behind that.
+    if (privateTrial && mode === "desk" && !await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("forge:welcome:"))))
+      await page.getByRole("button", { name: "Start creating" }).click();
   };
   const hud = page.locator("nswp-hud");
   const tools = page.getByLabel("Forge workspace");

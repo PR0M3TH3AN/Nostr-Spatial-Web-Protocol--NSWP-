@@ -32,6 +32,7 @@ const fields = [
   "paint",
   "sky",
   "atmosphere",
+  "light",
   "motion",
   "climate",
   "fill",
@@ -182,6 +183,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
           (field === "motion" ||
             field === "climate" ||
             field === "atmosphere" ||
+            field === "light" ||
             field === "paint" ||
             field === "sea" ||
             field === "ocean" ||

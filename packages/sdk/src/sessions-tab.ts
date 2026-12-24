@@ -34,6 +34,7 @@ export function addSessionsControls(controls: Controls, o: { sessions: Sessions;
     withWhom = key;
     controls.letters.attach({
       with: () => nameOf(key),
+      key: `session ${o.pubkey() ?? ""} ${key}`,
       lines: () => threaded(s.thread(key)).map((m) => ({ key: m.id, mine: m.from !== key, who: m.from === key ? nameOf(key) : "You", text: m.text, at: m.at })),
       ordered: true,
       send: (text) => s.send(key, text),
@@ -92,7 +93,7 @@ export function addSessionsControls(controls: Controls, o: { sessions: Sessions;
     if (guestHere(controls)) return;
     if (state === "refused" || state === "off") add({ id: "sessions-again", icon: "turn", label: "Try your sessions relay again", short: "Again", act: () => s.start() });
     const row = (one: (typeof all)[number]): UiAction => ({
-      id: `sessions-${one.key.slice(0, 16)}`,
+      id: `sessions-${one.key.slice(0, 16)}`, careful: false,
       icon: "chat",
       // No on/off state: drawn as a switch, a row said "Off", which read as the session being off (2026-12-11). The
       // thread that is up says so in its words.

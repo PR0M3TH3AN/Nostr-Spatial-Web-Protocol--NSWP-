@@ -150,6 +150,11 @@
       "name": "kit.shiftDistrict",
       "reason": "Forge alone, on its Bellwater map: it moves the visitor's frame when a large ground's next part is brought in. Offered only with cfg.site \"forge\" and no room. A template world has one ground and no parts to move between.",
       "accepted": "2026-12-21"
+    },
+    {
+      "name": "import.SAID_MORE",
+      "reason": "Forge alone. While its editor is open in VR, a trigger's start decides whether the press is the menu's or the tool's, and a door behind the word More takes it. A template world has no editor: its presses go through createMenuAim, which knows the word More already.",
+      "accepted": "2026-12-24"
     }
   ]
 }

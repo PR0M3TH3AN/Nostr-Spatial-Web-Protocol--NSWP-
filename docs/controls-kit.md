@@ -50,10 +50,71 @@ addCameraControls(controls, { renderer, scene, camera,           // Picture, sel
 // each frame
 xrConsole.update(dt, camera, renderer.xr.isPresenting);
 // when a controller's ray is aimed
-const hit = xrConsole.pick(raycaster); xrConsole.aim(hit);
+const hit = xrConsole.pick(raycaster); xrConsole.aim(hit); // or, better, all of it with createMenuAim (below)
 // on select
 if (hit) xrConsole.press(hit);
 ```
+
+**Pointing at the menus, whole.** `createMenuAim` does all of a headset's pointing at the kit's menus: which button a hand
+means, what is lit, the press, the tick, and the line and dot. A page gives it what it has and where its hands point:
+
+```ts
+const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick: (hand) => input.pulse(hand, ...MENU_AIM.tick), pressed: (hand) => input.pulse(hand, ...MENU_AIM.pressed) });
+// each frame in a headset; `hands` in the order of createLeadHand, each { hand, side, down }
+menus.update(dt, camera, hands, { ray: (hand) => rayOf(hand), world: (hand) => whatOfMine(hand) });
+// on selectstart, before anything of your own: a key of the keyboard is typed as the trigger goes down
+if (menus.down(raycaster, hand)) return;
+// on select: that press was the keyboard's; else the menus', and then yours
+if (menus.up(raycaster, hand)) return;
+const on = menus.pick(raycaster);
+if (on) return menus.press(on);
+// on selectend, whatever came of it
+menus.drop(hand);
+// out of the headset
+menus.hide();
+```
+
+`world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
+line hangs low in view, in front of the room, so More gives way to a door, a button or a thing behind it: say those with `what`,
+and the same press then goes to them. The rest of the line takes no press. **A page that asks `xrConsole.pick` itself** does
+this by hand: where it answers `SAID_MORE`, look for a door or a button of your own on that ray, and press that first. That holds for a page with `createMenuAim` as well: a
+null from `menus.pick` is final, so what you do next on that press mustn't ask `xrConsole.pick` again, or the door is lit and
+More is pressed.
+
+From `world`, return `{ what, hit }` where the line and dot should show
+(`pointsTo` says when), `{ what }` where not, or null for nothing. Say `what: "floor"` for the floor: a hand that hangs points
+there, so it is the least of all. Both hands may be asked in one frame: light what the hand that has it is on
+(`MenuSeen.hand`), after `update`.
+
+**One hand points and the other hangs:** the one on something to press has the line, whichever hand that is. With both on
+something it stays with the hand that has it, until the other presses or is clearly moved there: 10 degrees or 8 cm within half
+a second (`LEAD_HAND`), as the body holds it, so walking or turning with a stick moves neither. A hanging hand sways
+about 3 degrees, and never takes it. A hand that sways off a menu's button keeps the line for 1.5 seconds (`MENU_AIM.keepsS`),
+though the other is on one. The hand that has the line is asked first, so one that only sways never takes it back. A hand that was clearly moved has it where it arrives, not while it flies past. A panel of your own joins in through `own: () => [palette]`:
+an object with `pick`, `aim` and `press` as the kit's have them, and a `boards()` that says which plane it is on and where its
+buttons are (`PressBoard`; `menu: true` where the way to it should show). **Which rows a press just beside them sets off.** A held-out hand sways, so a press up to 1.5° beside a row counts as that
+row's. The kit does that only where it does no harm: for its tabs, its Close, bars that are moved along, and those of its own rows that open, show
+or change something the same press puts back. Every other one (it pays, signs, sends, allows, hands something over, lets
+others see or hear, blocks, takes away, or goes somewhere) takes only a press on itself. The kit goes by what a row is, never
+by its words.
+
+**A row of your own takes only a press on itself until you say it is harmless,** with `careful: false`:
+
+```js
+controls.add(
+  { id: "map", section: "play", label: "Show the map", careful: false, act: showMap }, // a press just beside it counts too
+  { id: "ride", section: "play", label: "One more ride · 5 sats", act: ride },         // only a press on it
+);
+```
+
+A row that pays, signs or sends says `careful: true` itself, so that nothing else can ever decide it.
+
+**On a board of your own,** `carefulRow(row)` gives the kit's answer for a row, by its own `careful` and its `id`. Asked with only a label
+it always answers true, as no words say what a row does: decide it yourself there, or pass the row's own `careful`.
+
+The same goes for a button on a sheet you draw yourself (`WorldSheet`, `ConsolePanel`; give each its `label`, and `off: true`
+where it does nothing now) and for a crossing card's buttons (`careful: false` on "Back"). In the chat, a suggested answer's
+"Send it" and the links people wrote take only a press on themselves. Before kit 0.180.0 the kit guessed by a row's first word.
 
 **A board that people read, in a headset.** The first time somebody is in a
 headset, one line tells them where the menu is, and everything else the kit
@@ -94,11 +155,13 @@ board with `kit.readable(board)`; a scene made from the template, with
 controllers each frame and keeps the last one's target lights the right hand's
 row while the left presses another. Ask `createLeadHand()` (from `nswp-sdk`)
 which hand to aim with first: the one that last pressed (`lead.pressed(i)` on
-`selectstart`), or the other once it moves of itself, more than 2° or 2 cm
-within half a second (`LEAD_HAND`; a hand held still never takes it). Each
+`selectstart`), or the other once it is clearly moved, more than 10° or 8 cm
+within half a second, at most once a second (`LEAD_HAND`; an arm that only
+sways never takes it, nor does walking or turning with a stick). Each
 frame, `lead.order(poses, seconds)` gives the hands lead first; light the
 first target found (a menu row, a panel, a door, the floor) and nothing from
-the other hand. Our worlds' page does (`state.aimLit` says what, for trials:
+the other hand. "Nothing" includes the floor: a hanging hand points there, and may lead. `createMenuAim` (above)
+sees to all of that by itself. Our worlds' page does (`state.aimLit` says what, for trials:
 `trials/two-hands-aim.mjs`); the template's takes it with the release after.
 
 ## Adding to it
@@ -107,7 +170,7 @@ the other hand. Our worlds' page does (`state.aimLit` says what, for trials:
 |---|---|
 | A button | `controls.add({ id, label, icon, section, act })`. Add `hotbar: true` to keep it at hand, `on: () => boolean` if it is on or off |
 | A section | `controls.addSection({ id, label, icon, note })`. The note is where to say what a visitor should know first |
-| Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on it show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
+| Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on that word show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
 | What is being pointed at | `controls.setTarget("World B, at example.org")` |
 | Still loading, though they are in | `controls.setLoading({ fraction: 0.4, words: "Loading the arena" })`, and `controls.setLoading(null)` when it is done. Plain text, at most 80 characters; nothing is held up by it |
 | An icon | One line of SVG path data in `packages/sdk/src/ui/icons.ts`. Both renderers draw from it. The names a row's `icon` may be: `home`, `turn`, `room`, `leave`, `mic`, `micOff`, `list`, `vr`, `exit`, `look`, `help`, `menu`, `door`, `link`, `save`, `play`, `pause`, `next`, `previous`, `rewind`, `forward`, `shuffle`, `repeat`, `music`, `pin`, `step`, `size`, `full`, `motion`, `check`, `camera`, `selfie`, `record`, `panel`, `note`, `sound`, `soundOff`, `you`, `close`, `key`, `chat`, `people`, `bag`, `trophy`, `tip`, `invite`, `sit`, `stand`, `coin`, and for sculpting, `raise` (a mound with a plus: ground made) and `dig` (a shovel: ground taken away) |
@@ -362,7 +425,8 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Swings a thing into a shape of the world (`strikes: true`) | A strike: `onStrike(slot, met, { at, speed, velocity })`, at least 1 m/s where it met, one on one thing per 0.3 s, no help. A slower push is a touch, and nothing |
 | Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
-| Points a hand at something its trigger would act on now, in a headset: the menu, a keyboard, a panel, a card, a sign or seat in reach, a person, a door in reach | A short white line from the controller's tip, fading out after 28 cm, and a small dot on the thing, 0.8° across to the eye however far it is, with a thin dark edge. Only from the hand that leads. Nothing over the floor, on what is out of reach, on the world behind an open menu, while they move faster than 0.6 m a second, or from a hand whose trigger is the held thing's (`createPressPointer`, `pointsTo`, `PRESS_POINTER`, from `nswp-sdk/three`) |
+| Points a hand at something its trigger would act on now, in a headset: the menu, a keyboard, a panel, a card, a sign or seat in reach, a person, a door in reach | A short white line from the controller's tip, fading out after 28 cm, and a dot on the thing, 0.9° across to the eye however far it is: a small bright middle in a see-through disc, so that a word under it can be read. Only from the hand that leads. Nothing over the floor, on what is out of reach, on the world behind an open menu, while they move faster than 0.6 m a second, or from a hand whose trigger is the held thing's (`createPressPointer`, `pointsTo`, `PRESS_POINTER`, from `nswp-sdk/three`) |
+| Points a hand at an open menu, a keyboard or a card, or near it, in a headset | On a button: it is lit, with a white line round it and a light over it (`SHEET_LOOK.aimed`; the menu's own colour only ever says what is open or on), the dot is large and see-through, and the hand feels one light tick as it arrives. On an empty place: a smaller, plain dot, 0.6° across. Up to 15° outside the menu's edge: the line, faint, along the hand, and the same plain dot on the edge nearest to where it points, so it shows which way to go; not from the hand that wears the menu. A press up to 1.5° beside a button is that button's, where no other is as near, and what is lit is what is pressed. Never one that pays, signs, sends, allows, deletes, leaves or the like (`careful`, above): only a press on the row itself is one. With nothing open, none of this (`createMenuAim`, `MENU_AIM`, from `nswp-sdk/three`) |
 | Brings a hand within 35 cm of a thing that can be taken | A soft ring round the place to hold, in the world's accent. Where a squeeze takes the thing, it is smaller, bright and filled, with one light buzz. One for each hand, on what that hand would take; no line and dot from that hand meanwhile. None on what may not be taken, what the other hand holds, while a menu is open, or while they move faster than 0.6 m a second (`GRAB_MARK`, from `nswp-sdk/three`) |
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
@@ -592,8 +656,37 @@ other page of the kit's in a frame between the two lines.
 ### Speaking instead of typing
 
 `panels.keyboard.voice` is one button's worth of speech: press to start,
-press again to finish, and the words are typed. The drawn keyboard has a
-**Speak** key wherever something can do the work.
+press again to finish, and the words are typed. The drawn keyboard always has a
+**Speak** key, in the same place. Where nothing can listen it is dim, and says so when it is pressed.
+
+```js
+panels.keyboard.voice.toggle({ onText: (words) => field.value += words, say: (line) => status.textContent = line });
+panels.keyboard.voice.add(clipListener({ name: "my computer", stays: "yours", transcribe: (pcm, lang) => sendSomewhereOfTheirs(pcm, lang) }));
+```
+
+- **Who turns the sound into words is the whole question.** A visitor's own
+  computer is preferred when one is connected
+  ([`browser/bridge.md`](../browser/bridge.md)). Otherwise the browser's own
+  recognition is used where it exists, on the device where the browser can.
+- **Where the browser would send the sound away, the visitor is told first,**
+  once, and a second press goes ahead.
+- **Speaking never presses Enter.** Words come back as one line.
+- **Nothing is said twice.** The kit records, and a listener only turns the sound into words, a stretch at each pause. Where one
+  fails, the next gets the same sound from the end of the last settled words; where all do, the recording is kept in the page's
+  memory, and pressing Speak tries again. It is gone once the words are there or the keyboard is closed.
+- **The room doesn't hear them meanwhile,** and the keyboard says so. It hears them again as they finish, or as the
+  keyboard closes, or as anything fails. `createPresence` sees to it for
+  every voice on the page, one of your own from `createVoice` too.
+- **The headset taken off, or its session over,** ends the recording as a press on Speak would, and the words still come. At a desk they may look at
+  another page while they speak. The kit's keyboard knows its session; a voice of your own is told it:
+  `createVoice({ session: () => renderer.xr.getSession() })`.
+- **A listener of your own** is a `Listener` (`packages/sdk/src/listen.ts`): it takes 16-bit, one-channel sound at 16,000 a
+  second. `clipListener` makes one of anything that turns a clip of up to 9 seconds into words, `""` where there are none. `stays` says where the sound goes:
+  `"here"`, `"yours"` or `"away"`, tried in that order (`LISTEN_ORDER`), and one that sends it away only after the visitor's yes.
+- **BitBrowser** can be such a listener on the headset, from the release that has it: the kit takes it up by itself, in a page that
+  isn't in a frame.
+- A browser's own recognition can't be handed a recording, so it is used where no listener can hear.
+- Not every browser has it. `voice.source` is null where nothing can listen: that is when the key is dim.
 
 ### Pasting
 
@@ -606,20 +699,6 @@ never seen by the page, and says so in place of its title (`PASTE_SAID`).
 Where there is none, it says what every row that reads what was copied says
 (`copiedRefused`): in a world shown inside another page, why, and to open the
 world by its own address. An empty clipboard says so too.
-
-```js
-panels.keyboard.voice.toggle({ onText: (words) => field.value += words, say: (line) => status.textContent = line });
-panels.keyboard.voice.add(computerVoice("my computer", (pcm, lang) => sendSomewhereOfTheirs(pcm, lang)));
-```
-
-- **Who turns the sound into words is the whole question.** A visitor's own
-  computer is preferred when one is connected
-  ([`browser/bridge.md`](../browser/bridge.md)). Otherwise the browser's own
-  recognition is used where it exists, on the device where the browser can.
-- **Where the browser would send the sound away, the visitor is told first,**
-  once, and a second press goes ahead.
-- **Speaking never presses Enter.** Words come back as one line.
-- Not every browser has it. Where nothing can listen there is no Speak key.
 
 ### A keyboard in the headset
 
@@ -634,17 +713,45 @@ In a world made from the template, a scene asks with `ctx.ask({ title, maxLength
 box on the page on a flat screen, one at a time, and `null` where they gave up, went through a door or took the headset
 off. The console's own rows are written the same way.
 
-- It comes up low in front of the visitor, leaning back like something on a
-  desk, with what they have written above the keys.
-- Letters, a second layer of numbers and marks, shift (once for one capital,
-  twice to stay), and a capital at the start of each sentence.
+- **For a field of the console it is the lower part of the console.** The keys are on the menu's own sheet, right under the
+  field that was pressed, with the menu's colours and corners. The menu comes forward to be written in, 66 cm from the
+  eyes and square to them, and goes back to the arm afterwards. Another tab or row pressed meanwhile ends the writing and is
+  then done.
+- **What was typed and not sent waits in its field,** where that is safe. In the chat panel it waits for the room, for the feed
+  or for the one conversation, each by itself; `controls.letters.attach({ key })` says which conversation it is, since two
+  people can share a name, and without `key` it is forgotten when a conversation is put up again. A row says what it is about:
+  `about: "search"`, or `about: () => sign.id` where it depends on what is chosen. It waits for that thing alone, and only while
+  `holds` is as it was. A row that doesn't say opens with what it holds, every time. Whenever somebody signs in or out, all of
+  it is forgotten.
+- **The headset's session over, the keyboard is put away,** as Close puts it away, and takes no key at the desk. Words still
+  being worked out are waited for first; nothing is sent. A scene that asked gets `null`.
+- **Asked for by your scene, with no menu up, it is a sheet of its own** with the same look: your title, the field and the keys.
+- It goes along as a stick walks or turns the visitor, and comes after them when they turn or step well away themselves. It
+  is drawn over the room, so it is never behind a wall, and under the visitor's hands.
+- Letters with a row of numbers, two more pages of signs and accented letters, shift (once for one capital, twice to stay), and
+  a capital at the start of each sentence. There is a cursor: press in the words, or use the arrows.
+- `does: "Search"` names the key that ends it, for `ask` and for a `kind: "field"` row. Left out, a row's own first word is
+  taken where it is one like Search, Send or Save, and "Done" elsewhere.
+- **The keys fit what is asked** where a row, or `ask`, says so with `fits`: `"number"` opens on a pad of large keys with the full stop
+  and the minus, `"color"` on one with 0 to 9, A to F and #. `"plain"` is for an address, a key or a search: the letters, with no
+  capital put in at the start. From a pad, ABC brings the letters. What is typed isn't checked: that stays the row's own to do.
+- **The key under the hand as the trigger goes down is the one typed,** at once, whichever hand it is and wherever it dips
+  to while it pulls. What ends the writing (Close, Done), and Speak, Paste, Clear and the headset's own keyboard, wait until the
+  trigger is let go. A page has this through `createMenuAim`'s `down`, `up` and `drop`; one that calls `panels.press()` on
+  `select` types as the trigger is let go, as before.
+- **No place among the keys types nothing:** between two it is the nearer. Never one that ends the writing.
+- Each hand has the menus' white light on its own key, brighter as it is pressed. Delete, and a terminal's arrows, go on while held.
+- **A row that is typed into opens with what it holds** where it says so: `holds: () => sign.words` on a `kind: "field"` row.
+  Cleared there and sent, that row's `act` is given `""`; a row that holds nothing is never sent empty words.
+  It stays in the page: a client above is never told it.
 - **A real keyboard types into it too,** and so does a paste. While it is up,
   nothing behind hears the keys: no walking, no shortcuts.
 - **It is in front of everything.** Its keys are found by `panels.pick()` and
   pressed by `panels.press()`, with no wiring of their own. A world that has a
-  console should ask `panels.keyboard.pick()` before its console, and put the
-  console away while `panels.keyboard.open`: the two come up in the same
-  place.
+  console asks `panels.keyboard.pick()` before its console (`createMenuAim` does), and puts the console away while
+  `panels.keyboard.open && !panels.keyboard.inMenu`. Pass `createConsole` your `ask` whole, `ask: (o) => panels.keyboard.ask(o)`:
+  that is how the menu's own fields get their keys. A page that puts the console away for every keyboard still works: the
+  keys then come up on a sheet of their own.
 - **The headset's own keyboard,** where its browser offers one to a page, is
   one key away. It is the visitor's choice, because it has been tried on no
   headset here.
@@ -666,8 +773,16 @@ A `custom` panel shows a texture the page draws, and can hear about it:
 ```js
 panels.open({ kind: "custom", title: "Scores", texture, aspect: 16 / 9,
   onPress: (x, y) => {},      // where on the picture, each from 0 to 1, y downwards
+  buttons: () => [{ id: "week", x: 0.05, y: 0.8, w: 0.2, h: 0.12, careful: false }], // what can be pressed on it now, in the same measure
   onClose: () => {} });
 ```
+
+**Name its buttons,** and the kit lights the one pointed at, by a hand or a mouse, and a hand's pointer finds it as it finds
+a menu's: the larger dot and the light tick. A press still comes to `onPress`, with where. `buttons` is asked each time, so a
+picture drawn anew needs nothing said. A button takes only a press on itself until it says `careful: false`; then a hand's
+press just beside it counts too. Say that of one that only shows or changes something the same press puts back (another
+page, another week). `off: true` is one that does nothing now. The world's details panel and the terminal's row of buttons are
+named this way.
 
 It is never kept between visits. The terminal panel (`nswp-sdk/terminal`,
 [`browser/bridge.md`](../browser/bridge.md)) is one of these. That entry is
@@ -1113,7 +1228,7 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     switches: [{ id: "mic", label: "Bring your microphone", on: false }],
     choices: [{ id: "as", label: "Go as", options: [{ id: "name", label: "By name" }, { id: "guest", label: "A guest" }], chosen: "name" }],
     pages: [{ id: "more", label: "More about this place", lines: [{ text: "..." }] }],
-    buttons: [{ id: "back", label: "Back" }, { id: "go", label: "Go" }], lead: "go", // three at most
+    buttons: [{ id: "back", label: "Back", careful: false }, { id: "go", label: "Go" }], lead: "go", // three at most
     countdown: 5, // on the card, with Cancel: at 0 it answers "timeout", and moves nothing
   });
   // answer: { button: "go" | "back" | "cancel" | "timeout", switches: { mic: true }, choices: { as: "guest" } }
@@ -1188,12 +1303,20 @@ leave by it, as through any door:
 leaving: async (to) => { await crossing.leave(to); return { ...travelling(), moving }; }
 ```
 
-**Their agents** are their own client's to show, in its room, never a world's. Under Travel, `addViewControls` adds
-**"BitAgents · opens in your room"** (`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row
-(an Airlock on a site the page names). Pressed, it leaves by the same `leaving`, with `who=agents` on the door back
-(`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back. They come back where
-they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they stand with `createStay`
-puts them back on arrival when `stay.cameBack` says so:
+**Their agents** are their own client's to show, never a world's. Under Travel, `addViewControls` adds a **BitAgents** row
+(`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row (an Airlock on a site the page
+names). It takes the first way that works where the visitor is, and a world has nothing to add for any of them:
+
+1. **"BitAgents"**, in a browser that shows a page's window in the headset (`nswp.can("windows")`, BitBrowser): their
+   client's own `/agents/` page opens over the world, from the press. They stay in VR and in the world. It is opened
+   with `noopener`: the world has no handle on it and can't tell whether it opened.
+2. **No row**, while their client lends this world its BitAgents tab ("A tab the client lends", above): it is in the
+   menu already.
+3. **"BitAgents · opens in your room"**, anywhere else. Pressed, it leaves by the same `leaving`, with `who=agents` on the
+   door back (`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back.
+
+After 3 they come back where they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they
+stand with `createStay` puts them back on arrival when `stay.cameBack` says so:
 
 ```js
 const stay = createStay();
@@ -1201,7 +1324,39 @@ const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
 ```
 
 Under a client that draws the menu, the world doesn't describe the row upward: the client's own BitAgents stands in its
-place. In an engine's menu it is `agentsRow`, and the engine is told `{ type: "agents" }` and calls `NSWP.agents(state)`.
+place. An engine's menu has the same row (`agentsRow`): it opens the window by itself, and only for the room is the engine
+told `{ type: "agents" }`, to call `NSWP.agents(state)`.
+
+### A comment to their agents
+
+`addViewControls` also adds **"Comment to an agent"** under Travel (`addCommentTool`, packages/sdk/src/comment-tool.ts). It
+closes the menu, and then the pen has the presses:
+
+- **At a desk and by touch:** a press is a pin, a press held and moved a line. The other mouse button looks round; so does
+  "Look round" on its card, for touch. Escape puts it away and keeps what is drawn.
+- **In a headset:** the trigger of either hand, on what is there, or in the air from the hand's tip ("Pen: in the air").
+  The arch on the forearm still opens the menu, and with the menu up the trigger is the world's again.
+- Where there is nothing to draw on, it is in the air at arm's length.
+
+Then the words, said or typed, and **Send to an agent**, **Save for later** or **Throw away**. Sending only lays it ready in
+their BitAgents ([NSWP-19](../protocol/19-spatial-comments.md)); a guest can where their client's page is above the world.
+What isn't sent stays in this browser, for this world, at most 20: pins that only they see, and "Comments not sent" in the menu.
+Where the browser's store for the site is full, or it keeps nothing, the sheet says so as soon as the pen is out. **Save for later** then leaves
+the words on the sheet (a second press puts the comment away until they leave), and **Send to an agent** works as ever.
+
+It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
+
+```js
+await addViewControls(controls, { renderer, rig, camera, comments: false });              // no comments here
+await addViewControls(controls, { renderer, rig, camera, comments: {
+  place: () => level.id,                                                                   // several places on one page
+  world: () => ({ id: level.id, name: level.name, revision: level.version }),              // what a comment says of it
+} });
+```
+
+A world that reads the session's `selectstart` itself is asked after the tool if it listens after `addViewControls` has
+taken the session. One that reads the trigger off the gamepad each frame still sees it pressed while somebody draws: read
+`selectstart` instead, or turn the tool off.
 
 ### What a visitor prefers, in every world
 
@@ -1480,7 +1635,12 @@ at a desk, on a phone and in a headset:
   with no main button.
 - **Your things,** each with its own icon: **Account**, **Files**,
   **Purchases** and **Wallet** (`walletAction`). The sign-in address is named
-  once, in the tab's note, never in every row.
+  once, in the tab's note, never in every row. In a headset whose browser shows a page's window there
+  (`windowsShownInVr()`, BitBrowser), each opens the sign-in address's own page over the world, from the press, with
+  `noopener`: the visitor stays in VR, with everything that page has, and the world has no handle on it and can't tell
+  whether it opened. A world adds nothing for it. This comes before the menu's own Wallet and Files tabs, which are for
+  whoever chose BitLogin inside VR in any other browser. A guest's rows stay as they were, since such a window can't
+  see this world's guest.
 **Where the browser shows windows in VR** (`windowsShownInVr()`, BitBrowser:
 browser/spec.md section 4), signing in in a headset is a desk's: You's row
 reads **Sign In**, and opens BitLogin's own sign-in window over the world
@@ -1520,7 +1680,11 @@ device (`"file"`, which is no window), goes out as above.
 
 When who they are here changes, the HUD says so once at the top centre of
 the view: their picture and name under "Signed in as", for a few seconds, and
-"Signed out" the same way. It reads the card at the head of You, so a client
+"Signed out" the same way. It never lies over a button: where your page has a
+bar of its own along the top, it stands just below it, and with no room there it
+is said as a line. It sees buttons in open shadow roots too. Those
+drawn on a canvas it can't see: say where they are with `addViewCover`, which
+keeps what a visitor holds clear of them as well. It reads the card at the head of You, so a client
 that fills that card in its own room (`card` on the section) gets the same
 badge. Nothing is shown to a guest who never signed in.
 
@@ -1772,6 +1936,13 @@ BitAgents panels, at `nswp-sdk/ui`):
   Send on the empty box at a desk, or the trigger on "Send it" in the
   headset. It's never sent on its own, and once it's sent the same words
   aren't suggested again. When there's no suggestion, nothing is drawn.
+- **Each side of the panel keeps its own words.** What a visitor typed and
+  hasn't sent waits with the room, the feed or the conversation it was typed
+  for. If that goes away while they write, the box is let go of, the panel
+  says so, and nothing is sent. Say which conversation it is with `key` in
+  `controls.letters.attach({ ..., key })`: the other person's public key, or
+  a session's id. Without it the words are forgotten once another
+  conversation is put up. All of it is forgotten at sign-in and sign-out.
 
 A world's own Messages tab can't sign in to relays yet: its signer, the
 visitor's sign-in address, signs a relay sign-in only for the owner's
@@ -2235,7 +2406,9 @@ in the visitor's saves for the world, and moves it each frame.
   (`TALK_PANEL.underFace`), and further off if it must.
 - **Each line is a thing `interact` means:** a click, a tap, or pointing
   and the trigger says it, through the same press as everything else. The
-  press that opened it never chooses (400 ms).
+  press that opened it never chooses (400 ms). The line under a mouse is
+  marked, and in a headset the line a hand points at is lit, and no other; only a press on it says it. In a page
+  of your own that points with `createMenuAim`, hand it the open ones: `own: () => (talk.isOpen ? [talk] : [])`.
 - **Keys at a desk, while it is open:** ↑ and ↓, or the wheel, move the
   mark; F or Enter says it. They are its own then: they don't walk or use
   what is ahead. W and S still walk; ← and → still step. On a casual desk

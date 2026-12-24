@@ -23,18 +23,21 @@ export function cardGeometry(card: Card, solid: T.BufferGeometry) {
 }
 
 const turn = heights.slice(1).map((h, i) => Math.sin(((h + heights[i]) / 2) * Math.PI / 180).toFixed(5));
+/** On a map zoomed far out, the crown's own picture serves from 60 degrees up: a tipped table is looked at from about 69. */
+const early = Math.sin(Math.PI / 3).toFixed(5), near = turn[turn.length - 1];
 /** Goes before the vertex shader's own code. `forgeEye` is where the head is, in the plants' own space. */
 export const cardPars = `uniform vec4 forgeCard; uniform vec4 forgeBox[${heights.length}]; uniform vec4 forgeRow[${heights.length}]; uniform vec4 forgeFit[${heights.length * sides}]; vec3 cardRight, cardUp, cardOut; vec2 cardUv, cardAt;
 void standCard(vec3 eye) {
   mat3 m = mat3(instanceMatrix); float size2 = dot(m[0], m[0]);
   vec3 to = normalize(((eye - instanceMatrix[3].xyz) * m) / size2 - forgeCard.xyz);
-  float side = floor(atan(to.z, to.x) / ${((2 * Math.PI) / sides).toFixed(6)} + .5);
-  float row = step(${turn[0]}, to.y) + step(${turn[1]}, to.y);
-  float a = side * ${((2 * Math.PI) / sides).toFixed(6)}, e = row < .5 ? ${(heights[0] * Math.PI / 180).toFixed(5)} : row < 1.5 ? ${(heights[1] * Math.PI / 180).toFixed(5)} : ${(heights[2] * Math.PI / 180).toFixed(5)};
+  // Straight above there is one picture, of the crown alone, and it lies still while the eye goes round.
+  float crown = mix(${early}, ${near}, smoothstep(.04, .1, length(modelMatrix[0].xyz)));
+  float row = ${turn.slice(0, -1).map((t) => `step(${t}, to.y)`).join(" + ")} + step(crown, to.y), side = row > ${(heights.length - 1.5).toFixed(1)} ? 0. : floor(atan(to.z, to.x) / ${((2 * Math.PI) / sides).toFixed(6)} + .5);
+  int at = int(row + .5);
+  float a = side * ${((2 * Math.PI) / sides).toFixed(6)}, e = ${heights.slice(0, -1).map((h, i) => `at == ${i} ? ${(h * Math.PI / 180).toFixed(5)} : `).join("")}${(heights[heights.length - 1] * Math.PI / 180).toFixed(5)};
   vec2 d = vec2(cos(a), sin(a));
   cardOut = vec3(cos(e) * d.x, sin(e), cos(e) * d.y); cardRight = vec3(d.y, 0., -d.x); cardUp = vec3(-sin(e) * d.x, cos(e), -sin(e) * d.y);
-  vec4 box = row < .5 ? forgeBox[0] : row < 1.5 ? forgeBox[1] : forgeBox[2];
-  vec4 part = row < .5 ? forgeRow[0] : row < 1.5 ? forgeRow[1] : forgeRow[2];
+  vec4 box = forgeBox[at], part = forgeRow[at];
   side = mod(side, ${sides}.);
   vec4 fit = forgeFit[int(row * ${sides}. + side + .5)];
   cardAt = mix(fit.xy, fit.zw, position.xy * .5 + .5);

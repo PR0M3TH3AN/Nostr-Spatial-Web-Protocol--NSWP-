@@ -47,7 +47,7 @@ import { ARM_MENU, ARM_TILE } from "./arm-up.js";
 import { reportSettings } from "./settings.js";
 import { enginePresence } from "./engine-presence.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
-import { AGENTS_ROW } from "./ui/agents-row.js";
+import { agentsRowOf } from "./ui/agents-row.js";
 import { accountAction, addSavesControls, filesAction, libraryAction, keepGuestAction, otherSignInAction, switchAccountAction, walletAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, signInFacts, worldGate, worldPeople, worldSaves, worldSigner } from "./ui/identity.js";
 // Loaded with the script, so that the page's `here` says this world speaks the menu's words (menu-above.ts): where
 // its client above has the menu, this script draws none, and describes what the engine added upward.
@@ -327,10 +327,11 @@ export function roomChanged(state: string): void {
  * (`identityHost`), and never as a second sign-in where a signer was named. Each tells the engine (`figure`,
  * `identity`). The page's own sign-in rows are offered whatever brought them.
  */
-/** The BitAgents row (ui/agents-row.ts), told to the engine, which leaves with `agents()` as it leaves with `sign_in()`. */
-export function agentsRow(tell: () => void): UiAction {
-  return { id: "agents", section: "travel", icon: "chat", label: AGENTS_ROW.label, short: AGENTS_ROW.short, hidden: () => identityHost() === null, act: tell };
-}
+/**
+ * The BitAgents row (ui/agents-row.ts), the same as a page's own. Where the browser shows a window in the headset it opens
+ * there and the engine hears nothing; else the engine is told, and leaves with `agents()` as it leaves with `sign_in()`.
+ */
+export const agentsRow = (controls: Controls, tell: () => void): UiAction => agentsRowOf(controls, tell);
 
 export function whoRows(tell: (type: "figure" | "identity") => void): UiAction[] {
   return [
@@ -445,8 +446,8 @@ export function menu(options?: string): string {
       libraryAction(c, xr),
       walletAction(c, xr),
       ...whoRows((type) => tell({ type })),
-      // Their agents, in their own room, and back here (ui/agents-row.ts): the engine leaves with `agents()`.
-      agentsRow(() => tell({ type: "agents" })),
+      // Their agents (ui/agents-row.ts): over this world where the browser can, else the engine leaves with `agents()`.
+      agentsRow(c, () => tell({ type: "agents" })),
     );
     // BitLogin inside VR, where the visitor chose it (ui/vr-way.ts): its questions, drawn in the engine's menu too.
     addVrWayControls(c, { presenting: () => vr.presenting });
@@ -955,5 +956,5 @@ export function door(entry: string): void {
   }
   if (doors.has(id) || doors.size >= 24) return;
   doors.set(id, words(d.label, 80) || "A door");
-  controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id) ?? "A door", short: "Door", act: () => tell({ type: "door", id }) });
+  controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id) ?? "A door", short: "Door", careful: true, act: () => tell({ type: "door", id }) });
 }

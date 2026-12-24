@@ -37,6 +37,8 @@ export function materialUsers(s: Studio, slot: Slot) {
     const n = s.marks?.filter((m) => m.kind === "pond" || m.kind === "river").length ?? 0;
     if (n || s.sea !== undefined) parts.push(s.sea !== undefined ? "the water level" : plural(n, "water stroke"));
   }
+  const faces = s.blocks.reduce((n, b) => n + (b.skins?.filter((k) => k.finish === slot).length ?? 0), 0);
+  if (faces) parts.push(plural(faces, "single wall face"));
   if (!parts.length) return "Not used in this world yet.";
   return "Used by " + parts.join(", ") + ". Changes apply to all of them.";
 }

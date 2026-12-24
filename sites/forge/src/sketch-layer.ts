@@ -5,6 +5,7 @@ import { contains, isStrip, solids, worldPoint, type Point } from "./voxel/sketc
 import { roofHeight, type Block } from "./voxel/studio.js";
 
 import { surfaceKind } from "./finishes.js";
+import { RoomSkins, type SkinRows } from "./skin-draw.js";
 const triangulate = (rim: Point[]) =>
   T.ShapeUtils.triangulateShape(
     rim.map((p) => new T.Vector2(...p)),
@@ -84,6 +85,9 @@ export class SketchLayer {
     ix.needsUpdate = true;
   }
   private finishKind = 0;
+  /** Set for a world with materials on single walls: then every corner says which row of the table it takes. */
+  rows?: SkinRows;
+  private row = 0;
   private readonly color = new T.Color();
   constructor(private preview = false, measured?: T.MeshLambertMaterial) {
     const material = preview
@@ -123,15 +127,22 @@ export class SketchLayer {
     const kinds = new T.BufferAttribute(new Uint8Array(n), 1).setUsage(T.DynamicDrawUsage);
     if (this.vertices) kinds.array.set(g.getAttribute("finishKind").array);
     g.setAttribute("finishKind", kinds);
+    if (this.rows || g.hasAttribute("skinRow")) this.reserveRows(n);
     const ix = new T.BufferAttribute(new Uint32Array(n * 3), 1).setUsage(T.DynamicDrawUsage);
     if (this.indices) ix.array.set(g.index!.array);
     g.setIndex(ix);
     this.capacity = n;
   }
+  private reserveRows(n: number) {
+    const old = this.geometry.getAttribute("skinRow"), rows = new T.BufferAttribute(new Uint16Array(n), 1).setUsage(T.DynamicDrawUsage);
+    if (old) rows.array.set(old.array);
+    this.geometry.setAttribute("skinRow", rows);
+  }
   private vertex(p: Point, y: number, n: T.Vector3) {
     const i = this.vertices++,
       attrs = this.geometry.attributes;
     attrs.finishKind.setX(i, this.finishKind);
+    if (this.rows) attrs.skinRow.setX(i, this.row);
     attrs.position.setXYZ(i, p[0], y, p[1]);
     attrs.normal.setXYZ(i, n.x, n.y, n.z);
     attrs.color.setXYZ(i, this.color.r, this.color.g, this.color.b);
@@ -223,6 +234,8 @@ export class SketchLayer {
     const cells: Cell[] = [],
       bounds = new T.Box3();
     const first = this.indices;
+    if (this.rows && this.capacity && !this.geometry.hasAttribute("skinRow")) this.reserveRows(this.capacity);
+    const skins = this.rows && block.skins ? new RoomSkins(block, this.rows) : undefined;
     let trim: number | undefined, roof: number | undefined;
     const strip = isStrip(block),
       list = solids(block);
@@ -271,8 +284,11 @@ export class SketchLayer {
       // Top faces must wind clockwise in XZ. Earcut returns the opposite.
       const top = (i: number) => (levels ? levels[i] : hi);
       const bottom = (i: number) => (levels ? levels[i] - thickness : lo);
+      this.row = skins?.cap(solid, true) ?? 0;
       for (let i = 0; i < n; i++) this.vertex(rim[i], top(i), up);
+      this.row = skins?.cap(solid, false) ?? 0;
       for (let i = 0; i < n; i++) this.vertex(rim[i], bottom(i), down);
+      this.row = 0;
       if (floor) {
         for (const [i, j, l] of triangulate(rim)) {
           if (!rise) this.tri(base + l, base + j, base + i);
@@ -296,6 +312,7 @@ export class SketchLayer {
           .set(q[1] - p[1], 0, p[0] - q[0])
           .normalize()
           .multiplyScalar(clockwise ? -1 : 1);
+        this.row = skins?.side(solid, normal.x, normal.z) ?? 0;
         const edge = (r: Point, k: number) => {
           if (strip && !(i % 2)) {
             const other = rim[3 - k];
@@ -314,6 +331,7 @@ export class SketchLayer {
           this.tri(v + 1, v + 3, v + 2);
         }
       }
+      this.row = 0;
       if (rise) {
         cells[cells.length - 1].peak = hi + rise;
         bounds.max.y = hi + rise;

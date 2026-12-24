@@ -1,7 +1,9 @@
+import { places, placesLimit, readSow, type Sow } from "../sown.js";
 import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
-import {readOpenings,type Opening} from "./openings.js";
+import {entrance,readEntrance,readGone,readOpenings,stairWidth,type Host,type Opening} from "./openings.js";
 import {architecture} from "./architecture.js";
+import {readSkins,type Skin} from "./skins.js";
 import {readLoft,type Loft} from "./inn.js";
 import { pondBounds } from "./pond.js";
 import {largeLimits,checkRegions} from "../regional-budget.js";
@@ -39,10 +41,17 @@ export type Face = (typeof faces)[number];
 export interface Block {
   loft?: Loft;
   openings?: Opening[];
+  /** Walls taken out of a room (see `readGone`). */
+  gone?: Host[];
+  /** Materials of single walls, the floor or the ceiling (see `readSkins`). */
+  skins?: Skin[];
   frame?: Frame;
   sketch?: Sketch;
   cladding?: "boards" | "stone" | "panels";
   door?: Face;
+  /** The size of the entrance in mm where it isn't the standard one (see `readEntrance`). */
+  doorWidth?: number;
+  doorHeight?: number;
   steps?: number;
   base?: number;
   /** Editable width of the grading zone around a room, in mm. */
@@ -148,6 +157,8 @@ export type Mark = {
   followBank?:number;
   /** A river that opens where it meets a lake or the sea (format 17). One without it keeps the width it was painted with. */
   joins?:true;
+  /** A wood of any plants, grown from a rule (format 21). `scale` is then in percent of a real plant. */
+  sow?:Sow;
   /** Where it opens, worked out from the other water each time. Never saved. */
   flare?:Flare[];
   enclosed?:true;/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;/** Forests: scale is in percent of a real plant. Older ones count from the small sizes. */real?:true;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
@@ -159,6 +170,7 @@ function marks(input:Mark[]|undefined,half:number){
     if(!layers.includes(m.kind)||!Array.isArray(m.points)||!m.points.length||m.points.length>96)throw Error("Invalid landscape stroke.");
     if(m.fringe!==undefined&&m.kind!=="forest")throw Error("Unexpected forest edge.");
     if(m.real!==undefined&&(m.real!==true||m.kind!=="forest"))throw Error("Invalid plant size.");
+    if(m.sow!==undefined&&(m.kind!=="forest"||m.mix!==undefined||m.real!==undefined))throw Error("Invalid planted area.");
     let mix:ForestMix|undefined;
     if(m.mix!==undefined){
       if(m.kind!=="forest"||!Array.isArray(m.mix)||m.mix.length!==4)throw Error("Invalid forest mix.");
@@ -210,8 +222,9 @@ function marks(input:Mark[]|undefined,half:number){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(m.joins&&m.kind==="river"?{joins:true as const}:{}),...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{})}:{})};
+    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(m.joins&&m.kind==="river"?{joins:true as const}:{}),...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{}),...(m.sow===undefined?{}:{sow:readSow(m.sow)})}:{})};
   });
+  if(list.reduce((sum,m)=>sum+(m.sow?places(m):0),0)>placesLimit)throw Error("Too much planted at once. Paint a smaller area, or fewer grasses.");
   return list.length?list:undefined;
 }
 export interface Studio {
@@ -242,6 +255,11 @@ export interface Studio {
   blocks: Block[];
   lights: Lamp[];
   atmosphere?: Day;
+  /**
+   * What a builder chose instead of the deep light with its shadows (world format 19): `soft`, the light of before the
+   * stronger sun, or `bare`, the deep light without shadows.
+   */
+  light?: "soft" | "bare";
   climate?:Climate;
   sky: number;
   fill: number;
@@ -271,6 +289,10 @@ function n(x: number, min: number, max: number) {
 function finish(f: Finish) {
   if (f !== "gray" && f !== "orange") throw Error("Unknown material.");
   return f;
+}
+function chosenLight(v: unknown): "soft" | "bare" {
+  if (v !== "soft" && v !== "bare") throw Error("Invalid light.");
+  return v;
 }
 export function layout(input: unknown,half=32000,tall=false): Studio {
   // Only recipes with a landscape layer extend the vertical domain.
@@ -319,21 +341,25 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       if (b.roofPitch !== undefined) n(b.roofPitch, 5, 60);
     }
     if (b.roof && p.y + h + roofHeight(b) > top) throw Error("Lower the roof to fit the map.");
+    const doorway=readEntrance(b);
     if (b.steps !== undefined) {
+      const wide = stairWidth(b);
       const run = stairCount(n(b.steps, 100, 3000)) * 320;
       const side = b.door ?? "+Z";
       const across = side.endsWith("X");
-      const x = across ? p.x + (side === "+X" ? w : -run) : p.x + w/2-900;
-      const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
-      if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
+      const x = across ? p.x + (side === "+X" ? w : -run) : p.x + w/2-wide/2;
+      const z = across ? p.z+d/2-wide/2 : p.z + (side === "+Z" ? d : -run);
+      if ((!b.sketch && !boundsOK(frame,x,z,across ? run : wide,across ? wide : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
-    const openings=readOpenings(b);
+    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
       ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
       ...(sketch ? { sketch } : {}),
       ...(openings ? { openings } : {}),
+      ...(gone ? { gone } : {}),
+      ...(skins ? { skins } : {}),
       ...(frame ? { frame } : {}),
       ...(b.openingProfile ? {openingProfile:b.openingProfile} : {}),
       ...(b.profile ? { profile: b.profile } : {}),
@@ -346,7 +372,8 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(b.base !== undefined ? { base: n(b.base, 100, Math.min(12000, p.y - bottom)) } : {}),
       ...(b.steps !== undefined ? { steps: b.steps } : {}),
       ...(b.tint !== undefined ? { tint: n(b.tint, 0, 0xffffff) } : {}),
-      ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
+      ...(b.door && b.door !== "+Z" ? { door: b.door } : {}),
+      ...doorway };
   });
   checkRegions(lights,REGION_LIGHTS,"lights");
   const joints = links(blocks, s.joints);
@@ -362,7 +389,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     let score=0, sketches=0;
     for(const b of blocks){
       if(b.sketch)sketches++;
-      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.openings?80:7;
+      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.openings||b.gone?80:7;
     }
     if(score>MAX_BLOCKS*80||sketches>MAX_BLOCKS)
       throw Error("Building detail budget reached. Simplify some rooms or traced brushes.");
@@ -425,6 +452,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(palette ? { paint: palette } : {}),
     ...(s.climate!==undefined?{climate:climate(s.climate)}:{}),
     ...(s.atmosphere!==undefined?{atmosphere:day(s.atmosphere)}:{}),
+    ...(s.light!==undefined?{light:chosenLight(s.light)}:{}),
     sky: n(s.sky, 0, 0xffffff),
     fill: n(s.fill, 0, 400),
     sun: n(s.sun, 0, 600),
@@ -441,13 +469,13 @@ export function roofHeight(b: Block) {
 }
 export { stairCount };
 
-/** A room is a single editable brush with a floor, three walls and a split fourth wall with a 1.5 × 2.2 m opening. */
+/** A room is a single editable brush with a floor, three walls and a split fourth wall with its entrance. */
 export function pieces(b: Block) {
   if (b.type !== "room") return [b];
   const { x, y, z, h, thickness: t } = b;
   const across = b.door === "+X" || b.door === "-X";
   const w = across ? b.d : b.w, d = across ? b.w : b.d;
-  const side = (w - 1500) / 2;
+  const door = entrance(b), side = (w - door.width) / 2;
   return [
     [x, y - t, z, w, t, d],
     [x, y, z, w, h, t],
@@ -455,7 +483,7 @@ export function pieces(b: Block) {
     [x + w - t, y, z + t, t, h, d - 2 * t],
     [x, y, z + d - t, side, h, t],
     [x + w - side, y, z + d - t, side, h, t],
-    [x + side, y + 2200, z + d - t, 1500, h - 2200, t],
+    [x + side, y + door.height, z + d - t, door.width, h - door.height, t],
   ].map(([u, y, v, width, h, depth]) => {
     if (b.door === "-X" || b.door === "-Z") v = z + d - (v - z) - depth;
     return across
@@ -469,6 +497,7 @@ export function pieces(b: Block) {
 export function approach(room: Block, neighbours: Block[]): Face | undefined {
   if (room.type !== "room" || room.w < 3000 || room.d < 3000) return;
   let result: Face | undefined;
+  const door = entrance(room);
   for (const side of faces) {
     const across = side === "+X" || side === "-X";
     const positive = side === "+X" || side === "+Z";
@@ -481,12 +510,12 @@ export function approach(room: Block, neighbours: Block[]): Face | undefined {
         if (endpoints(p).some(q=>Math.abs(q.y-room.y)<=250 && Math.hypot(q.x-mid.x,q.z-mid.z)<=400)) path=true;
         continue;
       }
-      if (p.sketch || !samePlane(room,p) || p === room || p.y + p.h <= room.y - 500 || p.y >= room.y + 2200) continue;
+      if (p.sketch || !samePlane(room,p) || p === room || p.y + p.h <= room.y - 500 || p.y >= room.y + door.height) continue;
       const start = across ? p.x : p.z, end = start + (across ? p.w : p.d);
       const near = positive ? start - edge : edge - end;
       const far = positive ? end - edge : edge - start;
       const lo = across ? p.z : p.x, hi = lo + (across ? p.d : p.w);
-      if (lo >= center + 750 || hi <= center - 750 || near > 500 || far <= -room.thickness) continue;
+      if (lo >= center + door.width/2 || hi <= center - door.width/2 || near > 500 || far <= -room.thickness) continue;
       if (p.type !== "floor" || p.y + p.h > room.y + 500 ||
           (near < 230 && p.y + p.h > room.y + 200)) {
         path = false;

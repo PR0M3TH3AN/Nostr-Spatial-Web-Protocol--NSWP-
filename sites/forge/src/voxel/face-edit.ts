@@ -1,5 +1,6 @@
-import { walls } from "./openings.js";
+import { walls, type Host } from "./openings.js";
 import type { Block } from "./studio.js";
+import { goOn, isFlat, settle } from "./skins.js";
 import { distance, isStrip, knots, lerp, MAX_KNOTS, reshape, type Point } from "./sketch.js";
 
 export function canClip(b: Block | undefined, linked: boolean) {
@@ -15,6 +16,7 @@ export function corners(b: Block): Point[] {
   return [[x,z],[X,z],[X,Z],[x,Z]];
 }
 
+const edgeOf = (wall: Host) => typeof wall === "number" ? wall : walls.indexOf(wall);
 const mm = (p: Point): Point => [Math.round(p[0]), Math.round(p[1])];
 
 // Replace a corner by a bevel. Entrance belongs to the original outgoing
@@ -39,8 +41,9 @@ export function clipCorner(b: Block, i: number, amount: number) {
     const move=edge===i?-amount:(edge+1)%n===i?amount:0;
     return {...cut,wall:edge+Number(edge>=i),offset:Math.round(dir*cut.offset+move/2)};
   });
+  if(b.gone)next.gone=b.gone.map(w=>edgeOf(w)).map(edge=>edge+Number(edge>=i));
   if (b.type === "room") next.sketch!.entrance = entrance + Number(entrance >= i);
-  return next;
+  return settle(b, next, on => isFlat(on) ? [on] : [edgeOf(on) + Number(edgeOf(on) >= i)]);
 }
 
 // Drag one wall parallel to itself. Slide its two endpoints along their
@@ -61,13 +64,14 @@ export function pullEdge(b: Block, i: number, dx: number, dz: number, snap: numb
   }
   pts[i]=slide(a,pts[(i+n-1)%n]);
   pts[j]=slide(c,pts[(j+1)%n]);
-  return reshape(b,pts);
+  return settle(b,reshape(b,pts));
 }
 
 // Extrude the middle of a free wall in plan space. Preserve the central
 // face's attachments and remap subsequent edges past the four new corners.
 export function bay(b:Block,i:number,width:number,depth:number){
   if(b.type!=="room"||b.loft||!canClip(b,false))throw Error("Choose a single-storey room.");
+  if(b.gone?.some(w=>edgeOf(w)===i))throw Error("Choose a wall that is still there.");
   const pts=corners(b),n=pts.length;
   if(n+4>MAX_KNOTS)throw Error("The outline needs four free corners.");
   const a=pts[i],c=pts[(i+1)%n],length=distance(a,c);
@@ -81,9 +85,12 @@ export function bay(b:Block,i:number,width:number,depth:number){
   const remap=(k:number)=>k<i?k:k===i?k+2:k+4;
   next.sketch!.entrance=remap(b.sketch?.entrance??walls.indexOf(b.door??"+Z"));
   delete next.door;
+  if(b.gone)next.gone=b.gone.map(w=>remap(edgeOf(w)));
   if(b.openings)next.openings=b.openings.map(cut=>{
     const k=typeof cut.wall==="number"?cut.wall:walls.indexOf(cut.wall);
     return {...cut,wall:remap(k),offset:!b.sketch&&k>=2?-cut.offset:cut.offset};
   });
-  return next;
+  // What is left of the wall on both sides keeps its material, and it goes on round the two new corners.
+  const kept=settle(b,next,on=>isFlat(on)?[on]:edgeOf(on)===i?[i,i+2,i+4]:[remap(edgeOf(on))]);
+  return goOn(goOn(kept,i,i+1),i+4,i+3);
 }

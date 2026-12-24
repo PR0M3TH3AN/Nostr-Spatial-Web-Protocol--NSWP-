@@ -2,6 +2,7 @@ import { armWorkspace, type ArmTool } from "./arm-workspace.js";
 import { previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { railGroups, topGroups } from "./workspace.js";
 import type { UiAction } from "nswp-sdk/ui";
+import { chosen } from "./delete-chosen.js";
 import { illustrated, priority } from "./wrist-art.js";
 import type { Forge } from "./forge.js";
 
@@ -31,6 +32,7 @@ const pages: Page[] = [
   { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-(?!wall-))/ },
   { panel: "build", key: "openings", label: "Walls & openings", rows: /^fg-room-wall-/ },
+  { panel: "build", key: "skins", label: "Wall material", rows: /^fg-skin-/ },
   { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(coat-.+|cladding|repaint|pin-tint)$/ },
   { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
   { panel: "terrain", key: "plants", label: "Plants & forests", rows: /^fg-(plant-|size-terrain|range-plant)/ },
@@ -102,7 +104,7 @@ export class Wrist {
         return;
       }
       this.previewOpen = false;
-      if (name === "Undo" || name === "Redo") return invoke("forge-" + name.toLowerCase());
+      if (name === "Undo" || name === "Redo" || name === "Delete") return invoke("forge-" + name.toLowerCase());
       if (name === "Tilt") { f.view.tiltTable(); f.note(); return; }
       if (name === "XYZ") return invoke("forge-reference");
       if (name === "Fit" || name === "View" || name === "Walk") {
@@ -165,9 +167,11 @@ export class Wrist {
     const actions: UiAction[] = keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
       id:"arm-"+name.toLowerCase(), section:"forge",
       label:name,
+      // Delete takes only a press on the button itself, every other tool one just beside it too.
+      careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
         (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
-        (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
+        (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
       act:()=>select(name),
     }));
     const unavailable = () => !f.inXR || f.playing || this.focused || large();
@@ -250,8 +254,8 @@ export class Wrist {
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing
-        ? "Review your drawing · Private until shared."
-        : "Stored locally, unencrypted. Trigger to mark · Y to undo · B to finish.";
+        ? "Nothing is sent until you press Send."
+        : this.f.pen.selected ? "Point and hold A or X to say a new one." : "Point and hold A or X to say it · Trigger draws · B when done.";
     if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
   }
 
@@ -337,6 +341,7 @@ export class Wrist {
       return this.root || (f.panel === "comments" && !f.pen.finishing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
+    if (id === "forge-delete") return !this.focused;
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (
       id.startsWith("fg-tab-") ||

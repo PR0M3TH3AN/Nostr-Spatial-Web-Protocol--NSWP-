@@ -1,7 +1,7 @@
 import { catalog, verifyLevel } from "./src/doors.ts";
 import { compile } from "./showcase.mjs";
 import { chromium } from "playwright-core";
-import { SEALED, siteRules } from "../../trials/lib.mjs";
+import { GRAPHICS, SEALED, SOFTWARE, siteRules } from "../../trials/lib.mjs";
 import { join, extname } from "node:path";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ mkdirSync(screens, { recursive: true });
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
-  args: [...SEALED(), ...(process.env.FORGE_SOFTWARE_GL ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu"]), "--ignore-gpu-blocklist"],
+  args: [...SEALED(), ...(process.env.FORGE_SOFTWARE_GL ? SOFTWARE : GRAPHICS)],
 });
 const SOFT = { width: 256, height: 128, bytes: 16 * 1024 };
 /** A page to draw the soft copies in: nothing loads in it. */

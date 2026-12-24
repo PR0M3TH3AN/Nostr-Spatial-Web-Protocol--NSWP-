@@ -2,7 +2,7 @@ import { normalize, stateRoot } from "./src/voxel/recipe.js";
 import { woodland } from "./woodland.mjs";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
-import { SEALED, siteRules } from "../../trials/lib.mjs";
+import { GRAPHICS, SEALED, siteRules } from "../../trials/lib.mjs";
 import { join, extname } from "node:path";
 import { readFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ mkdirSync(screens, { recursive: true });
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
-  args: [...SEALED(), "--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu", "--ignore-gpu-blocklist"],
+  args: [...SEALED(), ...GRAPHICS],
 });
 const recipe = normalize(woodland());
 try {

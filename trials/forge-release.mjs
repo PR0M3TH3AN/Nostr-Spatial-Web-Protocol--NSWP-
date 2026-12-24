@@ -15,7 +15,7 @@ import {
   prepareForWorld,
   verifyEvent,
 } from "@nswp/core";
-import { SEALED, ROOT, siteRules, fulfill } from "./lib.mjs";
+import { GRAPHICS, SEALED, ROOT, siteRules, fulfill } from "./lib.mjs";
 const { chromium } = await import(ROOT + "/node_modules/playwright-core/index.mjs");
 const dist = join(ROOT, "sites/forge/dist"),
   rules = siteRules(dist);
@@ -31,7 +31,7 @@ const key = crypto.getRandomValues(new Uint8Array(32)),
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
-  args: [...SEALED(), "--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu", "--ignore-gpu-blocklist"],
+  args: [...SEALED(), ...GRAPHICS],
 });
 const conversationKey = getConversationKey(key, pubkey);
 const options = { conversationKey, pubkey, world: origin };
@@ -423,7 +423,7 @@ async function regionTrial(){
   const full=await page.evaluate(()=>window.__forge.recipe().edits);
   assert.deepEqual(full,[...original,stroke]);
   const root=await page.evaluate(()=>window.__nswpTest.state.forge.root);
-  await guest.run("fg-save",null,s=>s.note?.includes("Account save confirmed"));
+  await guest.run("fg-save",null,s=>s.note?.includes("Saved to your account"));
   assert.ok(privateSaves.size>0);
   // Reuse every untouched region and directory, including those outside the sweep.
   const changed=hierarchical?3:2;
@@ -521,7 +521,7 @@ async function release(){
     () => window.__forge.recipe().studio.entities?.[0]?.yaw === 15 && window.__nswpTest.state.forge.ready,
   );
   const root = await writer.page.evaluate(() => window.__nswpTest.state.forge.root);
-  await writer.run("fg-save", null, (s) => s.note?.includes("Account save confirmed"));
+  await writer.run("fg-save", null, (s) => s.note?.includes("Saved to your account"));
   assert.ok(privateSaves.size >= 3);
   const savedCount = privateSaves.size;
   assert.equal(posts.size, 0);
