@@ -76,37 +76,48 @@ export function releaseOf(doc: Document, parts: Pin[]) {
   return readRelease({ format: parts[0]?.slot==="scene"?SPATIAL:parts[0]?.slot==="base"?TILED:RELEASE, info, parts });
 }
 
+type Ask=Pick<Pin,"hash"|"bytes">;
 // Bound actual streamed bytes even if the server omits Content-Length or uses content encoding.
-async function exact(url: string, part: Pick<Pin, "hash" | "bytes">, signal?:AbortSignal, example=false, bounded=false): Promise<Uint8Array | null> {
-  if (example ? !isTestMap(url.split("/")[1])||url!=="/"+url.split("/")[1]+"/"+part.hash||!/^[a-f0-9]{64}$/.test(part.hash) : hintProblem(url, part.hash)) return null;
-  try {
-    const res = await fetch(url, {
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      redirect: "error",
-      cache: "no-store",
-      signal: signal ? AbortSignal.any([signal,AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
-    });
-    if (!res.ok || !res.body || Number(res.headers.get("content-length")) > part.bytes) {
-      await res.body?.cancel();
+// Null when a whole answer came but isn't this file. Throws where none came: no network, out of time, called off.
+async function ask(url:string, part:Ask, signal:AbortSignal, cache:RequestCache, bounded:boolean): Promise<Uint8Array | null> {
+  const res = await fetch(url, {
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    redirect: "error",
+    cache,
+    signal,
+  });
+  if (!res.ok || !res.body || Number(res.headers.get("content-length")) > part.bytes) {
+    await res.body?.cancel();
+    return null;
+  }
+  const body = new Uint8Array(part.bytes),
+    reader = res.body.getReader();
+  let at = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (at + value.length > body.length) {
+      await reader.cancel();
       return null;
     }
-    const body = new Uint8Array(part.bytes),
-      reader = res.body.getReader();
-    let at = 0;
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (at + value.length > body.length) {
-        await reader.cancel();
-        return null;
-      }
-      body.set(value, at);
-      at += value.length;
-    }
-    if (!at || (!bounded && at !== part.bytes)) return null;
-    const bytes = body.subarray(0, at);
-    return (await sha256Hex(bytes)) === part.hash ? bytes : null;
+    body.set(value, at);
+    at += value.length;
+  }
+  if (!at || (!bounded && at !== part.bytes)) return null;
+  const bytes = body.subarray(0, at);
+  return (await sha256Hex(bytes)) === part.hash ? bytes : null;
+}
+
+// A piece is named by its hash, so a copy the browser kept is as good as the server's, once checked. A kept copy that
+// is damaged, or a kept "not found", is asked for once more, past the cache. Both asks share one time limit.
+// `fresh` never looks in the cache: for saying that a public file is on its server now.
+async function exact(url: string, part: Ask, signal?:AbortSignal, {example=false, bounded=false, fresh=false}={}): Promise<Uint8Array | null> {
+  if (example ? !isTestMap(url.split("/")[1])||url!=="/"+url.split("/")[1]+"/"+part.hash||!/^[a-f0-9]{64}$/.test(part.hash) : hintProblem(url, part.hash)) return null;
+  const limit = signal ? AbortSignal.any([signal,AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000);
+  try {
+    if (fresh) return await ask(url, part, limit, "no-store", bounded);
+    return await ask(url, part, limit, "force-cache", bounded) ?? await ask(url, part, limit, "reload", bounded);
   } catch {
     return null;
   }
@@ -126,27 +137,31 @@ export function publicFile(url:string){
 }
 
 // Atlas edges pin a digest. The byte limit is fixed by the atlas format.
-export async function readBounded(hash:string, hint:string, limit:number, signal?:AbortSignal){
+export async function readBounded(hash:string, hint:string, limit:number, signal?:AbortSignal, fresh=false){
   publicFile(hint);
   for(const url of addressesFor(hash,hint)){
     signal?.throwIfAborted();
-    const body=await exact(url,{hash,bytes:limit},signal,false,true);
+    const body=await exact(url,{hash,bytes:limit},signal,{bounded:true,fresh});
     if(body)return body;
   }
   throw Error("Cannot verify district index.");
 }
 
-export async function readPin(p:Pin,signal?:AbortSignal){
+export async function readPin(p:Pin,signal?:AbortSignal,fresh=false){
   publicFile(p.url);
   for(const url of addressesFor(p.hash,p.url)){
     signal?.throwIfAborted();
-    const body=await exact(url,p,signal);
+    const body=await exact(url,p,signal,{fresh});
     if(body)return body;
   }
   throw Error("Cannot verify "+p.slot+". Check file hosts or try the previous release.");
 }
 
-// Limit concurrent downloads, including retries. An invalid part cancels its sibling.
+// Before an author signs: is every file really on a server now?
+export const readPublicPin=(p:Pin,signal?:AbortSignal)=>readPin(p,signal,true);
+
+// Limit concurrent downloads, including retries. An invalid part cancels its siblings.
+const LANES=4;
 export async function readPins(parts:Pin[],signal?:AbortSignal,reader=readPin){
   const stop=new AbortController();
   const request=signal ? AbortSignal.any([signal,stop.signal]) : stop.signal;
@@ -154,11 +169,13 @@ export async function readPins(parts:Pin[],signal?:AbortSignal,reader=readPin){
   let next=0;
   async function lane(){
     while(next<parts.length){
+      // Not every reader minds the signal: ask for nothing more once one has failed.
+      request.throwIfAborted();
       const i=next++;
       bodies[i]=await reader(parts[i],request);
     }
   }
-  try{await Promise.all([lane(),lane()]);}
+  try{await Promise.all(Array.from({length:LANES},lane));}
   finally{stop.abort();}
   return bodies;
 }
@@ -168,7 +185,7 @@ export async function readPins(parts:Pin[],signal?:AbortSignal,reader=readPin){
 const readTestMap=(map:TestMap)=>async(p:Pin,signal?:AbortSignal)=>{
   const path="/"+map+"/"+p.hash;
   // Local previews may run on loopback. Use same-origin paths exclusively.
-  const body=await exact(path,p,signal,true);
+  const body=await exact(path,p,signal,{example:true});
   if(!body)throw Error("Benchmark file unavailable.");
   return body;
 };
@@ -182,11 +199,11 @@ export function decodePages(seed:number,parts:Pin[],bodies:Uint8Array[]){
   return job({seed,parts,bodies},()=>decodeTiles(seed,parts,bodies),bodies.map(b=>b.buffer));
 }
 
-export async function openRelease(release: Release,signal?:AbortSignal) {
+export async function openRelease(release: Release,signal?:AbortSignal,reader=readPin) {
   const index = readRelease(release);
   await prepareHosts();
-  const bodies=await readPins(index.parts,signal);
-  if(index.format===TREE||index.format===LAYERED)bodies.push(...await readPins(await treeLeaves(index,bodies),signal));
+  const bodies=await readPins(index.parts,signal,reader);
+  if(index.format===TREE||index.format===LAYERED)bodies.push(...await readPins(await treeLeaves(index,bodies),signal,reader));
   return assembleParts(index,bodies);
 }
 
@@ -212,7 +229,7 @@ export async function savePart(
   if (
     previous?.hash === pin.hash &&
     addressesFor(pin.hash, previous.url).includes(previous.url) &&
-    (await exact(previous.url, pin))
+    (await exact(previous.url, pin, undefined, {fresh:true}))
   ) {
     check();
     return { ...pin, url: previous.url };
@@ -248,7 +265,7 @@ export async function savePublicFile(
   for (const url of urls) {
     check();
     if (url.length > 500 || hintProblem(url, pin.hash) || !addressesFor(pin.hash, url).includes(url)) continue;
-    if (await exact(url, pin)) {
+    if (await exact(url, pin, undefined, {fresh:true})) {
       check();
       return url;
     }
@@ -264,7 +281,7 @@ export async function verifyDoorMedia(d:import("./door-details.js").DoorDetails,
     const bytes = file.type==="pano" || file.type==="pano-soft" ? PREVIEW_LIMITS[file.type].bytes :
       file.type==="mp4" || file.type==="webm" ? WORLD_FILE_LIMITS.video.bytes : WORLD_FILE_LIMITS.picture.bytes;
     if (!addressesFor(file.sha256,file.url).includes(file.url) ||
-        !await exact(file.url,{hash:file.sha256,bytes},undefined,false,true))
+        !await exact(file.url,{hash:file.sha256,bytes},undefined,{bounded:true,fresh:true}))
       throw Error("Could not verify public door media. Check Files before publishing.");
     check();
   }

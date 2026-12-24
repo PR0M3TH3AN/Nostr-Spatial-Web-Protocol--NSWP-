@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a world you have been in opens with less waiting.** Its files stay in your browser and are checked again each time, so a second visit doesn't download them once more. On a first visit four files come at a time, where it was two.
+
 - **Forge: a performance test opens at the first press.** The browser could ask "Leave site?" when a test opened, between its parts and on the way back. In a headset nobody may see that question, and the page stayed where it was. Now nothing is asked, and what you were building is kept on the device first. If a test can't open, the reason stands beside the tests until your next press.
 
 ## 0.179.0
