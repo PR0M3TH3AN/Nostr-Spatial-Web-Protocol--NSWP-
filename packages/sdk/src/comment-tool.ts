@@ -752,6 +752,8 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     label: () => W.waiting(book().list.length),
     short: "Comments",
     hidden: () => book().list.length === 0,
+    // Both rows only open something here: nothing is sent before "Send to an agent".
+    careful: false,
     act: () => {
       const { list } = book();
       const next = list[(list.findIndex((c) => c.id === hand?.id) + 1) % list.length];
@@ -760,7 +762,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
       controls.signal("closeMenu");
     },
   };
-  controls.add({ id: "comment", section: "travel", icon: "note", label: W.row, short: "Comment", act: start }, waitingRow);
+  controls.add({ id: "comment", section: "travel", icon: "note", label: W.row, short: "Comment", careful: false, act: start }, waitingRow);
   // Those that waited since last time, as their pins.
   if (book().list.length) {
     draw();

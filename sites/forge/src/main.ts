@@ -1,3 +1,4 @@
+import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
 import { waterHeight } from "./landscape.js";
@@ -95,6 +96,7 @@ void startWorld({
   manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    markBeside(kit.controls);
     // Reserve the kit's action before asynchronous landscape hydration. No
     // automatic reloads or unguarded fallback while opening a workspace.
     if (!visiting) kit.controls.add(freshAction(kit.controls, {

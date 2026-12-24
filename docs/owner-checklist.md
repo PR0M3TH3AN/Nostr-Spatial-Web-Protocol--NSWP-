@@ -133,6 +133,7 @@ You never type an address on the Quest: each step names the menu or button.
   2. Is there a version you want for good? Press **Not now**. Open the world's version history, choose the version, and give it a name
      under **Keep this version**.
   3. Go back and press **Let … older versions go**. Those can't be brought back. Then save a world and open it again.
+  4. Later it may say once more that your BitRelay storage is full. The new words say that the earlier days go too while it is full.
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
