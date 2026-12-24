@@ -1035,6 +1035,25 @@ export function fieldReader(r: Recipe, base?: Sample) {
     return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
   };
   return Object.assign(sample, {
+    /** The field along one upright line. Asked for many heights, the strokes over it are worked out once. */
+    column(x: number, z: number): (y: number) => number {
+      const height = hillsHeight(r, x, z), hits: { s: Stroke; b: number[]; lift: number; col?: Column }[] = [];
+      for (const { s, b } of column(x, z) ?? []) {
+        if (x < b[0] || z < b[2] || x > b[3] || z > b[5]) continue;
+        const col = s.profile ? profileColumn(r, s, x, z) : undefined;
+        if (!s.profile || col) hits.push({ s, b, col, lift: laterLift(r, s, x, z) });
+      }
+      const cut = bed ? bedAt(bed.cut, x, z) : 32767, fill = bed?.fill ? bedAt(bed.fill, x, z, true) : undefined;
+      return (y) => {
+        let f = base ? base(x, y, z) : clamp16(y - height);
+        for (const { s, b, col, lift } of hits) {
+          const local = y - lift;
+          if (local >= b[1]! && local <= b[4]!) f = col ? applyProfile(s, col, f, local) : sculpt(r, s, f, x, local, z);
+        }
+        if (pads.length) f = gradeAt(pads, f, x, y, z);
+        return bed ? cutBed(f, y, cut, fill) : f;
+      };
+    },
     top(x: number, z: number) {
       const height = hillsHeight(r, x, z);
       let top = height;
