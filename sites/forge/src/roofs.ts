@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Leading, drawnFirst } from "./room-draws.js";
 import {largeLimits} from "./regional-budget.js";
 import { roofHeight, type Block } from "./voxel/studio.js";
 
@@ -30,6 +31,7 @@ export class Roofs {
   private readonly cached: THREE.Matrix4[][] = this.meshes.map(() => []);
   private readonly hidden = new THREE.Matrix4().makeScale(0,0,0);
   cutaway = false;
+  readonly leading = this.meshes.map(m => new Leading(m));
 
   reset() {
     this.meshes.forEach((mesh,i) => {this.owners[i].length = mesh.count = 0;});
@@ -63,6 +65,17 @@ export class Roofs {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.visible = !this.cutaway && mesh.count > 0;
+    }
+  }
+  /** Puts the roofs of the rooms that are drawn before the others. */
+  split(drawn: Uint8Array) {
+    for (const [k, mesh] of this.meshes.entries()) {
+      const owners = this.owners[k], cached = this.cached[k];
+      this.leading[k].last = drawnFirst(mesh.instanceColor ? [mesh.instanceMatrix, mesh.instanceColor] : [mesh.instanceMatrix],
+        mesh.count, drawn, i => owners[i], (a, b) => {
+          [owners[a], owners[b]] = [owners[b], owners[a]];
+          [cached[a], cached[b]] = [cached[b], cached[a]];
+        });
     }
   }
   mask(indices: number[], hide: boolean) {

@@ -209,6 +209,7 @@ export class Workshop {
     b.coatings.reflection = this.probe;
     model.add(this.root);
     this.root.name = "forge-effects";
+    this.root.userData.roomed = "each";
   }
   get current() {
     return this.nodes[this.selected] ?? this.draft;

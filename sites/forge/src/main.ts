@@ -436,6 +436,8 @@ void startWorld({
         wind: () => forge ? { ...forge.blockout.wind.target, force:forge.blockout.wind.sample(0,0),
           visual:forge.blockout.wind.vector.value.z, clock:forge.blockout.wind.clock.value } : null,
         visibility: () => forge?.visibility.stats,
+        // Leaving out rooms that can't be seen: on or off, and what it did in the last picture.
+        sight: (on?: boolean) => { if (forge && on !== undefined) forge.blockout.sight.on = on; return forge ? { ...forge.blockout.sight.stats } : null; },
         stress:()=>pulse?{...pulse.report(),pages:forge?.blockout.plan?.pages,rooms:forge?.blockout.distantRooms}:null,
         adaptive: () => forge?.adaptiveReading(),
         strokes: (clear?: boolean) => { if (clear) forge?.strokeClock.clear(); return forge ? structuredClone({ batches: forge.strokeClock.batches, ends: forge.strokeClock.ends }) : null; },

@@ -1,5 +1,6 @@
 import { viewCentre } from "./editor-eye.js";
 import * as T from "three";
+import type { RoomSight } from "./room-sight.js";
 
 // Test both eyes once. The light's shadow pass and all gameplay still have
 // the complete batch. Only the colour draw uses the visible prefix.
@@ -87,6 +88,9 @@ export class ViewInstances extends T.InstancedMesh {
   }
   /** Draw near ones before far ones. For small batches whose copies cover each other many times over, such as whole trees. */
   nearFirst=false;
+  /** Copies that may stand in a room. Those in a room that can't be seen are left out. */
+  roomed=false;
+  private sight?:RoomSight;
   private readonly from=new T.Vector3();
   private exchange(a:number,b:number,fade:T.InstancedBufferAttribute|undefined) {
     for (let j = 0; j < 4; j++) {
@@ -126,12 +130,14 @@ export class ViewInstances extends T.InstancedMesh {
     // A render-only skyline can never substitute for nearby geometry,
     // even under interrupted delivery or a misleading distant file.
     if(this.skylineEye && this.camera && this.sphere.distanceToPoint(this.skylineEye)<12*scale)return false;
-    return this.seen(this.sphere,view);
+    return this.seen(this.sphere,view) && (!this.sight ||
+      this.sight.sees(this.bounds[i*4],this.bounds[i*4+1],this.bounds[i*4+2],this.bounds[i*4+3]));
   }
 
   // Plant and Studio instance indices are render slots. Paint, motion,
   // physics and collision use stable identities in their original lists.
-  select(view: T.Frustum | T.FrustumArray, camera?:T.Camera, fogDepth=Infinity) {
+  select(view: T.Frustum | T.FrustumArray, camera?:T.Camera, fogDepth=Infinity, sight?:RoomSight) {
+    this.sight=this.roomed ? sight : undefined;
     // Only fogged canopy and skyline batches opt in. A disabled fog
     // material (including the editor preview) must keep its instances.
     const fogged=(this.skyline || this.canopy) && camera && fogDepth<Infinity &&
@@ -147,7 +153,7 @@ export class ViewInstances extends T.InstancedMesh {
         this.boundVersion !== this.instanceMatrix.version ||
         !g.boundingSphere || !this.source.equals(g.boundingSphere)) this.computeBoundingSphere();
     if (!view.intersectsObject(this)) return this.selected = 0;
-    if (this.count < 2 && !this.skyline && this.fogDepth===Infinity) return this.count;
+    if (this.count < 2 && !this.skyline && this.fogDepth===Infinity && !this.sight) return this.count;
     if(this.skylineEye && camera)viewCentre(camera,this.skylineEye);
     const scale = this.matrixWorld.getMaxScaleOnAxis();
     // A single transformed sphere encloses all members even for a tilted
@@ -186,7 +192,7 @@ export class ViewInstances extends T.InstancedMesh {
   resetView() { this.selected = -1; }
 }
 
-function swap(attr: T.InstancedBufferAttribute, a: number, b: number) {
+export function swap(attr: T.BufferAttribute, a: number, b: number) {
   const data = attr.array, n = attr.itemSize;
   for (let j=0; j<n; j++) {
     const v = data[a*n+j];
@@ -246,7 +252,7 @@ export class Visibility {
   private readonly pair = new T.FrustumArray();
   private readonly matrix = new T.Matrix4();
   readonly stats = { total: 0, selected: 0 };
-  begin(group: T.Group, camera: T.Camera, fogDepth=Infinity) {
+  begin(group: T.Group, camera: T.Camera, fogDepth=Infinity, sight?:RoomSight) {
     const view = (camera as T.ArrayCamera).isArrayCamera
       ? this.pair.setFromArrayCamera(camera as T.ArrayCamera)
       : this.single.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
@@ -254,7 +260,7 @@ export class Visibility {
     this.stats.total = this.stats.selected = 0;
     for (const m of group.children) if (m instanceof ViewInstances && m.visible) {
       this.stats.total += m.count;
-      this.stats.selected += m.select(view,camera,fogDepth);
+      this.stats.selected += m.select(view,camera,fogDepth,sight);
     } else if(fogDepth<Infinity && m.visible && m instanceof TerrainMesh && m.geometry.boundingBox &&
       behindHaze(worldBounds(this.bounds,m.geometry.boundingBox,m.matrixWorld),camera,fogDepth)) {
       this.hidden.push(m);
