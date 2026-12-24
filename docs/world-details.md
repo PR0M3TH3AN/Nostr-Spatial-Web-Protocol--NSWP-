@@ -86,7 +86,7 @@ foot, always: **Enter**, **Buy** where a price was read, and **Close**.
 two ways, at a desk, on a phone and in a headset:
 
 - **The door's title,** the sign over it (`PortalGate.title`, null over the way to the main place). Pointed at from
-  within the door's own reach (`PRESS.doorReach`, 3.05 m) it lights, with "More about this world" under it. A press on it
+  within the door's own reach (`PRESS.doorReach`, 3.05 m) it lights, with "More about this world" over it. A press on it
   never goes through the door: from further off it walks, or in a headset jumps, to just inside reach.
 - **"More about this world"** in the menu's Travel tab, under **Travel here**, once a door is chosen.
 
@@ -118,6 +118,9 @@ details.update(headPosition); // put away once they are 5 m from it
   at once; for any other the relays are asked for that one note at the press, and it is kept for five minutes. Where none
   comes, it says so. One that names another address than the door's isn't shown, because Enter would lead elsewhere.
 - **Whose words they are:** hand `verified` where the page knows, or `check` to ask the world's own site at the press.
+- **Not while somebody builds:** in a world with an editor, a press chooses things then. Hand `pressOf` no title and leave `titleAimed` at 0
+  until they play or visit.
 - **Buying** isn't offered here yet.
 
 `trials/door-title.mjs` presses both in the Grove, moving either way at a desk, on a phone and in a made-up headset.
+`trials/forge-door-title.mjs` holds that a title stays unlit while somebody builds in the Forge, and works in Explore.

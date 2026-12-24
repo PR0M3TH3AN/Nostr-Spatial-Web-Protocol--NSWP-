@@ -2969,7 +2969,7 @@ may stop for a moment while it makes them. A made-up headset can't show that.
 You asked for this on 8 December: the title over a door lights up, and a press opens a page about that world. Nobody has tried it on a Quest yet.
 
 1. In the Grove, in VR, stand two steps from the door to the Gallery and point at the name over it. **Right:** a line lights round the name, and
-   "More about this world" stands under it.
+   "More about this world" stands over it.
 2. Press the trigger. **Right:** a panel opens in front of you with the Gallery's picture, what it is, and "Free". You stay in the Grove.
 3. Press **Close**, then point at the door itself and press. **Right:** you go through, as before.
 

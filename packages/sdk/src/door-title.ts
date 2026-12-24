@@ -1,6 +1,6 @@
 /**
  * A door's title: its sign, as something to point at and press (docs/plans/door-title-and-world-details.md, "The door
- * title"). Pointed at from near enough it lights, with a line of its accent round it and what a press does under it;
+ * title"). Pointed at from near enough it lights, with a line of its accent round it and what a press does over it;
  * a press opens what the place says of itself (door-details.ts), and never goes through the door.
  *
  * What a ray meets is the sign's own rectangle, turned to the visitor as the sign is. The light round it is drawn only
@@ -13,7 +13,7 @@ import { PORTAL_SIGN_HEIGHT } from "./gate-size.js";
 export const DOOR_TITLE = {
   /** How far the light reaches past the sign on every side, in metres. */
   edge: 0.05,
-  /** The line under the sign that says what a press does: its height, in metres. */
+  /** The line over the sign that says what a press does (under it, the door's keystone would cover it): its height, in metres. */
   line: 0.17,
   /** Canvas pixels to a metre: the sign's own (1024 px over 2.2 m), so both are as sharp. */
   scale: 1024 / 2.2,
@@ -84,15 +84,15 @@ export function createDoorTitle(color: THREE.Color, textColor: string): DoorTitl
     g.fillStyle = textColor;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(DOOR_ABOUT, canvas.width / 2, (target.scale.y + edge * 1.4 + line / 2) * scale, canvas.width - 80);
+    g.fillText(DOOR_ABOUT, canvas.width / 2, (edge * 0.6 + line / 2) * scale, canvas.width - 80);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     lit = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: 0 }));
     lit.name = "door-title-lit";
     lit.raycast = () => {};
     lit.scale.set(w, h, 1);
-    // Its top edge `edge` over the sign's: hung from there, and just behind the sign from the front of the door.
-    lit.center.set(0.5, 1 - (target.scale.y / 2 + edge) / h);
+    // Its lower edge `edge` under the sign's: hung from there, and just behind the sign from the front of the door.
+    lit.center.set(0.5, (target.scale.y / 2 + edge) / h);
     lit.position.z = -0.03;
     group.add(lit);
   };

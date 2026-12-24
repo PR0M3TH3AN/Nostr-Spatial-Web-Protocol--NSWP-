@@ -1973,6 +1973,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
   /** Which door's title the ray is on, whatever its distance, or -1: only where no door is nearer along it. */
   const anyTitleAt = (): number => {
+    // While somebody builds, with a tool out or none, a press chooses things, and a door is one of them.
+    if (handle.xrEditor?.() || handle.editingCanvas?.()) return -1;
     const met = raycaster.intersectObjects(titles, false)[0];
     if (!met) return -1;
     const door = raycaster.intersectObjects(targets, false)[0];
@@ -3601,8 +3603,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
               doorHit = aimDoorFrom(controllers[hand]!);
               if (doorHit >= 0) keepHit(metDoor);
               const door = doorHit >= 0 && doorLit(doorFar(doorHit)) ? doorHit : -1;
-              // Not while a menu is up, nor in an editor: there the trigger is the tool's.
-              titleMet = menuUp || editing || crossing.state !== "none" ? -1 : anyTitleAt();
+              // As a door does, it lights with the menu up too: a press beside the menu is still a press on it.
+              titleMet = crossing.state !== "none" ? -1 : anyTitleAt();
               if (titleMet >= 0) keepHit(metTitle);
               const title = titleNear(titleMet);
               const offer = offerAt();
@@ -3690,7 +3692,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         raycaster.setFromCamera(pointer, camera);
         panelAimed = panels!.pick(raycaster);
         aimed = panelAimed ? -1 : doorAt(raycaster.intersectObjects(targets, false)[0]?.object);
-        titled = panelAimed || handle.editingCanvas?.() ? -1 : titleNear(anyTitleAt());
+        titled = panelAimed ? -1 : titleNear(anyTitleAt());
         if (titled >= 0) aimed = -1;
         tile = panelAimed || aimed >= 0 || titled >= 0 ? null : offerAt();
         // A thing the world said a meaning of, under a pointer that hovers: its words beside the controls.
