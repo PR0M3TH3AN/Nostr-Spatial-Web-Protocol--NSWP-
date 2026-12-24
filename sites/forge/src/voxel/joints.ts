@@ -1,6 +1,7 @@
 import { flight } from "./inn.js";
 import { samePlane } from "./frame.js";
 import { settle } from "./skins.js";
+import { dropStairs, stairPlans, storeysOver } from "./stairs.js";
 import type { Block, Face, Studio } from "./studio.js";
 
 // Store each relationship once. Its two wall cuts use one centre, re-derived
@@ -56,7 +57,10 @@ export function links(blocks: Block[], input?: Joint[]) {
 }
 
 export function removeBrush(s: Studio, index: number) {
+  // A room takes its stairs with it.
+  const { id } = s.blocks[index];
   s.blocks.splice(index, 1);
+  dropStairs(s, v => v.from === id || v.to === id);
   if (s.joints) s.joints = s.joints.filter(pair => !pair.includes(index)).map(([a,b]) =>
     [a > index ? a - 1 : a, b > index ? b - 1 : b]);
 }
@@ -82,6 +86,16 @@ export function resize(s: Studio, index: number, next: Block): number[] {
     changed.push(i);
   }
   s.blocks[index] = next;
+  if (s.stairs) {
+    // The storeys over a room go up and down with its ceiling. A lower room gets deeper instead: the house on it stays where it is.
+    const taller = next.h - old.h, deeper = !!next.dug && next.y === old.y && storeysOver(s, index).size > 0;
+    if (taller) {
+      const move = deeper ? storeysOver(s, index, true).add(index) : storeysOver(s, index);
+      if (!deeper && next.y !== old.y) move.clear();
+      for (const i of move) { s.blocks[i] = { ...s.blocks[i], y: s.blocks[i].y + (deeper ? -taller : taller) }; if (!changed.includes(i)) changed.push(i); }
+    }
+    stairPlans(s.blocks, s.stairs);
+  }
   sockets(s.blocks, s.joints);
   return changed;
 }

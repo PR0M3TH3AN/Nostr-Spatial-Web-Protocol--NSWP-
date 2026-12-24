@@ -4,6 +4,7 @@ import { approachPoint, intersectRims, solids, worldPoint, type Point } from "./
 import { radians, toPlan, type Frame } from "./frame.js";
 import { roomStyle } from "../catalog.js";
 import { faces, pieces, stairCount, type Block, type Studio, type Face } from "./studio.js";
+import { ends, overlap, pierced, stairHoles, stairPlans, stairSpaces } from "./stairs.js";
 import { seam, sockets, opposite, type Sockets } from "./joints.js";
 
 export type Part = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & {
@@ -22,14 +23,14 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
-  if (!b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
+  if (!b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !b.closed && !b.lid && !Object.keys(cuts).length)
     return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));
   const { x, y, z, w, d, h, thickness: t } = b;
   const style = roomStyle(b);
   const out: Part[] = [];
   const base = Math.max(t, b.base ?? t);
   out.push({ x, y: y - base, z, w, h: base, d, support: true });
-  const front = b.door ?? "+Z";
+  const front = b.closed ? undefined : b.door ?? "+Z";
   for (const side of faces) {
     const across = side.endsWith("X"), sign = side[0] === "+" ? 1 : -1;
     const width = across ? d : w, start = across ? z : x;
@@ -111,6 +112,7 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
     }
   }
   if (b.roof) out.push({ x, y: y+h, z, w, d, h: 180, accent: true });
+  if (b.lid) out.push({ x, y: y+h, z, w, d, h: b.lid, support: true });
   if(out.length>MAX_PARTS)throw Error("Room detail limit. Remove some trim or use fewer openings.");
   return out;
 }
@@ -122,7 +124,7 @@ export function intersects(a: Part, b: Part) {
     a.z < b.z+b.d && b.z < a.z+a.d;
 }
 // Separating axes in the two local plans. Used only when accepting an edit.
-function overlapsPlan(a: Part, fa: Frame | undefined, b: Part, fb: Frame | undefined) {
+export function overlapsPlan(a: Part, fa: Frame | undefined, b: Part, fb: Frame | undefined) {
   if (!fa && !fb) return intersects(a,b);
   if (a.y >= b.y+b.h || b.y >= a.y+a.h) return false;
   const p = toPlan(fa,a.x+a.w/2,a.z+a.d/2), q = toPlan(fb,b.x+b.w/2,b.z+b.d/2);
@@ -167,17 +169,24 @@ export function toggleConnection(s: Studio, index: number, face: Face) {
   validateClearance(s, before);
 }
 
+function doorways(b: Block, ports: Sockets) {
+  if (b.sketch) return [];
+  const front = b.door ?? "+Z", along = front.endsWith("X") ? b.z+b.d/2 : b.x+b.w/2;
+  return [...(Object.entries(ports) as [Face, number][]).map(([face,center]) => passageSpace(b,face,center)),
+    ...(b.closed || ports[front] !== undefined ? [] : [passageSpace(b,front,along)])];
+}
+
 // Run only on release or an explicit command. Decorative trim has no collider.
 export function validateClearance(s: Studio, previous?: Studio) {
-  if (!s.joints?.length && !s.blocks.some(b => b.steps || b.loft)) return;
+  if (!s.joints?.length && !s.stairs?.length && !s.blocks.some(b => b.steps || b.loft)) return;
   const ports = sockets(s.blocks, s.joints);
   // A previously accepted building may already have trim or columns in
   // its stair clearance. Check every new or changed pair, including changes
   // to the sockets. Match duplicates once each, even after a block deletion.
   const kept = new Set<number>();
   if (previous) {
-    // A material on a wall takes no room.
-    const key = (b: Block, socket: Sockets) => JSON.stringify([b.skins ? { ...b, skins: undefined } : b, socket]);
+    // Neither a material on a wall nor a lasting number says anything about where things stand.
+    const key = (b: Block, socket: Sockets) => JSON.stringify([{ ...b, id: undefined, skins: undefined }, socket]);
     const old = sockets(previous.blocks, previous.joints);
     const counts = new Map<string, number>();
     previous.blocks.forEach((b,i) => {
@@ -191,10 +200,15 @@ export function validateClearance(s: Studio, previous?: Studio) {
         counts.set(k, n - 1);
       }
     });
+    // A stair that is new or moved asks again in both its rooms.
+    const flight = (t: Studio) => ends(t.blocks,t.stairs).map((at,i) => JSON.stringify([{ ...t.stairs![i], from: 0, to: 0 }, ...at.map(j => ({ ...t.blocks[j], id: undefined }))]));
+    const had = new Set(flight(previous)), at = ends(s.blocks,s.stairs);
+    flight(s).forEach((k,i) => { if (!had.has(k)) for (const j of at[i]) kept.delete(j); });
     if (kept.size === s.blocks.length) return;
   }
   const changed = (a: number, b: number) => !kept.has(a) || !kept.has(b);
-  const parts = s.blocks.map((b,i) => architecture(b, ports[i]));
+  const plans = stairPlans(s.blocks, s.stairs), holes = stairHoles(s.blocks, s.stairs, plans);
+  const parts = s.blocks.map((b,i) => pierced(architecture(b, ports[i]), b, holes[i]));
   const sketches = s.blocks.flatMap((b,owner)=>!b.sketch ? [] : solids(b).filter(p=>p.role!=='trim' && p.role!=='band').map(p=>{
     const rim=p.rim.map(q=>worldPoint(b,q)), xs=rim.map(p=>p[0]), zs=rim.map(p=>p[1]);
     return {...p, owner, rim, left:Math.min(...xs),right:Math.max(...xs),front:Math.min(...zs),back:Math.max(...zs)};
@@ -236,6 +250,11 @@ export function validateClearance(s: Studio, previous?: Studio) {
     const { face, center } = seam(s.blocks[a],s.blocks[b])!;
     clear(passageSpace(s.blocks[a],face,center),a,b);
   }
+  ends(s.blocks,s.stairs).forEach(([from,to],i) => {
+    for (const space of stairSpaces(plans[i],s.blocks[from])) clear(space,from,to);
+    if (changed(from,to)) for (const [room,taken] of [[from,plans[i].footprint],[to,plans[i].holes]] as const)
+      if (doorways(s.blocks[room],ports[room]).some(p => taken.some(r => overlap(p,r)))) throw Error("Keep the doors free. Stand the stairs further from them.");
+  });
   for (let i=0; i<s.blocks.length; i++) {
     const room = s.blocks[i];
     if (room.loft) for(const space of stairClearance(room)) clear(space,i);

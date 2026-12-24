@@ -8,6 +8,7 @@ import { carried, Seating, type Seat } from "./voxel/attach.js";
 import { maxId, type Fit, type Fix, type Kind } from "./voxel/fastening.js";
 import { shifted } from "./voxel/frame.js";
 import type { Host } from "./voxel/openings.js";
+import { untitled } from "./voxel/stairs.js";
 import type { Studio } from "./voxel/studio.js";
 
 const holds = (s: Studio) => !!s.models?.some((a) => a.poses.some((p) => p.fix));
@@ -61,13 +62,6 @@ export function keepFastened(before: Studio, after: Studio): { studio: Studio; l
   dropCopies(studio, gone);
   return { studio: untitled(studio), lost: gone.size };
 }
-/** A number stays on a building piece only while something hangs on it. */
-function untitled(s: Studio) {
-  const used = new Set(s.models?.flatMap((a) => a.poses.flatMap((p) => (p.fix ? [p.fix.to] : []))));
-  if (s.blocks.some((b) => b.id && !used.has(b.id))) s.blocks = s.blocks.map((b) => { if (!b.id || used.has(b.id)) return b; const { id: _, ...rest } = b; return rest; });
-  return s;
-}
-
 /** What Delete would take along, by doing it on the side: a piece, one wall of a room, or one opening by its place in the list. */
 export type Taking = { index: number; wall?: Host; opening?: number };
 export function wouldLose(s: Studio, what: Taking) {

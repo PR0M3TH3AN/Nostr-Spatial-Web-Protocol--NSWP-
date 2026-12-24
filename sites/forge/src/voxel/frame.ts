@@ -1,3 +1,4 @@
+import { ends } from "./stairs.js";
 import type { Block, Studio } from "./studio.js";
 
 // A connected building shares a local work plane. Integers are millimetres,
@@ -32,13 +33,24 @@ export function boundsOK(frame: Frame | undefined, x: number,z: number,w: number
 }
 
 export function connected(s: Studio, index: number) {
-  const ids = new Set([index]);
-  for (const i of ids) for (const pair of s.joints ?? []) {
-    if (pair[0] === i) ids.add(pair[1]);
-    if (pair[1] === i) ids.add(pair[0]);
+  const ids = new Set([index]), stairs = ends(s.blocks,s.stairs);
+  for (const i of ids) {
+    for (const pair of s.joints ?? []) {
+      if (pair[0] === i) ids.add(pair[1]);
+      if (pair[1] === i) ids.add(pair[0]);
+    }
+    for (const [a,b] of stairs) {
+      if (a === i) ids.add(b);
+      if (b === i) ids.add(a);
+    }
   }
   return ids;
 }
+/** Whether a wall or a stair joins this room to another. Cheap: labels ask it often. */
+export const joined = (s: Studio, index: number) => {
+  const id = s.blocks[index]?.id;
+  return !!s.joints?.some(pair => pair.includes(index)) || !!id && !!s.stairs?.some(v => v.from === id || v.to === id);
+};
 export function angleFrame(b: Block, hundredths: number): Frame | undefined {
   if (!Number.isSafeInteger(hundredths)) throw Error("Enter an angle in degrees.");
   const angle = ((hundredths % 36000) + 36000) % 36000;
@@ -65,7 +77,10 @@ export function shifted(b: Block, dx: number, dz: number): Block {
   return next;
 }
 export function translate(s: Studio, index: number, dx: number, dz: number) {
-  for (const i of connected(s,index)) s.blocks[i] = shifted(s.blocks[i],dx,dz);
+  const group = connected(s,index);
+  for (const i of group) s.blocks[i] = shifted(s.blocks[i],dx,dz);
+  const stairs = ends(s.blocks,s.stairs);
+  if (s.stairs) s.stairs = s.stairs.map((v,i) => group.has(stairs[i][0]) ? { ...v, x: v.x+dx, z: v.z+dz } : v);
 }
 
 // A free line follows the stroke itself. Centering on the segment keeps

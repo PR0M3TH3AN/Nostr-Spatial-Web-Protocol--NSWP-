@@ -163,6 +163,7 @@ export function worldPreview(r: Recipe) {
     tree(i+noise(i,j,r.seed+100)*2.5-1,j+noise(j,i,r.seed)*2.5-1,t>.37,.52+.5*t);
   }
   for (const b of s?.blocks ?? []) {
+    if(b.dug)continue;
     const {x,z,w,d,y,h}=b;
     const strip=b.sketch && isStrip(b);
     const ring:Point[]=b.sketch ? (strip ? rail(b) : knots(b)) : [[x,z],[x+w,z],[x+w,z+d],[x,z+d]];
@@ -183,7 +184,7 @@ export function worldPreview(r: Recipe) {
         const l=(k+1)%top.length;
         polygon([floor[k],floor[l],top[l],top[k]],shade(tint,(k%2?.52:.76)*light));
       }
-      if(b.type==="room" && !b.sketch && !b.frame) {
+      if(b.type==="room" && !b.sketch && !b.frame && !b.closed) {
         const [left,foot]=floor[3], right=floor[2][0], center=(left+right)/2;
         const bottom=project(col(x),row(z+d),y)[1];
         const height=bottom-top[3][1], width=right-left;

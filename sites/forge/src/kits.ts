@@ -8,7 +8,7 @@ import type { Forge } from "./forge.js";
 import {woodlandSounds,voices} from "./wind-settings.js";
 import {mineralColors,highland} from "./geology.js";
 import {cliffAngle, collections, decodeKit, encodeKit, original, type Collection } from "./catalog.js";
-import { connected } from "./voxel/frame.js";
+import { connected, joined } from "./voxel/frame.js";
 import type { Studio } from "./voxel/studio.js";
 
 const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
@@ -114,7 +114,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
   for (const building of [false,true]) add({
     id: building ? "fg-kit-building" : "fg-kit-room", icon: "room",
     hidden: () => b.selectedBlock?.type !== "room" ||
-      (building && !b.state.joints?.some(pair => pair.includes(b.pick!.index))),
+      (building && !joined(b.state,b.pick!.index)),
     label: () => (building ? "Restyle connected rooms · " : "Restyle room · ") + chosen.name,
     act: () => change(s => restyle(s,b.pick!.index,chosen.profile,building)),
   });

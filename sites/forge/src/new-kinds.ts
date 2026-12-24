@@ -29,3 +29,8 @@ export const wallMaterials: { open: boolean } = { open: false };
 export const attachPieces: { open: boolean } = { open: false };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;
 export const comingNext = "The new plants and the rolling sea are only in Palm Bay for now. They come to your own worlds with the next update.";
+/**
+ * Storeys (format 24): Room above, Room below and the Stairs tool. Read, kept, drawn and undone already. The menus stay closed
+ * for one release, so that the Forge we would go back to reads them.
+ */
+export const floorTools: { open: boolean } = { open: false };

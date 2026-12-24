@@ -1,6 +1,7 @@
 import { gridGLSL } from "./sea-grid.js";
 import { seaGLSL } from "./sea.js";
 import { fadeGLSL, reachGLSL } from "./sea-reach.js";
+import { dugGLSL } from "./voxel/cellars.js";
 
 /** From this clarity on (of 1) one sees through the water to where the map's own ground ends. The usual one is .65. */
 const clear = ".725";
@@ -94,7 +95,8 @@ export const seaFragment = `
       uniform vec2 froth;
       ${seaGLSL}
       ${reachGLSL}
-      void main(){
+      ${dugGLSL.head}
+      void main(){${dugGLSL.main}
         vec2 at=p.xz,mine=reachAt(at);
         if(mine.y<.004)discard;
         float swing=mine.x*mine.y;

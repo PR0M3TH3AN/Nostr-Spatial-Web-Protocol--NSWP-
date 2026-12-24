@@ -1,3 +1,4 @@
+import { ends, pierced, stairHoles, stairPlans, type Stair } from "./voxel/stairs.js";
 import type { Camera, ArrayCamera, Matrix4 } from "three";
 import { architecture, type Part } from "./voxel/architecture.js";
 import { sockets, type Joint } from "./voxel/joints.js";
@@ -122,14 +123,17 @@ export class RoomSight {
   private readonly axes = new Float64Array(9);
   private readonly wideness = new Float64Array(4);
 
-  build(blocks: Block[], joints?: Joint[]) {
-    for (const _ of this.steps(blocks, joints)) { /* all at once */ }
+  build(blocks: Block[], joints?: Joint[], stairs?: Stair[]) {
+    for (const _ of this.steps(blocks, joints, stairs)) { /* all at once */ }
   }
   /** Once, when the building changes. In steps, so that a large one can be spread over some frames. Nothing changes before the end. */
-  *steps(blocks: Block[], joints?: Joint[]): Generator<void, void> {
+  *steps(blocks: Block[], joints?: Joint[], stairs?: Stair[]): Generator<void, void> {
+    const plans = stairPlans(blocks, stairs), openings = stairHoles(blocks, stairs, plans), flights: Part[][] = [];
+    // A stair is drawn with its lower room. Its rails stand in the upper one.
+    ends(blocks, stairs).forEach(([low], n) => (flights[low] ??= []).push(...plans[n]!.parts));
     const ports = sockets(blocks, joints), shapes: (Shape | undefined)[] = [];
     for (const [i, b] of blocks.entries()) {
-      shapes.push(b.sketch ? undefined : shape(b, architecture(b, ports[i])));
+      shapes.push(b.sketch ? undefined : shape(b, pierced(architecture(b, ports[i]), b, openings[i]), flights[i]));
       yield;
     }
     const rooms = shapes.flatMap((s, i) => (s?.hull ? [i] : []));
@@ -475,13 +479,13 @@ function hole(b: Block, g: Gap, r: Rect, plus: boolean) {
   out.push(...(g.axis === 0 ? [sign * c!, 0, sign * s!] : g.axis === 1 ? [0, sign, 0] : [-sign * s!, 0, sign * c!]));
   return out;
 }
-function shape(b: Block, list: Part[]): Shape {
-  const parts = list.map(boxOf), solid = list.filter((p) => !p.detail).map(boxOf);
+function shape(b: Block, list: Part[], flight: Part[] = []): Shape {
+  const parts = [...list, ...flight].map(boxOf), solid = list.filter((p) => !p.detail).map(boxOf);
   if (b.roof) parts.push([b.x, b.y + b.h, b.z, b.x + b.w, b.y + b.h + roofHeight(b), b.z + b.d]);
   const all = parts.reduce<Box | undefined>(join, undefined)!;
   const out: Shape = { b, frame: b.frame ? [b.frame.angle, b.frame.x, b.frame.z].join() : "", parts, solid, all, world: plan(b, all), gaps: [] };
   if (b.type !== "room") return out;
-  const t = b.thickness, base = Math.max(t, b.base ?? t), cap = b.roof ? 180 : 0;
+  const t = b.thickness, base = Math.max(t, b.base ?? t), cap = b.lid ?? (b.roof ? 180 : 0);
   const hull: Box = [b.x, b.y - base, b.z, b.x + b.w, b.y + b.h + cap, b.z + b.d];
   // A shape that reaches past the box it should have, such as one from a newer Forge, is left to count as the open air.
   if (solid.some((p) => p[0] < hull[3] && p[3] > hull[0] && p[2] < hull[5] && p[5] > hull[2] && (p[1] < hull[1] || p[4] > hull[4]))) return out;

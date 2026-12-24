@@ -26,8 +26,8 @@ export function bake(r:Recipe,base:Recipe):Horizon|undefined {
   const horizon:Horizon={version:1,entries:[]};
   const top=fieldReader(base).top;
   let bytes=28;
-  if(!s.joints?.length)s.blocks.forEach((b,i)=>{
-    if(b.type!=="room" || b.sketch || horizon.entries.length>=maxRooms)return;
+  if(!s.joints?.length && !s.stairs?.length)s.blocks.forEach((b,i)=>{
+    if(b.type!=="room" || b.sketch || b.dug || horizon.entries.length>=maxRooms)return;
     const {x,z}=toPlan(b.frame,b.x+b.w/2,b.z+b.d/2);
     // Extend the shell down to the *distant* soil. Never alter its roofline.
     const ground=top(Math.round(x),Math.round(z));

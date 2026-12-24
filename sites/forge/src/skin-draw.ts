@@ -129,7 +129,9 @@ export class RoomSkins {
     out.fill(0);
     if (p.detail) return out;
     if (p.support) {
-      if (p.y + p.h === b.y && p.x === b.x && p.z === b.z && p.w === b.w && p.d === b.d) out[1] = this.face("floor");
+      if (b.lid && p.y === b.y + b.h) out[4] = this.face("ceiling");
+      // Several parts where a stair comes up.
+      if (p.y + p.h === b.y && p.x >= b.x && p.z >= b.z && p.x + p.w <= b.x + b.w && p.z + p.d <= b.z + b.d) out[1] = this.face("floor");
       return out;
     }
     if (p.y === b.y + b.h) { out[4] = this.face("ceiling"); return out; }

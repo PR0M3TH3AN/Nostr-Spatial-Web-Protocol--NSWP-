@@ -11,6 +11,7 @@ import { currentOf, drawnWater, isMixed, isRiver, oceanRing, openSea, partAt, pa
 import { waterWays, type OwnBodies, type SeaLakes } from "./own-bodies.js";
 import type { OwnWater } from "./own-waters.js";
 import { isDry, stillThere, waterHit, whichWater, type ChosenWater } from "./water-choice.js";
+import { dry, dugGLSL, dugValues, flooded, maxFlooded, type Dig } from "./voxel/cellars.js";
 import { Look } from "./water-look.js";
 import { liftAt, swellGLSL } from "./swell.js";
 import { FINEST, newSea, restAt, seaAt, seaGLSL, shoreAt, surfHeight, swellHeight } from "./sea.js";
@@ -242,7 +243,8 @@ export class Water {
       #ifdef SEA
       ${reachGLSL}
       #endif
-      void main(){
+      ${dugGLSL.head}
+      void main(){${dugGLSL.main}
         #ifdef SEA
         float seas=reachAt(p.xz).y;
         if(seas>.996)discard;
@@ -453,6 +455,7 @@ export class Water {
       this.grid = new SeaGrid(FINEST, reach);
       const u = this.base.uniforms;
       const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
+        defines: u.dug ? { DUG: u.dug.value.length/2 } : {},
         uniforms: { ...u, levels: { value: this.grid.levels }, still: u.still, edge: { value: half } },
         vertexShader: seaVertex(this.grid.levels.length), fragmentShader: seaFragment });
       const mesh = this.rollingMesh ??= new T.Mesh(this.grid.geometry, material);
@@ -462,6 +465,26 @@ export class Water {
     own.uniforms.still.value = sea / 1000;
     this.rollingMesh.material.uniforms.edge.value = half;
     this.rollingMesh.visible = true;
+  }
+  private kept: readonly Dig[] = [];
+  /** Rooms in the ground, which no water comes into: not the sheet that is drawn, and nobody is under water there. */
+  keepOut(digs: readonly Dig[]) {
+    const none = !this.kept.length && !digs.length;
+    this.kept = digs;
+    if (none) return;
+    const rooms = this.plan?.wet ? flooded(digs, (x, z) => this.waterLevel(x, z)).slice(0, maxFlooded) : [], u = this.base.uniforms, had = u.dug?.value.length ?? 0;
+    const value = dugValues(rooms).map((v) => new T.Vector4(...v));
+    if (value.length === had) { value.forEach((v, i) => u.dug!.value[i].copy(v)); return; }
+    // Another number of rooms is another shader. That happens once an edit, not in a frame.
+    const all = [this.base, ...(this.rollingMesh ? [this.rollingMesh.material] : [])];
+    if (value.length) u.dug = { value }; else delete u.dug;
+    for (const m of all) {
+      if (value.length) { m.defines.DUG = rooms.length; m.uniforms.dug = u.dug!; } else { delete m.defines.DUG; delete m.uniforms.dug; }
+      m.needsUpdate = true;
+    }
+    for (const m of this.parts.values()) m.dispose();
+    this.parts.clear();
+    this.dress();
   }
   private viewer = new T.Vector2();
   private horizon = new T.Mesh(new T.BufferGeometry(),this.base);
@@ -619,7 +642,7 @@ export class Water {
     if (kit.controls.theme.motion) { this.time.value += dt; this.roll(Date.now() / 1000); }
     const head = kit.head;
     if (this.rolling) this.grid.center(...this.viewer.set(head.x, head.z).toArray());
-    const depth = overview || !this.visible ? -100 : this.surfaceLevel(head.x * 1000, head.z * 1000) / 1000 - head.y - offset;
+    const depth = overview || !this.visible || this.kept.length > 0 && dry(this.kept, head.x * 1000, (head.y + offset) * 1000, head.z * 1000) ? -100 : this.surfaceLevel(head.x * 1000, head.z * 1000) / 1000 - head.y - offset;
     const wet = depth > (this.underwater ? -0.035 : 0.015);
     if (wet !== this.underwater) {
       this.underwater = wet;

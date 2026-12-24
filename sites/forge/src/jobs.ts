@@ -150,9 +150,11 @@ export class MeshJobs {
       const parts = meshParts(pending, this.workers.length, preview ? undefined : tiles);
       try {
         const marks=recipe.studio?.marks?.filter(m=>channel(m)||m.kind==="drain"||m.facing)??[];
-        const blocks=recipe.studio?.blocks.filter(b=>b.blend)??[];
+        // Rooms in the ground need their stairs, and those their rooms by number.
+        const dug=recipe.studio?.blocks.some(b=>b.dug);
+        const blocks=recipe.studio?.blocks.filter(b=>dug||b.blend)??[];
         const studio=blocks.length||marks.length||transport&&recipe.studio?.wind?
-          {...defaults(),blocks,marks,sea:recipe.studio?.sea,wind:recipe.studio?.wind}:undefined;
+          {...defaults(),blocks,...(dug?{stairs:recipe.studio!.stairs}:{}),marks,sea:recipe.studio?.sea,wind:recipe.studio?.wind}:undefined;
         parts.forEach((p,n)=>{
           if(!p.length)return;
           // Only clone the touched chunks into the paint worker. Keep the

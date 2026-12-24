@@ -76,7 +76,7 @@ export function buttonTable(s: Situation): ButtonTable {
 
 const TOOLS: Record<string, string> = {
   add: "Raise", dig: "Dig", erode: "Erode", smooth: "Smooth", wall: "Build wall", room: "Build room", floor: "Build floor", path: "Draw path",
-  light: "Place light", sign: "Place sign", decal: "Stamp", zone: "Draw box", spawn: "Place start", water: "Choose water",
+  light: "Place light", sign: "Place sign", decal: "Stamp", zone: "Draw box", spawn: "Place start", water: "Choose water", stairs: "Place stairs",
 };
 /** What a pull of the trigger does with the tool in hand, in a word or two: the same cases as the help line under the page (toolbar.ts). */
 export function toolWord(f: Forge): string {

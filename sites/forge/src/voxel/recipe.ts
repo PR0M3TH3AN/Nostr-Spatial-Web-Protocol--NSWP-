@@ -48,9 +48,11 @@ export { SCHEMA } from "./strokes.js";
  *      writes one is still closed.
  *  23: models that know what they fit (`fit`), copies fastened to a building (`fix`) and lasting numbers on building pieces
  *      (`id`), 2026-12-23. Read, kept and drawn; the tool stays out of the menus for a round.
+ *  24: stairs between rooms, rooms without an entrance, dug into the ground or with a ceiling (`stairs`, `closed`, `dug`, `lid`). Read first, written a round later.
  */
-export const FORMAT = 23;
+export const FORMAT = 24;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.stairs?.length || studio?.blocks.some(b=>b.closed || b.dug || b.lid)) return 24;
   if (studio?.blocks.some(b=>b.id) || studio?.models?.some(a=>a.model.fit || a.poses.some(p=>p.fix))) return 23;
   if (studio?.blocks.some(b=>b.skins)) return 22;
   if (studio?.blocks.some(b=>b.gone)) return 20;

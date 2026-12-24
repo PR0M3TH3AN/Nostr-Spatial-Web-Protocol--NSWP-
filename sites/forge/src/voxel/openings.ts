@@ -52,7 +52,7 @@ export function fitted(b:Block,wall:Host,length:number,margin:number,linked=fals
   if(!list?.length)return;
   if(linked)throw Error("Reset the fitted openings before connecting this wall.");
   const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill}));
-  if(wall===front(b))cuts.push({center:length/2,width:1500,sill:0,head:2200,door:true});
+  if(wall===front(b)&&!b.closed)cuts.push({center:length/2,width:1500,sill:0,head:2200,door:true});
   cuts.sort((a,c)=>a.center-c.center);
   let left=margin;
   for(const [i,c] of cuts.entries()){
@@ -67,7 +67,7 @@ export function fitted(b:Block,wall:Host,length:number,margin:number,linked=fals
 // clearance across all four kits. Keep the other manual bays untouched.
 export function placeOpening(b:Block,wall:Host,passage:boolean){
   const length=wallLength(b,wall),margin=Math.max(500,b.thickness+250);
-  const intervals=(fitted(b,wall,length,margin)??(front(b)===wall?[{center:length/2,width:1500}]:[]));
+  const intervals=(fitted(b,wall,length,margin)??(front(b)===wall&&!b.closed?[{center:length/2,width:1500}]:[]));
   let start=margin;
   const opts:{offset:number;width:number}[]=[];
   for(const cut of [...intervals,{center:length-margin,width:0}]){
