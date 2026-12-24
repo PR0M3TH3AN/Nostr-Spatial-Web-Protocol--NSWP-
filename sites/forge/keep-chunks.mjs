@@ -3,9 +3,11 @@
 //   node sites/forge/keep-chunks.mjs <the build before> <the new build>
 //
 // Each is a built site's folder (it has chunks/ in it). Run it after build.mjs and before the folder is laid out for
-// Vercel. Browsers may keep a chunk for a year (build.mjs, "/chunks/"), and Vercel says the same of a 404: a page
-// still open from the build before that asks for a chunk no longer there would miss it for a year, also after a way
-// back to that build. "The build before" is the folder as it was deployed, with what it had kept itself.
+// Vercel: a page still open from the build before asks for chunks by its own names. "The build before" is the folder as
+// it was deployed, with what it had kept itself.
+//
+// Chunks aren't sent with "keep for a year" (build.mjs), though their names hold a hash: Vercel says the same of a 404, so
+// one asked for while it is missing would stay missing in that browser, also after a way back.
 //
 // It never replaces or removes a file. Two files of one name that differ stop it before anything is copied.
 import { constants, copyFileSync, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";

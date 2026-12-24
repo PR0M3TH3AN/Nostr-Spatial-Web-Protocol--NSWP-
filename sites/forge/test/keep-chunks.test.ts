@@ -40,11 +40,9 @@ it("refuses a folder that is no built Forge, an empty one, and one folder given 
   expect(() => keepChunks(one, one)).toThrow(/one folder/);
 });
 
-// The later rule of two that match wins, so the chunks' has to come after the one for every page.
-it("lets browsers keep chunks and previews only, and says so after the rule for everything", () => {
+// Vercel sends the same header with a 404: a chunk missing once would be missing in that browser for a year.
+it("lets browsers keep previews only, never chunks, without asking", () => {
   const text = readFileSync(join(import.meta.dirname, "../build.mjs"), "utf8");
-  const at = (source: string) => text.indexOf(`source: "${source}"`);
-  expect(at("/((?!item-box\\\\.html$).*)")).toBeGreaterThan(0);
-  expect(at("/chunks/(.*)")).toBeGreaterThan(at("/((?!item-box\\\\.html$).*)"));
-  expect(text.match(/immutable" \}/g)).toHaveLength(2);
+  expect(text).not.toContain('source: "/chunks');
+  expect(text.match(/immutable" \}/g)).toHaveLength(1);
 });

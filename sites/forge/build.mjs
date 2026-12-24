@@ -212,12 +212,6 @@ const headers = [
       { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
     ],
   },
-  // A chunk's name holds a hash of its bytes. Vercel sends this with a 404 too, so a chunk once asked for and missing
-  // stays missing in that browser for a year: keep the build before's chunks beside these (keep-chunks.mjs).
-  {
-    source: "/chunks/(.*)",
-    headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
-  },
   {
     source: "/.well-known/nswp.json",
     headers: [
