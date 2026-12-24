@@ -1378,7 +1378,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const atlasParam=params.get("atlas");
   add({id:"fg-atlas-link",icon:"link",label:"Open linked public atlas",hidden:()=>main()||!atlasParam,
     act:()=>openDistrict(atlasParam!)});
-  add({id:"fg-atlas-open",kind:"field",label:"Open public atlas link",hidden:main,act:s=>{
+  add({id:"fg-atlas-open",kind:"field",fits:"plain",label:"Open public atlas link",hidden:main,act:s=>{
     const text=(s??"").trim();
     let ref:string|null=text;
     try{if(text.startsWith("https://"))ref=new URL(text).searchParams.get("atlas");}catch{ref=null;}
@@ -1682,7 +1682,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   const mine = () => (history && selected?.event && who && older ? keptName(older, selected.event) : undefined);
   add({ id: "fg-keep-now", kind: "line", icon: "check", hidden: () => none() || !mine(), act() {}, label: () => "Kept as “" + mine() + "”" });
-  add({ id: "fg-keep", kind: "field", icon: "save", label: () => (mine() ? "Another name" : "Keep this version"), hidden: () => none() || mine() === undefined,
+  add({ id: "fg-keep", kind: "field", holds: () => mine() ?? "", icon: "save", label: () => (mine() ? "Another name" : "Keep this version"), hidden: () => none() || mine() === undefined,
     act(name) {
       const words = title(name ?? "");
       if (!words) return c.say("Type a name for this version.");
@@ -1853,6 +1853,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-seed",
     kind: "field",
+    fits: "number",
     icon: "raise",
     label: "New from seed",
     hidden: () => main() || choosingTerrain,
@@ -1919,6 +1920,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-reference",
     kind: "field",
+    fits: "plain",
     icon: "link",
     label: "Open nevent or naddr",
     hidden: main,
@@ -2080,7 +2082,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     valid();
     status="Review your public door details.";
   });
-  add({id:"fg-door-title",kind:"field",hidden:()=>!editingDoor(),label:()=>"Door name · "+confirm?.info.name,
+  add({id:"fg-door-title",kind:"field",holds:()=>confirm?.info.name??"",hidden:()=>!editingDoor(),label:()=>"Door name · "+confirm?.info.name,
     act(v){if(confirm&&v?.trim()&&title(v)){confirm.info.name=title(v);c.add();}}});
   doorRows(add,editingDoor,()=>c.add(),
     ()=>doorAction("Capturing the entrance…",async(draft,valid)=>draft.capture(await f.captureEntrance(valid))),

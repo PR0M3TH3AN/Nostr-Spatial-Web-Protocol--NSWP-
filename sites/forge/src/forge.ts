@@ -381,6 +381,7 @@ export class Forge {
   get inXR() { return !!this.renderer?.xr.isPresenting; }
   /** Nobody can see a picture. In VR the session says so: its page may count as hidden behind it. */
   get unseen() { return (this.inXR ? this.renderer!.xr.getSession() : document)?.visibilityState === "hidden"; }
+  get headset(): XRSession | null { return this.renderer?.xr.getSession() ?? null; }
   /** Which program draws a material, for "What costs what". Nothing where it wasn't drawn since it last changed: then the old one says nothing. */
   programOf(m: THREE.Material) {
     const kept = this.renderer?.properties.get(m) as { currentProgram?: { cacheKey?: string }; __version?: number } | undefined;
