@@ -21,7 +21,7 @@ const { Forge } = await import("./src/forge.ts"), { AgentWorkshop } = await impo
 const worlds = {
   empty: async () => [normalize({ seed: 7, terrain: { heightMm: 0 } }), 0, 12],
   bellwater: async () => [normalize((await import("./src/stress640.ts")).stressWorld640()), 0, 150],
-  palm: async () => [normalize((await import("./src/palm-bay.ts")).palmBay()), 0, 0],
+  palm: async () => [normalize((await import("./src/palm-bay.ts")).palmBay()), -240, 100],
 };
 const which = process.argv[2] ?? "empty", [recipe, X, Z] = await worlds[which]();
 const parts = new Map(), stack = [];
@@ -101,7 +101,7 @@ for (let round = 0; round < 3; round++) {
     await timed("one lantern more", () => w.run(tag, "build", { id: "b" + ++id, job: "h2", steps: [{ do: "place", kind: "thing", set: { x: x + 3, z: z + 9, model: "lantern" } }] }));
     await timed("refused, the last of 12 at fault", () => w.run(tag, "build", { id: "b" + ++id, job: "h2", steps: [...Array.from({ length: 11 }, (_, i) => ({ do: "place", kind: "wall", set: { from: [x + 12 + i * 0.5, z - 20], to: [x + 12 + i * 0.5, z - 18], y } })), { do: "place", kind: "room", set: { x, z, w: 1, d: 1, y } }] }));
   }
-  if (round === 2) await timed("a change by hand, and its names", async () => { await f.change({ ...b.state, sun: b.state.sun - 1, blocks: b.state.blocks.map((o, i) => (i ? o : { ...o, h: o.h + 100 })) }); return w.run(tag, "world"); });
+  if (round === 2) await timed("a change by hand, and its names", async () => { await f.change({ ...b.state, sun: b.state.sun - 1, blocks: b.state.blocks.map((o, i, all) => (i < all.length - 1 ? o : { ...o, h: o.h + 100 })) }); return w.run(tag, "world"); });
   await show("take it back", () => w.run(tag, "take_back", { id: "t" + ++id, job: "h" + round }));
 }
 process.exit(0);

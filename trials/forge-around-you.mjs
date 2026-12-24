@@ -83,7 +83,7 @@ async function round(where) {
     const root = () => ev(() => window.__nswpTest.state.forge.root), blocks = () => ev(() => window.__forge.recipe().studio?.blocks.length ?? 0), feet = () => ev(() => window.__forge.offset()), here = () => ev(() => window.__nswpTest.where());
     const empty = await root(), from = await here(), parts = house(0, 0, 4.06);
     // The player walks to the side the whole time.
-    if (vr) await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0.35, 0)); else await page.keyboard.down("KeyD");
+    if (vr) await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 1, 0)); else await page.keyboard.down("KeyD");
     const first = send(parts[0]);
     check(say("light shapes show first"), await until(() => ev(() => window.__b.figure.group.children.some((o) => o.isInstancedMesh && o.visible && o.count > 3)), 8000));
     await pic("1-shapes");
@@ -139,7 +139,7 @@ async function round(where) {
 }
 
 /** The step that can't be split, in a large world: how long it takes, what of, and the longest picture round it. */
-async function large(where, file) {
+async function large(where, file, near = [0, 0]) {
   const { page, ev, say, until, pic, go, end, clean } = await enter(where, true, file);
   let failed;
   try {
@@ -182,15 +182,15 @@ async function large(where, file) {
       return missing;
     });
     check(say("every part to be timed is there"), !missing.length, missing);
-    const spot = await ev(async () => {
-      // Things stand below 20 m, and Palm Bay has no flat place down there.
+    const spot = await ev(async ([X, Z]) => {
+      // Things stand below 20 m, and Palm Bay has no flat place down there. Beside the water a cut goes up at once, as before: so it looks from a drier spot.
       for (const slope of [1.5, 5]) for (let ring = 0; ring < 30; ring++) for (const [u, v] of ring ? [[ring, 0], [-ring, 0], [0, ring], [0, -ring], [ring, ring], [-ring, -ring]] : [[0, 0]]) {
-        const x = u * 10, z = v * 10, g = await window.__b.run("ground", { x, z, w: 16, d: 16 });
+        const x = X + u * 10, z = Z + v * 10, g = await window.__b.run("ground", { x, z, w: 16, d: 16 });
         if (g.ok && g.free && !g.paintedNear && g.highest - g.lowest < slope && g.highest < 20) return [x, z, Math.round((g.highest + 0.06) * 100) / 100];
       }
-    });
+    }, near);
     if (!spot) throw Error("no free place for the house");
-    await ev(([x, z]) => { window.__nswpTest.teleport(x, z + 14); window.__nswpTest.face(x, z); }, spot);
+    await ev(([x, z]) => { window.__nswpTest.teleport(x, z + 14); window.__nswpTest.face(0); }, spot);
     // The ground near them gets its detail first.
     await page.waitForTimeout(5000);
     const quiet = await ev(() => { const a = window.__gaps.splice(0).slice(-200).map(([p, q]) => q - p).sort((p, q) => q - p); return { frames: a.length, longest: +a[0].toFixed(1), middle: +a[a.length >> 1].toFixed(1) }; });
@@ -201,8 +201,8 @@ async function large(where, file) {
       check(say(names[i]), a.ok, a.ok ? undefined : a);
       await page.waitForTimeout(400);
       // The picture it ran in and the one after, which draws and uploads what is new.
-      const got = await ev(() => { const gaps = window.__gaps.splice(0); return window.__steps.splice(0).map(({ at, ms, parts }) => { const k = gaps.findIndex(([p, q]) => q > at); return { ms, parts, round: k < 0 ? [] : gaps.slice(k, k + 2).map(([p, q]) => q - p) }; }); });
-      check(say(names[i] + " landed in its own step"), got.length > 0);
+      const got = await ev(() => { const gaps = window.__gaps.splice(0), steps = window.__steps.splice(0); window.__most = Math.max(...gaps.map(([p, q]) => q - p)); return steps.map(({ at, ms, parts }) => { const k = gaps.findIndex(([p, q]) => q > at); return { ms, parts, round: k < 0 ? [] : gaps.slice(k, k + 2).map(([p, q]) => q - p) }; }); });
+      check(say(names[i] + " landed in its own step"), got.length > 0, got.length ? undefined : "all at once, the longest picture " + (await ev(() => window.__most)).toFixed(1) + " ms");
       for (const g of got) {
         all.push({ name: names[i], ...g });
         console.log("     " + names[i].padEnd(18), "in place", g.ms.toFixed(1), "ms · pictures round it", g.round.map((v) => v.toFixed(1)).join(", "), "·", Object.entries(g.parts).sort((p, q) => q[1] - p[1]).slice(0, 5).map(([k, v]) => k + " " + v.toFixed(1)).join(", "));
@@ -216,7 +216,7 @@ async function large(where, file) {
   } catch (e) { failed = e; } finally { await end(failed); }
 }
 const only = process.env.ONLY?.split(",");
-for (const [name, run] of [["desk", () => round("desk")], ["headset", () => round("headset")], ["Bellwater", () => large("Bellwater", "/bellwater.json")], ["Palm Bay", () => large("Palm Bay", "/palm.json")]])
+for (const [name, run] of [["desk", () => round("desk")], ["headset", () => round("headset")], ["Bellwater", () => large("Bellwater", "/bellwater.json")], ["Palm Bay", () => large("Palm Bay", "/palm.json", [-240, 100])]])
   if (!only || only.includes(name)) await run();
 await browser.close();
 console.log(bad ? "bad " + bad : "all good");
