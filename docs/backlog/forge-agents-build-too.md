@@ -152,7 +152,10 @@ Set on 24 December 2026, after the owner's question. The Forge's plan, agreed by
   first keeps a version by itself, "Before Claude built here": on the device always, in the account when there is room. A plain comment saves nothing.
 - One press on the comment lets it in: "Send to an agent · it may build here". Then "Claude is building", with Pause, Send away, and an Undo of its whole job.
 - In order: the commands in the page; building while walking, measured on a Quest; the invitation and the seat; the helper's MCP; the press on the comment.
-- [Saves in parts](forge-shared-saves.md) later make the numbers and authors last beyond one visit, and could let an agent build while the page is closed.
+- **From any computer, with [saves in parts](forge-shared-saves.md).** The owner, 2026-12-24: "streaming save data i think would make this doable from
+  whatever computer". So an agent's change and a streamed save write down the same numbered edit with its author, from the first command on. Once saves go in
+  parts, an agent can read the map from the account and work on it while the headset is off. Its work is then shown as its own, taken back with one press,
+  and never written over the person's. It gets a right for one world, never the person's key. The live building doesn't wait for this.
 
 ## Order
 
