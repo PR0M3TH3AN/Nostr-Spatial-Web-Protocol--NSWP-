@@ -127,12 +127,18 @@ speed). Until then: list every place in both where one types in VR, and what eac
      - Found on the way: a full account was never recognised, because the answer begins with "rejected:". It said "No relay confirmed the
        save" and tried on. Mended with it.
      - How much fits: a version of a world with seven pieces takes about 290 KB (270 to 310) on BitRelay. An account with 2 MB there holds
-       about six such versions of all worlds together, one with 10 MB about 33. The rule keeps up to ten a world (2.9 MB at this size), so
+       about six such versions of all worlds together. (The 10 MB of a claimed account would hold about 33, but only once worlds sign in
+       to BitRelay; until then a claimed account has the same 2 MB for them, see below.) The rule keeps up to ten a world (2.9 MB at this size), so
        a large world saved on several days still fills an account of 2 MB. The Forge then says that only public relays have the save.
-     - **While BitRelay is full, the earlier days give way too** (built 2026-12-24, not live yet): the oldest that is large enough for the
+     - **While BitRelay is full, the earlier days give way too** (live since 2026-12-24, Forge 222123c6): the oldest that is large enough for the
        next save, one at a time, down to each world's 5 newest. Never a named one or an open one, and only after a yes to words that say
        so: an account that said yes to the words before is asked once more. It counts only when BitRelay says that *this account* is full,
-       not when the relay is, nor at the day's limit. Once BitRelay has said it, every save makes room for the next for 30 days.
+       not when the relay is, nor at the day's limit. Once BitRelay has said it, every save makes room for the next for 6 hours. A later save
+       asks again first (built 2026-12-24, not live yet; before, it was 30 days without asking): it is sent as a new one. Refused, it goes
+       into the place that waits, in the same save, which costs one signature more, and up to 23 where a part of it had fitted. Taken, no more
+       earlier days go. So no more than the saves of six hours can let one go although there is room. Versions of more than 12 pieces
+       don't ask: for them nothing goes until BitRelay says "full" again, so every second such save misses it. Deleting a world in the
+       Forge frees nothing on BitRelay yet (see below); room comes from deleting at BitRelay, or from the 10 MB.
      - An account full to the last bytes has no room even for the list of older versions. Then one piece of a version already let go is
        written over with nearly nothing first. With less than about 2.5 KB left, some saves still miss BitRelay (at most 14 of 23 in 54
        made-up accounts; none piled up). Letting a second version go in that case was tried and brought nothing.
@@ -140,6 +146,14 @@ speed). Until then: list every place in both where one types in VR, and what eac
        save counts against the 2 MB. The kit's saves don't sign in, and BitLogin has no such signature for a world's saves. Both are to be
        built (see [bitrelay-default-relay](bitrelay-default-relay.md), "Signing in to a relay that asks"). Then the Forge can say "Claim
        10 MB on BitLogin's account page, it's free" and open the page (`bitlogin.network/connect/`).
+     - **To do together with the kit that sends saves through BitLogin** (`publishWithRoom`, PR 2372), not after it: BitLogin only passes on what it
+       signed in the last ten minutes. A piece kept signed over a longer pause is refused with "auth-required … allowance", and the next,
+       fresh one is taken. Today that pair means "the account is full", so an earlier day would go although there is room. Sign such a
+       piece anew and send it once more; only a refusal of a fresh one counts. A test for it: a save that pauses for an hour, 10 MB free,
+       nothing goes. BitLogin also stops at 800 of the day's 1,000 records, maybe in the middle of a save: that is "today", never "full".
+     - **What BitRelay says late counts too** (built 2026-12-24, not live yet): once another relay has a piece, BitRelay is waited for only half
+       a second more. Its "full" after that went unread, and the save could say it was in the account. A save now waits up to 4 seconds
+       at its end for what BitRelay still has to say.
      - What it doesn't do: versions of a deleted world make no room yet, and a link to one exact older version stops working once that goes.
   3. **The folder of its own,** as above, is the lasting home. There the 20 versions hold.
 - **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is

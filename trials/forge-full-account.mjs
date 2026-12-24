@@ -147,17 +147,29 @@ try {
       await press("fg-open");
       await until(note, (s) => s.startsWith("Opened"), 60000);
     };
-    const before = (await list()).map((r) => r.event);
+    const before = (await list()).sort((a, b) => b.date - a.date).map((r) => r.event);
     check("the yes is written down", (await unpackOlder(kept.read("forge-older-v1").data)).earlier > 0);
     await visit(process.env.OLD);
     got = await save();
     const all = await list();
-    check("the build before saves, and no version is lost or comes back", !!got.row && before.every((e) => all.some((r) => r.event === e)) && all.length === before.length + 1, got.said + " " + all.length + " of " + (before.length + 1));
+    // One that knows of earlier days lets one go for the next save, as this one does. Never one of the newest.
+    const gone = before.filter((e) => !all.some((r) => r.event === e));
+    check("the build before saves, and nothing is lost or comes back but one earlier day at most", !!got.row && gone.length <= 1 && !before.slice(0, 4).includes(gone[0]) && all.length === before.length + 1 - gone.length, got.said + " " + all.length + " after " + before.length);
     check("every version in the list can still be read", all.every((r) => kept.db.has(r.event)));
     await visit(dist);
     got = await save();
     check("this build goes on from there", !!got.row && (await list()).every((r) => kept.db.has(r.event)), got.said);
   }
+  // Somebody claims more room, or deletes something at BitRelay.
+  kept.room = 10_000_000;
+  const stay = (await list()).map((r) => r.event);
+  for (let i = 0; i < 2; i++) {
+    got = await save();
+    check("day " + day + ", with room again: saved, all of it on BitRelay", got.said.startsWith("Saved to your account") && whole(got.row), got.said);
+  }
+  const then = await list();
+  check("and no earlier day goes any more", stay.every((e) => then.some((r) => r.event === e)) && then.length === stay.length + 2, then.length + " after " + stay.length);
+  check("the account no longer counts as full", (await unpackOlder(kept.read("forge-older-v1").data)).full === 0);
   check("no page errors", !errors.length, errors.join(" | "));
 } finally {
   await browser.close();
