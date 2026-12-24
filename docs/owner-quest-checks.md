@@ -2845,6 +2845,19 @@ refused as too large: "this is a problem we need to permanently fix". Not tried 
 
 **Say:** what stood there if a save didn't end with "Saved to your account", and whether it's clear which wall is chosen.
 
+## 143. The Forge: say a comment, and send it to an agent (four minutes; live since 2026-12-24, Forge 4709f68d)
+
+You asked on 23 December: "i want to send spacial comments from forge or any bitportal world directly to an agents chat like this one."
+The steps are in point 5m of [the short list](owner-checklist.md). Tried with a made-up headset and made-up speech, not on a Quest.
+
+- **Right:** one hold of A or X makes the comment, with the pin where you pointed and your words in it. Your wrist shows the words.
+- **Sending, right:** the Forge says "Waiting in BitAgents. Open it to send." In BitAgents a card shows all that would go. Nothing goes to
+  an agent before your press on **Send here**.
+- **The first time,** your sign-in may ask once whether the Forge may use your messages. Say yes there, then press send again.
+- **Still to come:** other worlds get the same under **Travel → Comment to an agent**, each with its own next release.
+
+**Say:** whether it understood you, whether the pin stood where you pointed, and what the Forge said if a comment didn't go.
+
 ## 144. The Forge: older versions make room (three minutes; live since 2026-12-24, Forge 0e7d1bb2)
 
 The steps are in point 5l of [the short list](owner-checklist.md). It is the lasting mend for "this is a problem we need to permanently
@@ -2860,6 +2873,8 @@ fix" (23 December). Not tried on a Quest.
   a moment with sky but no ground?
 - **Also since 87d6087f:** aim just beside a tool, a tab or a setting in the Forge's menu and press: it should count. Do the same beside
   **Save** or **Delete**: that should do nothing. Only a press right on those counts.
+- **Since Forge 4709f68d:** a world you deleted can be brought back for 30 days, and **Deleted worlds** says how many are left. Those you
+  deleted before have 30 days from the first time you open that list.
 
 **Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
 
