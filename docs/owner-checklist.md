@@ -22,6 +22,13 @@ You never type an address on the Quest: each step names the menu or button.
   3. If it doesn't open: in the Quest's own browser, open browser.bitblocks.network and press **Download plainback**.
 
   After it, one at a time: BitAgents over any world, then windows that fit your room, then Files and Wallet built in.
+- [ ] **2b. New in our worlds, live since 2026-12-23 (kit 0.178.0)** (Quest checks 139, 138 and 140, eight minutes). Best in the Gallery and
+  the Grove. Your own room and Cyberspace get the pointer with BitPortal's next release.
+  1. **The pointer:** open the menu and point just beside it. A faint line and a dot should show the way, and the button you point at
+     should light up. Can you find every button without hunting? The menu must stay where it is.
+  2. **In BitBrowser, in VR:** open the menu, then **Travel**, then **BitAgents**. It should open over the world you are in.
+  3. **The same with You → Files and You → Wallet,** signed in. Your room may flash up for a moment and should then close by itself. If it
+     stays, tell the orchestrator.
 - [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
   press Leave room on your wrist. The line should come up above the board, not on its words.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
