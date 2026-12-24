@@ -85,6 +85,40 @@ export class ViewInstances extends T.InstancedMesh {
     return view.intersectsSphere(sphere) && (this.fogDepth===Infinity ||
       !crownBehindHaze(sphere,this.camera!,this.fogDepth));
   }
+  /** Draw near ones before far ones. For small batches whose copies cover each other many times over, such as whole trees. */
+  nearFirst=false;
+  private readonly from=new T.Vector3();
+  private exchange(a:number,b:number,fade:T.InstancedBufferAttribute|undefined) {
+    for (let j = 0; j < 4; j++) {
+      const value = this.bounds[4 * a + j];
+      this.bounds[4 * a + j] = this.bounds[4 * b + j];
+      this.bounds[4 * b + j] = value;
+    }
+    if(this.cellCount){
+      const cell=this.slots[a];
+      this.slots[a]=this.slots[b];
+      this.slots[b]=cell;
+    }
+    swap(this.instanceMatrix, a, b);
+    if (this.instanceColor) swap(this.instanceColor, a, b);
+    if (fade) swap(fade, a, b);
+  }
+  private range(i:number) {
+    const b=this.bounds,p=this.from;
+    return Math.hypot(b[4*i]-p.x,b[4*i+1]-p.y,b[4*i+2]-p.z);
+  }
+  /** Orders the first ones by their distance to the viewer, and answers the first slot that changed. */
+  private order(end:number,camera:T.Camera,fade:T.InstancedBufferAttribute|undefined) {
+    viewCentre(camera,this.from);
+    this.from.applyMatrix4(this.local.copy(this.matrixWorld).invert());
+    let first=this.count;
+    // Half a metre of slack, so that two trees as far away as each other don't change places at every step.
+    for(let i=1;i<end;i++)for(let j=i;j>0&&this.range(j)+.5<this.range(j-1);j--){
+      this.exchange(j,j-1,fade);
+      first=Math.min(first,j-1);
+    }
+    return first;
+  }
   private inView(i:number, scale:number, view:T.Frustum | T.FrustumArray) {
     if(this.cellCount && !this.visibleCells[this.slots[i]])return false;
     this.sphere.center.fromArray(this.bounds, i * 4).applyMatrix4(this.matrixWorld);
@@ -128,21 +162,10 @@ export class ViewInstances extends T.InstancedMesh {
       while (--end > i && !this.inView(end, scale, view)) { /* skipped */ }
       if (end === i) break;
       first = Math.min(first, i);
-      for (let j = 0; j < 4; j++) {
-        const value = this.bounds[4 * i + j];
-        this.bounds[4 * i + j] = this.bounds[4 * end + j];
-        this.bounds[4 * end + j] = value;
-      }
-      if(this.cellCount){
-        const cell=this.slots[i];
-        this.slots[i]=this.slots[end];
-        this.slots[end]=cell;
-      }
-      swap(this.instanceMatrix, i, end);
-      if (this.instanceColor) swap(this.instanceColor, i, end);
-      if (fade) swap(fade, i, end);
+      this.exchange(i,end,fade);
       i++;
     }
+    if(this.nearFirst && camera && end>1)first=Math.min(first,this.order(end,camera,fade));
     if (first < this.count) {
       upload(this.instanceMatrix, this.count);
       this.boundVersion = this.instanceMatrix.version;
