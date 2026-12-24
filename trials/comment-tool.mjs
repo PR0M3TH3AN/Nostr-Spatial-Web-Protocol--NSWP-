@@ -296,8 +296,16 @@ async function visit(name, { framed = false, headset = false, phone = false } = 
       return null;
     });
     if (!seen) throw new Error(`${name}: nothing to press for ${says}`);
-    await seen.scrollIntoViewIfNeeded();
-    const b = await seen.boundingBox();
+    // The menu draws its rows again as the room comes up: found again then, as an eye would.
+    const b = await until(async () => {
+      for (const one of await what.all())
+        if (await one.isVisible()) {
+          await one.scrollIntoViewIfNeeded({ timeout: 1000 });
+          return one.boundingBox();
+        }
+      return null;
+    });
+    if (!b) throw new Error(`${name}: ${says} never stood still`);
     await tap([b.x + b.width / 2, b.y + b.height / 2]);
   };
   const hud = () => world().locator("nswp-hud");
@@ -329,8 +337,12 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** Steps 1 and 2 share this much: from the menu to a comment refused for want of a sign-in, still there. */
 async function flatVisit(v, device, words) {
   const n = (s) => `${device}: ${s}`;
-  // Turned to the first plinth on the right, and down a little: what is pressed here stands clear above the card.
-  await v.ev((phone) => window.__nswpTest.face(phone ? -34 : -20, phone ? -24 : -20), device === "phone");
+  // Turned to the first plinth on the side the kit's main door doesn't stand on, and down a little: what is pressed
+  // here stands clear above the card. The two sides of the Gallery are alike.
+  const side = (await v.ev(() => window.__nswpTest.state.mainDoor?.x ?? -1)) > 0 ? -1 : 1;
+  const face = () => v.ev(([side, phone]) => window.__nswpTest.face(side * (phone ? -34 : -20), phone ? -24 : -20), [side, device === "phone"]);
+  const over = ([x, y, z]) => [side * x, y, z];
+  await face();
   await v.page.waitForTimeout(300);
   await v.openMenu();
   const from = await v.stands();
@@ -338,11 +350,12 @@ async function flatVisit(v, device, words) {
   await v.pickRow();
   check(n("the row closes the menu, and the card is up"), !!(await v.until(async () => !(await v.menuOpen()) && (await v.title()).startsWith("Point at a spot"))), { open: await v.menuOpen(), title: await v.title() });
   // Towards the middle of the plinth, 0.54 m wide: what is met is its front.
-  await v.tap(await v.pixel([3.2, 0.46, 0.5]));
+  await v.tap(await v.pixel(over([3.2, 0.46, 0.5])));
   const pin = (await v.comments()).kept[0];
-  const off = pin ? Math.hypot(pin.anchorMm[0] / 1000 - 3.2, pin.anchorMm[2] / 1000 - 0.5) : null;
+  const off = pin ? Math.hypot(pin.anchorMm[0] / 1000 - side * 3.2, pin.anchorMm[2] / 1000 - 0.5) : null;
   check(n("a press on the plinth is a pin on it"), pin?.marks.length === 1 && pin.marks[0].mode === "surface" && pin.marks[0].pointsMm.length === 1 && off < 0.5 && pin.anchorMm[1] > 100, { marks: pin?.marks, off });
   const [a, b] = device === "phone" ? [[1.9, 0, 1], [2.8, 0, 2]] : [[-0.4, 0, 0.5], [1.4, 0, 0.3]];
+  for (const at of [a, b]) at[0] *= side;
   await v.drag(await v.pixel(a), await v.pixel(b));
   const line = (await v.comments()).kept[0]?.marks[1];
   check(n("a press held and moved is a line along the floor"), line?.mode === "surface" && line.pointsMm.length > 6 && line.pointsMm.every((p) => Math.abs(p[1]) < 30) && (await v.comments()).kept[0].marks.length === 2, line);
@@ -357,6 +370,8 @@ async function flatVisit(v, device, words) {
 
   // How the card stands on the screen, in both of its views.
   const stand = async (view) => {
+    // The lines said look a few times a second at what they must keep clear of.
+    await v.page.waitForTimeout(500);
     const got = await v.ev(() => {
       const section = document.querySelector("[data-nswp-comment]").shadowRoot.querySelector("section");
       const box = (e) => {
@@ -366,12 +381,15 @@ async function flatVisit(v, device, words) {
       const root = document.querySelector("nswp-hud").shadowRoot;
       const menus = [...root.querySelectorAll('button[aria-label="Menu"]')].map(box).filter((r) => r.width && r.height);
       const buttons = [...section.querySelectorAll("button")].map((b) => ({ says: b.getAttribute("aria-label") ?? b.textContent, ...box(b), cut: b.scrollWidth > b.clientWidth + 1 }));
-      return { card: box(section), menus, buttons, wide: document.scrollingElement.scrollWidth, high: innerHeight, across: innerWidth };
+      const said = [...root.querySelectorAll(".say")].map(box).filter((r) => r.width && r.height);
+      return { card: box(section), menus, said, buttons, wide: document.scrollingElement.scrollWidth, high: innerHeight, across: innerWidth };
     });
     const c = got.card;
-    const over = got.menus.filter((m) => m.left < c.right && m.right > c.left && m.top < c.bottom && m.bottom > c.top);
+    const under = got.menus.filter((m) => m.left < c.right && m.right > c.left && m.top < c.bottom && m.bottom > c.top);
     check(n(`${view}: the card covers no more than half the screen, all of it on it`), c.height <= got.high / 2 && c.left >= 0 && c.right <= got.across && c.bottom <= got.high && c.top >= 0, c);
-    check(n(`${view}: the menu's button is there, and the card isn't over it`), got.menus.length > 0 && !over.length, { menus: got.menus, card: c });
+    check(n(`${view}: the menu's button is there, and the card isn't over it`), got.menus.length > 0 && !under.length, { menus: got.menus, card: c });
+    const lies = got.said.filter((m) => m.left < c.right && m.right > c.left && m.top < c.bottom && m.bottom > c.top);
+    check(n(`${view}: no line said for a moment lies over the card`), !lies.length, { lies, card: c });
     check(n(`${view}: nothing scrolls sideways`), got.wide <= got.across, { wide: got.wide, across: got.across });
     const low = got.buttons.filter((b) => b.height < 44 || b.cut || b.left < c.left || b.right > c.right);
     check(n(`${view}: every button is at least 44 px high, with its words whole`), got.buttons.length >= 4 && !low.length, low);
@@ -401,14 +419,21 @@ async function flatVisit(v, device, words) {
   const after = await v.comments();
   check(n("the sentence stands, and the comment stays with its words"), (await v.note()) === SIGN_IN_FIRST && after.kept.length === 1 && after.kept[0].text === wrote, { note: await v.note(), kept: after.kept });
   check(n("Send is there to be pressed again"), await v.button("Send to an agent").isEnabled(), null);
+  // Its tallest: the words, and a line of its own.
+  await stand("the words refused");
   await v.shot(`${device}-card`);
-  return { wrote, from };
+  if (device === "phone") {
+    await v.page.setViewportSize({ width: 375, height: 667 });
+    await stand("the words on a small phone");
+    await v.shot("phone-small");
+  }
+  return { wrote, from, face };
 }
 
 const parts = {
   async desk() {
     const v = await visit("desk");
-    const { wrote, from } = await flatVisit(v, "desk", "Was 3 steps wide, made 2. See the edge, m and E.");
+    const { wrote, from, face } = await flatVisit(v, "desk", "Was 3 steps wide, made 2. See the edge, m and E.");
     await v.pressCard("Save for later");
     check("desk: Save for later: the card goes, and the comment is a pin", !!(await v.until(async () => !(await v.cardUp()) && (await v.comments()).drawn)), await v.comments());
     await v.page.mouse.move(20, 400);
@@ -425,9 +450,12 @@ const parts = {
     };
     await opens(await seen("desk-pin"), "saved");
     await v.pressCard("Save for later");
+    // A visitor comes back turned as they were, and the kit hangs its welcome, and stands its main door, by that.
+    await v.ev(() => window.__nswpTest.face(0, 0));
+    await v.page.waitForTimeout(1500);
     await v.page.reload({ timeout: 60000 });
     await v.ready();
-    await v.ev(() => window.__nswpTest.face(-20, -20));
+    await face();
     await v.page.waitForTimeout(400);
     from.splice(0, from.length, ...(await v.stands()));
     await opens(await seen("desk-reloaded"), "after a reload");
@@ -637,7 +665,10 @@ const parts = {
     // ---- The words.
     await pressWords("Done", BOARD);
     check("headset: Done brings the keyboard, and the board steps aside", !!(await until(() => find("What should the agent know?", "keyboard"), 4000)) && !(await boardUp()), await ev(() => window.__eyes.words("keyboard")));
-    await v.shot("headset-keyboard");
+    // What was drawn in the air is nearer than the keyboard, and its end stands before it.
+    const end = (await v.comments()).kept[0].marks[1].pointsMm.at(-1).map((n) => n / 1000);
+    const share = await v.colourAt(await v.shot("headset-keyboard"), await v.pixel(end), AMBER, 6);
+    check("headset: no line of theirs lies over the keyboard", share < 0.05, { share });
     await ev(() => (window.__heard = 0));
     for (const key of ["h", "i", "done"]) await pressWords(key, "keyboard");
     check("headset: two letters and Done: the words are on the board", !!(await until(() => find("Hi", BOARD), 4000)) && (await until(async () => (await v.comments()).kept[0]?.text === "Hi", 2000)), { words: await ev((b) => window.__eyes.words(b), BOARD), kept: (await v.comments()).kept[0]?.text });

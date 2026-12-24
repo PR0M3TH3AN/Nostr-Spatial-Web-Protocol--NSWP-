@@ -337,7 +337,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   // menu's lines do (core `MenuWorld.buttons`). Looked at on the same slow tick as the rest, and said only as they change.
   const buttonsOnView = (): { buttons?: { x: number; y: number; width: number; height: number }[] } => {
     const px = (n: number) => Math.min(MENU_LIMITS.covers, Math.max(0, Math.round(n)));
-    const boxes = viewCovers(["buttons"])
+    const boxes = viewCovers(["buttons", "card"])
       .map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) }))
       .filter((b) => b.width > 0 && b.height > 0)
       .slice(0, MENU_LIMITS.buttons);

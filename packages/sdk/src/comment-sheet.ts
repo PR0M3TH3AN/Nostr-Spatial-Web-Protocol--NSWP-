@@ -10,6 +10,7 @@ import { noteHit } from "./press-pointer.js";
 import { kitBoard } from "./kit-boards.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { SHEET_LOOK } from "./ui/sheet-look.js";
+import { addViewCover } from "./view-covers.js";
 import type { UiTheme } from "./ui/theme.js";
 
 export interface CommentButton {
@@ -61,7 +62,10 @@ export function createCommentCard(o: { onPress(id: string): void; onWords(text: 
   display: grid; justify-items: center; padding: 0 10px; color: var(--ink); font: 500 calc(${L.text.size}px * var(--s)) / ${L.text.line} ${L.text.family}; }
 :host([hidden]) { display: none; }
 * { box-sizing: border-box; }
-section { pointer-events: auto; width: min(100%, ${L.sheet.narrow}px); display: grid; gap: 8px; padding: 12px; background: var(--glass); border: 1px solid var(--edge); border-radius: 18px 18px 12px 12px; }
+/* The menu's own glass, corners and lit top edge (hud.ts, .glass and .sheet). */
+section { position: relative; overflow: hidden; pointer-events: auto; width: min(100%, ${L.sheet.narrow}px); display: grid; gap: 8px; padding: ${L.rows.pad}px; background: var(--glass); border: 1px solid var(--edge); border-radius: ${L.sheet.corners.map((n) => `${n}px`).join(" ")};
+  -webkit-backdrop-filter: blur(12px) saturate(1.25); backdrop-filter: blur(12px) saturate(1.25); }
+section::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: ${L.sheet.top.line}px; pointer-events: none; background: linear-gradient(90deg, transparent, var(--on), transparent); box-shadow: 0 0 ${L.sheet.top.glow}px var(--on); }
 h2 { margin: 0; font: inherit; font-weight: 650; }
 p { margin: 0; color: var(--soft); }
 p:empty { display: none; }
@@ -94,13 +98,15 @@ button:disabled { opacity: .45; cursor: default; }`;
     if (b?.dataset.id) o.onPress(b.dataset.id);
   });
   let drawn = "";
+  // A line said for a moment never lies over a button: the menu's, or a client's above, stand over the card.
+  const uncover = addViewCover(() => (host.hidden ? [] : [section.getBoundingClientRect()]), "card");
   return {
     show(view, t) {
       const wasHidden = host.hidden;
       host.hidden = false;
       const look: Record<string, string> = {
-        "--ink": t.ink, "--s": String(t.scale), "--glass": sheetRgba(t.glass, 0.92), "--edge": sheetRgba(t.ink, L.glass.edge), "--soft": sheetRgba(t.ink, 0.78),
-        "--line": sheetRgba(t.ink, 0.25), "--strong": sheetRgba(t.ink, 0.7), "--box": sheetRgba(t.glass, 0.6), "--fill": sheetRgba(t.ink, 0.06), "--on": t.accent, "--onfill": sheetRgba(t.accent, L.row.primaryFill),
+        "--ink": t.ink, "--s": String(t.scale), "--glass": sheetRgba(t.glass, L.glass.fill), "--edge": sheetRgba(t.accent, L.glass.edge), "--soft": sheetRgba(t.ink, 0.78),
+        "--line": sheetRgba(t.ink, L.row.edge), "--strong": sheetRgba(t.ink, 0.7), "--box": sheetRgba(t.glass, 0.6), "--fill": sheetRgba(t.ink, L.row.fill), "--on": t.accent, "--onfill": sheetRgba(t.accent, L.row.primaryFill),
       };
       for (const [name, value] of Object.entries(look)) host.style.setProperty(name, value);
       if (!host.isConnected) document.body.append(host);
@@ -146,7 +152,10 @@ button:disabled { opacity: .45; cursor: default; }`;
     hide() {
       host.hidden = true;
     },
-    dispose: () => host.remove(),
+    dispose() {
+      uncover();
+      host.remove();
+    },
   };
 }
 
@@ -287,16 +296,28 @@ export function createCommentBoard(scene: THREE.Object3D, onPress: (id: string) 
     sheet.scale.set(B.metres, (B.metres * height) / B.wide, 1);
     g.setTransform(B.px, 0, 0, B.px, 0, 0);
     g.clearRect(0, 0, B.wide, height);
-    const round = (x: number, y: number, w: number, h: number, r: number) => {
+    const round = (x: number, y: number, w: number, h: number, r: number | number[]) => {
       g.beginPath();
       g.roundRect(x, y, w, h, r);
     };
-    round(0.5, 0.5, B.wide - 1, height - 1, 18);
+    // The menu's own glass, corners and lit top edge (menu-drawing.ts).
+    round(0.5, 0.5, B.wide - 1, height - 1, [...L.sheet.corners]);
     g.fillStyle = sheetRgba(t.glass, 0.95);
     g.fill();
     g.lineWidth = 1;
-    g.strokeStyle = sheetRgba(t.ink, L.glass.edge);
+    g.strokeStyle = sheetRgba(t.accent, L.glass.edge);
     g.stroke();
+    g.save();
+    g.clip();
+    const lit = g.createLinearGradient(0, 0, B.wide, 0);
+    lit.addColorStop(0, sheetRgba(t.accent, 0));
+    lit.addColorStop(0.5, t.accent);
+    lit.addColorStop(1, sheetRgba(t.accent, 0));
+    g.fillStyle = lit;
+    g.shadowColor = t.accent;
+    g.shadowBlur = L.sheet.top.glow * B.px;
+    g.fillRect(L.sheet.corners[0], 0, B.wide - 2 * L.sheet.corners[0], L.sheet.top.line);
+    g.restore();
     g.textBaseline = "middle";
     g.textAlign = "left";
     g.fillStyle = t.ink;
@@ -317,10 +338,10 @@ export function createCommentBoard(scene: THREE.Object3D, onPress: (id: string) 
       const hot = aimed === `cm:${b.id}` && !b.off;
       g.globalAlpha = b.off ? 0.45 : 1;
       round(b.x, b.y, b.w, b.h, L.row.corners);
-      g.fillStyle = b.on ? sheetRgba(t.accent, L.row.primaryFill) : sheetRgba(t.ink, 0.06);
+      g.fillStyle = b.on ? sheetRgba(t.accent, L.row.primaryFill) : sheetRgba(t.ink, L.row.fill);
       g.fill();
       g.lineWidth = 1;
-      g.strokeStyle = b.on ? t.accent : sheetRgba(t.ink, b.main ? 0.7 : 0.25);
+      g.strokeStyle = b.on ? t.accent : sheetRgba(t.ink, b.main ? 0.7 : L.row.edge);
       g.stroke();
       if (hot) {
         g.fillStyle = sheetRgba(t.ink, L.aimed.fill);

@@ -10,13 +10,14 @@ import { readSpatialComment, type SpatialComment } from "@nswp/core";
 import { COMMENT_BOOK, createCommentBook, newCommentId } from "../src/comment-book.js";
 import { COMMENT_COLOURS, commentPinHead, createCommentInk } from "../src/comment-ink.js";
 import { createCommentReach } from "../src/comment-reach.js";
-import { commentButtonBoxes } from "../src/comment-sheet.js";
+import { commentButtonBoxes, createCommentCard } from "../src/comment-sheet.js";
 import { addCommentTool, COMMENT_TOOL_WORDS, type CommentTool, type CommentToolOptions } from "../src/comment-tool.js";
 import type { CommentWords } from "../src/comment-words.js";
 import { kitFront } from "../src/kit-boards.js";
 import { clientFreesMouse } from "../src/mouse-free.js";
 import type { CommentSent } from "../src/spatial-comment.js";
 import { createControls, type Controls } from "../src/ui/model.js";
+import { viewCovers } from "../src/view-covers.js";
 
 const comment = (over: Partial<SpatialComment> = {}): SpatialComment => ({
   type: "spatial-comment",
@@ -120,6 +121,17 @@ describe("what is drawn of them", () => {
   });
 });
 
+it("the lines said for a moment are told where the card is, and what they hold is not", () => {
+  const card = createCommentCard({ onPress() {}, onWords() {} });
+  expect(viewCovers(["card"])).toEqual([]);
+  card.show({ title: "", note: "", buttons: [] }, createControls({ title: "" }).theme);
+  expect(viewCovers(["buttons", "card"])).toHaveLength(1);
+  expect(viewCovers()).toEqual([]);
+  card.hide();
+  expect(viewCovers(["card"])).toEqual([]);
+  card.dispose();
+});
+
 describe("what the pen meets", () => {
   const ray = (x = 0, y = 0) => new THREE.Raycaster(new THREE.Vector3(x, y, 0), new THREE.Vector3(0, 0, -1));
   const wall = (z: number, cuts = 1, material: THREE.Material = new THREE.MeshBasicMaterial()) => {
@@ -200,7 +212,7 @@ class El extends EventTarget {
   remove() {}
   getContext = () => pen;
   setPointerCapture() {}
-  getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 200 });
+  getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 200, height: 200 });
 }
 const pen: object = new Proxy(function () {}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : () => pen), set: () => true, apply: () => pen });
 
@@ -333,6 +345,21 @@ describe("on the page", () => {
     expect(t.state.waiting).toHaveLength(0);
   });
 
+  it("a line broken over an edge is one line to Undo", () => {
+    const post = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 4), new THREE.MeshBasicMaterial());
+    post.position.set(0.55, 1.6, -0.8);
+    scene.add(post);
+    scene.updateMatrixWorld(true);
+    const t = tool();
+    t.start();
+    pointer("pointerdown", 0, 0);
+    pointer("pointerup", 0, 0);
+    drag([0, 0], [0.05, 0], [0.1, 0], [0.7, 0], [0.75, 0]);
+    expect(t.state.hand!.marks).toHaveLength(3);
+    t.press("undo");
+    expect(t.state.hand!.marks).toEqual([{ mode: "surface", pointsMm: [[0, 1600, -2000]] }]);
+  });
+
   it("with nothing to draw on, it is in the air at arm's length", () => {
     scene.children.filter((c) => c !== rig).forEach((c) => c.removeFromParent());
     const t = tool();
@@ -369,6 +396,23 @@ describe("on the page", () => {
     expect(sends[0]).toMatchObject({ text: "Said aloud.", color: COMMENT_COLOURS[1]!.hex, site: "https://world.example", world: { name: "The Mill", id: "mill", revision: "abc123" } });
     expect(t.state.waiting).toHaveLength(0);
     expect(row("comments-waiting")?.hidden ?? true).toBeTruthy();
+  });
+
+  it("words typed and rested are the comment that is sent, under the id it waits by", async () => {
+    let box: El | null = null;
+    vi.stubGlobal("document", { ...document, createElement: (tag: string) => { const e = new El(); if (tag === "textarea") box = e; return e; } });
+    const t = tool();
+    t.start();
+    drag([0, 0]);
+    t.press("done");
+    box!.value = "A step here.";
+    box!.dispatchEvent(new Event("input"));
+    vi.advanceTimersByTime(5000);
+    const [waits] = t.state.waiting;
+    expect(waits!.text).toBe("A step here.");
+    t.press("send");
+    await vi.waitFor(() => expect(sends).toHaveLength(1));
+    expect(sends[0]!.id).toBe(waits!.id);
   });
 
   it("refused, it says why in the sender's own words, and stays with Send", async () => {

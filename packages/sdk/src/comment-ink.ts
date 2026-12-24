@@ -42,6 +42,8 @@ export interface CommentInk {
   show(waiting: readonly SpatialComment[], hand: SpatialComment | null): void;
   /** One more point of the line being drawn, the last of `hand`'s. */
   add(point: THREE.Vector3): void;
+  /** Beneath the keyboard while it is up, also where it was drawn nearer than that: no line lies over the keys. */
+  beneath(on: boolean): void;
   dispose(): void;
 }
 
@@ -183,6 +185,11 @@ export function createCommentInk(): CommentInk {
       const [firstPoint, firstCorner] = [points, corners];
       extend(point);
       if (points > firstPoint) drawn(firstPoint, firstCorner);
+    },
+    beneath(on) {
+      // Last of all that is solid, and leaving no depth: what is seen through, as the keyboard is, is drawn over it.
+      (mesh.material as THREE.Material).depthWrite = !on;
+      mesh.renderOrder = on ? 1000 : 0;
     },
     dispose() {
       mesh.removeFromParent();

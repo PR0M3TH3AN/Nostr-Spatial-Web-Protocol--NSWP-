@@ -64657,7 +64657,7 @@ void main() {
   function viewCovers(kinds) {
     const out = [];
     for (const [source, kind] of sources) {
-      if (kinds && !kinds.includes(kind)) continue;
+      if (kinds ? !kinds.includes(kind) : kind === "card") continue;
       let boxes = [];
       try {
         boxes = source();
@@ -69662,7 +69662,7 @@ void main() {
     };
     const buttonsOnView = () => {
       const px = (n) => Math.min(MENU_LIMITS.covers, Math.max(0, Math.round(n)));
-      const boxes = viewCovers(["buttons"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
+      const boxes = viewCovers(["buttons", "card"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
       return boxes.length ? { buttons: boxes } : {};
     };
     let toldNoSignOut = false;
@@ -70346,14 +70346,15 @@ void main() {
 
   // packages/sdk/src/ui/says-place.ts
   var SAYS_LIFT_MOST = 0.5;
-  function saysLift(buttons, view2, from) {
+  var SAYS_LIFT_CARD = 0.8;
+  function saysLift(buttons, view2, from, most = SAYS_LIFT_MOST) {
     if (!buttons.length || !(view2.h > 0)) return null;
     const left = Math.min(...buttons.map((b) => b.x));
     const top = Math.min(...buttons.map((b) => b.y));
     const wide = Math.min(view2.w * 0.8, 360);
     if (left - from - 8 >= wide) return null;
     const lift = Math.ceil(view2.h - top + 8);
-    if (!Number.isFinite(lift) || lift <= 0 || lift > view2.h * SAYS_LIFT_MOST) return null;
+    if (!Number.isFinite(lift) || lift <= 0 || lift > view2.h * most) return null;
     return lift;
   }
 
@@ -72726,17 +72727,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       says.classList.toggle("right", right);
       if (says.parentElement === sheet || typeof innerWidth !== "number") return;
       const r = says.getBoundingClientRect();
-      const covers = viewCovers(["buttons"]);
-      const lift = right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12);
+      const over = (kind, most) => {
+        const covers = viewCovers([kind]);
+        return right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12, most) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12, most);
+      };
+      const lift = Math.max(over("buttons") ?? 0, over("card", SAYS_LIFT_CARD) ?? 0) || null;
       const place = lift === null ? "" : `${lift}`;
       if (place !== saysPlace) {
         saysPlace = place;
         says.style.bottom = place ? `${place}px` : "";
       }
-      const over = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
-      if (over !== chatPlace) {
-        chatPlace = over;
-        chat.style.bottom = over ? `${over}px` : "";
+      const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
+      if (chatOver !== chatPlace) {
+        chatPlace = chatOver;
+        chat.style.bottom = chatOver ? `${chatOver}px` : "";
       }
     }
     const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;

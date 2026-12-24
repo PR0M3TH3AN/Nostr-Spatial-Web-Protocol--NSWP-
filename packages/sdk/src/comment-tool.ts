@@ -210,6 +210,8 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
 
   // ---- The pen.
   let stroke: { by: unknown; mark: CommentMark; plane: THREE.Plane | null; last: THREE.Vector3 } | null = null;
+  /** The marks that go on from the one before them, in one press: broken over an edge, or too long for one. Undone together. */
+  const goesOn = new WeakSet<CommentMark>();
   const point = new THREE.Vector3();
   const tipOf = (ray: THREE.Ray, into: THREE.Vector3) => into.copy(ray.origin).addScaledVector(ray.direction, COMMENT_TOOL.tip);
   const setDown = (by: unknown, mode: CommentMark["mode"], at: THREE.Vector3, plane: THREE.Plane | null): boolean => {
@@ -261,7 +263,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     if (leapt || mark.pointsMm.length >= COMMENT_LIMITS.points) {
       const from = leapt ? point.clone() : last.clone();
       penUp();
-      setDown(by, mark.mode, from, plane);
+      if (setDown(by, mark.mode, from, plane)) goesOn.add(stroke!.mark);
       return;
     }
     mark.pointsMm.push(commentMm(point));
@@ -313,7 +315,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     // The one that waits has the old words until these have rested a moment.
     hand = { ...hand, text: fits };
     if (settling) clearTimeout(settling);
-    settling = setTimeout(() => change({}, true), COMMENT_TOOL.settle);
+    settling = setTimeout(settleWords, COMMENT_TOOL.settle);
   };
   const settleWords = () => {
     if (!settling) return;
@@ -438,7 +440,9 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     else if (id === "look") looking = !looking;
     else if (id === "undo" && hand && !stroke) {
       note = "";
-      if (hand.marks.length > 1) change({ marks: hand.marks.slice(0, -1) });
+      let left = hand.marks.length - 1;
+      while (left > 0 && goesOn.has(hand.marks[left]!)) left--;
+      if (left) change({ marks: hand.marks.slice(0, left) });
       else {
         book().remove(hand.id);
         hand = null;
@@ -481,6 +485,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
       board ??= createCommentBoard(o.scene(), press);
       board.show(view(), controls.theme);
     } else board?.hide();
+    ink?.beneath(now && inVr && !!wordsMade?.keys);
     if (now && inVr) run();
     else rest();
   };
