@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **A browser keeps a world's hashed files for good, and never a missing one's "not found"** (`packages/core/src/kept-files.ts`, `docs/add-your-site.md`). Code files, pictures and items named by their hash are now kept by name, file by file. Pictures and items had one rule for the whole folder before, which a host also sends with "not found": a visitor who once met a missing file stayed without it. For your own build: `keptForGood`.
+- **What an agent reads of a comment made in a world is written in one place** (`packages/core/src/comment-message.ts`, `protocol/19-spatial-comments.md`). It moved here from BitPortal, so that every program that hands one over uses the same words. Whoever writes it must say how the comment came: read and sent by the person in their own client, or sent from a world.
 
 ## 0.181.2
 
