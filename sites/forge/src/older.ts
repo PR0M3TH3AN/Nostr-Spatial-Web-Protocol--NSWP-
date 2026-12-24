@@ -11,8 +11,13 @@ import { id, pack, title, unpack, validId, type Entry } from "./library.js";
 export const olderSlot = "forge-older-v1";
 /** The newest saves of each world, and the last save of each of so many earlier days. */
 export const STAY = { newest: 5, days: 5 };
-/** So long after BitRelay last said the account is full there, each save makes room for the next one. */
-export const FULL_FOR = 30 * 24 * 60 * 60_000;
+/**
+ * So long after BitRelay last said the account is full there, each save makes room for the next one. After that a save asks
+ * again before any other version goes: it is written as a new one first. Refused, it goes where an older one stood.
+ */
+export const FULL_FOR = 6 * 60 * 60_000;
+/** A version of more pieces doesn't ask: it would take too many signatures. Nothing goes for it until BitRelay says "full" again. */
+export const ASKS = 12;
 /** What is kept by name has a save of its own: letting versions go never writes it, so it can't undo a name. */
 export const keptSlot = "forge-kept-v1";
 /**
@@ -36,7 +41,7 @@ export type Older = {
   agreed: number;
   /** When the owner agreed that the earlier days go too while the account is full. 0: they stay. An older Forge leaves this out when it writes, and then it is asked again. */
   earlier: number;
-  /** When BitRelay last said the account is full there. */
+  /** When BitRelay last said the account is full there. 0: it has room again, or never said so. */
   full: number;
   /** From the save of its own. */
   kept: Kept[];
@@ -151,7 +156,7 @@ export function takeOver(o: Older, by: string, now = Date.now()): Older {
 /** This device's number and the slots it used, where the browser keeps such things. Else there is none, and nothing goes. */
 export function thisDevice(store: Pick<Storage, "getItem" | "setItem">, prefix: string) {
   try {
-    const name = "forge:this-device", list = prefix + "used";
+    const name = "forge:this-device", list = prefix + "used", empty = prefix + "emptied";
     if (!validId(store.getItem(name))) store.setItem(name, id());
     const me = store.getItem(name);
     if (!validId(me)) return;
@@ -166,6 +171,13 @@ export function thisDevice(store: Pick<Storage, "getItem" | "setItem">, prefix: 
       /** Throws where the device is full. */
       use: (slots: string) => store.setItem(list, JSON.stringify([slots, ...used()].slice(0, 300))),
       forget: (slots: string) => store.setItem(list, JSON.stringify(used().filter((s) => s !== slots))),
+      /** Slots in which a save asked for room and was refused, empty again: the next one asks there. Given to one save only. */
+      emptied: () => {
+        const base = store.getItem(empty);
+        store.setItem(empty, "");
+        return validId(base) ? base : undefined;
+      },
+      keepEmpty: (base: string) => store.setItem(empty, base),
     };
   } catch {
     return;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
+import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent, type publishEvent } from "@nswp/core";
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
@@ -19,7 +19,7 @@ function setup() {
   const db = new Map(DEFAULT_RELAYS.map((r) => [r, new Map<string, NostrEvent>()]));
   const net = { signed: [] as string[], silent: new Set<string>(), refuse: (_relay: string, _slot: string, _isNew: boolean): string | undefined => undefined,
     /** How many bytes BitRelay keeps for this account, and what it says when they are used up. */
-    room: Infinity, says: "rejected: restricted: your 2 MB on BitRelay is full. Delete old records at https://relay.bitblocks.network/account",
+    room: Infinity, /** BitRelay answers so many milliseconds after the others. */ late: undefined as number | undefined, says: "rejected: restricted: your 2 MB on BitRelay is full. Delete old records at https://relay.bitblocks.network/account",
     /** What happens elsewhere between a look and the save that follows it. */
     meanwhile: undefined as undefined | ((slot: string) => Promise<unknown>) };
   const signer = {
@@ -35,7 +35,7 @@ function setup() {
     const events = answering.flatMap((u) => [...db.get(u)!.values()]).filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)));
     return { relays: Object.fromEntries(urls.map((u) => [u, answering.includes(u) ? "eose" : "timeout"])), events: [...new Map(events.map((e) => [e.id, e])).values()] };
   };
-  const publish = async (urls: string[], e: NostrEvent) => {
+  const publish: typeof publishEvent = async (urls, e, _ms, o) => {
     const relays: Record<string, string> = {}, d = getTagValue(e, "d")!;
     for (const u of urls) {
       const all = db.get(u), old = all?.get(d);
@@ -45,18 +45,24 @@ function setup() {
       relays[u] = no ?? "ok";
       if (!no && (!old || old.created_at < e.created_at)) all!.set(d, e);
     }
+    if (net.late !== undefined && relays[BITRELAY] && urls.some((u) => u !== BITRELAY && relays[u] === "ok")) {
+      const { [BITRELAY]: said, ...rest } = relays;
+      if (net.late >= 0) setTimeout(() => o?.onLate?.({ [BITRELAY]: said }), net.late);
+      return { relays: rest };
+    }
     return { relays };
   };
   /** A device: what it keeps lives on from page to page. */
   const device = () => {
     const kept = new Map<string, string>(), used: string[] = [], me = id();
+    let empty: string | undefined;
     const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
     return (chars?: number) => {
       const c = new Cloud(signer, query, publish);
       c.waits = [0, 1, 1];
       c.unsent = new Unsent(store, "sending");
       c.signings = new Signings(undefined);
-      c.device = { id: me, used: () => used, use: (s) => used.push(s), forget: (s) => used.splice(used.indexOf(s), 1) };
+      c.device = { id: me, used: () => used, use: (s) => used.push(s), forget: (s) => used.splice(used.indexOf(s), 1), emptied: () => { const base = empty; empty = undefined; return base; }, keepEmpty: (s) => (empty = s) };
       if (chars) c.most = { parts: 48, chars };
       return c;
     };
@@ -392,6 +398,10 @@ test("a browser that keeps nothing has no number, so nothing can be let go there
   one.use("x");
   one.use("y");
   expect(thisDevice(store, "forge:user:a:")!.used()).toEqual(["y", "x"]);
+  // Emptied slots go to one save only.
+  const slots = id();
+  one.keepEmpty(slots);
+  expect([thisDevice(store, "forge:user:b:")!.emptied(), thisDevice(store, "forge:user:a:")!.emptied(), one.emptied()]).toEqual([undefined, slots, undefined]);
   expect(thisDevice(store, "forge:user:b:")).toMatchObject({ id: one.id });
   expect(thisDevice(store, "forge:user:b:")!.used()).toEqual([]);
   expect(thisDevice({ getItem: () => null, setItem: () => {} }, "forge:")).toBeUndefined();
@@ -592,8 +602,10 @@ async function days(spare = 3000, grows = 0) {
     let c = a();
     for (let i = 0; i < n; i++) {
       now += DAY;
-      drawn.set((last = await draw(last, now, large(strokes += grows))).info.root, last);
-      rows = await (c = a()).save(last, rows);
+      const next = await draw(last, now, large(strokes += grows));
+      drawn.set(next.info.root, next);
+      rows = await (c = a()).save(next, rows);
+      last = next;
     }
     return c;
   };
@@ -610,7 +622,7 @@ async function days(spare = 3000, grows = 0) {
     return got.sort((a, b) => a - b);
   };
   const listed = async () => (await a().index()).map((r) => Math.round((r.date - noon) / DAY)).sort((a, b) => a - b);
-  return { ...s, drawn, a, day, on, listed, rows: () => rows };
+  return { ...s, drawn, a, day, on, listed, size, rows: () => rows };
 }
 
 test("a full account, a large world saved on many days: after the yes every save is on BitRelay, and five stay", async () => {
@@ -632,12 +644,81 @@ test("a full account, a large world saved on many days: after the yes every save
   // No more went than needed: the one of day 7 never got to BitRelay, so it makes no room there and stays for now.
   expect(await listed()).toEqual([7, 16, 17, 18, 19, 20]);
   await whole(a(), drawn);
-  // More room since: a month later nothing gives way any more.
+});
+
+test("a full account that has room again: the next save finds out, and the earlier days stay", async () => {
+  const { a, day, on, listed, older, drawn, net } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  await day(3);
+  const before = await listed();
+  expect((await older()).full).toBeGreaterThan(0);
   net.room = Infinity;
-  now += 31 * DAY;
-  const before = (await listed()).length;
-  await day(2);
-  expect(await listed()).toHaveLength(before + 2);
+  const c = await day();
+  expect([c.bitrelay, c.inPlace, (await older()).full]).toEqual([undefined, false, 0]);
+  await day(3);
+  // None of them went. The place of the one that had gone already is used, and only that.
+  expect((await listed()).filter((d) => before.includes(d))).toEqual(before);
+  expect((await on(BITRELAY)).slice(-4)).toEqual([11, 12, 13, 14]);
+  await whole(a(), drawn);
+});
+
+test("a full account: asking whether there is room again costs no save, and what fitted in half shrinks again", async () => {
+  const { a, day, on, listed, net, size, older } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  // Something else went: room for three pieces and a half.
+  net.room = size() + 18_000;
+  for (let d = 8; d <= 14; d++) {
+    net.signed.length = 0;
+    const c = await day();
+    const asked = pieces(net.signed).length;
+    await c.tidy();
+    expect([d, c.bitrelay, c.inPlace, (await on(BITRELAY)).at(-1)]).toEqual([d, undefined, true, d]);
+    expect(asked).toBeLessThanOrEqual(7 + 5);
+    expect((await listed()).filter((x) => x > d - 5)).toHaveLength(5);
+    expect(now - (await older()).full).toBeLessThan(DAY / 2);
+    // Asking fills nothing up: about as much stays free as before.
+    expect(net.room - size()).toBeGreaterThan(14_000);
+  }
+});
+
+test("room comes and goes for forty days, and saves break off: every listed version can be read whole", async () => {
+  const { a, day, net, size, drawn, listed, older } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  let next = 7, asked = 0, broken = 0, freed = 0;
+  const any = (n: number) => (next = (next * 48271) % 2147483647) % n;
+  for (let d = 8; d < 48; d++) {
+    if (!any(5)) net.room = size() + [0, 18_000, 80_000][any(3)]!;
+    let left = any(4) ? Infinity : any(12);
+    net.refuse = () => (left-- < 0 ? "rejected: error: slow" : undefined);
+    const before = (await older()).full, c = await day().catch(() => void broken++);
+    net.refuse = () => undefined;
+    if (c) await c.tidy();
+    const full = (await older()).full;
+    if (full > before) asked++;
+    if (before && !full) freed++;
+    await whole(a(), drawn);
+    expect((await listed()).length).toBeGreaterThanOrEqual(5);
+  }
+  expect([asked > 20, broken > 2, freed > 0]).toEqual([true, true, true]);
+}, 60_000);
+
+test("a full account: several saves in one day don't ask each time", async () => {
+  const { a, day, net, drawn, rows } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  await day();
+  let last = drawn.get(rows()[0]!.root)!, known = rows();
+  for (let i = 0; i < 3; i++) {
+    now += 30 * 60_000;
+    net.signed.length = 0;
+    const c = a();
+    last = await draw(last, now, large(36));
+    known = await c.save(last, known);
+    expect([c.bitrelay, c.inPlace, new Set(pieces(net.signed).map(base)).size]).toEqual([undefined, true, 1]);
+  }
 });
 
 test("a full account: who said yes to the words before these is asked again, and until then no earlier day goes", async () => {
@@ -727,6 +808,23 @@ test.each([[0, 16], [600, 16], [4900, 3]])("full to the brim, %i bytes left: at 
   expect(missed).toBeLessThanOrEqual(most);
   expect((await listed()).length).toBeLessThan(9);
   await whole(a(), drawn);
+});
+
+test("BitRelay answers later than the others: that it is full is still heard, and one that never answers holds nothing up", async () => {
+  const { net, device, db } = setup(), a = device();
+  net.late = 15;
+  net.refuse = (relay, slot, isNew) => (relay === BITRELAY && isNew && slot.startsWith("fg-v-") ? net.says : undefined);
+  const first = a(), doc = await draw();
+  let rows = await first.save(doc, []);
+  expect([rows.length, first.bitrelay]).toEqual([1, "full"]);
+  // It says so to nobody any more, and takes no longer than it is given.
+  net.refuse = () => undefined;
+  net.late = -1;
+  const next = a();
+  next.patience = 20;
+  rows = await next.save(await draw(doc), rows);
+  expect([rows.length, next.bitrelay]).toEqual([2, undefined]);
+  expect([...db.get(DEFAULT_RELAYS[1]!)!.keys()].length).toBeGreaterThan(3);
 });
 
 test("a full account: a version BitRelay doesn't have makes no room there, so it isn't let go for that", async () => {
