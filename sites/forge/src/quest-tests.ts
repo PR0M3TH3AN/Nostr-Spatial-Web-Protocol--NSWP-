@@ -5,6 +5,7 @@ import { HeadsetLoad } from "./headset-load.js";
 import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
 import { brushes, SculptGuide, StrokeFigures, told as toldOf } from "./sculpt-guide.js";
 import { feels, sculptReport, type Felt, type SculptReport } from "./sculpt-report.js";
+import { costPages, costsBefore } from "./costs.js";
 import { drawFull, partsBefore, sizes } from "./size-test.js";
 import { asksNotToBeTracked, goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { sessionOf } from "./test-readout.js";
@@ -13,8 +14,8 @@ import { testMaps, type TestMap } from "./test-maps.js";
 // What a press on a test under My Worlds → Performance tests leads to. The page of its map opens, and the test begins by
 // itself once they are in VR and the map is still. Nothing hangs in the world: what there is to read stands in the menu.
 /** The map each walk stands on. */
-const on = { speed: "bellwater640", order: "bellwater640", size: "bellwater640", nature: "palmbay640-2" } as const satisfies Record<Walk, TestMap>;
-const names = { speed: "speed test", order: "drawing order test", size: "smaller-picture test", nature: "trees, land and sea test" };
+const on = { speed: "bellwater640", order: "bellwater640", size: "bellwater640", nature: "palmbay640-2", costs: "bellwater640" } as const satisfies Record<Walk, TestMap>;
+const names = { speed: "speed test", order: "drawing order test", size: "smaller-picture test", nature: "trees, land and sea test", costs: "test of what costs what" };
 /** The menu's tab for the speed test's result (benchmark.ts), and the one for sculpting. */
 export const result = "forge-compare", sculpt = "forge-sculpt-test";
 /** The open meadow south of the tarn: where the map is shown from close up. In metres. */
@@ -142,14 +143,17 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     globalThis.addEventListener?.("pagehide", () => { if (unsaid) letGo(); });
   }
 
-  const next = came?.test, before = partsBefore(came?.parts), part = before.length + 1;
+  const next = came?.test, before = partsBefore(came?.parts), costs = costsBefore(came?.parts), pages = next === "costs" ? costPages.length : sizes.length, part = (next === "costs" ? costs : before).length + 1;
+  /** Several pages long: it says which this is, and gives more time to look ahead. */
+  const long = (test?: Walk) => test === "size" || test === "costs";
   /** As it is said: the smaller-picture test is three pages long, and says which this is. */
-  const called = (test: Walk) => names[test] + (test === "size" && part > 1 ? ", part " + part + " of " + sizes.length + "," : "");
+  const called = (test: Walk) => names[test] + (long(test) && part > 1 ? ", part " + part + " of " + pages + "," : "");
   /** What to do, before it starts. */
-  const ask = (test: Walk) => test !== "size" ? "Look straight ahead and touch nothing. " :
+  const ask = (test: Walk) => test === "costs" ? (part === 1 ? "Four parts, about eight minutes in all. Parts of the picture go missing or look wrong on purpose. Don't open Agents until all are done. Look straight ahead and hold your head still in each view. "
+    : "Look straight ahead and hold your head still again. " + (costPages[part - 1]!.size < 1 ? "This part looks blurrier on purpose. " : "The picture will look wrong at times, on purpose. ")) : test !== "size" ? "Look straight ahead and touch nothing. " :
     part === 1 ? "Three parts, about 40 seconds each. Don't open Agents until all three are done. The middle one looks blurrier on purpose. Look straight ahead and hold your head still in each view. "
       : "Look straight ahead and hold your head still again. " + (part === 2 ? "This part looks blurrier on purpose. " : "The picture is sharp again. ");
-  if (next && next !== "sculpting" && here === on[next]) {
+  if (next && next !== "sculpting" && here === (next === "costs" ? costPages[part - 1]!.map : on[next])) {
     waiting = next;
     since = performance.now();
     f.testWaits = "Press VR. The " + called(next) + " starts by itself when you're in.";
@@ -159,7 +163,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
   const inTheWay = () => !f.ready ? "the map to load" : f.transitioning || kit.crossingActive?.() ? "you to arrive" : "";
   const waits = (text: string) => { if (f.testWaits !== text) { f.testWaits = text; c.add(); } };
   function giveUp(why: string) {
-    const size = waiting === "size";
+    const size = long(waiting);
     waiting = f.testWaits = undefined;
     drawFull();
     c.add();
@@ -183,8 +187,8 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
         waits("The " + called(test) + " starts now.");
         c.say(ask(test) + "The " + called(test) + " starts now. Opening the menu stops it.");
       }
-      if (now - still < (test === "size" ? longBreathMs : breathMs)) return;
-      if (test === "size" ? f.startTest?.(false, before) : f.startTest?.(test === "order")) return void (waiting = f.testWaits = undefined);
+      if (now - still < (long(test) ? longBreathMs : breathMs)) return;
+      if (test === "costs" ? f.startTest?.(false, undefined, costs) : test === "size" ? f.startTest?.(false, before) : f.startTest?.(test === "order")) return void (waiting = f.testWaits = undefined);
       what = "the map to come to rest";
     } else still = 0;
     held += passed;

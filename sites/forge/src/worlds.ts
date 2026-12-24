@@ -1172,6 +1172,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   pages(main, [
     ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
   ]);
+  // BitBrowser only, and shown once BitPulse takes its result.
+  add({ id: "fg-test-costs-first", kind: "line", label: "What costs what: about 8 minutes. The picture looks wrong on purpose. Close BitBrowser completely and open it again first.", hidden: others, act() {} });
+  pages(others, [["costs", "stress640", "costs", "What costs what · BitBrowser only"]]);
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
   pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
   add({

@@ -3,6 +3,7 @@
 // node --import tsx trials/forge-quest-tests.mjs      (after building Forge; DIST=<folder> for another build)
 // With --order: only the drawing order test, from its row to its result. About three minutes.
 // With --size: only the smaller-picture test, as in BitBrowser: one press, three pages, and the picture's size on each. About four minutes.
+// With --costs: only "What costs what": one press, four pages, every step's switch, with a picture of each. The steps are cut to two seconds. About five minutes.
 // With --nature: only "Trees, land and sea", from its row to what it would send. About three minutes. REPORT=<file> keeps the body.
 // With --sculpt: only the sculpting test. About a minute.
 // With none: sculpting, the speed test and its switch, and the empty room.
@@ -19,10 +20,12 @@ let bad = 0; const refused = new Set(); let sends = 0, body = null, to = "", tak
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok && typeof got !== "string" ? "" : got ?? ""); if (!ok) bad++; };
 // The engine itself, for the station a visitor walks up to.
 const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("the engine was not found in app.js"); return out; };
+// Two counted seconds a step in place of ten and six.
+const hurried = (js) => { const all = js.match(/\?6:10\b/g) ?? []; if (all.length !== 1) throw Error("the steps' seconds were found " + all.length + " times in app.js"); return js.replace(/\?6:10\b/, "?2:2"); };
 try {
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1200 }, serviceWorkers: "block" });
   // The smaller-picture test stands in BitBrowser's menu only. This one says it is BitBrowser, and that it can do nothing more.
-  const size = process.argv.includes("--size"); if (size) await ctx.addInitScript(() => { window.nswp = { can: () => false }; });
+  const costs = process.argv.includes("--costs"), size = process.argv.includes("--size") || costs; if (size) await ctx.addInitScript(() => { window.nswp = { can: () => false }; });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });
     { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => (window.__session = await ask(...a)); }`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
@@ -32,7 +35,7 @@ try {
     if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") { sends++; to = url.pathname; body = route.request().postData(); return route.fulfill({ status: takes ? 204 : 400, headers: { "access-control-allow-origin": WORLD } }); } return route.abort(); }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: size && url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : readFileSync(on) });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: size && url.pathname === "/app.js" ? (costs ? hurried : (js) => js)(opened(readFileSync(on, "utf8"))) : readFileSync(on) });
   });
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -129,6 +132,37 @@ try {
     check("both places in all three orders, there and back", orders.join(" ") === "00 10 12 10 00 10 12 10 00", orders.join(" "));
     check("a verdict, a line for each place and one for the clock", !!told.verdict && /^Fires: today \d/.test(told["order-0"]) && /^Ridge: today \d/.test(told["order-1"]) && !!told["order-2"], JSON.stringify(told));
     check("a made-up headset has no graphics figures, so nothing is sent, and it says so", !told["share-send"] && !told["share-status"] && /^Nothing is sent/.test(told.disturbed ?? "") && sends === 0, String(sends));
+    await close(); await browser.close(); process.exit();
+  }
+  if (costs) {
+    const wrong = []; page.on("console", (m) => { if (/WebGLProgram|shader|GL_INVALID|glError/i.test(m.text()) && m.type() !== "log") wrong.push(m.text().slice(0, 600)); });
+    await forge("?tests=all"); await choose("What costs what · BitBrowser only");
+    const pages = [["stress640", 11], ["stress640", 1], ["stress640", 8], ["palmbay640", 15]], seen = new Set(), steps = [];
+    for (const [i, [example, count]] of pages.entries()) {
+      const part = i + 1;
+      check("part " + part + ": its own page", await until(() => ev((e) => location.search === "?example=" + e && !window.__part, example), 90000)); await ev(() => { window.__part = true; });
+      check("part " + part + ": it is ready", await ready());
+      if (!await until(() => ev(() => window.__nswpTest?.state?.xr === "presenting"), 8000)) { await enter(); console.log("     VR had to be pressed again"); }
+      await rest(); const from = steps.length; let last = "", stopped = "";
+      await until(async () => {
+        for (const p of await panels()) seen.add(p);
+        const now = await ev(() => window.__part ? window.__nswpTest.state["forge-cost"] ?? "" : "gone");
+        if (now === "gone") return true;
+        if (now && now !== last) { last = now; steps.push(now); await page.waitForTimeout(1300); await pic("costs-" + part + "-" + String(steps.length - from).padStart(2, "0") + "-" + now.replace(", ", "-")); }
+        stopped = await row("forge-route-stopped") ?? ""; return !!await row("forge-route-verdict") || / stopped/.test(stopped);
+      }, 240000);
+      check("part " + part + ": it runs its " + count + " steps", steps.length - from === count && !/ stopped/.test(stopped), steps.slice(from).join(" · ") + " " + stopped);
+      if (/ stopped/.test(stopped)) { console.log(wrong.join("\n")); await close(); await browser.close(); process.exit(1); }
+    }
+    const told = await ends(seen, 60000); await pic("costs-result"); console.log("     it says:", JSON.stringify(told, null, 1));
+    const file = page.waitForEvent("download", { timeout: 10000 }).catch(() => null); await ev(() => window.__nswpTest.controls.run("forge-route-save"));
+    const got = await file, all = got && JSON.parse(readFileSync(await got.path(), "utf8"));
+    if (all && process.env.REPORT) (await import("node:fs")).writeFileSync(process.env.REPORT, JSON.stringify(all));
+    check("the file holds four pages and 35 steps", all?.parts?.length === 4 && all.parts.flatMap((p) => p.steps).length === 35);
+    check("every switch was in place the whole time", !!all && all.parts.every((p) => p.steps.every((s) => !s.out)), JSON.stringify(all?.parts.flatMap((p) => p.steps.filter((s) => s.out).map((s) => s.place + " " + s.what))));
+    check("no program failed", !wrong.length, wrong.join("\n"));
+    check("a line for each question, and nothing is sent", Array.from({ length: 11 }, (_, i) => told["order-" + i]).every(Boolean) && sends === 0, String(sends));
+    check("nothing is left for another page", await ev(() => sessionStorage.getItem("forge:quest-test")) === null);
     await close(); await browser.close(); process.exit();
   }
   if (process.argv.includes("--size")) {
