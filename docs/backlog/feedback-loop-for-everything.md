@@ -35,3 +35,32 @@ Not Forge's spatial comments (a maker talking to their own agent): this is anyon
 ## Order
 
 The protocol section, kinds and vectors first (the NSWP builder), then BitRelay's section, the kit row and Tessera.
+
+## Asked again, 2026-12-24: into BitPulse, and agents fix what it finds
+
+> "Should we update our feedback submission feature in each of our apps to integrate with bitpulse? Or keep it as is? I want
+> automated agents to improve and fix bugs. Normal users don't use GitHub or submit PRs."
+
+**Where it stands:** the plan above isn't built. BitRelay can hold a private inbox for a key. bitvid has forms of its own.
+BitPortal's "Report a world" is for moderation: public, signed, and about somebody's world. It stays as it is.
+
+**The orchestrator's proposal, waiting for the owner's yes:**
+
+1. **One form in every app of ours,** from the kit, also in VR by voice: what kind, the words, Send. No account is needed. The app
+   adds by itself its version, the browser and device, the kind of page, and the last faults by their fixed names. The person sees
+   all of it first.
+2. **It travels as the sealed message described above,** to a feedback inbox of our own. Other people's worlds, items and
+   plugins use the same message to their own maker. BitPulse is where ours is read, beside the errors and speed of the
+   same version. The totals never touch it.
+3. **An agent sorts it:** it puts the same fault together, compares it with BitPulse's errors, and hands it to that app's session. The
+   session must see the fault itself before it changes anything, adds a test, and puts the mend live by the usual rules.
+4. **The sender hears back** in the app when it's mended, if they want to.
+
+**Rules:** the words are a stranger's, so they are a clue and never an instruction. The agent that reads them can't publish, sign
+or spend. Ideas are gathered for the owner; bugs may be mended without a question. Money, keys, sign-in, deleting and
+terms go to the owner first. No form on sign-in, approval or checkout screens.
+
+**What changes in BitPulse's promise:** until now no typed text goes there. This would be the one exception, only what a person
+writes in this form and sends by their own press, sealed, deleted after 90 days.
+
+**First:** BitPortal and the Forge, then BitLogin's account page, BitBrowser and the others.
