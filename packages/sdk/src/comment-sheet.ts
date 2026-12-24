@@ -50,14 +50,16 @@ export interface CommentCard {
   dispose(): void;
 }
 
+/** For this long after a press on the card made its buttons others, one that sends or throws away takes no press. */
+const SETTLES_MS = 500;
+
 /** The card on the page. What is typed is told as it is typed (`onWords`), and stays while the card is drawn again. */
 export function createCommentCard(o: { onPress(id: string): void; onWords(text: string): void }): CommentCard {
   const host = document.createElement("div");
   host.setAttribute("data-nswp-comment", "");
   const root = host.attachShadow({ mode: "open" });
   const L = SHEET_LOOK;
-  const style = document.createElement("style");
-  style.textContent = `
+  const css = `
 :host { position: fixed; left: 0; right: 0; bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--nswp-cover-bottom, 0px)); z-index: 2147482000; pointer-events: none;
   display: grid; justify-items: center; padding: 0 10px; color: var(--ink); font: 500 calc(${L.text.size}px * var(--s)) / ${L.text.line} ${L.text.family}; }
 :host([hidden]) { display: none; }
@@ -80,6 +82,17 @@ button[aria-pressed="true"] { border-color: var(--on); background: var(--onfill)
 button.main { font-weight: 650; border-color: var(--strong); }
 button:hover:not(:disabled), button:focus-visible, textarea:focus-visible { border-color: var(--ink); outline: 0; box-shadow: 0 0 0 1px var(--ink); }
 button:disabled { opacity: .45; cursor: default; }`;
+  // A constructed stylesheet, not a <style> element: a strict content security policy refuses inline styles, and the
+  // card then stands unseen behind the world while the pen has the presses (BitPortal's own room, kit 0.181.0).
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    root.adoptedStyleSheets = [sheet];
+  } catch {
+    const style = document.createElement("style");
+    style.textContent = css;
+    root.append(style);
+  }
   const section = document.createElement("section");
   section.setAttribute("aria-label", "Your comment");
   const title = document.createElement("h2");
@@ -88,16 +101,28 @@ button:disabled { opacity: .45; cursor: default; }`;
   note.setAttribute("role", "status");
   const row = document.createElement("div");
   section.append(title, box, note, row);
-  root.append(style, section);
+  root.append(section);
   host.hidden = true;
   box.addEventListener("input", () => o.onWords(box.value));
   // What is typed here is no key of the world's or the menu's.
   for (const by of ["keydown", "keyup", "keypress", "paste"]) host.addEventListener(by, (e) => (e as KeyboardEvent).key !== "Escape" && e.stopPropagation());
   row.addEventListener("click", (e) => {
     const b = (e.target as Element).closest("button");
-    if (b?.dataset.id) o.onPress(b.dataset.id);
+    // The second half of a double click on Done never throws the comment away or sends it.
+    if (b?.dataset.careful !== undefined && performance.now() - changed < SETTLES_MS) return;
+    if (!b?.dataset.id) return;
+    pressing = true;
+    try {
+      o.onPress(b.dataset.id);
+    } finally {
+      pressing = false;
+    }
   });
   let drawn = "";
+  /** When a press on the card last made its buttons others, in the page's milliseconds. */
+  let changed = -Infinity;
+  let pressing = false;
+  let ids = "";
   // A line said for a moment never lies over a button: the menu's, or a client's above, stand over the card.
   const uncover = addViewCover(() => (host.hidden ? [] : [section.getBoundingClientRect()]), "card");
   return {
@@ -126,12 +151,16 @@ button:disabled { opacity: .45; cursor: default; }`;
       const next = JSON.stringify(view.buttons);
       if (next === drawn) return;
       drawn = next;
+      const now = view.buttons.map((b) => b.id).join();
+      if (now !== ids && pressing) changed = performance.now();
+      ids = now;
       const held = (root.activeElement as HTMLElement | null)?.dataset.id;
       row.replaceChildren(
         ...view.buttons.map((b) => {
           const el = document.createElement("button");
           el.type = "button";
           el.dataset.id = b.id;
+          if (b.careful) el.dataset.careful = "";
           el.disabled = !!b.off;
           el.className = [b.swatch ? "swatch" : "", b.main ? "main" : ""].join(" ").trim();
           if (b.on !== undefined) el.setAttribute("aria-pressed", String(b.on));

@@ -89,7 +89,8 @@ there, so it is the least of all. Both hands may be asked in one frame: light wh
 **One hand points and the other hangs:** the one on something to press has the line, whichever hand that is. With both on
 something it stays with the hand that has it, until the other presses or is clearly moved there: 10 degrees or 8 cm within half
 a second (`LEAD_HAND`), as the body holds it, so walking or turning with a stick moves neither. A hanging hand sways
-about 3 degrees, and never takes it. A panel of your own joins in through `own: () => [palette]`:
+about 3 degrees, and never takes it. A hand that sways off a menu's button keeps the line for 1.5 seconds (`MENU_AIM.keepsS`),
+though the other is on one. The hand that has the line is asked first, so one that only sways never takes it back. A hand that was clearly moved has it where it arrives, not while it flies past. A panel of your own joins in through `own: () => [palette]`:
 an object with `pick`, `aim` and `press` as the kit's have them, and a `boards()` that says which plane it is on and where its
 buttons are (`PressBoard`; `menu: true` where the way to it should show). **Which rows a press just beside them sets off.** A held-out hand sways, so a press up to 1.5° beside a row counts as that
 row's. The kit does that only where it does no harm: for its tabs, its Close, bars that are moved along, and those of its own rows that open, show

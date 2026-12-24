@@ -4,6 +4,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import { ReviewPanel } from "./review-panel.js";
 import type { Forge } from "./forge.js";
 import { Notebook, versionWords } from "./comment-book.js";
+import { near } from "./device.js";
 import { drawn, pointedAt, Sends } from "./comment-send.js";
 import { holdToSpeak, type Speaking } from "./comment-speak.js";
 import { DRAWING_ONLY, feedback, inks, limits, mm, viewpoint, type Comment, type Ink, type Mark } from "./comments.js";
@@ -295,7 +296,7 @@ export class CommentPen {
     } catch (e) {
       this.say(
         e instanceof DOMException
-          ? "Device storage unavailable or full. Comment not saved."
+          ? "This browser has no room left, so that wasn't kept. " + (this.note ? "Your words are still here. " : "") + "Delete a comment you no longer need, then try again."
           : e instanceof Error
             ? e.message
             : "Cannot save comment.",
@@ -309,14 +310,17 @@ export class CommentPen {
     this.close();
     const f = this.f;
     if (!f.ready || !f.root || f.playing) return this.say("Return to Edit and wait for the world to finish.");
+    // What a full browser kept elsewhere is read once, a moment after the page opened.
+    if (!near.loaded) return void near.ready.then(() => { if (f.panel === "comments" && !this.book) this.open(), this.refresh(); });
+    near.onLost = () => this.say("This browser has no room left. Keep this page open, and send your comment or copy its words.");
     this.attempt(() => {
       const world = f.reviewWorld(), trail = this.trailPrefix === f.prefix && this.trail && !this.trail.empty ? this.trail.shelf : undefined;
-      const book = new Notebook(localStorage, f.prefix, f.root!, world, { versions: f.reviewAbout().versions.map((v) => v.root), shelf: trail });
+      const book = new Notebook(near, f.prefix, f.root!, world, { versions: f.reviewAbout().versions.map((v) => v.root), shelf: trail });
       this.trail = world === null ? book : undefined;
       this.trailPrefix = f.prefix;
-      const color = localStorage.getItem(f.prefix + "comment-ink");
+      const color = near.getItem(f.prefix + "comment-ink");
       this.ink = color && Object.hasOwn(inks, color) ? (color as Ink) : "Amber";
-      this.weight = Number(localStorage.getItem(f.prefix + "comment-weight")) === 2 ? 2 : 1;
+      this.weight = Number(near.getItem(f.prefix + "comment-weight")) === 2 ? 2 : 1;
       this.prefix = f.prefix;
       this.book = book;
       this.index = book.draft || !book.saved.length ? -1 : 0;
@@ -531,8 +535,9 @@ export class CommentPen {
       { tone: "primary" },
     );
     // The first thing anybody sees: a finished comment and its one press to an agent.
+    // Not "send": that is a row of the private reviews, and of two rows with one id only the last is shown.
     row(
-      "send",
+      "to-agent",
       () => (this.sends.done(this.selected) ? "Send to an agent again" : "Send to an agent"),
       () => this.send(),
       () => selected() && !this.removal && !this.sends.busy(this.selected),
@@ -692,7 +697,7 @@ export class CommentPen {
       () => {
         const all = Object.keys(inks) as Ink[];
         const color = all[(all.indexOf(this.ink) + 1) % all.length];
-        localStorage.setItem(this.prefix + "comment-ink", color);
+        near.setItem(this.prefix + "comment-ink", color);
         this.ink = color;
         this.index = -1;
         this.f.penColour();
@@ -704,7 +709,7 @@ export class CommentPen {
       () => "Width · " + (this.weight === 1 ? "Fine" : "Bold"),
       () => {
         const weight = this.weight === 1 ? 2 : 1;
-        localStorage.setItem(this.prefix + "comment-weight", String(weight));
+        near.setItem(this.prefix + "comment-weight", String(weight));
         this.weight = weight;
         this.index = -1;
       },
