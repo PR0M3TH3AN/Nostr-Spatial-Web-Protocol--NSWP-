@@ -45,6 +45,7 @@ import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
 import {changedSurfaces} from "./voxel/surface.js";
 import {smoothTarget} from "./voxel/smooth.js";
+import {HOLLOW_MIN,floorOf,room,touched} from "./voxel/hollow.js";
 import {foundations} from "./voxel/foundations.js";
 import { boxColumns, chunkColumns, shoreColumns, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
 import {foundationChunks} from "./voxel/field.js";
@@ -159,6 +160,7 @@ type Crossing = {
   answers:MeshAnswer[]; meshes:(THREE.Mesh|null)[]; edge:THREE.Group;
   dx:number; dz:number; stream?:BlossomTiles; consumed:boolean; shore?:ShoreGround;
 };
+const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.";
 export class Forge {
   bench?: import("./studio-bench.js").Workbench;
   closeStudio() {
@@ -965,7 +967,7 @@ export class Forge {
   private requested = 0;
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
-  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean } | null = null;
+  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean; under?:boolean } | null = null;
   private readonly readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
@@ -1526,12 +1528,14 @@ export class Forge {
     const pull = this.brushPull(at), strength = pulledStrength(this.strength,pull);
     const erosion = this.mode === "smooth" ? {strength} : this.mode === "erode" ? { pattern: this.pattern, strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
     // Freeze the settings on press. Peers and undo replay the gesture alone.
+    const under = this.mode === "smooth" ? this.underGround(at) : undefined;
+    if (typeof under === "string") return (this.refuse(under), false);
     const pitchMm=this.brushPitch;
-    const shape = this.spherical ? {} : { profile:pulledProfile({...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})},pull) };
+    const shape = this.spherical || under ? {} : { profile:pulledProfile({...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})},pull) };
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
     const r=base;
     const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? sculptBudget(r));
-    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(pulledRadius(this.radiusM,pull,this.narrows) * 1000), pointsMm: [this.sculptPoint(at)] }, hand, pull,
+    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm: under?.radius ?? Math.round(pulledRadius(this.radiusM,pull,this.narrows) * 1000), pointsMm: [this.sculptPoint(at,under?.radius)] }, hand, pull, under: !!under,
       sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
     if(sculptWork(r,this.stroke.s)>this.stroke.remaining){
       this.stroke=null;
@@ -1545,13 +1549,36 @@ export class Forge {
     return true;
   }
 
-  private sculptPoint(at:THREE.Vector3){
+  /** Smooth under ground: how large its ball may be here, words when it can't be, nothing in the open. */
+  private underGround(at:THREE.Vector3){
+    const [x,y,z]=this.toMm(at),g=this.reader(this.editBase()),where=touched(g,x,y,z);
+    if(where==="open")return;
+    if(where==="other")return FLOOR_ONLY;
+    const brush=Math.round(this.radiusM*1000), first=room(g,x,y,z,brush);
+    const radius=first<HOLLOW_MIN ? first : room(g,x,this.sculptPoint(at,first)[1],z,first);
+    return radius<HOLLOW_MIN && radius<brush ? NARROW : {radius};
+  }
+  /** `under`: the radius of a stroke under ground, which keeps to the floor of its hollow. */
+  private sculptPoint(at:THREE.Vector3,under=this.stroke?.under?this.stroke.s.radiusMm:undefined){
     const p=this.toMm(at);
     if(this.mode!=="smooth")return p;
-    const r=this.editBase();
+    const r=this.editBase(),g=this.reader(r);
     p[1]=Math.max(r.boundsMm[1],Math.min(r.boundsMm[4],
-      smoothTarget(this.reader(r).top,p[0],p[1],p[2],Math.round(this.radiusM*1000))));
+      smoothTarget(under===undefined?g.top:floorOf(g,p[0],p[1],p[2]),p[0],p[1],p[2],under??Math.round(this.radiusM*1000))));
     return p;
+  }
+  /** Why a smooth stroke can't go on to this place. Under ground it may get smaller here. */
+  private leaves(st:{s:Stroke;under?:boolean},at:THREE.Vector3,y:number){
+    const [x,h,z]=this.toMm(at),g=this.reader(this.editBase()),where=touched(g,x,h,z);
+    if(!st.under)return where==="open" ? undefined : "The ground under the hill needs a stroke of its own.";
+    if(where==="other")return FLOOR_ONLY;
+    const radius=room(g,x,y,z,st.s.radiusMm);
+    if(radius<HOLLOW_MIN && radius<st.s.radiusMm)return NARROW;
+    // The hollow is lower or narrower here: the whole stroke gets smaller, and goes on. What it no longer reaches is drawn again.
+    if(radius<st.s.radiusMm){
+      this.preview({...st.s,pointsMm:st.s.pointsMm.slice()});
+      st.s.radiusMm=radius;
+    }
   }
   extend(at: THREE.Vector3): void {
     if(this.elevation.hand!==undefined)return this.elevation.extend(at);
@@ -1569,6 +1596,12 @@ export class Forge {
     const last = st.s.pointsMm[st.s.pointsMm.length - 1]!;
     if(st.s.op==="smooth" && Math.hypot(at.x*1000-last[0],at.z*1000-last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING))return;
     const p = this.sculptPoint(at);
+    const leaves = st.s.op==="smooth" ? this.leaves(st,at,p[1]) : undefined;
+    if(leaves){
+      if(!st.held)this.kit.controls.say(leaves);
+      st.held=true;
+      return;
+    }
     if (st.s.profile?.curve === "level") p[1] = st.s.pointsMm[0]![1];
     if (hypot3(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING)) return;
     const replace=st.ridge?.canExtend(st.s.pointsMm,p)??false;
@@ -1721,7 +1754,11 @@ export class Forge {
           await this.change({...this.blockout.state,effects});return;
         }
         const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0, !!(this.recipe().edits.length || this.recipe().terrain.heightMm));
-        if (next !== this.blockout.state) await this.change(next);
+        if (next !== this.blockout.state) {
+          const {aside}=this.blockout,n=this.refused.n;
+          await this.change(next);
+          if(aside && this.refused.n===n)this.kit.controls.say(aside);
+        }
         else if(this.blockout.pickedRock)this.kit.controls.add();
         // Pressed, not pulled: one wall of the room, or the room again.
         else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
@@ -1762,8 +1799,14 @@ export class Forge {
         // A preview may have sampled a coarse proxy. Recompute from the original
         // pointer heights once, after the whole neighbourhood is available.
         if(st.sourceY){
-          const r=this.recipe(),top=this.reader(r).top;
+          const r=this.recipe(),g=this.reader(r),{top}=g;
           for(const [i,p] of st.s.pointsMm.entries()){
+            if(st.under){
+              p[1]=smoothTarget(floorOf(g,p[0],st.sourceY[i],p[2]),p[0],st.sourceY[i],p[2],st.s.radiusMm);
+              st.s.radiusMm=Math.min(st.s.radiusMm,room(g,p[0],p[1],p[2],st.s.radiusMm));
+              if(st.s.radiusMm<=0)throw Error("It is too narrow here for Smooth.");
+              continue;
+            }
             p[1]=i && st.s.profile?.curve==="level" ? st.s.pointsMm[0][1] :
               Math.max(r.boundsMm[1],Math.min(r.boundsMm[4],smoothTarget(top,p[0],st.sourceY[i],p[2],st.s.radiusMm)));
           }

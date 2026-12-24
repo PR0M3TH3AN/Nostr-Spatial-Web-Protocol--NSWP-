@@ -46,7 +46,7 @@ export function resolveSky(s: Studio, weather?: Climate) {
       zenith: zenith.setHex(0x010208).multiplyScalar(exposure),
       light: new T.Color(.21,.24,.31).multiplyScalar(exposure),
       cloudTint: new T.Color(0), fill: new T.Color(0xcad5ff),
-      sunPower: s.sun / 100, fillPower: .05 * s.fill / 100, glare: exposure, deep: 0, shade: .74, shadeSky: 1,
+      sunPower: s.sun / 100, fillPower: .05 * s.fill / 100, glare: exposure, deep: 0, shade: .74, shadeSky: 1, wood: 0,
     };
   }
   const [tint, cover, extinction] = fronts[weather?.kind ?? "Fog"];
@@ -83,6 +83,8 @@ export function resolveSky(s: Studio, weather?: Climate) {
     // And how much of the sky's light is left in it: half under a high sun, as in the shade of a wood. A low sun lights
     // little, most of the light comes from the sky, and one must still see where one walks: there five sixths are left.
     shadeSky: s.light === "soft" ? 1 : 1 - (1 - scatter) * (.17 + .33 * clamp(sun.y * 2 - .5)),
+    // How strong the shade of a wood is: full by day, less at dusk and in thick weather, where little light is left to take, none at night.
+    wood: s.light === "soft" ? 0 : lit * (.5 + .5 * clamp(sun.y * 2)) * (1 - .35 * scatter),
     sunPower: (1 + .6 * deep) * direct * s.sun / 100, fillPower: (1 - .2 * deep * clamp(sun.y * 2 - .5)) * (.38 + .72 * lit) * transmission * s.fill / 100,
     glare: skyPower * (1 - .88 * scatter),
   };

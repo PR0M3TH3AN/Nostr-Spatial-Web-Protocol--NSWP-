@@ -81,6 +81,31 @@ it.each([false, true])("keeps desktop controls and complete icon bounds inside t
   }
 });
 
+it("puts a pond's two ways and the help line above the brush and the water settings", () => {
+  const f = {
+    panel: "nature", mode: "off", editing: true,
+    blockout: { tool: "land", layer: "pond", alignment: { mode: "Magnet" } },
+    previewMode: { mode: "wire" }, view: { active: true },
+  } as unknown as Forge;
+  const sheet = armWorkspace(f, false, "water");
+  const ids = ["fg-range-land", "fg-water-depth", "fg-land-pond", "fg-sea", "fg-water-outline", "fg-water-brush"];
+  const said: string[] = [];
+  const section = {items: [...ids.map(id => ({id, label: id, kind: "button"})), {id: "fg-water-pond-help", label: "Draw around it", kind: "line"}]} as unknown as UiSectionView;
+  const g = new Proxy({measureText: (s:string) => ({width: s.length * 10}), fillText: (s: string) => { said.push(s); }},
+    {get: (o,k) => Reflect.get(o,k) ?? (()=>{})}) as unknown as CanvasRenderingContext2D;
+  vi.stubGlobal("Path2D", class {});
+  try {
+    const {rows} = sheet.draw(g,section,"",0,()=>({left:0,wide:1}));
+    const y = (id: string) => rows.find(r => r.id === "act:" + id)!.y;
+    expect(y("fg-water-outline")).toBeLessThan(y("fg-water-brush"));
+    for (const id of ids.slice(0, 4)) expect(y("fg-water-brush")).toBeLessThan(y(id));
+    expect(said.join(" ")).toContain("POND");
+    expect(said.join(" ")).not.toContain("RIVER & FALLS");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("keeps river modes and stream styles fully visible in two rows above the water settings", () => {
   const f = {
     panel: "nature", mode: "off", editing: true,

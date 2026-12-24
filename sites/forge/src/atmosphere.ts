@@ -5,6 +5,7 @@ import { weatherTile } from "./weathering.js";
 
 import { Celestial, celestialShader } from "./celestial.js";
 import { castsShadows, resolveSky } from "./solar.js";
+import type { WoodShade } from "./wood-shade.js";
 import { onShadowPoints, shadowReach } from "./shadow-edge.js";
 export { daylight } from "./solar.js";
 
@@ -164,6 +165,7 @@ export class Atmosphere {
     if (sky.deep) { this.fill.groundColor.setHex(0xbcb193).multiply(sky.fill); this.sun.color.setHex(0xffe8c2).lerp(new T.Color(0xff9152), sky.glow); }
     else this.fill.groundColor.lerp(sky.fill, .45);
     this.sun.shadow.intensity = sky.shade; this.sun.shadow.radius = sky.shadeSky;
+    this.wood?.under(sky.wood);
     this.fill.intensity = sky.fillPower;
     this.reflectionColor.copy(horizon);
     this.sunlight.set(sun.x, sun.y, sun.z, Math.min(1, sky.sunPower * .65));
@@ -250,6 +252,8 @@ export class Atmosphere {
       ? 2.64/this.haze.density : Infinity;
   }
   localShadow=false;
+  /** The shade inside woods, which follows the sky. */
+  wood?:WoodShade;
   /** This visitor's own choice about the sun's shadows, kept on the device. Lamps have none of this. */
   shadowsHere?:boolean;
   /** Decided once, when the page opens. Asked again on the way into a headset, every lit material would be built anew there. */
