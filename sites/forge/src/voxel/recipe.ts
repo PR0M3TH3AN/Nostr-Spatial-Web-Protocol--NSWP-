@@ -44,9 +44,11 @@ export { SCHEMA } from "./strokes.js";
  *  18: waters with settings of their own (`waters`), 2026-12-23. Read, kept and drawn; no tool here writes one yet.
  *  19: a light chosen by the builder (`light`): the soft one of before, or the deep one without shadows, 2026-12-23.
  *  20: rooms with walls taken out (`gone`), 2026-12-24. Read, kept and drawn; no tool here takes one out yet.
+ *  21: woods of any plants grown from a rule (`sow` on a forest stroke), 2026-12-24. Read, kept and grown; no tool here sows one yet.
  */
-export const FORMAT = 20;
+export const FORMAT = 21;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.marks?.some(m=>m.sow)) return 21;
   if (studio?.blocks.some(b=>b.gone)) return 20;
   if (studio?.light) return 19;
   if (studio?.waters?.length) return 18;
