@@ -160,6 +160,27 @@ it("reuses one worker revision per immutable recipe and reloads it after a previ
   } finally {vi.unstubAllGlobals();}
 });
 
+it("tells the workers at every job whether anybody can sculpt",async()=>{
+  const sent:MeshJob[]=[];
+  class Fake {
+    onmessage!: (e:{data:MeshAnswer})=>void;
+    postMessage(message:MeshJob) {
+      sent.push(message);
+      for(const key of message.keys)this.onmessage({data:{job:message.job,key,mesh:null,fieldMs:0,meshMs:0,digest:null}});
+    }
+  }
+  vi.stubGlobal("Worker",Fake);
+  vi.stubGlobal("document",{baseURI:"https://forge.test/"});
+  try {
+    let playing=true;
+    const jobs=new MeshJobs(1,()=>playing);
+    await jobs.run(raised,["0,0,0"]);
+    playing=false;
+    await jobs.run(raised,["0,0,0"]);
+    expect(sent.map(m=>m.visit)).toEqual([true,undefined]);
+  } finally {vi.unstubAllGlobals();}
+});
+
 it("refuses a stale worker request after loading a different spatial revision",async()=>{
   const answers:MeshAnswer[]=[];
   const worker={

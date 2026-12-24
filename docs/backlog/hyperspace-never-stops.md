@@ -81,6 +81,12 @@ Asked by BitPortal and BitBrowser on 2026-12-24, agreed between the two. The fir
 
 ## Left over from steps 1 and 2
 
+- **The arriving world still holds its own stars up.** In a headset a page draws its own frames, so while it builds its world the
+  stars wait. Measured on 2026-12-24 with a made-up headset and a processor slowed four times, three runs before and after each: the
+  longest standstill is 1.2 s in the Grove and 1.4 s in the Cathedral, the same as before steps 1 and 2. The first one, about 1.0 and
+  1.3 s, is the world being built in one piece of script. The next, just as long, has a first frame of about 0.26 s in it and then
+  about 0.95 s with hardly any script; what fills that isn't known yet. Building in smaller pieces would shorten the first; step 5
+  takes both out of sight. A real Quest's times aren't measured.
 - **A world made in another engine** (the Godot addon) covers its start with a still drawing in HTML
   (`packages/sdk/src/engine-crossing.ts`): still on a screen too, on the old dark ground.
 - **`nswp-sdk/arrive` is meant to be light, and brings about 100 KB of web address endings** that it never uses: `settings.ts`

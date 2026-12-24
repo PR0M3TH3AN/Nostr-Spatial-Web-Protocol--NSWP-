@@ -97,7 +97,7 @@ between things (global illumination). A builder can switch it off and keep the s
    - A builder gets one slider for their strength, a visitor the same switch as for the sun's shadows.
    - Window rays (step 3) can use the same beams later, in the shape of the window.
 
-   **Dark deep in a wood** (the owner, 23 December: "Can we add even deeper darks in the deeper areas of dense forests? Based like on
+   **Dark deep in a wood, live since 2026-12-24, Forge 5c6571a6** (PR 2454; not yet tried on a Quest) (the owner, 23 December: "Can we add even deeper darks in the deeper areas of dense forests? Based like on
    how much sky is visible or something?"), in one piece with the darker foot under plants and before the god rays:
    - Today the ground gets darker under each tree's leaves. The trees, ferns and trunks standing there don't, and the middle of a wood
      is as light as its edge.
@@ -111,6 +111,9 @@ between things (global illumination). A builder can switch it off and keep the s
    - The measure: the darkest twentieth of the picture, 18 to 32 of 255 in the games by day. Pictures before and after at the edge, 10 and
      30 metres in, and in a clearing, by day, at dusk and in the rain, where shade gets too dark first. The cost on this laptop, then a look on the Quest.
    - A builder sets the strength with the slider for the shade of trees that is there already.
+   - **State (2026-12-24):** built on `claude/forge-darker-woods` (`sites/forge/src/wood-shade.ts`), not live yet. In Palm Bay's densest
+     wood at noon, without the sun's shadows, the darkest twentieth went from 33 to 24 of 255 and the middle from 69 to 48. With the
+     shadows on it was dark enough already and stays as it was, because the darker of the two counts. Not tried on a Quest.
 
 1. **The light kit.**
    - Spotlights a builder can place, with angle, soft edge, reach and colour.

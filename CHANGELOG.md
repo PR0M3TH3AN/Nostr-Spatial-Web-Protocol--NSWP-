@@ -4,7 +4,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **The stars never stop between two worlds** (`packages/sdk/src/hyperspace.ts`, `docs/wormhole-crossing.md`). Walk through a door in a headset and they keep moving round you for as long as the crossing lasts, at one gentle pace. The world you arrive at draws the same ones from its first frame, where it showed a plain dark room. The card with the world's name keeps one place and one width on the whole way, under the far end instead of over it. They stand still for anyone who asked for less motion. A page of your own changes nothing: it needs `style: "wormhole"` on `arriveImmersive` and `createCrossing`, as before. New for a page that wants more: `motion` on `arriveImmersive`, and `nswp-sdk/stars`, the same stars as a small drawing with no three.js, for a page of your own or a worker.
+- **The stars keep moving between two worlds** (`packages/sdk/src/hyperspace.ts`, `docs/wormhole-crossing.md`). Walk through a door in a headset and they keep moving round you for as long as the crossing lasts, at one gentle pace. The world you arrive at draws the same ones from its first frame, where it showed a plain dark room. While the arriving page is busy building its world, they wait with it. The card with the world's name keeps one place and one width on the whole way, under the far end instead of over it. They stand still for anyone who asked for less motion. A page of your own changes nothing: it needs `style: "wormhole"` on `arriveImmersive` and `createCrossing`, as before. New for a page that wants more: `motion` on `arriveImmersive`, and `nswp-sdk/stars`, the same stars as a small drawing with no three.js, for a page of your own or a worker.
+- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
+  of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
+  memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out
+  about twice as fast, without keeping anything. The ground is the same to the last bit.
+- **Forge: smoothing a hill leaves the cave below it alone.** From above, Smooth used to reach down and fill or squeeze a cave a few metres under the
+  ground. Where one lies within its reach the brush now ends above the cave's ceiling, also in the middle of a stroke, and says so when it gets much
+  smaller. With too little ground over the cave it changes nothing and says why. Everywhere else, and in every world saved before, it is as it was.
+- **Forge: a button says that it changes what is there** (`sites/forge/src/comment-pen.ts`, `dialogue-tools.ts`, `ranger-tools.ts`, `worlds.ts`). In the headset a field opens with what it holds, so that one wrong word can be corrected. A spoken comment's button said "Type it anew" and is now "Change the words"; "New line", "New reply", "New greeting" and a kept version's "Another name" now begin with "Change the". Clear on the keyboard starts over.
 
 ## 0.182.0
 
