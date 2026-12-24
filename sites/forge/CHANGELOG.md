@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Forge can open worlds whose woods are saved as a rule.** Such a world says which plants grow in an area and how thick, and your device grows them, the same ones for everyone. That takes far less room than a list of every plant. Nothing plants them this way yet; that comes in the next update. A Forge page opened before this one says it needs a newer Forge.
 - **Forge: send a comment to an agent.** Every comment has **Send to an agent**. One press lays it ready in BitAgents, with your words, the lines, the spot, the view and the version of the world. It goes to an agent only when you send it from there. If it can't go, the Forge says why, and the comment stays in the list.
 - **Forge: say a comment in one hold.** In a headset, choose **Comments**, point at a spot, hold **A** or **X**, speak, and let go. That is the whole comment. **B** then sends it to an agent. You can draw first and speak after. Where the browser can't turn speech into words, the wrist opens to type.
 - **Forge: comments stay with the world.** They used to belong to one version, so they were out of sight after the next save. Now they stay, and one from an older version says so. Comments you made before are carried over. A world holds 200 instead of 32 for each version.
