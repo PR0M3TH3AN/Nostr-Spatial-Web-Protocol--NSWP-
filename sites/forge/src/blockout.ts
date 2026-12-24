@@ -679,7 +679,7 @@ export class Blockout {
     }
     finishLandscape();
     if(maps?.vegetation)maps.vegetation();
-    else this.supportsAllRoots=this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots,this.maxHeightM);
+    else this.supportsAllRoots=this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots,this.maxHeightM,2*this.halfExtent/1000);
   }
   private plant(at:THREE.Vector3){
     const list=this.draftPlants!, kind=this.seed;
@@ -860,7 +860,7 @@ export class Blockout {
     }
     this.water=new Water(model,this.wind);
     this.weather=new Weather(scene);
-    this.planting=new Planting(model,this.wind);
+    this.planting=new Planting(model,this.wind,undefined,this.cladding.shade.wood);
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
     this.threshold.visible = this.ghost.visible = this.pane.visible = false;
@@ -894,6 +894,7 @@ export class Blockout {
       m.renderOrder=BEFORE_GROUND;
     }
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
+    this.atmosphere.wood=this.cladding.shade.wood;
     this.water.reflectSky(this.atmosphere.reflection);
     this.apply(studio());
   }
