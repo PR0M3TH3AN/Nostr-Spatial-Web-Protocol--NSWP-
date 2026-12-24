@@ -406,7 +406,9 @@ void startWorld({
         if (!visiting || testMap) {
           try {
             const {questTests}=await import("./quest-tests.js");
-            tests=questTests(kit,forge,testMap,came);
+            const each=questTests(kit,forge,testMap,came);
+            const house=testMap?undefined:(await import("./watch-house.js")).houseTest(kit,forge);
+            tests=now=>{each(now);house?.(now);};
           } catch { /* The tests are extra. The map and its tools work without them. */ }
         }
         updateHud = gameInterface(kit, forge, level);
@@ -463,6 +465,8 @@ void startWorld({
         eyeClear: () => forge?.eyeClearNow() ?? null,
         canStand: (x: number, z: number) => forge?.canStand(x, z) ?? false,
         signs: () => forge?.signTops() ?? null,
+        // A made-up builder beside the visitor, for a trial on this page. Nothing outside the page can reach it.
+        builder: async (name: string) => forge ? new (await import("./builder.js")).Builder(forge, kit, name) : null,
       },
     });
     return {

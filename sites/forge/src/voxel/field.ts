@@ -610,6 +610,13 @@ export function restoreBed(r:Recipe,bed:Plan|null){
   bedCache.set(r,bed);
 }
 
+/** A change of buildings and things alone leaves every water where it was: what was worked out for `from` holds for `to`. */
+export function sameWaters(from:Recipe,to:Recipe){
+  const known=waterCache.get(from),bed=bedCache.get(from);
+  if(known && to.studio)waterCache.set(to,known.marks===from.studio?.marks ? to.studio : {...to.studio,marks:known.marks});
+  if(bed!==undefined)bedCache.set(to,bed);
+}
+
 export function sculptedBasin(r:Recipe, cache?: BasinCache) {
   const prior = bedCache.get(r);
   if (prior !== undefined) return prior;

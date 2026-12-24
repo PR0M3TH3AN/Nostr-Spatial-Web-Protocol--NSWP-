@@ -1,0 +1,119 @@
+import { expect, it, vi } from "vitest";
+import * as T from "three";
+import { HELD, handsOff, tooNear } from "../src/around.js";
+import { Figure } from "../src/builder.js";
+import { FLOOR, GONE, land, SOLID, wayAgain, wayOut, type Landed } from "../src/landing-job.js";
+import { house, LONGEST_MS, WatchHouse, type Place } from "../src/watch-house.js";
+import { newRecipe, recipeText, stateRoot } from "../src/voxel/recipe.js";
+import { studio, type Block, type Studio } from "../src/voxel/studio.js";
+import { made } from "./workshop-page.js";
+
+const box = (x: number, y: number, z: number, w: number, h: number, d: number, kind = SOLID, yaw = 0) => Float32Array.from([x, y, z, w, h, d, yaw, kind]);
+const me = { x: 0, y: 0, z: 0, head: 1.6 };
+
+it("lets nothing solid land within a metre of a body, and a floor to step onto or a roof overhead", () => {
+  expect(tooNear(box(1.4, 1, 0, 1, 2, 1), me)).toBe(true);
+  expect(tooNear(box(1.6, 1, 0, 1, 2, 1), me)).toBe(false);
+  // A long wall turned by 90 degrees reaches them only the other way round.
+  expect(tooNear(box(0, 1, 3, 6, 2, 0.2), me)).toBe(false);
+  expect(tooNear(box(0, 1, 3, 6, 2, 0.2, SOLID, Math.PI / 2), me)).toBe(true);
+  expect(tooNear(box(0, 0.1, 0, 8, 0.2, 6, FLOOR), me)).toBe(false);
+  expect(tooNear(box(0, 0.8, 0, 8, 0.2, 6, FLOOR), me)).toBe(true);
+  expect(tooNear(box(0, 3, 0, 8, 0.2, 6), me)).toBe(false);
+  expect(tooNear(box(0, -0.1, 0, 8, 0.2, 6, GONE), me)).toBe(true);
+  expect(tooNear(box(9, -0.1, 0, 8, 0.2, 6, GONE), me)).toBe(false);
+});
+
+const wall = (x: number, z: number, w: number, d: number): Block => ({ type: "wall", x, z, w, d, y: 0, h: 2500, thickness: 200, finish: "gray" });
+const ring = [wall(-3000, -3000, 6000, 200), wall(-3000, 2800, 6000, 200), wall(-3000, -3000, 200, 6000), wall(2800, -3000, 200, 6000)];
+const world = (blocks: Block[]): Studio => ({ ...studio(), blocks });
+
+it("sees that four walls close somebody in, and that a gap or a room's door lets them out", () => {
+  expect(wayOut(world(ring), me)).toBe(false);
+  expect(wayOut(world(ring.slice(1)), me)).toBe(true);
+  expect(wayOut(world([wall(-3000, -3000, 2200, 200), wall(700, -3000, 2300, 200), ...ring.slice(1)]), me)).toBe(true);
+  const room: Block = { type: "room", x: -4000, z: -3000, w: 8000, d: 6000, y: 0, h: 3000, thickness: 200, finish: "gray", door: "+Z" };
+  expect(wayOut(world([room]), me)).toBe(true);
+  expect(wayOut(world([room, wall(-3000, 3400, 6000, 200), wall(-3000, 3000, 200, 600), wall(2800, 3000, 200, 600)]), me)).toBe(false);
+  // Somebody outside isn't closed in by it.
+  expect(wayOut(world(ring), { x: 10, y: 0, z: 0 })).toBe(true);
+});
+
+it("works a change out to the very words and hash the editor would save", async () => {
+  const r = newRecipe(7), text = recipeText(r), a = (await land({ text, change: { blocks: ring }, gone: [], body: me })) as Landed;
+  expect(a.closed).toBe(true);
+  expect(a.change).toEqual({ blocks: ring });
+  const next = { ...r, studio: { ...studio(), blocks: ring } };
+  expect(a.text).toBe(recipeText(next));
+  expect(a.hash).toBe(await stateRoot(next));
+  expect(a.rows).toHaveLength(4 * 8);
+  expect(wayAgain({ x: 10, y: 0, z: 0 })).toBe(true);
+  expect(await land({ change: { blocks: [{ ...ring[0]!, h: -5 }] }, gone: [], only: true })).toMatchObject({ why: expect.any(String) });
+});
+
+it("refuses a builder what the person holds, and nothing else", async () => {
+  const w = made(), { pieces: [a, b] } = await w.build("a", [{ do: "place", kind: "wall", set: { from: [0, 0], to: [3, 0], y: 0 } }, { do: "place", kind: "wall", set: { from: [0, 5], to: [3, 5], y: 0 } }]);
+  w.w.mayTouch = handsOff(() => [w.state().blocks[0]!], w.w.names);
+  expect(await w.build("a", [{ do: "change", piece: a, set: { h: 2 } }])).toMatchObject({ ok: false, error: HELD, nothingChanged: true });
+  expect(await w.build("a", [{ do: "change", piece: b, set: { h: 2 } }])).toMatchObject({ ok: true });
+});
+
+const kit = { sign: () => new T.Sprite() };
+it("shows one shape after the other, and never comes nearer than a metre and a half", () => {
+  const f = new Figure(kit as never, "Claude", 0xff8ad8), eye = new T.Vector3(0, 1.6, 0), rows = Float32Array.from([...box(0, 1, -4, 1, 1, 1), ...box(0, 2, -4, 1, 1, 1), ...box(0, 0, 0, 1, 1, 1, GONE)]);
+  const shapes = f.group.children.find((o) => (o as T.InstancedMesh).isInstancedMesh) as T.InstancedMesh, ball = f.group.children[0]!;
+  f.place(-5, 1.6, 0);
+  f.go(5, 1.6, 0);
+  for (let i = 0; i < 300; i++) { f.update(1 / 72, eye); expect(Math.hypot(ball.position.x, ball.position.z)).toBeGreaterThan(1.499); }
+  f.rows(rows);
+  const seen: number[] = [];
+  for (let i = 0; i < 10 && !f.built(); i++) { f.update(1 / 72, eye); seen.push(shapes.count); }
+  expect(seen[0]).toBe(1);
+  expect(seen.at(-1)).toBe(2);
+  f.clear();
+  expect(shapes.visible).toBe(false);
+  const drawn = f.group.children.filter((o) => o.visible), triangles = (ball as T.Mesh).geometry.getAttribute("position").count / 3;
+  expect(drawn).toHaveLength(2);
+  expect(triangles).toBeLessThanOrEqual(500);
+});
+
+/** The test in a made-up world, stopped after so many pictures. */
+async function watch(stopAt: number, says?: (command: string) => object | undefined) {
+  const w = made(), before = structuredClone(w.state()), gone = vi.fn();
+  let now = 0, over = false;
+  const place: Place = { open: async () => true, come: () => ({ run: async (command, input) => (says?.(command) as never) ?? w.run(command, input), figures: new Map(), hurry() {}, gone }), at: () => ({ x: 0, z: 0 }), hz: () => 60 };
+  const t = new WatchHouse(place), run = t.run().then(() => { over = true; });
+  let most = 0;
+  for (let i = 0; !over && i < 20_000; i++) {
+    if (i === stopAt) t.stop();
+    t.frame((now += 100));
+    most = Math.max(most, w.state().blocks.length);
+    await new Promise((r) => setImmediate(r));
+  }
+  await run;
+  return { t, w, before, gone, now, most };
+}
+it("the house test builds and takes back three houses within its time, and leaves the world as it was", async () => {
+  const { t, w, before, gone, now, most } = await watch(-1);
+  expect(t.why).toBe("");
+  expect(most).toBe(5);
+  expect(w.state()).toEqual(before);
+  expect(gone).toHaveBeenCalledOnce();
+  expect(now).toBeLessThan(LONGEST_MS);
+  expect(t.without.frames).toBeGreaterThan(500);
+  expect(t.with.frames).toBeGreaterThan(500);
+  expect(t.lines()[0]).toMatch(/^Without building: 10 pictures a second/);
+});
+it("puts everything back wherever it is stopped", async () => {
+  for (const at of [0, 1, 3, 150, 205, 230, 260, 300, 330, 390, 640]) {
+    const { t, w, before, gone } = await watch(at);
+    expect(t.phase, "stopped at " + at).toBe("done");
+    expect(w.state(), "stopped at " + at).toEqual(before);
+    expect(gone).toHaveBeenCalledOnce();
+  }
+});
+it("is a house the editor takes, piece by piece", async () => {
+  const w = made();
+  for (const steps of house(0, 0, 0.1)) expect(await w.build("h", steps)).toMatchObject({ ok: true });
+  expect(await w.back("h")).toMatchObject({ ok: true, stays: [] });
+});
