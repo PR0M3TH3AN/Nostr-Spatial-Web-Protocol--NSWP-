@@ -68,6 +68,7 @@ export * from "./doors.js";
 export * from "./size.js";
 export * from "./hands.js";
 export * from "./fresh.js";
+export * from "./kept-files.js";
 export * from "./meanings.js";
 export * from "./press.js";
 export * from "./performance.js";

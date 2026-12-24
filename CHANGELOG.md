@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Forge: a performance test opens at the first press.** The browser could ask "Leave site?" when a test opened, between its parts and on the way back. In a headset nobody may see that question, and the page stayed where it was. Now nothing is asked, and what you were building is kept on the device first. If a test can't open, the reason stands beside the tests until your next press.
+- **A browser keeps a world's hashed files for good, and never a missing one's "not found"** (`packages/core/src/kept-files.ts`, `docs/add-your-site.md`). Code files, pictures and items named by their hash are now kept by name, file by file. Pictures and items had one rule for the whole folder before, which a host also sends with "not found": a visitor who once met a missing file stayed without it. For your own build: `keptForGood`.
 
 ## 0.179.0
 
