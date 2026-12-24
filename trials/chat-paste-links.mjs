@@ -15,7 +15,7 @@
 //   npm run build && npm run trial -- trials/chat-paste-links.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM, fulfill, releaseRead } from "./lib.mjs";
+import { ROOT as NSWP, SHOTS, siteRules, JOIN_ROOM, fulfill, headsetFrames, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://gallery.test";
@@ -32,6 +32,8 @@ const fail = [];
 const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
   if (!ok) fail.push(name);
+  // As it goes, so that a run that stops says how far it came.
+  console.log(ok ? `ok: ${name}` : `failed: ${name} ${JSON.stringify(got ?? null)}`);
 };
 const signerPage = `<!doctype html><meta charset="utf-8"><script>
 const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, ${JSON.stringify(WORLD)});
@@ -56,8 +58,9 @@ try {
     // The visitor's Airlock: where a link pressed in chat goes, kept to be read back, and never reached.
     if (url.origin === AIRLOCK) {
       toAirlock.push(route.request().url());
-      // A page stays as it is until the next one answers: held here until the crossing's room has been looked at.
-      await look;
+      // A page stays as it is until the next one answers: held here until the crossing's room has been looked at, and
+      // never longer than eight seconds.
+      await Promise.race([look, new Promise((done) => setTimeout(done, 8000))]);
       return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Airlock</title>" });
     }
     if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
@@ -167,9 +170,29 @@ try {
   await page.screenshot({ path: join(SHOTS, "chat-link.png") });
   if (linkAt) await aimAt("right", linkAt);
   await page.waitForTimeout(300);
-  await trigger("right");
-  const crossing = await until(() => page.evaluate(() => { const c = window.__nswpTest.crossing?.(); return c && c !== "none" ? c : null; }), 4000);
-  check("pressed, the crossing's room shuts round the visitor", crossing === "shut", crossing);
+  // The press leaves the page, and a page that is leaving may answer no question put to it from outside. So from the
+  // trigger's release on, nothing is asked: the page itself says each state its crossing comes to.
+  const states = [];
+  let shut = () => {};
+  const isShut = new Promise((done) => (shut = done));
+  page.on("console", (m) => {
+    const said = /^\[trial\] crossing (\w+)$/.exec(m.text())?.[1];
+    if (said) states.push(said);
+    if (said === "shut") shut();
+  });
+  await page.evaluate(() => {
+    let last = "";
+    setInterval(() => {
+      const now = window.__nswpTest.crossing?.() ?? "";
+      if (now !== last) console.log(`[trial] crossing ${(last = now)}`);
+    }, 4);
+    window.__xr.controllers.right.updateButtonValue("trigger", 1);
+  });
+  await headsetFrames(page);
+  // Not waited for: its answer may come only once the page has gone.
+  void page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0)).catch(() => null);
+  await Promise.race([isShut, new Promise((done) => setTimeout(done, 6000))]);
+  check("pressed, the crossing's room shuts round the visitor", states.includes("shut"), { states, asked: toAirlock.length });
   looked();
   // The page's own address once it has gone: a request never carries what is after the "#", where the Airlock is told.
   const went = await until(() => (toAirlock.length && page.url().startsWith(AIRLOCK) ? page.url() : null), 15000);
