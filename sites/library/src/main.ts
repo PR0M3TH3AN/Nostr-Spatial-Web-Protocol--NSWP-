@@ -12,7 +12,7 @@ const notes: [string, string][] = [
   ["Signed, not hosted", "A world says it exists with a signed note on public relays. Lists of worlds are signed notes too. There is no index to be taken off."],
   ["Verified means the site agrees", "A world shows as verified when the site itself names the key that announced it. Anything else is only a claim."],
   ["Your room is yours", "The doors you save stay on your own device. Turn on syncing, and your relays keep a copy that only your own key can open."],
-  ["Looking is private", "Seeing a door in the lobby doesn't contact the place behind it. The picture in the doorway comes from the lobby's own copy."],
+  ["Looking is private", "A door's picture is the lobby's own copy, where it has one. Stand at a door in a headset, and the lobby may ask that world's site about it."],
   ["You can arrive unseen", "In most worlds, others there can see you as you arrive, your microphone off. To look round alone, press Leave room, or turn on Arrive unseen in the Room tab."],
 ];
 
