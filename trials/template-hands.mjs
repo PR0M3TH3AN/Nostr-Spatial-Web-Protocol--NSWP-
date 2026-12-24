@@ -209,6 +209,20 @@ try {
   const sign = await pointed(spot);
   check("on a thing with a meaning, in reach: the dot is on it", sign.on === "mean" && sign.dot > 0.9 && near(sign.at, spot, 0.04), { sign, spot });
   await shot("2-sign");
+  // The other hand hangs, and was moved last: at the floor ahead, swaying 3 degrees to either side, as hands do. (By a
+  // movement the lead goes over at most once a second.)
+  await page.waitForTimeout(700);
+  await aimAt("left", [spot[0] - 0.9, 0, spot[2] + 0.3]);
+  await page.waitForTimeout(700);
+  const hung = [];
+  for (let i = 0; i < 40; i++) {
+    await aimAt("left", [spot[0] - 0.9 + 0.08 * Math.sin(i / 2), 0, spot[2] + 0.3 + 0.08 * Math.cos(i / 3)]);
+    await page.waitForTimeout(60);
+    hung.push(await seen());
+  }
+  const stays = hung.filter((s) => s.on === "mean" && s.dot > 0.9).length;
+  check("the dot stays there while the other hand hangs and sways", stays === hung.length, { stays, of: hung.length, first: hung.find((s) => s.on !== "mean") });
+  await aimAt("left", [0, -40, -1]);
   await trigger();
   check("and a press there does what it means", (await page.evaluate(() => window.__trial.used)) === 1, await page.evaluate(() => window.__trial.used));
   const farSign = await pointed(await stand(4.2));
