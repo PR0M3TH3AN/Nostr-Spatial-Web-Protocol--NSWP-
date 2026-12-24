@@ -17,8 +17,12 @@
  *   they don't walk or use what is ahead. W and S still walk, ← and → still step aside. Escape stays the menu's.
  * - **Casual desk:** click a line; ↑ ↓ or the wheel and F too; Escape leaves.
  * - **Phone:** tap a line. The panel hangs nearer, so its lines are larger.
- * - **Headset:** point at a line and pull the trigger, as the kit's menus are pressed. The stick isn't taken: it
- *   walks, and the wrist menu is as it always is.
+ * - **Headset:** point at a line and pull the trigger, as the kit's menus are pressed. The line pointed at is lit, and
+ *   none is while no hand points at one. The stick isn't taken: it walks, and the wrist menu is as it always is.
+ *
+ * A page that points with the kit's `createMenuAim` hands it the open ones (`own: () => [talk]`): then a hand finds a
+ * line as it finds a menu's row, lit, with the dot and one light tick. Under a mouse, `talk.aim(talk.pick(raycaster))`
+ * marks the line it is over.
  *
  * Given a `voice` (`nswp-sdk/voice`, where the world switches it on), each line is also heard, in the character's own
  * voice, from where they stand; the lines they may say next are made while the visitor chooses, and closing stops it.
@@ -34,6 +38,8 @@ import * as THREE from "three";
 import { DialogueRunner, type Conversation, type DialogueHost, type StoryStore, type Turn } from "./dialogue.js";
 import { kitBoard } from "./kit-boards.js";
 import { MEAN_REACH, type Means } from "./means.js";
+import type { PressBoard } from "./press-boxes.js";
+import { noteHit } from "./press-pointer.js";
 import type { Controls, ControlsMoving } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 
@@ -146,6 +152,8 @@ export interface TalkView {
   says: string;
   lines: string[];
   marked: number;
+  /** The line drawn lit: the marked one, or in a headset the one a hand points at. Null for none. */
+  lit: number | null;
   hint: string;
   way: ControlsMoving;
 }
@@ -162,6 +170,14 @@ export interface Talk {
   readonly runner: DialogueRunner | null;
   /** The panel, in its parent. */
   readonly panel: THREE.Group;
+  /** What a ray is on of the panel: a line ("line:0"), the rest of it ("sheet"), or null. Nothing while it is closed. */
+  pick(raycaster: THREE.Raycaster): string | null;
+  /** Light the line pointed at. Under a mouse the mark goes there and stays when it moves off; in a headset it goes out. */
+  aim(hit: string | null): void;
+  /** Say the line `pick` named. */
+  press(hit: string): void;
+  /** Its lines and where they are, for a hand's pointer (menu-aim.ts). Empty while it is closed. */
+  boards(): PressBoard[];
   describe(): TalkView;
   /** For tests: where a line is in the room (its middle), by its place or its words; null when not shown. */
   whereIs(line: number | string): [number, number, number] | null;
@@ -236,6 +252,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
   let turn: Turn | null = null;
   let said = "";
   let marked = 0;
+  let aimed: string | null = null;
+  let board: PressBoard | null = null;
   let open = false;
   let openedAt = -Infinity;
   let endsIn = 0;
@@ -247,6 +265,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
   const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   const way = (): ControlsMoving => (o.presenting() ? "headset" : controls.moving());
   const shown = (line: string) => (o.show ? o.show(line) : line);
+  const lineOf = (hit: string | null) => (hit?.startsWith("line:") ? Number(hit.slice(5)) : -1);
 
   const runnerOf = (): DialogueRunner | null => {
     if (runner || !store) return runner;
@@ -281,6 +300,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     const t = controls.theme;
     const { lines } = talkLines(turn);
     const hint = TALK_HINT[way()];
+    const lit = o.presenting() ? lineOf(aimed) : marked;
     const textW = W - PAD * 2;
     let theirs: string[] = [];
     const font = (size: number, weight = 400) => `${weight} ${size}px ${LOOK.text.family}`;
@@ -320,7 +340,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
       g.font = font(15);
       lines.forEach((l, i) => {
         const y = rowsTop + i * (ROW + GAP);
-        const on = i === marked;
+        // In a headset only what a hand points at: there are no keys to say a marked line by.
+        const on = i === lit;
         box(PAD, y, textW, ROW, LOOK.row.corners);
         g.fillStyle = on ? alpha(t.accent, LOOK.row.primaryFill) : alpha(t.ink, LOOK.row.fill);
         g.fill();
@@ -350,7 +371,9 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     sheet.scale.set(TALK_PANEL.wide, height * perPx, 1);
     // Hung under their face, a taller panel would reach up over it: placed again.
     if (grew && open) place(true);
-    view = { open, name: o.name, says: shown(said || turn?.says || ""), lines, marked, hint, way: way() };
+    // An answer can't be taken back, so only a press on it says it, never one just beside it.
+    board = { surface: sheet, width: W, height, menu: true, boxes: lines.map((_, i) => ({ id: `line:${i}`, x: PAD, y: rowsTop + i * (ROW + GAP), w: textW, h: ROW, careful: true })) };
+    view = { open, name: o.name, says: shown(said || turn?.says || ""), lines, marked, lit: lit >= 0 && lit < lines.length ? lit : null, hint, way: way() };
     // The lines' planes and their meaning, made again only when the lines or the sheet's height have changed.
     const key = `${height}\n${lines.join("\n")}`;
     if (key === rowsKey) return;
@@ -367,7 +390,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     sayLines();
   };
   let rowsKey = "";
-  let view: TalkView = { open: false, name: o.name, says: "", lines: [], marked: 0, hint: "", way: "casual" };
+  let view: TalkView = { open: false, name: o.name, says: "", lines: [], marked: 0, lit: null, hint: "", way: "casual" };
 
   /** The lines, said to the kit as things `interact` means: a click, a tap or the trigger on one says it. */
   const sayLines = () => {
@@ -375,7 +398,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     lineMeans = controls.means([{ meaning: "interact", says: "Say this", things: rows }]);
     lineMeans.on("interact", (v, thing) => {
       const i = rows.indexOf(thing as THREE.Mesh);
-      if (v === true && i >= 0 && now() - openedAt >= OPENING_MS) sayLine(i);
+      if (v === true && i >= 0) pressLine(i);
     });
   };
 
@@ -395,6 +418,13 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     if (!turn) return close();
     if (turn.ended) endsIn = ENDED_STAYS_S;
     draw();
+  };
+
+  /** A line pressed: by a click, a tap or a trigger. What is under the pointer after it is marked anew. */
+  const pressLine = (i: number) => {
+    if (now() - openedAt < OPENING_MS) return;
+    aimed = null;
+    sayLine(i);
   };
 
   // ---- Keys and the wheel, at a desk, while it is open: heard first, on the window's way down, and kept.
@@ -522,6 +552,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     openedAt = now();
     said = "";
     marked = 0;
+    aimed = null;
     endsIn = 0;
     turn = r.open();
     if (turn.ended) endsIn = ENDED_STAYS_S;
@@ -568,6 +599,28 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
       if (view.way !== way()) draw();
       place();
     },
+    pick(raycaster) {
+      if (!open) return null;
+      const met = raycaster.intersectObjects(rows, false)[0];
+      const on = met ?? raycaster.intersectObject(sheet, false)[0];
+      if (!on) return null;
+      noteHit(raycaster, on);
+      return met ? `line:${rows.indexOf(met.object as THREE.Mesh)}` : "sheet";
+    },
+    aim(hit) {
+      if (!open || hit === aimed) return;
+      const was = lineOf(aimed);
+      const i = lineOf(hit);
+      aimed = hit;
+      if (o.presenting()) {
+        if (i !== was) draw();
+      } else if (i >= 0 && i !== marked) mark(i);
+    },
+    press(hit) {
+      const i = lineOf(hit);
+      if (open && i >= 0) pressLine(i);
+    },
+    boards: () => (open && board ? [board] : []),
     describe: () => ({ ...view, lines: [...view.lines] }),
     whereIs(line) {
       if (!open) return null;

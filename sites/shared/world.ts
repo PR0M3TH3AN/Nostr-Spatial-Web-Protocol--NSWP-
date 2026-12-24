@@ -1073,6 +1073,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let pendingLanding: (() => void) | undefined;
   /** Characters that talk (`kit.talk`), moved each frame; and the visitor's stories, in their saves, once asked for. */
   const talks = new Set<Talk>();
+  const talksUp: Talk[] = [];
+  /** Those with their panel up now: kept in one list, since it is asked for several times a frame. */
+  const openTalks = (): readonly Talk[] => {
+    talksUp.length = 0;
+    for (const talk of talks) if (talk.isOpen) talksUp.push(talk);
+    return talksUp;
+  };
   const talkFaces = new Map<Talk, { speaking(seconds: number): void; isSpeaking?: boolean }>();
   let stories: Promise<StoryStore> | null = null;
   // The world's one voice for its characters (nswp-sdk/voice), loaded when a character first asks for it: a world
@@ -2163,6 +2170,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     get console() { return xrConsole; },
     get panels() { return panels ?? undefined; },
     typing: () => typingOnWrist(),
+    // A conversation's lines are found as a menu's rows are.
+    own: openTalks,
     tick: (hand) => input?.pulse(hand, ...MENU_AIM.tick),
   });
   const triggerDown = [false, false];
@@ -3545,6 +3554,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         if (fps!.enabled || panelAimed || aimed >= 0 || tile || currentForm() === "touch") thingKept = null;
         else if (thingTick++ % 3 === 0) thingKept = meantAt();
         thingAimed = thingKept;
+        // The line of a conversation under a mouse is marked, as a hand's is in a headset.
+        if (!fps!.enabled && !panelAimed && currentForm() !== "touch") for (const talk of openTalks()) talk.aim(talk.pick(raycaster));
         // Moving the intense way, the pointer's picture is the kit's to hide: the middle of the view is what points.
         if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || panelAimed || thingAimed ? "pointer" : "grab";
         // The casual way, with a pointer that hovers: a ring on the floor where a press would take them. With a finger
