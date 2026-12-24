@@ -187,6 +187,15 @@ describe("a window the client lays over a world leaves the mouse free", () => {
     expect([frame.clientPanelOpen(), told.mock.calls.length, frame.clientSignsInAt()]).toEqual([false, 0, "https://signin.example"]);
   });
 
+  it("a tool of the kit's that points with it has it the same way, with no client above", async () => {
+    const { freeMouseForTool } = await import("../src/mouse-free.js");
+    freeMouseForTool(true);
+    menuClose();
+    expect([asked, fps.enabled]).toEqual([0, false]);
+    freeMouseForTool(false);
+    expect(fps.enabled).toBe(true);
+  });
+
   it("changes nothing from a page that isn't believed or isn't above, or as any other word", () => {
     screen({ mouse: "free" }, "https://elsewhere.example");
     menuClose();

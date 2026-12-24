@@ -94,11 +94,16 @@ it("keeps Woodland Dive inline by default and never fetches a public file to bro
 });
 
 it("signs only after verifying public files and reopens the exact post through a local relay double", async () => {
-  const { game, pins, signer, event } = await fixture();
+  const { game, pins, signer, event, get } = await fixture();
   vi.spyOn(relays, "askOwn").mockResolvedValue({ own: [], events: [event], relays: {}, state: "found" });
+  // A copy the browser kept doesn't show that the file is still on its server.
+  const asked = () => get.mock.calls.map(([url, init]: unknown[]) => [url, (init as RequestInit).cache]);
+  let before: unknown[] = [];
+  signer.sign.mockImplementationOnce(async (note) => { before = asked(); return sign(note); });
   const sent = vi.spyOn(relays, "sendWell").mockResolvedValue({ took: 1, relays: [], own: 0 });
   expect(await share(game, signer, undefined, pins)).toMatch(/^nevent1/);
   expect(sent.mock.calls[0][0].id).toBe(event.id);
+  expect(before).toEqual(pins.map((p) => [p.url, "no-store"]));
   expect(signer.sign).toHaveBeenCalledTimes(1);
 });
 
@@ -255,7 +260,10 @@ it("publishes only approved public atlas nodes and reads just the selected signe
   expect(signer.sign).not.toHaveBeenCalled();
   files.set(url,terrain);
   districts[0].event.tags.length=0;
+  get.mockClear();
   const note=await stage.review(check);
+  expect(get.mock.calls.length).toBeGreaterThan(stage.progress[1]);
+  expect(get.mock.calls.every(([,init]:unknown[])=>(init as RequestInit).cache==="no-store")).toBe(true);
   const event=sign(note);
   const reply={own:[],relays:{},state:"found" as const,events:[event]};
   vi.spyOn(relays,"askOwn").mockResolvedValue(reply);

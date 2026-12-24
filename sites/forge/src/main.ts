@@ -1,3 +1,4 @@
+import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
 import { waterHeight } from "./landscape.js";
@@ -72,6 +73,8 @@ void startWorld({
   roomPresence: !!level || pump,
   title: testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
+  // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
+  ...(visiting ? {} : { comments: false as const }),
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
@@ -93,6 +96,7 @@ void startWorld({
   manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    markBeside(kit.controls);
     // Reserve the kit's action before asynchronous landscape hydration. No
     // automatic reloads or unguarded fallback while opening a workspace.
     if (!visiting) kit.controls.add(freshAction(kit.controls, {

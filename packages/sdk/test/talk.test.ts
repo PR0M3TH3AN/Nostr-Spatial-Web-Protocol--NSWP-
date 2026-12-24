@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { memoryStore, type Conversation } from "../src/dialogue.js";
 import { addTalk, ENDED_STAYS_S, lineSeconds, OPENING_MS, TALK_HINT, TALK_PANEL, talkLines, WALK_AWAY } from "../src/talk.js";
+import { boardPoint, createMenuAim } from "../src/menu-aim.js";
 import { createControls } from "../src/ui/model.js";
 
 const GUIDE: Conversation = {
@@ -217,5 +218,69 @@ describe("addTalk", () => {
     expect(w.talk.isOpen).toBe(false);
     expect(w.talk.panel.parent).toBeNull();
     expect(w.controls.meantThings()).toEqual([]);
+  });
+});
+
+describe("a conversation's lines, pointed at", () => {
+  const opened = async (inHeadset: boolean) => {
+    const w = world();
+    w.inHeadset(inHeadset);
+    let t = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => t);
+    await Promise.resolve();
+    await Promise.resolve();
+    w.talk.open();
+    t += OPENING_MS;
+    w.scene.updateMatrixWorld(true);
+    const ray = (i: number, aside = 0) => {
+      const at = w.line(i).getWorldPosition(new THREE.Vector3());
+      const from = new THREE.Vector3(0.2, 1.3, -0.2);
+      at.y += aside;
+      return new THREE.Raycaster(from, at.sub(from).normalize());
+    };
+    return { ...w, ray };
+  };
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("a mouse over a line marks it, and the mark stays when it moves off", async () => {
+    const { talk, ray } = await opened(false);
+    expect(talk.pick(ray(1))).toBe("line:1");
+    talk.aim("line:1");
+    expect(talk.describe().marked).toBe(1);
+    talk.aim(null);
+    expect([talk.describe().marked, talk.describe().lit]).toEqual([1, 1]);
+  });
+
+  it("a hand finds them as it finds a menu's rows: one tick, and a press says the line", async () => {
+    const { talk, scene, camera, ray, said } = await opened(true);
+    const ticks: number[] = [];
+    const aim = createMenuAim(scene, { own: () => [talk], tick: (h) => void ticks.push(h) });
+    const [b] = talk.boards();
+    expect(b!.boxes.map((x) => x.id)).toEqual(["line:0", "line:1", "line:2"]);
+    // Where it says they are is where they are.
+    const third = b!.boxes[2]!;
+    const [x, y, z] = talk.whereIs(2)!;
+    expect(boardPoint(b!, third.x + third.w / 2, third.y + third.h / 2, new THREE.Vector3()).distanceTo(new THREE.Vector3(x, y, z))).toBeLessThan(0.004);
+    const seen = aim.update(0.05, camera, [{ hand: 1, down: false }], { ray: () => ray(1) });
+    expect(seen).toMatchObject({ hand: 1, says: "button", on: { of: "own", id: "line:1", button: true } });
+    aim.update(0.05, camera, [{ hand: 1, down: false }], { ray: () => ray(1) });
+    expect(ticks).toEqual([1]);
+    expect(talk.describe().lit).toBe(1);
+    // Pointing well away from it, none is lit: there would be nothing to press.
+    aim.update(0.05, camera, [{ hand: 1, down: false }], { ray: () => ray(1, 5) });
+    expect(talk.describe().lit).toBeNull();
+    aim.press(aim.pick(ray(1))!);
+    expect(said.at(-1)).toBe("Your guide. That's all.");
+  });
+
+  it("says nothing of itself while it is closed, and the press that opened it says no line", async () => {
+    const w = world();
+    expect([w.talk.boards(), w.talk.pick(new THREE.Raycaster(new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(0, 0, -1)))]).toEqual([[], null]);
+    await Promise.resolve();
+    await Promise.resolve();
+    w.talk.open();
+    const before = w.said.length;
+    w.talk.press("line:0");
+    expect(w.said.length).toBe(before);
   });
 });

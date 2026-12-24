@@ -85,6 +85,21 @@ export class SeaReach {
   lakes?: SeaLakes;
   constructor() { this.texture.magFilter = this.texture.minFilter = T.LinearFilter; }
 
+  /** Everything that was found, for another one of these. */
+  pack() {
+    const { side, data, high, wet, parts, spots, lakes } = this;
+    return { side, data, high, wet, parts, spots, lakes, parted: this.parted.value };
+  }
+  /** Goes on from what another one found, as if this one had looked. */
+  take(from: ReturnType<SeaReach["pack"]>, plan: Landscape) {
+    this.resize(from.side);
+    Object.assign(this, { data: from.data, high: from.high, wet: from.wet, parts: from.parts, spots: from.spots, lakes: from.lakes, plan, working: undefined, stale: false });
+    this.texture.image = { data: from.data, width: from.side, height: from.side };
+    this.texture.needsUpdate = true;
+    this.parted.value = from.parted;
+    this.turn.value = 1;
+  }
+
   private resize(side: number) {
     if (this.side === side) return;
     this.side = side;
