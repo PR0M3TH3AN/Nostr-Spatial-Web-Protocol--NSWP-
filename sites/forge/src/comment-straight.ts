@@ -7,7 +7,7 @@ import { COMMENT_NOT_GONE, type CommentStanding } from "@nswp/core";
 import { COMMENT_CHOICE_SAYS as SAYS, createCommentChoice, outOfVr, worldSigner, type CommentChoice, type CommentResult } from "nswp-sdk/three";
 import type { Controls, UiAction } from "nswp-sdk/ui";
 import { COMMENT_CHOICE, commentStandingSaid } from "../../../packages/sdk/src/comment-choice.js";
-import { COMMENT_TOOL, COMMENT_TOOL_WORDS as WORDS } from "../../../packages/sdk/src/comment-tool.js";
+import { COMMENT_TOOL, COMMENT_TOOL_WORDS as WORDS, type CommentToolWorld } from "../../../packages/sdk/src/comment-tool.js";
 import { commentGoesUp } from "../../../packages/sdk/src/spatial-comment.js";
 import { windowsShownInVr } from "../../../packages/sdk/src/ui/vr-aside.js";
 import { spatialComment, type About } from "./comment-send.js";
@@ -20,7 +20,7 @@ const SITE = "the Forge";
 export const straight = { agentCard: false };
 
 /** What the kit's own card is told in a published world visited here: it opens with this panel, and not before. */
-export const visitedCard = (): { siteName: string; line?: () => null } => ({ siteName: SITE, ...(straight.agentCard ? {} : { line: () => null }) });
+export const visitedCard = (): CommentToolWorld => ({ siteName: SITE, ...(straight.agentCard ? {} : { toSession: false }) });
 
 /** The sessions on one page of the list. */
 export const PAGE = 6;

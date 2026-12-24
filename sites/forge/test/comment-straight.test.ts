@@ -278,5 +278,5 @@ it("another account sees nothing of it, and no two rows have one id", async () =
 it("the kit's own card in a published world opens with this panel, and not before", () => {
   expect(visitedCard()).toEqual({ siteName: "the Forge" });
   straight.agentCard = false;
-  expect(visitedCard().line?.()).toBeNull();
+  expect(visitedCard()).toEqual({ siteName: "the Forge", toSession: false });
 });
