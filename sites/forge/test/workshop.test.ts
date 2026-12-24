@@ -367,9 +367,10 @@ it("answers a wish for a wider door with the walls that have room for one, and t
   const wish = (...more: object[]) => t.run("build", { job: "hut", try: true, steps: [{ do: "change", piece: hut, set: { openings: [...windows, ...more] } }] });
   // As the first agent tried it, on both sides of the entrance.
   for (const at of [-1.6, 1.6]) expect((await wish(cut("+Z", at, 1.6))).error).toBe(
-    "Opening 2 on wall +Z is too close to the entrance, which keeps the middle 1.5 m of its wall and 45 cm beside it. There is room for a passage in the middle of -Z (up to 5 m wide), -X (up to 4 m wide).");
+    "Opening 2 on wall +Z is too close to the entrance, which keeps the middle 1.5 m of its wall and 45 cm beside it. For a wide way in on +Z itself set door to -Z or -X: the entrance moves there, and +Z takes one passage in its middle, up to 5 m wide. There is room for a passage in the middle of -Z (up to 5 m wide), -X (up to 4 m wide).");
   expect(await wish(cut("-Z", 0, 5))).toMatchObject({ ok: true });
   expect(await wish(cut("-X", 0, 4))).toMatchObject({ ok: true });
+  for (const door of ["-Z", "-X"]) expect(await t.run("build", { job: "hut", try: true, steps: [{ do: "change", piece: hut, set: { door, openings: [...windows, cut("+Z", 0, 5)] } }] })).toMatchObject({ ok: true });
   // Two openings in each other's way have nothing to do with the entrance.
   expect((await wish(cut("-Z", 0, 2), cut("-Z", 1.5, 1))).error).toMatch(/^Opening 3 on wall -Z needs more room between frames or corners\. There is room .* -X \(up to 4 m wide\)\.$/);
   // Nothing is promised for a room whose walls lead into another.

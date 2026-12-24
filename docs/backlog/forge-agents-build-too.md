@@ -188,6 +188,13 @@ file learns to carry the lasting numbers: a release that reads them, then one th
 off. Its work is then shown as its own, taken back with one press, and never written over the person's. It gets a right for one world, never the
 person's key. The live building doesn't wait for this.
 
+**What the first trials showed (24 December 2026).** A small Claude model built a house with two windows, a table and a lamp through the real commands,
+without a picture, and was then told "Make the door wider, please.". First run: 14 of 20 building commands refused, the wish undone. With refusals that
+name the number and what fits: 2 of 9 refused over three runs, the wish done in all three. Three runs of one model are a small sample. Left from it:
+
+- A room's entrance gets its own width and height. A release that reads it comes first, then the tool.
+- **Wood for things.** Models built from parts have five finishes (Brass, Enamel, Amber, Iron, Porcelain). An agent asked for a wooden table reaches for one that isn't there.
+
 ## Must not
 
 - Let an agent publish, sell, pay or delete a saved world by itself.
