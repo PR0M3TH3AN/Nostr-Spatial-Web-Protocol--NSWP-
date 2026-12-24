@@ -7,6 +7,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a browser whose storage is full keeps comments and saves again.** Old drawings from earlier Forge versions could fill the browser's small storage to the last character, and then no comment could be saved. They now move to the large storage by themselves, a few at a time while you do nothing else; each is read again and compared before the old copy goes. A comment that finds no room is kept there too, and a save to your account that is broken off goes on at your next visit.
 - **Forge: "Send to an agent" shows in Comments.** The row was missing; only B in a headset sent a comment.
 - **Forge: Comments stays open when you sign in from it.**
+- **"Comment to an agent" shows its card on pages with strict rules for styles too.** On BitPortal's own pages, on a computer or phone, the card stood unseen behind the room while the pen took the presses. A world whose rules allow inline styles had no fault.
+- **A double click on Done no longer throws a comment away.** "Throw away" comes up where "Done" stood; for half a second after such a change, what sends or throws away takes no press.
+
 ## 0.181.0
 
 - **The kit's plugin, cut for kit 0.181.0** (`plugins/bitportal-kit/`, version 0.181.0): nothing in it changed since kit 0.180.0, so there is nothing new to publish.
