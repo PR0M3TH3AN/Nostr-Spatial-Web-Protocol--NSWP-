@@ -15,6 +15,19 @@ export function wallLength(b:Block,wall:Host){
   return Math.hypot(c[0]-a[0],c[1]-a[1]);
 }
 
+/** The walls taken out of a room, in the order they stand around it, or nothing. At least one stays: a room without any is a floor. */
+export function readGone(b:Block):Host[]|undefined{
+  const list=b.gone;
+  if(list===undefined)return;
+  if(b.type!=="room"||!Array.isArray(list)||!list.length)throw Error("Only a room can have walls taken out.");
+  if(b.loft)throw Error("A room with an upper floor keeps all its walls.");
+  const all=hosts(b),out=all.filter(w=>list.includes(w));
+  if(out.length!==list.length)throw Error("Unknown wall.");
+  if(out.length===all.length)throw Error("Keep at least one wall, or delete the room.");
+  if(b.openings?.some(o=>out.includes(o.wall)))throw Error("A wall that is gone has no openings.");
+  return out;
+}
+
 export function readOpenings(b:Block){
   const list=b.openings;
   if(list===undefined)return;
