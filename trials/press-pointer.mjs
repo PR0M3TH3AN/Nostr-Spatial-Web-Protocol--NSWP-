@@ -325,8 +325,8 @@ try {
   });
   const litHere = () => page.evaluate(() => { const m = window.__drawn.group.getObjectByName("nswp-panel-lit"); return m ? Math.round((m.position.x + 0.5) * 100) / 100 : null; });
   const named = await pointed(drawn.week);
-  const lit = await litHere();
-  check("on a drawn panel's own button: it is lit, with the dot on it", named.says === "button" && named.dot === 1 && Math.abs((lit ?? 0) - 0.5) < 0.03, { named, lit });
+  const drawnLit = await litHere();
+  check("on a drawn panel's own button: it is lit, with the dot on it", named.says === "button" && named.dot === 1 && Math.abs((drawnLit ?? 0) - 0.5) < 0.03, { named, lit: drawnLit });
   await shot("drawn-panel");
   await trigger("right");
   await release("right");
