@@ -1,4 +1,4 @@
-import { fitted } from "./openings.js";
+import { entrance, fitted, stairWidth, standardDoor } from "./openings.js";
 import { roomStyle } from "../catalog.js";
 import type { Part } from "./architecture.js";
 import type { Sockets } from "./joints.js";
@@ -29,7 +29,12 @@ export function readLoft(b:Block): Loft {
   const minDepth=2*b.thickness+2*landing+flightRun(v.rise);
   if (width<6000 || depth<minDepth)
     throw Error("Allow 6 m across the entrance and "+minDepth/1000+" m of depth for both stair landings.");
-  if (v.bay+500>(width-2*b.thickness-1500)/2)
+  const widest=width-2*b.thickness-2*(v.bay+500);
+  const own=entrance(b).width;
+  if (own!==standardDoor.width && widest>=1000) {
+    // Without windows only the wall itself limits a door of its own width.
+    if (b.windows && own>widest) throw Error("doorWidth can be 1000 to "+Math.min(6000,widest)+" mm between these windows.");
+  } else if (widest<standardDoor.width)
     throw Error("Narrow the windows or widen the entrance wall.");
   return {rise:v.rise,side:v.side,bay:v.bay};
 }
@@ -101,8 +106,8 @@ export function inn(b:Block,cuts:Sockets,limit:number) {
       ramp:{axis:front.endsWith("X")?"x":"z",positive:front.startsWith("-"),rise:(next-height)/1000,lead:i===0?height/1000:undefined}});
   }
   if(b.steps){
-    const n=stairCount(b.steps);
-    for(let i=0;i<n;i++)out.push({...box(w/2-900,-(i+1)*320,-b.steps,1800,320,
+    const n=stairCount(b.steps), wide=stairWidth(b);
+    for(let i=0;i<n;i++)out.push({...box(w/2-wide/2,-(i+1)*320,-b.steps,wide,320,
       b.steps-Math.round((i+1)*b.steps/(n+1))),support:true});
   }
   for(const side of [front,...(["+Z","-X","-Z","+X"] as const).filter(f=>f!==front)]){
@@ -135,11 +140,11 @@ export function inn(b:Block,cuts:Sockets,limit:number) {
         if(side===wall)throw Error("Move the flight before cutting the stair wall.");
         for(const cut of manual)opening(cut.center,cut.width,cut.sill,cut.head);
       } else if(linked) {
-        if(!upper)opening(cuts[side]!-(across?z:x),1500,0,2200);
+        if(!upper)opening(cuts[side]!-(across?z:x),standardDoor.width,0,standardDoor.height);
       } else if(side===front) {
-        const offset=(width/2-t+750)/2;
+        const door=entrance(b), offset=(width/2-t+door.width/2)/2;
         if(b.windows)windowAt(width/2-offset);
-        if(!upper)opening(width/2,1500,0,2200);
+        if(!upper)opening(width/2,door.width,0,door.height);
         if(b.windows)windowAt(width/2+offset);
       } else if(b.windows && side!==wall)windowAt(width/2);
       add(cursor,low,end-cursor,high-low);
