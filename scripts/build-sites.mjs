@@ -8,10 +8,10 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, CARRY_HTML, CARRY_CSP, carryScript, cleanMove, withCarryTag, stampBuild, stampPage, cleanLightningAddress, cleanAccess, paidWorldReaches, cleanRoot, checkEntryPlaces, itemsOffered, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
-const { keptForGood, KEPT_FOR_GOOD } = await import(join(root, "packages/core/dist/index.js"));
 const { serveMusic } = await import("./music-site.mjs");
 const { scriptSrc, voiceOf, webassemblyOf, VOICE_FROM_CHIMERA } = await import("./site-webassembly.mjs");
 const { connectSrc } = await import("./site-connect.mjs");
+const { keptForGood, KEPT_FOR_GOOD } = await import(join(root, "packages/core/dist/index.js"));
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
 // Every world in sites.json, and the reference Airlock. Pass names to build only those.
 const asked = sitesAsked(process.argv.slice(2), [...Object.keys(config.worlds), "airlock"]);
