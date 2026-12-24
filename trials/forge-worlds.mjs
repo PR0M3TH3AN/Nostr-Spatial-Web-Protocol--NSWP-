@@ -173,12 +173,20 @@ try {
   /** The pieces that aren't emptied. */
   const standing = () => [...kept.db.values()].filter((e) => e.kind === 37304 && e.content.length > 400 && kept.slotOf(e.id)?.startsWith("fg-v-")).map((e) => e.id).sort();
   const ready = (page) => page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 40000 });
+  /** Where a row stands, once it stands still: the list is drawn anew whenever something comes in. */
+  async function still(page, row) {
+    for (let last = "", end = Date.now() + 30000; ; await page.waitForTimeout(400)) {
+      const box = await row.evaluate((el) => { el.scrollIntoView({ block: "center" }); const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height }; });
+      if (JSON.stringify(box) === last) return box;
+      assert.ok(Date.now() < end, "the list never stands still");
+      last = JSON.stringify(box);
+    }
+  }
   /** The yes never stands where the press before it was, whichever world it is about, and that place is the way out. */
   async function places(g, name) {
     for (const n of [0, 1]) {
       const opener = g.button("Delete for good…").nth(n), yes = g.button(/^Delete (Old mill|Meadow) for good$/), signed = kept.db.size;
-      await opener.scrollIntoViewIfNeeded();
-      const was = await opener.boundingBox();
+      const was = await still(g.page, opener);
       await opener.click();
       await yes.waitFor();
       const at = await yes.boundingBox(), out = await g.button("Keep it").last().boundingBox();

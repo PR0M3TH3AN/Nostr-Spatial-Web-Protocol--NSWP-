@@ -109,7 +109,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const binned = () => deleted(rows, marks).filter((m) => !endedOf(older, m.world, m.at)?.done);
   const beingEnded = (m: Mark) => !!endedOf(older, m.world, m.at);
   /** The deleted world somebody is asked about before it goes for good: what the account has of it, once that was looked at. */
-  let ending: { world: string; left?: Awaited<ReturnType<Cloud["leftOf"]>>; no?: string } | undefined;
+  let ending: { world: string; left?: Awaited<ReturnType<Cloud["leftOf"]>>; doors?: boolean; no?: string } | undefined;
   /** What the account itself says was deleted. */
   const accountMarks = new Set<string>();
   // One that never left this device has no limit.
@@ -467,7 +467,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function askToEnd(mark: Mark) {
     const owner = who, mine: typeof ending = (ending = { world: mark.world });
     c.add();
-    currentDoors().then((now) => { openDoors = now; if (ending === mine) c.add(); }, () => {});
+    // The yes waits for both: a public door this world has is named before anybody can say it.
+    currentDoors().then((now) => { openDoors = now; }, () => {}).then(() => { mine.doors = true; if (ending === mine) c.add(); });
     void connect().leftOf(mark.world).then((left) => {
       if (left.length) mine.left = left; else mine.no = "Your account has no version of it any more.";
     }, (e) => { mine.no = e instanceof Error ? e.message : "Your account can't be reached."; }).then(() => { if (ending === mine && owner === who) c.add(); });
@@ -1562,11 +1563,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       label() {
         const m = gone();
         if (!m || !ending) return "";
-        if (!ending.left) return ending.no ?? "Looking at how much room it takes…";
+        if (!ending.left || !ending.doors) return ending.no ?? "Looking at how much room it takes…";
         const { of, named, only } = toEnd(), door = (openDoors ?? catalog).find((d) => d.world === m.world && d.author === who);
         return endQuestion(m.name ?? "this world", of.length, of.reduce((n, l) => n + l.bytes, 0), named, door?.name ?? (openDoors ? null : undefined), only);
       } });
-    add({ id: "fg-gone-yes-" + i, icon: "close", tone: "warn", careful: true, hidden: () => !asked() || !ending?.left,
+    add({ id: "fg-gone-yes-" + i, icon: "close", tone: "warn", careful: true, hidden: () => !asked() || !ending?.left || !ending.doors,
       label: () => "Delete " + (toEnd().only ? "“" + toEnd().only + "”" : gone()?.name ?? "it") + " for good", act: () => endForGood(gone()!) });
     const draft = () => loose && !dropping ? drafts[page * pageSize + i] : undefined;
     add({ id: "fg-loose-" + i, icon: "play", label: () => draft() ? (draft()!.small ? "Go on · one step apart · " : "Go on · ") + draftWords(draft()!) : "", hidden: () => !draft(), act: () => goOn(draft()!) });
