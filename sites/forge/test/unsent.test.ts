@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
 import { Cloud, storageSize, type Going } from "../src/cloud.js";
-import { id, thumbnail, type Document, type Entry } from "../src/library.js";
+import { id, MAX_BYTES, pack, thumbnail, unpack, type Document, type Entry } from "../src/library.js";
 import { Late, Signings, unconfirmed, Unsent } from "../src/sending.js";
 import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 import { studio } from "../src/voxel/studio.js";
@@ -243,4 +243,32 @@ test("saved again while the one before is on its way: that one is finished, then
   unsent.want({ info: first.info, over: [] });
   unsent.want(next);
   expect(unsent.all().map((s) => [s.info.root, s.then])).toEqual([[second.info.root, undefined]]);
+});
+
+test("a world in 48 pieces can be read, though none is written in more than 16 yet", async () => {
+  const { net, page } = setup(), doc = await world(8000), c = page(), length = (await storageSize(doc)).encoded;
+  c.most = { parts: 16, chars: Math.ceil(length / 48) };
+  await expect(c.save(doc, [])).rejects.toThrow("Too large for your account");
+  c.most.parts = 48;
+  // Asked for a few at a time: a relay answers only so many questions at once.
+  const rows = await c.save(doc, []);
+  expect(pieces(net.signed)).toHaveLength(48);
+  expect(await page().exact(rows[0]!.event!)).toEqual(doc);
+  c.most = { parts: 60, chars: Math.ceil(length / 49) };
+  const more = await world(8000, doc, 2);
+  c.most.chars = Math.ceil((await storageSize(more)).encoded / 49);
+  net.signed.length = 0;
+  c.signings = undefined;
+  const next = await c.save(more, rows);
+  await expect(page().exact(next[0]!.event!)).rejects.toThrow("not an editable Forge revision");
+});
+
+test("a world of the full file size can be unpacked where nothing in it packs", async () => {
+  const noise = new Uint8Array(MAX_BYTES);
+  for (let i = 0; i < noise.length; i += 65536) crypto.getRandomValues(noise.subarray(i, i + 65536));
+  // As eroded land and pictures stand in a world's file.
+  const text = Uint8Array.from(noise, (n) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".charCodeAt(n & 63)), packed = await pack(text);
+  expect(packed.length).toBeGreaterThan(MAX_BYTES);
+  expect(Math.ceil(packed.length / 30500)).toBeLessThanOrEqual(48);
+  expect(Buffer.compare(await unpack(packed), text)).toBe(0);
 });

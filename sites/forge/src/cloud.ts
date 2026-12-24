@@ -116,6 +116,8 @@ export class Cloud {
   /** Where an unfinished save is remembered, and who is told how it goes. */
   unsent?: Pick<Unsent, "of" | "put" | "drop">;
   told: (going: Going) => void = () => {};
+  /** A world is written in this many pieces at most, each this long. */
+  most = { parts: MAX_PARTS, chars: PART_CHARS };
   /** The saves signed in the last hour, kept from page to page. */
   signings?: Signings;
   private halted = new AbortController();
@@ -426,8 +428,8 @@ export class Cloud {
     const note = (more: Partial<Sending> = {}) => this.unsent?.put((state = { ...state, ...more }));
     const packed = await pack(fileOf(doc));
     const parts: string[] = [];
-    for (let i = 0; i < packed.length; i += PART_CHARS) parts.push(packed.slice(i, i + PART_CHARS));
-    if (!parts.length || parts.length > MAX_PARTS) throw Error("Too large for your account. Save to Files keeps it.");
+    for (let i = 0, { chars } = this.most; i < packed.length; i += chars) parts.push(packed.slice(i, i + chars));
+    if (!parts.length || parts.length > this.most.parts) throw Error("Too large for your account. Save to Files keeps it.");
     note();
     this.told((this.going = { done: 0, of: parts.length }));
     const remote = await this.index();
@@ -509,13 +511,15 @@ export class Cloud {
       o?.format !== "forge-chunks/1" ||
       typeof o.first !== "string" ||
       !Array.isArray(o.ids) ||
-      o.ids.length >= MAX_PARTS ||
+      o.ids.length >= READ_PARTS ||
       !o.ids.every(isHex64)
     )
       throw Error("This is not an editable Forge revision.");
-    const tail = await Promise.all((o.ids as string[]).map(async (id) => (await this.read({ ids: [id] }))[0]));
+    const ids: string[] = o.ids, tail: (NostrEvent | undefined)[] = [];
+    // A relay answers only so many questions at once.
+    for (let i = 0; i < ids.length; i += 15) tail.push(...(await Promise.all(ids.slice(i, i + 15).map(async (id) => (await this.read({ ids: [id] }))[0]))));
     let packed = o.first;
-    for (const i of o.ids.keys()) {
+    for (const i of ids.keys()) {
       const part = tail[i];
       if (!part) throw Error("One part of the save is missing.");
       packed += (await this.opened(part, name + "-" + (i + 1))).data;
@@ -538,8 +542,10 @@ export class Cloud {
 // ordinary notes, not an arbitrary addressable kind. File hints are checked separately, only on open.
 const origin = "https://forge.bitblocks.network";
 const PART_CHARS = 30500,
-  // A world near the size limit takes about nine. Forge 5626bc68 (24 December 2026) and later can read this many.
-  MAX_PARTS = 16;
+  // The largest worlds tried take up to seven. Forge 5626bc68 (24 December 2026) and later can read this many.
+  MAX_PARTS = 16,
+  // What a world of the full file size takes at worst, where nothing in it packs: 35. Read from this version on, written by a later one.
+  READ_PARTS = 48;
 export const POST_CHARS = 20800;
 function note(doc: Document, data: string, policy?: Policy) {
   const saved = doc.recipe.studio?.visitors;

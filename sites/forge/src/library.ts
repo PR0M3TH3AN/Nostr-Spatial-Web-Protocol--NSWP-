@@ -319,7 +319,8 @@ export async function pack(bytes: Uint8Array) {
   return btoa(text);
 }
 export async function unpack(text: string) {
-  if (typeof text !== "string" || text.length > MAX_BYTES) throw Error("Unsupported world data.");
+  // Data that packs badly takes a little more room packed than plain.
+  if (typeof text !== "string" || text.length > MAX_BYTES * 1.1) throw Error("Unsupported world data.");
   return transform(
     Uint8Array.from(atob(text), (c) => c.charCodeAt(0)),
     false,
