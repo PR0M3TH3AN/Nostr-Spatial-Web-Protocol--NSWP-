@@ -1,5 +1,5 @@
 import { fitsInSave, isHex64 } from "@nswp/core";
-import { id, pack, title, unpack, validId, type Entry } from "./library.js";
+import { BACK_DAYS, id, pack, title, unpack, validId, type Entry } from "./library.js";
 
 /**
  * Older versions make room for new ones. A version's pieces stand in slots named after a random number, and a relay
@@ -43,13 +43,15 @@ export type Older = {
   earlier: number;
   /** When BitRelay last said the account is full there. 0: it has room again, or never said so. */
   full: number;
+  /** When the owner was first told how long a deleted world can be brought back. 0: never yet. An older Forge leaves this out too, and then the days begin anew. */
+  limit: number;
   /** From the save of its own. */
   kept: Kept[];
   /** The versions let go, newest first, by the start of their number. */
   gone: { event: string; at: number }[];
   free: Free[];
 };
-export const none = (): Older => ({ agreed: 0, earlier: 0, full: 0, kept: [], gone: [], free: [] });
+export const none = (): Older => ({ agreed: 0, earlier: 0, full: 0, limit: 0, kept: [], gone: [], free: [] });
 
 const time = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= 8640000000000000;
 const packed = async (rows: unknown) => "fg1:" + (await pack(new TextEncoder().encode(JSON.stringify(rows))));
@@ -58,7 +60,7 @@ export async function packOlder(o: Older) {
   const free = o.free.slice(0, MOST.free), waiting = new Set(free.map((f) => f.event.slice(0, SHORT)));
   for (let most = MOST.gone; ; most = Math.floor(most * 0.9)) {
     const gone = o.gone.filter((g, i) => i < most || waiting.has(g.event.slice(0, SHORT)));
-    const text = await packed({ format: "forge-older/1", agreed: o.agreed, earlier: o.earlier, full: o.full, gone: gone.map((g) => [g.event.slice(0, SHORT), g.at]), free: free.map((f) => [f.event, f.base, f.n, f.by, f.at]) });
+    const text = await packed({ format: "forge-older/1", agreed: o.agreed, earlier: o.earlier, full: o.full, limit: o.limit, gone: gone.map((g) => [g.event.slice(0, SHORT), g.at]), free: free.map((f) => [f.event, f.base, f.n, f.by, f.at]) });
     if (fitsInSave(text)) return text;
     if (!most) throw Error("The list of older versions is too large.");
   }
@@ -83,10 +85,10 @@ function each<T>(rows: unknown, good: (r: any[]) => boolean, make: (r: any[]) =>
 /** Throws for anything it doesn't know in full: then nothing is let go and nothing is written over. */
 export async function unpackOlder(text: string): Promise<Older> {
   const o = await rowsOf(text, "forge-older/1");
-  const { agreed, earlier = 0, full = 0 } = o;
-  if (![agreed, earlier, full].every(time)) throw Error("Damaged list of older versions.");
+  const { agreed, earlier = 0, full = 0, limit = 0 } = o;
+  if (![agreed, earlier, full, limit].every(time)) throw Error("Damaged list of older versions.");
   return {
-    agreed, earlier, full,
+    agreed, earlier, full, limit,
     kept: [],
     gone: each(o.gone, ([e, at]) => typeof e === "string" && /^[0-9a-f]{16}$/.test(e) && time(at), ([event, at]) => ({ event, at })),
     free: each(o.free, ([e, base, n, by, at]) => isHex64(e) && validId(base) && Number.isInteger(n) && n > 0 && n <= 64 && validId(by) && time(at),
@@ -113,6 +115,15 @@ export function mergeKept(...sets: Kept[][]): Kept[] {
   return [...seen.values()].sort((a, b) => b.at - a.at || a.event.localeCompare(b.event));
 }
 export const keptName = (o: Older | undefined, event?: string) => o?.kept.find((k) => k.event === event)?.name ?? null;
+
+/**
+ * How many days a world deleted at `at` can still be brought back. One deleted before anybody was told of a limit has all
+ * of them from then on. Nothing where that isn't known.
+ */
+export function daysLeft(at: number, o?: Older, now = Date.now()): number | undefined {
+  if (!o?.limit) return;
+  return Math.min(BACK_DAYS, Math.max(0, Math.ceil((Math.max(at, o.limit) - now) / 86400_000 + BACK_DAYS)));
+}
 
 const day = (ms: number) => new Date(ms).toDateString();
 /**

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a deleted world can be brought back for 30 days.** The question before you delete says so, and Deleted worlds shows how many days are left. Worlds you deleted earlier have 30 days from the first time you see this. A world that was only on one device has no limit.
+
 ## 0.180.0
 
 - **The kit's plugin, cut for kit 0.180.0** (`plugins/bitportal-kit/`, version 0.180.0): changed since kit 0.179.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
