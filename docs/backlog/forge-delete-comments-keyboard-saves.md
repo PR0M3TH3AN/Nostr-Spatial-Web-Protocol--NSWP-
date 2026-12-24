@@ -111,6 +111,22 @@ speed). Until then: list every place in both where one types in VR, and what eac
      "Keep this version". The first time, in an account that already has saves, the Forge shows how many would go and from which
      worlds, and **deletes nothing until the person presses.** That press is the yes; new saves follow the rule by themselves after it.
      Also: say so when BitRelay was full and only public relays took a save, and tell "full for today" from "full".
+     **Built, not live yet** (branch `claude/forge-older-saves`, `sites/forge/src/older.ts` has the rule):
+     - The press is asked once in every account, a new one too, because a version let go doesn't come back.
+     - The versions let go stand in a save of their own (`forge-older-v1`), and the named ones in another (`forge-kept-v1`), so that letting
+       go never writes over a name: a name always wins. An older Forge writes the main list anew without fields it doesn't know, so they
+       couldn't stand there.
+     - A new save goes over an old one only when BitRelay itself and most other relays show the list without that version, at least five
+       minutes after it was let go. Before the first piece is written, the place leaves the list, so no other device is given it. While
+       it writes, the device looks again every minute and a half. If BitRelay doesn't answer, or this device didn't let it go, nothing is
+       written over.
+     - Two pages of one browser save one after the other (a lock per account).
+     - Older versions go only after the new save has arrived. A version open on this device stays. One that is open on another device can
+       go: what is on that screen stays there, and its next save works, but it can't be opened from the account again.
+     - A world saved by a clock more than an hour ahead lets nothing go until that time has passed.
+     - Found on the way: a full account was never recognised, because the answer begins with "rejected:". It said "No relay confirmed the
+       save" and tried on. Mended with it.
+     - What it doesn't do: versions of a deleted world make no room yet, and a link to one exact older version stops working once that goes.
   3. **The folder of its own,** as above, is the lasting home. There the 20 versions hold.
 - **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
   building, that a world is getting too large for the account.

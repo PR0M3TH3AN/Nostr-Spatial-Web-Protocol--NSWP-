@@ -127,6 +127,11 @@ You never type an address on the Quest: each step names the menu or button.
   2. Do it again and leave VR in the middle. Open the island again: the rest goes on by itself.
   3. Choose **Select**, point at a room and pull the trigger, then point at one of its walls and pull again. That wall turns mint. On your
      wrist it says "Delete: only this wall". Press the red bin, then **Undo**.
+- [ ] **5l. The Forge: older versions make room** (Quest check 144, three minutes; once the next Forge is live).
+  1. Open **My Worlds**. Under your worlds it may say "Make room · 12 older versions…". Press it and read which worlds they come from.
+  2. Is there a version you want for good? Press **Not now**. Open the world's version history, choose the version, and give it a name
+     under **Keep this version**.
+  3. Go back and press **Let … older versions go**. Those can't be brought back. Then save a world and open it again.
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
