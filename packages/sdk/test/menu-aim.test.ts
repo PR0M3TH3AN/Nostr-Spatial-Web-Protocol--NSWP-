@@ -11,7 +11,7 @@ import { createConsole } from "../src/console.js";
 import { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type MenuAimFrame } from "../src/menu-aim.js";
 import { createLeadHand } from "../src/lead-hand.js";
 import { createPanels } from "../src/panels.js";
-import { carefulRow, type PressBoard } from "../src/press-boxes.js";
+import type { PressBoard } from "../src/press-boxes.js";
 import { PRESS_POINTER } from "../src/press-pointer.js";
 import { createControls } from "../src/ui/model.js";
 
@@ -45,7 +45,7 @@ function room(own: Parameters<typeof createConsole>[1] | object = {}) {
   const controls = createControls({ title: "The Gallery" });
   const pressed: string[] = [];
   controls.addSection({ id: "play", label: "Play", icon: "bag" });
-  for (let i = 0; i < 24; i++) controls.add({ id: `row${i}`, section: "play", icon: "door", label: `Row ${i}`, act: () => pressed.push(`row${i}`) });
+  for (let i = 0; i < 24; i++) controls.add({ id: `row${i}`, section: "play", icon: "door", label: `Row ${i}`, careful: false, act: () => pressed.push(`row${i}`) });
   controls.add({ id: "gone", section: "play", label: "Delete it all", act: () => pressed.push("gone") });
   controls.add({ id: "line", section: "play", kind: "line", label: "Only words", act });
   controls.add({ id: "loud", section: "play", kind: "slider", label: "Volume", act, slider: { value: () => 1, max: () => 20 } });
@@ -189,14 +189,6 @@ describe("a press just beside a button", () => {
     expect(beside(b, to(494))).toBe("left");
     expect(beside(two(30, { off: true }), to(506))).toBeNull();
   });
-  it("knows what leaves, deletes and pays by its words, or by what the row says of itself", () => {
-    for (const label of ["Leave", "Delete this", "Pay 21 sats", "Buy a lamp · 5 sats", "Sign out", "Block them", "🗑 Remove it", "Go to Cyberspace", "Go home"]) expect(carefulRow({ label }), label).toBe(true);
-    for (const label of ["Settings", "Payments", "Leaves on the floor", "Close", "Sound", "Go on", "Back to every door"]) expect(carefulRow({ label }), label).toBe(false);
-    expect(carefulRow({ label: "Go on", tone: "warn" })).toBe(true);
-    expect(carefulRow({ label: "Go on", careful: true })).toBe(true);
-    expect(carefulRow({ label: "Send", careful: false })).toBe(false);
-  });
-
   it("is pressed on the real menu as it is lit, and a row that deletes only on itself", async () => {
     const r = room();
     up["the menu, its bar and its tabs"]!(r);
@@ -213,7 +205,31 @@ describe("a press just beside a button", () => {
     r.aim.press(on!);
     await Promise.resolve(); // a row's act runs after the press
     expect(r.pressed).toEqual(["row0"]);
-    for (const k of r.aim.boards().flatMap((q) => q.boxes)) if (k.id === "sheet:act:gone") expect(k.careful).toBe(true);
+    for (const k of r.aim.boards().flatMap((q) => q.boxes)) if (["sheet:act:gone", "sheet:act:key0", "bar:act:key0"].includes(k.id)) expect(k.careful, k.id).toBe(true);
+    // Its tabs, Close and a bar that is moved along need nothing said.
+    for (const k of r.aim.boards().flatMap((q) => q.boxes)) if (/^sheet:(tab:|close$|act:loud$)/.test(k.id)) expect(k.careful, k.id).toBeUndefined();
+  });
+
+  it("beside the microphone, a tip or a world's own row does nothing; beside a harmless one of the kit's it counts", async () => {
+    // Each alone on a tab, so no other row is as near.
+    for (const [row, counts] of [[{ id: "room-mic", label: "Turn microphone on" }, false], [{ id: "person-tip-21", label: "21 sats to Ada" }, false], [{ id: "map", label: "Show the map" }, false], [{ id: "map", label: "Show the map", careful: false }, true], [{ id: "sound-hum", label: "The room's hum: on" }, true], [{ id: "person-ab54e8d3e1a7", label: "Stop" }, true]] as const) {
+      const r = room();
+      r.controls.addSection({ id: "alone", label: "Alone" });
+      r.controls.add({ ...row, section: "alone", act: () => void r.pressed.push(row.id) });
+      r.con.setOpen(true);
+      r.controls.signal("show:alone");
+      r.frames();
+      const { b, box } = middleOf(r, `sheet:act:${row.id}`);
+      const press = async (y: number) => {
+        const ray = rayTo(boardPoint(b, box.x + box.w / 2, y, new THREE.Vector3()));
+        const on = r.aim.pick(ray);
+        if (on) r.aim.press(on);
+        await Promise.resolve();
+        return r.pressed.splice(0);
+      };
+      expect(await press(box.y - 2), `beside ${row.label}`).toEqual(counts ? [row.id] : []);
+      expect(await press(box.y + box.h / 2), `on ${row.label}`).toEqual([row.id]);
+    }
   });
 });
 
@@ -240,14 +256,14 @@ describe("a sheet a page draws itself (BitPortal's BitAgents tab)", () => {
     return { r, b, box, middle, over, press };
   };
 
-  it("beside a harmless button, the press is that button's", () => {
-    const d = drawn({ label: "Show more" });
+  it("beside a button that says it is harmless, the press is that button's", () => {
+    const d = drawn({ label: "Show more", careful: false });
     expect(d.r.aim.pick(d.over)).toEqual({ of: "menu", id: "sheet:local:1", button: true });
     expect(d.press(d.over)).toEqual(["local:1"]);
   });
 
-  it("beside one that allows, stops, sends or deletes, it is nobody's; on it, it is", () => {
-    for (const button of [{ label: "Allow" }, { label: "Stop" }, { label: "Send" }, { label: "Delete" }, { label: "Run it", careful: true }, {}]) {
+  it("beside any other, whatever it is called, it is nobody's; on it, it is", () => {
+    for (const button of [{ label: "Allow" }, { label: "Sign it" }, { label: "Show more" }, { label: "Run it", careful: true }, {}]) {
       const d = drawn(button);
       expect(d.box.careful, JSON.stringify(button)).toBe(true);
       expect(d.r.aim.pick(d.over)?.button ?? false, JSON.stringify(button)).toBe(false);

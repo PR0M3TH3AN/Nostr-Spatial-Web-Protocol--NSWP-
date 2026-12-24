@@ -49,9 +49,12 @@ export class RegionStage {
   private previous=0;
   private pressure=0;
   private get sliceMs(){
-    return this.renderer.xr?.isPresenting ? (this.pressure ? .5 : 1) : 1.5;
+    const xr=this.renderer.xr?.isPresenting;
+    if(this.opening)return xr ? (this.pressure ? 2 : 4) : 10;
+    return xr ? (this.pressure ? .5 : 1) : 1.5;
   }
-  constructor(private scene:T.Scene,private renderer:T.WebGLRenderer){
+  /** `opening`: nothing of the world is drawn yet, so each picture has more time to spare. */
+  constructor(private scene:T.Scene,private renderer:T.WebGLRenderer,private opening=false){
     this.group.name="forge-staging";
   }
   frame(){
@@ -115,8 +118,9 @@ export class RegionStage {
         for(const key of Object.keys(attributes))if(key!=="landLayers")this.used+=attributes[key].array.byteLength;
         this.used+=mesh.geometry.index?.array.byteLength??0;
         const xr=this.renderer.xr?.isPresenting;
-        const maxMeshes=xr ? (this.pressure ? 6 : 12) : 32;
-        const maxKiB=xr ? (this.pressure ? 256 : 512) : 1024;
+        const more=this.opening ? 4 : 1;
+        const maxMeshes=more*(xr ? (this.pressure ? 6 : 12) : 32);
+        const maxKiB=more*(xr ? (this.pressure ? 256 : 512) : 1024);
         if(++this.pending>=maxMeshes||this.used>=maxKiB*1024||performance.now()-this.started>=this.sliceMs){
           await this.flush();
           if(!valid())return;

@@ -5,6 +5,7 @@ import { takePictures, type Leaf, type Shade } from "./plant-card.js";
 import type { Growth } from "./growth.js";
 import { isGrown, isLow, type Species } from "./flora.js";
 import { clumps } from "./clump-recipe.js";
+import { painted, type LeafPicture } from "./leaf-pictures.js";
 import { frondAtlas, recipes } from "./plant-recipe.js";
 
 export type CardAsk = { key: string; kind: Species; form?: Growth; tile: number; above?: number };
@@ -24,7 +25,11 @@ export function pictures({ kind, form }: Omit<CardAsk, "key" | "tile">, tile?: n
   const g = template(kind, form, 2);
   return takePictures({ position: g.getAttribute("position").array, color: g.getAttribute("color").array, uv: g.getAttribute("uv")?.array, index: g.index!.array }, leaf(kind, form), tile, isGrown(kind) ? { ...frond, light: ({ ...recipes, ...clumps } as Record<string, { far: number }>)[kind].far } : kind === "pine" ? needled : form?.style === 3 ? broad : undefined, above, kind === "oak" ? oakNear : undefined, !isLow(kind));
 }
-if (typeof document === "undefined" && typeof self !== "undefined") self.onmessage = ({ data }: MessageEvent<CardAsk>) => {
+if (typeof document === "undefined" && typeof self !== "undefined") self.onmessage = ({ data }: MessageEvent<CardAsk | { paint: LeafPicture }>) => {
+  if ("paint" in data) {
+    const picture = painted(data.paint);
+    return (self as unknown as Worker).postMessage({ name: data.paint, picture }, [...new Set([picture.data, ...picture.mipmaps.map((m) => m.data)].map((d) => d.buffer))]);
+  }
   const card = pictures(data, data.tile, data.above);
   (self as unknown as Worker).postMessage({ key: data.key, card }, [card.data.buffer]);
 };
