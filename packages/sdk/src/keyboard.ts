@@ -328,6 +328,8 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       group.visible = false;
       leaving = true;
       putAway();
+      // The kit's own voice hears the session end by itself. One of the page's may not: it is told that they have finished.
+      setTimeout(() => leaving && voice.state === "listening" && strike("mic"));
     };
     session.addEventListener("end", gone);
     unworn = () => session.removeEventListener("end", gone);

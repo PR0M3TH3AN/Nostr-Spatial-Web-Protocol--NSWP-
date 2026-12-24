@@ -482,7 +482,9 @@ describe("the headset's session over with the keyboard up", () => {
     w.strike("mic");
     expect(w.voice.state).toBe("listening");
     session.dispatchEvent(new Event("end"));
-    w.voice.go("working");
+    // This voice knows nothing of the session: the keyboard tells it that they have finished.
+    await done();
+    expect(w.voice.state).toBe("working");
     expect(heard.has("keydown")).toBe(false);
     w.keyboard.update(100);
     w.xr.update(1 / 72, w.camera, false);
