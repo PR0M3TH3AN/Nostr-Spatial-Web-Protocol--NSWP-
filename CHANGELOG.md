@@ -6,11 +6,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **Forge: worlds that never reached your account come to light.** A full browser could lose the note of an unfinished save without a word. My Worlds now says, for example, "2 worlds aren't in your account yet", and one press saves the newest version of each. Nothing is sent without it.
 - **Forge: an old, unfinished save never goes out after a newer one.** And where the browser can't note down a save at all, it says "Keep this page open until it's saved."
+- **Forge: the usage switch works in browsers that ask sites not to count.** It stays off there until you press it yourself, and a line beside it says so. One switch now covers all of bitblocks.network.
 
 ## 0.181.1
 
 - **The kit's plugin, cut for kit 0.181.1** (`plugins/bitportal-kit/`, version 0.181.1): nothing in it changed since kit 0.181.0, so there is nothing new to publish.
-- **Forge: the usage switch works in browsers that ask sites not to count.** It stays off there until you press it yourself, and a line beside it says so. One switch now covers all of bitblocks.network.
 - **In a headset, with both hands at a menu, the line stays with one hand.** It hopped between them while both arms only swayed over a button's edge. A hand now keeps it for 1.5 seconds on an empty place of the menu (`MENU_AIM.keepsS`, 0.4 before), whichever hand led before; a press of the other hand takes it at once, and a clear movement as it arrives, once (`MENU_AIM.arrives`).
 - **Forge: a browser whose storage is full keeps comments and saves again.** Old drawings from earlier Forge versions could fill the browser's small storage to the last character, and then no comment could be saved. They now move to the large storage by themselves, a few at a time while you do nothing else; each is read again and compared before the old copy goes. A comment that finds no room is kept there too, and a save to your account that is broken off goes on at your next visit.
 - **Forge: "Send to an agent" shows in Comments.** The row was missing; only B in a headset sent a comment.
