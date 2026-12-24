@@ -915,8 +915,8 @@ always will. A world can put them to the visitor instead:
 
 **Status:** the kit's half is implemented (`signer.own`, `useOwnFiles`;
 `packages/core/src/own-files.ts`, `packages/sdk/src/own-files.ts`), tried
-with a stand-in for the signer. BitLogin's half is being built. Until a
-signer offers `own-files`, `signer.own` is null and nothing changes.
+with a stand-in for the signer. Until a signer offers `own-files`,
+`signer.own` is null and nothing changes.
 
 A site that saves large things often (the Forge's worlds) can't ask at each
 save. The visitor allows `own-files` once, on their sign-in address's own
