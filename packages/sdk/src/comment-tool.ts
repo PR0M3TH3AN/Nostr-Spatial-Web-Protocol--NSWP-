@@ -10,7 +10,7 @@
  *
  * While it is out, a press is the pen's and nothing of the world's. Opening the menu gives the presses back, and
  * closing it goes on. A comment is written down in this browser as it is drawn (comment-book.ts), and until it is
- * sent or thrown away it shows as a pin, to its maker alone. With the tool away and no pins there is nothing in the
+ * sent or thrown away it shows as a pin, in this browser alone. With the tool away and no pins there is nothing in the
  * scene, no work in any frame, and no listener on the page.
  */
 import * as THREE from "three";
