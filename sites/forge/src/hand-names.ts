@@ -64,8 +64,8 @@ export function placeNames(spots: readonly Spot[], hand: Hand, size = 1): (Spot 
   return out.map((p, i) => ({ ...p, atX: side * edge, atY: middle + ((out.length - 1) / 2 - i) * step }));
 }
 
-/** Over the hands (the kit draws them at 40): a line has to be seen to end on its button. */
-const OVER_HANDS = 41;
+/** Over the kit's controller (40) and the hand that holds it (41): a line has to be seen to end on its button. */
+const OVER_HANDS = 42;
 const W = 512, H = 80, PAD = 24, ROWS = PARTS.length;
 const INK = new THREE.Color(0xdcebf5), LIT = new THREE.Color(0xffd27a);
 
