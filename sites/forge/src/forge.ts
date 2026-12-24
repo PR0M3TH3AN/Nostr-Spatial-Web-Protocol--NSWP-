@@ -343,7 +343,13 @@ export class Forge {
   private switching = false;
   prepareRefresh?: () => Promise<boolean>;
   refreshSafe?: () => boolean;
+  /** Leaving the page now would lose something (leaving.ts). My Worlds knows; a page without it keeps nothing. */
+  leavingCosts?: () => boolean;
+  /** The last change isn't on this device: it is being written, or couldn't be. */
+  unkept = false;
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
+  /** Drawing, or the ground of what was drawn is still being made. */
+  get unfinished() { return this.busyDrawing || !!this.pending; }
   get transitioning() { return this.switching; }
   // A world-local choice. Never overwrite the visitor's movement preference in other worlds.
   startOffer?: { visible(): boolean; resume(): void; dismiss(): void };
@@ -362,6 +368,7 @@ export class Forge {
     return grip?.visible ? grip : undefined;
   }
   get inXR() { return !!this.renderer?.xr.isPresenting; }
+  get headset(): XRSession | null { return this.renderer?.xr.getSession() ?? null; }
   /** Which program draws a material, for "What costs what". Nothing where it wasn't drawn since it last changed: then the old one says nothing. */
   programOf(m: THREE.Material) {
     const kept = this.renderer?.properties.get(m) as { currentProgram?: { cacheKey?: string }; __version?: number } | undefined;
@@ -2378,6 +2385,7 @@ export class Forge {
       prepared?.stamps?.push(performance.timeOrigin + performance.now());
     }
     let saved = false;
+    if(kind!=="load")this.unkept=true;
     if(save && this.stream?.editing && kind!=="load"){
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
@@ -2406,6 +2414,8 @@ export class Forge {
     this.inputBox.min.y=r.boundsMm[1]/1000;
     this.inputBox.max.y=r.boundsMm[4]/1000;
     this.displayed = { recipe: r, frame, work: prepared?.work, history, root, revision: this.displayed.revision + 1, saved };
+    // An opened world is where it came from. One that was changed on the way in is only here.
+    this.unkept = !saved && (kind!=="load" || (save && !this.stream && (r.edits.length>0 || !!r.studio)));
     this.seen?.(r.studio, kind==="load" && !resizing);
     if(this.elevation.open)this.elevation.reset();
     if(interfaceOnly){

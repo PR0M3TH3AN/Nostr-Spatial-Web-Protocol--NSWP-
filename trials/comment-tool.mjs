@@ -8,6 +8,8 @@
 //   2. On a phone (390 x 844, touch): the same up to Send. The card covers no more than half the screen and never the
 //      menu's button, nothing scrolls sideways, and every button is at least 44 px high.
 //   3. In a client's frame: a page above that says "comment-kept". The world says so, and the pin is gone.
+//      Then with the browser's store for the world full to the last letter: the card says so at once, Save for later
+//      leaves the words on it, and Send takes them across.
 //   4. In a made-up headset: the trigger draws in the air and on a surface, and the world hears none of it. The arch
 //      still opens the menu, and gives the world its presses back. Done brings the keyboard; two letters; the board
 //      with the words, before the eyes and under the hands; Send, and Save for later, by the trigger.
@@ -23,7 +25,7 @@
 // Fails on any fault on the page or its console (but for what the seal itself refused) and on any dialog of the browser's.
 // Pictures go to SHOTS (comment-tool-*.png), never into a commit. About a minute and a half.
 //
-//   npm run build && npm run trial -- trials/comment-tool.mjs            (one part: PART=desk, phone, strict, frame or headset)
+//   npm run build && npm run trial -- trials/comment-tool.mjs            (one part: PART=desk, phone, strict, frame, full or headset)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fulfill, GRAPHICS, headsetFrames, openArmMenu, releaseRead, ROOT as NSWP, SEALED, SHOTS, siteRules } from "./lib.mjs";
@@ -425,6 +427,18 @@ async function flatVisit(v, device, words) {
   const after = await v.comments();
   check(n("the sentence stands, and the comment stays with its words"), (await v.note()) === SIGN_IN_FIRST && after.kept.length === 1 && after.kept[0].text === wrote, { note: await v.note(), kept: after.kept });
   check(n("Send is there to be pressed again"), await v.button("Send to an agent").isEnabled(), null);
+  if (device !== "phone") {
+    const h = await v.card().locator("h2").boundingBox();
+    await v.page.mouse.move(h.x + 2, h.y + h.height / 2);
+    await v.page.mouse.down();
+    await v.page.mouse.move(h.x + h.width - 2, h.y + h.height / 2 + 4, { steps: 6 });
+    await v.page.mouse.up();
+    const marked = await box.evaluate((e) => String((e.getRootNode().getSelection?.() ?? getSelection()) || ""));
+    check(n("a drag over the card's heading marks none of its words"), !marked, marked);
+    await box.selectText();
+    const own = await box.evaluate((e) => e.value.slice(e.selectionStart, e.selectionEnd));
+    check(n("and the words in the box can still be marked"), own === wrote, own);
+  }
   // Its tallest: the words, and a line of its own.
   await stand("the words refused");
   await v.shot(`${device}-card`);
@@ -547,6 +561,42 @@ const parts = {
     await v.shot("frame-said");
     check("frame: the card and the pin are gone, and nothing is kept", !!(await v.until(async () => { const c = await v.comments(); return !(await v.cardUp()) && !c.kept.length && !c.drawn; })), await v.comments());
     check("frame: it was given once", (await v.page.evaluate(() => window.comments.length)) === 1, null);
+    v.clean();
+    await v.ctx.close();
+  },
+
+  async full() {
+    const v = await visit("full", { framed: true });
+    await v.until(() => v.hud().getByRole("button", { name: "Menu", exact: true }).first().isVisible(), 15000);
+    await v.ev(() => window.__nswpTest.face(0, -20));
+    await v.openMenu();
+    // To the last letter, as a site that kept too much leaves it.
+    await v.ev(() => {
+      for (let n = 2 ** 20; n >= 1; n = Math.floor(n / 2))
+        try {
+          for (let i = 0; i < 40; i++) localStorage.setItem(`full:${n}:${i}`, "x".repeat(n));
+        } catch {
+          /* no room for one of this size: the next is half of it */
+        }
+    });
+    await v.pickRow();
+    await v.until(v.cardUp);
+    check("a full store: the card says so before anything is drawn or written", /store is full/.test(await v.note()), await v.note());
+    await v.drag(await v.pixel([-0.6, 0, 0.5]), await v.pixel([0.7, 0, 0.5]));
+    await v.pressCard("Done");
+    await v.page.keyboard.type("A step here.", { delay: 30 });
+    await v.page.waitForTimeout(700);
+    await v.pressCard("Save for later");
+    await v.page.waitForTimeout(300);
+    const words = () => v.card().locator("textarea").inputValue();
+    check("a full store: Save for later leaves the words on the sheet and says why", (await v.cardUp()) && (await words()) === "A step here." && /^Not saved: this browser's store is full/.test(await v.note()), { up: await v.cardUp(), note: await v.note(), kept: (await v.comments()).kept });
+    await v.shot("full");
+    await v.pressCard("Send to an agent");
+    check("a full store: Send takes it across without saving", !!(await v.until(async () => {
+      const [first] = await v.page.evaluate(() => window.comments);
+      return first && core.readCommentWord(first, WORLD)?.text === "A step here.";
+    })), await v.page.evaluate(() => window.comments));
+    check("a full store: sent, the card is gone and the world says so", !!(await v.until(async () => !(await v.cardUp()) && (await v.hud().getByText(KEPT).first().isVisible()), 4000)), await v.note());
     v.clean();
     await v.ctx.close();
   },
