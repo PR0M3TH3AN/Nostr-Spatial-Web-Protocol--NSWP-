@@ -49,8 +49,11 @@ export type Older = {
   limit: number;
   /** From the save of its own. */
   kept: Kept[];
-  /** The versions let go, newest first, by the start of their number. */
-  gone: { event: string; at: number }[];
+  /**
+   * The versions let go, newest first, by the start of their number. `ended`: with a deleted world that the owner deleted for
+   * good, and not to make room. An older Forge leaves that out when it writes, and then the devices keep their copies.
+   */
+  gone: { event: string; at: number; ended?: true }[];
   free: Free[];
   /** An older Forge leaves these out: it may show such a world among the deleted ones, but its versions stay gone. */
   ended: Ended[];
@@ -65,7 +68,7 @@ export async function packOlder(o: Older) {
   const free = o.free.slice(0, MOST.free), waiting = new Set(free.map((f) => f.event.slice(0, SHORT))), under = new Set(going.map((e) => e.at));
   for (let most = MOST.gone; ; most = Math.floor(most * 0.9)) {
     const gone = o.gone.filter((g, i) => i < most || waiting.has(g.event.slice(0, SHORT)) || under.has(g.at));
-    const text = await packed({ format: "forge-older/1", agreed: o.agreed, earlier: o.earlier, full: o.full, limit: o.limit, gone: gone.map((g) => [g.event.slice(0, SHORT), g.at]), free: free.map((f) => [f.event, f.base, f.n, f.by, f.at]),
+    const text = await packed({ format: "forge-older/1", agreed: o.agreed, earlier: o.earlier, full: o.full, limit: o.limit, gone: gone.map((g) => [g.event.slice(0, SHORT), g.at, ...(g.ended ? [1] : [])]), free: free.map((f) => [f.event, f.base, f.n, f.by, f.at]),
       ...(ended.length ? { ended: ended.map((e) => [e.world, e.at, e.done ? 1 : 0]) } : {}) });
     if (fitsInSave(text)) return text;
     if (!most) throw Error("The list of older versions is too large.");
@@ -96,7 +99,7 @@ export async function unpackOlder(text: string): Promise<Older> {
   return {
     agreed, earlier, full, limit,
     kept: [],
-    gone: each(o.gone, ([e, at]) => typeof e === "string" && /^[0-9a-f]{16}$/.test(e) && time(at), ([event, at]) => ({ event, at })),
+    gone: each(o.gone, ([e, at]) => typeof e === "string" && /^[0-9a-f]{16}$/.test(e) && time(at), ([event, at, ended]) => ({ event, at, ...(ended === 1 ? { ended: true as const } : {}) })),
     free: each(o.free, ([e, base, n, by, at]) => isHex64(e) && validId(base) && Number.isInteger(n) && n > 0 && n <= 64 && validId(by) && time(at),
       ([event, base, n, by, at]) => ({ event, base, n, by, at })),
     ended: each(o.ended ?? [], ([w, at, done]) => validId(w) && time(at) && (done === 0 || done === 1), ([world, at, done]) => ({ world, at, done: done === 1 })),
@@ -128,12 +131,12 @@ export function goneAt(o: Older | undefined, at?: number) {
 export const isEnding = (o: Older | undefined, world: string) => !!o?.ended.some((e) => e.world === world && !e.done);
 /**
  * The versions emptied together with a world that was deleted for good, once that is done: no device needs its copy then.
- * One that only made room went before the world was deleted, and its copy stays. So does everything of a world that lives,
- * and every drawing that is still wanted: `inUse` by its hash, or because any other row here has it.
+ * One that only made room keeps its copy, whenever that was: a device that hasn't heard of the deletion yet may let versions
+ * go after it. So does everything of a world that lives, and every drawing that is still wanted: `inUse` by its hash, or because any other row here has it.
  */
 export function endedRows(rows: Entry[], marks: Mark[], o: Older | undefined, inUse: Iterable<string | null | undefined> = []): Entry[] {
   if (!o?.gone.length) return [];
-  const at = new Map(deleted(rows, marks).map((m) => [m.world, m.at])), went = new Map(o.gone.map((g) => [g.event.slice(0, SHORT), g.at]));
+  const at = new Map(deleted(rows, marks).map((m) => [m.world, m.at])), went = new Map(o.gone.filter((g) => g.ended).map((g) => [g.event.slice(0, SHORT), g.at]));
   const over = new Set(rows.filter((r) => r.event && at.has(r.world) && (went.get(r.event.slice(0, SHORT)) ?? 0) > at.get(r.world)! && !keptName(o, r.event) && !isEnding(o, r.world)));
   const stays = new Set([...inUse, ...rows.filter((r) => !over.has(r)).map((r) => r.root)]);
   return [...over].filter((r) => !stays.has(r.root));

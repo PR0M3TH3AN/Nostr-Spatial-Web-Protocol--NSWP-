@@ -704,7 +704,7 @@ export class Cloud {
       // Named on another device meanwhile: it stays.
       mine = rows.map((r) => r.event!).filter((e) => asked.has(e) && !keptName(o, e) && !was(e));
       if (!mine.length) throw Error("Nothing was deleted. Look again.");
-      return { ...o, gone: [...mine.map((event) => ({ event, at })), ...o.gone], ended: withEnded(o, world, { at, done: false }) };
+      return { ...o, gone: [...mine.map((event) => ({ event, at, ended: true as const })), ...o.gone], ended: withEnded(o, world, { at, done: false }) };
     });
     return this.goOnEnding(world, mine);
   }

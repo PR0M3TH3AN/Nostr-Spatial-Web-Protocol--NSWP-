@@ -536,6 +536,8 @@ test("nothing is let go for a save that doesn't arrive", async () => {
   net.refuse = () => undefined;
   await a().save(next, two.rows);
   expect((await older()).gone.length).toBeGreaterThan(gone);
+  // Those only made room: every device keeps its copy.
+  expect((await older()).gone.some((g) => g.ended)).toBe(false);
 });
 
 test("a clock that was a day ahead: nothing goes by itself, since the days say nothing", () => {
@@ -932,6 +934,8 @@ test("deleted for good: every piece of it is emptied on every relay, nothing bri
   }
   const o = await older(), c = b();
   expect([o.ended.map((e) => [e.world, e.done]), o.agreed, o.free, o.gone.length]).toEqual([[[world, true]], 0, [], 3]);
+  // Every device learns from this that its copies go too.
+  expect(o.gone.every((g) => g.ended)).toBe(true);
   await c.index();
   const mark = c.marks.find((m) => m.world === world)!;
   expect(endedOf(c.older, world, mark.at)?.done).toBe(true);
@@ -1138,15 +1142,24 @@ test("what was emptied with a world deleted for good leaves the device: nothing 
     ({ world, name: "W", root: hex(root), parent: null, date: 100 + n, seed: 1, count: 0, thumb: thumbnail([]), ...(event ? { event, address: hex(9) } : {}) });
   const plain = [row(gone, 1), row(gone, 2), row(gone, 3)], unsent = { ...row(gone, 4), event: undefined }, shared = row(gone, 5, 50), copy = row(other, 6, 50), named = row(gone, 7), madeRoom = row(gone, 8);
   const all = [...plain, unsent, shared, copy, named, madeRoom], marks = [{ world: gone, at: 500, name: "W" }];
-  const went = (r: Entry, at: number) => ({ event: r.event!.slice(0, 16), at });
+  const went = (r: Entry, at: number) => ({ event: r.event!.slice(0, 16), at, ended: true as const }), room = (r: Entry, at: number) => ({ event: r.event!.slice(0, 16), at });
   // The first sixteen characters tell them apart.
   for (const r of all) if (r.event) r.event = r.event.slice(-16) + r.event.slice(16);
-  const o: Older = { ...none(), gone: [...plain, shared, named].map((r) => went(r, 600)).concat(went(madeRoom, 400)), kept: [{ event: named.event!, at: 1, name: "Mine" }], ended: [{ world: gone, at: 600, done: true }] };
+  const o: Older = { ...none(), gone: [...plain, shared, named].map((r) => went(r, 600)).concat(room(madeRoom, 700)), kept: [{ event: named.event!, at: 1, name: "Mine" }], ended: [{ world: gone, at: 600, done: true }] };
   expect(endedRows(all, marks, o)).toEqual(plain);
   expect(endedRows(all, marks, o, [plain[1]!.root])).toEqual([plain[0], plain[2]]);
   // Not before it is done. With a version left that has a name, nothing stands there about it, and it is done all the same.
   expect(endedRows(all, marks, { ...o, ended: [{ world: gone, at: 600, done: false }] })).toEqual([]);
   expect(endedRows(all, marks, { ...o, ended: [] })).toEqual(plain);
+  // Another device made room after the deletion, before it heard of it. Nobody pressed, so everything stays here.
+  const early: Older = { ...none(), gone: [...plain, madeRoom].map((r) => room(r, 700)) };
+  expect(endedRows(all, marks, early)).toEqual([]);
+  // Then somebody does press: only what went with that press leaves. The very same moment doesn't confuse the two.
+  for (const at of [700, 800]) expect(endedRows(all, marks, { ...early, gone: [went(plain[0]!, at), ...early.gone.slice(1)], ended: [{ world: gone, at, done: true }] })).toEqual([plain[0]]);
+  // The account keeps that. An older Forge writes the list without it: the copies stay.
+  const kept = await unpackOlder(await packOlder(o));
+  expect(endedRows(all, marks, { ...kept, kept: o.kept })).toEqual(plain);
+  expect(endedRows(all, marks, { ...kept, kept: o.kept, gone: kept.gone.map(({ event, at }) => ({ event, at })) })).toEqual([]);
   // It is back, by a press or by a version saved since.
   expect(endedRows(all, [{ world: gone, at: 700, name: null }], o)).toEqual([]);
   expect(endedRows([...all, { ...row(gone, 900), event: undefined }], marks, o)).toEqual([]);
