@@ -148,7 +148,7 @@ class Timings {
 }
 
 /** A world being opened, ready to be put in. */
-type Opened = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover: RegionCover };
+type Opened = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover: WorkerCover };
 type Crossing = {
   r:Recipe; focus:Focus; plan:ReturnType<typeof streamedPlan>;
   encoded:ReturnType<typeof strokeFrame>; hash:string;
@@ -2176,7 +2176,7 @@ export class Forge {
       // A world opened in pieces, or by a visitor: its plants, roads and water are worked out off the page as well. An editor's
       // own map keeps what the page learns while planting, for quick strokes.
       const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
-        ? regionCover(r,true).catch(()=>undefined) : undefined;
+        ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
       const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
       const [answers, hash, read, cover] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, painting]);
       shore = read;
@@ -2361,6 +2361,7 @@ export class Forge {
     this.volumes.play(this.playing);
     this.blockout.resolvedLand(land,recut);
     this.blockout.water.coast.stage(shore);
+    this.blockout.water.coast.prepare(opened?.cover.shore && {plan:opened.cover.plan,ready:opened.cover.shore});
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
