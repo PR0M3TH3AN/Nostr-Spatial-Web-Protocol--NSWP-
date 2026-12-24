@@ -40,7 +40,8 @@
    - Done pressed before the words have come waits for them; pressed once more, it goes on without them.
    - Speak is always there. Where nothing can listen it is dim, and says so when it is pressed.
    - Its ground lets nothing through while it is written on, so that a sign or a white wall behind it doesn't show.
-   - Not built: keys that fit the question (a number, a colour, an address), and an address or a search begun without a capital.
+   - Keys that fit the question (`fits`, built 2026-12-24): a pad of large keys for a number and one for a color, and an address
+     or a search begun without a capital. The kit's own rows say it; the Forge's numbers and colors are still to be marked.
 3. **Where it stands:** the menu comes forward with its keys, in every world and the Forge (`packages/sdk/src/in-front.ts`). The
    small one in the Forge's palette is gone. BitPortal's pages, the template and COMBATRIG get it by not putting the menu away
    while `keyboard.inMenu`; until then the keys come up there on a sheet of their own.

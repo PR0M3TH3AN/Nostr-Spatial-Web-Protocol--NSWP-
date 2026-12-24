@@ -721,6 +721,9 @@ off. The console's own rows are written the same way.
   a capital at the start of each sentence. There is a cursor: press in the words, or use the arrows.
 - `does: "Search"` names the key that ends it, for `ask` and for a `kind: "field"` row. Left out, a row's own first word is
   taken where it is one like Search, Send or Save, and "Done" elsewhere.
+- **The keys fit what is asked** where a row, or `ask`, says so with `fits`: `"number"` opens on a pad of large keys with the full stop
+  and the minus, `"color"` on one with 0 to 9, A to F and #. `"plain"` is for an address, a key or a search: the letters, with no
+  capital put in at the start. From a pad, ABC brings the letters. What is typed isn't checked: that stays the row's own to do.
 - **The key under the hand as the trigger goes down is the one typed,** at once, whichever hand it is and wherever it dips
   to while it pulls. What ends the writing (Close, Done), and Speak, Paste, Clear and the headset's own keyboard, wait until the
   trigger is let go. A page has this through `createMenuAim`'s `down`, `up` and `drop`; one that calls `panels.press()` on

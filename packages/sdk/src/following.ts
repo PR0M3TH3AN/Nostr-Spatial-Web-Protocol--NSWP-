@@ -105,7 +105,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
     const keyboard = opts.presenting?.() ? (opts.keyboard?.() ?? null) : null;
     if (typed !== undefined) {
       /* what they typed is all there is to read */
-    } else if (keyboard) text = (await keyboard.ask({ title: "Their key: npub1… Paste it, or type it. Done follows them.", maxLength: 80 }).catch(() => null)) ?? "";
+    } else if (keyboard) text = (await keyboard.ask({ title: "Their key: npub1… Paste it, or type it. Done follows them.", fits: "plain", maxLength: 80 }).catch(() => null)) ?? "";
     else {
       try {
         text = await (opts.copied ? opts.copied() : navigator.clipboard.readText());
@@ -205,7 +205,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
     }
     // A row typed into: the key is pasted or typed in the menu's own box and followed at the press. So it works in a
     // world shown in its client's frame, which a browser never lets read what was copied.
-    add({ id: "following-key", icon: "key", kind: "field", label: "Follow by key (npub1…)", short: "By key", act: (typed) => void byKey(typed) });
+    add({ id: "following-key", icon: "key", kind: "field", fits: "plain", label: "Follow by key (npub1…)", short: "By key", act: (typed) => void byKey(typed) });
     if (chosen) {
       const them = chosen;
       const following = follows.includes(them);

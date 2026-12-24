@@ -24,7 +24,7 @@
  */
 import * as THREE from "three";
 import { copiedRefused } from "./client-frame.js";
-import { endsWriting, keyMeant, kindOfKey, TextEntry, type PlacedKey } from "./keys.js";
+import { endsWriting, keyMeant, kindOfKey, TextEntry, type FieldFits, type PlacedKey } from "./keys.js";
 import { createKeyMarks, type KeyMark } from "./key-marks.js";
 import { createVoice, type Voice } from "./speech.js";
 import { LiveKeys, placeLiveKeys } from "./term-keys.js";
@@ -53,6 +53,8 @@ export interface AskOptions {
   /** More than one line: enter starts a new one, and Done ends. */
   multiline?: boolean;
   maxLength?: number;
+  /** What it is for, where that decides its keys: a number, a color, or something written as it is (an address, a search). */
+  fits?: FieldFits;
   /** What the key that ends it says: "Search", "Send". "Done" where it isn't said. */
   does?: string;
   /** The menu's own: which of its fields this is, and the sheet its keys come up on. */
@@ -236,7 +238,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     const byHand = entry.shift !== "off" && !entry.auto;
     seat.sheet.write(
       {
-        id: seat.id, words: entry.value.slice(0, entry.caret) + more + entry.value.slice(entry.caret), caret, does: seat.does, layer: entry.layer, shift: entry.shift !== "off", byHand,
+        id: seat.id, words: entry.value.slice(0, entry.caret) + more + entry.value.slice(entry.caret), caret, does: seat.does, layer: entry.layer, ...(entry.pad ? { pad: entry.pad } : {}), shift: entry.shift !== "off", byHand,
         paste: canPaste(), system: systemOffered(), lines: entry.multiline, listening: voice.state === "listening", ...(deaf() ? { deaf: true } : {}), ...(notice ? { says: notice } : {}),
       },
       () => finish(null),
@@ -514,7 +516,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     ask(a) {
       if (done) finish(null);
       closeLive();
-      entry = new TextEntry({ ...(a.value !== undefined ? { value: a.value } : {}), ...(a.multiline !== undefined ? { multiline: a.multiline } : {}), ...(a.maxLength !== undefined ? { maxLength: a.maxLength } : {}) });
+      entry = new TextEntry({ ...(a.value !== undefined ? { value: a.value } : {}), ...(a.multiline !== undefined ? { multiline: a.multiline } : {}), ...(a.maxLength !== undefined ? { maxLength: a.maxLength } : {}), ...(a.fits ? { fits: a.fits } : {}) });
       title = a.title;
       board.visible = false;
       const text = new Promise<string | null>((resolve) => (done = resolve));
