@@ -33,7 +33,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
-import { Late, unconfirmed, Unsent } from "./sending.js";
+import { Late, Signings, unconfirmed, Unsent, type Wanted, Full } from "./sending.js";
 import {
   checked,
   Library,
@@ -289,8 +289,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function remove() {
     const row = selected!;
     return run("Deleting " + row.name + "…", async () => {
+      await hold();
       const owner = who, at = Math.max(Date.now(), ...rows.filter((r) => r.world === row.world).map((r) => r.date));
-      if (rows.some((r) => r.world === row.world && r.event)) {
+      // One whose first save is on its way may be in the account by now.
+      const begun = signed() && !!unsent(owner!).of(row.world) && (await new Cloud(signer).index().catch(() => [])).some((r) => r.world === row.world);
+      check(owner);
+      if (begun || rows.some((r) => r.world === row.world && r.event)) {
         if (!signed()) throw Error("Sign in first. This world is in your account too.");
         const cloud = new Cloud(signer), remote = await cloud.remove(row.world, rows);
         check(owner);
@@ -302,6 +306,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         marks = mergeMarks(marks, [mark]);
       }
       check(owner);
+      if (owner) unsent(owner).drop(row.world, true);
       // What is on screen stays, and is a new world from here on.
       if (active?.world === row.world) active = undefined;
       reset();
@@ -310,6 +315,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   function bringBack(mark: Mark) {
     return run("Bringing back " + mark.name + "…", async () => {
+      await hold();
       const owner = who;
       const own = rows.filter((r) => r.world === mark.world);
       let inAccount = own.some((r) => r.event);
@@ -411,36 +417,39 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
       reset();
       if (!who) return say("Saved on this device only. Sign in for account saves.");
-      status = localSaved?"Saved locally · Confirming with BitLogin…":"Device full · Trying account save…";
-      display();
-      try {
-        const { row, here } = await deliver(doc, over);
-        active = row;
-        say("Account save confirmed · " + row.name + (localSaved && here ? "" : " · Device copy unavailable"));
-      } catch (e) {
-        check(owner);
-        if (e instanceof Late) {
-          inHand.set(doc.info.world, doc);
-          tries = 0;
-          goOnSending();
-          return say(localSaved ? "Saved on this device · Still sending it to your account" : "Not saved yet. Keep this page open, it is still being sent.");
-        }
-        unsent(owner!).drop(doc.info.world);
-        throw Error((localSaved?"Local copy kept. ":"Unsaved. Use Save to Files. ") + (e as Error).message);
-      }
-    });
+      const { event: _, address: __, ...info } = doc.info as Entry, next = { info, over };
+      if (localSaved) noRoom.delete(info.root); else noRoom.add(info.root);
+      inHand.set(info.root, doc);
+      unsent(who).want(next, sending?.world === info.world ? sending.root : undefined);
+      tries = 0;
+      say((localSaved ? "Safe on this device. " : "This device is full. Keep this page open. ") + (sending ? "It goes to your account next." : "Saving to your account…"));
+      waiting = next;
+    }).then(() => { if (!sending && waiting) void sendNext(who!); });
   }
-  // Saves the account hasn't confirmed go on by themselves: a while after they stopped, and on the next visit.
+  // Saves go to the account while building goes on, one after the other. What the account hasn't confirmed goes on by
+  // itself: a while after it stopped, and on the next visit.
   const unsent = (owner: string) => new Unsent({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) },
     localPrefix(owner) + "sending");
-  const inHand = new Map<string, Document>(), gaps = [15, 45, 120, 300];
+  /** Versions on their way, by root, and those of them this device had no room for. */
+  const inHand = new Map<string, Document>(), noRoom = new Set<string>(), gaps = [15, 45, 120, 300];
   let tries = 0, nextTry: ReturnType<typeof setTimeout> | undefined;
-  async function deliver(doc: Document, over: string[]) {
-    const owner = who!, cloud = new Cloud(signer);
+  /** The save that is going to the account now, and how it stands. */
+  let sending: { world: string; root: string; cloud: Cloud; done: Promise<void> } | undefined, sendingNow = "";
+  /** The one that was just saved, for a browser that can't note it down. */
+  let waiting: Wanted | undefined;
+  /** Before something else writes to the account: the save under way stops where it is, and goes on afterwards. */
+  async function hold() {
+    sending?.cloud.stop();
+    await sending?.done;
+  }
+  const safeHere = (root: string) => (noRoom.has(root) ? "Keep this page open, this device is full. " : "Safe on this device. ");
+  async function deliver(cloud: Cloud, doc: Document, over: string[]) {
+    const owner = who!, times = localPrefix(owner) + "signed";
     cloud.unsent = unsent(owner);
+    cloud.signings = new Signings({ getItem: () => localStorage.getItem(times), setItem: (_, v) => localStorage.setItem(times, v) });
     cloud.told = ({ done, of, wait }) => {
-      if (owner !== who || (of < 2 && !wait)) return;
-      status = "Saving · " + (wait ? "goes on in about " + wait + " seconds" : done + " of " + of);
+      if (owner !== who) return;
+      sendingNow = safeHere(doc.info.root) + "Saving to your account" + (of > 1 ? ": " + done + " of " + of + "." : "…") + (wait ? " Goes on in " + wait + " seconds." : "");
       c.add();
     };
     const remote = await cloud.save(doc, living(rows, marks), over);
@@ -451,53 +460,82 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const row = remote.find((r) => key(r) === key(doc.info))!;
     const here = await Promise.resolve(library().put(row)).then(() => true, () => false);
     check(owner);
-    inHand.delete(row.world);
+    inHand.delete(row.root);
     return { row, here };
   }
   function goOnSending(seconds = gaps[Math.min(tries, gaps.length - 1)]) {
     clearTimeout(nextTry);
     const owner = who;
     // A test world's page measures: nothing goes on behind it.
-    if (!owner || isTestMap(f.performanceSample?.test) || !unsent(owner).all().length) return;
+    if (!owner || isTestMap(f.performanceSample?.test) || (!waiting && !unsent(owner).all().length)) return;
     nextTry = setTimeout(() => {
       if (owner !== who || !signed()) return;
-      if (busy) return goOnSending(5);
+      if (busy || sending) return goOnSending(5);
       void sendNext(owner);
-    }, seconds * 1000);
+    }, Math.min(seconds, 3700) * 1000);
   }
   async function sendNext(owner: string) {
-    // The one that has waited longest.
-    const next = unsent(owner).all().at(-1)!, { world, root } = next.info;
-    await run("Saving to your account…", async () => {
-      const kept = inHand.get(world), doc = kept?.info.root === root ? kept : await library().get(next.info).catch(() => null);
+    if (sending || owner !== who) return;
+    // The one just saved, then the one that has waited longest.
+    const list = unsent(owner), first = waiting, noted = first && list.of(first.info.world);
+    const next = noted?.info.root === first?.info.root ? noted ?? list.all().at(-1) : first;
+    waiting = undefined;
+    if (!next) return;
+    const { world, root } = next.info;
+    let ended!: () => void, later: number | undefined;
+    try {
+      const cloud = new Cloud(signer);
+      sending = { world, root, cloud, done: new Promise<void>((resolve) => (ended = resolve)) };
+      sendingNow = safeHere(root) + "Saving to your account…";
+      c.add();
+      const doc = inHand.get(root) ?? await library().get(next.info).catch(() => null);
       check(owner);
       // Deleted since, or no longer on this device: there is nothing to go on with.
       if (!doc || deleted(rows, marks).some((m) => m.world === world)) {
-        unsent(owner).drop(world);
-        return display();
+        list.drop(world);
+        sendingNow = "";
+        return;
       }
-      try {
-        const { row } = await deliver({ ...doc, info: next.info }, next.over);
-        if (active && key(active) === key(row)) active = row;
-        tries = 0;
-        say("Account save confirmed · " + row.name);
-      } catch (e) {
-        check(owner);
-        if (!(e instanceof Late)) {
-          unsent(owner).drop(world);
-          throw Error(next.info.name + " is on this device only. " + (e as Error).message);
-        }
+      const { row, here } = await deliver(cloud, { ...doc, info: next.info }, next.over);
+      if (active && key(active) === key(row)) active = row;
+      if ((waiting as Wanted | undefined)?.info.root === root) waiting = undefined;
+      tries = 0;
+      sendingNow = "";
+      const size = fileOf(doc).length / MAX_BYTES;
+      const words = "Saved to your account · " + row.name + (here ? "" : " · Device copy unavailable") + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
+      if (busy) c.say(words); else say(words);
+    } catch (e) {
+      if (owner !== who || who !== account(signer)) {
+        sendingNow = "";
+        return;
+      }
+      if (e instanceof Late) {
+        const at = e.after && new Date(e.after).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        if (e.after) later = (e.after - Date.now()) / 1000;
         tries++;
-        status = next.info.name + " is on this device · Still sending it to your account";
+        sendingNow = safeHere(root) + (e instanceof Full ? "Your account has no more room, and Save to Files keeps a second copy. It tries again at " + at + "." : at ? "BitLogin takes more saves at " + at + ". The rest goes on by itself." : "Still sending " + next.info.name + " to your account.");
+      } else {
+        list.drop(world);
+        inHand.delete(root);
+        sendingNow = "";
+        const words = (noRoom.has(root) ? "Not saved. Use Save to Files. " : next.info.name + " is on this device only. ") + (e as Error).message;
+        if (!busy) status = words.slice(0, 180);
+        f.warning(words.slice(0, 180), { tool: "world", operation: "save" });
       }
-    });
-    goOnSending();
+    } finally {
+      sending = undefined;
+      ended?.();
+      if (owner === who) {
+        if (busy) c.add(); else display();
+        goOnSending(sendingNow ? later : 1);
+      }
+    }
   }
-  addEventListener("online", () => goOnSending(3));
+  addEventListener("online", () => { if (!sending) goOnSending(3); });
   // A refresh must leave an independently readable local revision, even if
   // an account index already lists the root. No automatic uploads.
   let verifiedRefresh: (() => boolean) | undefined;
-  const safe = () => !busy && f.ready && !f.hydrating && !f.busyDrawing && !f.placing &&
+  const safe = () => !busy && !sending && f.ready && !f.hydrating && !f.busyDrawing && !f.placing &&
     !f.team?.active && !f.team?.blocked && !f.stream?.editing && !f.pen.book?.draft &&
     (!f.bench || f.bench.safeToRefresh) && who === account(signer);
   f.refreshSafe = () => {
@@ -830,7 +868,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   c.addSection({ id: "world-settings", label: "World Settings", icon: "look",
     note: () => "Visitor permissions apply in play mode. Save the world to keep changes." });
-  c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => status });
+  c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => (!busy && sendingNow) || status });
   actions.push({
     id: "fg-performance", section: "world-settings", label: "Performance monitor",
     hidden: () => !kit.monitor || !f.inXR || f.playing || !!confirm,
@@ -914,7 +952,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     ].filter(Boolean).join(" "), act() {},
   });
   c.worldMenu({ name: "Forge", icon: "raise", deskArch: true, tabs: ["forge", "world-settings", "my-worlds", "forge-sculpt-test"] });
-  actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => status, hidden: () => !busy, act() {} });
+  actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => (!busy && sendingNow) || status, hidden: () => !busy && !sendingNow, act() {} });
   for (const [id, name] of [
     ["official", "Official"],
     ["community", "Community"],
@@ -1861,7 +1899,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (f.pen.enabled) f.setMode("off");
     accountSession = Symbol();
     clearTimeout(nextTry);
+    sending?.cloud.stop();
     inHand.clear();
+    noRoom.clear();
+    waiting = undefined;
+    sendingNow = "";
     tries = 0;
     currentAtlas=undefined;
     heads=undefined;

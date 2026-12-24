@@ -26,7 +26,7 @@ import {
   type NostrEvent,
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
-import { Late, type Sending, type Unsent } from "./sending.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysFull } from "./sending.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
 import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
@@ -88,11 +88,10 @@ async function confirmRead<T>(read: () => Promise<T>, ok: (result: T) => boolean
 }
 /** How a save is going: how many of its pieces are in the account, and for how many seconds it waits before the next. */
 export type Going = { done: number; of: number; wait?: number };
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // Pieces signed on this page that no relay has shown yet: sent again as they are, never signed twice.
 const signedHere = new Map<string, { event: NostrEvent; data: string }>();
-// When this page last had saves signed, by account. The signer takes `SAVE_LIMITS.burst` in `perMs`.
-const signedAt = new Map<string, number[]>();
+// When saves were last signed, by account. The signer takes `SAVE_LIMITS.burst` in `perMs`, and `hourly` in an hour.
+const signedAt = new Map<string, Signings>();
 /** What a world's own save says: its newest version; and once deleted, when, and the versions the list had. */
 type Tip = { event: string; root: string; world: string; gone?: number; rows?: string };
 // A world's own save is about 700 characters once encrypted; a piece of a world is thousands.
@@ -117,9 +116,27 @@ export class Cloud {
   /** Where an unfinished save is remembered, and who is told how it goes. */
   unsent?: Pick<Unsent, "of" | "put" | "drop">;
   told: (going: Going) => void = () => {};
+  /** A world is written in this many pieces at most, each this long. */
+  most = { parts: MAX_PARTS, chars: PART_CHARS };
+  /** The saves signed in the last hour, kept from page to page. */
+  signings?: Signings;
+  private halted = new AbortController();
+  /** Ends a save where it is. What has arrived is remembered, and it can go on later. */
+  stop() {
+    this.halted.abort();
+  }
+  private rest(ms: number) {
+    const { signal } = this.halted;
+    return new Promise<void>((resolve) => {
+      const done = () => { clearTimeout(timer); signal.removeEventListener("abort", done); resolve(); };
+      const timer = setTimeout(done, signal.aborted ? 0 : ms);
+      signal.addEventListener("abort", done);
+    });
+  }
   /** How long to wait before each look for what was sent, in ms. From the fourth look on it is sent once more too. */
   waits = [0, 320, 1000, 3000, 6000];
   private check() {
+    if (this.halted.signal.aborted) throw new Late("Paused.");
     if (!this.owner || this.owner !== account(this.signer)) throw Error("Sign in to the same BitLogin account first.");
   }
   private async read(filter: Filter) {
@@ -132,7 +149,7 @@ export class Cloud {
       mine: { kept: null },
     });
     this.check();
-    if (got.state === "unreached") throw Error("Account relays unavailable. Try Refresh.");
+    if (got.state === "unreached") throw new Late("Account relays unavailable. Try Refresh.");
     this.own = got.own;
     return got.events
       .filter(
@@ -352,10 +369,16 @@ export class Cloud {
     if (piece) signedHere.set(mine, { event: e, data });
     // Relays can say they took it before they show it. Ask again, and send the same one again. Never sign a second.
     let took = false;
+    const heard: string[] = [], publish: typeof publishEvent = async (...a) => {
+      const got = await this.publish(...a);
+      heard.push(...Object.values(got.relays));
+      return got;
+    };
     for (const [n, wait] of this.waits.entries()) {
-      if (wait) await sleep(wait);
+      if (wait) await this.rest(wait);
       this.check();
-      if (!took || n > 2) took = (await sendWell(e, { own: this.own, usual: DEFAULT_RELAYS, publish: this.publish, query: this.query })).took > 0 || took;
+      if (!took || n > 2) took = (await sendWell(e, { own: this.own, usual: DEFAULT_RELAYS, publish, query: this.query })).took > 0 || took;
+      if (!took && heard.some(saysFull)) throw new Full();
       if (!took) continue;
       const back = await this.read({ "#d": [d], limit: 4 }).then((all) => all[0], () => undefined);
       this.check();
@@ -371,16 +394,20 @@ export class Cloud {
     for (let again = false; ; again = true) {
       const e = await this.signer.save(name, data);
       this.check();
-      const lately = (signedAt.get(this.owner) ?? []).filter((t) => Date.now() - t < SAVE_LIMITS.perMs);
+      const times = this.signings ?? signedAt.get(this.owner) ?? new Signings();
+      if (!this.signings) signedAt.set(this.owner, times);
       if (e) {
-        signedAt.set(this.owner, [...lately, Date.now()]);
+        times.add();
         return e;
       }
+      const hour = times.all(), lately = hour.filter((t) => Date.now() - t < SAVE_LIMITS.perMs);
+      if (hour.length >= SAVE_LIMITS.hourly - 1)
+        throw new Late("BitLogin takes no more saves this hour.", hour[Math.max(0, hour.length - SAVE_LIMITS.hourly)] + 3600_000 + 1500);
       if (lately.length < SAVE_LIMITS.burst - 1) return null;
       if (again) throw new Late("BitLogin takes no more saves right now.");
       const free = lately[Math.max(0, lately.length - SAVE_LIMITS.burst)] + SAVE_LIMITS.perMs + 1500 - Date.now();
       this.told({ ...this.going, wait: Math.ceil(free / 1000) });
-      await sleep(free);
+      await this.rest(free);
       this.check();
       this.told(this.going);
     }
@@ -407,8 +434,8 @@ export class Cloud {
     const note = (more: Partial<Sending> = {}) => this.unsent?.put((state = { ...state, ...more }));
     const packed = await pack(fileOf(doc));
     const parts: string[] = [];
-    for (let i = 0; i < packed.length; i += PART_CHARS) parts.push(packed.slice(i, i + PART_CHARS));
-    if (!parts.length || parts.length > MAX_PARTS) throw Error("Large world. Use Save to Files for this revision.");
+    for (let i = 0, { chars } = this.most; i < packed.length; i += chars) parts.push(packed.slice(i, i + chars));
+    if (!parts.length || parts.length > this.most.parts) throw Error("Too large for your account. Save to Files keeps it.");
     note();
     this.told((this.going = { done: 0, of: parts.length }));
     const remote = await this.index();
@@ -494,9 +521,11 @@ export class Cloud {
       !o.ids.every(isHex64)
     )
       throw Error("This is not an editable Forge revision.");
-    const tail = await Promise.all((o.ids as string[]).map(async (id) => (await this.read({ ids: [id] }))[0]));
+    const ids: string[] = o.ids, tail: (NostrEvent | undefined)[] = [];
+    // A relay answers only so many questions at once.
+    for (let i = 0; i < ids.length; i += 15) tail.push(...(await Promise.all(ids.slice(i, i + 15).map(async (id) => (await this.read({ ids: [id] }))[0]))));
     let packed = o.first;
-    for (const i of o.ids.keys()) {
+    for (const i of ids.keys()) {
       const part = tail[i];
       if (!part) throw Error("One part of the save is missing.");
       packed += (await this.opened(part, name + "-" + (i + 1))).data;
@@ -519,10 +548,10 @@ export class Cloud {
 // ordinary notes, not an arbitrary addressable kind. File hints are checked separately, only on open.
 const origin = "https://forge.bitblocks.network";
 const PART_CHARS = 30500,
-  // The signer permits six writes per minute. Reserve two for the head and index.
-  MAX_PARTS = 4,
-  // More than are written today, so that whoever has this Forge open can read a larger world later.
-  READ_PARTS = 16;
+  // The largest worlds tried take up to seven. Forge 5626bc68 (24 December 2026) and later can read this many.
+  MAX_PARTS = 16,
+  // What a world of the full file size takes at worst, where nothing in it packs: 35. Read from this version on, written by a later one.
+  READ_PARTS = 48;
 export const POST_CHARS = 20800;
 function note(doc: Document, data: string, policy?: Policy) {
   const saved = doc.recipe.studio?.visitors;
