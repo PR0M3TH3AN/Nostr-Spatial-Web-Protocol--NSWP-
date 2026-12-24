@@ -21,6 +21,12 @@ change anything you can.
 - **So a session can't start without you at the computer.** By default the
   Bridge asks on its own screen before each session, and shows a four-digit
   code that the panel shows too. No page can press that key for you.
+- **One way back needs no new yes.** For 30 minutes after its page went, your
+  home may take up the terminal it had, in the same browser and signed in as
+  you. So a headset that fell asleep doesn't send you to your computer. It
+  also means that somebody holding your unlocked headset could get back into
+  that terminal in that time. Close the terminal, or sign out, and there is
+  no way back. `--keep 0` turns it off.
 - **You can loosen that, knowingly:** `--allow-for 480` accepts sessions for
   eight hours after you allow one. During that time, your home page alone
   decides when a terminal opens.
@@ -145,10 +151,10 @@ ends with its page, as before.
    log, link or report. It forgets it when the person closes the terminal,
    when the program ends and when they sign out.
 2. **The same page comes back** with a new grant and with `back` in its
-   request, beside `grant` and `sdp`. The Bridge asks at the computer as
-   always, and says that the page comes back for the one it had. After a yes
-   the page has that program, without choosing. If it ended meanwhile, the
-   page is treated like any other.
+   request, beside `grant` and `sdp`. It has that program, without choosing.
+   Whether the Bridge asks at the computer first is in "Without a new yes"
+   below. When it asks, it says that the page comes back for the one it had,
+   and if that ended meanwhile, the page is treated like any other.
 3. **Any other page of the same opener**, the headset for what the desk
    opened, is asked about in the same way. After a yes it gets
    `kept`, and the person chooses. The home is only told of the home's, and a
@@ -158,8 +164,30 @@ ends with its page, as before.
    nothing its terminal would answer to them. The Bridge keeps the last
    256 KB in memory and never writes them to disk.
 
+**Without a new yes.** By the owner's decision of 2026-12-23 the Bridge lets
+a page back in without asking at the computer, only when all of this holds:
+
+- It is the home, with a home's grant for this connection, signed by the
+  owner. **A world is asked about each time**, for its own programs too.
+- It brings the program's present `back`. That secret is good for one return:
+  the page is given a new one, and the last one opens nothing without a yes.
+- The program's page has gone: its connection ended, or it has said nothing
+  for 25 seconds. A terminal is never taken without a yes from a page that is
+  still there.
+- That page was last heard from at most 30 minutes ago, by the computer's
+  clock, however long `--keep` keeps the program.
+
+The page is let in to that program and to nothing else. If it ended while the
+two were connecting, the Bridge hangs up: it offers no list and opens no
+other terminal, because nobody said yes to one. The Bridge's screen says that
+the home came back, and when. The secret is worth nothing once the terminal
+was closed, the program ended or the Bridge was stopped, and the page forgets
+it at sign-out.
+
 A page that doesn't say `keep` is treated as ever: its program ends with it.
 A Bridge that doesn't know `back` or `keep` ignores them, and gives none.
+
+## A world of your own
 
 Someone building a world wants their terminals in it, to work on it from
 inside. The rule above is that no world can reach any of this, and for every
@@ -268,7 +296,8 @@ and prefers the owner's own computer whenever one is connected.
 ## What the Bridge does
 
 - **Answers one owner.** Set when it is first run, shown every time it starts.
-- **Asks at the computer** before each session, unless told `--allow-for`.
+- **Asks at the computer** before each session, unless told `--allow-for`,
+  or the home comes back for what it had (see "Without a new yes").
   An unanswered question is a refusal after 60 seconds.
 - **A few terminals at a time:** four. Each is asked about at the computer,
   and the question says how many are open already. When four are open and
@@ -317,7 +346,7 @@ It is not on npm yet. From a copy of this repository:
 
 ```bash
 npm install
-npm run bridge -- --owner npub1…                # asks before every session
+npm run bridge -- --owner npub1…                # asks before a terminal opens
 npm run bridge -- --owner npub1… --tmux         # lasting terminals: they outlive the headset
 npm run bridge -- --owner npub1… --voice         # and turns what you say into text, here
 npm run bridge -- --world http://127.0.0.1:5173 # and lets a world you are building ask, when you bring your terminals to it
@@ -382,9 +411,9 @@ On the panel's bar, beside − + ✕, are two more: one goes round how
 see-through the panel is (solid; dark parts see-through; dark parts clear,
 so it is letters hanging in the air; all of it faint), and one pins it in
 the view so it comes along. A home may bring a terminal back after a refresh
-where it hung, as BitPortal does: each needs a new grant, so the computer
-asks again unless it was told `--allow-for`, and with `--tmux` what was
-running is still there.
+where it hung, as BitPortal does: each needs a new grant, and the computer
+asks again unless it was told `--allow-for` or the home hands back the
+`back` it kept. With `--tmux` what was running is still there either way.
 
 ## Proposed, not built
 

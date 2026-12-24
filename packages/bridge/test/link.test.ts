@@ -105,7 +105,8 @@ it("comes back after the page went, is shown what was written, and answers nothi
   expect(b.past).toContain("\x1b[6n");
   await new Promise((r) => setTimeout(r, 300));
   expect(b.answered).toEqual([]);
-  expect(questions).toBe(2); // the computer is asked each time
+  expect(questions).toBe(1); // it had the program: nobody at the computer is asked again, and the page doesn't say so
+  expect(b.statuses.map((s) => s.at)).not.toContain("asking");
   // From here on it is a terminal like any other, its answers too.
   b.link.send("\r"); // the first answer still stands on the shell's line
   b.link.send("printf '\\033[6n'\r");

@@ -22,7 +22,7 @@ const writing = (): boolean => {
 /**
  * Whether a reload now would break what they are doing: in a room with someone else, or with their microphone open;
  * writing; signing in (BitLogin's grant would go to a page that is gone); a program running in a terminal here, which
- * ends with the page or waits for a yes at the computer; or what `busy` adds (in a headset, say).
+ * ends with the page or may wait for a yes at the computer; or what `busy` adds (in a headset, say).
  * In a room alone, it is not: everyone joins the open room as they arrive (protocol/06), and a reload puts them back
  * in it, so counting that as busy left every world with rooms never loading a new build by itself.
  */

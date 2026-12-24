@@ -77,7 +77,10 @@ export interface BridgeOptions {
    */
   transcribe?: Transcribe;
   cwd?: string;
-  /** Ask the person at the computer. Resolves true only for a yes. */
+  /**
+   * Ask the person at the computer. Resolves true only for a yes. Not asked for a home that comes back for the program
+   * it had, within half an hour (`mayReturn`).
+   */
   ask(about: AskAbout): Promise<boolean>;
   /** After a yes, open without asking for this long. 0, the default, asks every time. */
   allowForSec?: number;
@@ -130,6 +133,14 @@ export function lastingTerminal(slot: number, world?: string): string {
   return `nswp-bridge-world-${words}-${createHash("sha256").update(world).digest("hex").slice(0, 16)}-${slot}`;
 }
 
+/**
+ * How long after its page went a home is let back in to what it had without a question, however long that is kept. The
+ * owner's decision of 2026-12-23, for the home alone (AGENTS.md): never more, and never for a world.
+ */
+const RETURN_MS = 30 * 60_000;
+/** A page says it is there every ten seconds. One that has missed two has gone, whatever the connection thinks. */
+const SILENT_MS = 25_000;
+
 const DEFAULT_ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 const CHUNK = 16 * 1024;
 const HIGH_WATER = 1024 * 1024;
@@ -174,8 +185,9 @@ export function createBridge(o: BridgeOptions): Bridge {
     tail: Tail | null;
     /** What that page was given for its return. Said to it alone: never in a log, never to anybody else. */
     back: Buffer | null;
-    /** When its page went, and when it is ended for that. */
+    /** When its page went, when that page was last heard from, and when it is ended for that. */
     gone: number;
+    heard: number;
     ends?: NodeJS.Timeout;
     end(why: string): void;
   }
@@ -232,16 +244,20 @@ export function createBridge(o: BridgeOptions): Bridge {
     // The four digits come from the grant, or for a world from this very request: its grant is used many times.
     const code = grantCode(fromWorld ? note.id : grant.value.id);
     const asker = world ?? "home";
-    if (now() >= (allowedUntil.get(asker) ?? 0)) {
+    const asks = now() >= (allowedUntil.get(asker) ?? 0);
+    const had = theirs(note.message.back, world);
+    // The one thing that isn't asked about: their home, back for what it had. It is let in to that program and no other.
+    const returns = asks && had && mayReturn(had) ? had : undefined;
+    if (asks && !returns) {
       asking = true;
       say(from, note.id, { t: "wait" });
       const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), o.askTimeoutMs ?? 60_000).unref());
-      const yes = await Promise.race([o.ask({ code, session: from, ...(world ? { world } : {}), open: running.size, kept: o.lasting ? 0 : waitingFor(world).length, again: !!theirs(note.message.back, world), replaces: running.size >= most }).catch(() => false), timeout]);
+      const yes = await Promise.race([o.ask({ code, session: from, ...(world ? { world } : {}), open: running.size, kept: o.lasting ? 0 : waitingFor(world).length, again: !!had, replaces: running.size >= most }).catch(() => false), timeout]);
       asking = false;
       if (!yes) return refuse(from, note.id, "Nobody at the computer said yes.", "not allowed at the computer", true);
       if (o.allowForSec) allowedUntil.set(asker, now() + o.allowForSec);
     }
-    await reach(from, note.id, note.message.sdp, world, note.message.back);
+    await reach(from, note.id, note.message.sdp, world, note.message.back, returns);
   }
 
   /** The program a page may have back, by what it was given for it. Its opener must be the same too. */
@@ -251,10 +267,21 @@ export function createBridge(o: BridgeOptions): Bridge {
     return [...running].find((x) => x.back?.length === given.length && timingSafeEqual(x.back, given) && x.world === world);
   }
 
-  async function reach(from: string, re: string, sdp: string, world?: string, back?: string): Promise<void> {
+  /**
+   * Whether the page that brings what this program's last page was given may have it without a question at the
+   * computer. Only the home, never a world; only once that page has gone, so nothing is taken from one that is there;
+   * and only for half an hour, by the computer's clock, counted from when the page was last heard from.
+   */
+  function mayReturn(it: Running): boolean {
+    if (it.world !== undefined || !running.has(it)) return false;
+    const away = Date.now() - (it.page?.session.heard ?? it.heard);
+    return away >= (it.page ? SILENT_MS : 0) && away <= RETURN_MS;
+  }
+
+  async function reach(from: string, re: string, sdp: string, world?: string, back?: string, returns?: Running): Promise<void> {
     let mine: Session | undefined;
     try {
-      await connect(from, re, sdp, world, back, (x) => (mine = x));
+      await connect(from, re, sdp, world, back, returns, (x) => (mine = x));
     } catch (e) {
       mine?.end("it couldn't be made");
       refuse(from, re, "This computer couldn't make the connection.", `could not connect: ${(e as Error).message}`, true);
@@ -291,6 +318,7 @@ export function createBridge(o: BridgeOptions): Bridge {
       tail: keeps && keepMs ? new Tail() : null,
       back: null,
       gone: 0,
+      heard: 0,
       pty: openTerminal({
         command,
         ...(o.cwd ? { cwd: o.cwd } : {}),
@@ -340,7 +368,7 @@ export function createBridge(o: BridgeOptions): Bridge {
   }
 
   /** Give a program that runs already to a page: one it was kept for, or one whose last page hasn't been missed yet. */
-  function takeUp(it: Running, mine: Session, channel: RTCDataChannel, cols: number, rows: number): void {
+  function takeUp(it: Running, mine: Session, channel: RTCDataChannel, cols: number, rows: number, unasked: boolean): void {
     clearTimeout(it.ends);
     const last = it.page;
     it.page = { session: mine, channel };
@@ -349,7 +377,7 @@ export function createBridge(o: BridgeOptions): Bridge {
       last.session.terminal = null;
       last.session.end("its terminal was taken up on another page");
     }
-    log(`${it.label}${it.world ? "," : ""} taken up again${it.gone ? ` after ${sayMinutes(Date.now() - it.gone)}` : ""}.`);
+    log(`${it.label}${it.world ? "," : ""} taken up again${it.gone ? ` after ${sayMinutes(Date.now() - it.gone)}` : ""}${unasked ? " by your home, in the browser that had it. That isn't asked about here" : ""}.`);
     it.gone = 0;
     ready(it, channel, true);
     it.pty.resume();
@@ -360,6 +388,7 @@ export function createBridge(o: BridgeOptions): Bridge {
 
   /** A page went. Its program runs on for a while if somebody may come back for it. */
   function leave(it: Running, why: string): void {
+    it.heard = it.page?.session.heard ?? Date.now();
     it.page = null;
     if (!it.tail || !it.back) return it.end(why);
     it.gone = Date.now();
@@ -369,7 +398,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     log(`${it.label}${it.world ? "," : ""} lost its page: ${why}. What it runs is kept for ${sayMinutes(keepMs)}, as number ${it.number}.`);
   }
 
-  async function connect(to: string, re: string, offer: string, world: string | undefined, back: string | undefined, made: (mine: Session) => void): Promise<void> {
+  async function connect(to: string, re: string, offer: string, world: string | undefined, back: string | undefined, returns: Running | undefined, made: (mine: Session) => void): Promise<void> {
     const pc = new RTCPeerConnection({ iceServers: o.iceServers ?? DEFAULT_ICE, iceUseDefaultStunServer: false });
     let channel: RTCDataChannel | null = null;
     let over = false;
@@ -401,7 +430,7 @@ export function createBridge(o: BridgeOptions): Bridge {
     const have = (it: Running) => {
       clearTimeout(waiting);
       mine.at = "open";
-      takeUp(it, mine, channel!, mine.size!.cols, mine.size!.rows);
+      takeUp(it, mine, channel!, mine.size!.cols, mine.size!.rows, !!returns);
     };
     const fresh = () => {
       clearTimeout(waiting);
@@ -424,7 +453,9 @@ export function createBridge(o: BridgeOptions): Bridge {
       keeps = keep;
       // What it came back for, if that still runs: it may have ended since the question, or been taken up elsewhere.
       const it = theirs(back, world);
-      if (it) have(it);
+      // Nobody was asked: so it is that program or nothing, never the list and never another terminal.
+      if (returns && !(it === returns && mayReturn(it))) end("what your home came back for isn't there any more");
+      else if (it) have(it);
       else choose();
     };
 

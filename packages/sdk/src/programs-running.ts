@@ -2,7 +2,7 @@
  * Whether a program may be running in a terminal on this page (terminal.ts), and what becomes of it when the page goes.
  * A Bridge that keeps it says for how long as the terminal opens; an older one ends it with the page (unless it keeps
  * its sessions itself, `--tmux`). Either way a page that loads its latest build by itself doesn't do it then
- * (ui/fresh.ts): coming back needs a yes at the computer. Kept apart from the terminal, so that what asks loads
+ * (ui/fresh.ts): coming back may need a yes at the computer. Kept apart from the terminal, so that what asks loads
  * nothing of it.
  */
 interface Program {

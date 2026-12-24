@@ -33,7 +33,9 @@ const HELP = `nswp-bridge: a terminal on this computer, opened from your home.
   --home <address>        your home, for the pairing link
   --dir <folder>          where its key and settings are kept (default ~/.config/nswp)
 
-It asks here, on this screen, before every session unless told --allow-for.
+It asks here, on this screen, before a terminal opens, unless told --allow-for. Only a
+home that comes back for the terminal it had, in the same browser and within 30 minutes,
+is let in without asking, and this screen says so. With --keep 0 it is always asked.
 Whoever can open a terminal can do anything you can. Read browser/bridge.md.`;
 
 function fail(message: string): never {
@@ -218,7 +220,7 @@ function main() {
   Worlds          ${worlds.length ? worlds.join(", ") : "none (--world names one you are building)"}
   Voice           ${typeof args.transcribe === "string" ? "heard by your own command, on this computer" : args.voice ? `Whisper (${model}), on this computer. It is loading` : "off (--voice turns it on)"}
   Kept            ${keep ? `${keep} min, when a page goes without a word (type kept to see what is)` : "no (--keep 30 lets a terminal outlive its page)"}
-  ${allowFor ? `After you say yes once, it opens without asking for ${allowFor} minutes.` : "It asks here before every session."}
+  ${allowFor ? `After you say yes once, it opens without asking for ${allowFor} minutes.` : keep ? `It asks here before a terminal opens. Your home may come back to one it had within ${Math.min(keep, 30)} min without asking.` : "It asks here before every session."}
 
 To add this computer to your home, open this while signed in as that key:
 

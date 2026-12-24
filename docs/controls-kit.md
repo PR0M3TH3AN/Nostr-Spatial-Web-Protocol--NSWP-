@@ -696,7 +696,8 @@ for a home: it needs the visitor's signer, which a world is never given.
 
 When a page goes without a word, the computer keeps what its terminal ran for
 30 minutes. `onBack` gives your home what takes it up again after a refresh:
-keep it for this tab and this account alone, forget it when they sign out,
+keep it for this tab and this account alone, forget it when they sign out (for
+30 minutes it lets your home back in without a new yes at the computer),
 and hand it back as `back`. `close()` ends the program.
 
 ### A library of the visitor's own
