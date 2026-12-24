@@ -437,6 +437,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     if (holder === leads) claims = false;
     if (best?.worth === 3) holderOnAt = clock;
     // Lent for as long as a lead rests, it is this hand's own: the other, hanging, gets it back only by a move or a press.
+    // Gone to the other with no movement of its own, it leads: so the first, clearly brought back, is a hand that moved.
+    if (holder !== null && holder !== leads && !claims) lead.given((leads = holder));
     if (holder === null || holder === leads) lentAt = clock;
     else if (clock - lentAt >= LEAD_HAND.restS) lead.pressed(holder);
     return best?.worth ? best : null;

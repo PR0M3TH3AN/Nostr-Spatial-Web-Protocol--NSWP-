@@ -675,6 +675,26 @@ describe("one hand points, and the other hangs", () => {
     expect(wrong).toEqual([]);
   });
 
+  it("the hand that has the line, swung off the menu and back, has it again; the other has it meanwhile", () => {
+    const wrong: object[] = [];
+    placings([[7, 0.3], [7, 1.2], [20, 1.2], [72, 1.2]], (at, left, right, hz, has) => {
+      if (has !== 1) return;
+      for (const up of [1, -1]) {
+        const had: (number | null)[] = [has];
+        for (let t = 0; t < 1.3; t += 1 / hz) {
+          const swung = up * 40 * Math.sin(Math.min(1, t / 0.8) * Math.PI) * DEG;
+          const hand = at([left, 50 - 100 * Math.tan(swung + Math.atan((50 - right) / 100))], null, 1 / hz);
+          if (had.at(-1) !== hand) had.push(hand);
+        }
+        if (`${had}` !== "1,0,1") wrong.push({ hz, left, right, up, had });
+        // At rest again, on an empty place it would give the line up by itself.
+        if (Math.abs(right - 50) > 10) return;
+        for (let t = 0; t < 1.5; t += 1 / hz) at([left, right], null, 1 / hz);
+      }
+    });
+    expect(wrong).toEqual([]);
+  });
+
   it("a hand swung over the menu's edge and back takes the line once, and has it afterwards", () => {
     const wrong: object[] = [];
     placings([[7, 0.3], [7, 1.5], [20, 1.5], [72, 1.5], [72, 3]], (at, left, right, hz, has) => {
