@@ -473,6 +473,55 @@ describe("a program whose page went", () => {
     await k.over();
   }, 60000);
 
+  it("is one page's when two bring its secret at the same moment, and the other's only with a yes", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    await k.leave(a);
+    const both = await Promise.all([k.go({ back: back as string }), k.go({ back: back as string })]);
+    const [inside, outside] = both[0]!.refused ? [both[1]!, both[0]!] : [both[0]!, both[1]!];
+    expect(await k.pid(inside)).toBe(pid);
+    expect(inside.waited).toBe(false);
+    // The second came while the first was being let in, or after it, when the secret was used up: never in by itself.
+    if (outside.refused) expect(outside.refused).toMatch(/already answering a request/);
+    else expect(outside.waited).toBe(true);
+    const asked = k.questions.length;
+    const after = await k.go({ back: back as string });
+    expect(after.waited).toBe(true);
+    expect(k.questions).toHaveLength(asked + 1);
+    expect(k.questions.at(-1)).toMatchObject({ again: false, kept: 0 });
+    expect(await k.pid(after)).not.toBe(pid);
+    expect(k.alive(pid)).toBe(true);
+    await Promise.all([inside, outside, after].map((x) => x.close()));
+    await k.over();
+  }, 60000);
+
+  it("isn't lost with a secret that never arrived: they are asked, and choose it from the list", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    await k.leave(a);
+    // Let in, and the page loaded again before it kept the new secret: all it has is the used one.
+    const cut = await k.go({ back: back as string });
+    await k.until(() => k.b.state().kept === 0);
+    await k.leave(cut);
+    const page = await k.go({ back: back as string });
+    expect(page.waited).toBe(true);
+    expect((await k.frame(page, "kept")).list).toEqual([{ place: 1, gone: expect.any(Number), left: expect.any(Number) }]);
+    page.channel!.send('{"t":"take","place":1}');
+    const { back: next } = await k.frame(page, "ready");
+    expect(await k.pid(page)).toBe(pid);
+    // From there on it is let back in as before.
+    await k.leave(page);
+    const again = await k.go({ back: next as string });
+    expect(again.waited).toBe(false);
+    expect(await k.pid(again)).toBe(pid);
+    await again.close();
+    await k.over();
+  }, 60000);
+
   it("is asked about for a world each time, its own too", async () => {
     const k = await kept();
     const a = await k.go({ world: WORLD });
