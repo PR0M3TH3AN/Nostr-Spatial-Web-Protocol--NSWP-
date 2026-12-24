@@ -1,4 +1,4 @@
-import { isHex64 } from "@nswp/core";
+import { fitsInSave, isHex64 } from "@nswp/core";
 import { id, pack, title, unpack, validId, type Entry } from "./library.js";
 
 /**
@@ -11,51 +11,89 @@ import { id, pack, title, unpack, validId, type Entry } from "./library.js";
 export const olderSlot = "forge-older-v1";
 /** The newest saves of each world, and the last save of each of so many earlier days. */
 export const STAY = { newest: 5, days: 5 };
-/** Slots are used this long after they were let go at the earliest: two devices that let go at once see by then whose they are. */
-export const SETTLED = 2 * 60_000;
-/** Another device may take over slots nobody used for this long. A save under way never works longer without looking again. */
+/** What is kept by name has a save of its own: letting versions go never writes it, so it can't undo a name. */
+export const keptSlot = "forge-kept-v1";
+/**
+ * Slots are used this long after a device got them at the earliest: by then everyone sees whose they are. Longer than
+ * signing and sending can take (about two minutes) and the time a device writes without looking again (`LOOK`).
+ */
+export const SETTLED = 5 * 60_000;
+export const LOOK = 90_000;
+/** Another device may take over slots nobody took out of the list for this long. */
 export const UNUSED = 60 * 60_000;
-const MOST = { kept: 200, gone: 600, free: 128 };
+const MOST = { kept: 150, unkept: 50, gone: 1000, free: 128 };
+/** Enough of a save's number to know a version let go by. */
+const SHORT = 16;
 
 /** A version kept by hand, or no longer (no name). The latest decision holds. */
 export type Kept = { event: string; at: number; name: string | null };
-/** The slots of a version let go. `event` is what its first slot held then, "" if nothing. `by`: the device that may use it, since `at`. */
+/** The slots of a version let go. `event` is what its first slot held then. `by`: the device that may use it, since `at`. */
 export type Free = { event: string; base: string; n: number; by: string; at: number };
 export type Older = {
   /** When the owner pressed to let older versions go for the first time. 0: nothing goes. */
   agreed: number;
+  /** From the save of its own. */
   kept: Kept[];
-  /** The versions let go, newest first. */
+  /** The versions let go, newest first, by the start of their number. */
   gone: { event: string; at: number }[];
   free: Free[];
 };
 export const none = (): Older => ({ agreed: 0, kept: [], gone: [], free: [] });
 
 const time = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= 8640000000000000;
+const packed = async (rows: unknown) => "fg1:" + (await pack(new TextEncoder().encode(JSON.stringify(rows))));
+/** Without `kept`. What doesn't fit loses the oldest versions let go, never one whose slots aren't used yet. */
 export async function packOlder(o: Older) {
-  const rows = {
-    format: "forge-older/1", agreed: o.agreed,
-    kept: mergeKept(o.kept).slice(0, MOST.kept).map((k) => [k.event, k.at, k.name]),
-    gone: o.gone.slice(0, MOST.gone).map((g) => [g.event, g.at]),
-    free: o.free.slice(0, MOST.free).map((f) => [f.event, f.base, f.n, f.by, f.at]),
-  };
-  return "fg1:" + (await pack(new TextEncoder().encode(JSON.stringify(rows))));
+  const free = o.free.slice(0, MOST.free), waiting = new Set(free.map((f) => f.event.slice(0, SHORT)));
+  for (let most = MOST.gone; ; most = Math.floor(most * 0.9)) {
+    const gone = o.gone.filter((g, i) => i < most || waiting.has(g.event.slice(0, SHORT)));
+    const text = await packed({ format: "forge-older/1", agreed: o.agreed, gone: gone.map((g) => [g.event.slice(0, SHORT), g.at]), free: free.map((f) => [f.event, f.base, f.n, f.by, f.at]) });
+    if (fitsInSave(text)) return text;
+    if (!most) throw Error("The list of older versions is too large.");
+  }
 }
-/** Throws for anything it doesn't know in full: then nothing is let go and nothing is written over. */
-export async function unpackOlder(text: string): Promise<Older> {
+export async function packKept(kept: Kept[]) {
+  const all = mergeKept(kept), named = all.filter((k) => k.name !== null);
+  if (named.length > MOST.kept) throw Error("You keep " + MOST.kept + " versions by name already. Take the name off one first.");
+  return packed({ format: "forge-kept/1", kept: [...named, ...all.filter((k) => k.name === null).slice(0, MOST.unkept)].map((k) => [k.event, k.at, k.name]) });
+}
+async function rowsOf(text: string, format: string) {
   const o = text.startsWith("fg1:") ? JSON.parse(new TextDecoder().decode(await unpack(text.slice(4)))) : null;
-  if (o?.format !== "forge-older/1" || !time(o.agreed) || ![o.kept, o.gone, o.free].every(Array.isArray)) throw Error("Unknown list of older versions.");
-  const all = <T>(rows: unknown[][], good: (r: any[]) => boolean, make: (r: any[]) => T) => rows.map((r) => {
+  if (o?.format !== format) throw Error("Unknown list of older versions.");
+  return o;
+}
+function each<T>(rows: unknown, good: (r: any[]) => boolean, make: (r: any[]) => T): T[] {
+  if (!Array.isArray(rows)) throw Error("Damaged list of older versions.");
+  return rows.map((r) => {
     if (!Array.isArray(r) || !good(r)) throw Error("Damaged list of older versions.");
     return make(r);
   });
+}
+/** Throws for anything it doesn't know in full: then nothing is let go and nothing is written over. */
+export async function unpackOlder(text: string): Promise<Older> {
+  const o = await rowsOf(text, "forge-older/1");
+  if (!time(o.agreed)) throw Error("Damaged list of older versions.");
   return {
     agreed: o.agreed,
-    kept: all(o.kept, ([e, at, name]) => isHex64(e) && time(at) && (name === null || !!title(name)), ([event, at, name]) => ({ event, at, name: name === null ? null : title(name) })),
-    gone: all(o.gone, ([e, at]) => isHex64(e) && time(at), ([event, at]) => ({ event, at })),
-    free: all(o.free, ([e, base, n, by, at]) => (e === "" || isHex64(e)) && validId(base) && Number.isInteger(n) && n > 0 && n <= 64 && validId(by) && time(at),
+    kept: [],
+    gone: each(o.gone, ([e, at]) => typeof e === "string" && /^[0-9a-f]{16}$/.test(e) && time(at), ([event, at]) => ({ event, at })),
+    free: each(o.free, ([e, base, n, by, at]) => isHex64(e) && validId(base) && Number.isInteger(n) && n > 0 && n <= 64 && validId(by) && time(at),
       ([event, base, n, by, at]) => ({ event, base, n, by, at })),
   };
+}
+export async function unpackKept(text: string): Promise<Kept[]> {
+  return each((await rowsOf(text, "forge-kept/1")).kept, ([e, at, name]) => isHex64(e) && time(at) && (name === null || !!title(name)),
+    ([event, at, name]) => ({ event, at, name: name === null ? null : title(name) }));
+}
+/** With what is kept by name. A name wins, whoever let that version go meanwhile. */
+export function withNames(o: Older, ...kept: Kept[][]): Older {
+  const all = mergeKept(...kept), named = new Set(all.filter((k) => k.name !== null).map((k) => k.event)), short = new Set([...named].map((e) => e.slice(0, SHORT)));
+  return { ...o, kept: all, gone: o.gone.filter((g) => !short.has(g.event.slice(0, SHORT))), free: o.free.filter((f) => !named.has(f.event)) };
+}
+/** Which versions were let go. */
+export function goneFrom(o?: Older) {
+  const gone = new Set(o?.gone.map((g) => g.event.slice(0, SHORT)));
+  return (event?: string) => !!event && gone.has(event.slice(0, SHORT));
 }
 export function mergeKept(...sets: Kept[][]): Kept[] {
   const seen = new Map<string, Kept>();
@@ -69,7 +107,9 @@ const day = (ms: number) => new Date(ms).toDateString();
  * The versions of one world that may go: all but the newest few, the last one of each of the few latest days before
  * those, the ones kept by hand, and the ones in use (`open`, by their hash). Only versions the account has count.
  */
-export function mayGo(rows: Entry[], o: Older, open: ReadonlySet<string> = new Set()): Entry[] {
+export function mayGo(rows: Entry[], o: Older, open: ReadonlySet<string> = new Set(), now = Date.now()): Entry[] {
+  // Saved by a clock that is ahead: every save since has the day after it, and the days say nothing.
+  if (rows.some((r) => r.event && r.date > now + 60 * 60_000)) return [];
   const mine = rows.filter((r) => r.event).sort((a, b) => b.date - a.date || a.root.localeCompare(b.root));
   const first = mine.slice(0, STAY.newest), rest = mine.slice(STAY.newest), days = new Set<string>();
   // A day that the newest ones already reach back to isn't an earlier one.
@@ -88,13 +128,13 @@ export function allThatMayGo(rows: Entry[], o: Older, open?: ReadonlySet<string>
 }
 /** Without the versions let go, which a device may still have in its own list. */
 export function withoutGone(rows: Entry[], o?: Older): Entry[] {
-  if (!o?.gone.length) return rows;
-  const gone = new Set(o.gone.map((g) => g.event));
-  return rows.filter((r) => !r.event || !gone.has(r.event));
+  const gone = goneFrom(o);
+  return o?.gone.length ? rows.filter((r) => !gone(r.event)) : rows;
 }
-/** This device's free slots that can be used by now, the best fitting for `n` pieces first. */
+/** This device's free slots that can be used by now: the smallest that holds `n` pieces first, then the largest. */
 export function fitting(o: Older, by: string, n: number, now = Date.now()): Free[] {
-  return o.free.filter((f) => f.by === by && now - f.at >= SETTLED).sort((a, b) => Math.abs(a.n - n) - Math.abs(b.n - n) || b.n - a.n || a.at - b.at);
+  return o.free.filter((f) => f.by === by && now - f.at >= SETTLED)
+    .sort((a, b) => Number(b.n >= n) - Number(a.n >= n) || (a.n >= n ? a.n - b.n : b.n - a.n) || a.at - b.at);
 }
 /** Slots nobody has used for long become this device's. It can use them once that has settled. */
 export function takeOver(o: Older, by: string, now = Date.now()): Older {
@@ -112,7 +152,13 @@ export function thisDevice(store: Pick<Storage, "getItem" | "setItem">, prefix: 
       return Array.isArray(all) ? all.filter((s) => typeof s === "string") : [];
     };
     used();
-    return { id: me, used, use: (slots: string) => store.setItem(list, JSON.stringify([slots, ...used()].slice(0, 300))) };
+    return {
+      id: me,
+      used,
+      /** Throws where the device is full. */
+      use: (slots: string) => store.setItem(list, JSON.stringify([slots, ...used()].slice(0, 300))),
+      forget: (slots: string) => store.setItem(list, JSON.stringify(used().filter((s) => s !== slots))),
+    };
   } catch {
     return;
   }
@@ -125,5 +171,5 @@ export function roomQuestion(going: Entry[]) {
   return "Make room by letting " + (going.length === 1 ? "1 older version" : going.length.toLocaleString("en-US") + " older versions") + " go? " +
     some.map((w) => w.name + ": " + w.n).join(", ") + (rest.length ? ", and " + rest.reduce((n, w) => n + w.n, 0) + " in " + rest.length + " more" : "") +
     ". Each world keeps its " + STAY.newest + " newest saves, the last save of each of " + STAY.days + " earlier days, and every version you named." +
-    " New saves then take the place of older ones, now and from here on. That can't be undone.";
+    " New saves then take the place of older ones, now and from here on. That can't be undone, and links to those versions stop working.";
 }

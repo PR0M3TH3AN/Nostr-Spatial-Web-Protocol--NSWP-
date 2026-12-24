@@ -3,7 +3,7 @@ import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicK
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
-import { allThatMayGo, mayGo, none, olderSlot, packOlder, roomQuestion, thisDevice, unpackOlder, type Older } from "../src/older.js";
+import { allThatMayGo, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
 import { Full, saysFull, saysToday, Signings, Today, Unsent } from "../src/sending.js";
 import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
 
@@ -17,10 +17,16 @@ function setup() {
   const key = crypto.getRandomValues(new Uint8Array(32)), pubkey = getPublicKey(key), conversationKey = getConversationKey(key, pubkey);
   const at = (slot: string) => saveAddress(conversationKey, origin, slot), read = (e: NostrEvent) => openSave(e, { conversationKey, world: origin, pubkey });
   const db = new Map(DEFAULT_RELAYS.map((r) => [r, new Map<string, NostrEvent>()]));
-  const net = { signed: [] as string[], silent: new Set<string>(), refuse: (_relay: string, _slot: string, _isNew: boolean): string | undefined => undefined };
+  const net = { signed: [] as string[], silent: new Set<string>(), refuse: (_relay: string, _slot: string, _isNew: boolean): string | undefined => undefined,
+    /** What happens elsewhere between a look and the save that follows it. */
+    meanwhile: undefined as undefined | ((slot: string) => Promise<unknown>) };
   const signer = {
     state: "unlocked" as const, pubkey, guest: false, device: false, sign: async () => null, find: async (slot: string) => at(slot), open: async (e: NostrEvent) => read(e),
-    save: async (slot: string, data: string) => (net.signed.push(slot), finalizeEvent(sealSave({ conversationKey, world: origin, slot, data, now: ++clock })!, key)),
+    save: async (slot: string, data: string) => {
+      await net.meanwhile?.(slot);
+      net.signed.push(slot);
+      return finalizeEvent(sealSave({ conversationKey, world: origin, slot, data, now: ++clock })!, key);
+    },
   };
   const query = async (urls: string[], filter: Filter | Filter[]) => {
     const f = Array.isArray(filter) ? filter[0]! : filter, answering = urls.filter((u) => db.has(u) && !net.silent.has(u));
@@ -46,7 +52,7 @@ function setup() {
       c.waits = [0, 1, 1];
       c.unsent = new Unsent(store, "sending");
       c.signings = new Signings(undefined);
-      c.device = { id: me, used: () => used, use: (s) => used.push(s) };
+      c.device = { id: me, used: () => used, use: (s) => used.push(s), forget: (s) => used.splice(used.indexOf(s), 1) };
       if (chars) c.most = { parts: 48, chars };
       return c;
     };
@@ -100,7 +106,7 @@ test("the five newest stay, the last one of each of five earlier days, what was 
 });
 
 test("the list of older versions comes back as it was, and one that isn't understood lets nothing go", async () => {
-  const o: Older = { agreed: 5, kept: [{ event: "a".repeat(64), at: 2, name: "Storm" }], gone: [{ event: "b".repeat(64), at: 3 }], free: [{ event: "b".repeat(64), base: "c".repeat(24), n: 7, by: "d".repeat(24), at: 3 }] };
+  const o: Older = { agreed: 5, kept: [], gone: [{ event: "b".repeat(16), at: 3 }], free: [{ event: "b".repeat(64), base: "c".repeat(24), n: 7, by: "d".repeat(24), at: 3 }] };
   expect(await unpackOlder(await packOlder(o))).toEqual(o);
   await expect(unpackOlder("fg2:abc")).rejects.toThrow("Unknown list");
   await expect(unpackOlder(await packOlder({ ...o, free: [{ ...o.free[0]!, base: "x" }] }))).rejects.toThrow("Damaged list");
@@ -129,7 +135,7 @@ test("nothing goes before the owner says yes, and then only what was shown", asy
   expect((await older()).free).toHaveLength(4);
 });
 
-test("new saves stand where older ones stood, two minutes later at the earliest, and take no more room", async () => {
+test("new saves stand where older ones stood, five minutes later at the earliest, and take no more room", async () => {
   const { device, net, db } = setup(), drawn = new Map(), a = device(), c = () => a(180), start = await saves(c, 12, drawn);
   await c().makeRoom(new Set((await c().wouldGo()).map((r) => r.event!)));
   net.signed.length = 0;
@@ -143,7 +149,10 @@ test("new saves stand where older ones stood, two minutes later at the earliest,
   const room = db.get(BITRELAY)!.size, old = new Set(pieces(net.signed).map(base));
   expect(old.size).toBe(1);
   ({ last, rows } = await saves(c, 14, drawn, early, rows));
-  expect(db.get(BITRELAY)!.size - room).toBeLessThan(12);
+  const then = db.get(BITRELAY)!.size;
+  ({ last, rows } = await saves(c, 14, drawn, last, rows));
+  expect(then - room).toBeLessThan(20);
+  expect(db.get(BITRELAY)!.size - then).toBeLessThan(5);
   const left = await whole(c(), drawn);
   expect(left.length).toBeGreaterThanOrEqual(5);
   expect(left.length).toBeLessThanOrEqual(8);
@@ -280,20 +289,33 @@ test("a named version stays, on every device, until its name is taken away", asy
 });
 
 test("a full account: after the yes the save goes in the place of older ones, though BitRelay has no room for more", async () => {
-  const { device, net, held } = setup(), drawn = new Map(), a = device(), start = await saves(a, 12, drawn);
+  const { device, net, held, listed } = setup(), drawn = new Map(), a = device(), start = await saves(a, 12, drawn);
   net.refuse = (relay, _slot, isNew) => (relay !== BITRELAY || isNew ? "rejected: restricted: your 2 MB on BitRelay is full. Delete old records" : undefined);
   const doc = await draw(start.last), rows = await a().index();
   drawn.set(doc.info.root, doc);
   let got = await a().save(doc, rows).then(() => null, (e: unknown) => e as Full);
   expect(got).toBeInstanceOf(Full);
   expect(got!.after! - now).toBeGreaterThan(50 * 60_000);
-  // The list of older versions is a new save, and small: BitRelay has to have room for it once.
-  const full = net.refuse;
-  net.refuse = (relay, slot, isNew) => (slot === olderSlot ? undefined : full(relay, slot, isNew));
+  // The list of older versions is new to BitRelay, which has room for it once the list of worlds is shorter.
+  const full = net.refuse, was = (await a().index()).length;
+  let shorter = false;
+  net.refuse = (relay, slot, isNew) => {
+    if (relay === BITRELAY && slot === indexSlot) shorter = true;
+    return slot === olderSlot && shorter && room ? undefined : full(relay, slot, isNew);
+  };
+  // Not even then: all of them are in the list again.
+  let room = false;
+  await expect(a().makeRoom(new Set((await a().wouldGo()).map((r) => r.event!)))).rejects.toBeInstanceOf(Full);
+  expect((await listed()).length).toBe(was);
+  expect(held(BITRELAY, olderSlot)).toBeUndefined();
+  room = true;
+  shorter = false;
   await a().makeRoom(new Set((await a().wouldGo()).map((r) => r.event!)));
+  expect(held(BITRELAY, olderSlot)).toBeTruthy();
+  expect((await listed()).length).toBeLessThan(was);
   got = await a().save(doc, rows).then(() => null, (e: unknown) => e as Full);
   expect(got).toBeInstanceOf(Full);
-  expect(got!.after! - now).toBeLessThan(3 * 60_000);
+  expect(got!.after! - now).toBeLessThan(6 * 60_000);
   now = got!.after!;
   const all = await a().save(doc, rows);
   expect(all[0]!.root).toBe(doc.info.root);
@@ -371,4 +393,176 @@ test("a browser that keeps nothing has no number, so nothing can be let go there
   expect(thisDevice(store, "forge:user:b:")!.used()).toEqual([]);
   expect(thisDevice({ getItem: () => null, setItem: () => {} }, "forge:")).toBeUndefined();
   expect(thisDevice({ getItem: () => { throw Error("closed"); }, setItem: () => {} }, "forge:")).toBeUndefined();
+});
+
+/** Once, at the next save into such a slot. */
+function once(net: { meanwhile?: (slot: string) => Promise<unknown> }, which: RegExp, what: () => Promise<unknown>) {
+  let done = false;
+  net.meanwhile = async (slot) => {
+    if (done || !which.test(slot)) return;
+    done = true;
+    await what();
+  };
+  return () => done;
+}
+/** Twelve saves of a world, seven of them let go long enough ago. */
+async function madeRoom(chars = 180) {
+  const all = setup(), drawn = new Map<string, Document>(), a = all.device(), b = all.device(), c = () => a(chars), start = await saves(c, 12, drawn);
+  await c().makeRoom(new Set((await c().wouldGo()).map((r) => r.event!)));
+  now += 6 * 60_000;
+  const doc = await draw(start.last), rows = await c().index();
+  drawn.set(doc.info.root, doc);
+  all.net.signed.length = 0;
+  return { ...all, drawn, a: c, b: () => b(chars), doc, rows, start };
+}
+
+test("a save that takes hours keeps its places: they are out of the list before the first piece is written", async () => {
+  const { net, a, b, doc, rows, drawn, older } = await madeRoom(), other = await draw();
+  drawn.set(other.info.root, other);
+  let left = 0;
+  const met = once(net, /^fg-v-[0-9a-f]{24}-2$/, async () => {
+    left = (await older()).free.length;
+    now += 2 * 60 * 60_000;
+    // The other device takes over what nobody used, and by its next save it uses it.
+    await b().save(other, await b().index());
+    now += 6 * 60_000;
+    const next = await draw(other);
+    drawn.set(next.info.root, next);
+    await b().save(next, await b().index());
+  });
+  const mine = async () => a().save(doc, rows).catch(async () => a().save(doc, await a().index()));
+  await mine();
+  expect(met()).toBe(true);
+  expect(left).toBe(6);
+  expect((await whole(a(), drawn)).map((r) => r.root)).toEqual(expect.arrayContaining([doc.info.root, other.info.root]));
+});
+
+test("another device wrote the old list back and has these places now: the save stops there, and goes on elsewhere", async () => {
+  const { net, a, b, doc, rows, drawn, older, put } = await madeRoom(), before = await older(), theirs = b().device!.id;
+  const met = once(net, /^fg-v-[0-9a-f]{24}-2$/, async () => {
+    await put(olderSlot, await packOlder({ ...before, free: before.free.map((f) => ({ ...f, by: theirs, at: now })) }));
+    now += 2 * 60_000;
+  });
+  await expect(a().save(doc, rows)).rejects.toThrow("Paused");
+  expect(met()).toBe(true);
+  const first = base(pieces(net.signed)[0]!);
+  net.signed.length = 0;
+  await a().save(doc, rows);
+  expect(pieces(net.signed).map(base)).not.toContain(first);
+  await whole(a(), drawn);
+});
+
+test("named on one device while another lets it go, or takes its place: the name wins and the version opens", async () => {
+  const { net, device } = setup(), drawn = new Map<string, Document>(), a = device(), b = device(), start = await saves(a, 9, drawn);
+  const shown = await a().wouldGo(), third = shown[1]!;
+  const met = once(net, /^forge-older-v1$/, () => b().keep(third.event!, "Before the storm"));
+  await a().makeRoom(new Set(shown.map((r) => r.event!)));
+  expect(met()).toBe(true);
+  net.meanwhile = undefined;
+  now += 6 * 60_000;
+  // The list it had left has it again with the next save of a device that knows it.
+  await saves(a, 8, drawn, start.last, start.rows);
+  now += 6 * 60_000;
+  expect((await a().exact(third.event!)).info.root).toBe(third.root);
+  expect((await whole(a(), drawn)).some((r) => r.event === third.event)).toBe(true);
+});
+
+test("let go on one device while another names it: the one that names it is told, or the name wins", async () => {
+  const { net, device, drawn, b, a } = { ...(await madeRoom()) };
+  expect(device).toBeTruthy();
+  const rows = await b().index(), row = rows[4]!;
+  const met = once(net, /^forge-kept-v1$/, async () => {
+    const doc = await draw(drawn.get(rows[0]!.root));
+    drawn.set(doc.info.root, doc);
+    await a().save(doc, rows);
+    const c = a() as unknown as { index(): Promise<Entry[]>; letGo(r: Entry[]): Promise<void> };
+    await c.index();
+    await c.letGo([row]);
+  });
+  await b().keep(row.event!, "Mine");
+  expect(met()).toBe(true);
+  net.meanwhile = undefined;
+  now += 6 * 60_000;
+  await saves(a, 10, drawn, undefined, await a().index());
+  expect((await a().exact(row.event!)).info.root).toBe(row.root);
+});
+
+test("a full device can't note down which places it uses: the save goes into new ones", async () => {
+  const { net, a, doc, rows, drawn, older } = await madeRoom(), c = a(), free = (await older()).free;
+  c.device = { ...c.device!, use: () => { throw new DOMException("full", "QuotaExceededError"); } };
+  expect((await c.save(doc, rows))[0]!.root).toBe(doc.info.root);
+  expect(free.map((f) => f.base)).not.toContain(base(pieces(net.signed)[0]!));
+  await whole(a(), drawn);
+});
+
+test("a version opened while a save is on its way isn't let go by it", async () => {
+  const { net, a, doc, rows, drawn } = await madeRoom(), all = await saves(a, 1, drawn, doc, await a().save(doc, rows));
+  const c = a(), next = await draw(all.last), oldest = all.rows.at(-1)!, open = new Set<string>();
+  drawn.set(next.info.root, next);
+  c.open = () => open;
+  const met = once(net, /^fg-v-/, async () => void open.add(oldest.root));
+  await c.save(next, all.rows);
+  expect(met()).toBe(true);
+  expect((await whole(a(), drawn)).some((r) => r.root === oldest.root)).toBe(true);
+});
+
+test("nothing is let go for a save that doesn't arrive", async () => {
+  const { net, a, doc, rows, drawn, older } = await madeRoom(), two = await saves(a, 1, drawn, doc, await a().save(doc, rows));
+  const next = await draw(two.last), gone = (await older()).gone.length;
+  drawn.set(next.info.root, next);
+  net.refuse = (_, slot) => (slot === indexSlot ? "rejected: error: slow" : undefined);
+  await expect(a().save(next, two.rows)).rejects.toThrow();
+  expect((await older()).gone).toHaveLength(gone);
+  net.refuse = () => undefined;
+  await a().save(next, two.rows);
+  expect((await older()).gone.length).toBeGreaterThan(gone);
+});
+
+test("a clock that was a day ahead: nothing goes by itself, since the days say nothing", () => {
+  const rows = Array.from({ length: 9 }, (_, i) => entry(100 + i, noon - i * 60_000));
+  expect(mayGo(rows, none())).toHaveLength(4);
+  expect(mayGo([entry(99, noon + DAY), ...rows], none())).toEqual([]);
+});
+
+test("BitRelay silent: no name is written over another device's, and nobody is told it worked", async () => {
+  const { net, a, b, older, held, read } = await madeRoom(), rows = await a().index(), names = async () => (await unpackKept(read(held(BITRELAY, keptSlot)!)!.data)).map((k) => k.name);
+  await b().keep(rows[4]!.event!, "Theirs");
+  net.silent.add(BITRELAY);
+  await expect(a().keep(rows[3]!.event!, "Mine")).rejects.toThrow("BitRelay can't be reached");
+  net.silent.clear();
+  expect(await names()).toEqual(["Theirs"]);
+  await a().keep(rows[3]!.event!, "Mine");
+  expect((await names()).sort()).toEqual(["Mine", "Theirs"]);
+  expect((await older()).agreed).toBeGreaterThan(0);
+});
+
+test("the lists stay small enough to save, however many versions were let go or named", async () => {
+  const hex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const free = Array.from({ length: 128 }, (_, i) => ({ event: hex(32), base: hex(12), n: 7, by: hex(12), at: noon - i * 7919 }));
+  // The oldest ones let go are those whose places aren't used yet.
+  const gone = [...Array.from({ length: 3000 }, (_, i) => ({ event: hex(32), at: noon - i * 104729 })), ...free.map((f) => ({ event: f.event, at: 1 }))];
+  const text = await packOlder({ agreed: 1, kept: [], gone, free }), back = await unpackOlder(text);
+  expect(text.length).toBeLessThanOrEqual(32768);
+  expect(back.gone.length).toBeGreaterThan(400);
+  expect(back.gone[0]!.event).toBe(gone[0]!.event.slice(0, 16));
+  expect(free.every((f) => back.gone.some((g) => f.event.startsWith(g.event)))).toBe(true);
+  const kept = Array.from({ length: 150 }, (_, i) => ({ event: hex(32), at: i, name: hex(30) }));
+  const names = await packKept([...kept, ...Array.from({ length: 300 }, (_, i) => ({ event: hex(32), at: i, name: null }))]);
+  expect(names.length).toBeLessThanOrEqual(32768);
+  expect((await unpackKept(names)).filter((k) => k.name)).toHaveLength(150);
+  await expect(packKept([...kept, { event: hex(32), at: 1, name: "One more" }])).rejects.toThrow("150 versions by name");
+});
+
+test("BitRelay full, the others not: after the press it has the list of older versions too, or nothing could be used again", async () => {
+  const { device, net, held, older } = setup(), drawn = new Map(), a = device();
+  await saves(a, 12, drawn);
+  let shorter = false;
+  net.refuse = (relay, slot, isNew) => {
+    if (relay === BITRELAY && slot === indexSlot) shorter = true;
+    return relay === BITRELAY && isNew && !shorter ? "rejected: restricted: your 2 MB on BitRelay is full" : undefined;
+  };
+  await a().makeRoom(new Set((await a().wouldGo()).map((r) => r.event!)));
+  expect(held(BITRELAY, olderSlot)).toBeTruthy();
+  expect((await older()).free).toHaveLength(7);
+  await whole(a(), drawn);
 });

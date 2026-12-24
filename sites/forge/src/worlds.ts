@@ -35,7 +35,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
 import { Late, Signings, unconfirmed, Unsent, type Wanted, Full, Today } from "./sending.js";
-import { allThatMayGo, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
+import { allThatMayGo, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { isHex64 } from "@nswp/core";
 import {
   checked,
@@ -294,7 +294,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function connect() {
     const cloud = new Cloud(signer), name = localPrefix(who) + "kept";
     cloud.device = thisDevice(localStorage, localPrefix(who));
-    cloud.open = new Set([active?.root, f.root, level?.root].filter((r): r is string => !!r));
+    cloud.open = () => new Set([active?.root, f.root, level?.root].filter((r): r is string => !!r));
     try {
       const all: unknown = JSON.parse(localStorage.getItem(name) ?? "[]");
       cloud.kept = (Array.isArray(all) ? all : []).filter((k: Kept) => k && isHex64(k.event) && Number.isSafeInteger(k.at) && (k.name === null || !!title(k.name)));
@@ -313,39 +313,49 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     } catch {
       /* The account has them. */
     }
-    const gone = new Set(older.gone.map((g) => g.event));
-    if (rows.some((r) => r.event && gone.has(r.event))) {
+    const was = goneFrom(older), gone = new Set([...rows, ...library().list()].filter((r) => was(r.event)).map((r) => r.event!));
+    if (gone.size) {
       const here = new Set(await device.roots(localPrefix(owner)).catch(() => []));
       check(owner);
       rows = released(rows, gone, here);
       await library().release(gone, here).catch(() => {});
     }
-    going = cloud.device && !older.agreed ? allThatMayGo(living(rows, marks), older, cloud.open) : [];
+    going = cloud.device && !older.agreed ? allThatMayGo(living(rows, marks), older, cloud.open()) : [];
     if (!going.length) makingRoom = false;
   }
   function makeRoom() {
     const asked = new Set(going.map((r) => r.event!));
+    const owner = who;
     return run("Making room…", async () => {
       await hold();
-      const owner = who, cloud = connect(), n = await cloud.makeRoom(asked);
       check(owner);
-      await settle(cloud);
-      check(owner);
-      makingRoom = false;
-      // One that waits for room can go in their place a little later.
-      tries = 0;
-      goOnSending(130);
-      say(plural(n, "older version") + " let go · New saves take their place");
+      await alone(owner!, async () => {
+        check(owner);
+        const cloud = connect(), n = await cloud.makeRoom(asked);
+        check(owner);
+        await settle(cloud);
+        check(owner);
+        makingRoom = false;
+        // One that waits for room can go in their place a little later.
+        tries = 0;
+        goOnSending(320);
+        say(plural(n, "older version") + " let go · New saves take their place");
+      });
     });
   }
   function keepVersion(row: Entry, name: string | null) {
+    const owner = who;
     return run(name === null ? "Changing…" : "Keeping this version…", async () => {
       await hold();
-      const owner = who, cloud = connect();
-      await cloud.keep(row.event!, name);
       check(owner);
-      await settle(cloud);
-      say(name === null ? "It makes room like any other version now" : "Kept as “" + name + "”");
+      await alone(owner!, async () => {
+        check(owner);
+        const cloud = connect();
+        await cloud.keep(row.event!, name);
+        check(owner);
+        await settle(cloud);
+        say(name === null ? "It makes room like any other version now" : "Kept as “" + name + "”");
+      });
     });
   }
   // What another device deleted or brought back holds here too, and is kept for when the account can't be reached.
@@ -509,6 +519,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     sending?.cloud.stop();
     await sending?.done;
   }
+  /**
+   * Two pages of one browser share what is unfinished, and which places are in use: only one at a time writes a world to the
+   * account. `wait`: how long for the other one, in ms; 0 asks once. Whether it ran.
+   */
+  async function alone(owner: string, work: () => Promise<unknown>, wait = 15_000): Promise<boolean> {
+    if (!navigator.locks) return await work(), true;
+    let ran = false;
+    const mine = async (lock: Lock | null) => { if (lock) ran = true, await work(); };
+    await navigator.locks.request("forge-account:" + owner, wait ? { signal: AbortSignal.timeout(wait) } : { ifAvailable: true }, mine).catch((e) => {
+      if (ran || !wait) throw e;
+      throw Error("Another page of the Forge is saving. Try again when it has finished.");
+    });
+    return ran;
+  }
   /** What helps when there is no room: letting older versions go, or some of those kept by hand. */
   const roomHint = () => going.length ? " My Worlds → Make room." : older?.agreed && older.kept.filter((k) => k.name !== null).length >= 5 ? " The versions you named take room too." : "";
   const safeHere = (root: string) => (noRoom.has(root) ? "Keep this page open, this device is full. " : "Safe on this device. ");
@@ -545,8 +569,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       void sendNext(owner);
     }, Math.min(seconds, 3700) * 1000);
   }
+  let asking = false;
   async function sendNext(owner: string) {
+    if (sending || asking || owner !== who) return;
+    asking = true;
+    // Another page is saving: this one looks again later, and finds what that one left.
+    try {
+      if (!await alone(owner, () => (asking = false, sendOne(owner)), 0)) goOnSending(20);
+    } finally {
+      asking = false;
+    }
+  }
+  async function sendOne(owner: string) {
     if (sending || owner !== who) return;
+    if (busy) return goOnSending(5);
     // The one just saved, then the one that has waited longest.
     const list = unsent(owner), first = waiting, noted = first && list.of(first.info.world);
     const next = noted?.info.root === first?.info.root ? noted ?? list.all().at(-1) : first;

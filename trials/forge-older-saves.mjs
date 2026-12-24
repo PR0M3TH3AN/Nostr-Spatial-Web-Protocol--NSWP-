@@ -9,7 +9,7 @@ import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 import { simulateAccount, kept } from "./forge-private.mjs";
 import { newRecipe, stateRoot } from "../sites/forge/src/voxel/recipe.ts";
 import { fileOf, id, pack, packIndex, thumbnail, unpackShelf } from "../sites/forge/src/library.ts";
-import { unpackOlder } from "../sites/forge/src/older.ts";
+import { goneFrom, unpackKept, unpackOlder } from "../sites/forge/src/older.ts";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -98,7 +98,7 @@ try {
   await press("fg-keep", "Before the storm");
   got = await until(note, (s) => s.includes("Kept as"));
   check("a version is kept by name", got.includes("Kept as “Before the storm”"), got);
-  const storm = (await unpackOlder(kept.read("forge-older-v1").data)).kept[0].event;
+  const storm = (await unpackKept(kept.read("forge-kept-v1").data))[0].event;
   if (!(await label("fg-room"))) { await press("fg-back"); await press("fg-back"); }
   got = await until(() => label("fg-room"), Boolean);
   check("and is no longer among those to go", got === "Make room · 10 older versions…", got);
@@ -110,9 +110,17 @@ try {
   check("11 stay, the named one too", left.length === 11 && left.some((r) => r.event === storm), left.length);
   check("the offer is gone", !(await label("fg-room")));
   await picture("older-4-done");
-  // The next save, three minutes later.
-  await page.evaluate(() => { window.later = 180_000; });
+  // The next save, six minutes later. Another page of this browser is saving: this one waits for it.
+  await page.evaluate(() => {
+    window.later = 360_000;
+    const owner = Object.keys(localStorage).map((k) => /^forge:user:([0-9a-f]{64}):/.exec(k)?.[1]).find(Boolean);
+    return new Promise((held) => void navigator.locks.request("forge-account:" + owner, () => (held(), new Promise((go) => (window.letGoOfIt = go)))));
+  });
+  const wrote = kept.db.size, stood = [...kept.db.keys()].join();
   await press("fg-as", "After the storm");
+  await page.waitForTimeout(6000);
+  check("while another page saves, this one writes nothing", kept.db.size === wrote && [...kept.db.keys()].join() === stood);
+  await page.evaluate(() => window.letGoOfIt());
   got = await until(() => list(), (all) => all.length === 12, 40000);
   const fresh = got.find((r) => r.name === "After the storm"), free = older.free.map((f) => "fg-v-" + f.base);
   const where = [...bases.values()].find((b) => free.includes(b) && JSON.parse(kept.read(b).data).ids && fresh && !left.some((r) => bases.get(r.event) === b) && ![...bases].some(([e, x]) => x === b && kept.db.has(e)));
@@ -135,25 +143,25 @@ try {
       await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 });
       return until(() => label("fg-tile-0"), Boolean);
     };
-    const letGo = new Set((await unpackOlder(kept.read("forge-older-v1").data)).gone.map((g) => g.event)), before = (await list()).map((r) => r.event);
+    const all = await unpackOlder(kept.read("forge-older-v1").data), letGo = goneFrom(all), before = (await list()).map((r) => r.event);
     got = await visit(process.env.OLD);
-    check("versions were let go before", letGo.size === 10, letGo.size);
+    check("versions were let go before", all.gone.length === 10, all.gone.length);
     check("the build before shows the same worlds", got.startsWith("After the storm"), got);
     await press("fg-tile-0");
     await press("fg-open");
     got = await until(() => page.evaluate(() => window.__nswpTest.state.forge?.root), (r) => r === fresh?.root);
     check("and opens the newest", got === fresh?.root, got);
-    await page.evaluate(() => { window.later = 400_000; });
+    await page.evaluate(() => { window.later = 800_000; });
     // Its buttons rest until the world is open.
     await until(note, (s) => s.startsWith("Opened"));
     const pressed = await until(() => press("fg-as", "Saved by the build before"), Boolean);
     check("its Save as takes the press", !!pressed);
     got = await until(list, (all) => all.some((r) => r.name === "Saved by the build before"), 60000);
-    check("it saves, and no version is lost or comes back", got.length === before.length + 1 && before.every((e) => got.some((r) => r.event === e)) && !got.some((r) => letGo.has(r.event)), got.length + " of " + (before.length + 1) + "; " + (await note()));
+    check("it saves, and no version is lost or comes back", got.length === before.length + 1 && before.every((e) => got.some((r) => r.event === e)) && !got.some((r) => letGo(r.event)), got.length + " of " + (before.length + 1) + "; " + (await note()));
     check("every version in the list can still be read", got.every((r) => kept.db.has(r.event)));
     got = await visit(dist);
     check("this build shows that save first", got.startsWith("Saved by the build before"), got);
-    const names = (await unpackOlder(kept.read("forge-older-v1").data)).kept.map((k) => k.name);
+    const names = (await unpackKept(kept.read("forge-kept-v1").data)).map((k) => k.name);
     check("and still knows the named version", names.includes("Before the storm"), names.join());
   }
   check("no page errors", !errors.length, errors.join(" | "));

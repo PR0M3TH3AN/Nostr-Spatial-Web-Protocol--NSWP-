@@ -28,7 +28,7 @@ import {
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
 import { Late, Signings, type Sending, type Unsent, Full, saysFull, saysToday, Today } from "./sending.js";
-import { allThatMayGo, fitting, keptName, mayGo, mergeKept, none, olderSlot, packOlder, SETTLED, takeOver, UNUSED, unpackOlder, withoutGone, type Free, type Kept, type Older } from "./older.js";
+import { allThatMayGo, fitting, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
 import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
@@ -104,6 +104,7 @@ export type Looked = { rows: Entry[]; found: Entry[]; broken: number; newer: num
 const HEAD_CHARS = 2000,
   PAGE = 50,
   MOST_PAGES = 40;
+const sameFree = (a: Free, b: Free) => a.base === b.base && a.event === b.event && a.by === b.by && a.at === b.at;
 export class Cloud {
   private owner: string;
   private own: string[] = [];
@@ -128,11 +129,11 @@ export class Cloud {
    * This device, by a random number, and the slots it began to use again: slots that are free belong to one device at a
    * time, and are used once. Without this none are.
    */
-  device?: { id: string; used: () => string[]; use: (slots: string) => void };
+  device?: { id: string; used: () => string[]; use: (slots: string) => void; forget: (slots: string) => void };
   /** The versions kept by hand that this device knows of. */
   kept: Kept[] = [];
-  /** The versions in use here, by hash. */
-  open: ReadonlySet<string> = new Set();
+  /** The versions in use here, by hash. Asked each time: another may be opened while a save is on its way. */
+  open: () => ReadonlySet<string> = () => new Set();
   /** The saves BitRelay didn't take for want of room, and what it said. */
   private missed = new Map<string, "full" | "today">();
   /** Saved, but not on BitRelay: it is full, or takes no more today. */
@@ -254,55 +255,104 @@ export class Cloud {
     return living(rows, marks);
   }
   private async readOlder(): Promise<Older> {
-    const e = (await this.read({ "#d": [await this.address(olderSlot)], limit: 4 }))[0];
-    const o = e ? await unpackOlder((await this.opened(e, olderSlot)).data) : none();
-    return { ...o, kept: mergeKept(o.kept, this.kept) };
+    const [book, names] = await Promise.all([olderSlot, keptSlot].map(async (s) => (await this.read({ "#d": [await this.address(s)], limit: 4 }))[0]));
+    return this.olderFrom(book, names);
+  }
+  private async olderFrom(book?: NostrEvent, names?: NostrEvent): Promise<Older> {
+    return withNames(book ? await unpackOlder((await this.opened(book, olderSlot)).data) : none(), names ? await unpackKept((await this.opened(names, keptSlot)).data) : [], this.kept);
+  }
+  /**
+   * The newest save in each of these slots, as BitRelay and most other relays have them. A single relay may be behind, or
+   * silent, and something written after a look at that one would undo what another device did.
+   */
+  private async surely(slots: string[]) {
+    // Which relays are the owner's own.
+    if (!this.own.length) await this.listed();
+    const at = await Promise.all(slots.map((s) => this.address(s))), { here, there, enough } = await this.sides(at);
+    if (!enough) throw new Late("BitRelay can't be reached. Older versions stay as they are. Try again later.");
+    return at.map((d) => [here.at(d), there.at(d)].filter((e) => !!e).sort(newest)[0]);
+  }
+  private async sides(addresses: string[]) {
+    const others = [...new Set([...this.own, ...DEFAULT_RELAYS])].filter((r) => r !== BITRELAY).slice(0, 8);
+    const [here, there] = await Promise.all([this.standing([BITRELAY], addresses), this.standing(others, addresses)]);
+    return { here, there, enough: here.answered > 0 && there.answered * 2 > others.length };
   }
   private async writeOlder(change: (now: Older) => Older) {
-    // Read again right before: another device may have written it.
-    await this.listed();
-    if (!this.older) throw new Late("The list of older versions couldn't be read.");
-    const next = change(this.device ? takeOver(this.older, this.device.id) : this.older);
+    const [book, names] = await this.surely([olderSlot, keptSlot]), o = await this.olderFrom(book, names);
+    const next = change(this.device ? takeOver(o, this.device.id) : o);
+    // What this device has begun to use is out of the list, also where another device wrote it back.
+    next.free = next.free.filter((f) => !this.wasUsed(f));
     await this.put(olderSlot, await packOlder(next));
     this.older = next;
-    this.kept = next.kept;
   }
   /** Keep a version by hand under this name, or (no name) no longer. */
   async keep(event: string, name: string | null) {
-    await this.writeOlder((o) => {
-      if (name !== null && o.gone.some((g) => g.event === event)) throw Error("This version has just made room for a newer one.");
-      return { ...o, kept: mergeKept(o.kept, [{ event, name, at: Math.max(Date.now(), ...o.kept.filter((k) => k.event === event).map((k) => k.at + 1)) }]) };
-    });
+    const [book, names] = await this.surely([olderSlot, keptSlot]), o = await this.olderFrom(book, names);
+    if (name !== null && goneFrom(o)(event)) throw Error("This version has just made room for a newer one.");
+    const kept = mergeKept(o.kept, [{ event, name, at: Math.max(Date.now(), ...o.kept.filter((k) => k.event === event).map((k) => k.at + 1)) }]);
+    await this.put(keptSlot, await packKept(kept));
+    this.kept = kept;
+    this.older = withNames(o, kept);
   }
   /** The versions that would go now, in all worlds. */
   async wouldGo() {
     const rows = await this.index();
-    return this.older ? allThatMayGo(rows, this.older, this.open) : [];
+    return this.older ? allThatMayGo(rows, this.older, this.open()) : [];
   }
   /**
    * The owner said yes: these go, now and from here on by themselves. Only ones that were shown (`asked`, by their saves)
    * go now. First it is written down which they are, then they leave the list, and only later are their slots used.
    */
   async makeRoom(asked: ReadonlySet<string>) {
-    const going = (await this.wouldGo()).filter((r) => asked.has(r.event!));
+    const before = await this.index(), going = this.older ? allThatMayGo(before, this.older, this.open()).filter((r) => asked.has(r.event!)) : [];
     if (!this.older) throw new Late("The list of older versions couldn't be read. Nothing was let go.");
-    await this.letGo(going, true);
-    const rows = await this.listed(), rest = withoutGone(rows, this.older);
-    if (rest.length < rows.length) await this.list(rest);
+    try {
+      await this.letGo(going, true);
+    } catch (e) {
+      if (!(e instanceof Full) || !going.length) throw e;
+      // No relay has room for anything new. The list gets shorter first, then: nothing is written over by that.
+      await this.clearList(before, going);
+      try {
+        await this.letGo(going, true);
+      } catch (e) {
+        await this.list(merge(going, await this.index())).catch(() => {});
+        throw e;
+      }
+    }
+    // They are hidden everywhere by now. Where this can't be written, the next save does it.
+    await this.clearList(before).catch(() => this.check());
+    // A full BitRelay didn't take what is new to it. The list is shorter now, so there is room for this one.
+    if (this.bitrelay === "full") {
+      this.missed.clear();
+      await this.writeOlder((o) => o).catch(() => this.check());
+    }
     return going.length;
+  }
+  /** Write the list without the versions let go, and without these. Whether there were any in it. */
+  private async clearList(known: Entry[] = [], going: Entry[] = []) {
+    const [e] = await this.surely([indexSlot]);
+    if (!e) return false;
+    const { rows: listed, marks } = await unpackShelf((await this.opened(e, indexSlot)).data);
+    this.marks = marks;
+    const without = (rows: Entry[]) => withoutGone(rows, this.older).filter((r) => !going.some((g) => g.event === r.event));
+    if (without(listed).length === listed.length) return false;
+    await this.list(without(living(merge(known, listed), marks)));
+    return true;
   }
   private async letGo(going: Entry[], agreed = false) {
     if (!this.older || (!agreed && !this.older.agreed)) return;
-    const free: Free[] = [], at = Date.now();
+    const free: Free[] = [];
     for (let i = 0; i < going.length; i += 8) free.push(...(await Promise.all(going.slice(i, i + 8).map((r) => this.slotsOf(r)))).flat());
     await this.writeOlder((o) => {
+      if (!agreed && !o.agreed) throw Error("Nobody agreed to this.");
       // Named on another device meanwhile: it stays.
-      const go = new Set(going.map((r) => r.event!).filter((e) => !keptName(o, e))), known = new Set(o.free.map((f) => f.base));
+      const at = Date.now(), go = new Set(going.map((r) => r.event!).filter((e) => !keptName(o, e))), was = goneFrom(o);
+      const mine = free.filter((f) => go.has(f.event)).map((f) => ({ ...f, at })), bases = new Set(mine.map((f) => f.base));
       return {
         ...o,
         agreed: o.agreed || at,
-        gone: [...[...go].filter((e) => !o.gone.some((g) => g.event === e)).map((event) => ({ event, at })), ...o.gone],
-        free: [...free.filter((f) => go.has(f.event) && !known.has(f.base)), ...o.free.filter((f) => !this.wasUsed(f))],
+        gone: [...[...go].filter((e) => !was(e)).map((event) => ({ event, at })), ...o.gone],
+        free: [...mine, ...o.free.filter((f) => !bases.has(f.base))],
       };
     });
   }
@@ -317,8 +367,9 @@ export class Cloud {
   /** Slots that turned out to hold something else. */
   private spent = new Set<string>();
   private wasUsed = (f: Free) => this.spent.has(f.base + f.event) || !!this.device?.used().includes(f.base + f.event);
-  /** Until when slots used again may be written without another look. */
+  /** Until when slots used again may be written without another look, and which they are. `first`: what this device put in the first of them. */
   private until = 0;
+  private held?: { base: string; event: string; first: string | null };
   /** What these relays hold at these addresses, newest first, and how many of them answered to the end. */
   private async standing(relays: string[], addresses: string[]) {
     const got = relays.length ? await this.query(relays, { kinds: [SAVE_KIND], authors: [this.owner], "#d": addresses }, 15000).catch(() => null) : null;
@@ -327,39 +378,88 @@ export class Cloud {
     return { answered: relays.filter((r) => got?.relays[r] === "eose").length, at: (d: string) => events.find((e) => getTagValue(e, "d") === d) };
   }
   /**
-   * Slots of a version let go that this device may write over now. BitRelay itself must show all of it: that they are
-   * this device's, that the list doesn't have that version, and that it still stands there. No answer: none. And most
-   * of the other relays must have nothing that says otherwise: a full BitRelay may have missed the newest saves.
-   * `begun`: slots this device had begun to write, and what it last put in the first of them.
+   * What stands at these slots, and what everyone says about them, for `room` and `holds`. BitRelay itself must have the
+   * list and the list of older versions. No answer: nothing is known. And most of the other relays must answer: a full
+   * BitRelay may have missed the newest saves.
    */
-  private async room(pieces: number, begun?: { base: string; first: string | null }): Promise<Free | undefined> {
+  private async look(bases: string[]) {
+    const from = Date.now(), at = await Promise.all([indexSlot, olderSlot, keptSlot, ...bases.map((b) => "fg-v-" + b)].map((s) => this.address(s)));
+    const { here, there, enough } = await this.sides(at), [list, book] = [here.at(at[0]!), here.at(at[1]!)];
+    if (!enough || !list || !book) return;
+    const listed = new Set<string | undefined>(), books: Free[][] = [], names: Kept[][] = [this.kept];
+    for (const side of [here, there]) {
+      // An older copy than BitRelay's has been replaced, and says nothing any more. A name counts wherever it stands.
+      const l = side.at(at[0]!), b = side.at(at[1]!), n = side.at(at[2]!);
+      if (l && l.created_at >= list.created_at) for (const r of (await unpackShelf((await this.opened(l, indexSlot)).data)).rows) listed.add(r.event);
+      if (b && b.created_at >= book.created_at) books.push((await unpackOlder((await this.opened(b, olderSlot)).data)).free);
+      if (n) names.push(await unpackKept((await this.opened(n, keptSlot)).data));
+    }
+    const named = new Set(mergeKept(...names).filter((k) => k.name !== null).map((k) => k.event));
+    return {
+      from, books, wanted: (event: string) => listed.has(event) || named.has(event),
+      /** Whether nothing but these stands in the first slot: BitRelay has one of them, the others that or nothing. */
+      only: (i: number, ids: (string | null)[]) => {
+        const [mine, theirs] = [here, there].map((side) => side.at(at[3 + i]!)?.id);
+        return !!mine && ids.includes(mine) && (!theirs || ids.includes(theirs));
+      },
+    };
+  }
+  /** Slots of a version let go that this device may take now: they are its own, no list has that version, no one named it, and it still stands there. */
+  private async room(pieces: number): Promise<Free | undefined> {
     const older = this.older, mine = this.device?.id;
     if (!older?.agreed || !mine) return;
-    const from = Date.now();
-    const tries = begun ? older.free.filter((f) => f.base === begun.base && f.by === mine) : fitting(older, mine, pieces).filter((f) => !this.wasUsed(f)).slice(0, 3);
+    const tries = fitting(older, mine, pieces).filter((f) => !this.wasUsed(f)).slice(0, 3);
     if (!tries.length) return;
-    const [list, book, ...firsts] = await Promise.all([indexSlot, olderSlot, ...tries.map((f) => "fg-v-" + f.base)].map((s) => this.address(s)));
-    const others = [...new Set([...this.own, ...DEFAULT_RELAYS])].filter((r) => r !== BITRELAY).slice(0, 8), asked = [list!, book!, ...firsts];
-    const [here, there] = await Promise.all([this.standing([BITRELAY], asked), this.standing(others, asked)]);
-    if (!here.answered || there.answered * 2 <= others.length || !here.at(list!) || !here.at(book!)) return;
     try {
-      const listed = new Set<string | undefined>(), free: Free[][] = [];
-      for (const { at } of [here, there]) {
-        // An older copy than BitRelay's has been replaced, and says nothing any more.
-        const [l, b] = [list!, book!].map((d) => { const e = at(d); return e && e.created_at >= here.at(d)!.created_at ? e : undefined; });
-        if (l) for (const r of (await unpackShelf((await this.opened(l, indexSlot)).data)).rows) listed.add(r.event);
-        if (b) free.push((await unpackOlder((await this.opened(b, olderSlot)).data)).free);
-      }
-      for (const [i, f] of tries.entries()) {
-        const now = [here, there].map((side) => side.at(firsts[i]!)?.id), known = [f.event || undefined, ...(begun?.first ? [begun.first] : [])];
-        const still = known.includes(now[0]) && (now[1] === undefined || known.includes(now[1]));
-        if (!still && !begun) this.spent.add(f.base + f.event);
-        if (!still || listed.has(f.event) || !free.every((all) => all.some((x) => x.base === f.base && x.event === f.event && x.by === f.by && x.at === f.at))) continue;
-        this.until = from + UNUSED / 6;
-        return f;
+      const got = await this.look(tries.map((f) => f.base));
+      for (const [i, f] of got ? tries.entries() : []) {
+        if (!got!.only(i, [f.event])) this.spent.add(f.base + f.event);
+        else if (!got!.wanted(f.event) && got!.books.every((all) => all.some((x) => sameFree(x, f)))) return f;
       }
     } catch {
       this.check();
+    }
+  }
+  /**
+   * Take these slots out of the list before anything is written there: from then on no device is given them. Whether it
+   * worked. A device that can't note it down (it is full) takes none.
+   */
+  private async claim(f: Free): Promise<boolean> {
+    const name = f.base + f.event;
+    try {
+      this.device!.use(name);
+    } catch {
+      return false;
+    }
+    try {
+      await this.writeOlder((o) => {
+        if (!o.free.some((x) => sameFree(x, f))) throw Error("Another device has these.");
+        return { ...o, free: o.free.filter((x) => x.base !== f.base) };
+      });
+      this.held = { base: f.base, event: f.event, first: null };
+      this.until = 0;
+      return true;
+    } catch {
+      this.device!.forget(name);
+      this.check();
+      return false;
+    }
+  }
+  /**
+   * Whether the slots this device writes in are still its own. Asked again at least every `LOOK`: another device may have
+   * written the list of older versions at the same moment as this one, and it waits longer than that before it uses any.
+   */
+  private async holds(): Promise<boolean> {
+    const { held, device } = this;
+    if (!held || !device) return false;
+    try {
+      const got = await this.look([held.base]);
+      if (!got || !got.only(0, [held.event, held.first]) || got.wanted(held.event) || got.books.some((all) => all.some((f) => f.base === held.base && f.by !== device.id))) return false;
+      this.until = got.from + LOOK;
+      return true;
+    } catch {
+      this.check();
+      return false;
     }
   }
   /** What a version before this one left over in the slots used again shrinks to nearly nothing. No harm if it can't. */
@@ -368,8 +468,8 @@ export class Cloud {
     this.over = [];
     try {
       for (const name of left) {
-        if ((this.signings?.all().length ?? 0) > SAVE_LIMITS.hourly / 2 || Date.now() > this.until) return;
-        await this.put(name, "-");
+        if ((this.signings?.all().length ?? 0) > SAVE_LIMITS.hourly / 2) return;
+        await this.put(name, "-", true);
       }
     } catch {
       /* It takes a little room. */
@@ -516,6 +616,7 @@ export class Cloud {
     if (!e || !verifyEvent(e) || e.kind !== SAVE_KIND || e.pubkey !== this.owner || getTagValue(e, "d") !== d)
       throw Error("Account save unavailable. Wait a minute and try again.");
     if (piece) signedHere.set(mine, { event: e, data });
+    if (reused && this.held && name === "fg-v-" + this.held.base) this.held.first = e.id;
     // Relays can say they took it before they show it. Ask again, and send the same one again. Never sign a second.
     let took = false;
     const heard: string[] = [], publish: typeof publishEvent = async (...a) => {
@@ -530,8 +631,8 @@ export class Cloud {
     for (const [n, wait] of this.waits.entries()) {
       if (wait) await this.rest(wait);
       this.check();
-      // This page may have slept in between, and another device taken these slots over.
-      if (reused && Date.now() > this.until) throw new Late("Paused.");
+      // Signing may have taken a while, or this page slept, and another device was given these slots.
+      if (reused && Date.now() > this.until && !await this.holds()) throw new Late("Paused.");
       if (!took || n > 2) {
         const sent = await sendWell(e, { own: this.own, usual: DEFAULT_RELAYS, publish, query: this.query });
         took = sent.took > 0 || took;
@@ -595,8 +696,11 @@ export class Cloud {
   /** Full, and older versions were let go: the next try begins in their place. Whether there is any. */
   private async makeWay(world: string) {
     const mine = this.device?.id, state = this.unsent?.of(world);
-    // It was in such a place already, or there was one and it couldn't be used: nothing changes by asking again soon.
-    if (!mine || !this.older?.agreed || state?.reused || fitting(this.older, mine, 1).some((f) => !this.wasUsed(f))) return false;
+    if (!mine || !this.older?.agreed || state?.reused) return false;
+    // Let go, but still in the list: their places can be used once it is written without them.
+    if (await this.clearList()) return true;
+    // There was one, and it couldn't be used: nothing changes by asking again soon.
+    if (fitting(this.older, mine, 1).some((f) => !this.wasUsed(f))) return false;
     const could = (o: Older) => takeOver(o, mine).free.some((f) => f.by === mine && !this.wasUsed(f));
     if (!could(this.older)) return false;
     if (this.older.free.some((f) => f.by !== mine)) await this.writeOlder((o) => o);
@@ -654,13 +758,14 @@ export class Cloud {
       const sum = await sha256Hex(packed);
       let from = state.sum === sum && state.base ? { base: state.base, ids: [...state.ids], reused: state.reused } : undefined;
       // Slots used again, on a later visit: only while they are still this device's.
-      if (from?.reused && !await this.room(parts.length, { base: from.base.slice(5), first: from.ids[0] ?? null })) from = undefined;
+      if (from?.reused) {
+        const base = from.base.slice(5), event = this.device?.used().find((s) => s.startsWith(base))?.slice(base.length);
+        this.held = event ? { base, event, first: from.ids[0] ?? null } : undefined;
+        if (!await this.holds()) from = undefined;
+      }
       if (!from) {
-        let free = await this.room(parts.length);
-        // Another page of this browser may have begun there while this one looked.
-        if (free && this.wasUsed(free)) free = undefined;
-        if (free) this.device!.use(free.base + free.event);
-        from = { base: "fg-v-" + (free?.base ?? id()), ids: [], reused: free?.n };
+        const free = await this.room(parts.length), mine = !!free && await this.claim(free);
+        from = { base: "fg-v-" + (mine ? free.base : id()), ids: [], reused: mine ? free.n : undefined };
       }
       const { base, ids, reused } = from;
       note({ sum, base, ids, reused });
@@ -689,17 +794,16 @@ export class Cloud {
     if (tip && tip.event !== conflict?.event && tip.root !== root) throw Error("World changed while saving. Refresh or Save As.");
     const last = (await this.read({ "#d": [address], limit: 4 }))[0];
     if (last?.id !== current?.id) throw Error("Another device saved during upload. Refresh or Save As.");
-    const every = withoutGone(merge(all, fresh, [row]), this.older);
-    // Older ones go by themselves once the owner has agreed, a few at a time: it takes a signature.
-    const going = this.older?.agreed ? mayGo(every.filter((r) => r.world === world), this.older, new Set([...this.open, ...ours].filter((r): r is string => !!r))) : [];
-    if (going.length >= 3) await this.letGo(going.filter((r) => every.filter((o) => o.event === r.event).length === 1)).catch(() => this.check());
-    const data = await packIndex(withoutGone(every, this.older), this.marks);
+    const data = await packIndex(withoutGone(merge(all, fresh, [row]), this.older), this.marks);
     if (!listOnly) await this.put(slot(world), JSON.stringify({ event, root, world }));
     await this.put(indexSlot, data);
     const confirmed = await this.index();
     if (confirmed.find((r) => r.world === world)?.event !== event) throw new Late("Your list of worlds doesn't show this version yet.");
     this.unsent?.drop(world);
-    return confirmed;
+    // Older ones go by themselves once the owner has agreed, a few at a time: it takes a signature. Only now that the new one is there.
+    const going = this.older?.agreed ? mayGo(confirmed.filter((r) => r.world === world), this.older, new Set([...this.open(), ...ours].filter((r): r is string => !!r))) : [];
+    if (going.length >= 3) await this.letGo(going.filter((r) => confirmed.filter((o) => o.event === r.event).length === 1)).catch(() => {});
+    return withoutGone(confirmed, this.older);
   }
   async exact(event: string) {
     if (!isHex64(event)) throw Error("Invalid revision.");
