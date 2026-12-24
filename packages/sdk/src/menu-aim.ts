@@ -12,6 +12,8 @@
  * - **With both hands up,** the one on something to press has it, whichever that is: a hand that hangs, and points at the
  *   floor, never keeps the other from being asked. With both on something, it stays with the hand that has it until the
  *   other presses, or is clearly moved there (`LEAD_HAND`): a hand's own sway is no such move, and nor is walking.
+ * - **The word More on a line just said** hangs low in view and in front of the room, so it gives way: a door, a panel's
+ *   button or a thing of the world's behind it is what the hand is on. The floor behind it is not.
  *
  * Every menu of the kit says where its pressable things are (`boards()`), and nothing else here knows any of them, so a
  * new one is a new `boards()` and no page changes. A page does this each frame in a headset, and the same `pick` where a
@@ -24,6 +26,7 @@
 import * as THREE from "three";
 import { createLeadHand, LEAD_HAND, type HandPose } from "./lead-hand.js";
 import type { PressBoard, PressBox } from "./press-boxes.js";
+import { SAID_MORE } from "./said-line.js";
 import { createPressPointer, lastHit, type PressPointer, type RayHit } from "./press-pointer.js";
 
 export const MENU_AIM = {
@@ -252,6 +255,9 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const toward = new THREE.Vector3();
   const wasDown = new Set<number>();
   const places: HandFound[] = [];
+  /** Where each hand was that pointed through the word More at something of the world's, this frame. */
+  const through: THREE.Vector3[] = [];
+  let throughs = 0;
 
   const boards = (): PressBoard[] => {
     const card = o.crossing?.boards() ?? [];
@@ -269,6 +275,10 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     if (o.typing?.()) return null;
     const row = o.console?.pick(raycaster);
     if (row) return { of: "menu", id: row };
+    return askPanels(raycaster);
+  };
+  /** The panels that hang in the room: the page's own, then the kit's. */
+  const askPanels = (raycaster: THREE.Raycaster): Omit<MenuOn, "button"> | null => {
     for (const own of o.own?.() ?? []) {
       const id = own.pick(raycaster);
       if (id) return { of: "own", id, own };
@@ -284,8 +294,15 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       return on && { ...on, button: false };
     }
     const boxOf = (on: Omit<MenuOn, "button"> | null) => (on ? up.flatMap((b) => b.boxes).find((b) => b.id === on.id) : undefined);
-    const on = ask(raycaster);
-    const box = boxOf(on);
+    let on = ask(raycaster);
+    let box = boxOf(on);
+    if (on?.id === SAID_MORE) {
+      // A panel's own button behind the word goes first.
+      const behind = askPanels(raycaster);
+      const its = boxOf(behind);
+      if (behind && its && !its.off) [on, box] = [behind, its];
+      else if (behind) ask(raycaster); // so that where the ray was met is the word's again
+    }
     if (on && box) return { ...on, button: !box.off };
     // Off all of the kit's, only a menu that is up reaches past its edge: never what hangs in the room.
     if (besideButton(on ? up : up.filter((b) => b.menu), raycaster.ray, meant)) {
@@ -312,13 +329,26 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     const hit = f.on ? lastHit(raycaster) : null;
     // The ray is copied before the world is asked: a page may turn it to look about.
     f.from.copy(raycaster.ray.origin);
+    let seen: ReturnType<NonNullable<MenuAimFrame["world"]>> = null;
+    if (f.on?.id === SAID_MORE) {
+      if (hit) keep(hit);
+      seen = frame.world?.(hand.hand) ?? null;
+      if (seen && (seen.hit || seen.what !== "floor")) {
+        f.on = null;
+        (through[throughs++] ??= new THREE.Vector3()).copy(f.from);
+      } else {
+        f.worth = 3;
+        if (frame.shows?.(hand.hand, f.on) !== false) f.says = "button";
+        return f;
+      }
+    }
     if (f.on) {
       keep(hit);
       f.worth = f.on.button ? 3 : 2;
       if (frame.shows?.(hand.hand, f.on) !== false) f.says = f.on.button ? "button" : "empty";
       return f;
     }
-    const seen = frame.world?.(hand.hand) ?? null;
+    seen ??= frame.world?.(hand.hand) ?? null;
     if (!seen) return f;
     f.what = seen.what;
     f.worth = seen.hit ? 3 : seen.what === "floor" ? 1 : 2;
@@ -372,13 +402,18 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
 
   return {
     pointer,
-    pick,
+    pick(raycaster) {
+      const on = pick(raycaster);
+      // Pressed as it was shown: through the word More, where this hand was on something behind it.
+      return on?.id === SAID_MORE && through.some((at, i) => i < throughs && at.distanceToSquared(raycaster.ray.origin) < 0.01) ? null : on;
+    },
     press(on) {
       (on.of === "card" ? o.crossing : on.of === "menu" ? o.console : on.of === "own" ? on.own : o.panels)?.press(on.id);
     },
     boards,
     update(dt, camera, hands, frame) {
       clock += dt;
+      throughs = 0;
       const found = whose(hands, frame, camera);
       const on = found?.on ?? null;
       const what = found?.what ?? null;
@@ -436,6 +471,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       return { hand, on, what, says };
     },
     hide() {
+      throughs = 0;
       felt = "";
       holder = leads = null;
       lead = createLeadHand();

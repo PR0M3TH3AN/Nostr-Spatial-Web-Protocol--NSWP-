@@ -581,3 +581,52 @@ describe("one hand points, and the other hangs", () => {
     expect(go(6, () => [L, R], { carried })).toHaveLength(1);
   });
 });
+
+describe("the word More on a line just said gives way to what is behind it", () => {
+  const said = () => {
+    const r = room();
+    r.controls.say("You are in the room.", "Others here can see you, and your microphone is off.");
+    r.frames(2);
+    const more = middleOf(r, "said-more").at;
+    const ray = rayTo(more);
+    const behind = more.clone().addScaledVector(ray.ray.direction, 0.7);
+    const look = (world?: MenuAimFrame["world"]) => r.aim.update(0.02, r.camera, [{ hand: 0, down: false }], { ray: () => rayTo(more), ...(world ? { world } : {}) });
+    return { r, more, ray, behind, look, door: () => ({ what: "door", hit: { point: behind, facing: new THREE.Vector3(0, 0, 1) } }) };
+  };
+
+  it("a door behind it is what the hand is on, and what a press takes", () => {
+    const { ray, behind, look, door, r } = said();
+    const seen = look(door);
+    expect(seen).toMatchObject({ on: null, what: "door", says: "button", hand: 0 });
+    expect(r.aim.pick(ray)).toBeNull();
+    expect(behind.distanceTo(ray.ray.origin)).toBeGreaterThan(0.7);
+    // The other hand, on More itself with nothing behind, still presses it.
+    expect(r.aim.pick(rayTo(middleOf(r, "said-more").at, new THREE.Vector3(-0.3, 1.4, -0.2)))?.id).toBe("said-more");
+  });
+
+  it("a door too far to light goes first too, and the floor doesn't", () => {
+    const { ray, look, r } = said();
+    expect(look(() => ({ what: "door" }))).toMatchObject({ on: null, what: "door", says: null });
+    expect(look(() => ({ what: "floor" }))).toMatchObject({ on: { id: "said-more" }, says: "button" });
+    expect(r.aim.pick(ray)?.id).toBe("said-more");
+    expect(look()).toMatchObject({ on: { id: "said-more" }, says: "button" });
+  });
+
+  it("the door gone, More is there again", () => {
+    const { ray, look, door, r } = said();
+    look(door);
+    look(() => null);
+    expect(r.aim.pick(ray)?.id).toBe("said-more");
+  });
+
+  it("a button on a panel that hangs behind it goes first", () => {
+    const { r, more, ray, behind } = said();
+    const panel = r.panels.open({ kind: "custom", title: "A board", texture: new THREE.Texture(), aspect: 1.5, onPress: act }, { keep: false, place: { position: behind.toArray(), yaw: 0, pitch: 0, width: 0.6 } } as never);
+    r.frames(2);
+    expect(panel).toBeTruthy();
+    const on = r.aim.pick(ray);
+    expect(on?.of).toBe("panel");
+    expect(on?.button).toBe(true);
+    expect(r.aim.update(0.02, r.camera, [{ hand: 0, down: false }], { ray: () => rayTo(more) }).on?.of).toBe("panel");
+  });
+});
