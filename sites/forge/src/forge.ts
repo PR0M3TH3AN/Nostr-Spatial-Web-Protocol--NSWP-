@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
@@ -16,8 +17,9 @@ import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {handsOff,heardPad,noteWorld,startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
+import { firstShaders } from "./first-shaders.js";
 import { regionCover, regionTiles } from "./release.js";
-import { unpackPlants, type RegionCover } from "./region-cover.js";
+import { unpackPlants, type RegionCover, type WorkerCover } from "./region-cover.js";
 import type { SizePart } from "./size-test.js";
 import type { BlossomTiles, Stage } from "./blossom-tiles.js";
 import { EditorPreview } from "./editor-preview.js";
@@ -47,6 +49,7 @@ import {foundationChunks} from "./voxel/field.js";
 import {BasinCache,channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
 import { sculptedBasin,adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import {physical,flowPoints} from "./voxel/flow.js";
+import { pullAt, pulledProfile, pulledRadius, pulledStrength, reaches } from "./brush-reach.js";
 import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { updateProbes } from "./lighting-probes.js";
@@ -54,6 +57,8 @@ import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
+import { waterName } from "./water-choice.js";
+import { picturesFor } from "./leaf-pictures.js";
 import { FreshGround } from "./fresh-ground.js";
 import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
@@ -87,6 +92,7 @@ import type { Plant } from "./voxel/studio.js";
 import { MeshJobs } from "./jobs.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
+import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -122,7 +128,8 @@ export const WELCOME_AT: [number, number] = [-1.6, -3];
 const HASH_AT: [number, number] = [1.5, -3];
 /** How a ray is stepped through the field to find the ground (m), and how far it looks. */
 const AIM_STEP_M = 0.125,
-  AIM_FAR_M = 60;
+  AIM_FAR_M = 60,
+  BRUSH_OPACITY = 0.25;
 /** Bounded rolling timings. Reuse the summary across input and status notifications. */
 class Timings {
   private readonly values: number[] = [];
@@ -141,6 +148,8 @@ class Timings {
   }
 }
 
+/** A world being opened, ready to be put in. */
+type Opened = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover: WorkerCover };
 type Crossing = {
   r:Recipe; focus:Focus; plan:ReturnType<typeof streamedPlan>;
   encoded:ReturnType<typeof strokeFrame>; hash:string;
@@ -268,6 +277,7 @@ export class Forge {
       trees.viewer(head.x,head.z,false,head.y,eye,dt,this.camera);
     }
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt,this.camera);
+    if(!this.view.active)this.blockout.atmosphere.follow(eye,this.blockout.halfExtent/1000);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
     this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active);
@@ -312,6 +322,8 @@ export class Forge {
   /** Open the desktop inspector, optionally on one palette or as the current tool's properties. */
   openInspector?:(palette?:Palette,forTool?:boolean)=>void;
   reviewWorld: () => string | null = () => null;
+  /** The name of the world that is open, and the versions its list knows. */
+  reviewAbout: () => { name: string | null; versions: { root: string; date: number }[] } = () => ({ name: null, versions: [] });
   readonly elevation:ElevationEditor;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
@@ -378,7 +390,7 @@ export class Forge {
   readonly volumes:Volumes;
   prefix = "forge:";
   get ready() {
-    return this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.pending && !this.stroke && this.building === null && !this.switching;
+    return this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.pending && !this.stroke && this.building === null && !this.switching;
   }
   snapshot() {
     if(this.stream)throw Error("Open Worlds and save a full copy first.");
@@ -415,6 +427,7 @@ export class Forge {
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     const r = checked(recipe);
+    this.pen.leaving();
     const keys = r.boundsMm[3]>=160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
     this.switching = true;
     const before = this.prefix;
@@ -935,7 +948,7 @@ export class Forge {
   private requested = 0;
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
-  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean } | null = null;
+  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean } | null = null;
   private readonly readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
@@ -1015,6 +1028,9 @@ export class Forge {
     if(!pitch || this.sculptScale==="Detail")return;
     if(this.sculptScale==="Landscape" || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01))return pitch;
   }
+  /** How much of its strength the brush has at a place: all of it from above, less the further one stands from it on foot. */
+  private brushPull(at:THREE.Vector3){ return this.view.active ? 1 : pullAt(at.distanceTo(this.localEye)); }
+  private get narrows(){ return this.spherical || this.curve==="level"; }
   softenPeaks=true;
   brushTexture(scale=this.profile.scale) {
     return landscapeTexture(this.brushHeight,scale,this.profile.noise,this.softenPeaks?this.brushPitch:undefined);
@@ -1136,6 +1152,7 @@ export class Forge {
     recipe: Recipe,
     private readonly hands: readonly (XRInputSource | null)[] = [null, null],
   ) {
+    this.handButtons = new HandButtons(kit);
     if (kit.monitor) kit.monitor.options.detail = () => detailReading(this.terrainStats, this.blockout.planting);
     kit.controls.onSignal?.(name => {
       // The console signals before its open flag changes. It also steps aside
@@ -1225,7 +1242,7 @@ export class Forge {
     kit.scene.add(this.group);
     this.brush = new THREE.Mesh(
       new THREE.SphereGeometry(1, 24, 16),
-      new THREE.MeshBasicMaterial({ color: 0x8cff6a, transparent: true, opacity: 0.25, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x8cff6a, transparent: true, opacity: BRUSH_OPACITY, depthWrite: false }),
     );
     // Shade the existing sphere at its vertices. No extra geometry or render pass.
     (this.brush.material as THREE.MeshBasicMaterial).onBeforeCompile = shader => {
@@ -1280,7 +1297,33 @@ export class Forge {
 
   get terrainUnavailable() { return this.jobs.failed; }
 
+  /** The first world is on its way in, or in place and waiting for its shaders. */
+  private opening = false;
+  /** The first world. It shows once it is whole and its shaders are made. Later ones take the place of what is on show. */
   async build(save = true, adaptive = false): Promise<boolean> {
+    const shown = this.group.visible;
+    let whole = false;
+    this.opening = true;
+    this.group.visible = false;
+    try {
+      whole = await this.first(save, adaptive);
+      if (!whole) return false;
+      const { renderer, camera } = this;
+      if (renderer && camera) {
+        const stage = this.preparing = new RegionStage(this.kit.scene, renderer, true);
+        await firstShaders(renderer, this.group, camera, this.kit.scene,
+          () => this.blockout.atmosphere.before(renderer, this.view.active), () => stage.flush());
+        if (this.preparing === stage) this.preparing = undefined;
+      }
+      return true;
+    } finally {
+      this.opening = false;
+      this.group.visible = shown;
+      // What was noted while it waited said that it isn't ready.
+      if (whole) this.note();
+    }
+  }
+  private first(save: boolean, adaptive: boolean): Promise<boolean> {
     const r = this.recipe();
     if (r.boundsMm[3]>=160000 || (adaptive && this.published)) {
       this.focus=nextFocus(this.kit.head.x,this.kit.head.z);
@@ -1430,6 +1473,13 @@ export class Forge {
         if(signs)void this.change({...this.blockout.state,signs}).catch(err=>this.refuse(err.message));
         return false;
       }
+      if (this.blockout.tool==="water") {
+        const found = this.blockout.chooseWater(at);
+        this.kit.controls.say(found ? waterName(found) : "No water here.");
+        if (found) this.setMode("off", null);
+        this.kit.controls.add();
+        return false;
+      }
       if (this.blockout.tool==="land" && this.blockout.layer==="road" && this.blockout.pickingRoad) {
         const hit = this.blockout.pickRoad(at);
         this.kit.controls.say(hit ? "Road selected. Adjust the brush and apply." : "No road here.");
@@ -1456,14 +1506,15 @@ export class Forge {
     const id = Math.max(this.stream?.nextId??0,nextStrokeId(base), (this.displayed.history.at(-1)?.id ?? 0) + 1, this.pending ? this.lastStrokeId + 1 : 0);
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
     this.lastStrokeId = id;
-    const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
+    const pull = this.brushPull(at), strength = pulledStrength(this.strength,pull);
+    const erosion = this.mode === "smooth" ? {strength} : this.mode === "erode" ? { pattern: this.pattern, strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
     // Freeze the settings on press. Peers and undo replay the gesture alone.
     const pitchMm=this.brushPitch;
-    const shape = this.spherical ? {} : { profile:{...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
+    const shape = this.spherical ? {} : { profile:pulledProfile({...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})},pull) };
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
     const r=base;
     const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? sculptBudget(r));
-    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand,
+    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(pulledRadius(this.radiusM,pull,this.narrows) * 1000), pointsMm: [this.sculptPoint(at)] }, hand, pull,
       sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
     if(sculptWork(r,this.stroke.s)>this.stroke.remaining){
       this.stroke=null;
@@ -1492,6 +1543,12 @@ export class Forge {
     if (this.building !== null) return this.blockout.move(at);
     const st = this.stroke;
     if (!st) return;
+    // It waits at the edge of its reach, and goes on once one points nearer again.
+    if(!reaches(st.pull,this.brushPull(at))){
+      if(!st.held)this.kit.controls.say("That is too far away for this stroke. Point nearer, or walk closer.");
+      st.held=true;
+      return;
+    }
     const last = st.s.pointsMm[st.s.pointsMm.length - 1]!;
     if(st.s.op==="smooth" && Math.hypot(at.x*1000-last[0],at.z*1000-last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING))return;
     const p = this.sculptPoint(at);
@@ -1649,6 +1706,11 @@ export class Forge {
         const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0, !!(this.recipe().edits.length || this.recipe().terrain.heightMm));
         if (next !== this.blockout.state) await this.change(next);
         else if(this.blockout.pickedRock)this.kit.controls.add();
+        // Pressed, not pulled: one wall of the room, or the room again.
+        else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
+          this.kit.controls.say(this.blockout.chosenWords);
+          this.kit.controls.add();
+        }
       } catch (err) {
         this.refuse((err as Error).message,{operation:this.blockout.tool==="select"?"move":"create"});
       }
@@ -2020,9 +2082,41 @@ export class Forge {
     return this.recipe().edits.length;
   }
 
+  /** Ground, plants and water of a world being opened, sent to the graphics chip a little in each picture. Nothing is shown yet. */
+  private async stageOpening(r: Recipe, answers: MeshAnswer[], cover: WorkerCover, valid: () => boolean): Promise<Opened | undefined> {
+    const maps = new RegionMaps(cover);
+    let meshes: (THREE.Mesh | null)[] | undefined, done = false;
+    // No picture was drawn yet: there is nothing to keep smooth, and nothing to send it with.
+    const preparing = this.renderer ? this.preparing = new RegionStage(this.kit.scene, this.renderer, !this.built) : undefined;
+    try {
+      if (preparing) {
+        meshes = await preparing.prepare(answers, (a) => this.makeMesh(a), valid, maps);
+        if (!meshes) return;
+        for (const picture of this.blockout.planting.leaves.waiting) {
+          this.renderer!.initTexture(picture);
+          await preparing.flush();
+          if (!valid()) return;
+        }
+        await preparing.assemble(unpackPlants(cover), valid);
+        if (valid()) maps.vegetation = await preparing.assemble(this.blockout.stagePlants(cover, r.studio ?? studio()), valid);
+        if (!valid()) return;
+      } else {
+        meshes = answers.map((a) => this.makeMesh(a));
+        for (const _ of unpackPlants(cover));
+      }
+      done = true;
+      return { meshes, maps, cover };
+    } finally {
+      if (this.preparing === preparing) this.preparing = undefined;
+      if (!done) {
+        for (const m of meshes ?? []) m?.geometry.dispose();
+        maps.dispose();
+      }
+    }
+  }
   private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing): Promise<boolean> {
     const start = performance.now();
-    let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [];
+    let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [], opened: Opened | undefined;
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;
     const remapping=kind==="load" && resizing && r.boundsMm[3]===previous.boundsMm[3];
@@ -2109,11 +2203,20 @@ export class Forge {
       // The shore reads the same exact ground, off the page. It waits for the ground's own answers, never the other way round.
       const moved=!interfaceOnly && ground && wide && !crossing ? kind==="load"||groundChanged ? undefined : chunkColumns(kind!=="layout"||recut?keys:[],r.boundsMm[3]) : null;
       const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
-      const [answers, hash, read] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading]);
+      // A world opened in pieces, or by a visitor: its plants, roads and water are worked out off the page as well. An editor's
+      // own map keeps what the page learns while planting, for quick strokes.
+      const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
+        ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
+      const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
+      const [answers, hash, read, cover] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, painting]);
       shore = read;
       meshedAt = performance.now();
       made = answers;
       if (!valid()) return false;
+      if (cover) {
+        opened = await this.stageOpening(r, answers, cover, valid);
+        if (!opened) return false;
+      }
       const stream=crossing?crossing.stream:this.stream;
       root = stream?.index.info.root ?? hash;
       if(stream?.editing){
@@ -2138,7 +2241,8 @@ export class Forge {
         }
       }else if(!interfaceOnly){
         if(crossing)for(const m of crossing.meshes)if(m)m.castShadow=true;
-        this.draw(answers,false,!!crossing,crossing?.meshes);
+        this.draw(answers,false,!!crossing,crossing?.meshes ?? opened?.meshes);
+        if(opened)opened.meshes=[];
         if(crossing){
           this.stream?.cancel();
           this.stream=crossing.stream;
@@ -2181,6 +2285,8 @@ export class Forge {
         }
       }
     } catch (err) {
+      for(const m of opened?.meshes??[])m?.geometry.dispose();
+      opened?.maps.dispose();
       this.clearPreviews();
       this.refuse("Ground unchanged. " + String(err),{
         operation:kind==="layout"||kind==="commit"?"edit":kind,
@@ -2195,6 +2301,8 @@ export class Forge {
         if (!resizing) { this.changes.length = 0; this.cursor = 0; }
         this.blockout.pick = null;
         this.blockout.pickedRock=undefined;
+        this.blockout.chosenWater=undefined;
+        this.blockout.oneWater=false;
       }
       this.blockout.apply(r.studio ?? studio());
       if (kind === "load") this.blockout.wind.reset(r.seed);
@@ -2283,12 +2391,14 @@ export class Forge {
     this.volumes.play(this.playing);
     this.blockout.resolvedLand(land,recut);
     this.blockout.water.coast.stage(shore);
+    this.blockout.water.coast.prepare(opened?.cover.shore && {plan:opened.cover.plan,ready:opened.cover.shore});
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
     if(prepared && wide && ground)
       this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm);
-    else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys);
+    else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
+    opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     this.fx.apply(kind==="load");
@@ -3367,6 +3477,12 @@ export class Forge {
         this.kit.controls.say(this.blockout.free ? "Free placement" : "Snap to grid");
         return;
       }
+      // Backspace too: a Mac's own key for this. Never while a stroke is being drawn, and never twice for one press.
+      if ((e.code === "Delete" || e.code === "Backspace") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.inXR && chosen(this)) {
+        e.preventDefault();
+        this.kit.controls.run("forge-delete");
+        return;
+      }
       if (e.code === "Escape" && !e.repeat && (this.editing || this.view.landing)) {
         e.preventDefault();
         this.setMode("off");
@@ -3393,6 +3509,8 @@ export class Forge {
     if (at) {
       this.brush.position.copy(at);
       this.brush.quaternion.identity();
+      const look=this.brush.material as THREE.MeshBasicMaterial;
+      look.opacity=BRUSH_OPACITY;
       if(this.elevation.paintingRegion){this.brush.scale.setScalar(this.elevation.radius);return;}
       if(this.blockout.tool==="effect"&&this.fx.current.kind==="Paint"){this.brush.scale.setScalar(this.fx.current.w/2000);return;}
       if(this.placing){this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));return}
@@ -3412,7 +3530,15 @@ export class Forge {
         (this.brush.material as THREE.MeshBasicMaterial).color.set(["pond","river","drain"].includes(b.layer)?0x53cfff:0x92ef7b);
         return;
       }
-      this.brush.scale.setScalar(this.mode !== "off" ? this.radiusM : (this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x)));
+      if(b.tool==="water")(this.brush.material as THREE.MeshBasicMaterial).color.set(0x53cfff);
+      if(this.mode!=="off"){
+        const here=this.brushPull(at), st=this.stroke, pull=st?.pull??here;
+        // Paler where it is weaker, and nearly gone where the stroke waits.
+        look.opacity=BRUSH_OPACITY*(st&&!reaches(st.pull,here) ? .2 : .4+.6*pull);
+        this.brush.scale.setScalar(pulledRadius(this.radiusM,pull,this.narrows));
+        return;
+      }
+      this.brush.scale.setScalar(this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x));
     }
   }
 
@@ -3457,6 +3583,32 @@ export class Forge {
     return !this.playing && !this.bench?.active && (this.mode !== "off" || tool === "land" || (tool==="effect"&&this.fx.current.kind==="Paint") || this.blockout.plantBrush);
   }
 
+  /** What each controller button does now, and the names beside the hands. */
+  readonly handButtons: HandButtons;
+  private buttonsNow() {
+    const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused, offer = this.displays.offer();
+    return this.handButtons.table({
+      blocked: this.switching || !!this.kit.crossingActive?.() || !!this.kit.editingBlocked?.(palette),
+      playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, send: this.pen.enabled && this.pen.sendable, tool: toolWord(this),
+      brush: this.ready && this.resizable(), undo: this.ready && this.editing && this.canUndo, vertical: this.playing && this.customMotion,
+      use: offer ? shortWord(offer.word) : "", useOn: offer?.on ?? "", keepsA: this.displays.inputs.vr === "A",
+    });
+  }
+  private readonly handNow = { left: { grip: null, buttons: undefined, onMenu: false } as HandNow, right: { grip: null, buttons: undefined, onMenu: false } as HandNow };
+  /** The names beside the hands, each frame and after its presses: for a builder and for a visitor. */
+  buttonNames(dt: number): void {
+    const x = this.renderer?.xr;
+    if (!x?.isPresenting) return this.handButtons.hide();
+    this.buttonsNow();
+    for (const side of ["left", "right"] as const) {
+      const now = this.handNow[side], i = this.hands.findIndex((h) => h?.handedness === side && !h.hand), grip = i < 0 ? undefined : x.getControllerGrip(i);
+      now.grip = grip?.visible ? grip : null;
+      now.buttons = i < 0 ? undefined : this.pressing(this.hands[i]);
+      now.onMenu = !!now.grip && !!this.kit.editorPaletteOpen?.() && !!this.kit.editorRayBlocked?.(i);
+    }
+    this.handButtons.frame(dt, this.handNow, this.kit.comfort, !this.playing && this.view.active, this.playing && !this.customMotion, x.getCamera());
+  }
+
   private offeredPalette = false;
   headsetFrame(dt = 1/72): void {
     const x = this.renderer?.xr;
@@ -3498,27 +3650,32 @@ export class Forge {
     const o = this.aimOrigin,
       q = this.aimRotation;
     let aimed: THREE.Vector3 | null = null;
-    const first = this.hands[1]?.handedness === "right" ? 1 : 0;
+    const first = this.hands[1]?.handedness === "right" ? 1 : 0, lines = this.buttonsNow();
     for (let slot = 0; slot < 2; slot++) {
       const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i], down = this.pressing(src);
       const held = !!down?.[0]?.pressed;
+      // Writing a comment, A or X is held to say it.
+      const lower = !!down?.[4]?.pressed, talk = lower && this.repeatSize[i] === 0 && lines[src?.handedness as "left" | "right"]?.lower?.does === "speak";
+      if (!lower && this.pen.speaking?.hand === i) this.pen.letGo();
       // A grows, X shrinks. Latch during play, grabs and menus until release.
       if (!src || !down?.[4]?.pressed) this.repeatSize[i] = 0;
       else if (!this.ready || !this.resizable()) this.repeatSize[i] = Infinity;
       else if (performance.now() >= this.repeatSize[i]) {
-        this.resize(src.handedness === "right" ? 0.25 : -0.25);
+        const does = lines[src.handedness as "left" | "right"]?.lower?.does;
+        if (does === "grow" || does === "shrink") this.resize(does === "grow" ? 0.25 : -0.25);
         this.repeatSize[i] = performance.now() + (this.repeatSize[i] ? 125 : 350);
       }
       // B finishes a comment, Y still undoes a stroke. Both undo with other brushes.
       const up = !!down?.[5]?.pressed;
-      if (up && !this.upper[i] && this.pen.enabled && src?.handedness === "right") {
+      const press = up && !this.upper[i] ? lines[src?.handedness as "left" | "right"]?.upper?.does : undefined;
+      if (press === "finish") {
         this.upper[i] = true;
         this.triggerWas[i] = held;
         if (this.pen.finish()) this.kit.controls.signal("show:forge");
         return;
       }
-      if (up && !this.upper[i] && this.editing && this.ready) void this.undo();
+      if (press === "undo") void this.undo();
       this.upper[i] = up;
       const c = x.getController(i);
       if (c.visible && (palette || (held && !this.triggerWas[i])) && this.kit.editorRayBlocked?.(i)) {
@@ -3544,7 +3701,7 @@ export class Forge {
         this.triggerWas[i] = held;
         continue;
       }
-      const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || (!aimed && !overPalette && (this.editing || this.view.landing))));
+      const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || talk || (!aimed && !overPalette && (this.editing || this.view.landing))));
       const at: THREE.Vector3 | null =
         !src || !c.visible || !wantsAim || (!this.editing && !this.view.landing)
           ? null
@@ -3554,6 +3711,10 @@ export class Forge {
       if (at && (this.hand === i || held || !aimed)) aimed = at;
       const pressed = held && !this.triggerWas[i];
       this.triggerWas[i] = held;
+      if (talk && this.camera && this.pen.speak(at, i, this.camera)) {
+        this.kit.controls.signal("show:forge");
+        return;
+      }
       if (this.hand === i) {
         if (!held) void this.end();
         else if (at) this.extend(at);

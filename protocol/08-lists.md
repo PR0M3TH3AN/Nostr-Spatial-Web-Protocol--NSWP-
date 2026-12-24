@@ -102,10 +102,23 @@ compliant client drops other people's listings of it.
   nothing.
 - **Looking is private.** A client does not contact a world's own site (its
   manifest, its page, a picture on its server) merely because the world is on
-  a list. It does so when the visitor opens that world's door, or reaches the
-  Airlock. Pictures come from a mirror, checked by hash
-  ([NSWP-04](04-previews.md)), a world's small, soft picture as much as its
-  full one.
+  a list. It does so when the visitor opens that world's door, or, in a
+  headset, stands at that door, or reaches the Airlock. Pictures come from a
+  mirror, checked by hash ([NSWP-04](04-previews.md)), a world's small, soft
+  picture as much as its full one.
+- **Standing at a door in a headset** lets the door's check begin before the
+  press, so that the visitor doesn't wait for it after. **The world's site
+  sees the visitor's network address then, though they have pressed nothing,**
+  also where the picture came from a mirror. So a client does it only where
+  all of these hold:
+  - They have stood at that one door for a moment, 0.4 seconds or more.
+    Walking past, or seeing it from afar, asks nothing.
+  - The door is one whose picture the client shows unasked. One with a content
+    warning, or with no picture, waits for the press.
+  - Only what the check needs is asked for, the site's manifest, without
+    cookies and without a referrer.
+  - The client tells its visitors that it does this, and that the site sees
+    their address.
 - **A world found only through doors is gathered by nobody else**
   ([NSWP-01](01-worlds.md), "Found only through doors"). A world whose
   announcement says `["discovery", "doors"]` is left out of search, feeds and

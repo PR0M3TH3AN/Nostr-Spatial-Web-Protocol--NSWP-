@@ -1,5 +1,5 @@
 import { vi, describe, expect, it } from "vitest";
-import { createMenuDrawing, boxAt, chatAt, drawSheet, kindLaid, layChat, laySheet, layBar, tabsBand, wrapWords, type Measure } from "../src/menu-drawing.js";
+import { createMenuDrawing, boxAt, chatAt, chatPresses, drawBar, drawSheet, kindLaid, layChat, laySheet, layBar, tabsBand, wrapWords, type Measure } from "../src/menu-drawing.js";
 import { createControls, type UiItemView } from "../src/ui/model.js";
 import { scrollMore, SHEET_LOOK } from "../src/ui/sheet-look.js";
 
@@ -358,6 +358,15 @@ describe("links in the headset's room chat (docs/backlog/vr-chat-paste-and-links
     expect(chatAt(L, first.x - 3, first.y + first.h / 2)).toBeNull();
   });
 
+  it("in a headset, a link takes only a press on itself; Send and the box beside it, which only open the keyboard, one beside them too", () => {
+    const L = layChat(room(true, { who: "Ana", text: "https://grove.bitblocks.network/" }), "room", { measure, height: 600 });
+    const at = (b: { x: number; y: number }) => chatPresses(L).find((p) => p.x === b.x && p.y === b.y)!;
+    expect(at(L.links[0]!.box).careful).toBe(true);
+    expect(at(L.send).careful).toBeUndefined();
+    expect(at(L.write).careful).toBeUndefined();
+    expect(at(L.close).careful).toBeUndefined();
+  });
+
   it("breaks an address too long for a row, every piece of it the link, none wider than the panel", () => {
     const long = `https://grove.bitblocks.network/${"a".repeat(80)}`;
     const L = layChat(room(true, { who: "Ana", text: long }), "room", { measure, height: 600 });
@@ -403,4 +412,102 @@ it("allows a client panel only in the opted-in console and never for a world tab
     expect(draw.sheetLayout?.local).toBeUndefined();
     expect(localPanel).toHaveBeenCalledTimes(1);
   } finally { vi.unstubAllGlobals(); }
+});
+
+describe("what a hand points at", () => {
+  /** A canvas that writes down each fill and each line: its colour, and how wide. */
+  const drawn = (paint: (g: CanvasRenderingContext2D) => void) => {
+    const said: string[] = [];
+    const now: Record<string, unknown> = { lineWidth: 1 };
+    const g: object = new Proxy({}, {
+      get: (_t, key) => key === "measureText" ? (s: string) => ({ width: String(s).length * 8 })
+        : key === "stroke" ? () => void said.push(`line ${String(now.strokeStyle)} ${String(now.lineWidth)}`)
+        : key === "fill" ? () => void said.push(`fill ${String(now.fillStyle)}`)
+        : key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop() {} })
+        : () => g,
+      set: (_t, key, value) => ((now[String(key)] = value), true),
+    });
+    vi.stubGlobal("Path2D", class {});
+    try {
+      paint(g as CanvasRenderingContext2D);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    return said;
+  };
+  const v = view((c) => {
+    c.addSection({ id: "s", label: "Sound" });
+    c.addSection({ id: "t", label: "Travel" });
+    c.add({ id: "grove", section: "t", label: "The Grove", act }, { id: "a", section: "s", label: "One", act, hotbar: true }, { id: "on", section: "s", label: "Two", act, on: () => true }, { id: "p", section: "s", label: "Three", act, tone: "primary" }, { id: "tile", section: "s", label: "Four", kind: "tile", act }, { id: "vol", section: "s", label: "Five", kind: "slider", act, slider: { value: () => 1, max: () => 20 } }, { id: "swatch", section: "s", label: "Six", kind: "swatch", color: "#ff0000", act });
+  });
+  const { fill, edge, line } = SHEET_LOOK.aimed;
+  /** The lines and fills there with `hot` that aren't there without it, and those that went. */
+  const change = (all: (hot: string | null) => string[], hot: string) => {
+    const [without, withIt] = [all(null), all(hot)];
+    const gone = [...without];
+    const come = withIt.filter((x) => { const i = gone.indexOf(x); if (i >= 0) gone.splice(i, 1); return i < 0; });
+    return { come, gone };
+  };
+
+  it("is lit in the colour of the words, whatever it is, and keeps its own colours under it", () => {
+    const L = laySheet(v, "s", { measure, width: 780 });
+    const sheet = (hot: string | null) => drawn((g) => drawSheet(g, v, L, { scale: 1, hot }));
+    for (const id of ["tab:s", "tab:t", "act:a", "act:on", "act:p", "act:tile", "act:vol", "pin", "close"]) {
+      expect([...L.tabs, ...L.rows].some((b) => b.id === id) || id === "pin" || id === "close", id).toBe(true);
+      const { come } = change(sheet, id);
+      expect(come.filter((x) => x.startsWith("line")).some((x) => x.endsWith(`, ${edge}) ${line}`)), id).toBe(true);
+      expect(come.some((x) => x.startsWith("fill") && x.endsWith(`, ${fill})`)), id).toBe(true);
+    }
+    // A colour to choose keeps its colour: a line round it, and nothing over it.
+    const swatch = change(sheet, "act:swatch").come;
+    expect(swatch.some((x) => x.endsWith(`, ${edge}) ${line}`))).toBe(true);
+    expect(swatch.some((x) => x.endsWith(`, ${fill})`))).toBe(false);
+  });
+
+  it("the strip of tabs' two arrows as well", () => {
+    const many = view((c) => {
+      for (let i = 0; i < 16; i++) {
+        c.addSection({ id: `t${i}`, label: `A tab ${i}` });
+        c.add({ id: `in${i}`, section: `t${i}`, label: "Something", act });
+      }
+    });
+    const L = laySheet(many, "t8", { measure, width: 780, tabsScroll: 300 });
+    expect(L.more).toEqual({ left: true, right: true });
+    for (const id of ["tabs-left", "tabs-right"]) {
+      const { come } = change((hot) => drawn((g) => drawSheet(g, many, L, { scale: 1, hot })), id);
+      expect(come.some((x) => x.startsWith("line") && x.endsWith(`, ${edge}) ${line}`)), id).toBe(true);
+      expect(come.some((x) => x.startsWith("fill") && x.endsWith(`, ${fill})`)), id).toBe(true);
+    }
+  });
+
+  it("come forward, nothing of its light stays behind on the sheet", () => {
+    const many = view((c) => {
+      for (let i = 0; i < 16; i++) {
+        c.addSection({ id: `t${i}`, label: `A tab ${i}` });
+        c.add({ id: `in${i}`, section: `t${i}`, label: "Something", act });
+      }
+    });
+    const L = laySheet(many, "t8", { measure, width: 780, tabsScroll: 300 });
+    const tab = L.tabs.find((t) => boxAt(L, t.id, 0))!.id;
+    for (const id of [tab, "act:in8", "pin", "close", "tabs-left", "tabs-right"]) {
+      expect(boxAt(L, id, 0), id).not.toBeNull();
+      const left = change((hot) => drawn((g) => drawSheet(g, many, L, { scale: 1, hot, hollow: hot })), id).come;
+      expect(left.filter((x) => x.endsWith(`, ${edge}) ${line}`) || x.endsWith(`, ${fill})`)), id).toEqual([]);
+    }
+  });
+
+  it("never in the accent, which says what is open or on: nothing pointed at can be taken for that", () => {
+    const [red, green, blue] = [1, 3, 5].map((i) => parseInt(v.theme.accent.slice(i, i + 2), 16));
+    const accent = new RegExp(`rgba\\(${red}, ?${green}, ?${blue}`);
+    const L = laySheet(v, "s", { measure, width: 780 });
+    const B = layBar(v, { measure });
+    expect(drawn((g) => drawSheet(g, v, L, { scale: 1 })).some((x) => accent.test(x))).toBe(true);
+    for (const id of ["tab:t", "tab:s", "act:a", "act:on", "act:p", "pin", "close"]) {
+      const { come, gone } = change((hot) => drawn((g) => drawSheet(g, v, L, { scale: 1, hot })), id);
+      expect([...come, ...gone].filter((x) => accent.test(x)), id).toEqual([]);
+    }
+    const { come } = change((hot) => drawn((g) => drawBar(g, v, B!, { scale: 1, hot })), "act:a");
+    expect(come.filter((x) => accent.test(x))).toEqual([]);
+    expect(come.some((x) => x.endsWith(`, ${edge}) ${line}`))).toBe(true);
+  });
 });

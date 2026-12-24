@@ -2,6 +2,7 @@ import { armWorkspace, type ArmTool } from "./arm-workspace.js";
 import { previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { railGroups, topGroups } from "./workspace.js";
 import type { UiAction } from "nswp-sdk/ui";
+import { chosen } from "./delete-chosen.js";
 import { illustrated, priority } from "./wrist-art.js";
 import type { Forge } from "./forge.js";
 
@@ -102,7 +103,7 @@ export class Wrist {
         return;
       }
       this.previewOpen = false;
-      if (name === "Undo" || name === "Redo") return invoke("forge-" + name.toLowerCase());
+      if (name === "Undo" || name === "Redo" || name === "Delete") return invoke("forge-" + name.toLowerCase());
       if (name === "Tilt") { f.view.tiltTable(); f.note(); return; }
       if (name === "XYZ") return invoke("forge-reference");
       if (name === "Fit" || name === "View" || name === "Walk") {
@@ -165,9 +166,11 @@ export class Wrist {
     const actions: UiAction[] = keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
       id:"arm-"+name.toLowerCase(), section:"forge",
       label:name,
+      // Delete takes only a press on the button itself, every other tool one just beside it too.
+      careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
         (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
-        (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
+        (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
       act:()=>select(name),
     }));
     const unavailable = () => !f.inXR || f.playing || this.focused || large();
@@ -225,13 +228,16 @@ export class Wrist {
     this.chosen = undefined;
   }
 
-  open() {
+  /** Opens the panel's first page, or one of its others by its name. */
+  open(page?: string) {
     if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;
     this.direct = undefined;
     this.root = false;
-    this.chosen = undefined;
+    this.chosen = page ? pages.find(p => p.panel === this.f.panel && p.key === page) : undefined;
   }
+  /** The name of the page that is open, to come back to. */
+  get at() { return this.page?.key; }
 
   private get page() {
     return this.chosen?.panel === this.f.panel ? this.chosen : undefined;
@@ -247,8 +253,8 @@ export class Wrist {
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing
-        ? "Review your drawing · Private until shared."
-        : "Stored locally, unencrypted. Trigger to mark · Y to undo · B to finish.";
+        ? "Nothing is sent until you press Send."
+        : this.f.pen.selected ? "Point and hold A or X to say a new one." : "Point and hold A or X to say it · Trigger draws · B when done.";
     if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
   }
 
@@ -334,6 +340,7 @@ export class Wrist {
       return this.root || (f.panel === "comments" && !f.pen.finishing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
+    if (id === "forge-delete") return !this.focused;
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (
       id.startsWith("fg-tab-") ||
@@ -356,6 +363,8 @@ export class Wrist {
     if (this.page?.key==="materials" && page?.key==="ground") return true;
     if (id==="fg-size-nature") return this.page?.key==="forest" || this.direct==="Nature";
     if (id.startsWith("fg-tune-")) return f.panel==="lighting" ? this.page?.key==="sky" : !this.page || this.page.key==="brush" || this.page.key==="sculpt";
+    // One water's own page has its settings and nothing else.
+    if (this.page?.key==="water" && f.blockout.ownWater && !id.startsWith("fg-wave-")) return false;
     if (this.page?.key==="water" && id.startsWith("fg-wave-")) return true;
     if (this.page?.key==="surface" && id==="fg-build-select") return true;
     if (/^fg-(sculpt-(core|height|noise|scale)|height|width)$/.test(id)) return false;

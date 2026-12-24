@@ -1,3 +1,4 @@
+import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale } from "./flora.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
@@ -34,9 +35,11 @@ import { surfaceTile, surfaceKind } from "./finishes.js";
 import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
 import { corners } from "./voxel/face-edit.js";
-import { hosts, type Host } from "./voxel/openings.js";
+import { chosenCut, hosts, type Host } from "./voxel/openings.js";
+import { nearest } from "./voxel/sketch.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
+import { BEFORE_GROUND } from "./before-ground.js";
 import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, type Frame } from "./voxel/frame.js";
 import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
@@ -48,7 +51,7 @@ import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS,
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
+export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -134,7 +137,8 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         if(coatOn||fgPack.x>=0.){${normalGLSL}
         ${applyNormal}}`);
   };
-  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
+  coat?.maps.use(mat);
+  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid") + (coat?.maps.cut ? "-cut" : "");
   return mat;
 }
 
@@ -280,6 +284,20 @@ export class Blockout {
     this.outline.rotation.y=0;
     piece.box.getSize(this.outline.scale);
     piece.box.getCenter(this.outline.position);
+  }
+  /** The water whose own settings the Water page shows, and whether it shows them or the whole world's. */
+  private pickedWater?:ChosenWater;
+  /** None while that water is gone, so the page shows the whole world's settings. Undo brings both back. */
+  get chosenWater(){return this.pickedWater && this.water.there(this.pickedWater) ? this.pickedWater : undefined;}
+  set chosenWater(w:ChosenWater|undefined){this.pickedWater=w;}
+  oneWater=false;
+  /** The chosen water while its own settings are shown. */
+  get ownWater(){return this.oneWater ? this.chosenWater : undefined;}
+  get isWet(){return !!this.plan?.wet;}
+  chooseWater(at:THREE.Vector3){
+    const found=this.water.which(at.x*1000,at.y*1000,at.z*1000);
+    if(found){this.chosenWater=found;this.oneWater=true;}
+    return found;
   }
   private get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
   road:Road={surface:"asphalt",line:"Dashed",walk:0};
@@ -781,6 +799,8 @@ export class Blockout {
   private readonly opening = new THREE.LineSegments(
     this.outline.geometry, new THREE.LineBasicMaterial({ color: 0x91ffcf, depthTest: false, transparent: true }),
   );
+  /** One wall that was chosen by pointing at it, filled in: from above, a line alone is lost beside the room's own. */
+  private readonly pane = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ color: 0x91ffcf, depthTest: false, depthWrite: false, transparent: true, opacity: 0.4 }));
   private readonly fill = new THREE.HemisphereLight(0xf3f7ff, 0x636979);
   private readonly sun = new THREE.DirectionalLight(0xfff2db);
   // The editor can always pick every bulb. Only four slots enter the
@@ -795,7 +815,7 @@ export class Blockout {
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
-  private hover: typeof this.pick = null;
+  hover: typeof this.pick = null;
   private lastScale = 0;
   constructor(
     private scene: THREE.Scene,
@@ -816,8 +836,8 @@ export class Blockout {
     this.planting=new Planting(model,this.wind);
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
-    this.threshold.visible = this.ghost.visible = false;
-    this.threshold.renderOrder = 5;
+    this.threshold.visible = this.ghost.visible = this.pane.visible = false;
+    this.threshold.renderOrder = this.pane.renderOrder = 5;
     this.ghost.frustumCulled = false;
     this.ghost.renderOrder = 4;
     this.guideLine.setAttribute("position",this.guidePoints);
@@ -825,7 +845,7 @@ export class Blockout {
     this.stroke.frustumCulled=false;
     this.stroke.renderOrder=7;
     model.add(this.sketches.mesh,this.preview.mesh,this.stroke,this.alignment.mesh);
-    model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.ghost);
+    model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.pane, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
     this.boxes.geometry.setAttribute("finishKind",this.finishKind);
@@ -838,7 +858,10 @@ export class Blockout {
     });
     this.boxes.count = 0;
     model.add(this.boxes, this.lightGuides.group, this.outline, this.fill, this.sun, this.sun.target);
-    for(const m of [this.boxes,...this.roofs.meshes,this.sketches.mesh])m.castShadow=m.receiveShadow=true;
+    for(const m of [this.boxes,...this.roofs.meshes,this.sketches.mesh]){
+      m.castShadow=m.receiveShadow=true;
+      m.renderOrder=BEFORE_GROUND;
+    }
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.water.reflectSky(this.atmosphere.reflection);
     this.apply(studio());
@@ -1389,6 +1412,10 @@ export class Blockout {
       const hit=this.water.crags.hit(this.ray.set(o,d));
       if(hit && (!terrain||hit.distanceToSquared(o)<terrain.distanceToSquared(o)))return hit;
     }
+    if(this.tool==="water" && !landing){
+      const hit=this.water.hit(o,d,terrain ? terrain.distanceTo(o) : 1000);
+      return hit ? this.at.set(hit.x,hit.y,hit.z) : terrain;
+    }
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
     this.aimDir.copy(d);
@@ -1438,7 +1465,7 @@ export class Blockout {
       this.hover={index:sketch.index,light:false};
       hit=landing && !sketch.support ? null : this.at;
     }
-    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="effect" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light") {
+    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="effect" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light" && this.tool!=="water") {
       const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
@@ -1473,13 +1500,23 @@ export class Blockout {
       // A first tap selects. Drag the selected surface itself to reposition.
       if (selected && (this.handles.begin(this.ray, at, this.screenUp) ||
           (this.hover && !this.hover.light && this.pick?.index === this.hover.index && this.handles.slide(this.ray, at)))) {
-        if (this.handles.active === "move") this.moving = [...connected(this.state,this.pick!.index)];
+        const body = this.handles.active === "move", wall = body ? this.hover ? this.wallAt(this.hover.index, at) : undefined : this.wallOfDot();
+        if (body) this.moving = [...connected(this.state,this.pick!.index)];
+        if (body || wall !== undefined) {
+          this.tapped = { wall, was: this.wallTarget };
+          this.wallTarget = undefined;
+        }
         this.start = at.toArray();
         this.lastDelta = 0;
         this.pending = this.selectedBlock;
         return true;
       }
+      const again = !!this.hover && !this.hover.light && !this.pick?.light && this.pick?.index === this.hover.index;
       this.pick = this.hover;
+      // Pointed at, the whole piece is chosen. A room that is chosen already gives the wall one points at, and that wall gives the room again.
+      const was = this.wallTarget;
+      this.wallTarget = undefined;
+      if (again) this.chooseWall(this.wallAt(this.hover!.index, at), was);
       this.highlight();
       return false;
     }
@@ -1598,7 +1635,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
+    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land" || tool==="water") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -1684,6 +1721,7 @@ export class Blockout {
       return;
     }
     if(this.tool==="land")return this.traceLand(at);
+    if(this.tool==="water")return;
     if(this.tool==="plant")return this.plant(at);
     if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {
@@ -1834,8 +1872,10 @@ export class Blockout {
     this.outline.rotation.y = -radians(b.frame);
   }
   private showOpening(b?: Block) {
+    this.pane.visible = false;
     this.threshold.visible = this.opening.visible = !!b && b.type === "room" && b.w >= 3000 && b.d >= 3000;
     if (!this.opening.visible || !b) return;
+    this.opening.material.color.setHex(0x91ffcf);
     const side = b.door ?? "+Z";
     const across = side === "+X" || side === "-X";
     const sign = side === "+X" || side === "+Z" ? 1 : -1;
@@ -1879,7 +1919,7 @@ export class Blockout {
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
-    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.outline];
+    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
   }
   cancel() {
     this.draftMark=undefined;
@@ -1904,6 +1944,7 @@ export class Blockout {
     this.invalid = "";
     this.outline.material.color.setHex(0xffbb58);
     this.handles.active = undefined;
+    this.tapped = undefined;
     this.lastKnot=undefined;
     this.moving = [];
     this.ghost.visible = false;
@@ -1916,7 +1957,39 @@ export class Blockout {
     const bulb=this.pick?.light && this.bulbs[this.pick.index];
     this.lightGuides.select(bulb && bulb.visible ? bulb.position : undefined,this.selectedLight);
   }
+  /** One wall of the chosen room and which of its openings, -1 for the wall itself. */
   wallTarget?:{index:number;wall:Host;cut:number};
+  /** A press on a room that is chosen already. It moves the room, or chooses one wall of it where nothing moved. */
+  private tapped?:{wall?:Host;was?:{index:number;wall:Host;cut:number}};
+  private chooseWall(wall:Host|undefined,was:typeof this.wallTarget){
+    if(wall===undefined||!this.pick||was?.index===this.pick.index&&was.wall===wall)return;
+    this.wallTarget={index:this.pick.index,wall,cut:-1};
+  }
+  /** The wall whose resize dot is held. Seen from above, the dot stands in the middle of the wall, where one presses. */
+  private wallOfDot():Host|undefined{
+    const b=this.selectedBlock,side=this.handles.active;
+    if(b?.type!=="room"||this.handles.clipping)return;
+    const all=hosts(b),wall=typeof side==="number"?side<0?all[-side-1]:undefined:all.find(w=>w===side);
+    return wall===undefined||b.gone?.includes(wall)?undefined:wall;
+  }
+  /** The wall of a room at this place, in metres. None on its floor or roof, or where the wall is gone. */
+  private wallAt(index:number,at:THREE.Vector3):Host|undefined{
+    const b=this.state.blocks[index],y=at.y*1000;
+    if(b?.type!=="room"||y<b.y+100||y>b.y+b.h+5)return;
+    const p=toPlan(b.frame,at.x*1000,at.z*1000,true),rim=corners(b),all=hosts(b);
+    let best=b.thickness/2+60,found:Host|undefined;
+    rim.forEach((a,i)=>{
+      const n=nearest(a,rim[(i+1)%rim.length],[p.x,p.z]),d=Math.hypot(n[0]-p.x,n[1]-p.z);
+      if(d<best&&!b.gone?.includes(all[i])){best=d;found=all[i];}
+    });
+    return found;
+  }
+  /** One wall was chosen by pointing at it, or the room again: what a press on Delete would take now. */
+  get chosenWords(){
+    const t=this.wallTarget,b=this.selectedBlock;
+    if(!b)return "Selection cleared";
+    return t&&t.index===this.pick?.index&&t.cut<0?"One wall chosen · Delete takes only this wall":b.type;
+  }
   private highlightWall(b:Block) {
     const target=this.wallTarget;
     if(!target || this.tool!=="select" || target.index!==this.pick?.index || b.type!=="room")return;
@@ -1924,16 +1997,24 @@ export class Blockout {
     if(i<0)return;
     const pts=corners(b),a=pts[i],c=pts[(i+1)%pts.length],dx=c[0]-a[0],dz=c[1]-a[1];
     const length=Math.hypot(dx,dz);
-    const cuts=b.openings?.filter(o=>o.wall===target.wall);
-    const cut=cuts?.[target.cut]??cuts?.[0];
+    const cut=chosenCut(b.openings?.filter(o=>o.wall===target.wall),target.cut);
     const along=(cut?.offset??0)*(!b.sketch&&i>=2?-1:1)/length;
     const height=cut?.height??b.loft?.rise??b.h;
     this.threshold.visible=false;
     this.opening.visible=true;
+    // Red, like Delete, where the wall was taken out.
+    const gone=!!b.gone?.includes(target.wall),color=gone?0xff9d8f:0x91ffcf;
+    this.opening.material.color.setHex(color);
+    this.pane.visible=!cut;
+    this.pane.material.color.setHex(color);
+    this.pane.material.opacity=gone?.15:.4;
     this.opening.rotation.y=-radians(b.frame)-Math.atan2(dz,dx);
     this.opening.position.set(a[0]+dx*(.5+along),b.y+(cut?.sill??0)+height/2,a[1]+dz*(.5+along))
       .multiplyScalar(.001).applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.scale.set(cut?.width??length,height,b.thickness+20).multiplyScalar(.001);
+    this.pane.position.copy(this.opening.position);
+    this.pane.rotation.copy(this.opening.rotation);
+    this.pane.scale.copy(this.opening.scale);
   }
   highlight() {
     this.selectLightGuide();
@@ -1965,6 +2046,7 @@ export class Blockout {
     const s = structuredClone(this.state);
     const b = this.pending;
     const pulled = this.handles.active;
+    const tapped = this.tapped;
     const spawn=this.draftSpawn,zone=this.draftZone;
     const error=this.traceError, plants=this.draftPlants, mark=this.draftMark;
     this.cancel();
@@ -2008,7 +2090,7 @@ export class Blockout {
     if (!b && this.sketching) throw Error("Trace a longer shape.");
     if (pulled !== undefined && b && this.pick) {
       const p = this.selectedBlock!;
-      if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) return this.state;
+      if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) { if (tapped && (pulled === "move" || tapped.wall !== undefined)) { this.chooseWall(tapped.wall, tapped.was); this.highlight(); } return this.state; }
       if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
       return layout(s,this.halfExtent,this.maxHeightM>24);

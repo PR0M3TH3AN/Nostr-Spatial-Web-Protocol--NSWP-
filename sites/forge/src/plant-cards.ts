@@ -4,14 +4,17 @@ import type { Card } from "./plant-card.js";
 import type { CardAsk } from "./plant-card-worker.js";
 import { isLow } from "./flora.js";
 
-export type Far = { card: Card; material: T.MeshLambertMaterial };
+export type Far = { card: Card; material: ReturnType<typeof cardMaterial> };
 /**
- * A far picture takes 2 MiB of graphics memory at the full size and 0.5 MiB at half of it. A world can hold any number of
- * designs, so the most planted ones have a full picture, others a small one, and any beyond that borrow a picture of
- * their own kind: 22 MiB at most, but for a kind that has none to borrow.
+ * A tree is its full shape close by and a picture of itself beyond that. A sharp picture takes about 3 MiB of graphics
+ * memory (3.7 at most), and 2.4 (3 at most) where the views from above are plainer. A world can hold any number of designs, so the
+ * most planted ones have a good view from above too, the others the plainer one, and any beyond that borrow a picture
+ * of their own kind: about 50 MiB, 64 at most, but for a kind that has none to borrow. A world with four designs takes about 13.
  */
 export const pictureLimit = { full: 8, all: 20 };
-type Plan = { tile: number; from: string };
+/** The sharp picture, its views from above where there is room and where there isn't, and the quick one that is shown until it is there. */
+export const pictureSize = { full: 256, above: 128, plain: 64, first: 64 };
+type Plan = { above: number; from: string };
 /** The far pictures, taken one plant at a time in a worker. Until one is there, the plant keeps its solid far shape. */
 export class PlantCards {
   private readonly ready = new Map<string, Far>();
@@ -30,7 +33,7 @@ export class PlantCards {
     if (far || this.off) return far;
     // One that borrows only waits: the design it borrows from asks for itself, or is asked for here in its name.
     const key = plan?.from ?? ask.key;
-    if (this.busy !== key && !this.asked.has(key)) this.asked.set(key, { ...(this.designs.get(key) ?? ask), key, tile: this.plans.get(key)?.tile ?? 128 });
+    if (this.busy !== key && !this.asked.has(key)) this.asked.set(key, { ...(this.designs.get(key) ?? ask), key, tile: pictureSize.first });
     this.next();
     return undefined;
   }
@@ -51,7 +54,7 @@ export class PlantCards {
     for (const d of [...alive.values()].sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : 1))) {
       if (this.plans.has(d.key)) continue;
       const mine = own(), lender = mine.length < pictureLimit.all ? undefined : mine.map(([key]) => alive.get(key)!).filter((o) => o.kind === d.kind).sort((a, b) => b.count - a.count)[0];
-      this.plans.set(d.key, lender ? { tile: 0, from: lender.key } : { from: d.key, tile: mine.filter(([, p]) => p.tile === 128).length < pictureLimit.full ? 128 : 64 });
+      this.plans.set(d.key, lender ? { above: 0, from: lender.key } : { from: d.key, above: mine.filter(([, p]) => p.above === pictureSize.above).length < pictureLimit.full ? pictureSize.above : pictureSize.plain });
     }
     this.keep(alive);
   }
@@ -60,6 +63,10 @@ export class PlantCards {
     for (const [key, { material }] of this.ready) if (!alive.has(key)) { material.map?.dispose(); material.dispose(); this.ready.delete(key); }
   }
   add(key: string, card: Card) {
+    const far = this.ready.get(key), ask = this.designs.get(key), above = this.plans.get(key)?.above ?? pictureSize.plain;
+    if (far) { far.card = card; far.material.show(card); return; }
+    // The first picture is a quick one. The better one waits until every plant that is asked for has its first.
+    if (ask && card.tile < pictureSize.full) this.asked.set(key, { ...ask, tile: pictureSize.full, above });
     this.ready.set(key, { card, material: cardMaterial(card, this.base) });
     this.arrived.add(key);
     for (const [other, { from }] of this.plans) if (from === key) this.arrived.add(other);

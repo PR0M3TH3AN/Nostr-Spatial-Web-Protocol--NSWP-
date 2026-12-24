@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
 import { chromium } from "playwright-core";
-import { SEALED, siteRules, fulfill } from "./lib.mjs";
+import { GRAPHICS, SEALED, SOFTWARE, siteRules, fulfill } from "./lib.mjs";
 import { simulateAccount, kept } from "./forge-private.mjs";
 import { packIndex, unpackShelf } from "../sites/forge/src/library.ts";
 import { newRecipe, normalize as checked, recipeText, stateRoot } from "../sites/forge/src/voxel/recipe.ts";
@@ -21,14 +21,14 @@ const worlds = {
   Surf: world({ surface: "natural", paint: { ...original, waterFX: { surf: 60 } }, marks: [{ kind: "pond", natural: true, after: 0, points: [[0, -8000, 3935]], radius: 6000, depth: 1200 },
     { kind: "river", natural: true, after: 0, radius: 1800, depth: 500, joins: true, points: [[0, -2000, 3900], [0, 8000, 3900], [0, 16000, 3600]] }] },
     [{ id: 1, op: "dig", radiusMm: 3000, pointsMm: [[-500, 3935, -1000], [500, 3935, -1000]], joins: true, profile: { curve: "round", core: 20, height: 700, noise: 0, scale: 8000 } }]),
-  // A lake with a look and waves of its own.
-  Tarn: world({ surface: "natural", marks: [{ kind: "pond", natural: true, after: 0, points: [[0, -8000, 3935]], radius: 6000, depth: 1200 }],
+  // A lake with a look and waves of its own, in a world that keeps the soft light of before.
+  Tarn: world({ light: "soft", surface: "natural", marks: [{ kind: "pond", natural: true, after: 0, points: [[0, -8000, 3935]], radius: 6000, depth: 1200 }],
     waters: [{ x: 0, z: -8000, kind: "lake", look: "Marsh", fx: { clarity: 20, still: { height: 30, size: 5, speed: 30, noise: 30, foam: 0 } } }] }),
   Draft: world({ plants: plants("bamboo") }),
 };
-assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 17, 18, 13]);
+assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 17, 19, 13]);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".svg": "image/svg+xml" };
-const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(process.argv.includes("--vulkan") ? ["--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)] });
 const errors = [], bad = [];
 const check = (what, ok, more = "") => { console.log(ok ? "ok  " : "FAIL", what, ok ? "" : more); if (!ok) bad.push(what); };
 async function person() {
@@ -59,7 +59,7 @@ async function person() {
     },
     // The panel's line, once it has settled.
     note: () => page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note),
-    async after(act) { await act(); let last, same = 0; for (let i = 0; i < 80 && same < 6; i++) { await page.waitForTimeout(150); const n = await me.note(); if (n === last && !/…$/.test(n)) same++; else { same = 0; last = n; } } return last; },
+    async after(act) { await act(); let last, same = 0; for (let i = 0; i < 80 && same < 6; i++) { await page.waitForTimeout(150); const n = await me.note(); if (n === last && !/…$|Saving to your account/.test(n)) same++; else { same = 0; last = n; } } return last; },
     async saveAs(name) { await panel.getByLabel("Save as", { exact: true }).fill(name); return me.after(() => button("Apply Save as").click()); },
     async open(name) { return me.after(async () => { await button(new RegExp("^" + name + " ·")).click(); await button("Open world").click(); }); },
     has: async (...names) => { for (const n of names) if (!(await button(new RegExp("^" + n + " ·")).count())) return false; return true; },
@@ -69,12 +69,14 @@ async function person() {
   return me;
 }
 /** What the old Forge can read: a world it can't must be refused in words, one it can must open whole. */
+// What a finished save says: the Forge before 24 December 2026, and the ones after.
+const saved = /confirmed|Saved to your account/;
 const oldReads = Number(process.env.OLD_READS ?? 17);
-const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format 1[3478]/;
+const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format 1[34789]/;
 const roots = {};
 try {
   const a = await person();
-  for (const name of ["Oaks", "Palms", "Surf", "Tarn"]) { await a.go("new", "/?recipe=/made-" + name + ".json"); check("the new Forge saves " + name, /confirmed/.test(await a.saveAs(name)), await a.note()); roots[name] = await a.root(); }
+  for (const name of ["Oaks", "Palms", "Surf", "Tarn"]) { await a.go("new", "/?recipe=/made-" + name + ".json"); check("the new Forge saves " + name, saved.test(await a.saveAs(name)), await a.note()); roots[name] = await a.root(); }
   // 1. The old Forge on another device, then on the same one.
   const b = await person();
   for (const [who, p] of [["another device", b], ["the same browser", a]]) {
@@ -84,7 +86,7 @@ try {
   }
   await b.shot("old-list");
   // 2. It saves, deletes and brings back; the newer ones must come through whole.
-  await b.go("old", "/?recipe=/made-Oaks.json"); check("2. old saves another world", /confirmed/.test(await b.saveAs("Mill")), await b.note());
+  await b.go("old", "/?recipe=/made-Oaks.json"); check("2. old saves another world", saved.test(await b.saveAs("Mill")), await b.note());
   await b.after(async () => { await b.button(/^Mill ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); });
   check("2. old deletes it", !(await b.has("Mill")), await b.note());
   await b.after(async () => { await b.button(/^Deleted worlds · /).click(); await b.button(/^Mill · deleted/).click(); }); check("2. and brings it back", await b.has("Mill"), await b.note());

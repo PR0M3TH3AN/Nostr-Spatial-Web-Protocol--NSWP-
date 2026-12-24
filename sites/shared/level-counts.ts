@@ -166,6 +166,7 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
       section: "view",
       label: "Daily counts across bitblocks.network",
       short: "Daily counts",
+      careful: false,
       on: usage.enabled,
       act() {
         usage.setEnabled(!usage.enabled());

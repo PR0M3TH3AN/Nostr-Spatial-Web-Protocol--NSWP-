@@ -10,11 +10,11 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
 const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network";
-const { siteRules, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
+const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
 setTimeout(() => { console.error("forge-quest-tests: over 8 minutes"); process.exit(2); }, 480000).unref();
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 let bad = 0; const refused = new Set(); let sends = 0, body = null, to = "", takes = false;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok && typeof got !== "string" ? "" : got ?? ""); if (!ok) bad++; };
 // The engine itself, for the station a visitor walks up to.
@@ -36,6 +36,11 @@ try {
   });
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  // A browser asks "Leave site?" where a page is left while it is played. In a headset nobody may see that. Playwright says yes by
+  // itself where nobody listens, so it is listened for, and answered the way a question nobody sees is: not at all, so the page stays.
+  // Where the trial itself goes to another page, no press in the Forge does, the question is right and gets a yes.
+  let moving = false;
+  page.on("dialog", (d) => { if (moving) return void d.accept().catch(() => {}); errors.push("the browser asked: " + d.type()); void d.dismiss().catch(() => {}); });
   const ev = (f, a) => page.evaluate(f, a);
   const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(150)) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
   const aim = (label) => until(() => ev((label) => {
@@ -69,7 +74,7 @@ try {
   const row = async (id) => (await items()).find(([i]) => i === id)?.[1];
   const panels = () => ev(() => window.__nswpTest.panels?.info().map((p) => p.title) ?? []);
   const menu = () => ev(() => window.__nswpTest.console.describe());
-  const forge = async (which = "") => { await page.goto(WORLD + "/" + which); check("Forge is ready", await ready()); await page.waitForTimeout(2000); check("in VR", await enter()); await page.waitForTimeout(2500); };
+  const forge = async (which = "") => { moving = true; await page.goto(WORLD + "/" + which); moving = false; check("Forge is ready", await ready()); await page.waitForTimeout(2000); check("in VR", await enter()); await page.waitForTimeout(2500); };
   const shown = async (section) => { await ev((s) => window.__nswpTest.controls.signal("show:" + s), section); await wrist(); await page.waitForTimeout(1200); };
   // As a hand does it: the ray on the menu and the stick down, until this row stands there.
   const scroll = async (label, from) => {

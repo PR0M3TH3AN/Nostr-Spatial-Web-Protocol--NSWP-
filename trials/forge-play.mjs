@@ -1,5 +1,5 @@
 // Sealed Forge built site. Real signed item and catalog, local responses and a guest hold in place of a real account.
-import { ROOT, HOST, SEALED, siteRules, fulfill, SHOTS } from "./lib.mjs";
+import { ROOT, HOST, GRAPHICS, SEALED, siteRules, fulfill, SHOTS } from "./lib.mjs";
 import { join, extname } from "node:path";
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -22,7 +22,7 @@ const coord = item.kind + ":" + item.pubkey + ":" + item.tags.find((t) => t[0] =
 const browser = await pw.chromium.launch({
   channel: "chrome",
   headless: true,
-  args: [...SEALED(HOST), "--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu", "--ignore-gpu-blocklist"],
+  args: [...SEALED(HOST), ...GRAPHICS],
 });
 const errors = [];
 mkdirSync(SHOTS, { recursive: true });

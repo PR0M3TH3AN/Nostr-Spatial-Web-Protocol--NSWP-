@@ -60,7 +60,7 @@ settings as editable for this new water system."
 | Setting | State |
 |---|---|
 | Rolling sea or lake water, wave height, wavelength, speed, chop, foam, shore foam, shore waves | Built. The sea follows each |
-| Shallow colour, deep colour, depth fade | Built, beside the waves |
+| Shallow color, deep color, depth fade | Built, beside the waves |
 | Rolling sea for a new endless ocean | Built. Lakes, rivers and saved worlds keep their water |
 | The waves' own direction, or the wind's | Live since 2026-12-23, Forge 8a6d9c05 |
 | How steep the crests are | The same |
@@ -178,7 +178,14 @@ both kinds at once: an island in a rolling sea, with still lakes, ponds and rive
    its look and colours, and only the wave and water settings that differ. Up to 32. Nothing sets or draws them yet.
    **Drawing them: built 2026-12-23, not live, not tried on a Quest.** A lake at the sea's level ends where the ground closes it in; opened by a stroke
    it becomes a part of the sea, which fades in. The open sea follows only an entry that says it is a sea and stands at the map's edge.
-   On this laptop the graphics cost is too small to measure; each such water in the world is one more draw. **Still to do:** the page that sets them,
-   and on a large map the first surface after loading is built twice where such a lake lies at the sea's level.
+   On this laptop the graphics cost is too small to measure; each such water in the world is one more draw. **The page that sets them: built 2026-12-23, not live.** In VR
+   and at a desk under Water, **Choose one water by pointing** (`water-choice.ts`; trial `trials/forge-one-water.mjs`). From its release on,
+   the way back must be Forge 6f2683a5 or later. Painted strands and flying drops take colour and speed from the first water on their way down.
+   A chosen water that is drained, or whose stroke is undone, lets the page go back to **The whole world**; Undo brings both back. Settings that stand on dry ground
+   stay in the world and in its saves, and make room when 32 are full. **Still to do:** on a large map the first surface after loading is built twice where such a lake lies at the sea's level.
 
-A mouth and a lake go into the next speed test, so that a Quest gives the real cost.
+A mouth and a lake are in the speed test "Trees, land and sea" since 2026-12-23, Forge 02f9c112, so that a Quest gives the real cost. Its first run is Quest check 130.
+
+## The wrist panel with large text (asked 2026-12-23 by the orchestrator, not built)
+With large text the lower third of the wrist panel stays empty while the list above it has to be scrolled. If that place is kept for the
+help line, give the list what the line doesn't use. It helps every tool, not only water. Its own piece, after the page for one water.

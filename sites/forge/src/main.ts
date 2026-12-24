@@ -1,3 +1,4 @@
+import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
 import { waterHeight } from "./landscape.js";
@@ -30,6 +31,7 @@ import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { openForgePage, opening } from "./opening.js";
+import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { mapLabel, ourMaps, startMap } from "./map-label.js";
 import { short } from "./test-readout.js";
 
@@ -71,6 +73,8 @@ void startWorld({
   roomPresence: !!level || pump,
   title: testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
+  // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
+  ...(visiting ? {} : { comments: false as const }),
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
@@ -92,6 +96,7 @@ void startWorld({
   manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    markBeside(kit.controls);
     // Reserve the kit's action before asynchronous landscape hydration. No
     // automatic reloads or unguarded fallback while opening a workspace.
     if (!visiting) kit.controls.add(freshAction(kit.controls, {
@@ -261,6 +266,17 @@ void startWorld({
             try { localStorage.setItem(preference, trees.lowPoly ? "1" : "0"); } catch { /* session only */ }
           },
         });
+        kit.controls.add({ ...forge.handButtons.row(), section: visiting ? "travel" : "world-settings" });
+        const air = forge.blockout.atmosphere, shade = "forge.sunShadows";
+        try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
+        kit.controls.add({
+          id: "fg-access-sun-shadows", section: visiting ? "travel" : "world-settings",
+          label: "Sun shadows · This device", on: () => air.shadowsOn(),
+          act() {
+            air.shadowsHere = !air.shadowsOn();
+            try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
+          },
+        });
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
         if (!visiting) {
@@ -413,6 +429,7 @@ void startWorld({
           act() {
             // Reload the same page, even when only the immersive fragment changes.
             if (xr?.isPresenting) history.replaceState(history.state, "", buildArrivalUrl(location.href, { immersive: true }));
+            leavingOnPurpose();
             location.reload();
           },
         });
@@ -491,6 +508,7 @@ void startWorld({
         refreshTools?.();
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         if (!visiting) forge.headsetFrame(dt);
+        forge.buttonNames(dt);
         forge.follow(kit.head, dt);
         forge.updateDetail(kit.head,dt);
         forge.updateEffects(dt);

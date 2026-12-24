@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.177.0";
+  var KIT_VERSION = "0.180.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8086,14 +8086,19 @@ ${roomName}`)));
     return [...out].slice(0, chars).join("").trim();
   }
   var oneLine = (text2, chars) => cleanMessage(text2, chars).replace(/\n+/g, " ");
+  var wrapTagsAllowed = (tags) => tags.length <= 4 && tags.filter((t) => t[0] === "expiration").length <= 1 && tags.every((t) => {
+    if (t[0] === "expiration")
+      return t.length === 2 && /^[1-9]\d{9,10}$/.test(t[1]);
+    return (t[0] === "L" && t.length === 2 || t[0] === "l" && t.length === 3) && t.slice(1).every((v2) => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(v2));
+  });
   function wrapSeal(seal, to, o) {
-    if (!isHex64(to) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal))
+    if (!isHex64(to) || !wrapTagsAllowed(o.tags ?? []) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal))
       return null;
     const once = o.secretKey ?? randomBytes(32);
     const back = Math.floor((o.random ?? Math.random()) * MESSAGE_LIMITS.backdateSec);
     try {
       const content = nip44Encrypt(JSON.stringify(seal), getConversationKey(once, to), o.nonce);
-      return finalizeEvent({ kind: WRAP_KIND, created_at: Math.floor(o.now) - back, tags: [["p", to]], content }, once, o.auxRand);
+      return finalizeEvent({ kind: WRAP_KIND, created_at: Math.floor(o.now) - back, tags: [["p", to], ...(o.tags ?? []).map((t) => [...t])], content }, once, o.auxRand);
     } catch {
       return null;
     }
@@ -10761,6 +10766,11 @@ postMessage({ t: "started" });
       return false;
     return JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(want2.tags);
   }
+
+  // packages/core/dist/spatial-comment.js
+  var COMMENTS_ADDRESS = "41629a7d5301b67fb2c271c242c1ed6f883451c77a5825898b5bab1ea158bb34";
+  var DAY = 24 * 3600;
+  var isCommentMessage = (m) => m.to.includes(COMMENTS_ADDRESS);
 
   // packages/core/dist/ui-skin.js
   var UI_SKIN = {
@@ -14872,7 +14882,7 @@ ${e.o.says}`;
         const bar = [...barInOrder(own2.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
-          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
@@ -15019,7 +15029,7 @@ ${e.o.says}`;
     const keep7 = (patch) => controls2.setTheme(patch, true);
     controls2.add(
       ...UI_PRESETS.map(
-        (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep7({ accent: p.accent }) })
+        (p) => ({ id: `look-${p.id}`, careful: false, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep7({ accent: p.accent }) })
       ),
       { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep7({ scale: theme.scale > 1 ? 1 : 1.25 }) },
       { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep7({ motion: !theme.motion }) },
@@ -19234,6 +19244,9 @@ ${e.o.says}`;
       get panel() {
         return !test && clientSignsInAt() === real.origin;
       },
+      get page() {
+        return test || !windowAt ? null : windowAt;
+      },
       unlock() {
         return state !== "none" && !paymentFirst() && !!showPage(true);
       },
@@ -20237,6 +20250,20 @@ ${e.o.says}`;
     return windowsShownInVr() ? "Sign In" : "Sign In using Phone";
   }
   var GUEST_WORDS = "You're a guest, the same in every world, saved on this device only. To keep it, make it your account under You.";
+  var OWN_PAGE_WINDOWS = {
+    account: { at: "", says: "Your account is opening over this world." },
+    files: { at: "?in=menu#files", says: "Your files are opening over this world." },
+    library: { at: "#purchases", says: "Your purchases are opening over this world." },
+    wallet: { at: "?in=menu#wallet", says: "Your wallet is opening over this world." }
+  };
+  var ownPageWindow = (signer, which, presenting) => signer.page && signer.guest !== true && presenting?.() && windowsShownInVr() ? signer.page + OWN_PAGE_WINDOWS[which].at : null;
+  function openOwnPage(controls2, signer, which, presenting) {
+    const page = ownPageWindow(signer, which, presenting);
+    if (!page) return false;
+    window.open(page, "_blank", "noopener");
+    controls2.say(OWN_PAGE_WINDOWS[which].says);
+    return true;
+  }
   function accountAction(controls2, opts = {}) {
     const signer = worldSigner();
     onClientScreen(() => controls2.signal("signer"));
@@ -20248,9 +20275,10 @@ ${e.o.says}`;
       label: "Account",
       short: "Account",
       // Their things are a signed-in visitor's or a guest's: signed out, "Other ways to sign in" is the way there.
-      hidden: () => !signer.panel || signer.state !== "unlocked",
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !ownPageWindow(signer, "account", opts.presenting),
       act: () => {
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "account", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("account"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -20267,10 +20295,12 @@ ${e.o.says}`;
       label: "Files",
       short: "Files",
       // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
-      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("files"),
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("files") && !ownPageWindow(signer, "files", opts.presenting),
       act: () => {
-        if (signer.vr.includes("files")) return controls2.signal("show:bl-files");
+        const overWorld2 = ownPageWindow(signer, "files", opts.presenting);
+        if (!overWorld2 && signer.vr.includes("files")) return controls2.signal("show:bl-files");
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "files", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -20286,9 +20316,10 @@ ${e.o.says}`;
       icon: "receipt",
       label: "Purchases",
       short: "Purchases",
-      hidden: () => !signer.panel || signer.state !== "unlocked",
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !ownPageWindow(signer, "library", opts.presenting),
       act: () => {
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "library", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("library"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -20304,10 +20335,12 @@ ${e.o.says}`;
       icon: "coin",
       label: "Wallet",
       short: "Wallet",
-      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("wallet"),
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("wallet") && !ownPageWindow(signer, "wallet", opts.presenting),
       act: () => {
-        if (signer.vr.includes("wallet")) return controls2.signal("show:bl-wallet");
+        const overWorld2 = ownPageWindow(signer, "wallet", opts.presenting);
+        if (!overWorld2 && signer.vr.includes("wallet")) return controls2.signal("show:bl-wallet");
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "wallet", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("wallet"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -21441,18 +21474,26 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/mouse-free.ts
+  var toolFreesMouse = false;
+  var toolFreeWatchers = /* @__PURE__ */ new Set();
   var clientFreesMouse = () => {
     const word = clientMouse();
-    return word.free && clientBelieved(word.origin);
+    return toolFreesMouse || word.free && clientBelieved(word.origin);
   };
   function onClientFreesMouse(fn) {
     let was = clientFreesMouse();
-    return onClientMouseWord(() => {
+    const looked = () => {
       const now = clientFreesMouse();
       if (now === was) return;
       was = now;
       fn(now);
-    });
+    };
+    toolFreeWatchers.add(looked);
+    const stopClient = onClientMouseWord(looked);
+    return () => {
+      toolFreeWatchers.delete(looked);
+      stopClient();
+    };
   }
 
   // packages/sdk/src/stroll.ts
@@ -22922,6 +22963,7 @@ ${e.o.says}`;
       songs.forEach(
         (s, i) => controls2.add({
           id: listed[i],
+          careful: false,
           section: "sound",
           icon: "note",
           on: () => sounds2.jukebox.playing && sounds2.jukebox.current?.id === s.id,
@@ -64616,7 +64658,7 @@ void main() {
   function viewCovers(kinds) {
     const out = [];
     for (const [source, kind] of sources) {
-      if (kinds && !kinds.includes(kind)) continue;
+      if (kinds ? !kinds.includes(kind) : kind === "card") continue;
       let boxes = [];
       try {
         boxes = source();
@@ -69094,8 +69136,109 @@ void main() {
     }
   }
 
+  // packages/sdk/src/ui/lent-tab.ts
+  var LENT = "lent:";
+  var lentNow = /* @__PURE__ */ new WeakMap();
+  var tabLent = (controls2, id2) => lentNow.get(controlsOf(controls2)) === id2;
+  function createLentTab(controls2, say3) {
+    let tab = null;
+    let section = "";
+    let rows = [];
+    let letters = null;
+    const up = (id2, typed) => say3({ tabPress: id2, ...typed === void 0 ? {} : { typed } });
+    const putAway = () => {
+      for (const id2 of rows) controls2.remove(id2);
+      rows = [];
+      if (letters !== null) {
+        letters = null;
+        controls2.letters.detach();
+      }
+    };
+    return {
+      take(next) {
+        if (!next) {
+          tab = null;
+          lentNow.delete(controlsOf(controls2));
+          putAway();
+          return;
+        }
+        const sectionNow = `${LENT}${next.id}`;
+        if (sectionNow !== section) putAway();
+        section = sectionNow;
+        tab = next;
+        lentNow.set(controlsOf(controls2), next.id);
+        for (const id2 of rows) controls2.remove(id2);
+        controls2.addSection({ id: section, label: next.label, ...next.icon ? { icon: next.icon } : {}, note: () => tab && `${LENT}${tab.id}` === section ? tab.note ?? "" : "" });
+        rows = next.rows.map((r) => `${LENT}${r.id}`);
+        controls2.add(
+          ...next.rows.map(
+            (r) => ({
+              id: `${LENT}${r.id}`,
+              section,
+              label: r.label,
+              ...r.short ? { short: r.short } : {},
+              ...r.icon ? { icon: r.icon } : {},
+              kind: r.kind,
+              ...r.on === void 0 ? {} : { on: () => r.on === true },
+              ...r.tone ? { tone: r.tone } : {},
+              ...r.kind === "copy" ? { copy: r.copy ?? "" } : {},
+              // A line is read, and a copy row is copied here: neither goes up. A field goes up with what was typed.
+              act: (typed) => {
+                if (r.kind === "button") up(r.id);
+                else if (r.kind === "field" && typed !== void 0) up(r.id, typed);
+              }
+            })
+          )
+        );
+        const l = next.letters;
+        if (!l) {
+          if (letters !== null) letters = null, controls2.letters.detach();
+          return;
+        }
+        if (letters === l.id) return void controls2.letters.touch();
+        letters = l.id;
+        const now = () => tab?.letters;
+        controls2.letters.attach({
+          with: () => now()?.with ?? "",
+          lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...x.state ? { state: x.state } : {} })),
+          ordered: true,
+          limit: l.limit,
+          title: (name) => now()?.title || name,
+          lead: () => now()?.lead ?? "",
+          said: () => now()?.said ?? "",
+          suggestion: () => now()?.suggestion ?? "",
+          // Sent up as words; the client sends it, and its next words show it on its way, or gone.
+          send: async (text2) => {
+            const id2 = now()?.id;
+            if (!id2) return { ok: false, said: "That conversation has gone." };
+            up(id2, text2);
+            return { ok: true, said: "" };
+          }
+        });
+        controls2.signal("open:letters");
+      }
+    };
+  }
+
   // packages/sdk/src/ui/agents-row.ts
-  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents" };
+  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents", opening: "BitAgents is opening." };
+  var agentsPage = () => identityHost() === null ? null : new URL("/agents/", portal.airlockFor()).href;
+  function agentsRowOf(controls2, leave) {
+    return {
+      id: "agents",
+      section: "travel",
+      icon: "chat",
+      label: () => windowsShownInVr() ? AGENTS_ROW.short : AGENTS_ROW.label,
+      short: AGENTS_ROW.short,
+      hidden: () => identityHost() === null || !windowsShownInVr() && tabLent(controls2, "agents"),
+      act: () => {
+        const page = windowsShownInVr() ? agentsPage() : null;
+        if (!page) return leave();
+        window.open(page, "_blank", "noopener");
+        controls2.say(AGENTS_ROW.opening);
+      }
+    };
+  }
 
   // packages/sdk/src/ui/bar-wheel.ts
   function barWheel() {
@@ -69358,86 +69501,6 @@ void main() {
     };
   }
 
-  // packages/sdk/src/ui/lent-tab.ts
-  var LENT = "lent:";
-  function createLentTab(controls2, say3) {
-    let tab = null;
-    let section = "";
-    let rows = [];
-    let letters = null;
-    const up = (id2, typed) => say3({ tabPress: id2, ...typed === void 0 ? {} : { typed } });
-    const putAway = () => {
-      for (const id2 of rows) controls2.remove(id2);
-      rows = [];
-      if (letters !== null) {
-        letters = null;
-        controls2.letters.detach();
-      }
-    };
-    return {
-      take(next) {
-        if (!next) {
-          tab = null;
-          putAway();
-          return;
-        }
-        const sectionNow = `${LENT}${next.id}`;
-        if (sectionNow !== section) putAway();
-        section = sectionNow;
-        tab = next;
-        for (const id2 of rows) controls2.remove(id2);
-        controls2.addSection({ id: section, label: next.label, ...next.icon ? { icon: next.icon } : {}, note: () => tab && `${LENT}${tab.id}` === section ? tab.note ?? "" : "" });
-        rows = next.rows.map((r) => `${LENT}${r.id}`);
-        controls2.add(
-          ...next.rows.map(
-            (r) => ({
-              id: `${LENT}${r.id}`,
-              section,
-              label: r.label,
-              ...r.short ? { short: r.short } : {},
-              ...r.icon ? { icon: r.icon } : {},
-              kind: r.kind,
-              ...r.on === void 0 ? {} : { on: () => r.on === true },
-              ...r.tone ? { tone: r.tone } : {},
-              ...r.kind === "copy" ? { copy: r.copy ?? "" } : {},
-              // A line is read, and a copy row is copied here: neither goes up. A field goes up with what was typed.
-              act: (typed) => {
-                if (r.kind === "button") up(r.id);
-                else if (r.kind === "field" && typed !== void 0) up(r.id, typed);
-              }
-            })
-          )
-        );
-        const l = next.letters;
-        if (!l) {
-          if (letters !== null) letters = null, controls2.letters.detach();
-          return;
-        }
-        if (letters === l.id) return void controls2.letters.touch();
-        letters = l.id;
-        const now = () => tab?.letters;
-        controls2.letters.attach({
-          with: () => now()?.with ?? "",
-          lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...x.state ? { state: x.state } : {} })),
-          ordered: true,
-          limit: l.limit,
-          title: (name) => now()?.title || name,
-          lead: () => now()?.lead ?? "",
-          said: () => now()?.said ?? "",
-          suggestion: () => now()?.suggestion ?? "",
-          // Sent up as words; the client sends it, and its next words show it on its way, or gone.
-          send: async (text2) => {
-            const id2 = now()?.id;
-            if (!id2) return { ok: false, said: "That conversation has gone." };
-            up(id2, text2);
-            return { ok: true, said: "" };
-          }
-        });
-        controls2.signal("open:letters");
-      }
-    };
-  }
-
   // packages/sdk/src/menu-above.ts
   speakMenu(MENU_VERSION);
   async function bitmapOf(from) {
@@ -69600,7 +69663,7 @@ void main() {
     };
     const buttonsOnView = () => {
       const px = (n) => Math.min(MENU_LIMITS.covers, Math.max(0, Math.round(n)));
-      const boxes = viewCovers(["buttons"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
+      const boxes = viewCovers(["buttons", "card"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
       return boxes.length ? { buttons: boxes } : {};
     };
     let toldNoSignOut = false;
@@ -69843,6 +69906,7 @@ void main() {
     };
     const stopOpening = controls2.onSignal((name) => {
       if (name === "openMenu" && has) tell2("menu");
+      if (name === "closeMenu" && has && open3) tell2("summon");
     });
     const swallow = (e) => {
       if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
@@ -70167,6 +70231,11 @@ void main() {
     /** The list of rows under the strip: its gap, its room, and the line over it. */
     /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
     rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
+    /**
+     * What a hand points at in a headset, whatever it is (a tab, a row, a key): a light in the colour of the words, round
+     * it and over it, as the pointer's own dot is. Never in the accent, which says what is open or on.
+     */
+    aimed: { fill: 0.2, edge: 0.95, line: 2 },
     /** A row to press. */
     row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailAt: 2, detailInk: 0.68 },
     /** A line to read. */
@@ -70278,14 +70347,15 @@ void main() {
 
   // packages/sdk/src/ui/says-place.ts
   var SAYS_LIFT_MOST = 0.5;
-  function saysLift(buttons, view2, from) {
+  var SAYS_LIFT_CARD = 0.8;
+  function saysLift(buttons, view2, from, most = SAYS_LIFT_MOST) {
     if (!buttons.length || !(view2.h > 0)) return null;
     const left = Math.min(...buttons.map((b) => b.x));
     const top = Math.min(...buttons.map((b) => b.y));
     const wide = Math.min(view2.w * 0.8, 360);
     if (left - from - 8 >= wide) return null;
     const lift = Math.ceil(view2.h - top + 8);
-    if (!Number.isFinite(lift) || lift <= 0 || lift > view2.h * SAYS_LIFT_MOST) return null;
+    if (!Number.isFinite(lift) || lift <= 0 || lift > view2.h * most) return null;
     return lift;
   }
 
@@ -72554,6 +72624,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const stopAsking = controls2.onSignal((name) => {
       if (name.startsWith("show:") && !host.hidden) setOpen2(true, name.slice(5));
       if (name === "openMenu" && !host.hidden && !open3) setOpen2(true);
+      if (name === "closeMenu" && open3) setOpen2(false);
       if (name === "toggle:chat" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "room"), "room");
       if (name === "toggle:feed" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "feed"), "feed");
       if (name === "open:letters" && !host.hidden) setChatOpen(true, "letters");
@@ -72657,17 +72728,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       says.classList.toggle("right", right);
       if (says.parentElement === sheet || typeof innerWidth !== "number") return;
       const r = says.getBoundingClientRect();
-      const covers = viewCovers(["buttons"]);
-      const lift = right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12);
+      const over = (kind, most) => {
+        const covers = viewCovers([kind]);
+        return right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12, most) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12, most);
+      };
+      const lift = Math.max(over("buttons") ?? 0, over("card", SAYS_LIFT_CARD) ?? 0) || null;
       const place = lift === null ? "" : `${lift}`;
       if (place !== saysPlace) {
         saysPlace = place;
         says.style.bottom = place ? `${place}px` : "";
       }
-      const over = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
-      if (over !== chatPlace) {
-        chatPlace = over;
-        chat.style.bottom = over ? `${over}px` : "";
+      const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
+      if (chatOver !== chatPlace) {
+        chatPlace = chatOver;
+        chat.style.bottom = chatOver ? `${chatOver}px` : "";
       }
     }
     const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
@@ -72856,9 +72930,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     controls = null;
     early = null;
   }
-  function agentsRow(tell2) {
-    return { id: "agents", section: "travel", icon: "chat", label: AGENTS_ROW.label, short: AGENTS_ROW.short, hidden: () => identityHost() === null, act: tell2 };
-  }
+  var agentsRow = (controls2, tell2) => agentsRowOf(controls2, tell2);
   function whoRows(tell2) {
     return [
       { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", hidden: () => identityHost() === null, act: () => tell2("figure") },
@@ -72955,8 +73027,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         libraryAction(c, xr),
         walletAction(c, xr),
         ...whoRows((type) => tell({ type })),
-        // Their agents, in their own room, and back here (ui/agents-row.ts): the engine leaves with `agents()`.
-        agentsRow(() => tell({ type: "agents" }))
+        // Their agents (ui/agents-row.ts): over this world where the browser can, else the engine leaves with `agents()`.
+        agentsRow(c, () => tell({ type: "agents" }))
       );
       addVrWayControls(c, { presenting: () => vr.presenting });
       onHereAs(() => tell({ type: "who", ...whoNow() }));
@@ -73256,7 +73328,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     if (doors.has(id2) || doors.size >= 24) return;
     doors.set(id2, words(d.label, 80) || "A door");
-    controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id2) ?? "A door", short: "Door", act: () => tell({ type: "door", id: id2 }) });
+    controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id2) ?? "A door", short: "Door", careful: true, act: () => tell({ type: "door", id: id2 }) });
   }
 
   // packages/sdk/src/menu-drawing.ts
@@ -73618,6 +73690,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     g.restore();
   }
   var corners = (r) => (typeof r === "number" ? [r, r, r, r] : [...r]).map((n) => n * skinNow.roundness);
+  function lightAimed(g, box, ink, b, r, fill = SHEET_LOOK.aimed.fill) {
+    const A2 = SHEET_LOOK.aimed;
+    box(b.x, b.y, b.w, b.h, r);
+    g.fillStyle = ink(fill);
+    g.fill();
+    const inset = (A2.line - 1) / 2;
+    box(b.x + inset, b.y + inset, b.w - 2 * inset, b.h - 2 * inset, r);
+    g.lineWidth = A2.line;
+    g.strokeStyle = ink(A2.edge);
+    g.stroke();
+    g.lineWidth = 1;
+  }
   function drawSheet(g, view2, L2, o) {
     const C0 = useSkin(view2, "console");
     const k = o.scale;
@@ -73675,11 +73759,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const on4 = t.id === `tab:${L2.section?.id}`;
       const hot = o.hot === t.id;
       const T2 = SHEET_LOOK.tabs.tab;
-      if (on4 || hot) {
+      if (on4) {
         box(x, t.y, t.w, t.h, [T2.corners, T2.corners, 0, 0]);
-        g.fillStyle = acc(on4 ? T2.on : T2.on * 0.7);
+        g.fillStyle = acc(T2.on);
         g.fill();
       }
+      if (hot) lightAimed(g, box, ink, { ...t, x }, [T2.corners, T2.corners, 0, 0]);
       if (on4) {
         g.fillStyle = acc(1);
         g.fillRect(x, t.y + t.h - T2.under, t.w, T2.under);
@@ -73713,6 +73798,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       g.fillStyle = fade;
       g.fillRect(x, 1 + 2, M.width, stripBottom - 3);
+      if (o.hollow === `tabs-${side}`) continue;
+      const key = o.hot === `tabs-${side}` ? boxAt(L2, `tabs-${side}`, 0) : null;
+      if (key) lightAimed(g, box, ink, key, SHEET_LOOK.tabs.tab.corners);
       g.textAlign = side === "left" ? "left" : "right";
       textAt(side === "left" ? "\u2039" : "\u203A", side === "left" ? x + M.inset : x + M.width - M.inset, (1 + 2 + stripBottom) / 2, font(scale, SHEET_LOOK.text.icon), o.hot === `tabs-${side}` ? ink(1) : acc(1));
       g.textAlign = "left";
@@ -73757,30 +73845,28 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       n.lines.forEach((line3, i) => textAt(line3, n.x + 2 + SHEET_LOOK.note.pad[3], n.y + SHEET_LOOK.note.pad[0] + i * SHEET_LOOK.note.text * S * scale * LH, font(scale, SHEET_LOOK.note.text), ink(SHEET_LOOK.note.ink), false));
     }
     const P = SHEET_LOOK.foot.pin;
-    if (L2.pin) {
+    if (L2.pin && o.hollow !== "pin") {
       const on4 = !!L2.section?.pinned;
       const hot = o.hot === "pin";
       box(L2.pin.x, L2.pin.y, L2.pin.w, L2.pin.h, P.corners);
-      if (on4 || hot) {
-        g.fillStyle = acc(on4 ? 0.12 : 0.08);
+      if (on4) {
+        g.fillStyle = acc(0.12);
         g.fill();
       }
       g.lineWidth = 1;
-      g.strokeStyle = on4 || hot ? acc(0.8) : ink(P.edge);
+      g.strokeStyle = on4 ? acc(0.8) : ink(P.edge);
       g.stroke();
-      const color = on4 || hot ? acc(1) : ink(P.ink);
+      if (hot) lightAimed(g, box, ink, L2.pin, P.corners);
+      const color = on4 ? acc(1) : ink(hot ? 1 : P.ink);
       iconAt(g, "pin", L2.pin.x + 1 + P.pad[1], L2.pin.y + (L2.pin.h - P.icon) / 2, P.icon, color);
       textAt(L2.pin.lines?.[0] ?? "", L2.pin.x + 1 + P.pad[1] + P.icon + P.gap, L2.pin.y + L2.pin.h / 2, font(scale, P.text), color);
     }
+    if (o.hollow === "close") return;
     const C = SHEET_LOOK.foot.close;
-    const hotClose = o.hot === "close";
     box(L2.close.x, L2.close.y, L2.close.w, L2.close.h, C.corners);
-    if (hotClose) {
-      g.fillStyle = ink(0.06);
-      g.fill();
-    }
-    g.strokeStyle = hotClose ? ink(1) : ink(C.edge);
+    g.strokeStyle = ink(C.edge);
     g.stroke();
+    if (o.hot === "close") lightAimed(g, box, ink, L2.close, C.corners);
     textAt("Close", L2.close.x + 1 + C.padX, L2.close.y + L2.close.h / 2, font(scale), ink(1));
   }
   function drawBox(g, view2, b, o, p) {
@@ -73801,11 +73887,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const row = (item, h) => {
       const primary = item.tone === "primary";
       box(b.x, b.y, b.w, h, R.corners);
-      g.fillStyle = hot ? acc(R.hoverFill) : primary ? acc(R.primaryFill) : ink(R.fill);
+      g.fillStyle = primary ? acc(R.primaryFill) : ink(R.fill);
       g.fill();
       g.lineWidth = 1;
-      g.strokeStyle = hot ? acc(R.hoverEdge) : primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
+      g.strokeStyle = primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
       g.stroke();
+      if (hot) lightAimed(g, box, ink, { ...b, h }, R.corners);
       const color = item.tone === "warn" ? p.warn(1) : ink(1);
       const parts4 = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
       const detailLH = R.detail * S * scale * LH;
@@ -73881,10 +73968,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         textAt("Press to type", b.x + 1 + F.pad[1] + 1 + F.boxPad[1], inside + F.box / 2, f, ink(0.4));
         const bx = b.x + b.w - 1 - F.pad[1] - bw;
         box(bx, inside, bw, F.box, F.boxCorners);
-        g.fillStyle = hot ? acc(0.3) : acc(R.hoverFill);
+        g.fillStyle = acc(R.hoverFill);
         g.fill();
         g.strokeStyle = acc(R.hoverEdge);
         g.stroke();
+        if (hot) lightAimed(g, box, ink, { x: bx, y: inside, w: bw, h: F.box }, F.boxCorners);
         textAt(b.item.label, bx + 1 + F.buttonPad[1], inside + F.box / 2, f, ink(1));
         if (b.lines?.[0]) textAt(b.lines[0], b.x + 1 + F.pad[1], inside + F.box + F.gap[0], font(scale, F.to), ink(F.toInk), false);
         return;
@@ -73897,6 +73985,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         g.fill();
         g.strokeStyle = item.on ? acc(D2.onEdge) : ink(R.edge);
         g.stroke();
+        if (hot) lightAimed(g, box, ink, b, R.corners);
         const top = b.y + 1 + D2.pad[0];
         const rowH = Math.max(icon2, S * scale * LH);
         iconAt(g, item.icon, b.x + 1 + D2.pad[1], top + (rowH - icon2) / 2, icon2, item.on ? acc(1) : ink(1));
@@ -73943,6 +74032,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           g.stroke();
           g.restore();
         } else g.stroke();
+        if (hot) lightAimed(g, box, ink, { x: ax, y: ay, w: W.arch[0], h: W.arch[1] }, [W.corners[0], W.corners[0], W.corners[1], W.corners[1]], 0);
         g.fillStyle = item.on ? color : ink(W.sillInk);
         g.fillRect(b.x + (W.width - W.sill[0]) / 2, b.y + W.arch[1] + W.gap + W.sillAt, W.sill[0], W.sill[1]);
         g.textAlign = "center";
@@ -73965,10 +74055,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         g.fill();
         g.setLineDash(item.faint ? [5, 4] : []);
         g.lineWidth = item.on ? 2 : 1;
-        g.strokeStyle = item.on ? acc(1) : hot ? acc(R.hoverEdge) : ink(R.edge);
+        g.strokeStyle = item.on ? acc(1) : ink(R.edge);
         g.stroke();
         g.setLineDash([]);
         g.lineWidth = 1;
+        if (hot) lightAimed(g, box, ink, b, [T2.corners[0], T2.corners[0], T2.corners[1], T2.corners[1]]);
         const pic = b.w - 2 - 2 * T2.pad[1];
         const px = b.x + 1 + T2.pad[1];
         const py = b.y + 1 + T2.pad[0];
@@ -74129,15 +74220,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const ax = key.x + (key.w - K.arch[0]) / 2;
       const ay = key.y - (hot ? 2 : 0);
       box(ax, ay, K.arch[0], K.arch[1], [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
-      g.fillStyle = primary ? acc(1) : on4 ? acc(K.onFill) : hot ? acc(K.hoverFill) : warn2 ? `rgba(${Wn}, 0.08)` : acc(K.fill);
+      g.fillStyle = primary ? acc(1) : on4 ? acc(K.onFill) : warn2 ? `rgba(${Wn}, 0.08)` : acc(K.fill);
       g.fill();
       g.setLineDash(pin ? [4, 3] : []);
-      g.strokeStyle = primary || on4 || hot ? acc(1) : warn2 ? `rgba(${Wn}, 0.7)` : acc(K.edge);
+      g.strokeStyle = primary || on4 ? acc(1) : warn2 ? `rgba(${Wn}, 0.7)` : acc(K.edge);
       g.stroke();
       g.setLineDash([]);
+      if (hot) lightAimed(g, box, ink, { x: ax, y: ay, w: K.arch[0], h: K.arch[1] }, [K.corners[0], K.corners[0], K.corners[1], K.corners[1]]);
       const name = pin ? view2.pins.find((p) => `tab:${p.id}` === key.id)?.icon ?? "menu" : item?.icon ?? null;
       iconAt(g, name, ax + (K.arch[0] - icon2) / 2, ay + (K.arch[1] - icon2) / 2, icon2, primary ? `rgba(${Gl}, 1)` : on4 ? acc(1) : warn2 ? `rgba(${Wn}, 1)` : ink(1));
-      g.fillStyle = on4 || hot ? acc(1) : ink(K.sillInk);
+      g.fillStyle = on4 ? acc(1) : ink(hot ? 1 : K.sillInk);
       g.fillRect(key.x + (key.w - K.sill[0]) / 2, key.y + K.arch[1] + K.gap + K.sillAt, K.sill[0], K.sill[1]);
       g.textAlign = "center";
       g.textBaseline = "top";
@@ -74552,7 +74644,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const barX = withBar && B ? (L2.width - B.width) / 2 : 0;
     const barY = L2.height + gap;
     if (withBar) g.drawImage(d.bar, Math.round(barX * k), Math.round(barY * k));
-    const lit = (corners2) => ({ fill: view2.theme.accent, fillAlpha: SHEET_LOOK.row.hoverFill, stroke: view2.theme.accent, strokeAlpha: SHEET_LOOK.row.hoverEdge, line: 1.5 * k, corners: corners2.map((c) => c * k) });
+    const lit = (corners2) => ({ fill: view2.theme.ink, fillAlpha: SHEET_LOOK.aimed.fill, stroke: view2.theme.ink, strokeAlpha: SHEET_LOOK.aimed.edge, line: SHEET_LOOK.aimed.line * k, corners: corners2.map((c) => c * k) });
     const at = (b, dx = 0, dy = 0) => ({ x: (b.x + dx) * k, y: (b.y + dy) * k, w: b.w * k, h: b.h * k });
     const rows = [];
     for (const t of L2.tabs) {
@@ -74561,7 +74653,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     for (const side of ["tabs-left", "tabs-right"]) {
       const b = boxAt(L2, side, d.rowsScroll);
-      if (b) rows.push({ id: side, ...at(b), lit: null });
+      if (b) rows.push({ id: side, ...at(b), lit: lit([SHEET_LOOK.tabs.tab.corners, SHEET_LOOK.tabs.tab.corners, SHEET_LOOK.tabs.tab.corners, SHEET_LOOK.tabs.tab.corners]) });
     }
     const T2 = SHEET_LOOK.tile.corners;
     for (const r of L2.rows) {
@@ -76722,7 +76814,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         tried.add(wrap.id);
         const message = await hand.open(wrap).catch(() => null);
         if (hand.pubkey() !== me) return;
-        if (!message || read6.has(message.id)) continue;
+        if (!message || read6.has(message.id) || isCommentMessage(message)) continue;
         read6.set(message.id, message);
         if (!first && message.from !== me) for (const fn of newcomers) fn(message);
       }
@@ -77302,6 +77394,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (state === "refused" || state === "off") add({ id: "sessions-again", icon: "turn", label: "Try your sessions relay again", short: "Again", act: () => s.start() });
       const row = (one) => ({
         id: `sessions-${one.key.slice(0, 16)}`,
+        careful: false,
         icon: "chat",
         // No on/off state: drawn as a switch, a row said "Off", which read as the session being off (2026-12-11). The
         // thread that is up says so in its words.

@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
 const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network";
-const { siteRules, SEALED } = await import(join(root, "trials/lib.mjs"));
+const { siteRules, GRAPHICS, SEALED } = await import(join(root, "trials/lib.mjs"));
 const recipes = await import(join(root, "sites/forge/src/voxel/recipe.ts")), { studio } = await import(join(root, "sites/forge/src/voxel/studio.ts"));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
 setTimeout(() => { console.error("forge-sea-floats: over 2 minutes"); process.exit(2); }, 120000).unref();
@@ -19,7 +19,7 @@ const river = { kind: "river", natural: true, joins: true, after: 25, radius: 18
 const world = (steep, ocean) => recipes.recipeText(recipes.normalize({ seed: 4, terrain: { heightMm: 0 }, edits: bay, studio: { ...studio(), surface: "natural", ...(ocean ? { ocean } : {}), sea: SEA, marks: [river],
   paint: { ...original, waterFX: { ...rollingSea({ still: { ...waves.Ocean, height: 600, size: 12 } }), steep } } } }));
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 let bad = 0;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 500)); if (!ok) bad++; };
 try {

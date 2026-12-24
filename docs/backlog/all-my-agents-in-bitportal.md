@@ -158,3 +158,23 @@ gift-wrapped and encrypted; only his key answers prompts. NSWP-Agents builds it.
   wanted bitportal agents to live anyway." So BitBrowser is the Agents client: its own Agents panel, which it can
   also draw into the world over any page in VR (the world's page cannot press or fake it). BitPortal's room and
   Cyberspace keep theirs; other browsers keep way 3 until DOM Overlay is tried. Sent to BitBrowser.
+
+## Asked a third time: not only in the home room (2026-12-23)
+
+- The owner, from the panel on the Quest: "why the heck is bitagents required to only work in my home room?! this the
+  exact oposite of how i want to work."
+- **Why it is so today:** the row in every world's menu always leaves for the room, in BitBrowser too, which can show the
+  panel over the world. And BitPortal's half of lending its tab to the visitor's own worlds
+  ([way 4](../plans/agents-panel-in-every-worlds-vr.md), decided 2026-12-15) isn't found in its code.
+- **Decided (the orchestrator, 2026-12-23), before other BitAgents work:**
+  1. The kit's row opens BitAgents in place where the browser can show it, first piece of kit 0.178.0 (NSWP builder).
+  2. BitPortal lends the whole tab to the visitor's own worlds in any headset browser, with at most one press to say
+     that a world is theirs. Next after its running round.
+  3. BitBrowser makes its own panel one plain press from inside any world.
+  4. BitAgents keeps the whole together: the same thread, draft and place everywhere.
+- **The goal is anywhere.** The owner, minutes later: "it should work anywhere".
+- **The gap left after 1 to 3:** somebody else's world, in a browser that can't show the panel by itself. It opens in the
+  room there for now, since that world's code could otherwise send words to agents on the visitor's computers.
+- **To close it:** a small try on the Quest of way 2 of the plan, a frame of the client's own over the world (WebXR's DOM
+  Overlay), which the world can neither read nor press (NSWP builder, after the row). If the Quest's browser doesn't
+  offer it, the choice goes to the owner with what it would mean.

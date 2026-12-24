@@ -14,6 +14,7 @@ import * as THREE from "three";
 import { fileStore } from "./file-store.js";
 import { cleanLibrary, LIBRARY_LIMITS, libraryPage, newId, PANEL_LIMITS, type LibraryItem } from "./panel-store.js";
 import { noteHit } from "./press-pointer.js";
+import type { PressBoard } from "./press-boxes.js";
 import { kitBoard } from "./kit-boards.js";
 
 export { fileStore };
@@ -67,6 +68,8 @@ export interface Library {
   /** Whether the board is up. */
   showing: boolean;
   pick(raycaster: THREE.Raycaster): string | null;
+  /** What of it can be pressed now, and where (menu-aim.ts). */
+  boards(): PressBoard[];
   aim(hit: string | null): void;
   press(hit: string): void;
   pointOf(hit: string): THREE.Vector3 | null;
@@ -300,6 +303,7 @@ export function createLibrary(o: LibraryOptions): Library {
       const r = regions.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
       return `lib:${r?.id ?? ""}`;
     },
+    boards: () => (group.visible ? [{ surface: board, width: W, height: H, boxes: regions.map((r) => ({ id: `lib:${r.id}`, x: r.x, y: r.y, w: r.w, h: r.h, ...(removing && r.id.startsWith("item:") ? { careful: true } : {}) })), menu: true }] : []),
     aim(hit) {
       const id = hit?.startsWith("lib:") ? hit.slice(4) || null : null;
       if (id === aimed) return;

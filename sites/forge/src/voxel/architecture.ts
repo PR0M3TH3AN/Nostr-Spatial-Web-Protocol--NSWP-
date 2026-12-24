@@ -22,7 +22,7 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
-  if (!b.openings && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
+  if (!b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
     return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));
   const { x, y, z, w, d, h, thickness: t } = b;
   const style = roomStyle(b);
@@ -34,14 +34,17 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
     const across = side.endsWith("X"), sign = side[0] === "+" ? 1 : -1;
     const width = across ? d : w, start = across ? z : x;
     const edge = (across ? x : z) + (sign > 0 ? across ? w : d : 0);
-    const inset = across ? t : 0;
-    const span = width - 2 * inset;
+    // The X walls stand between the Z walls. Where one of those is gone they run on to the edge of the floor.
+    const inset = across && !b.gone?.includes("-Z") ? t : 0, outset = across && !b.gone?.includes("+Z") ? t : 0;
+    const span = width - inset - outset;
     const add = (u: number, bottom: number, length: number, height: number, depth = t, offset = -t, detail = false) => {
       if (length <= 0 || height <= 0) return;
       const v = sign > 0 ? edge + offset : edge - offset - depth;
       out.push({ x: across ? v : start + u, z: across ? start + u : v, y: y + bottom,
         w: across ? depth : length, d: across ? length : depth, h: height, detail, accent: detail });
     };
+    const gone = !!b.gone?.includes(side);
+    if (!gone) {
     const linked = cuts[side] !== undefined;
     const passage = linked || side === front;
     const center = linked ? cuts[side]! - start : width / 2;
@@ -54,7 +57,7 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
       const a = center - opening / 2, end = a + opening;
       add(cursor,0,a-cursor,h);
       cursor=end;
-      if(i===bays.length-1)add(end,0,width-inset-end,h);
+      if(i===bays.length-1)add(end,0,width-outset-end,h);
       add(a,head,opening,h-head);
       add(a,0,opening,sill);
       if (b.trim && !linked) {
@@ -82,7 +85,7 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
       if (b.profile) {
         const post = b.profile === "timber" ? 155 : b.profile === "civic" ? 250 : 120;
         const gap = b.profile === "hull" ? Math.min(230,span/12) : 0;
-        for (const u of [inset+gap,width-inset-post-gap]) {
+        for (const u of [inset+gap,width-outset-post-gap]) {
           add(u,0,post,h-band,85,0,true);
           if (b.profile === "tower") out[out.length-1].glow = true;
         }
@@ -92,10 +95,11 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
             add(start,0,bay.center-bay.width/2-start,180,90,0,true);
             start=bay.center+bay.width/2;
           }
-          add(start,0,width-inset-start,180,90,0,true);
+          add(start,0,width-outset-start,180,90,0,true);
         }
         if (b.profile === "civic" && passage) add(center-1100,2250,2200,125,550,0,true);
       }
+    }
     }
     if (side === front && b.steps) {
       const count = stairCount(b.steps);
@@ -259,11 +263,13 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   const source=s.blocks[index];
   if(source.type!=="room"||source.sketch||depth<3000||!Number.isSafeInteger(depth))
     throw Error("Choose a rectangular room and at least 3 m of depth.");
+  if(source.gone?.includes(side))throw Error("Choose a side that still has its wall.");
   if(source.openings?.some(o=>o.wall===side)||connection(s,index,side))
     throw Error("Choose a free wall without fitted openings.");
   const wing:Block={...source,door:side===(source.door??"+Z")?side:opposite[side]};
   delete wing.steps;
   delete wing.openings;
+  delete wing.gone;
   if(wing.loft){wing.h-=wing.loft.rise;delete wing.loft;}
   const alongX=side.endsWith("X");
   if(alongX){wing.x+=side==="+X"?source.w:-depth;wing.w=depth;}

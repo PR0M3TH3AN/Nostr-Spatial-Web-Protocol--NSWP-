@@ -92,7 +92,7 @@ export function addSessionsControls(controls: Controls, o: { sessions: Sessions;
     if (guestHere(controls)) return;
     if (state === "refused" || state === "off") add({ id: "sessions-again", icon: "turn", label: "Try your sessions relay again", short: "Again", act: () => s.start() });
     const row = (one: (typeof all)[number]): UiAction => ({
-      id: `sessions-${one.key.slice(0, 16)}`,
+      id: `sessions-${one.key.slice(0, 16)}`, careful: false,
       icon: "chat",
       // No on/off state: drawn as a switch, a row said "Off", which read as the session being off (2026-12-11). The
       // thread that is up says so in its words.

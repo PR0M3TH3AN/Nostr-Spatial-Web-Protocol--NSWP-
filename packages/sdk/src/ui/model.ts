@@ -63,6 +63,13 @@ export interface UiAction {
   on?: () => boolean;
   /** A function is read again as things change, like the label: a row that is the main button only some of the time. */
   tone?: "normal" | "primary" | "warn" | (() => "normal" | "primary" | "warn");
+  /**
+   * Whether, in a headset, only a press on the row itself is one. Beside any other row a press up to 1.5° off counts as
+   * that row's (menu-aim.ts), since a held-out hand sways. The kit knows its own rows; a world's own takes only a press on
+   * itself until it says `careful: false`. Say that of one that only opens, shows or changes something the same press
+   * puts back.
+   */
+  careful?: boolean;
   /** A tile's small icon in its corner, saying something about the thing at a glance (the bag's: it is in your bag). */
   mark?: IconName | (() => IconName | null);
   /** A tile drawn greyed: not the visitor's yet (offered here). Still pressable: grey is never "unavailable". */
@@ -191,9 +198,17 @@ export interface WorldSheet {
     content: number;
   };
 }
+/** A button on a sheet a page draws itself. Give each its `label`, and `careful: false` where a near miss does no harm. */
 export interface WorldButton {
   id: string; x: number; y: number; w: number; h: number;
   label?: string;
+  /**
+   * As `UiAction.careful`: in a headset only a press on the button itself is one, until it says `false`. The menu's tabs
+   * (`tab:…`) and its `close` need not say it. One with a row of the menu behind it (`act:…`) goes by that row.
+   */
+  careful?: boolean;
+  /** It is there, and does nothing now: the kit gives it no press, and gives a press on it to no other button. */
+  off?: boolean;
 }
 export interface UiSection {
   workspace?: () => WorldSheet | undefined;
@@ -274,6 +289,8 @@ export interface UiItemView {
   icon: IconName | null;
   on: boolean | null;
   tone: "normal" | "primary" | "warn";
+  /** What the row says of itself (`UiAction.careful`), where it does. */
+  careful?: boolean;
   /** The number key that presses it from the hotbar, or "". */
   key: string;
   short: string;
@@ -1171,7 +1188,7 @@ export function createControls(opts: ControlsOptions): Controls {
       const bar = [...barInOrder(own.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
       const item = (a: UiAction): UiItemView => {
         const slot = bar.indexOf(a);
-        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
+        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.careful !== undefined ? { careful: a.careful } : {}), ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
       };
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }) as UiSection);
@@ -1327,7 +1344,7 @@ export function createControls(opts: ControlsOptions): Controls {
   const keep = (patch: Partial<UiTheme>) => controls.setTheme(patch, true);
   controls.add(
     ...UI_PRESETS.map(
-      (p): UiAction => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep({ accent: p.accent }) }),
+      (p): UiAction => ({ id: `look-${p.id}`, careful: false, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep({ accent: p.accent }) }),
     ),
     { id: "look-size", section: "look", icon: "size", label: () => (theme.scale > 1 ? "Text: larger" : "Text: normal"), on: () => theme.scale > 1, act: () => keep({ scale: theme.scale > 1 ? 1 : 1.25 }) },
     { id: "look-motion", section: "look", icon: "motion", label: () => (theme.motion ? "Motion: on" : "Motion: off"), on: () => theme.motion, act: () => keep({ motion: !theme.motion }) },

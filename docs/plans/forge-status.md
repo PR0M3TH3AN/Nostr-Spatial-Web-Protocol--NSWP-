@@ -79,7 +79,7 @@ Set by the owner on 22 December 2026. It replaces the order of 21 December, whic
 
 0. **Performance first.** Sculpting that keeps up on the largest map, simpler distant ground, and matched runs on Quest 3S and laptop.
 1. **The light kit.** Spotlights, projected and masked light, lights pinned to objects and characters, and light groups. See [the lights](../backlog/forge-lights.md). During this step one [PBR material](../backlog/forge-pbr-materials.md) is measured under several lights on Quest 3S. PBR then joins the layer editor, beside today's materials.
-2. **The building designer.** One editable building from brushes and kits. See [the building plan](forge-districts-and-buildings.md).
+2. **The building designer.** One editable building from brushes and kits. See [the building plan](forge-districts-and-buildings.md) and [what comes first in it](../backlog/forge-building-designer.md).
 3. **Water.** Floating that follows the waves, a real shoreline measured on Quest 3S, then better waves, lasting foam, rivers and light in water. See [the water](../backlog/forge-water.md).
 4. **Shadow types and window rays.**
 5. **Global illumination in normal play**, with moving shadows. See [the lighting plan](forge-lighting-probes.md).
@@ -91,8 +91,9 @@ Set by the owner on 22 December 2026. It replaces the order of 21 December, whic
    worlds is open. Since Forge 789b0223, the same day, steep wave crests work, and the line at a river's end and the grey specks on the
    water are gone. None of it has been tried on a Quest yet.
 2. The rest of the water: settings of its own for each lake, river or sea. Forge 6f2683a5, live since 2026-12-23, already reads and
-   keeps worlds that have them, and a stroke there rebuilds only the water it changed. Drawing them and the page to set them come next.
-3. A new speed test with a river mouth and a lake in it, for a run on a Quest.
+   keeps worlds that have them, and a stroke there rebuilds only the water it changed. Drawing them and the page to set them
+   are built and come with the next release.
+3. **Live since 2026-12-23 (Forge 02f9c112):** a new speed test with a river mouth and a lake in it. Its first run on a Quest (check 130) waits for BitBrowser's mended build with speed reports.
 4. Then the list above again: the light kit (1), then the building designer (2). The other plant biomes wait behind those.
 
 **The goal all of this aims at** is [the island game](../backlog/forge-island-game.md): a full single-player VR game made in the Forge. The owner wants the systems in place before it is started.

@@ -95,10 +95,18 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **119. The wrist menus as you set them** (four minutes; live since kit 0.173.1, the open menu's place since kit 0.176.0, the free
   arch since kit 0.177.0, 2026-12-23): on each arm, palm up and turned over, see that the arch, the world's button and the open menu sit where you
   want them. Then open it with your hand before your chest and press the arch. See 119 below.
+- **138. BitAgents over any world** (two minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu, Travel,
+  **BitAgents**. Your agents open over the world and you stay there. See 138 below.
 - **123. A message must not cover what you are reading** (three minutes; live since kit 0.175.0, 2026-12-22): in the
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
+- **145. The guide's answers light up under your hand** (one minute; once the next kit release is live): in the Tour, talk to
+  the guide and point at the answers. See 145 below.
+- **146. A door opens right after you arrive** (one minute; once the next kit release is live): arrive in the Tour, go straight to
+  a door and press it while the line "You are in the room" is still up. See 146 below.
+- **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
+  You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
@@ -2521,6 +2529,28 @@ to hit, and in steps 4 and 5 whether the arch or a key lit up, and about where y
 **Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
 and whether either was ever in your way.
 
+## 139. Finding the buttons on a menu (three minutes; live since 2026-12-23, kit 0.179.0)
+
+You said: "Some menus I still need to hunt around for buttons." This is for that. Tried in a made-up headset at most, so the
+distances are first guesses.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset and go to the Gallery. In the Gallery, look at your left
+wrist as at a watch, or turn that hand palm up, and press the arch: the menu opens beside your arm.
+
+1. Point your right hand beside the open menu, about a hand's breadth off its edge.
+   - Expect: a faint line from the controller, and a white dot on the nearest edge of the menu. Farther away: nothing.
+2. **Move slowly on to the menu, and across its buttons.**
+   - Expect: the dot is plain on an empty place. On a button it is larger and see-through, and you can read the word under it. The button gets a white line round it, and you feel one light tick on each.
+3. **Aim just beside a button, so that it still lights up, and press.**
+   - Expect: that button is pressed.
+4. **Put the menu away and point around the room.**
+   - Expect: no line, but on a door or a sign close by.
+5. **Point at a door close by with one hand, and let the other arm hang and swing a little.**
+   - Expect: the door stays lit and the line stays with the hand that points. Then the same with the hands changed over.
+
+**Say:** whether you still had to look for a button, or for the dot, whether the ticks are pleasant or too many, and whether the faint line was
+ever in your way.
+
 ## 121. The empty room, in both browsers (dropped, 2026-12-23: nothing to do)
 
 You want tests in BitBrowser only, and this one compares two browsers. Its row is out of the menu. What follows is kept for the record.
@@ -2578,6 +2608,19 @@ Press **Join room** once more if you want to be with others again.
 
 **Say:** right or wrong at 3 and at 4, and what you saw if it was wrong.
 
+## 138. BitAgents over any world (two minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0)
+
+You asked why BitAgents only works in your room. In BitBrowser it now opens in every world on the new kit.
+
+1. Go to the Grove in VR. Open the menu, then **Travel**, then **BitAgents**. The row no longer says "opens in your room".
+2. Your agents open over the Grove. Write one line to an agent and send it.
+3. Close the window.
+
+- **Right:** you never leave VR or the Grove, you are signed in there, and afterwards you stand where you stood.
+- **If nothing opens:** the row has said "BitAgents is opening.", but it can't know whether it did. Tell me.
+
+**Say:** whether it opened, whether you were signed in, and whether it hangs in a good place to read and type.
+
 ## 124. A ring shows what your hand can take (two minutes; live since kit 0.175.0, 2026-12-22)
 
 In the Workshop too: 123 says how to get there.
@@ -2630,6 +2673,21 @@ moment. It looks through your unsaved drawings now, and that hasn't been tried o
 
 **Say:** which browser you used first, and anything that looked wrong: waves that jump or cut through the sand, trees that change
 as you come near, ground that flickers, or a place where turning your head felt rough.
+
+## 140. Files and Wallet over any world (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0)
+
+Your files, money and agents are to be there wherever you are. Until now these rows asked for a panel that a headset
+doesn't show. You need to be signed in.
+
+1. Open BitBrowser, go into the Grove, and enter VR.
+2. Open the menu on your wrist, **You**, then **Files**. Your files open in a window over the Grove, and the Grove is
+   still there behind it.
+3. Close the window. You stand where you stood, with your hands back.
+4. The same with **Wallet**, then **Purchases** and **Account**.
+
+**Tell me:** did each one open, and is anything in it hard to read or to press? The page still looks like BitLogin's
+site, with its header: the version made for BitBrowser comes later. A small window to your real room may show for a
+moment; that is being mended too.
 
 ## 126. Your thumbs on the buttons (three minutes; live since kit 0.176.0, 2026-12-23)
 
@@ -2692,3 +2750,144 @@ The six steps are in point 5e of [the short list](owner-checklist.md). They have
 - **Known:** in the hangar, lines such as "Could not regroup" show only while the menu on your wrist is open. A mend is being tested.
 
 **Say:** which of the six wasn't right.
+
+## 130. The Forge: the speed test with a river mouth and a lake (three minutes, in BitBrowser; live since 2026-12-23, Forge 02f9c112)
+
+It works in 2026-12-23-safeback and -safeplain, and needs two runs with the same build. The steps are in point 5f of [the short list](owner-checklist.md). "Trees, land and sea" has a new map with twelve places instead of
+nine: a river's mouth, a river and a lake are new. Its results can't be compared with those of the old map. It has been tried in a
+made-up headset only.
+
+- **Right:** one press, twelve places, and it says that the result was sent.
+- **What it is for:** if the river's mouth takes more than 2 ms longer than the views without one, the strip where both waters are drawn
+  over each other is the first thing to make cheaper.
+
+**Say:** whether it was sent, and at which place it felt worst.
+
+## 133. The Forge: settings for one water (three minutes; live since 2026-12-23, Forge 74b72c60)
+
+Steps 1 to 3 are in point 5g of [the short list](owner-checklist.md). Each lake, river or the sea can have its own colour, waves and
+wind; what you don't change follows the world's settings. It has been tried in a made-up headset only.
+
+- **Right:** the row at the top names the water you pointed at, only that water changes, and a waterfall has the colour of its river.
+- **Look at:** the first rows of the page, also with large text. Can you read them without leaning in?
+
+**Say:** whether a water far away is easy to hit, and what you couldn't read.
+
+## 134. The Forge: the brush gets weaker far from you (two minutes; live since 2026-12-23, Forge 74b72c60)
+
+Step 4 of point 5g. You asked for it, so that one stray stroke can't destroy a level: in walk mode, "limit the brush stregth as the
+brush moves further from the user".
+
+- **Right:** near you the brush feels as before. On a far hill one stroke changes little, and **Undo** takes it back.
+
+**Say:** whether full strength up to 12 metres is right, too far or too short.
+
+## 135. The Forge: trees, evergreens and light (five minutes; live since 2026-12-23, Forge bc9d3595)
+
+The steps are in point 5h of [the short list](owner-checklist.md). You asked for each of these: the evergreens no longer low-poly, the
+far trees as flat pictures instead of simpler shapes, light through the leaves, and more contrast. It has been tried in a made-up
+headset only.
+
+- **Right:** a tree changes between its whole shape and its picture without a jump. Trees beside the path don't turn in steps as you
+  pass. Needles don't shimmer. Leaves against the sun glow and don't look painted.
+- **Look at the speed too:** the clearing, the fires and Palm Bay's palms are the places that may stutter.
+
+**Say:** what jumps, shimmers or looks flat, best with a picture, and whether the light is right, too hard or still too soft.
+
+## 136. BitBrowser: two starts in a row (two minutes; on the update feed since 2026-12-23, 2026-12-23-safeplain)
+
+The steps are in point 2 of [the short list](owner-checklist.md). The build is safeback, which opened for you, with a safer start: after
+two early stops, the next start opens without your last tabs and offers them back.
+
+- **Right:** it opens both times, with your tabs and your sign-in as they were.
+
+**Say:** whether both starts worked. The next build waits for it.
+
+## 137. The Forge: sun shadows around you (two minutes; live since 2026-12-23, Forge 7d515215)
+
+**In a headset the shadows Bellwater had in its middle are off now, for the speed. Settings → Sun shadows · This device switches them on.**
+
+The steps are in point 5i of [the short list](owner-checklist.md). You asked for more contrast in the shadows. They used to cover only
+the middle of a map; now they go along with you. Not tried on a Quest.
+
+- **Right:** shadows lie under the trees wherever you walk. Their edge far away doesn't show as a line, and they don't crawl or flicker
+  as you move.
+- **Look at the speed:** the fires cost the most on the laptop. If it stutters there, switch the shadows off again and say so.
+
+**Say:** whether the shadows are worth their speed on the Quest, and whether they are dark enough.
+
+## 141. The Forge: Delete, and words at your hands (four minutes; live since 2026-12-23, Forge 5626bc68)
+
+The steps are in point 5j of [the short list](owner-checklist.md). You asked for both from the headset on 23 December. Not tried on a
+Quest.
+
+- **Delete, right:** what you chose goes, with what hung on it, and nothing else. With nothing chosen the bin is off. The Forge can't
+  take one wall out of a room yet, and says so. That comes with the next release.
+- **The words, right:** you can read them at arm's length, each line ends on its button, and they are gone while you point at the menu,
+  pull the trigger or look away.
+
+**Say:** whether you find the bin without looking for it (it has no word beside it), and whether the words come when you want them.
+
+**A save that was cut off** now goes on by itself the next time that world is open. There is nothing to try. If a save fails again, say
+which world and what stood there.
+
+## 142. The Forge: a large world in your account, and one wall out of a room (five minutes; live since 2026-12-23, Forge f8704bec)
+
+The steps are in point 5k of [the short list](owner-checklist.md). You wrote from the headset on 23 December, when your island was
+refused as too large: "this is a problem we need to permanently fix". Not tried on a Quest.
+
+- **The save, right:** it is taken, you can build on while it goes, and after leaving VR it goes on by itself. It never asks you to
+  press again.
+- **The wall, right:** only that wall goes, with its windows and what hung on it. The place where it was stays marked in red until you
+  choose something else. A second press on the bin takes nothing more.
+- **Still to come:** every save stays in your account for good, so many saves of a large world can fill it. How older ones make room
+  is the next step. The Forge will first show how many would go and from which worlds, and deletes nothing until you press.
+
+**Say:** what stood there if a save didn't end with "Saved to your account", and whether it's clear which wall is chosen.
+
+## 144. The Forge: older versions make room (three minutes; live since 2026-12-24, Forge 0e7d1bb2)
+
+The steps are in point 5l of [the short list](owner-checklist.md). It is the lasting mend for "this is a problem we need to permanently
+fix" (23 December). Not tried on a Quest.
+
+- **Right:** it says how many versions would go and from which worlds, and nothing goes until you press. "Not now" is a fine answer.
+- **After the press:** your worlds open as before, and the next saves take the place of older ones by themselves.
+- **In the same Forge:** a world you have been in opens again without downloading its ground a second time.
+- **Since Forge 37bdea70:** worlds open with much shorter stops of the picture (measured on a laptop only). Open **My Worlds → Performance
+  tests → Trees, land and sea · Palm Bay 640 m**. Does the sea look right from the first moment, foam and waves too?
+- **Since Forge 87d6087f:** a world shows only once its colors and light are ready (measured on a laptop only). Open **My Worlds →
+  Performance tests → Speed test** or **Smaller picture**, which open Bellwater. Does it stand still when it first shows? Is there ever
+  a moment with sky but no ground?
+- **Also since 87d6087f:** aim just beside a tool, a tab or a setting in the Forge's menu and press: it should count. Do the same beside
+  **Save** or **Delete**: that should do nothing. Only a press right on those counts.
+
+**Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
+
+## 145. The guide's answers light up under your hand (one minute; once the next kit release is live)
+
+You said on 23 December: "still in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I still need
+to hunt around for buttons." The menus light up since kit 0.179.0. This does the same for the answers when you talk to somebody. BitPortal's list of doors gets
+it after that, with BitPortal's own next release. Tried only on a computer so far.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Tour, and enter VR.
+
+1. Go up to the guide and talk to them. Point at their answers, one after the other.
+   - **Right:** the answer you point at lights up, and no other. When you point away, none is lit.
+2. Pull the trigger on one.
+   - **Right:** that one is said. A press just beside an answer says nothing: an answer can't be taken back.
+
+**Say:** whether you still had to look for a button anywhere, and where.
+
+## 146. A door opens right after you arrive (one minute; once the next kit release is live)
+
+For some seconds after you arrive, a line says "You are in the room." and ends in **More**. It hung in front of a near door, and a press
+meant for the door opened the rest of that line instead. Found in the made-up headset on 24 December, not tried on a Quest.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Tour, and enter VR.
+
+1. Straight after arriving, go close to a door and pull the trigger on its middle, while the line is still up.
+   - **Right:** the door takes you, at the first press.
+2. Arrive somewhere again, look at open ground, point at the word **More** and pull the trigger.
+   - **Right:** the rest of the words comes up in place.
+
+**Say:** whether More was easy to hit, and whether anything else in front of you ever took a press meant for a door.

@@ -37,7 +37,7 @@ import {
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { GRAPHICS, SEALED, SOFTWARE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const LARGE=process.argv.includes("--stress640");
@@ -84,9 +84,7 @@ setTimeout(
 ).unref();
 
 // Optional local GPU run. Keep the same origin seal and assertions on either backend.
-const graphics = process.argv.includes("--vulkan")
-  ? ["--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu"]
-  : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+const graphics = [...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)];
 // Uncapped throughput is a separate diagnostic. Never mix it into the
 // calibrated Bellwater route or change the settings in a user's browser.
 if (process.argv.includes("--uncapped-spawn")) {
@@ -96,7 +94,7 @@ if (process.argv.includes("--uncapped-spawn")) {
   graphics.push("--disable-frame-rate-limit");
   console.log("Uncapped desktop throughput only");
 }
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...graphics, "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...graphics] });
 
 // Two independent browser profiles. Only the test signer and the encrypted events are shared.
 const secret = crypto.getRandomValues(new Uint8Array(32));
@@ -2805,7 +2803,7 @@ async function worldTrials() {
     const roomX = (await scene()).blocks[0].x;
     await row(/^Move X \+/);
     check("build: selected brush moves by one snap", await m.until(async () => (await scene()).blocks[0].x === roomX+500, 2500), await scene());
-    await row(/^Remove selected brush/);
+    await row(/^Delete room/);
     check("build: remove and undo from history", await until(f => f.ready && f.blocks === 0), await m.forge());
     await row(/^Close$/);
     for (let i = 0; i < 3; i++) await click("Undo");
@@ -4937,7 +4935,7 @@ async function worldTrials() {
     check("headset: scene lighting changes are part of the save", !!edited, await forge());
     const status = (tab) => tab.ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note);
     await ev(() => window.__nswpTest.controls.run("fg-as", "Private workshop"));
-    const confirmed = await h.until(async () => (await status(h))?.includes("Account save confirmed"), 12000);
+    const confirmed = await h.until(async () => (await status(h))?.includes("Saved to your account"), 12000);
     check(
       "headset: My Worlds confirms after encrypted relay readback",
       confirmed && events.size === 3 && !JSON.stringify([...events.values()]).includes("Private workshop"),
