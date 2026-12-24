@@ -107,7 +107,7 @@ export function pressMenu(controls: Controls, d: MenuDrawing, id: string, o: Pre
     );
   } else if (item?.kind === "field" && o.ask) {
     // A row to type in: the keyboard asks for the words, and they go where the flat menu's box sends them.
-    void o.ask({ title: `${item.label}: what you type goes to ${view.title}.`, maxLength: MENU_LIMITS.field }).then((text) => {
+    void o.ask({ ...(item.holds ? { value: item.holds } : {}), title: `${item.label}: what you type goes to ${view.title}.`, maxLength: MENU_LIMITS.field }).then((text) => {
       if (text?.trim()) controls.run(item.id, text);
     });
   } else if (item?.kind === "slider" && item.slider) {

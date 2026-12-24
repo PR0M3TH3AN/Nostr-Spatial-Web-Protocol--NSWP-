@@ -15,13 +15,17 @@
  *
  * Every menu of the kit says where its pressable things are (`boards()`), and nothing else here knows any of them, so a
  * new one is a new `boards()` and no page changes. A page does this each frame in a headset, and the same `pick` where a
- * trigger is let go, so what was lit is what is pressed:
+ * trigger is let go, so what was lit is what is pressed. The keyboard's keys are pressed as the trigger goes down:
  *
  *   const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick: (hand) => input.pulse(hand, ...MENU_AIM.tick) });
  *   const seen = menus.update(dt, camera, hands, { ray, world });   // hands: the lead first (`createLeadHand`)
- *   const on = menus.pick(raycaster); if (on) menus.press(on);      // on `select`, before anything of the world's
+ *   if (menus.down(raycaster, hand)) return;                        // on `selectstart`: a key of the keyboard, typed now
+ *   if (menus.up(raycaster, hand)) return;                          // on `select`: that press was the keyboard's
+ *   const on = menus.pick(raycaster); if (on) menus.press(on);      // and else, before anything of the world's
+ *   menus.drop(hand);                                               // on `selectend`, whatever came of it
  */
 import * as THREE from "three";
+import type { Keyboard } from "./keyboard.js";
 import { createLeadHand, LEAD_HAND, type HandPose } from "./lead-hand.js";
 import type { PressBoard, PressBox } from "./press-boxes.js";
 import { createPressPointer, lastHit, type PressPointer, type RayHit } from "./press-pointer.js";
@@ -36,6 +40,8 @@ export const MENU_AIM = {
   /** The tick as a hand arrives on a button: how strong, and for how many milliseconds; and the least time between two. */
   tick: [0.18, 12],
   apartMs: 50,
+  /** And as a key of the keyboard goes down. */
+  pressed: [0.5, 20],
   /** How long a hand keeps the line on an empty place between two buttons, with the other on one. */
   keepsS: 0.4,
 } as const;
@@ -162,13 +168,15 @@ export interface AimedMenus {
   /** The console, on the arm or in front (console.ts). */
   console?: Aimable;
   /** The panels, with their keyboard and library (panels.ts). */
-  panels?: Aimable & { keyboard: { pick(raycaster: THREE.Raycaster): string | null } };
+  panels?: Aimable & { keyboard: { pick(raycaster: THREE.Raycaster): string | null } & Partial<Pick<Keyboard, "aim" | "down" | "up" | "drop">> };
   /** Panels of the page's own that are up: a palette, a cockpit's dash. Before the kit's hanging panels, behind its menu. */
   own?: () => readonly Aimable[];
   /** True while only the keyboard may be pointed at (one docked over a menu being typed into). */
   typing?: () => boolean;
   /** The light tick as a hand arrives on a button: `(hand) => input.pulse(hand, ...MENU_AIM.tick)`. */
   tick?: (hand: number) => void;
+  /** The firmer one as a key goes down: `(hand) => input.pulse(hand, ...MENU_AIM.pressed)`. */
+  pressed?: (hand: number) => void;
 }
 
 export interface AimingHand {
@@ -208,6 +216,12 @@ export interface MenuAim {
   /** What this ray is on of the kit's, or the button just beside it. The ray is left as it was. */
   pick(raycaster: THREE.Raycaster): MenuOn | null;
   press(on: MenuOn): void;
+  /** This hand's trigger went down. True where that is the keyboard's: the key there is pressed now, and this press is nobody else's. */
+  down(raycaster: THREE.Raycaster, hand: number): boolean;
+  /** It was let go, as a press. True where it began on the keyboard. */
+  up(raycaster: THREE.Raycaster, hand: number): boolean;
+  /** It ended, with or without a press. */
+  drop(hand: number): void;
   /** Each frame in a headset: lights what is pointed at, ticks, and draws the line and dot. `hands`: the lead first, which has it where both are on the floor or on nothing. */
   update(dt: number, camera: THREE.Camera, hands: readonly AimingHand[], frame: MenuAimFrame): MenuSeen;
   /** Everything of the kit's that can be pressed now, the front one first. */
@@ -237,6 +251,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const edge = new THREE.Vector3();
   const met: RayHit = { point: new THREE.Vector3(), facing: new THREE.Vector3() };
   let felt = "";
+  /** The key the other hand was last on: both type, so both are shown and felt. */
+  const onKey = new Map<number, string>();
   let sinceTick = Infinity;
   let clock = 0;
   /** Who leads, as the body holds the hands, so that a stick's walking and turning move neither. */
@@ -370,9 +386,43 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     return best?.worth ? best : null;
   };
 
+  /** Asked for each time: a page may make its panels later. */
+  const board = () => o.panels?.keyboard;
+  const keyAtHand = (raycaster: THREE.Raycaster): string | null => {
+    const on = pick(raycaster);
+    return on?.of === "panel" && on.id.startsWith("kb:") ? on.id : null;
+  };
+  /** The keyboard's keys, hand by hand: each lights its own, whichever hand has the line. */
+  const handsOnKeys = (hands: readonly AimingHand[], frame: MenuAimFrame, seen: MenuOn | null, has: number | null) => {
+    const kb = board();
+    if (!kb?.aim) return;
+    const up = boards().some((b) => b.boxes[0]?.id.startsWith("kb:"));
+    if (!up && !onKey.size) return;
+    const now = new Set<number>();
+    for (const { hand } of up ? hands : []) {
+      const key = hand === has ? (seen?.of === "panel" && seen.id.startsWith("kb:") ? seen.id : null) : keyAtHand(frame.ray(hand));
+      if (!key) continue;
+      now.add(hand);
+      kb.aim(key, hand);
+      // The hand with the line has its tick with everything else it points at.
+      if (hand !== has && key.length > 3 && onKey.get(hand) !== key) o.tick?.(hand);
+      onKey.set(hand, key);
+    }
+    for (const hand of [...onKey.keys()]) if (!now.has(hand)) kb.aim(null, hand), onKey.delete(hand);
+  };
+
   return {
     pointer,
     pick,
+    down(raycaster, hand) {
+      const kb = board();
+      const key = kb?.down ? keyAtHand(raycaster) : null;
+      if (!key) return false;
+      if (kb!.down!(key, hand)) o.pressed?.(hand);
+      return true;
+    },
+    up: (raycaster, hand) => board()?.up?.(keyAtHand(raycaster), hand) ?? false,
+    drop: (hand) => board()?.drop?.(hand),
     press(on) {
       (on.of === "card" ? o.crossing : on.of === "menu" ? o.console : on.of === "own" ? on.own : o.panels)?.press(on.id);
     },
@@ -432,6 +482,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
         o.tick?.(hand!);
       }
       felt = now;
+      handsOnKeys(hands, frame, on, hand);
       pointer.update(dt, camera, says ? { from, hit: met, down, says, clear, ...(says === "near" ? { along } : {}) } : null);
       return { hand, on, what, says };
     },
@@ -440,6 +491,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       holder = leads = null;
       lead = createLeadHand();
       wasDown.clear();
+      for (const hand of onKey.keys()) board()?.drop?.(hand);
+      onKey.clear();
       pointer.hide();
     },
     dispose: () => pointer.dispose(),

@@ -15,10 +15,14 @@
  *   const text = await keyboard.ask({ title: "A note", multiline: true });   // null if they gave up
  *   // each frame: keyboard.update(t)
  *   // with a ray: const hit = keyboard.pick(raycaster); keyboard.aim(hit); on select: keyboard.press(hit)
+ *
+ * Better, and what `createMenuAim` (menu-aim.ts) does for a page: hand by hand, `down` as the trigger goes down and `up`
+ * as it is let go. The key under the hand then is the one typed, at once, however the hand moves while it pulls.
  */
 import * as THREE from "three";
 import { copiedRefused } from "./client-frame.js";
-import { keyAt, placeKeys, TextEntry, type PlacedKey } from "./keys.js";
+import { endsWriting, keyMeant, placeKeys, TextEntry, type PlacedKey } from "./keys.js";
+import { createKeyMarks, type KeyMark } from "./key-marks.js";
 import { wrapText } from "./panel-store.js";
 import { createVoice, type Voice } from "./speech.js";
 import { LiveKeys, placeLiveKeys } from "./term-keys.js";
@@ -82,8 +86,20 @@ export interface Keyboard {
   cancel(): void;
   /** What this ray points at: a name to hand to `aim()` and `press()`, or null. While it is up it is in the way of what is behind it. */
   pick(raycaster: THREE.Raycaster): string | null;
-  aim(hit: string | null): void;
+  /** Mark the key this hand points at. A page that points with one hand at a time leaves `hand` out. */
+  aim(hit: string | null, hand?: number): void;
+  /** A whole press at once, for a page that has only that. */
   press(hit: string): void;
+  /**
+   * This hand's trigger went down on `hit`: a letter is typed now, and delete or an arrow repeats while it is held. What
+   * ends the writing, and what a browser allows only at a finished press (Speak, Paste, the headset's own keyboard), is
+   * done as it is let go. True where there was a key.
+   */
+  down(hit: string, hand: number): boolean;
+  /** Let go, on `hit` or null. True where this press began on the keyboard: then it is no press of anything else. */
+  up(hit: string | null, hand: number): boolean;
+  /** This hand's press came to nothing: its trigger ended with no press, or the hand is gone. */
+  drop(hand: number): void;
   /** Its keys, and where they are, while it is up (menu-aim.ts). */
   boards(): PressBoard[];
   /** Where a key is in the world, for a test to point at. */
@@ -112,6 +128,10 @@ const SHOW = 300; // pixels for the words, above the keys
 const KEYS = 520; // and for the keys
 const LIVE_STRIP = 92; // for a terminal, one line above the keys
 const WIDTH = 0.8; // metres across
+/** Seconds: a trigger pulled and let go within `quick` is a press wherever the hand went; a held key waits, repeats, and after a while takes whole words. */
+const HOLD = { quick: 0.4, waits: 0.45, every: 0.09, wordsAfter: 1.7, wordEvery: 0.24, shown: 0.12 } as const;
+const REPEATS = new Set(["back", "up", "down", "left", "right", "pgup", "pgdn"]);
+const AT_THE_END = new Set(["mic", "paste", "system"]);
 
 export function createKeyboard(o: KeyboardOptions): Keyboard {
   const accent = `#${new THREE.Color(o.accent ?? 0xffb65c).getHexString()}`;
@@ -128,6 +148,9 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   const group = new THREE.Group();
   group.name = "keyboard";
   group.add(board);
+  const marks = createKeyMarks(WIDTH / W);
+  marks.mesh.position.z = 0.0015;
+  group.add(marks.mesh);
   group.visible = false;
   o.scene.add(group);
   const unread = kitBoard(group);
@@ -136,7 +159,12 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   let title = "";
   let keys: PlacedKey[] = [];
   let keptKeys: { keys: PlacedKey[]; live: boolean; boards: PressBoard[] } | null = null;
-  let aimed: string | null = null;
+  /** The key each hand is on; -1 for a page that doesn't say which hand. */
+  const over = new Map<number, string>();
+  const held = new Map<number, { id: string; since: number; next: number; late: boolean }>();
+  /** Keys shown pressed until then, so that a quick press is seen too. */
+  const lately = new Map<string, number>();
+  let clock = 0;
   let done: ((value: string | null) => void) | null = null;
   let stale = true;
   let field: HTMLTextAreaElement | null = null; // the page's own text box, while the headset's keyboard has it
@@ -180,7 +208,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     for (const k of keys) {
       const [x, y, w, h] = [k.x * W, SHOW + k.y * KEYS, k.width * W, k.height * KEYS];
       const shift = live ? live.keys.shift : entry.shift;
-      const on = aimed === k.id || (k.kind === "shift" && shift !== "off") || (k.kind === "ctrl" && !!live?.keys.ctrl) || (k.kind === "mic" && voice.state !== "idle");
+      const on = (k.kind === "shift" && shift !== "off") || (k.kind === "ctrl" && !!live?.keys.ctrl) || (k.kind === "mic" && voice.state !== "idle");
       g.fillStyle = on ? accent : k.kind === "char" || k.kind === "space" ? "#162231" : k.kind === "done" ? "#24384c" : "#0e1722";
       g.beginPath();
       g.roundRect(x, y, w, h, 16);
@@ -206,7 +234,8 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     const resolve = done;
     done = null;
     group.visible = false;
-    aimed = null;
+    over.clear();
+    lately.clear();
     field?.remove();
     field = null;
     removeEventListener("keydown", onKey, true);
@@ -310,11 +339,44 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     if (!live) return;
     const was = live;
     live = null;
-    aimed = null;
+    over.clear();
+    lately.clear();
     voice.cancel();
     notice = "";
     if (!done) group.visible = false;
     was.o.onClose?.();
+  };
+  /** The key a hit names, or null. */
+  const keyOf = (hit: string | null): string | null => (hit?.startsWith("kb:") ? hit.slice(3) || null : null);
+  /** Do what a key does. */
+  const strike = (id: string): void => {
+    if (live) {
+      const what = live.keys.press(id, keys);
+      if (what && "close" in what) return closeLive();
+      const to = live.o;
+      // What is said is typed, with a space after it, and nothing is pressed for them.
+      if (what && "mic" in what) voice.toggle({ onText: (text) => to.onKey(`${text} `), say });
+      lay();
+      if (what && "send" in what) live.o.onKey(what.send);
+      return;
+    }
+    if (!done) return;
+    const what = entry.press(id, keys);
+    if (what === "mic") {
+      const into = entry;
+      voice.toggle({
+        onText(text) {
+          into.type(into.value && !/\s$/.test(into.value) ? ` ${text}` : text);
+          stale = true;
+        },
+        say,
+      });
+    }
+    if (what === "done") return finish(entry.value);
+    if (what === "cancel") return finish(null);
+    if (what === "system") useSystem();
+    if (what === "paste") void pasteInto(entry);
+    lay();
   };
   let docked = false;
   const scale = new THREE.Vector3();
@@ -324,7 +386,8 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
         if (!docked) return;
         docked = false;
         board.renderOrder = 0;
-        board.material.depthTest = board.material.depthWrite = true;
+        marks.mesh.renderOrder = 0.5;
+        board.material.depthTest = board.material.depthWrite = marks.mesh.material.depthTest = true;
         group.scale.setScalar(1);
         if (live || done) putUp(!!live);
         return;
@@ -333,7 +396,8 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       // and voice handling, and never inherit nonuniform sheet aspect scaling.
       docked = true;
       board.renderOrder = surface.renderOrder + 2;
-      board.material.depthTest = board.material.depthWrite = false;
+      marks.mesh.renderOrder = board.renderOrder + 0.5;
+      board.material.depthTest = board.material.depthWrite = marks.mesh.material.depthTest = false;
       surface.localToWorld(group.position.set(-.105, -.06, .012));
       surface.getWorldQuaternion(group.quaternion);
       group.scale.setScalar(surface.getWorldScale(scale).x * .31 / WIDTH);
@@ -380,7 +444,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       // Up for a terminal there is nothing above its one line, and the terminal behind can be pointed at.
       if (live && y < SHOW - LIVE_STRIP) return null;
       noteHit(raycaster, hit);
-      const k = y >= SHOW ? keyAt(keys, hit.uv.x, (y - SHOW) / KEYS) : null;
+      const k = y >= SHOW ? keyMeant(keys, hit.uv.x, (y - SHOW) / KEYS) : null;
       return `kb:${k?.id ?? ""}`;
     },
     boards() {
@@ -395,7 +459,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
               width: 1,
               height: canvas.height,
               // What ends the writing is pressed on itself: Cancel loses the words, Done may send them.
-              boxes: keys.map((k) => ({ id: `kb:${k.id}`, x: k.x, y: SHOW + k.y * KEYS, w: k.width, h: k.height * KEYS, ...(["cancel", "close", "done"].includes(k.kind) || (k.kind === "enter" && k.label === "done") ? { careful: true } : {}) })),
+              boxes: keys.map((k) => ({ id: `kb:${k.id}`, x: k.x, y: SHOW + k.y * KEYS, w: k.width, h: k.height * KEYS, ...(endsWriting(k) ? { careful: true } : {}) })),
               ...(live ? { areas: [{ x: 0, y: SHOW - LIVE_STRIP, w: 1, h: canvas.height - SHOW + LIVE_STRIP }] } : {}),
               menu: true,
             },
@@ -403,41 +467,37 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
         };
       return keptKeys.boards;
     },
-    aim(hit) {
-      const id = hit?.startsWith("kb:") ? hit.slice(3) || null : null;
-      if (id === aimed) return;
-      aimed = id;
-      stale = true;
+    aim(hit, hand = -1) {
+      const id = keyOf(hit);
+      if (id) over.set(hand, id);
+      else over.delete(hand);
+    },
+    down(hit, hand) {
+      const id = keyOf(hit);
+      const k = id && (done || live) ? keys.find((x) => x.id === id) : undefined;
+      const late = !!k && (endsWriting(k) || AT_THE_END.has(k.kind));
+      held.set(hand, { id: k?.id ?? "", since: clock, next: k && REPEATS.has(k.kind) ? clock + HOLD.waits : Infinity, late });
+      if (!k) return false;
+      over.set(hand, k.id);
+      if (!late) strike(k.id);
+      return true;
+    },
+    up(hit, hand) {
+      const was = held.get(hand);
+      if (!was) return false;
+      held.delete(hand);
+      if (was.id) lately.set(was.id, Math.max(clock, was.since + HOLD.shown));
+      // Pulled and let go in one: a press, even where the hand dipped off the key. Held longer, it is still on it, or was thought better of.
+      if (was.late && (keyOf(hit) === was.id || clock - was.since <= HOLD.quick)) strike(was.id);
+      return true;
+    },
+    drop(hand) {
+      held.delete(hand);
+      over.delete(hand);
     },
     press(hit) {
-      if (!hit.startsWith("kb:") || hit.length === 3) return;
-      if (live) {
-        const what = live.keys.press(hit.slice(3), keys);
-        if (what && "close" in what) return closeLive();
-        const to = live.o;
-        // What is said is typed, with a space after it, and nothing is pressed for them.
-        if (what && "mic" in what) voice.toggle({ onText: (text) => to.onKey(`${text} `), say });
-        lay();
-        if (what && "send" in what) live.o.onKey(what.send);
-        return;
-      }
-      if (!done) return;
-      const what = entry.press(hit.slice(3), keys);
-      if (what === "mic") {
-        const into = entry;
-        voice.toggle({
-          onText(text) {
-            into.type(into.value && !/\s$/.test(into.value) ? ` ${text}` : text);
-            stale = true;
-          },
-          say,
-        });
-      }
-      if (what === "done") return finish(entry.value);
-      if (what === "cancel") return finish(null);
-      if (what === "system") useSystem();
-      if (what === "paste") void pasteInto(entry);
-      lay();
+      const id = keyOf(hit);
+      if (id) strike(id);
     },
     pointOf(hit) {
       const k = hit.startsWith("kb:") ? keys.find((x) => x.id === hit.slice(3)) : null;
@@ -450,8 +510,30 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     },
     voice,
     info: () => ({ voice: voice.state, notice, open: !!done || !!live, live: !!live, title, value: live ? "" : entry.value, layer: live ? live.keys.layer : entry.layer, shift: live ? live.keys.shift : entry.shift, ctrl: !!live?.keys.ctrl, keys: keys.map((k) => k.id) }),
-    update() {
-      if ((done || live) && stale) paint();
+    update(t) {
+      clock = t;
+      if (!done && !live) return;
+      for (const [hand, h] of held) {
+        // Off the key it waits; back on it, it goes on.
+        if (clock < h.next || over.get(hand) !== h.id) continue;
+        const words = !live && clock - h.since > HOLD.wordsAfter;
+        h.next = clock + (words ? HOLD.wordEvery : HOLD.every);
+        if (words) {
+          entry.eraseWord();
+          stale = true;
+        } else strike(h.id);
+      }
+      if (stale) paint();
+      for (const [id, until] of lately) if (clock >= until) lately.delete(id);
+      const lit = new Map<string, KeyMark>();
+      const mark = (id: string, pressed: boolean) => {
+        const k = keys.find((x) => x.id === id);
+        if (k) lit.set(id, { x: k.x * W - W / 2, y: canvas.height / 2 - SHOW - k.y * KEYS, w: k.width * W, h: k.height * KEYS, pressed: pressed || !!lit.get(id)?.pressed });
+      };
+      for (const id of over.values()) mark(id, false);
+      for (const h of held.values()) mark(h.id, true);
+      for (const id of lately.keys()) mark(id, true);
+      marks.show([...lit.values()]);
     },
     dispose() {
       finish(null);
@@ -459,6 +541,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       unheard();
       unread();
       o.scene.remove(group);
+      marks.dispose();
       board.geometry.dispose();
       (board.material as THREE.Material).dispose();
       texture.dispose();

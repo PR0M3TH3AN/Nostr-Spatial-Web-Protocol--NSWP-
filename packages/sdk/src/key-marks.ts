@@ -1,0 +1,93 @@
+/**
+ * What a hand is on, on the keyboard in a headset (keyboard.ts): a white edge and light on the key each hand points at,
+ * and green on a key that is pressed. One small shape over the board, one draw, so that a hand crossing the keys sends
+ * no picture of the board anew. It is there only while a hand is on a key.
+ */
+import * as THREE from "three";
+import { SHEET_LOOK } from "./ui/sheet-look.js";
+
+/** A key's place on the board in its picture's pixels from the middle, y upwards, and whether it is pressed. */
+export interface KeyMark {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  pressed: boolean;
+}
+
+export interface KeyMarks {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  show(marks: readonly KeyMark[]): void;
+  dispose(): void;
+}
+
+/** Two hands, each on one key with another just let go. */
+const MARKS_MOST = 4;
+const MARK_CORNER = 5; // points to a corner
+const MARK_ROUND = 16; // the keys' own corner, as they are painted
+const MARK_EDGE = 5;
+const MARK_GREEN = [0.24, 0.86, 0.46];
+
+/** `unit`: metres to one pixel of the board's picture. */
+export function createKeyMarks(unit: number): KeyMarks {
+  const round = MARK_CORNER * 4;
+  const each = round * 3 + 1; // the edge's outside and inside, and the face with its middle
+  const place = new THREE.BufferAttribute(new Float32Array(MARKS_MOST * each * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const colour = new THREE.BufferAttribute(new Float32Array(MARKS_MOST * each * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const index: number[] = [];
+  for (let m = 0; m < MARKS_MOST; m++)
+    for (let i = 0; i < round; i++) {
+      const at = m * each;
+      const next = (i + 1) % round;
+      index.push(at + round * 3, at + round * 2 + i, at + round * 2 + next); // the face first, under its edge
+      index.push(at + i, at + next, at + round + i, at + next, at + round + next, at + round + i);
+    }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", place).setAttribute("color", colour).setIndex(index);
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "nswp-key-marks";
+  mesh.renderOrder = 0.5;
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  mesh.raycast = () => {};
+  let shown = "";
+  return {
+    mesh,
+    show(marks) {
+      const some = marks.slice(0, MARKS_MOST);
+      const now = some.map((k) => `${k.x},${k.y},${k.w},${k.h},${k.pressed}`).join(" ");
+      if (now === shown) return;
+      shown = now;
+      mesh.visible = some.length > 0;
+      some.forEach((k, m) => {
+        const ring = (from: number, inset: number, [r, g, b]: readonly number[], a: number) => {
+          const radius = Math.max(1, MARK_ROUND - inset);
+          for (let i = 0; i < round; i++) {
+            const corner = Math.floor(i / MARK_CORNER); // top right, top left, bottom left, bottom right
+            const angle = ((corner + (i % MARK_CORNER) / (MARK_CORNER - 1)) * Math.PI) / 2;
+            const cx = corner === 0 || corner === 3 ? k.x + k.w - inset - radius : k.x + inset + radius;
+            const cy = corner < 2 ? k.y - inset - radius : k.y - k.h + inset + radius;
+            const v = m * each + from + i;
+            place.setXYZ(v, (cx + radius * Math.cos(angle)) * unit, (cy + radius * Math.sin(angle)) * unit, 0);
+            colour.setXYZW(v, r!, g!, b!, a);
+          }
+        };
+        const L = SHEET_LOOK.aimed;
+        const face = k.pressed ? MARK_GREEN : [1, 1, 1];
+        ring(0, 0, [1, 1, 1], L.edge);
+        ring(round, MARK_EDGE, [1, 1, 1], L.edge);
+        ring(round * 2, 0, face, k.pressed ? 0.6 : L.fill);
+        const middle = m * each + round * 3;
+        place.setXYZ(middle, (k.x + k.w / 2) * unit, (k.y - k.h / 2) * unit, 0);
+        colour.setXYZW(middle, face[0]!, face[1]!, face[2]!, k.pressed ? 0.6 : L.fill);
+      });
+      geometry.setDrawRange(0, some.length * round * 9);
+      place.needsUpdate = colour.needsUpdate = true;
+    },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}

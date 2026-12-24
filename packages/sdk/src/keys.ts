@@ -61,6 +61,26 @@ export function keyAt(keys: PlacedKey[], x: number, y: number): PlacedKey | null
   return keys.find((k) => x >= k.x && x <= k.x + k.width && y >= k.y && y <= k.y + k.height) ?? null;
 }
 
+/** What ends the writing. It is pressed on itself: a press beside it is never it. */
+export const endsWriting = (k: Pick<Key, "kind" | "label">): boolean => ["cancel", "close", "done"].includes(k.kind) || (k.kind === "enter" && k.label === "done");
+
+/**
+ * The key meant by a point on the board: the one under it, or beside every key the nearest, so that no place among the
+ * keys types nothing. Beside one that ends the writing it is the next key if that is as good as there, else null.
+ */
+export function keyMeant(keys: PlacedKey[], x: number, y: number): PlacedKey | null {
+  const on = keyAt(keys, x, y);
+  if (on) return on;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  let [near, off, open, openOff] = [null as PlacedKey | null, Infinity, null as PlacedKey | null, Infinity];
+  for (const k of keys) {
+    const d = Math.hypot(Math.max(k.x - x, 0, x - k.x - k.width), Math.max(k.y - y, 0, y - k.y - k.height));
+    if (d < off) [near, off] = [k, d];
+    if (d < openOff && !endsWriting(k)) [open, openOff] = [k, d];
+  }
+  return near && endsWriting(near) ? (openOff <= 0.015 ? open : null) : near;
+}
+
 export type Shift = "off" | "once" | "lock";
 export type Pressed = "typing" | "done" | "cancel" | "system" | "mic" | "paste";
 
@@ -93,6 +113,12 @@ export class TextEntry {
 
   erase(): void {
     this.value = [...this.value].slice(0, -1).join("");
+    if (this.shift !== "lock") this.shift = this.startsSentence() ? "once" : "off";
+  }
+
+  /** The last word, and what stands after it: for a delete that is held down. */
+  eraseWord(): void {
+    this.value = this.value.replace(/\S*\s*$/u, "");
     if (this.shift !== "lock") this.shift = this.startsSentence() ? "once" : "off";
   }
 

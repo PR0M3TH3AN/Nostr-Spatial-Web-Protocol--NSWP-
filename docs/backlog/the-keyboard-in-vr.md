@@ -1,0 +1,32 @@
+# One keyboard in VR, and speaking that can be relied on
+
+- **Asked:** 2026-12-23, by the owner: "also the keyboard in th forge and bitportal menues needs lots of work." And that
+  evening, with a picture of the Forge's music search: "bitportal needs an integrated keyboard withreliable voice dictation
+  built right into kit. this one in world space sucks." In the picture the keyboard stands large and slanted to their left,
+  half behind a map, away from the menu, with no Speak in view.
+- **Who:** the NSWP builder, in the kit. Then the template's page, BitPortal's, the Forge and COMBATRIG.
+- **"Integrated" means** (2026-12-23):
+  - It belongs to the page being written in: right under it, facing the eyes, moving with the menu and gone with it. Never
+    left standing in the world, never behind a map or a wall.
+  - The same in the Forge, in place of the small one in its palette and the one off to the side.
+  - After walking or turning with a stick it is in front of the person again.
+- **"Reliable" means:**
+  - Speak is always there, in the same place, and does something at the first press. Where the sound goes is asked at most
+    once.
+  - The sound is kept until the words have come. If one listener fails, the next gets the same recording.
+  - Words show while one speaks, or within about two seconds of a pause, at the cursor, to be changed. Nothing is sent by
+    itself.
+
+## In steps, each its own change
+
+1. **Presses that count.** Built 2026-12-23, not yet in a release and not tried on a Quest:
+   - The key under the hand as the trigger goes down is the one typed, at once. Until now it was the one under the hand as
+     the trigger was let go, and a hand dips while it pulls.
+   - Between two keys it is the nearer one. Cancel, Done and the like are only ever pressed on themselves.
+   - Each hand has a white edge on its own key, a pressed key is green, and each hand feels its keys.
+   - Delete held down goes on, after a while word by word. So does an arrow in a terminal.
+   - A row that is typed into can say what it holds now (`holds`), and the keyboard opens with it.
+   - `trials/typing-in-vr.mjs` types one sentence with hands that sway and dip, and counts the letters that go wrong.
+2. **The new keys, the words and a cursor:** one size everywhere, a row for numbers, arrows, more signs, a wide Speak key.
+3. **Where it stands:** under the page being written in.
+4. **Speak.** What the kit asks of whatever listens is written down for BitBrowser and BitAgents.

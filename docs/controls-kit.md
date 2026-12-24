@@ -59,12 +59,17 @@ if (hit) xrConsole.press(hit);
 means, what is lit, the press, the tick, and the line and dot. A page gives it what it has and where its hands point:
 
 ```ts
-const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick: (hand) => input.pulse(hand, ...MENU_AIM.tick) });
+const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick: (hand) => input.pulse(hand, ...MENU_AIM.tick), pressed: (hand) => input.pulse(hand, ...MENU_AIM.pressed) });
 // each frame in a headset; `hands` in the order of createLeadHand, each { hand, side, down }
 menus.update(dt, camera, hands, { ray: (hand) => rayOf(hand), world: (hand) => whatOfMine(hand) });
-// on select, before anything of your own
+// on selectstart, before anything of your own: a key of the keyboard is typed as the trigger goes down
+if (menus.down(raycaster, hand)) return;
+// on select: that press was the keyboard's; else the menus', and then yours
+if (menus.up(raycaster, hand)) return;
 const on = menus.pick(raycaster);
 if (on) return menus.press(on);
+// on selectend, whatever came of it
+menus.drop(hand);
 // out of the headset
 menus.hide();
 ```
@@ -670,6 +675,14 @@ off. The console's own rows are written the same way.
   desk, with what they have written above the keys.
 - Letters, a second layer of numbers and marks, shift (once for one capital,
   twice to stay), and a capital at the start of each sentence.
+- **The key under the hand as the trigger goes down is the one typed,** at once, whichever hand it is and wherever it dips
+  to while it pulls. What ends the writing (Cancel, Done), and Speak, Paste and the headset's own keyboard, wait until the
+  trigger is let go. A page has this through `createMenuAim`'s `down`, `up` and `drop`; one that calls `panels.press()` on
+  `select` types as the trigger is let go, as before.
+- **No place among the keys types nothing:** between two it is the nearer. Never one that ends the writing.
+- Each hand has a white edge on its own key, and a pressed key is green. Delete, and a terminal's arrows, go on while held.
+- **A row that is typed into opens with what it holds** where it says so: `holds: () => sign.words` on a `kind: "field"` row.
+  It stays in the page: a client above is never told it.
 - **A real keyboard types into it too,** and so does a paste. While it is up,
   nothing behind hears the keys: no walking, no shortcuts.
 - **It is in front of everything.** Its keys are found by `panels.pick()` and

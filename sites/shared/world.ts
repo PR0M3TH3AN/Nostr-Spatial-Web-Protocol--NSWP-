@@ -2164,6 +2164,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     get panels() { return panels ?? undefined; },
     typing: () => typingOnWrist(),
     tick: (hand) => input?.pulse(hand, ...MENU_AIM.tick),
+    pressed: (hand) => input?.pulse(hand, ...MENU_AIM.pressed),
   });
   const triggerDown = [false, false];
   const handSide: (XRHandedness | "")[] = ["", ""];
@@ -2288,6 +2289,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       triggerDown[i] = true;
       aimDoorFrom(c);
       crossing.dragStart(i, raycaster);
+      // A key of the keyboard is typed as the trigger goes down, and that press is nobody else's (`MenuAim.down`).
+      if (menus.down(raycaster, i)) {
+        capture = "ui";
+        toolHeld[i] = false;
+        return;
+      }
       // The surface under the initial press owns the gesture through release.
       capture = undefined;
       if (handle.xrEditor?.() && crossing.state === "none") {
@@ -2308,6 +2315,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       triggerDown[i] = false;
       toolHeld[i] = false;
       crossing.dragEnd(i);
+      menus.drop(i);
       if (sliderDrag?.slot === i) slide(true);
     });
     c.addEventListener("select", () => {
@@ -2316,6 +2324,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (crossing.dragEnd(i)) return;
       state.lastSelect = i;
       const doorHit = aimDoorFrom(c); // leaves the ray where this hand points
+      if (menus.up(raycaster, i)) return;
       // What is lit is what is pressed: the same pick (`createMenuAim`), the button just beside the ray included. A
       // client's Airlock card in the chamber is in front of everything, then the keyboard, the menu and the panels.
       const on = menus.pick(raycaster);
