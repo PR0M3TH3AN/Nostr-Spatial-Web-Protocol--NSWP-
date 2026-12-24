@@ -15,7 +15,7 @@ export const UNREACHED = "Your account can't be reached just now, and it may hav
 /** It has one: the version says so, and a part of it is missing. */
 export const BROKEN = "A part of this world's last version is missing in your account. Save keeps yours on this device. Save As makes it a world of its own, and sends it.";
 /** This browser's large store failed, and a table may stand there. */
-export const UNREAD = "This browser can't read all it keeps just now, so the names of who built what may be missing. Save keeps your drawing.";
+export const UNREAD = "This browser can't read all it keeps just now, so the names of who built what may be missing in this version. The one before is kept.";
 export const isUnsure = (lacks?: string) => lacks === UNREACHED || lacks === BROKEN || lacks === UNREAD;
 /** The world is here with its table, and the edits after it couldn't be asked for. */
 export const UNASKED = "This browser can't read all it keeps just now, so the latest changes may be missing. Open the world again to look for them.";

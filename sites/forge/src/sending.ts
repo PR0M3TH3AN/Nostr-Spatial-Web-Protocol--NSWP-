@@ -32,10 +32,12 @@ export class Late extends Error {
 /** Something has to be read first and couldn't be just now. It waits, others go first, and the words are for the person. */
 export class Unsure extends Late {
   /** `here`: the drawing itself could be read on this device. */
-  constructor(words: string, readonly here = true) { super(words); }
+  constructor(words: string, readonly here = true, after?: number) { super(words, after); }
 }
+/** It may never go by itself, or only once the person does something. It waits all the same, and they are told once. */
+export class Stuck extends Unsure {}
 /** The version this one goes over may have a table that isn't in it: see `withTable` in stream-open.ts. Nothing was written. */
-export class Untabled extends Error {
+export class Untabled extends Late {
   constructor(readonly event: string) { super("The last version has to be read first."); }
 }
 /** No relay took it, and at least one said the account has no more room: asking again soon wouldn't help. */
@@ -69,6 +71,11 @@ export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\
 
 /** Another device saved this world meanwhile, from the same version before it: this save never takes its place. */
 export class Newer extends Error {}
+/**
+ * Why a save that failed waits. It leaves the list only when it is in the account, was deleted, or was read and is damaged;
+ * where another device's save is newer (nothing here) it is noted as one that stayed. Whatever else went wrong, it waits.
+ */
+export const waitsFor = (e: unknown): Late | undefined => e instanceof Newer ? undefined : e instanceof Late ? e : new Stuck(e instanceof Error ? e.message : "The save failed.");
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
 /** When this browser last had saves signed, for an hour: BitLogin counts them, and doesn't say how many are left. */

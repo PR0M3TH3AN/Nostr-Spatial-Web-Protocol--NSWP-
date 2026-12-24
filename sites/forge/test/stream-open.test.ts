@@ -543,6 +543,34 @@ test("a relay that gives the edits and not the list: the list is asked for alone
   expect(c.beside.asked.size).toBe(0);
 });
 
+test("no relay answers: My Worlds asks for its list as often as without the edits beside it, and no more", async () => {
+  const { cloud, asked, net } = account(), one = await docOf(strokes(1));
+  await cloud().save(one, []);
+  net.silent = () => true;
+  const count = async (worlds: string[]) => { asked.length = 0; await expect(cloud().index(worlds)).rejects.toBeInstanceOf(Late); return asked.filter((f) => f["#d"]).length; };
+  await count([]);
+  const alone = await count([]);
+  expect(await count([one.info.world])).toBe(alone);
+});
+
+test("a relay shows this device's own version at one look and not at the other: the save waits, and nobody else is said to have saved", async () => {
+  const { cloud, net, signed } = account(), one = await docOf(strokes(1)), w = one.info.world, rows = await cloud().save(one, []), next = await docOf(strokes(2), undefined, w);
+  next.info.parent = one.info.root;
+  for (const first of [true, false]) {
+    const n = signed.length;
+    net.hide = (s) => s === "fg-h-" + w && (signed.length === n) === first;
+    await expect(cloud().save(next, rows)).rejects.toBeInstanceOf(Late);
+  }
+  net.hide = () => false;
+  expect((await cloud().save(next, rows))[0]!.root).toBe(next.info.root);
+  // Another device's stays another device's.
+  const theirs = await docOf(strokes(4), undefined, w), mine = await docOf(strokes(3), undefined, w);
+  theirs.info.parent = mine.info.parent = next.info.root;
+  const all = await cloud().index(), n = signed.length, c = cloud(), put = (c as any).put.bind(c);
+  (c as any).put = async (...a: unknown[]) => { const e = await put(...a); if (signed.length === n + 1) await cloud().save(theirs, all); return e; };
+  await expect(c.save(mine, all)).rejects.toBeInstanceOf(Newer);
+});
+
 test("what comes late waits until nobody walks, and not for a world that was left", async () => {
   let walking = true, wanted = true;
   const told: string[] = [], tell = () => (walking && told.push("wait"), walking), go = (free: () => boolean) => whenFree(free, () => wanted, tell, 5);

@@ -1,0 +1,74 @@
+// My Worlds itself (worlds.ts) without a browser: the real panel, its list of saves and its way to the account, over a made-up
+// Forge that only knows which drawing is open, and a made-up account. Call `vi.stubGlobal` for the stores before `open()`.
+import { vi } from "vitest";
+import { finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
+import type { Recipe } from "../src/voxel/recipe.js";
+
+const key = crypto.getRandomValues(new Uint8Array(32)), site = "https://forge.bitblocks.network";
+export const pubkey = getPublicKey(key), conversationKey = getConversationKey(key, pubkey);
+let clock = Math.floor(Date.now() / 1000) - 5000;
+export const slotOf = (e: NostrEvent) => openSave(e, { conversationKey, world: site, pubkey })!.slot;
+/** The account: the newest save at each address, for every relay. `hide`: not shown for this question. `silent`: no relay answers it. */
+export const account = {
+  db: new Map<string, NostrEvent>(), asked: [] as Filter[], signed: [] as string[],
+  hide: (_slot: string, _f: Filter): boolean => false, silent: (_f: Filter): boolean => false, refuse: (_slot: string): boolean => false,
+  write(slot: string, data: string) { const e = finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key); account.db.set(getTagValue(e, "d")!, e); return e; },
+  read: (slot: string) => { const e = account.db.get(saveAddress(conversationKey, site, slot)!); return e && openSave(e, { conversationKey, world: site, pubkey })!.data; },
+  reset() { account.db.clear(); account.asked.length = account.signed.length = 0; account.hide = account.silent = account.refuse = () => false; },
+};
+const signerOf = () => ({
+  state: "unlocked", pubkey, guest: false, device: false, more: [] as string[], onChange() {}, sign: async () => null,
+  find: async (slot: string) => saveAddress(conversationKey, site, slot), open: async (e: NostrEvent) => openSave(e, { conversationKey, world: site, pubkey }),
+  save: async (slot: string, data: string) => account.refuse(slot) ? null : (account.signed.push(slot), finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key)),
+});
+export let signer = signerOf();
+const query = async (urls: string[], filter: Filter | Filter[]) => {
+  const f = Array.isArray(filter) ? filter[0]! : filter, quiet = account.silent(f);
+  account.asked.push(f);
+  return { relays: Object.fromEntries(urls.map((u) => [u, quiet ? "timeout" : "eose"])), events: quiet ? [] : [...account.db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !account.hide(slotOf(e), f)) };
+};
+const publish = async (urls: string[], e: NostrEvent) => { account.db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }; };
+vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), worldSigner: () => signer }));
+vi.mock("@nswp/core", async (real) => ({ ...(await real<object>()), queryRelays: (...a: [string[], Filter]) => query(...a), publishEvent: (...a: [string[], NostrEvent]) => publish(...a) }));
+
+/** Whatever the panel asks of a part that plays no role here: nothing there, and calling it does nothing. */
+const nothing = (own: object): any => new Proxy(own, { get: (o: any, k) => (k in o ? o[k] : k === "then" || typeof k === "symbol" ? undefined : () => undefined) });
+/** A page opens, and the one before it is gone: it knows nothing of what that one had read. */
+export async function open(start: Recipe) {
+  signer.state = "locked";
+  signer = signerOf();
+  vi.resetModules();
+  vi.stubGlobal("location", new URL(site + "/"));
+  vi.stubGlobal("document", { hidden: true, baseURI: site + "/", createElement: () => nothing({ getContext: () => nothing({}) }) });
+  vi.stubGlobal("window", { history: { state: null, replaceState() {} } });
+  vi.stubGlobal("addEventListener", () => {});
+  vi.stubGlobal("Worker", class { postMessage() { setTimeout(() => (this as any).onerror?.()); } terminate() {} });
+  const { myWorlds } = await import("../src/worlds.js"), { stateRoot } = await import("../src/voxel/recipe.js"), { thumbnail } = await import("../src/library.js");
+  const actions: any[] = [], said: string[] = [], warned: string[] = [];
+  const state = { recipe: start, root: await stateRoot(start) };
+  const f: any = {
+    ready: true, prefix: "forge:", strokes: 0, playing: false, exploring: false, panel: "", mapSide: 64, performanceSample: undefined, stream: undefined, hydrating: false, unfinished: false, placing: undefined, team: undefined, inXR: false,
+    blockout: { state: {} }, issues: nothing({}), wrist: nothing({}), mechanics: nothing({}), view: {}, pen: nothing({ unsaved: false, enabled: false, speaking: false, book: undefined, reviews: nothing({}) }),
+    get root() { return state.root; }, recipe: () => state.recipe, snapshot: () => ({ root: state.root, recipe: state.recipe, thumb: thumbnail([]) }),
+    async load(recipe: Recipe, prefix: string) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; f.prefix = prefix; },
+    openSample() {}, mapNamed() {}, arrivePublished() {}, inspectEntrance() {}, explore() {}, setMode() {}, closeWorlds: undefined, warning: (text: string) => void warned.push(text), refuse: (text: string) => void warned.push(text),
+  };
+  const controls = nothing({ add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
+  myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f);
+  const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
+  const page = {
+    said, warned, f, label, root: () => state.root,
+    line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),
+    press: (id: string, value?: unknown) => actions.find((x) => x.id === id).act(value),
+    async draw(recipe: Recipe) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; },
+    async until(ok: () => unknown, ms = 15_000) { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 10))) if (ok()) return true; return false; },
+    async openWorld(name: string) {
+      await page.until(() => [0, 1, 2, 3].some((i) => label("fg-tile-" + i).startsWith(name + " ·")));
+      const i = [0, 1, 2, 3].find((i) => label("fg-tile-" + i).startsWith(name + " ·"));
+      if (i === undefined) throw Error("Not on the list: " + name + " (" + [0, 1, 2, 3].map((i) => label("fg-tile-" + i)).join(" | ") + ") " + page.line());
+      await page.press("fg-tile-" + i);
+      await page.press("fg-open");
+    },
+  };
+  return page;
+}

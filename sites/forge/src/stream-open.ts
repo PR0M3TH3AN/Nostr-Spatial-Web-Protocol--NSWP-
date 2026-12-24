@@ -5,7 +5,7 @@ import { deviceEdits } from "./stream-device.js";
 import { inOrder, type Slot } from "./stream-edits.js";
 import { withEdits } from "./stream-state.js";
 import { Closed } from "./device.js";
-import { Late, Unsure } from "./sending.js";
+import { Late, Stuck, Unsure } from "./sending.js";
 import { Lasting } from "./stream-state.js";
 import { Apart, BROKEN, Gap, isUnsure, NewerForm, Unreadable, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
 import type { Recipe } from "./voxel/recipe.js";
@@ -49,21 +49,27 @@ export async function newest(base: Base, ...sets: readonly EditRecord[][]): Prom
  * opened or saved here. Content that is here for another world may be shown, but whether this one has a table is then the
  * account's to say. `seen`: the content, where it was read already. `look`: what the account can say of a version that didn't
  * come whole. Nothing to show at all: this throws.
+ * The large store can't be read, and the small one has this very version without a table (`UNREAD`): it opens at once, and
+ * `tableFor` asks the account behind it.
  */
 export async function retrieve(lib: Library, row: Entry, exact: (event: string) => Promise<Document>, seen?: Recipe, look?: Look): Promise<Document> {
   let wrong: unknown;
   const here = await lib.get(row).catch((e) => void (wrong = e)), of = (doc: Document | { recipe: Recipe }): Document => ({ ...doc, info: row });
-  if (here && (!row.event || (!isUnsure(here.lacks) && (here.made || here.lacks || lib.has(row))))) return of(here);
+  if (here && (!row.event || (!isUnsure(here.lacks) && (here.made || here.lacks || lib.has(row))) || (here.lacks === UNREAD && lib.has(row) && lib.bare(row)))) return of(here);
   if (!row.event) { if (seen) return { ...of({ recipe: seen }), ...(wrong instanceof Closed ? { lacks: UNREAD } : {}) }; throw wrong ?? Error("No local recipe. Refresh your account."); }
+  return tableFor(row, seen ?? here?.recipe, exact, look);
+}
+/** A version of the account with its table, or with why that isn't here. `recipe`: its content, where this device has it. */
+export async function tableFor(row: Entry, recipe: Recipe | undefined, exact: (event: string) => Promise<Document>, look?: Look): Promise<Document> {
+  const of = (doc: Document | { recipe: Recipe }): Document => ({ ...doc, info: row }), event = row.event!;
   try {
-    const doc = await exact(row.event);
+    const doc = await exact(event);
     if (doc.info.world !== row.world || doc.info.root !== row.root) throw Error("Wrong account revision.");
     return of(doc);
   } catch (e) {
-    const recipe = seen ?? here?.recipe;
     if (!recipe) throw e;
     // Nobody answered: asking for less of it wouldn't help.
-    const what = e instanceof Late ? undefined : await look?.(row.event).catch(() => undefined);
+    const what = e instanceof Late ? undefined : await look?.(event).catch(() => undefined);
     if (what === "none") return of({ recipe });
     return { ...of({ recipe }), lacks: what === "there" ? BROKEN : what === "newer" ? new NewerForm().message : UNREACHED };
   }
@@ -72,7 +78,8 @@ export async function retrieve(lib: Library, row: Entry, exact: (event: string) 
 type Look = (event: string) => Promise<"there" | "newer" | "none">;
 /**
  * A save without a table, over a version that may have one: with the table that belongs to it. Who made what is then told
- * from the version before. It has none, or it is nowhere any more: the save goes as it is. Nobody can say: `Unsure`.
+ * from the version before. It has none, or it is nowhere any more: the save goes as it is. Nobody can say: `Unsure`. It had one
+ * that can't be read whole: `Stuck`, with what the person can do.
  */
 export async function withTable(doc: Document, event: string, exact: (event: string) => Promise<Document>, look: Look): Promise<Document> {
   let before: Document;
@@ -81,10 +88,10 @@ export async function withTable(doc: Document, event: string, exact: (event: str
   } catch (e) {
     const what = e instanceof Late ? undefined : await look(event).catch(() => undefined);
     if (what === "none") return doc;
-    if (what) throw Error(what === "there" ? "A part of its last version is missing in your account. Save As sends yours, as a world of its own." : new NewerForm().message);
+    if (what) throw new Stuck(what === "there" ? "A part of its last version is missing in your account. Save As sends yours, as a world of its own." : new NewerForm().message);
     throw new Unsure("Its last version in your account can't be read just now. It is sent when that answers. Save As sends it now, as a world of its own.");
   }
-  if (before.lacks) throw Error(before.lacks);
+  if (before.lacks) throw new Stuck(before.lacks);
   if (!before.made) return doc;
   return { ...doc, made: (await Lasting.open(before.recipe, before.made, { name: "You", kind: "person" })).table(doc.recipe, doc.info.world) };
 }

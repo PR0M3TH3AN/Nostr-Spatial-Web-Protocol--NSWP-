@@ -298,6 +298,8 @@ export class Library {
   private own(info: Pick<Revision, "world" | "root">) { return this.prefix + info.root + ":" + info.world; }
   /** Whether what stands under this hash without a table is this very version, and not another world of the same content. */
   has(info: Entry) { const row = this.list().find((r) => r.world === info.world && r.root === info.root); return !!row && (row.event === info.event || (!row.event && row.date === info.date)); }
+  /** Whether the small store has this content on its own, as a version without a table is kept. The large store may still have more. */
+  bare(info: Pick<Entry, "root">) { return this.store.getItem(this.prefix + info.root) !== null; }
   /** Whether this device knows that this version has no table: it was opened or saved here, and has no place of its own. */
   async plain(info: Pick<Entry, "world" | "root" | "event">) {
     return this.has(info as Entry) && await Promise.resolve(this.body(this.own(info))).then((text) => text === null, () => false);

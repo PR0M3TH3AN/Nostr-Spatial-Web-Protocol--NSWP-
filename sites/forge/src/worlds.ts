@@ -35,7 +35,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Beside, type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
-import { Late, Newer, Unsure, Untabled, nextUp, notSent, overtaken, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
+import { Newer, Stuck, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { isHex64 } from "@nswp/core";
 import {
@@ -72,8 +72,8 @@ import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "
 import { needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.js";
 import type { Draft } from "./drafts.js";
 import { stampOf, type Made, type Table } from "./lasting-table.js";
-import { Lasting, retrieve as retrieveOf, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
-import { isUnsure } from "./streamed.js";
+import { Lasting, retrieve as retrieveOf, tableFor, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
+import { isUnsure, UNREACHED, UNREAD } from "./streamed.js";
 import { draftSearch } from "./draft-search.js";
 
 import { browser } from "./browse.js";
@@ -598,7 +598,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await near.done;
       check(owner);
       tries = 0;
-      say(safeHere(info.root) + (sending ? "It goes to your account next." : "Saving to your account…"));
+      toldOf.delete(versionOf(info));
+      say(safeHere(info.root) + (sending ? "It goes to your account next." : "Saving to your account…") + (unsure.get(info.world) === UNREAD ? " " + UNREAD : ""));
       waiting = next;
     }).then(() => { if (!sending && waiting) void sendNext(who!); });
   }
@@ -611,6 +612,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let tries = 0, nextTry: ReturnType<typeof setTimeout> | undefined;
   /** The save that is going to the account now, and how it stands. */
   let sending: { world: string; root: string; cloud: Cloud; done: Promise<void> } | undefined, sendingNow = "";
+  /** What a message said about a save that waits: not again at every try. */
+  const toldOf = new Map<string, string>();
   /** The one that was just saved, for a browser that can't note it down. */
   let waiting: Wanted | undefined;
   function note(next: Wanted) {
@@ -650,8 +653,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       c.add();
     };
     cloud.plain = async (r) => tableless.has(r.event) || library().plain(r);
-    const save = () => cloud.save(doc, living(rows, marks), over), remote = await save().catch(async (e) => {
-      if (!(e instanceof Untabled)) throw e;
+    const save = (n = 0): Promise<Entry[]> => cloud.save(doc, living(rows, marks), over).catch(async (e) => {
+      // A slow relay may show another version at the second look. After a few it waits, like any that is late.
+      if (!(e instanceof Untabled) || n > 2) throw e;
       // Opened while nobody could say whether it has a table, and saved since. Now it has to be known.
       doc = await withTable(doc, e.event, (event) => cloud.exact(event), (event) => cloud.tableOf(event));
       check(owner);
@@ -663,8 +667,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         check(owner);
         if (!lasting && active?.world === info.world) lasting = { world: info.world, names: await Lasting.open(recipe, made, { name: "You", kind: "person" }) };
       }
-      return save();
+      return save(n + 1);
     });
+    const remote = await save();
     check(owner);
     rows = merge(rows, remote);
     await heed(cloud.marks);
@@ -740,12 +745,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       c.add();
       const doc = inHand.get(root) ?? await library().get(next.info).catch((e) => {
         // It couldn't be read, or only a newer Forge can: that is no reason to forget that it has to be sent.
-        if (e instanceof Closed || /newer Forge/.test(String(e))) throw new Unsure(next.info.name + " isn't in your account yet. " + (e as Error).message, false);
+        if (e instanceof Closed || /newer Forge/.test(String(e))) throw new Unsure((e as Error).message, false);
         return null;
       });
       check(owner);
-      if (doc?.lacks && !isUnsure(doc.lacks)) throw new Unsure(next.info.name + " isn't in your account yet. " + doc.lacks, false);
-      // Deleted since, or no longer on this device: there is nothing to go on with.
+      // Without its own table only where this is how it was saved: whether the version before had one is the account's to say (`Untabled`).
+      if (doc?.lacks && (!isUnsure(doc.lacks) || (doc.lacks === UNREAD && !library().bare(next.info)))) throw new Unsure(isUnsure(doc.lacks) ? new Closed().message : doc.lacks, false);
+      // Deleted since, or read and damaged, or everything was read and it is nowhere on this device: there is nothing to go on with.
       if (!doc || deleted(rows, marks).some((m) => m.world === world)) {
         if (!doc) unread.add(root);
         list.drop(world);
@@ -753,7 +759,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         sendingNow = "";
         return;
       }
-      const { row, here } = await deliver(cloud, { ...doc, info: next.info }, next.over);
+      const { row, here } = await deliver(cloud, { ...doc, lacks: undefined, info: next.info }, next.over);
       if (active && key(active) === key(row)) active = row;
       if ((waiting as Wanted | undefined)?.info.root === root) waiting = undefined;
       tries = 0;
@@ -766,12 +772,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (several?.done) round = undefined;
       if (busy) c.say(all); else say(all);
       await cloud.tidy();
-    } catch (e) {
+    } catch (wrong) {
       if (owner !== who || who !== account(signer)) {
         sendingNow = "";
         return;
       }
-      if (e instanceof Late) {
+      const e = waitsFor(wrong);
+      if (e) {
         const at = e.after && new Date(e.after).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
         if (e.after) later = (e.after - Date.now()) / 1000;
         tries++;
@@ -788,24 +795,29 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         }
         // Others needn't wait for this one.
         if (e instanceof Unsure) {
-          fullUntil.set(versionOf(next.info), Date.now() + gaps[Math.min(tries, gaps.length) - 1]! * 1000);
-          if (round?.heard(world, "failed") && round.done) round = undefined;
+          fullUntil.set(versionOf(next.info), e.after ?? Date.now() + gaps[Math.min(tries, gaps.length) - 1]! * 1000);
+          const several = round?.heard(world, "failed") && round.over ? round : undefined, why = next.info.name + " isn't in your account yet. " + e.message;
+          if (several?.done) round = undefined;
           if (nextUp(list.all(), fullUntil).next) later = 1;
-        }
-        sendingNow = e instanceof Unsure ? (e.here ? safeHere(root) : "") + e.message : safeHere(root) + (e instanceof Full ? "Your account has no more room." + (roomHint(cloud) || " Save to Files keeps a second copy.") + " It tries again at " + at + "." : e instanceof Today ? "Your relays take no more saves today. The rest goes on at " + at + "." : at ? "BitLogin takes more saves at " + at + "." + onItsOwn(root) : "Still sending " + next.info.name + " to your account.") + (round ? " " + (e instanceof Full ? round.words : round.count) : "");
+          sendingNow = (e.here ? safeHere(root) : "") + why + (several ? " " + several.words : round ? " " + round.count : "");
+          if (e instanceof Stuck && toldOf.get(versionOf(next.info)) !== why) {
+            toldOf.set(versionOf(next.info), why);
+            f.warning(why.slice(0, 180), { tool: "world", operation: "save" });
+          }
+        } else sendingNow = safeHere(root) + (e instanceof Full ? "Your account has no more room." + (roomHint(cloud) || " Save to Files keeps a second copy.") + " It tries again at " + at + "." : e instanceof Today ? "Your relays take no more saves today. The rest goes on at " + at + "." : at ? "BitLogin takes more saves at " + at + "." + onItsOwn(root) : "Still sending " + next.info.name + " to your account.") + (round ? " " + (e instanceof Full ? round.words : round.count) : "");
       } else {
         list.drop(world);
         inHand.delete(root);
         fullUntil.delete(versionOf(next.info));
         sendingNow = "";
         // The advice is to open it again: then its edits are asked for, table or none.
-        if (e instanceof Newer) beside.found.add(world);
-        const elsewhere = e instanceof Newer && !noRoom.has(root);
+        beside.found.add(world);
+        const elsewhere = !noRoom.has(root);
         if (elsewhere) stays([world, root]);
         const several = round?.heard(world, elsewhere ? "stayed" : "failed") ? round : undefined;
         if (several?.done) round = undefined;
         const words = several?.over && elsewhere ? several.words : (several?.over ? several.words + " " : "") + (elsewhere ? "Another device saved a newer version of " + next.info.name + ". Yours stayed on this device, under Worlds."
-          : (noRoom.has(root) ? "Not saved. Use Save to Files. " : next.info.name + " is on this device only. ") + (e as Error).message);
+          : "Not saved. Use Save to Files. " + (wrong as Newer).message);
         if (!busy) status = words.slice(0, 180);
         f.warning(words.slice(0, 180), { tool: "world", operation: "save" });
       }
@@ -959,7 +971,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       together = kept && !copy ? f.root : null;
       if (active) {
         if (why) shut.set(active.world, why); else shut.delete(active.world);
-        if (lacks && !why) unsure.set(active.world, lacks); else unsure.delete(active.world);
+        if (lacks && !why && !(lacks === UNREAD && library().bare(active))) unsure.set(active.world, lacks); else unsure.delete(active.world);
       }
       neighbour.clear();
       visit=nextVisit;
@@ -988,19 +1000,41 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (play) f.arrivePublished();
       else f.inspectEntrance();
       if (!kit.editingBlocked?.()) kit.closeEditor?.();
-      const more = lacks ?? tell;
+      // That the large store is silent says nothing of this world. The account is asked below, and a save asks again.
+      const more = lacks === UNREAD ? tell : lacks ?? tell;
       say(why && !copy ? why : copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape") + (more ? ". " + more : ""));
       // The account may have what is missing here. One without a table may have edits beside it too: the last look at the list
       // knows, and where it didn't ask about this world, it is asked now.
-      if (active && who && isNewest(active) && (made || beside.found.has(active.world) || !beside.asked.has(active.world))) void lookAfter(active, kept ?? { recipe, made }, { recipe, made });
+      if (active && who && isNewest(active) && (made || (lacks === UNREAD && active.event && !tableless.has(active.event)) || beside.found.has(active.world) || !beside.asked.has(active.world))) void lookAfter(active, kept ?? { recipe, made }, { recipe, made }, lacks);
     });
   }
   const isNewest = (row: Entry) => rows.find((r) => r.world === row.world)?.root === row.root;
   /** A version with the edits this device has for it. An older one is shown as it was. */
   const complete = async (row: Entry, doc: Base & Table): Promise<Opened & Table> => (isNewest(row) ? withOurs(who, row.world, doc) : doc);
-  /** Whether the account has edits from another device. The world is open already, and nobody waits for the answer. */
-  async function lookAfter(row: Entry, base: Base, shown: Base) {
+  /** Whether the account has edits from another device, and first the table that may be `lack`ing here. The world is open already, and nobody waits for the answer. */
+  async function lookAfter(row: Entry, base: Base, shown: Base, lacks?: string) {
     const owner = who!, root = f.root, still = () => owner === who && active?.world === row.world;
+    if (row.event && (lacks === UNREAD || lacks === UNREACHED)) {
+      const doc = await tableFor(row, base.recipe, (event) => new Cloud(signer).exact(event), (event) => new Cloud(signer).tableOf(event)).catch(() => undefined);
+      if (!still() || !doc || doc.lacks === UNREACHED) return;
+      if (doc.lacks) {
+        (isUnsure(doc.lacks) ? unsure : shut).set(row.world, doc.lacks);
+        return say(doc.lacks);
+      }
+      unsure.delete(row.world);
+      const { recipe, made } = doc;
+      if (made) {
+        // Nothing on screen changes: the names are there from now on, and for the next save.
+        await Promise.resolve(library().put(row, recipe, false, made)).catch(() => {});
+        const names = await Lasting.open(recipe, made, { name: "You", kind: "person" });
+        if (!still()) return;
+        lasting ??= { world: row.world, names };
+        base = shown = { recipe, made };
+      } else {
+        tableless.add(row.event);
+        if (beside.asked.has(row.world) && !beside.found.has(row.world)) return;
+      }
+    }
     const got = await withTheirs(owner, row.world, base, shown, () => new Cloud(signer).edits(row.world)).catch(() => undefined);
     // No answer: a save asks again before it writes anything.
     if (!got || !still()) return;
@@ -2335,6 +2369,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     inHand.clear();
     round = undefined;
     fullUntil.clear();
+    toldOf.clear();
     noRoom.clear();
     unnoted.clear();
     unread.clear();

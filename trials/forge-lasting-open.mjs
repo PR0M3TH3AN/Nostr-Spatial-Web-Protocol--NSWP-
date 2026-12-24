@@ -199,40 +199,44 @@ try {
   said = await until(t.said, (s) => /Saved to your account/.test(s), 60000);
   check("away: the account answers: it is saved, with the world's own table", /Saved to your account/.test(said) && isDeepStrictEqual((await tipOf(away)).made, away.made), { said, tip: await tipOf(away) });
   // A piece of the last version is gone for good. It had a table: that is said. It had none: everything is as ever.
-  await t.open("Torn");
-  said = await until(t.said, (s) => /Opened Torn/.test(s), 60000);
-  check("torn: it opens, and says that a part is missing", /part of this world's last version is missing.*Save As/.test(said) && (await t.root()) === torn.info.root, said);
-  await t.press("fg-save");
-  said = await until(t.said, (s) => /on this device only/.test(s), 60000);
-  check("torn: Save keeps it on this device, and names Save As", /on this device only.*Save As sends yours/.test(said) && !!(await rowOf(torn)), said);
-  await t.press("fg-as", "Torn away");
-  said = await until(t.said, (s) => /Saved to your account · Torn away/.test(s), 60000);
-  check("torn: Save As sends it", /Saved to your account · Torn away/.test(said), said);
   await t.open("Plain");
   said = await until(t.said, (s) => /Opened Plain/.test(s), 60000);
   check("plain: it opens as ever", /Opened Plain *(\||$)/.test(said) && (await t.root()) === plain.info.root, said);
   await t.press("fg-save");
   said = await until(t.said, (s) => /Saved to your account · Plain|isn't|missing|can't/.test(s), 60000);
   check("plain: and is saved to the account as ever", /Saved to your account · Plain/.test(said), said);
+  await t.open("Torn");
+  said = await until(t.said, (s) => /Opened Torn/.test(s), 60000);
+  check("torn: it opens, and says that a part is missing", /part of this world's last version is missing.*Save As/.test(said) && (await t.root()) === torn.info.root, said);
+  await t.press("fg-save");
+  said = await until(t.said, (s) => /Torn isn't in your account yet/.test(s), 60000);
+  check("torn: Save keeps it on this device, and names Save As", /Safe on this device.*Torn isn't in your account yet.*Save As sends yours/.test(said) && !!(await rowOf(torn)), said);
+  const notesOf = () => t.page.evaluate(() => { const k = Object.keys(localStorage).find((k) => /^forge:user:.*:sending$/.test(k)); return (k && localStorage.getItem(k)) ?? ""; });
+  check("torn: and it goes on waiting for the account", (await notesOf()).includes(torn.info.world), await notesOf());
+  await t.press("fg-as", "Torn away");
+  said = await until(t.said, (s) => /Saved to your account · Torn away/.test(s), 60000);
+  check("torn: Save As sends it", /Saved to your account · Torn away/.test(said), said);
   await ctx.close();
   // A browser whose large store doesn't open. A world from before stands in the small one; of another only the note is here
-  // that it has to be sent, and its drawing can't be read.
+  // that it has to be sent, and its drawing can't be read. A third was saved just before the page was loaded again.
   kept.late = undefined;
-  const closed = await visitor(true, true), small = await lastingWorld("Small"), unsent = await lastingWorld("Unsent"), mine = "forge:user:" + kept.db.get(event).pubkey + ":";
-  const rows = [small, unsent].map((w) => ({ ...w.info, root: w === unsent ? "ab".repeat(32) : w.info.root }));
+  const closed = await visitor(true, true), small = await lastingWorld("Small"), unsent = await lastingWorld("Unsent"), sent = await lastingWorld("Waited"), mine = "forge:user:" + kept.db.get(event).pubkey + ":";
+  const rows = [small, unsent, sent].map((w) => ({ ...w.info, root: w === unsent ? "ab".repeat(32) : w.info.root }));
   await closed.side.evaluate(({ mine, rows, text }) => {
     localStorage.setItem(mine + "library", JSON.stringify({ format: "forge-library/1", rows }));
     localStorage.setItem(mine + rows[0].root, text);
-    localStorage.setItem(mine + "sending", JSON.stringify([{ info: rows[1], over: [], ids: [] }]));
+    localStorage.setItem(mine + "sending", JSON.stringify([rows[1], rows[2]].map((info) => ({ info, over: [], ids: [] }))));
   }, { mine, rows, text: worldText(small.version) });
   const u = await forge(closed.ctx), notes = () => u.page.evaluate((k) => localStorage.getItem(k) ?? "", mine + "sending");
   said = await until(u.said, (s) => /Unsent isn't in your account yet/.test(s), 40000);
   check("closed: a save that waits isn't forgotten because it can't be read", /Unsent isn't in your account yet/.test(said) && (await notes()).includes(unsent.info.world), { said, notes: await notes() });
+  const arrived = await until(() => kept.read("fg-h-" + sent.info.world)?.data, (d) => !!d, 40000);
+  check("closed: one that can be read goes on to the account after a reload", !!arrived && !(await notes()).includes(sent.info.world), await notes());
   await u.open("Small");
   check("closed: a world in the small store opens", (await until(u.root, (r) => r === small.info.root)) === small.info.root, await u.said());
   // The menu's line goes on about the save that waits: this one is a message on the page.
-  const seen = await until(() => u.page.getByText(/Opened Small.*can't read all it keeps/).first().isVisible(), (is) => is, 5000);
-  check("closed: and a message says that not all could be read", seen, await u.said());
+  const seen = await until(() => u.page.getByText(/Opened Small/).first().innerText().catch(() => ""), (s) => !!s, 5000);
+  check("closed: and nothing is said of names it never had", /Opened Small\s*$/.test(seen), seen);
   if (shots) await u.page.screenshot({ path: join(shots, "lasting-closed.png") });
   await u.press("fg-save");
   said = await until(u.said, (s) => /Saved to your account · Small/.test(s), 40000);

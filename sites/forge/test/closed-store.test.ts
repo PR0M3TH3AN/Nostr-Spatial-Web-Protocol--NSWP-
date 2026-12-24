@@ -43,6 +43,12 @@ for (const it of ["refused", "lost"] as const) test("a world in the small store 
       expect(got.shut).toBeUndefined();
       expect(got.lacks).toBeTruthy();
     }
+    // This very version stands in the small store: nobody is asked before it opens.
+    const sent = { ...info, event };
+    small.raw.set(lib.prefix + "library", JSON.stringify({ format: "forge-library/1", rows: [sent] }));
+    const asked = vi.fn(offline);
+    expect((await retrieve(lib, sent, asked)).recipe).toEqual(recipe);
+    expect(asked).not.toHaveBeenCalled();
     // Not here as far as can be seen, which is not the same as gone.
     await expect(Promise.resolve(lib.get((await world(6)).info))).rejects.toThrow("can't read its storage");
     expect(await lib.plain({ ...info, event })).toBe(false);

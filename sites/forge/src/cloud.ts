@@ -32,7 +32,7 @@ import { FORMAT } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
-import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Today, Newer, Untabled } from "./sending.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Stuck, Today, Newer, Untabled } from "./sending.js";
 import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
@@ -293,8 +293,10 @@ export class Cloud {
         if (got.some((e) => getTagValue(e, "d") === at[i])) this.beside.found.add(w);
       }
       return list ?? (await alone());
-    } catch {
+    } catch (e) {
       this.check();
+      // Nobody answered. The list was in that question, and asking for it alone would only wait as long again.
+      if (e instanceof Late) throw e;
       return alone();
     }
   }
@@ -892,7 +894,7 @@ export class Cloud {
     let packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
     // The names never keep a world from being saved.
     if (doc.made && parts.length > this.most.parts) parts = cut(packed = await pack(fileOf(doc)));
-    if (!parts.length || parts.length > this.most.parts) throw Error("Too large for your account. Save to Files keeps it.");
+    if (!parts.length || parts.length > this.most.parts) throw new Stuck("Too large for your account. Save to Files keeps it.", true, Date.now() + 3600_000);
     note();
     this.told((this.going = { done: 0, of: parts.length }));
     const remote = await this.index();
@@ -1002,9 +1004,12 @@ export class Cloud {
     // Re-read the index after uploading chunks. Never silently replace another device's newer head.
     const fresh = await this.index();
     const tip = fresh.find((r) => r.world === world);
-    if (tip && tip.event !== conflict?.event && tip.root !== root) throw new Newer("World changed while saving. Refresh or Save As.");
+    // A slow relay may show one look what it hides from the other. Only a version that wasn't made here is another device's.
+    const slow = () => new Late("Your relays don't agree on this world's last version yet.");
+    if (tip && tip.event !== conflict?.event && tip.root !== root) throw ours.has(tip.root) ? slow() : new Newer("World changed while saving. Refresh or Save As.");
     const [last, lastEdits] = await this.tops(address, beside);
-    if (last?.id !== current?.id) throw new Newer("Another device saved during upload. Refresh or Save As.");
+    const now = last && last.id !== current?.id ? await this.tip(last, world) : undefined;
+    if (last?.id !== current?.id) throw !now || (ours.has(now.root) && !now.gone) ? slow() : new Newer("Another device saved during upload. Refresh or Save As.");
     // A slow relay may give the edits one time and not the other. Only ones that weren't looked at yet say anything.
     if (lastEdits && lastEdits.id !== edits?.id) await allIn(lastEdits);
     const data = await packIndex(withoutGone(merge(all, fresh, [row]), this.older), this.marks);
