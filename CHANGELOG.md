@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: worlds that never reached your account come to light.** A full browser could lose the note of an unfinished save without a word. My Worlds now says, for example, "2 worlds aren't in your account yet", and one press saves the newest version of each. Nothing is sent without it.
+- **Forge: an old, unfinished save never goes out after a newer one.** And where the browser can't note down a save at all, it says "Keep this page open until it's saved."
 - **Forge: a browser whose storage is full keeps comments and saves again.** Old drawings from earlier Forge versions could fill the browser's small storage to the last character, and then no comment could be saved. They now move to the large storage by themselves, a few at a time while you do nothing else; each is read again and compared before the old copy goes. A comment that finds no room is kept there too, and a save to your account that is broken off goes on at your next visit.
 - **Forge: "Send to an agent" shows in Comments.** The row was missing; only B in a headset sent a comment.
 - **Forge: Comments stays open when you sign in from it.**

@@ -11,6 +11,7 @@ import {
   saveAddress,
   sealMessage,
   sealSave,
+  joinCommentParts,
   verifyEvent,
   SAVE_KIND,
   WRAP_KIND,
@@ -42,6 +43,8 @@ export const kept = {
   slots: () => new Map([...kept.bitrelay.values()].map((e) => [openSave(e, options).slot, e.id])),
   slotOf: (id) => openSave(db.get(id), options)?.slot,
   read: (slot) => [...db.values()].filter((e) => e.kind === SAVE_KIND).map((e) => openSave(e, options)).filter((r) => r?.slot === slot).sort((a, b) => b.at - a.at)[0],
+  /** The comments that wait for this person in BitAgents, read as it reads them: strictly, and only what they wrote themselves. */
+  comments: () => joinCommentParts([...wraps.values()].map((e) => openWrap(e, user)).filter(Boolean), { from: pubkey }),
   write: (slot, data) => {
     const e = finalizeEvent(sealSave({ ...options, slot, data, now: ++at }), user);
     keep(e);
