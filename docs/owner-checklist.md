@@ -13,24 +13,26 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **1. BitBrowser: what it wrote down about the crash** (one minute). The first build of 22 December wouldn't open on your Quest. We took
   it back and know the likely cause, but not for certain. BitBrowser keeps a short note of its last crash. Open Menu → Settings →
   About & help → Last crash. Send a picture of that page, or say "empty". A clear note lets us bring the faster way of building back.
-- [ ] **2. BitBrowser: start the new build twice** (Quest check 136, two minutes). 2026-12-23-safeback opened for you, thank you. The next one,
-  **2026-12-23-safeplain**, adds a safer start. Nobody has started it on a Quest yet. **This is the step that matters most now:** the
-  build with BitAgents over any world waits for it.
+- [ ] **2. BitBrowser: start the new build twice** (Quest check 136, two minutes). 2026-12-23-safeback opened for you, thank you. The next one
+  is **2026-12-23-handy**. Nobody has started it on a Quest yet. **This is the step that matters most now:** the build with windows that
+  fit your room waits for it.
   1. In BitBrowser: **Menu → Updates → Check for updates**, and install it. If it asks you to uninstall, press Cancel. Uninstalling
      deletes what BitBrowser keeps, such as your sign-in.
   2. Open it, close it completely, and open it again. Did it work both times?
-  3. If it doesn't open: in the Quest's own browser, open browser.bitblocks.network and press **Download plainback**.
+  3. If it doesn't open: in the Quest's own browser, open browser.bitblocks.network and press **Download safeagain**.
 
-  After it, one at a time: BitAgents over any world, then windows that fit your room, then Files and Wallet built in.
+  After it, one at a time: windows that fit your room, a Speak key that listens on the headset itself, then Files and Wallet built in.
 - [ ] **2b. New in our worlds, live since 2026-12-23 (kit 0.178.0)** (Quest checks 139, 138 and 140, eight minutes). Best in the Gallery and
-  the Grove. Your own room and Cyberspace get the line and dot with
-  BitPortal's next release, and the rest of it right after.
+  the Grove, and since 2026-12-24 in your own room and Cyberspace too.
   1. **The pointer:** open the menu and point just beside it. A faint line and a dot should show the way, and the button you point at
      should get a white line round it. Can you find every button without hunting? The menu must stay where it is.
      Then put the menu away, point at a door close by and let your other arm hang: the door must stay lit (kit 0.179.0).
   2. **In BitBrowser, in VR:** open the menu, then **Travel**, then **BitAgents**. It should open over the world you are in.
   3. **The same with You → Files and You → Wallet,** signed in. Your room may flash up for a moment and should then close by itself. If it
      stays, tell the orchestrator.
+- [ ] **2c. A comment from a world to your agents** (Quest check 143, three minutes; live in our worlds since 2026-12-24, kit 0.181.0). In the
+  Gallery, in VR: menu, **Travel**, **Comment to an agent**. Mark a spot, say what it is about, press Send. Then open BitAgents: the
+  comment waits there with **Send here**. In the Forge, use B right after making a comment until its next release.
 - [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
   press Leave room on your wrist. The line should come up above the board, not on its words.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
@@ -160,12 +162,10 @@ You never type an address on the Quest: each step names the menu or button.
 
 ## Questions only you can answer
 
-- [ ] **9. Which Lightning address should receive BitRoad's 8%?** A Lightning address looks like an e-mail address and receives sats. The
-  old one no longer works, so sellers now get the whole price and BitRoad earns nothing. Any address of yours will do; it will
-  be public. Nothing else waits for it.
-- [ ] **10. Seven early orders of 100 sats in one of your stores: your own tests, or real buyers?** They are paid but were never marked as
-  delivered. If they were yours, we close the matter. If they were real people, sending the sats back is yours to do, and the
-  orchestrator gives you the days and what is known of each. No session sends money.
+- [x] **9. Which Lightning address should receive BitRoad's 8%?** Answered on 2026-12-24: the one in your Nostr profile. BitRoad sets it in
+  a small update of its own; from then on sellers get 92% of the price, and the seller's form says so. Not live yet.
+- [x] **10. Seven early orders of 100 sats: your own tests, or real buyers?** Answered on 2026-12-24: most likely your tests. The matter is
+  closed, the records are kept, and nothing is sent back.
 
 ## Not ready yet, nothing to do
 
@@ -174,6 +174,17 @@ You never type an address on the Quest: each step names the menu or button.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
 
 The older Quest checks are all in [owner-quest-checks.md](owner-quest-checks.md). They wait as long as you like.
+
+## Decided for you, 2026-12-24
+
+You wrote on 23 December, at night: "Always always put everything live once tests are green and whatever it is is ready. Please don't let me hold
+stuff up because you need me to say yes." So what is tested, ready and has a way back goes live at once, and you hear of it afterwards.
+
+- [x] **BitPortal asks a world's site for its public details once you stand still at its door,** about half a second, so that the door opens
+  faster. It sends nothing about you; the site sees that somebody asked, as with any page. Built, not live yet. Say so if you'd rather not.
+- [x] **A button that pays, sends, signs or deletes counts only when you point right at it.** Everything else also takes a press just beside it.
+- [x] **The keyboard in VR is one sheet with the menu,** in the menu's own look. You saw the first pictures. It comes with kit 0.182.0.
+- [x] **Older versions of a Forge world make room for new ones;** a named one always stays. A deleted world is kept for 30 days. Live.
 
 ## Decided for you, 2026-12-23
 
@@ -204,6 +215,14 @@ Still yours: money and prices; your main keys and passwords; terms, licences and
 only you can see or try.
 
 ## Answered
+
+2026-12-24, in the morning:
+
+- [x] **BitUnlock's private message about its backup reached you:** "Yes bitunlock message came through to me". The way to you works.
+- [x] **BitUnlock's two updates and its small table, BitPulse's switch, and the playground:** your yes, typed in each of their chats. The first
+  update has been live since 11:34 UTC; the rest follows as each is tested. BitPulse and the playground may put later releases live by themselves.
+- [x] **Google's Android emulator on the desktop stays.** "We might use that Android emulator at some point on the desktop. Do we need the space? If
+  not then leave it." We don't. Nothing more is downloaded for it without asking you.
 
 2026-12-23, in the evening: "Yes to all three."
 
