@@ -17,6 +17,7 @@ import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {handsOff,heardPad,noteWorld,startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
+import { firstShaders } from "./first-shaders.js";
 import { regionCover, regionTiles } from "./release.js";
 import { unpackPlants, type RegionCover, type WorkerCover } from "./region-cover.js";
 import type { SizePart } from "./size-test.js";
@@ -387,7 +388,7 @@ export class Forge {
   readonly volumes:Volumes;
   prefix = "forge:";
   get ready() {
-    return this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.pending && !this.stroke && this.building === null && !this.switching;
+    return this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.pending && !this.stroke && this.building === null && !this.switching;
   }
   snapshot() {
     if(this.stream)throw Error("Open Worlds and save a full copy first.");
@@ -1293,7 +1294,33 @@ export class Forge {
 
   get terrainUnavailable() { return this.jobs.failed; }
 
+  /** The first world is on its way in, or in place and waiting for its shaders. */
+  private opening = false;
+  /** The first world. It shows once it is whole and its shaders are made. Later ones take the place of what is on show. */
   async build(save = true, adaptive = false): Promise<boolean> {
+    const shown = this.group.visible;
+    let whole = false;
+    this.opening = true;
+    this.group.visible = false;
+    try {
+      whole = await this.first(save, adaptive);
+      if (!whole) return false;
+      const { renderer, camera } = this;
+      if (renderer && camera) {
+        const stage = this.preparing = new RegionStage(this.kit.scene, renderer, true);
+        await firstShaders(renderer, this.group, camera, this.kit.scene,
+          () => this.blockout.atmosphere.before(renderer, this.view.active), () => stage.flush());
+        if (this.preparing === stage) this.preparing = undefined;
+      }
+      return true;
+    } finally {
+      this.opening = false;
+      this.group.visible = shown;
+      // What was noted while it waited said that it isn't ready.
+      if (whole) this.note();
+    }
+  }
+  private first(save: boolean, adaptive: boolean): Promise<boolean> {
     const r = this.recipe();
     if (r.boundsMm[3]>=160000 || (adaptive && this.published)) {
       this.focus=nextFocus(this.kit.head.x,this.kit.head.z);
