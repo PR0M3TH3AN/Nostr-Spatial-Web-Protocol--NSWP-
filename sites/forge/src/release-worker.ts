@@ -34,6 +34,7 @@ self.onmessage = async ({ data }: MessageEvent<Job>) => {
       }
       if(value.canopy)transfer.push(value.canopy.buffer as ArrayBuffer);
       if(value.roots)transfer.push(value.roots.rows.buffer as ArrayBuffer);
+      if(value.roots?.wood)transfer.push(value.roots.wood.data.buffer as ArrayBuffer);
       if(value.contacts)transfer.push(value.contacts.data.buffer as ArrayBuffer);
       if(value.water){
         transfer.push(value.water.index.buffer as ArrayBuffer);

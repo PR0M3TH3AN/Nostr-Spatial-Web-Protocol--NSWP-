@@ -111,7 +111,11 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
-- **148. Typing is part of the menu** (four minutes; once the next kit release is live): in the Forge, menu, **Wavlake**, press the
+- **149. The Forge: the bunker, with its own materials** (two minutes; live since 2026-12-24, Forge 5fb8172a): walk through the first
+  bunker, and say whether the picture stands still as its walls come into view. See 149 below.
+- **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
+  cave, and look into the jungle at Palm Bay. See 150 below.
+- **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
@@ -2932,7 +2936,7 @@ It has been tried with your account in a browser on a computer, and in a made-up
 
 **Say:** whether pointing and drawing felt exact, and whether anything took one press too many.
 
-## 148. Typing is part of the menu (four minutes; once the next kit release is live)
+## 148. Typing is part of the menu (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6)
 
 You wrote on 23 December: "bitportal needs an integrated keyboard withreliable voice dictation built right into kit. this one in world
 space sucks", and "it should look like and intigrate with the bitportal menus." Not tried on a Quest.
@@ -2947,3 +2951,27 @@ space sucks", and "it should look like and intigrate with the bitportal menus." 
 
 **Say:** whether the keys are the right size and at the right distance, whether a letter ever came out wrong, and whether Speak got
 your words right.
+
+## 149. The Forge: the bunker, with its own materials (two minutes; live since 2026-12-24, Forge 5fb8172a)
+
+One wall can now have a material of its own, with splits, hairline cracks and settling marks, and a way in can be wider. The Forge
+opens such worlds now; the tools to make them come one release later. The first of them needs two new drawing programs, and a headset
+may stop for a moment while it makes them. A made-up headset can't show that.
+
+1. In the headset, open `forge.bitblocks.network/?example=bunker` and walk in.
+2. Does the picture stand still for a moment as the first cracked or stained wall comes into view? About how long?
+3. Look at the concrete, steel and wood from close up, and into the darkest corner. What looks wrong?
+
+## 150. The Forge: a pond, a cave's floor and a dark wood (five minutes; live since 2026-12-24, Forge 5c6571a6)
+
+Three things you asked for on 24 December. Nobody has tried them on a Quest yet.
+
+1. Open a world of yours in the editor, choose **Water**, then **Pond**. Draw around the place where the water should be and let go; the
+   ends needn't meet. **Right:** the shape fills with still, fresh water, green to brown, not the sea's blue. One Undo takes it away.
+2. Walk into a cave and use **Smooth** on its floor. **Right:** only the floor gets smoother. The ceiling and the hill above stay as they are.
+   On walls and ceilings Smooth does nothing for now, and says so.
+3. Open `forge.bitblocks.network/?example=palmbay640` and walk into the jungle. **Right:** it gets darker the deeper you go, and leaves in the
+   shade no longer glow. At the edge and in a clearing it is as light as before.
+
+**Say:** whether the pond's shape was the one you drew, whether anything in the cave moved that you didn't touch, and whether the wood is now
+dark enough, or too dark to see where you go.

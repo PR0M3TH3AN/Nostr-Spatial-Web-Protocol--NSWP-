@@ -6,6 +6,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **A signed-in person's saves can use the room their account has on BitRelay.** An account that has claimed it gets 10 MB there, but until now a world's saves only had the 2 MB anyone gets. The kit now hands such a save to the visitor's sign-in address, which sends it on as them. Nobody is asked anything, and the world gets no sign-in of its own. It starts working once the sign-in address offers it. `publishWithRoom` does the same for records a page sends itself.
 - **A full account on BitRelay no longer keeps later saves from it.** One refusal used to close BitRelay to a person's saves for up to a week, even to a save that replaces an older one, which it would have taken.
+- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
+  of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
+  memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out
+  about twice as fast, without keeping anything. The ground is the same to the last bit.
+- **Forge: smoothing a hill leaves the cave below it alone.** From above, Smooth used to reach down and fill or squeeze a cave a few metres under the
+  ground. Where one lies within its reach the brush now ends above the cave's ceiling, also in the middle of a stroke, and says so when it gets much
+  smaller. With too little ground over the cave it changes nothing and says why. Everywhere else, and in every world saved before, it is as it was.
+- **Forge: a button says that it changes what is there** (`sites/forge/src/comment-pen.ts`, `dialogue-tools.ts`, `ranger-tools.ts`, `worlds.ts`). In the headset a field opens with what it holds, so that one wrong word can be corrected. A spoken comment's button said "Type it anew" and is now "Change the words"; "New line", "New reply", "New greeting" and a kept version's "Another name" now begin with "Change the". Clear on the keyboard starts over.
 
 ## 0.182.0
 

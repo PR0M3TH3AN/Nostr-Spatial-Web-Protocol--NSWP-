@@ -2,6 +2,10 @@
 // spill to a transactional store before edits crowd out login and preferences.
 /** A function gets what stands there at that moment, written by whichever page, and says what comes in its place. */
 type Pair = [string, string | ((now: string | null) => string)];
+/** The browser's large store failed: nothing is known of what stands there. It never means that something is gone or damaged. */
+export class Closed extends Error {
+  constructor() { super("This browser can't read its storage just now. Reload and try again."); }
+}
 let opening: Promise<IDBDatabase> | undefined;
 function db() {
   if (!opening) {
@@ -18,6 +22,16 @@ function db() {
   }
   return opening;
 }
+/** A transaction in the large store. A connection the browser has closed meanwhile is opened once more. */
+async function looking(mode: IDBTransactionMode = "readonly", options?: IDBTransactionOptions) {
+  const base = await db();
+  try {
+    return base.transaction("revisions", mode, options);
+  } catch {
+    opening = undefined;
+    return (await db()).transaction("revisions", mode, options);
+  }
+}
 let remaining: number | undefined;
 const prepared = new Set<string>();
 const heads = new Map<string, string>();
@@ -28,19 +42,38 @@ function legacy(key: string) {
     return null;
   }
 }
-async function read(key: string) {
-  const base = await db();
+// A version with a table of names stands under its hash and its world: `forge:…<hash>:<world>` (library.ts). Its content is
+// the content of that hash like any other: whoever asks for the hash alone gets it where nothing else has it.
+const ONE = /^forge:(user:[0-9a-f]{64}:)?[0-9a-f]{64}$/;
+function nearOwn(key: string) {
+  try {
+    if (ONE.test(key)) for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)!.startsWith(key + ":")) return localStorage.getItem(localStorage.key(i)!);
+  } catch {
+    /* Web Storage is off. */
+  }
+  return null;
+}
+async function largeOwn(key: string) {
+  if (!ONE.test(key)) return null;
+  const tx = await looking();
   return new Promise<string | null>((resolve, reject) => {
-    const req = base.transaction("revisions").objectStore("revisions").get(key);
+    const req = tx.objectStore("revisions").getAll(IDBKeyRange.bound(key + ":", key + ":g"));
+    req.onsuccess = () => resolve(req.result[0] ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function read(key: string) {
+  const tx = await looking();
+  return new Promise<string | null>((resolve, reject) => {
+    const req = tx.objectStore("revisions").get(key);
     req.onsuccess = () => resolve(req.result ?? null);
     req.onerror = () => reject(req.error);
   });
 }
 /** One change of the large store, done when it is written. `durability`: "strict" waits for the disk. */
 async function change(work: (store: IDBObjectStore) => void, durability: IDBTransactionDurability = "default") {
-  const base = await db();
+  const tx = await looking("readwrite", { durability });
   await new Promise<void>((resolve, reject) => {
-    const tx = base.transaction("revisions", "readwrite", { durability });
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error ?? Error("Device storage unavailable"));
     try {
@@ -145,7 +178,7 @@ if (typeof localStorage !== "undefined" && large) {
 
 // Drawings kept by Forge builds from before the large store: they move there, a few at a time. Each is written, read again
 // and compared before the small store lets go of it, so it can be read at every moment, also from a second page.
-const OLD = /^forge:(user:[0-9a-f]{64}:)?[0-9a-f]{64}$/, GROUP = 8, GROUP_CHARS = 400_000;
+const OLD = /^forge:(user:[0-9a-f]{64}:)?[0-9a-f]{64}(:[0-9a-f]{24})?$/, GROUP = 8, GROUP_CHARS = 400_000;
 /** What this Forge itself puts into the small store before it turns to the large one. */
 const ROOM = 750_000;
 const oldKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter((k) => OLD.test(k));
@@ -197,14 +230,25 @@ export const device = {
   getItem(key: string) {
     return heads.get(key) ?? legacy(key);
   },
+  /** What stands under this key. The large store failed, and the small one hasn't got it: `Closed`. */
   async body(key: string) {
+    try {
+      return await device.found(key);
+    } catch {
+      // The content of a hash is the same wherever it stands. A version with a table may have a newer one in the large store.
+      const here = ONE.test(key) ? legacy(key) ?? nearOwn(key) : null;
+      if (here === null) throw new Closed();
+      return here;
+    }
+  },
+  async found(key: string): Promise<string | null> {
     if (heads.size && typeof indexedDB !== "undefined") {
       const value = await read(key);
       if (value !== null) return value;
     }
     const old = legacy(key);
-    if (old !== null || typeof indexedDB === "undefined") return old;
-    return read(key);
+    if (old !== null || typeof indexedDB === "undefined") return old ?? nearOwn(key);
+    return (await read(key)) ?? nearOwn(key) ?? largeOwn(key);
   },
   async prepare(prefix: string) {
     if (typeof indexedDB === "undefined") return;
@@ -217,14 +261,14 @@ export const device = {
   },
   /** From the older, small store alone, which a worker can't read. */
   near(key: string) {
-    return legacy(key);
+    return legacy(key) ?? nearOwn(key);
   },
   /** The states of drawings kept under this prefix, by their hash. */
   async roots(prefix: string) {
-    const found = new Set<string>(), hash = /^[0-9a-f]{64}$/;
+    const found = new Set<string>(), hash = /^([0-9a-f]{64})(:[0-9a-f]{24})?$/;
     const take = (key: unknown) => {
-      const root = typeof key === "string" && key.startsWith(prefix) ? key.slice(prefix.length) : "";
-      if (hash.test(root)) found.add(root);
+      const root = typeof key === "string" && key.startsWith(prefix) ? hash.exec(key.slice(prefix.length)) : null;
+      if (root) found.add(root[1]!);
     };
     try {
       for (let i = 0; i < localStorage.length; i++) take(localStorage.key(i));
@@ -241,12 +285,28 @@ export const device = {
     }
     return [...found];
   },
+  /** Everything whose key begins like this, in the order of the keys. From the large store alone. Never for `forge:`. It failed: `Closed`. */
+  async under(from: string): Promise<[string, string][]> {
+    if (typeof indexedDB === "undefined") return [];
+    try {
+      const store = (await looking()).objectStore("revisions"), range = IDBKeyRange.bound(from, from + "\uffff");
+      const all = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+      const [keys, values] = await Promise.all([all(store.getAllKeys(range)), all(store.getAll(range))]);
+      return keys.map((k, i) => [String(k), String(values[i])]);
+    } catch {
+      throw new Closed();
+    }
+  },
+  /** Written together or not at all, and on the disk when this ends. */
+  keep: (entries: [string, string][]) => change((store) => { for (const [k, v] of entries) store.put(v, k); }, "strict"),
+  drop: (keys: string[]) => change((store) => { for (const k of keys) store.delete(k); }),
   /** Takes these states off the device for good. */
   async forget(prefix: string, roots: string[]) {
     const keys = roots.filter((r) => /^[0-9a-f]{64}$/.test(r)).map((r) => prefix + r);
     await turn(async () => {
-      if (typeof indexedDB !== "undefined") await change((store) => { for (const k of keys) store.delete(k); });
-      for (const k of keys) localStorage.removeItem(k);
+      if (typeof indexedDB !== "undefined") await change((store) => { for (const k of keys) { store.delete(k); store.delete(IDBKeyRange.bound(k + ":", k + ":g")); } });
+      const near = new Set(keys);
+      for (const k of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)) if (near.has(k) || (OLD.test(k) && near.has(k.slice(0, -25)))) localStorage.removeItem(k);
     }, true);
   },
   async write(prefix: string, entries: Pair[]) {
