@@ -100,7 +100,8 @@ export class Displays {
   private normal = new T.Vector3();
   private signature = "";
   private playing = false;
-  private hit = "";
+  /** The sign under the last aim, or "". */
+  hit = "";
   private ray = new T.Raycaster();
   constructor(
     private group: T.Group,

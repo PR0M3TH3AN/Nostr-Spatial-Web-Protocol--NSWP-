@@ -1,20 +1,16 @@
 import { it, expect } from "vitest";
 import * as T from "three";
 import { Overview } from "../src/overview.js";
-import { readFeedback, feedback, Notebook, viewpoint, limits, type Mark } from "../src/comments.js";
+import { readFeedback, feedback, viewpoint, limits, type Mark } from "../src/comments.js";
+import { Notebook } from "../src/comment-book.js";
+import { memory } from "./device-memory.js";
 
 const root = "a".repeat(64),
   world = "b".repeat(24);
 const view = viewpoint(new T.Group(), new T.PerspectiveCamera(), false);
 const pin: Mark = { mode: "surface", pointsMm: [[12, 55, 197]] };
 function fixture() {
-  let raw = new Map<string, string>();
-  const store = {
-    getItem: (key: string) => raw.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      raw.set(key, value);
-    },
-  };
+  const { raw, store } = memory();
   return { raw, store, open: (p = "forge:", r = root, w: string | null = world) => new Notebook(store, p, r, w) };
 }
 it("preserves recipe coordinates and camera direction across a scaled rotated overview", () => {
@@ -46,7 +42,7 @@ it("faces the tabletop and records the comment from the same rotated XR rig", ()
   expect(Math.abs(view.xyzw[3])).toBeCloseTo(1);
   expect(camera.matrixWorld.equals(frame)).toBe(true);
 });
-it("restores drawings and isolates saved notes by account, revision and world", () => {
+it("restores drawings and keeps saved notes apart by account and world, not by version", () => {
   const { open } = fixture();
   const n = open();
   n.append(pin, view, "Aqua");
@@ -70,7 +66,9 @@ it("restores drawings and isolates saved notes by account, revision and world", 
   expect(open().saved[0].ink).toBe("Aqua");
   expect(open().draft).toBeNull();
   expect(open("forge:user:alice:").saved).toEqual([]);
-  expect(open("forge:", "c".repeat(64)).saved).toEqual([]);
+  expect(open("forge:", "c".repeat(64)).saved).toEqual(open().saved);
+  expect(open("forge:", "c".repeat(64)).saved[0].root).toBe(root);
+  expect(open("forge:", root, "d".repeat(24)).saved).toEqual([]);
   expect(open("forge:", root, null).saved).toEqual([]);
   const item = open().saved[0];
   expect(JSON.parse(feedback(item))).toMatchObject({
@@ -86,10 +84,12 @@ it("restores drawings and isolates saved notes by account, revision and world", 
 });
 it("protects prior drafts after write failure and stale tabs", () => {
   const { open, store } = fixture();
-  const stale = open(),
-    n = open();
+  const n = open();
+  n.append(pin, view, "White");
+  const stale = open();
   n.append(pin, view, "White");
   expect(() => stale.append(pin, view, "White")).toThrow(/another tab/);
+  expect(() => stale.save("hello")).toThrow(/another tab/);
   expect(() => n.save(" ")).toThrow();
   store.setItem = () => {
     throw Error("quota");
@@ -98,16 +98,21 @@ it("protects prior drafts after write failure and stale tabs", () => {
   expect(n.draft).toEqual(open().draft);
   expect(n.saved).toHaveLength(0);
 });
-it("rejects oversized drawings, non-finite points and damaged storage without overwriting", () => {
+it("rejects oversized drawings and non-finite points, and leaves damaged storage as it is", () => {
   const { raw, open } = fixture(),
     n = open();
   expect(() => n.append({ ...pin, pointsMm: Array(limits.points + 1).fill([0, 1, 2]) }, view, "White")).toThrow();
   expect(() => n.append({ ...pin, pointsMm: [[NaN, 1, 2]] }, view, "White")).toThrow();
   n.append(pin, view, "White");
-  const key = [...raw.keys()][0];
+  const key = [...raw.keys()].find((k) => k.includes(":draft:"))!;
   raw.set(key, "bad");
-  expect(() => open()).toThrow();
+  const again = open();
+  expect([again.unread, again.draft]).toEqual([1, null]);
+  // Going on beside it doesn't touch it either.
+  again.append(pin, view, "White");
+  again.save("Another one");
   expect(raw.get(key)).toBe("bad");
+  expect(open().saved.map((c) => c.text)).toEqual(["Another one"]);
 });
 
 it("limits an agent handoff to one drawing, checks the anchor and derives its bounds", () => {
