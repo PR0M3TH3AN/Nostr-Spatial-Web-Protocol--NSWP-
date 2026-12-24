@@ -89,12 +89,12 @@ try {
   await b.go("old", "/?recipe=/made-Oaks.json"); check("2. old saves another world", saved.test(await b.saveAs("Mill")), await b.note());
   await b.after(async () => { await b.button(/^Mill ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); });
   check("2. old deletes it", !(await b.has("Mill")), await b.note());
-  await b.after(async () => { await b.button(/^Deleted worlds · /).click(); await b.button(/^Mill · deleted/).click(); }); check("2. and brings it back", await b.has("Mill"), await b.note());
+  await b.after(async () => { await b.button(/^Deleted worlds · /).click(); await b.button(/^(Bring back Mill$|Mill · deleted)/).click(); }); check("2. and brings it back", await b.has("Mill"), await b.note());
   // My Worlds shows four rows a page: the fifth goes again.
   await b.after(async () => { await b.button(/^Mill ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); });
   // Deleting a world it can't read, and bringing that back.
   await b.after(async () => { await b.button(/^Surf ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); }); check("2. old deletes Surf unread", !(await b.has("Surf")), await b.note());
-  await b.after(async () => { if (!(await b.button(/^Surf · deleted/).count())) await b.button(/^Deleted worlds · /).click(); await b.button(/^Surf · deleted/).click(); }); check("2. and brings Surf back", await b.has("Surf"), await b.note());
+  await b.after(async () => { if (!(await b.button(/^(Bring back Surf$|Surf · deleted)/).count())) await b.button(/^Deleted worlds · /).click(); await b.button(/^(Bring back Surf$|Surf · deleted)/).click(); }); check("2. and brings Surf back", await b.has("Surf"), await b.note());
   const again = async (when, people) => { for (const p of people ?? [a, await person()]) for (const name of ["Palms", "Surf", "Grove"]) { await p.go("new"); await p.button(/^Palms ·/).waitFor(); const n = await p.open(name); check(when + " new: " + name + " opens whole", new RegExp("^Opened " + name).test(n) && (await p.root()) === roots[name], n); if (p !== a && name === "Grove") await p.close(); } };
   await again("2.");
   await a.close(); await b.close();

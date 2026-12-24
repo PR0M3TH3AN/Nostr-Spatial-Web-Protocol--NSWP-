@@ -35,7 +35,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
 import { Late, notSent, overtaken, Signings, unconfirmed, Unsent, type Wanted, Full, Today } from "./sending.js";
-import { allThatMayGo, daysLeft, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
+import { allThatMayGo, daysLeft, endedOf, endedRows, endQuestion, goneFrom, isEnding, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { isHex64 } from "@nswp/core";
 import {
   checked,
@@ -105,9 +105,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // What the account let go and keeps by hand, as last read; the older versions that would go now; whether the owner is
   // being asked, and whether they said not now.
   let older: Older | undefined, going: Entry[] = [], earlier = 0, makingRoom = false, notNow = false;
-  const binned = () => deleted(rows, marks);
+  // Without those deleted for good.
+  const binned = () => deleted(rows, marks).filter((m) => !endedOf(older, m.world, m.at)?.done);
+  const beingEnded = (m: Mark) => !!endedOf(older, m.world, m.at) || (!!sending && !sending.root && sending.world === m.world);
+  /** The deleted world somebody is asked about before it goes for good: what the account has of it, once that was looked at. */
+  let ending: { world: string; left?: Awaited<ReturnType<Cloud["leftOf"]>>; doors?: boolean; no?: string } | undefined;
+  /** What the account itself says was deleted. */
+  const accountMarks = new Set<string>();
   // One that never left this device has no limit.
-  const inAccount = (m: Mark) => { const own = rows.filter((r) => r.world === m.world); return !own.length || own.some((r) => r.event); };
+  const inAccount = (m: Mark) => { const own = rows.filter((r) => r.world === m.world); return accountMarks.has(m.world) || !own.length || own.some((r) => r.event); };
   const daysWords = (m: Mark) => {
     const n = who && inAccount(m) ? daysLeft(m.at, older) : undefined;
     return n === undefined ? "" : n ? " · " + plural(n, "day") + " left" : " · may make room for new saves";
@@ -218,6 +224,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     selected = undefined;
     removing = bin = loose = false;
     dropping = undefined;
+    ending = undefined;
     history = "";
     page = 0;
     clearParts();
@@ -340,7 +347,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     } catch {
       /* The account has them. */
     }
-    const was = goneFrom(older), gone = new Set([...rows, ...library().list()].filter((r) => was(r.event)).map((r) => r.event!));
+    await forgetEnded(owner).catch(() => check(owner));
+    check(owner);
+    const was = goneFrom(older), gone = new Set([...rows, ...library().list()].filter((r) => was(r.event) && !isEnding(older, r.world)).map((r) => r.event!));
     if (gone.size) {
       const here = new Set(await device.roots(localPrefix(owner)).catch(() => []));
       check(owner);
@@ -348,6 +357,23 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await library().release(gone, here).catch(() => {});
     }
     offer(cloud);
+  }
+  /**
+   * What was emptied with a world deleted for good leaves this device too, on every device that hears of it: the drawing first,
+   * then its row, so that one broken off goes on the next time. The drawing that is open, the last one, one on its way to the
+   * account and one that any other row has all stay.
+   */
+  async function forgetEnded(owner: string | null) {
+    if (!owner) return;
+    const lib = library(), sent = unsent(owner).all().flatMap((s) => [s.info.root, s.then?.info.root]);
+    const go = endedRows(merge(rows, lib.list()), marks, older, [f.root, active?.root, level?.root, device.getItem(lib.prefix + "last"), ...sent]);
+    if (!go.length) return;
+    const roots = new Set(go.map((r) => r.root));
+    await device.forget(lib.prefix, [...roots]);
+    await lib.drop(go);
+    check(owner);
+    for (const root of roots) images.forget(root);
+    rows = rows.filter((r) => !go.some((g) => key(g) === key(r)));
   }
   /** What could make room if the owner said yes: too many versions, or, where BitRelay is full, the earlier days. */
   function offer(cloud: Cloud) {
@@ -404,8 +430,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     });
   }
   // What another device deleted or brought back holds here too, and is kept for when the account can't be reached.
-  async function heed(news: Mark[]) {
+  async function heed(news: Mark[], account = true) {
     marks = mergeMarks(marks, news);
+    for (const m of news) if (who && account) accountMarks.add(m.world);
     await library().mark(...news).catch(() => {});
   }
   function remove() {
@@ -455,11 +482,87 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           await heed(cloud.marks);
         }
       } else if (inAccount) throw Error("Sign in first. This world is in your account.");
-      if (!inAccount) await heed([{ world: mark.world, at: Math.max(Date.now(), mark.at + 1), name: null }]);
+      if (!inAccount) await heed([{ world: mark.world, at: Math.max(Date.now(), mark.at + 1), name: null }], false);
       check(owner);
       reset();
       say(mark.name + " is back in My Worlds");
     });
+  }
+  /** Asks before a deleted world goes for good. What it takes up is looked at first; nothing is written. */
+  function askToEnd(mark: Mark) {
+    const owner = who, mine: typeof ending = (ending = { world: mark.world });
+    c.add();
+    // The yes waits for both: a public door this world has is named before anybody can say it.
+    currentDoors().then((now) => { openDoors = now; }, () => {}).then(() => { mine.doors = true; if (ending === mine) c.add(); });
+    void connect().leftOf(mark.world).then((left) => {
+      if (left.length) mine.left = left; else mine.no = "Your account has no version of it any more.";
+    }, (e) => { mine.no = e instanceof Error ? e.message : "Your account can't be reached."; }).then(() => { if (ending === mine && owner === who) c.add(); });
+  }
+  /** What a yes would delete now: every version without a name, or else the newest one that has one. */
+  function toEnd() {
+    const left = ending?.left ?? [], plain = left.filter((l) => l.name === null), of = plain.length ? plain : left.slice(0, 1);
+    return { of, named: left.filter((l) => l.name !== null && !of.includes(l)).map((l) => l.name!), only: plain.length ? undefined : of[0]?.name ?? undefined };
+  }
+  function endForGood(mark: Mark) {
+    const { of, only } = toEnd(), owner = who, asked = new Set(of.map((l) => l.row.event!));
+    if (!owner || !asked.size) return;
+    ending = undefined;
+    sendingNow = "Deleting " + mark.name + " for good…";
+    c.add();
+    void hold().then(() => alone(owner, () => endOne(owner, { mark, asked, only }))).catch((e) => { sendingNow = ""; say((e as Error).message); });
+  }
+  /** One world deleted for good: what the owner just said yes to, or one that broke off after such a yes. Saves go first. */
+  async function endOne(owner: string, now?: { mark: Mark; asked: Set<string>; only?: string }) {
+    const world = now?.mark.world ?? older?.ended.find((e) => !e.done)?.world;
+    if (!world || sending || owner !== who) return;
+    const name = now?.mark.name ?? marks.find((m) => m.world === world)?.name ?? "a world", times = localPrefix(owner) + "signed", what = now?.only ? "“" + now.only + "” of " + name : name;
+    let finished!: () => void, later: number | undefined;
+    const cloud = connect();
+    sending = { world, root: "", cloud, done: new Promise<void>((resolve) => (finished = resolve)) };
+    try {
+      sendingNow = "Deleting " + what + " for good…";
+      c.add();
+      cloud.signings = new Signings(near, times);
+      cloud.told = ({ done, of, wait }) => {
+        if (owner !== who) return;
+        sendingNow = "Deleting " + what + " for good" + (of > 1 ? ": " + done + " of " + of + " versions." : "…") + (wait ? " Goes on in " + wait + " seconds." : "");
+        c.add();
+      };
+      const done = now ? await cloud.endWorld(world, now.asked, now.only) : await cloud.goOnEnding(world);
+      check(owner);
+      await heed(cloud.marks);
+      await settle(cloud);
+      check(owner);
+      // There is room again.
+      if (done) try { near.removeItem(localPrefix(owner) + "full"); } catch { /* The next save finds out. */ }
+      tries = 0;
+      sendingNow = "";
+      const words = done ? what + " is deleted for good" : name + " is back in My Worlds. Nothing was deleted";
+      if (busy) c.say(words); else say(words);
+      if (!done) pendingRefresh = true;
+    } catch (e) {
+      sendingNow = "";
+      if (owner !== who || who !== account(signer)) return;
+      older = cloud.older ?? older;
+      if (older?.ended.some((x) => x.world === world && !x.done)) {
+        const at = e instanceof Late && e.after;
+        // A save waits for this one to make way.
+        later = waiting || unsent(owner).all().length ? 1 : at ? (at - Date.now()) / 1000 : undefined;
+        tries++;
+        sendingNow = "Deleting " + what + " for good goes on " + (at ? "at " + new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "in a moment") + ".";
+      } else {
+        const words = name + " was not deleted for good. " + (e as Error).message;
+        if (busy) c.say(words); else say(words.slice(0, 180));
+      }
+    } finally {
+      sending = undefined;
+      finished();
+      if (owner === who) {
+        if (busy) c.add(); else display();
+        goOnSending(sendingNow ? later : 1);
+        if (pendingRefresh && !busy) { pendingRefresh = false; void refreshNow(); }
+      }
+    }
   }
   // "going" while the look for missing worlds runs, "stop" once it was asked to end.
   let looking: "" | "going" | "stop" = "";
@@ -551,6 +654,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       tries = 0;
       say(safeHere(info.root) + (sending ? "It goes to your account next." : "Saving to your account…"));
       waiting = next;
+      // A world being deleted for good makes way, and goes on afterwards.
+      if (sending && !sending.root) sending.cloud.stop();
     }).then(() => { if (!sending && waiting) void sendNext(who!); });
   }
   // Saves go to the account while building goes on, one after the other. What the account hasn't confirmed goes on by
@@ -618,7 +723,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     clearTimeout(nextTry);
     const owner = who;
     // A test world's page measures: nothing goes on behind it.
-    if (!owner || isTestMap(f.performanceSample?.test) || (!waiting && !unsent(owner).all().length)) return;
+    if (!owner || isTestMap(f.performanceSample?.test) || (!waiting && !unsent(owner).all().length && !older?.ended.some((e) => !e.done))) return;
     nextTry = setTimeout(() => {
       if (owner !== who || !signed()) return;
       if (busy || sending) return goOnSending(5);
@@ -643,7 +748,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const list = unsent(owner), first = waiting, noted = first && list.of(first.info.world);
     const next = noted?.info.root === first?.info.root ? noted ?? list.all().at(-1) : first;
     waiting = undefined;
-    if (!next) return;
+    if (!next) return endOne(owner);
     const { world, root } = next.info;
     // An old note never wins over a newer save, here or in the account. What isn't in the account then stands in My Worlds.
     const old = list.of(world);
@@ -1070,6 +1175,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     reviewAfterLogin = undefined;
     if (removing) removing = false;
     else if (dropping) dropping = undefined;
+    else if (ending) ending = undefined;
     else if (makingRoom) makingRoom = false;
     else if (selected) selected = undefined;
     else reset();
@@ -1461,7 +1567,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-back",
     icon: "previous",
-    label: () => (removing || dropping ? "Keep it" : makingRoom ? "Not now" : selected && history ? "Back to versions" : "Back to My Worlds"),
+    label: () => (removing || dropping || ending ? "Keep it" : makingRoom ? "Not now" : selected && history ? "Back to versions" : "Back to My Worlds"),
     hidden: () => !makingRoom && !selected && !history && !bin && !loose && !confirm && !reviewAfterLogin,
     act() {
       if (makingRoom) notNow = true;
@@ -1503,14 +1609,42 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         selected = row();
       },
     });
-    const gone = () => bin ? binned()[page * pageSize + i] : undefined;
+    // While one of them is asked about, the ones after it make room for the question.
+    const asking = () => ending ? binned().slice(page * pageSize, (page + 1) * pageSize).findIndex((m) => m.world === ending!.world) : -1;
+    const gone = () => bin && (asking() < 0 || i <= asking()) ? binned()[page * pageSize + i] : undefined;
+    const asked = () => !!gone() && asking() === i;
+    // Its name across the whole width, and under it what can be done: on the wrist rows stand two abreast, and so each of
+    // these keeps its place whatever the others do.
+    add({
+      id: "fg-gone-name-" + i, kind: "line", act() {},
+      label: () => (gone() ? gone()!.name + (beingEnded(gone()!) ? " · being deleted for good" : " · deleted " + when(gone()!.at) + daysWords(gone()!)) : ""),
+      hidden: () => !gone(),
+    });
     add({
       id: "fg-gone-" + i,
       icon: "rewind",
-      label: () => (gone() ? gone()!.name + " · deleted " + when(gone()!.at) + daysWords(gone()!) : ""),
-      hidden: () => !gone(),
+      label: () => "Bring back " + (gone()?.name ?? ""),
+      hidden: () => !gone() || beingEnded(gone()!),
       act: () => bringBack(gone()!),
     });
+    // Its press opens the question under it and turns into the way out. So a second press there never says yes, and nothing stands
+    // under the question but the yes. Only a press on the rows themselves counts.
+    add({
+      id: "fg-gone-end-" + i, icon: "close", careful: true,
+      label: () => (asked() ? "Keep it" : "Delete for good…"),
+      hidden: () => !gone() || !signed() || !inAccount(gone()!) || beingEnded(gone()!),
+      act() { if (asked()) { ending = undefined; c.add(); } else askToEnd(gone()!); },
+    });
+    add({ id: "fg-gone-ask-" + i, kind: "line", hidden: () => !asked(), act() {},
+      label() {
+        const m = gone();
+        if (!m || !ending) return "";
+        if (!ending.left || !ending.doors) return ending.no ?? "Looking at how much room it takes…";
+        const { of, named, only } = toEnd(), door = (openDoors ?? catalog).find((d) => d.world === m.world && d.author === who);
+        return endQuestion(m.name ?? "this world", of.length, of.reduce((n, l) => n + l.bytes, 0), named, door?.name ?? (openDoors ? null : undefined), only);
+      } });
+    add({ id: "fg-gone-yes-" + i, icon: "close", tone: "warn", careful: true, hidden: () => !asked() || !ending?.left || !ending.doors,
+      label: () => "Delete " + (toEnd().only ? "“" + toEnd().only + "”" : gone()?.name ?? "it") + " for good", act: () => endForGood(gone()!) });
     const draft = () => loose && !dropping ? drafts[page * pageSize + i] : undefined;
     add({ id: "fg-loose-" + i, icon: "play", label: () => draft() ? (draft()!.small ? "Go on · one step apart · " : "Go on · ") + draftWords(draft()!) : "", hidden: () => !draft(), act: () => goOn(draft()!) });
     add({ id: "fg-loose-delete-" + i, icon: "close", label: "Delete this drawing…", hidden: () => !draft(), act() { dropping = draft(); c.add(); } });
@@ -1519,7 +1653,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-prev",
     icon: "previous",
     label: "Previous",
-    hidden: () => makingRoom || !!selected || !!confirm || page === 0,
+    hidden: () => makingRoom || !!selected || !!confirm || !!ending || page === 0,
     act() {
       page--;
     },
@@ -1528,7 +1662,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-next",
     icon: "next",
     label: "Next",
-    hidden: () => makingRoom || !!selected || !!confirm || (page + 1) * pageSize >= count(),
+    hidden: () => makingRoom || !!selected || !!confirm || !!ending || (page + 1) * pageSize >= count(),
     act() {
       page++;
     },
@@ -2188,6 +2322,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     browse.close();
     rows = [];
     older = undefined;
+    accountMarks.clear();
     going = [];
     earlier = 0;
     makingRoom = notNow = false;

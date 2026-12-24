@@ -14,7 +14,7 @@ it("gives tools, tabs, views and settings a press just beside them", () => {
 
 it("takes only a press on the row itself where something is saved, sent, taken away or opened in place of this world", () => {
   expect(exact(`fg-save fg-as fg-keep fg-keep-not fg-open fg-copy fg-new fg-blank fg-continue fg-draft fg-seed fg-import fg-link fg-reference
-    fg-delete fg-delete-yes fg-drop-yes fg-gone-1 fg-loose-1 fg-loose-delete-1 fg-room fg-room-yes fg-login fg-secure fg-share fg-publish
+    fg-delete fg-delete-yes fg-drop-yes fg-gone-1 fg-gone-end-0 fg-gone-end-3 fg-gone-yes-0 fg-gone-yes-3 fg-loose-1 fg-loose-delete-1 fg-room fg-room-yes fg-login fg-secure fg-share fg-publish
     fg-upload fg-post fg-listing fg-use-files fg-door fg-door-file fg-travel fg-atlas-post fg-atlas-visit-east fg-district-east
     fg-build-delete fg-room-wall-delete fg-room-wall-remove fg-mat-save fg-mat-forget fg-mat-l-remove fg-mat-clear fg-water-delete-layer
     fg-elevation-apply fg-elevation-clear fg-zone-delete fg-sign-delete fg-fx-remove fg-hud-off fg-hud-replace fg-hud-delete-row

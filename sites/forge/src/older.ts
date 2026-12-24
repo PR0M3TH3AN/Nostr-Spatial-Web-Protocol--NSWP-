@@ -1,5 +1,5 @@
 import { fitsInSave, isHex64 } from "@nswp/core";
-import { BACK_DAYS, id, pack, title, unpack, validId, type Entry } from "./library.js";
+import { BACK_DAYS, deleted, id, pack, title, unpack, validId, type Entry, type Mark } from "./library.js";
 
 /**
  * Older versions make room for new ones. A version's pieces stand in slots named after a random number, and a relay
@@ -28,7 +28,7 @@ export const SETTLED = 5 * 60_000;
 export const LOOK = 90_000;
 /** Another device may take over slots nobody took out of the list for this long. */
 export const UNUSED = 60 * 60_000;
-const MOST = { kept: 150, unkept: 50, gone: 1000, free: 128 };
+const MOST = { kept: 150, unkept: 50, gone: 1000, free: 128, ended: 256 };
 /** Enough of a save's number to know a version let go by. */
 const SHORT = 16;
 
@@ -36,6 +36,8 @@ const SHORT = 16;
 export type Kept = { event: string; at: number; name: string | null };
 /** The slots of a version let go. `event` is what its first slot held then. `by`: the device that may use it, since `at`. */
 export type Free = { event: string; base: string; n: number; by: string; at: number };
+/** A deleted world whose versions the owner deleted for good at `at`: they are let go with that very time. `done`: all their pieces are emptied. Until then it goes on. */
+export type Ended = { world: string; at: number; done: boolean };
 export type Older = {
   /** When the owner pressed to let older versions go for the first time. 0: nothing goes. */
   agreed: number;
@@ -47,20 +49,27 @@ export type Older = {
   limit: number;
   /** From the save of its own. */
   kept: Kept[];
-  /** The versions let go, newest first, by the start of their number. */
-  gone: { event: string; at: number }[];
+  /**
+   * The versions let go, newest first, by the start of their number. `ended`: with a deleted world that the owner deleted for
+   * good, and not to make room. An older Forge leaves that out when it writes, and then the devices keep their copies.
+   */
+  gone: { event: string; at: number; ended?: true }[];
   free: Free[];
+  /** An older Forge leaves these out: it may show such a world among the deleted ones, but its versions stay gone. */
+  ended: Ended[];
 };
-export const none = (): Older => ({ agreed: 0, earlier: 0, full: 0, limit: 0, kept: [], gone: [], free: [] });
+export const none = (): Older => ({ agreed: 0, earlier: 0, full: 0, limit: 0, kept: [], gone: [], free: [], ended: [] });
 
 const time = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= 8640000000000000;
 const packed = async (rows: unknown) => "fg1:" + (await pack(new TextEncoder().encode(JSON.stringify(rows))));
-/** Without `kept`. What doesn't fit loses the oldest versions let go, never one whose slots aren't used yet. */
+/** Without `kept`. What doesn't fit loses the oldest versions let go, never one whose slots aren't used yet, or whose world is being emptied. */
 export async function packOlder(o: Older) {
-  const free = o.free.slice(0, MOST.free), waiting = new Set(free.map((f) => f.event.slice(0, SHORT)));
+  const going = o.ended.filter((e) => !e.done), ended = [...going, ...o.ended.filter((e) => e.done).slice(0, Math.max(0, MOST.ended - going.length))];
+  const free = o.free.slice(0, MOST.free), waiting = new Set(free.map((f) => f.event.slice(0, SHORT))), under = new Set(going.map((e) => e.at));
   for (let most = MOST.gone; ; most = Math.floor(most * 0.9)) {
-    const gone = o.gone.filter((g, i) => i < most || waiting.has(g.event.slice(0, SHORT)));
-    const text = await packed({ format: "forge-older/1", agreed: o.agreed, earlier: o.earlier, full: o.full, limit: o.limit, gone: gone.map((g) => [g.event.slice(0, SHORT), g.at]), free: free.map((f) => [f.event, f.base, f.n, f.by, f.at]) });
+    const gone = o.gone.filter((g, i) => i < most || waiting.has(g.event.slice(0, SHORT)) || under.has(g.at));
+    const text = await packed({ format: "forge-older/1", agreed: o.agreed, earlier: o.earlier, full: o.full, limit: o.limit, gone: gone.map((g) => [g.event.slice(0, SHORT), g.at, ...(g.ended ? [1] : [])]), free: free.map((f) => [f.event, f.base, f.n, f.by, f.at]),
+      ...(ended.length ? { ended: ended.map((e) => [e.world, e.at, e.done ? 1 : 0]) } : {}) });
     if (fitsInSave(text)) return text;
     if (!most) throw Error("The list of older versions is too large.");
   }
@@ -90,9 +99,10 @@ export async function unpackOlder(text: string): Promise<Older> {
   return {
     agreed, earlier, full, limit,
     kept: [],
-    gone: each(o.gone, ([e, at]) => typeof e === "string" && /^[0-9a-f]{16}$/.test(e) && time(at), ([event, at]) => ({ event, at })),
+    gone: each(o.gone, ([e, at]) => typeof e === "string" && /^[0-9a-f]{16}$/.test(e) && time(at), ([event, at, ended]) => ({ event, at, ...(ended === 1 ? { ended: true as const } : {}) })),
     free: each(o.free, ([e, base, n, by, at]) => isHex64(e) && validId(base) && Number.isInteger(n) && n > 0 && n <= 64 && validId(by) && time(at),
       ([event, base, n, by, at]) => ({ event, base, n, by, at })),
+    ended: each(o.ended ?? [], ([w, at, done]) => validId(w) && time(at) && (done === 0 || done === 1), ([world, at, done]) => ({ world, at, done: done === 1 })),
   };
 }
 export async function unpackKept(text: string): Promise<Kept[]> {
@@ -104,10 +114,32 @@ export function withNames(o: Older, ...kept: Kept[][]): Older {
   const all = mergeKept(...kept), named = new Set(all.filter((k) => k.name !== null).map((k) => k.event)), short = new Set([...named].map((e) => e.slice(0, SHORT)));
   return { ...o, kept: all, gone: o.gone.filter((g) => !short.has(g.event.slice(0, SHORT))), free: o.free.filter((f) => !named.has(f.event)) };
 }
+/** Whether a world deleted at `at` was deleted for good after that, and how far that is. */
+export const endedOf = (o: Older | undefined, world: string, at: number) => o?.ended.find((e) => e.world === world && e.at >= at);
+/** The list of those worlds with this one as it is now, or (nothing) without it. */
+export const withEnded = (o: Older, world: string, now?: Omit<Ended, "world">): Ended[] => [...(now ? [{ world, ...now }] : []), ...o.ended.filter((e) => e.world !== world)];
 /** Which versions were let go. */
 export function goneFrom(o?: Older) {
   const gone = new Set(o?.gone.map((g) => g.event.slice(0, SHORT)));
   return (event?: string) => !!event && gone.has(event.slice(0, SHORT));
+}
+/** Which of them went at exactly this moment: with the world that was deleted for good then, and not to make room. */
+export function goneAt(o: Older | undefined, at?: number) {
+  return goneFrom(o && { ...o, gone: o.gone.filter((g) => g.at === at) });
+}
+/** Whether a world deleted for good is still being emptied: until that is done, nothing about its versions is settled. */
+export const isEnding = (o: Older | undefined, world: string) => !!o?.ended.some((e) => e.world === world && !e.done);
+/**
+ * The versions emptied together with a world that was deleted for good, once that is done: no device needs its copy then.
+ * One that only made room keeps its copy, whenever that was: a device that hasn't heard of the deletion yet may let versions
+ * go after it. So does everything of a world that lives, and every drawing that is still wanted: `inUse` by its hash, or because any other row here has it.
+ */
+export function endedRows(rows: Entry[], marks: Mark[], o: Older | undefined, inUse: Iterable<string | null | undefined> = []): Entry[] {
+  if (!o?.gone.length) return [];
+  const at = new Map(deleted(rows, marks).map((m) => [m.world, m.at])), went = new Map(o.gone.filter((g) => g.ended).map((g) => [g.event.slice(0, SHORT), g.at]));
+  const over = new Set(rows.filter((r) => r.event && at.has(r.world) && (went.get(r.event.slice(0, SHORT)) ?? 0) > at.get(r.world)! && !keptName(o, r.event) && !isEnding(o, r.world)));
+  const stays = new Set([...inUse, ...rows.filter((r) => !over.has(r)).map((r) => r.root)]);
+  return [...over].filter((r) => !stays.has(r.root));
 }
 export function mergeKept(...sets: Kept[][]): Kept[] {
   const seen = new Map<string, Kept>();
@@ -203,4 +235,18 @@ export function roomQuestion(going: Entry[]) {
     some.map((w) => w.name + ": " + w.n).join(", ") + (rest.length ? ", and " + rest.reduce((n, w) => n + w.n, 0) + " in " + rest.length + " more" : "") + ".") +
     " Each world keeps its " + STAY.newest + " newest saves, the last save of each of " + STAY.days + " earlier days, and every version you named. When your storage is full, the earlier days go too." +
     " New saves then take the place of older ones, now and from here on. That can't be undone, and links to those versions stop working.";
+}
+/** About how much that is, for a person. */
+export const roomWords = (bytes: number) => bytes >= 950_000 ? (bytes / 1e6).toFixed(1).replace(".0", "") + " MB" : Math.max(10, Math.round(bytes / 1e4) * 10) + " KB";
+/**
+ * What the owner is asked before a deleted world goes for good. `named`: versions kept by hand. They stay, or it is about one of
+ * them alone (`only`). `door`: as in `deleteQuestion`.
+ */
+export function endQuestion(name: string, versions: number, bytes: number, named: string[], door?: string | null, only?: string) {
+  const it = only === undefined ? versions === 1 ? "Its one version leaves" : "Its " + versions + " versions leave" : "It leaves";
+  return (only === undefined ? "Delete " + name + " for good? " : "Delete “" + only + "” of " + name + " for good? You named this version to keep it. ") +
+    it + " your account on all your devices" + (bytes ? " and free" + (only !== undefined || versions === 1 ? "s" : "") + " about " + roomWords(bytes) : "") + ". That can't be undone, and private links to " + (only === undefined && versions > 1 ? "them" : "it") + " stop working." +
+    (named.length ? " " + (named.length > 3 ? named.length + " versions you named stay" : named.map((n) => "“" + n + "”").join(" and ") + (named.length === 1 ? " stays, because you named it" : " stay, because you named them")) + "." : "") +
+    (door ? " Its public door “" + door + "” has a copy of its own and stays open to visitors." : door === null ? "" : " If it has a public door, that has a copy of its own and stays open.") +
+    " Anything you published stays public.";
 }

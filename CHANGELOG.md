@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a deleted world can be deleted for good, and then it frees its room in your account.** Deleted worlds has "Delete for good…" under each world. It asks once more, and says how much room that frees and what stays: versions you named, and a public door, which has a copy of its own. It can't be undone. It goes on by itself if you close the page in the middle, and your saves go first. Your devices forget their copies too; one that never reached your account stays, and so does the one you have open.
 - **In a headset, a hand that swings off the menu and back has the line again.** The hand beside it got the line meanwhile and kept it, so coming back did nothing until a press. Now the other leads from the moment it was given the line, and coming back counts as a clear movement.
 - **Forge: worlds that never reached your account come to light.** A full browser could lose the note of an unfinished save without a word. My Worlds now says, for example, "2 worlds aren't in your account yet", and one press saves the newest version of each. Nothing is sent without it.
 - **Forge: an old, unfinished save never goes out after a newer one.** And where the browser can't note down a save at all, it says "Keep this page open until it's saved."
