@@ -99,6 +99,12 @@ You never type an address on the Quest: each step names the menu or button.
      jump?
   3. Look at the sun through leaves. They should glow.
   4. Is the light strong enough now? **Scene → Sky → Sun & time** has **Deep light** and **Soft light, as before**.
+- [ ] **5i. The Forge: shadows that go along with you** (Quest check 137, two minutes; live since 2026-12-23, Forge 7d515215).
+  1. In a headset the sun's shadows now start off, for the speed. Bellwater had some in its middle; they are gone there until you switch
+     them on. **Do the speed tests first** (points 5c and 5f), with the shadows off: they would make the results slower.
+  2. Press the Forge's button on your wrist, then **My Worlds**, and open **Bellwater · Edit 640 m**. Press the button again, then
+     **Settings**, and switch on **Sun shadows · This device**. (The Bellwater under Performance tests has no Settings.)
+  3. Walk from the wood to the fires and look around. Are the shadows dark enough, and does it still run smoothly?
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
