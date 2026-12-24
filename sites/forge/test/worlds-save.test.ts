@@ -87,8 +87,16 @@ vi.spyOn(crypto.subtle, "digest").mockImplementation(async (...of) => {
   } finally { working--; }
 });
 const worked = async () => { do await new Promise((r) => realPause(r, 1)); while (working); };
-/** So much made-up time, in steps. Between two of them the clock stands still until the real work is done: on a busy computer a made-up minute was over before the first save was packed. */
-const pass = async (ms: number, ok?: () => unknown) => { for (const end = Date.now() + ms; Date.now() < end && !ok?.(); ) { await vi.advanceTimersByTimeAsync(Math.min(ok ? 500 : 5000, end - Date.now())); await worked(); } return !!ok?.(); };
+/**
+ * So much made-up time, in steps. Between two of them the clock stands still until the real work is done: on a busy computer a
+ * made-up minute was over before the first save was packed. What was waited for (`ok`) may come after the last step, for ten
+ * seconds of real time with the clock standing: then only the computer was slow.
+ */
+const pass = async (ms: number, ok?: () => unknown) => {
+  for (const end = Date.now() + ms; Date.now() < end && !ok?.(); ) { await vi.advanceTimersByTimeAsync(Math.min(ok ? 500 : 5000, end - Date.now())); await worked(); }
+  for (let left = 2000; ok && !ok() && left > 0; left--) await new Promise((r) => realPause(r, 5));
+  return !!ok?.();
+};
 const clocked = () => vi.useFakeTimers({ now: Date.now(), toFake: ["Date", "setTimeout", "clearTimeout"] });
 afterEach(() => { vi.useRealTimers(); slower.ms = 0; });
 
