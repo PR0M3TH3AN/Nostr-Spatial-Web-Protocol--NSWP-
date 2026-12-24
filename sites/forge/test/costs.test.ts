@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import * as T from "three";
-import { boxSaves, costAnswers, costLines, costPages, costS, costsBefore, costsChanged, costSaves, costSent, costVerdict, type CostPart, type Switch } from "../src/costs.js";
+import { boxSaves, costAnswers, costLines, costPages, costS, costsBefore, costsChanged, costSaves, costSent, costUneven, costVerdict, type CostPart, type Switch } from "../src/costs.js";
 import { change, CostSwitches, halfSums } from "../src/cost-switches.js";
+import { costReport, pairedOf } from "../src/speed-report.js";
 import { TerrainMesh } from "../src/visibility.js";
 
 vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "b".repeat(32) }));
@@ -66,6 +67,36 @@ it("says it in one line, and has a line for each question", () => {
   ]);
   expect(costVerdict(plain())).toBe("Worth making cheaper: the ground's finish, plants at Bellwater, plants in Palm Bay, light on leaves, 16-bit sums, the ground under the sea, a fixed cost, discard.");
   expect(costVerdict(run({ hidden: 1, wall: 11, solid: 2, cut: 2 }, { plants: 18 }, {}))).toMatch(/^Nothing reached its limit\./);
+});
+
+it("asks for another run where the usual picture didn't stay the same", () => {
+  const parts = plain(), usual = (page: number, n: number, ms: number) => with_(parts, page, (p) => { p.steps[n]!.gpuMs = ms; });
+  expect(costUneven(parts)).toBe("");
+  expect(costUneven(usual(0, 5, 19.4))).toBe("");
+  expect(costUneven(usual(0, 5, 19.38))).toBe("This run was uneven, please try it once more.");
+  expect(costUneven(usual(3, 4, 19.3))).not.toBe(""); expect(costUneven(usual(3, 14, 19.3))).not.toBe("");
+  expect(costVerdict(usual(0, 5, 19.3))).toMatch(/^This run was uneven, please try it once more\. Worth making cheaper: /);
+});
+
+it("multiplies each second's time by that second's clock", () => {
+  // Half the step at half the clock: the same work every second, which the two means alone would get wrong.
+  const readings = [...Array(5).fill({ gpuMs: 1000, gpuMHz: 600 }), ...Array(5).fill({ gpuMs: 2000, gpuMHz: 300 })], p = pairedOf({ readings })!;
+  expect(p.seconds).toBe(10); expect(p.MHz).toBe(450); expect(p.gpuMs * p.MHz).toBeCloseTo(6000);
+  expect(pairedOf({ readings: [{ gpuMs: 1000, gpuMHz: null }, { gpuMs: 1000, gpuMHz: 500 }] })).toEqual({ gpuMs: 10, MHz: 500, seconds: 1 });
+  expect(pairedOf({ gpuMs: 1000, gpuMHz: 500 })).toBeNull(); expect(pairedOf(null)).toBeNull();
+});
+
+it("sends one report under BitPulse's limit, and keeps it when it isn't taken", () => {
+  const parts = plain(), ran = { device: "quest_3s", deviceFrom: "browser", browser: "bitbrowser", day: "2026-12-24" } as never;
+  const load = { seconds: 210, gpuPct: [98, 100], cpuPct: [60, 90], gpuMHz: [492, 545], gpuMs: [2000, 2600], ramUsedMiB: 1800, ramFreeMiB: 2400, heat: "moderate", slowed: false, battery: 80, charging: true, stale: 900, dropped: 20 } as never;
+  const readout = { kind: "forge-readout", version: 1, test: "bellwater640", mapName: "bellwater640", build: "b", map: "cab96b0b", session: "xr", eyes: 2, hz: 72, hzSource: "session", level: 0, reach: 80, warmupS: 1, seconds: 10, rows: [] } as never;
+  vi.stubGlobal("location", new URL("https://forge.bitblocks.network/?example=palmbay640"));
+  const body = costReport(readout, { drawn: parts[3]!.drawn, graphics: "bitbrowser", chips: [], visit, load } as never, parts, { ran })!;
+  vi.unstubAllGlobals();
+  expect(body).toMatchObject({ v: 10, test: "costs", map: "bellwater640", graphics: "bitbrowser" });
+  expect(body.costSteps[0]).toEqual([300, 2000, 545, 9, 100, 200000, 1]); expect(body.costPages).toHaveLength(4);
+  const size = JSON.stringify(body).length; console.log("report bytes", size); expect(size).toBeLessThan(4096);
+  expect(JSON.stringify(body)).not.toMatch(/npub|https?:/);
 });
 
 it("hands over only whole pages in their order, and sends 35 short steps", () => {

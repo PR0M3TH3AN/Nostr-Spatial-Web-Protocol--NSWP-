@@ -43,7 +43,7 @@ const work = (s: CostStep) => (s.gpuMs! * s.MHz!) / clock;
 /** Percent of `whole`, without the last digits that would miss a limit met exactly. */
 const share = (part: number, whole: number) => Math.round((part * 1e8) / whole) / 1e6;
 const mean = (n: readonly number[]) => n.reduce((a, b) => a + b, 0) / n.length;
-const spread = (n: readonly number[]) => ((Math.max(...n) - Math.min(...n)) * 100) / Math.max(...n);
+const spread = (n: readonly number[]) => share(Math.max(...n) - Math.min(...n), Math.max(...n));
 const at = (part: CostPart, place: string, what: Switch) => part.steps.filter((s) => s.place === place && s.what === what);
 
 /** What spoils a place, in words, or nothing. */
@@ -135,11 +135,19 @@ export function costAnswers(parts: readonly CostPart[]) {
 }
 const order = ["size", "ground", "plants", "both", "clearing", "leaves", "sums", "sea", "bed", "hidden", "box"] as const;
 export const costLines = (parts: readonly CostPart[]) => { const all = costAnswers(parts); return order.map((k) => all[k]!.line); };
+/** How far apart, in percent of the graphics work, the usual pictures of a place may lie before the run is called uneven. */
+const uneven = 3;
+/** The usual picture is the control: where it doesn't stay the same, the run is worth another try. */
+export function costUneven(parts: readonly CostPart[]) {
+  const places = [[parts[0], "fires"], [parts[3], "clearing"], [parts[3], "surf"]] as const;
+  return places.some(([p, place]) => { const all = p ? at(p, place, "usual") : []; return all.length > 1 && all.every((s) => s.gpuMs !== null && !!s.MHz) && spread(all.map(work)) > uneven; })
+    ? "This run was uneven, please try it once more." : "";
+}
 /** The answer in one line. */
 export function costVerdict(parts: readonly CostPart[]) {
   const all = costAnswers(parts), names = { ground: "the ground's finish", plants: "plants at Bellwater", clearing: "plants in Palm Bay", leaves: "light on leaves", sums: "16-bit sums", bed: "the ground under the sea", hidden: "a fixed cost", box: "discard" } as const;
   const keys = Object.keys(names) as (keyof typeof names)[], worth = keys.filter((k) => all[k].says === "yes"), open = keys.filter((k) => all[k].says === "none");
-  return (worth.length ? "Worth making cheaper: " + worth.map((k) => names[k]).join(", ") + "." : "Nothing reached its limit.") + (open.length ? " No answer for " + open.map((k) => names[k]).join(", ") + "." : "");
+  return (costUneven(parts) && costUneven(parts) + " ") + (worth.length ? "Worth making cheaper: " + worth.map((k) => names[k]).join(", ") + "." : "Nothing reached its limit.") + (open.length ? " No answer for " + open.map((k) => names[k]).join(", ") + "." : "");
 }
 /** As it would be sent: each page's picture, then every step in the order above. Nothing where a step is missing or no graphics were timed. */
 export function costSent(parts: readonly CostPart[]) {
@@ -148,6 +156,6 @@ export function costSent(parts: readonly CostPart[]) {
   if (steps.length !== 35 || steps.some((s) => s.frames < 20 || s.frames > 500 * costS(s.what) || s.calls < 0 || s.triangles < 0) || steps.every((s) => s.gpuMs === null)) return null;
   return {
     costPages: parts.map(({ drawn: d, overlap, shadows }) => [d.width, d.height, d.samples, d.route, d.resolve ?? null, overlap, shadows] as const),
-    costSteps: steps.map((s) => [s.frames, s.gpuMs === null || !s.seconds ? null : Math.round(s.gpuMs * 100), s.MHz, Math.min(costS(s.what), s.seconds ?? 0), s.calls, s.triangles, s.out ? 0 : 1] as const),
+    costSteps: steps.map((s) => [s.frames, s.gpuMs === null || !s.seconds ? null : Math.round(s.gpuMs * 100), s.MHz === null ? null : Math.round(s.MHz), Math.min(costS(s.what), s.seconds ?? 0), s.calls, s.triangles, s.out ? 0 : 1] as const),
   };
 }

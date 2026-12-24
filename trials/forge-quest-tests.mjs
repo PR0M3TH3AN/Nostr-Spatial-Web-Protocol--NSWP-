@@ -137,7 +137,8 @@ try {
   }
   if (costs) {
     const wrong = []; page.on("console", (m) => { if (/WebGLProgram|shader|GL_INVALID|glError/i.test(m.text()) && m.type() !== "log") wrong.push(m.text().slice(0, 600)); });
-    await forge("?tests=all"); await choose("What costs what · BitBrowser only");
+    check("what to do first stands right above it", (await items()).some(([id, label], i, all) => id === "fg-test-costs-first" && /Close BitBrowser completely/.test(label) && all[i + 1]?.[0] === "fg-test-costs"));
+    await shown("my-worlds"); await scroll("What costs what · BitBrowser only", "Save as"); await page.waitForTimeout(500); await pic("costs-row"); await rest(); await choose("What costs what · BitBrowser only");
     const pages = [["stress640", 11], ["stress640", 1], ["stress640", 8], ["palmbay640", 15]], seen = new Set(), steps = [];
     for (const [i, [example, count]] of pages.entries()) {
       const part = i + 1;
@@ -163,6 +164,7 @@ try {
     check("the file holds four pages and 35 steps", all?.parts?.length === 4 && all.parts.flatMap((p) => p.steps).length === 35);
     check("every switch was in place the whole time", !!all && all.parts.every((p) => p.steps.every((s) => !s.out)), JSON.stringify(all?.parts.flatMap((p) => p.steps.filter((s) => s.out).map((s) => s.place + " " + s.what))));
     check("no program failed", !wrong.length, wrong.join("\n"));
+    check("a made-up headset has no graphics times, so nothing is sent, and it says so", /^Nothing is sent: /.test(told.disturbed ?? ""), told.disturbed);
     check("a line for each question, and nothing is sent", Array.from({ length: 11 }, (_, i) => told["order-" + i]).every(Boolean) && sends === 0, String(sends));
     check("nothing is left for another page", await ev(() => sessionStorage.getItem("forge:quest-test")) === null);
     await close(); await browser.close(); process.exit();
@@ -178,8 +180,8 @@ try {
     });
     const first = (await items()).map(([id, label]) => [id, label]), line = first.findIndex(([id]) => id === "fg-test-size-first");
     check("what to do first stands right above the test", first[line]?.[1].endsWith("Close BitBrowser completely and open it again first. Don't open Agents before the test.") && first[line + 1]?.[0] === "fg-test-size", JSON.stringify(first.slice(line, line + 2)));
-    const three = first.filter(([id]) => /^fg-test-(?!goes|share|out|size-first)/.test(id)).map(([, label]) => label);
-    check("in BitBrowser it is the first of three, in the speed test's place", three.join() === "Smaller picture · BitBrowser only,Trees, land and sea · Palm Bay 640 m,Sculpting · Lantern Tarn", three.join());
+    const three = first.filter(([id]) => /^fg-test-(?!goes|share|out|size-first|costs-first)/.test(id)).map(([, label]) => label);
+    check("in BitBrowser it is the first of four, in the speed test's place", three.join() === "Smaller picture · BitBrowser only,What costs what · BitBrowser only,Trees, land and sea · Palm Bay 640 m,Sculpting · Lantern Tarn", three.join());
     // The station by the entrance still starts the speed test, though its row is gone.
     await ev(() => { window.__forge.it().displays.comparison(); return window.__nswpTest.controls.run("fg-open-comparison"); });
     check("the station still opens the speed test", await until(() => ev(() => location.search === "?example=stress640"), 30000) && await ready() && /^(Press VR\. )?The speed test /.test(await until(() => row("forge-route-waits"), 5000) ?? await row("forge-route") ?? ""), JSON.stringify([await row("forge-route-waits"), await row("forge-route")]));

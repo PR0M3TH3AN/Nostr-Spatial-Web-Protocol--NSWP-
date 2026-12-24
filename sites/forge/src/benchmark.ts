@@ -264,7 +264,8 @@ export function installBenchmark(
             }
             let held = true as boolean;
             const { busy: _, ...step } = await count(place, spot, costS(what), drawn, () => (held = switches!.inPlace(what), true));
-            list.push({ place, what, ...step, ...(!held && { out: true as const }) });
+            // Time and clock of the same seconds: the two are multiplied.
+            list.push({ place, what, ...step, ...(!emulatedXR() && (drawn!.paired ?? { gpuMs: null, MHz: null, seconds: null })), ...(!held && { out: true as const }) });
           }
           switches.set("usual");
         }
@@ -284,10 +285,13 @@ export function installBenchmark(
         lines = {
           verdict: (emulatedXR() ? "Not a real headset, so this says nothing about one. " : "") + costVerdict(parts), worst: "", views: [], orders: costLines(parts),
           identity: identityLine(ran), drawn: drawnLine(more), chip: "", paced: "", visit: visitLine({ ...more, visit: parts[0]!.visit }),
-          disturbed: costSent(parts) ? "Nothing is sent yet: BitPulse doesn't take this test's result so far. You can save it as a file." : "BitBrowser's graphics times are missing. You can save it as a file.",
+          ...(!costSent(parts) && { disturbed: "Nothing is sent: BitBrowser's graphics times are missing. You can save it as a file." }),
         };
         // The load belongs to the last page, and says whether it was plugged in, how warm and how full.
         result = (device) => ({ kind: "forge-what-costs-what", version: 1, device, ...ran, build, warmupS: settleS, load: more.load, parts });
+        const readout: Readout = { kind: "forge-readout", version: 1, test: "bellwater640", mapName: "bellwater640", ...ran, reach: hold.reach, warmupS: settleS, seconds: costS("usual"), rows: [] };
+        share.offer(readout, more, sample, lines.verdict, undefined, undefined, parts);
+        log.result(readout);
         status = lines.verdict;
         return;
       }
