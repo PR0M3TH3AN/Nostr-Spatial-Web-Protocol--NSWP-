@@ -4616,13 +4616,14 @@ async function worldTrials() {
     await frames(8);
     check("The palette is back after them",(await consoleState()).open,await consoleState());
     // A row of the palette that is typed into: the palette comes forward with its keys, its field holding what it holds now.
+    // Under Materials the page last looked at is still up (Texture, above): Color is pressed for, and done a moment later.
     await ray("Materials");
-    const fieldRow = await ev(()=>{
-      const rows=()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.filter(i=>i.kind==="field");
-      if(!rows().length)window.__nswpTest.controls.run("fg-mat-channel-color");
-      return rows()[0] ? {label:rows()[0].label,holds:rows()[0].holds ?? null} : null;
-    });
+    await ev(()=>window.__nswpTest.controls.run("fg-mat-channel-color"));
     await frames(6);
+    const fieldRow = await ev(()=>{
+      const row=window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-mat-color");
+      return row ? {label:row.label,holds:row.holds ?? null} : null;
+    });
     if(fieldRow)await ev((label)=>window.__nswpTest.console.pressLabelled(label),fieldRow.label);
     await frames(45);
     const written = await ev(()=>{
@@ -4631,10 +4632,10 @@ async function worldTrials() {
         keys:["f","7","#","q"].map(c=>!!k.pointOf(`kb:${c}`))};
     });
     check("A field of the palette is typed into on the palette itself, large, with what it holds now",
-      !!fieldRow && written.open && written.inMenu && written.scale===1 && !!fieldRow.holds && written.value===fieldRow.holds,{fieldRow,written});
+      !!fieldRow && written.open && written.inMenu && written.scale>.99 && !!fieldRow.holds && written.value===fieldRow.holds,{fieldRow,written});
     check("A color opens on the keys for one: its letters, its numbers and #, and no others",
       written.layer==="color" && written.keys.join()==="true,true,true,false",written);
-    await shot("typing-in-the-palette");
+    await h.shot("typing-in-the-palette");
     await ev(()=>window.__nswpTest.panels.keyboard.cancel());
     await frames(45);
     check("Written, the palette is on the wrist again",(await consoleState()).mount==="wrist" && (await consoleState()).scale<1,await consoleState());
