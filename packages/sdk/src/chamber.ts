@@ -734,7 +734,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
     c.width = Math.ceil(laid.width * K);
     c.height = Math.max(1, Math.ceil(laid.height * K));
     const look = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
-    drawCard(c.getContext("2d")!, laid, { scale: K, ...look, accent: typeof look.accent === "string" && look.accent.startsWith("#") ? look.accent : "#ffb65c", hot, scroll });
+    // The card's own scale last: a menu's look (`controls.theme`) has a scale too, its text's.
+    drawCard(c.getContext("2d")!, laid, { ...look, scale: K, accent: typeof look.accent === "string" && look.accent.startsWith("#") ? look.accent : "#ffb65c", hot, scroll });
     const material = cardMesh.material;
     material.map?.dispose();
     material.map = new THREE.CanvasTexture(c);

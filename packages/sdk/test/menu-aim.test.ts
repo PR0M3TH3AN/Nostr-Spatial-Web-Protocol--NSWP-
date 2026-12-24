@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCrossing, WORMHOLE_CARD_ORDER } from "../src/chamber.js";
 import { createConsole } from "../src/console.js";
+import { CARD } from "../src/crossing-card.js";
 import { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type MenuAimFrame } from "../src/menu-aim.js";
 import { drawnLast } from "../src/input.js";
 import { createPanels } from "../src/panels.js";
@@ -376,6 +377,22 @@ describe("the line and dot say what they are on", () => {
     up["the crossing's card"]!(r);
     r.frames();
     expect(r.aim.boards().map((b) => b.surface.name)).toEqual(["nswp-crossing-card"]);
+  });
+
+  it("its picture fills it, whatever else the look it is given says", async () => {
+    const scales: number[] = [];
+    const paper: object = new Proxy(function () {}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "setTransform" ? (k: number) => void scales.push(k) : () => paper), set: () => true, apply: () => paper });
+    const canvases: { width: number }[] = [];
+    g.document = { createElement: () => { const c = { width: 0, height: 0, style: {}, getContext: () => paper }; canvases.push(c); return c; } };
+    const [scene, camera] = [new THREE.Scene(), new THREE.PerspectiveCamera()];
+    scene.add(camera);
+    // The menu's whole theme, as a page gives it: its text's scale is not the card's.
+    const crossing = createCrossing({ scene, camera, accent: "#ffb65c", motion: () => false, look: () => ({ ...createControls({ title: "The Gallery" }).theme, scale: 1.5 }) });
+    void crossing.ask({ title: "The Gallery", address: "gallery.test", buttons: [{ id: "go", label: "Go" }] });
+    crossing.update(1, 0.05);
+    const wide = Math.max(...canvases.map((c) => c.width));
+    expect(scales).toEqual([wide / CARD.width]);
+    crossing.dispose();
   });
 
   /** What is painted, first to last, as three sorts what is see-through: by the group's order, then the thing's own. */

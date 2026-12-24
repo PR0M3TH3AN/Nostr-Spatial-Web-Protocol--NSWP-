@@ -181,7 +181,7 @@ try {
     await show(true);
     // Read in an empty page: this world's own content rules are its own.
     const blank = await ctx.newPage();
-    const differ = await blank.evaluate(async ([a, b]) => {
+    const differ = await blank.evaluate(async ([a, b, at]) => {
       const read = async (png) => {
         const img = new Image();
         img.src = `data:image/png;base64,${png}`;
@@ -194,15 +194,20 @@ try {
       };
       const [x, y] = [await read(a), await read(b)];
       let n = 0;
-      for (let i = 0; i < x.data.length; i += 4) if (Math.abs(x.data[i] - y.data[i]) + Math.abs(x.data[i + 1] - y.data[i + 1]) + Math.abs(x.data[i + 2] - y.data[i + 2]) > 60) n++;
-      return n;
-    }, [withIt.toString("base64"), without.toString("base64")]);
+      // How much of what differs is within 14 pixels of where the dot is said to be: the rest is the line, by the hand.
+      let there = 0;
+      for (let i = 0; i < x.data.length; i += 4) if (Math.abs(x.data[i] - y.data[i]) + Math.abs(x.data[i + 1] - y.data[i + 1]) + Math.abs(x.data[i + 2] - y.data[i + 2]) > 60) {
+        n++;
+        if (at && Math.hypot(((i / 4) % x.width) - at[0], Math.floor(i / 4 / x.width) - at[1]) < 14) there++;
+      }
+      return { all: n, there };
+    }, [withIt.toString("base64"), without.toString("base64"), at]);
     await blank.close();
     await page.bringToFront();
     return { at, differ };
   };
   const dot = await dotSeen("1-dot-on-the-card");
-  check("the dot that points at the card is seen on it", !!dot.at && dot.differ >= 12, dot);
+  check("the dot that points at the card is seen on it", !!dot.at && dot.differ.there >= 12, dot);
   // ---- Within the guard, Go does nothing: the trigger held on Go, the buttons changed (the guard starts again), and
   // the trigger let go at once (a select is made as it is let go). A busy machine may draw the release late: whatever
   // answer comes, it came no sooner than the guard after the change.
