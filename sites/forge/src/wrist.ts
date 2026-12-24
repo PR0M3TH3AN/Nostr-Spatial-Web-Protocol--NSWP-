@@ -253,8 +253,8 @@ export class Wrist {
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing
-        ? "Review your drawing · Private until shared."
-        : "Stored locally, unencrypted. Trigger to mark · Y to undo · B to finish.";
+        ? "Nothing is sent until you press Send."
+        : this.f.pen.selected ? "Point and hold A or X to say a new one." : "Point and hold A or X to say it · Trigger draws · B when done.";
     if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
   }
 
