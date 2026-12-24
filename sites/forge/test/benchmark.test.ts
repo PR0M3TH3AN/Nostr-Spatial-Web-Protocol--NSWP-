@@ -63,7 +63,7 @@ function setup(frameRate?: number, every = 14, href = "https://forge.bitblocks.n
     frameBudget: new FrameBudget(),
     testClock: new TestClock(),
     root: "9a8b7c6d5e4f",
-    performanceSample: { test: "bellwater640" },
+    performanceSample: { test: "bellwater640" }, restGround() {},
     benchmarkFrame: undefined as ((now: number, calls: number, triangles: number, work: number) => void) | undefined,
     adaptiveReading: () => ({ focus: head }),
     benchmarkLanding: vi.fn(async (x: number, z: number, yaw: number, valid: () => boolean) => {

@@ -383,6 +383,8 @@ export class Forge {
   get playing() { return this.published || this.exploring; }
   get cursorFree() { return !this.exploring || this.view.active || this.editing || this.switching; }
   private returnAbove=false;
+  /** Before a measurement: the memory that only sculpting needs goes back. */
+  restGround() { this.jobs.forget(); }
   explore(on: boolean) {
     if (this.team?.active) return this.refuse("End co-op to walk the landscape.");
     if (this.switching) return;
@@ -393,6 +395,7 @@ export class Forge {
     this.resetMotion();
     this.exploring = on;
     this.setMode("off");
+    if(on)this.jobs.forget();
     if(returning){
       if(document.pointerLockElement&&document.pointerLockElement===this.renderer?.domElement)document.exitPointerLock();
       if(this.returnAbove&&!this.view.active)this.toggleView(true);
@@ -1277,7 +1280,7 @@ export class Forge {
     this.group.add(this.brush);
     this.elevation=new ElevationEditor(this,this.brush,()=>kit.controls.add());
     const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
-    this.jobs = new MeshJobs(n);
+    this.jobs = new MeshJobs(n, () => this.playing);
   }
 
   previewExclusions(): THREE.Object3D[] {

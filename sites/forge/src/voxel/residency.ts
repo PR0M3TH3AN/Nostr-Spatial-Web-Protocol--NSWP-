@@ -183,9 +183,17 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
 // On mixed-resolution borders both meshes follow
 // one piecewise-linear profile, including extra horizontal crossings.
 // Preserve all vertical crossings on the matching volumetric edges.
-export function border(r:Recipe,p:Patch,m:ChunkMesh) {
-  const sampleHeight=profileHeight(r,p.x,p.z,p.span);
-  const h = (x:number,z:number)=>sampleHeight(Math.round(x*1000),Math.round(z*1000))/1000;
+export function border(r:Recipe,p:Patch,m:ChunkMesh,sampleHeight?:(x:number,z:number)=>number) {
+  if(p.edges.every(e=>e===.25))return;
+  sampleHeight??=profileHeight(r,p.x,p.z,p.span);
+  // Neighbouring points of a seam ask for the same few places.
+  const seen=new Map<number,number>();
+  const h = (x:number,z:number)=>{
+    const u=Math.round(x*1000),v=Math.round(z*1000),at=(u+1048576)*2097152+v+1048576;
+    let y=seen.get(at);
+    if(y===undefined)seen.set(at,y=sampleHeight!(u,v)/1000);
+    return y;
+  };
   const {positions:a,normals:n} = m;
   const volumes=p.volume ? index(r).volumes.filter(b=>
     b[0]<=(p.x+p.span+1)*1000 && b[3]>=(p.x-1)*1000 &&
@@ -241,7 +249,7 @@ export function hillGrid(r:Recipe,p:Patch):ChunkMesh {
     }
   }
   const m={positions,normals,indices,relief,wear:new Uint8Array(n*n),key:[p.x/p.span,0,p.z/p.span].join()};
-  border(r,p,m);
+  border(r,p,m,sampleHeight);
   return m;
 }
 
