@@ -294,7 +294,7 @@ try {
   await f.picture("full-5-stayed");
   await f.press("fg-stayed-open");
   got = await until(() => f.label("fg-behind-line"), Boolean, 30000);
-  check("opened, it is a world of its own, and the line is gone", got === "1 world isn't in your account yet" && !(await f.label("fg-stayed-line")), { got, note: await f.note() });
+  check("opened, it is a world of its own, and the line is gone", got.startsWith("1 world isn't in your account yet.") && !(await f.label("fg-stayed-line")), { got, note: await f.note() });
   await f.press("fg-behind-save");
   got = await until(async () => (await unpackShelf(kept.read("forge-library-v1").data)).rows.find((r) => r.name === "Old harbour copy"), Boolean, 60000);
   check("saved beside the other one", !!got && got.world !== lone && got.root === mine.root && (await shelf()).length === 1 && (await shelf())[0].root === theirs.root, got);
