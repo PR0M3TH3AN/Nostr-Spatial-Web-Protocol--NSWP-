@@ -142,7 +142,9 @@ that is only an ordinary web page gives a `flat` instead, added to
 360° picture, at most 4096 × 2048 and 2 MB. Name the file by its SHA-256
 (`sha256sum picture.webp`) and serve it with `Access-Control-Allow-Origin: *`.
 A lobby keeps its own copy, checked against the hash, and shows that, so
-looking at your door never contacts your site.
+looking at your door never contacts your site. In a headset, a lobby may ask
+your site for its manifest once somebody has stood at your door for a moment
+([NSWP-08](../protocol/08-lists.md), "Rules for a client").
 
 ### A logo, pictures and clips (optional)
 

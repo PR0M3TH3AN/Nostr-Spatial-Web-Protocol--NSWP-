@@ -112,18 +112,33 @@ export function sealTemplate(sealed: string, now: number): EventTemplate {
 }
 
 /**
+ * Whether these may stand on the outer wrap of a message, where any relay reads them: labels to ask by (NIP-32's `L`
+ * and `l`, a few plain characters each) and one end date (NIP-40), and nothing else. Never another `p`.
+ */
+const wrapTagsAllowed = (tags: readonly (readonly string[])[]): boolean =>
+  tags.length <= 4 &&
+  tags.filter((t) => t[0] === "expiration").length <= 1 &&
+  tags.every((t) => {
+    if (t[0] === "expiration") return t.length === 2 && /^[1-9]\d{9,10}$/.test(t[1]!);
+    return ((t[0] === "L" && t.length === 2) || (t[0] === "l" && t.length === 3)) && t.slice(1).every((v) => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(v));
+  });
+
+/**
  * Wrap a signed seal for one reader, with a key made for this and thrown away. The wrap's time is moved back by
  * up to two days. Null for anything that isn't a real seal or a real key.
  *
+ * `tags` go on the wrap beside who it is for: only labels and an end date (`wrapTagsAllowed`), or it is null. A relay
+ * reads them, so an ordinary message has none.
+ *
  * `secretKey`, `nonce`, `random` and `auxRand` exist for reproducible test vectors: leave them unset for anything real.
  */
-export function wrapSeal(seal: NostrEvent, to: string, o: { now: number; secretKey?: Uint8Array; nonce?: Uint8Array; random?: number; auxRand?: Uint8Array }): NostrEvent | null {
-  if (!isHex64(to) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal)) return null;
+export function wrapSeal(seal: NostrEvent, to: string, o: { now: number; tags?: readonly (readonly string[])[]; secretKey?: Uint8Array; nonce?: Uint8Array; random?: number; auxRand?: Uint8Array }): NostrEvent | null {
+  if (!isHex64(to) || !wrapTagsAllowed(o.tags ?? []) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal)) return null;
   const once = o.secretKey ?? randomBytes(32);
   const back = Math.floor((o.random ?? Math.random()) * MESSAGE_LIMITS.backdateSec);
   try {
     const content = nip44Encrypt(JSON.stringify(seal), getConversationKey(once, to), o.nonce);
-    return finalizeEvent({ kind: WRAP_KIND, created_at: Math.floor(o.now) - back, tags: [["p", to]], content }, once, o.auxRand);
+    return finalizeEvent({ kind: WRAP_KIND, created_at: Math.floor(o.now) - back, tags: [["p", to], ...(o.tags ?? []).map((t) => [...t])], content }, once, o.auxRand);
   } catch {
     return null;
   }
