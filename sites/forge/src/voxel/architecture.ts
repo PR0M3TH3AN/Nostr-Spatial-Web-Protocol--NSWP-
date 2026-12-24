@@ -1,4 +1,4 @@
-import { fitted } from "./openings.js";
+import { entrance, fitted, readEntrance, stairWidth, standardDoor } from "./openings.js";
 import { inn, stairClearance } from "./inn.js";
 import { approachPoint, intersectRims, solids, worldPoint, type Point } from "./sketch.js";
 import { radians, toPlan, type Frame } from "./frame.js";
@@ -19,6 +19,7 @@ export const MAX_PARTS = 80;
 // One room has at most 1 slab, 4 × (4 wall fragments + 4 trim pieces),
 // 1 ceiling, up to 24 decorative pieces and 15 steps. No overlapping cutters or boolean meshes.
 export function architecture(b: Block, cuts: Sockets = {}): Part[] {
+  readEntrance(b); // A drag shows its walls before the world is checked.
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
@@ -47,10 +48,11 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
     if (!gone) {
     const linked = cuts[side] !== undefined;
     const passage = linked || side === front;
+    const door = linked ? standardDoor : entrance(b);
     const center = linked ? cuts[side]! - start : width / 2;
     const manual=fitted(b,side,width,t+250,linked);
-    const bays=manual??(passage||b.windows?[{center,width:passage?1500:Math.min(style.window,span-600),
-      sill:passage?0:style.sill,head:passage?2200:style.head}]:[]);
+    const bays=manual??(passage||b.windows?[{center,width:passage?door.width:Math.min(style.window,span-600),
+      sill:passage?0:style.sill,head:passage?door.height:style.head}]:[]);
     let cursor=inset;
     for (const [i,bay] of bays.entries()) {
       const {width:opening,sill,head,center}=bay;
@@ -97,15 +99,15 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
           }
           add(start,0,width-outset-start,180,90,0,true);
         }
-        if (b.profile === "civic" && passage) add(center-1100,2250,2200,125,550,0,true);
+        if (b.profile === "civic" && passage) add(center-door.width/2-350,door.height+50,door.width+700,125,550,0,true);
       }
     }
     }
     if (side === front && b.steps) {
-      const count = stairCount(b.steps);
+      const count = stairCount(b.steps), wide = stairWidth(b);
       for (let i = 0; i < count; i++) {
         const height = b.steps - Math.round((i + 1) * b.steps / (count + 1));
-        add(width/2 - 900, -b.steps, 1800, height, 320, i*320);
+        add(width/2 - wide/2, -b.steps, wide, height, 320, i*320);
         out[out.length-1].support = true;
       }
     }
@@ -137,8 +139,9 @@ function overlapsPlan(a: Part, fa: Frame | undefined, b: Part, fb: Frame | undef
 export function passageSpace(b: Block, face: Face, center: number): Part {
   const across = face.endsWith("X");
   const edge = (across ? b.x : b.z) + (face[0] === "+" ? across ? b.w : b.d : 0);
-  return { x: across ? edge-700 : center-750, y: b.y, z: across ? center-750 : edge-700,
-    w: across ? 1400 : 1500, h: 2200, d: across ? 1500 : 1400 };
+  const { width, height } = standardDoor;
+  return { x: across ? edge-700 : center-width/2, y: b.y, z: across ? center-width/2 : edge-700,
+    w: across ? 1400 : width, h: height, d: across ? width : 1400 };
 }
 
 export function connection(s: Studio, index: number, face: Face) {
@@ -272,6 +275,8 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   delete wing.openings;
   delete wing.gone;
   delete wing.skins;
+  delete wing.doorWidth;
+  delete wing.doorHeight;
   if(wing.loft){wing.h-=wing.loft.rise;delete wing.loft;}
   const alongX=side.endsWith("X");
   if(alongX){wing.x+=side==="+X"?source.w:-depth;wing.w=depth;}

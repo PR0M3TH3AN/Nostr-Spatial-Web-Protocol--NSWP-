@@ -37,7 +37,7 @@ import { surfaceTile, surfaceKind } from "./finishes.js";
 import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
 import { corners } from "./voxel/face-edit.js";
-import { chosenCut, hosts, type Host } from "./voxel/openings.js";
+import { chosenCut, entrance as entranceSize, hosts, type Host } from "./voxel/openings.js";
 import { nearest } from "./voxel/sketch.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
@@ -1677,7 +1677,7 @@ export class Blockout {
       const [x,z]=worldPoint(b,pts[i]), [u,v]=worldPoint(b,pts[(i+1)%pts.length]);
       this.threshold.visible=true;
       this.threshold.position.set((x+u)/2000,b.y/1000+0.01,(z+v)/2000);
-      this.threshold.scale.set(1.5,0.02,1.2);
+      this.threshold.scale.set(entranceSize(b).width/1000,0.02,1.2);
       this.threshold.rotation.y=-Math.atan2(v-z,u-x);
     }
   }
@@ -1935,17 +1935,18 @@ export class Blockout {
     const side = b.door ?? "+Z";
     const across = side === "+X" || side === "-X";
     const sign = side === "+X" || side === "+Z" ? 1 : -1;
+    const door = entranceSize(b);
     this.opening.position.set(
       b.x + b.w / 2 + (across ? sign * (b.w - b.thickness) / 2 : 0),
-      b.y + 1100,
+      b.y + door.height / 2,
       b.z + b.d / 2 + (across ? 0 : sign * (b.d - b.thickness) / 2),
     ).multiplyScalar(0.001);
     this.opening.position.applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.rotation.y = this.threshold.rotation.y = -radians(b.frame);
     this.threshold.position.copy(this.opening.position);
     this.threshold.position.y = (b.y + 10) / 1000;
-    this.threshold.scale.set(across ? 1.2 : 1.5, 0.02, across ? 1.5 : 1.2);
-    this.opening.scale.set(across ? b.thickness : 1500, 2200, across ? 1500 : b.thickness).multiplyScalar(0.001);
+    this.threshold.scale.set(across ? 1.2 : door.width / 1000, 0.02, across ? door.width / 1000 : 1.2);
+    this.opening.scale.set(across ? b.thickness : door.width, door.height, across ? door.width : b.thickness).multiplyScalar(0.001);
   }
   // Keep collision at the committed revision. Hide only the old instance
   // transforms while the ghost is shown, restoring them even on cancellation.
