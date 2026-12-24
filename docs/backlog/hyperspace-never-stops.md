@@ -1,0 +1,59 @@
+# Hyperspace never stops between two worlds
+
+- **Asked:** 2026-12-24, by the owner: "right now when I go from one world to the next world through the hyperspace style
+  door and airlock, there's like a pause and a glitch where it just kind of goes dark for a second and the hyperspace
+  animation does not continue to play. I'm wondering if we could somehow have the airlock immerse the player and then
+  prefetch the website until it's completely ready to go while the animation is playing around the player, and then load
+  in the next site and have the exit portal open up?"
+- **Who:** the NSWP builder (steps 1 and 2), BitBrowser (steps 3 and 5), BitPortal (step 4).
+- **State (2026-12-24):** the causes were read in the code, not measured on a headset. Nothing is built.
+- **Related:** [bitbrowser-crossing-stays-in-vr](bitbrowser-crossing-stays-in-vr.md),
+  [arrive-immersive-at-once](arrive-immersive-at-once.md), [doors-straight-through](doors-straight-through.md),
+  [the crossing's own page](../wormhole-crossing.md).
+
+## Why it stops today
+
+1. **The world being left stops the stars itself.** `chamber.ts`, `renderFrame`: they move only outside a headset, and
+   only for the first 1.5 s of each stage. In a headset they stand still from the start. That was a careful choice about
+   comfort (2026-12-18). The owner's words above replace it.
+2. **Between the two pages nobody draws them.** The old page and its headset session end before the new page has one.
+   BitBrowser shows its own loading door there, on a dark floor. Any other browser shows an empty page.
+3. **The world being entered starts with a plain dark blue room.** `arrive.ts`, `holdArrival`: with the wormhole style it
+   clears to one colour and holds its clock at 0. There are no stars, and the line on the card doesn't move. Only when
+   the world's own crossing takes over do the stars come back.
+
+## What it becomes
+
+The visitor walks in, the stars close round them and keep moving. The next world loads behind them. When it is ready to
+be stood in, the far end opens and they walk out. At no moment is there an empty or a dark view.
+
+1. **The stars keep moving, in a headset too,** for as long as the crossing lasts. They go at an even, gentle pace while
+   it waits: no speeding up, no turning, no tilting of the visitor. They stand still for someone whose device or settings
+   ask for less motion.
+2. **The world being entered draws the same stars from its first frame,** moving at the same pace, in place of the dark
+   blue room. The pattern goes on where it was, as nearly as two pages can agree without telling each other anything new
+   about the visitor (the clock of the day is enough). The far end opens only when the world's own first complete view has
+   been drawn out of sight (that check exists).
+3. **BitBrowser draws the same stars between the pages,** in place of its dark loading door. The next address, how far it
+   has loaded and the way back stay as they are, in front of the stars.
+4. **On a screen, inside BitPortal's frame,** the next world loads in a second frame behind the stars, and takes the
+   first one's place when it says it is ready.
+5. **In BitBrowser the next world loads fully behind the running one.** The world being left keeps its session and its
+   stars until the next is ready, and then they change places. This is the owner's idea whole. It is engine work, so it
+   comes after the engine's update.
+
+Steps 1 to 3 take the dark moment away. Steps 4 and 5 take away the change of pages itself.
+
+## Rules
+
+- Loading starts when the visitor walks in, never for looking at a door. The door's check comes first, as today.
+- A world loading out of sight makes no sound, joins no room, asks for nothing and counts no visit until it is shown.
+- A world that doesn't come, or takes too long, says so among the stars with the way back. Nobody waits without words.
+- Two worlds at once need memory. Where there is too little, steps 4 and 5 fall back to steps 1 to 3.
+
+## Done looks like
+
+- In BitBrowser on a Quest 3S, five doors in a row, first and repeat visits: the stars never stop and the view is never
+  dark or empty, seen by the owner.
+- Each crossing's longest standstill is measured, from the last frame of one world to the first of the next.
+- The same on a computer and on a phone, in an ordinary browser, inside BitPortal.
