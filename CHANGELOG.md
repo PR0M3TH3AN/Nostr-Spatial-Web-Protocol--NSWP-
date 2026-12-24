@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.181.2
+
+- **The kit's plugin, cut for kit 0.181.2** (`plugins/bitportal-kit/`, version 0.181.2): nothing in it changed since kit 0.181.1, so there is nothing new to publish.
 - **In a headset, a hand that swings off the menu and back has the line again.** The hand beside it got the line meanwhile and kept it, so coming back did nothing until a press. Now the other leads from the moment it was given the line, and coming back counts as a clear movement.
 - **Forge: worlds that never reached your account come to light.** A full browser could lose the note of an unfinished save without a word. My Worlds now says, for example, "2 worlds aren't in your account yet", and one press saves the newest version of each. Nothing is sent without it.
 - **Forge: an old, unfinished save never goes out after a newer one.** And where the browser can't note down a save at all, it says "Keep this page open until it's saved."
