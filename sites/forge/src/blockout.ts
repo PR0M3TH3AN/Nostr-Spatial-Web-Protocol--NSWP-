@@ -137,7 +137,8 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         if(coatOn||fgPack.x>=0.){${normalGLSL}
         ${applyNormal}}`);
   };
-  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
+  coat?.maps.use(mat);
+  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid") + (coat?.maps.cut ? "-cut" : "");
   return mat;
 }
 
@@ -435,6 +436,8 @@ export class Blockout {
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
+  /** The sea's level in metres, where there is one. */
+  get seaM(){ const mm=this.plan?.wet ? this.plan.sea??openSea(this.plan,true) : undefined; return mm===undefined ? undefined : mm/1000; }
   /** Whether there is a sea here, with or without rivers and lakes beside it. */
   isSea(){ return !!this.plan?.wet && (this.plan.sea!==undefined || openSea(this.plan,true)!==undefined); }
   private bindLandscape(maps?:RegionMaps){
@@ -798,6 +801,8 @@ export class Blockout {
   private readonly opening = new THREE.LineSegments(
     this.outline.geometry, new THREE.LineBasicMaterial({ color: 0x91ffcf, depthTest: false, transparent: true }),
   );
+  /** One wall that was chosen by pointing at it, filled in: from above, a line alone is lost beside the room's own. */
+  private readonly pane = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ color: 0x91ffcf, depthTest: false, depthWrite: false, transparent: true, opacity: 0.4 }));
   private readonly fill = new THREE.HemisphereLight(0xf3f7ff, 0x636979);
   private readonly sun = new THREE.DirectionalLight(0xfff2db);
   // The editor can always pick every bulb. Only four slots enter the
@@ -812,7 +817,7 @@ export class Blockout {
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
-  private hover: typeof this.pick = null;
+  hover: typeof this.pick = null;
   private lastScale = 0;
   constructor(
     private scene: THREE.Scene,
@@ -833,8 +838,8 @@ export class Blockout {
     this.planting=new Planting(model,this.wind);
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
-    this.threshold.visible = this.ghost.visible = false;
-    this.threshold.renderOrder = 5;
+    this.threshold.visible = this.ghost.visible = this.pane.visible = false;
+    this.threshold.renderOrder = this.pane.renderOrder = 5;
     this.ghost.frustumCulled = false;
     this.ghost.renderOrder = 4;
     this.guideLine.setAttribute("position",this.guidePoints);
@@ -842,7 +847,7 @@ export class Blockout {
     this.stroke.frustumCulled=false;
     this.stroke.renderOrder=7;
     model.add(this.sketches.mesh,this.preview.mesh,this.stroke,this.alignment.mesh);
-    model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.ghost);
+    model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.pane, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
     this.boxes.geometry.setAttribute("finishKind",this.finishKind);
@@ -1869,8 +1874,10 @@ export class Blockout {
     this.outline.rotation.y = -radians(b.frame);
   }
   private showOpening(b?: Block) {
+    this.pane.visible = false;
     this.threshold.visible = this.opening.visible = !!b && b.type === "room" && b.w >= 3000 && b.d >= 3000;
     if (!this.opening.visible || !b) return;
+    this.opening.material.color.setHex(0x91ffcf);
     const side = b.door ?? "+Z";
     const across = side === "+X" || side === "-X";
     const sign = side === "+X" || side === "+Z" ? 1 : -1;
@@ -1914,7 +1921,7 @@ export class Blockout {
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
-    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.outline];
+    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
   }
   cancel() {
     this.draftMark=undefined;
@@ -1979,6 +1986,12 @@ export class Blockout {
     });
     return found;
   }
+  /** One wall was chosen by pointing at it, or the room again: what a press on Delete would take now. */
+  get chosenWords(){
+    const t=this.wallTarget,b=this.selectedBlock;
+    if(!b)return "Selection cleared";
+    return t&&t.index===this.pick?.index&&t.cut<0?"One wall chosen · Delete takes only this wall":b.type;
+  }
   private highlightWall(b:Block) {
     const target=this.wallTarget;
     if(!target || this.tool!=="select" || target.index!==this.pick?.index || b.type!=="room")return;
@@ -1991,10 +2004,19 @@ export class Blockout {
     const height=cut?.height??b.loft?.rise??b.h;
     this.threshold.visible=false;
     this.opening.visible=true;
+    // Red, like Delete, where the wall was taken out.
+    const gone=!!b.gone?.includes(target.wall),color=gone?0xff9d8f:0x91ffcf;
+    this.opening.material.color.setHex(color);
+    this.pane.visible=!cut;
+    this.pane.material.color.setHex(color);
+    this.pane.material.opacity=gone?.15:.4;
     this.opening.rotation.y=-radians(b.frame)-Math.atan2(dz,dx);
     this.opening.position.set(a[0]+dx*(.5+along),b.y+(cut?.sill??0)+height/2,a[1]+dz*(.5+along))
       .multiplyScalar(.001).applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.scale.set(cut?.width??length,height,b.thickness+20).multiplyScalar(.001);
+    this.pane.position.copy(this.opening.position);
+    this.pane.rotation.copy(this.opening.rotation);
+    this.pane.scale.copy(this.opening.scale);
   }
   highlight() {
     this.selectLightGuide();

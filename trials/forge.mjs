@@ -4935,7 +4935,7 @@ async function worldTrials() {
     check("headset: scene lighting changes are part of the save", !!edited, await forge());
     const status = (tab) => tab.ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note);
     await ev(() => window.__nswpTest.controls.run("fg-as", "Private workshop"));
-    const confirmed = await h.until(async () => (await status(h))?.includes("Account save confirmed"), 12000);
+    const confirmed = await h.until(async () => (await status(h))?.includes("Saved to your account"), 12000);
     check(
       "headset: My Worlds confirms after encrypted relay readback",
       confirmed && events.size === 3 && !JSON.stringify([...events.values()]).includes("Private workshop"),

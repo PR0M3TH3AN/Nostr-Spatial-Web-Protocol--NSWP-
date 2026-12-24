@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { Euler, Group, Quaternion, Vector3, Raycaster } from "three";
 import { createControls } from "../src/ui/model.js";
+import { boardPoint } from "../src/menu-aim.js";
 import { createSaidLine, SAID_LINE } from "../src/said-line.js";
 
 it("keeps a terrain warning readable and its More target aligned across wrist and table scales", () => {
@@ -27,9 +28,14 @@ it("keeps a terrain warning readable and its More target aligned across wrist an
         at.y -= SAID_LINE.below;
         line.update(.02, head, look, menu, true, open ? { at, up: false } : null);
         expect(line.object.getWorldScale(new Vector3()).x).toBeCloseTo(reach / SAID_LINE.ahead);
-        const aim = at.clone().sub(head);
-        aim.y -= .016;
-        expect(line.hit(new Raycaster(head, aim.normalize()))).toBe(true);
+        const board = line.board()!, more = board.boxes[0]!;
+        const to = (x: number, y: number) => new Raycaster(head, boardPoint(board, x, y, new Vector3()).sub(head).normalize());
+        const [x, y] = [more.x + more.w / 2, more.y + more.h / 2];
+        expect(line.hit(to(x, y))).toBe(true);
+        // The rest of the line and the clear air beside it let the ray through.
+        expect(line.hit(to(more.x - .03, y))).toBe(false);
+        expect(line.hit(to(.02, y))).toBe(false);
+        expect(line.hit(to(.98, y))).toBe(false);
       }
     }
   } finally { vi.unstubAllGlobals(); }
@@ -61,5 +67,25 @@ it("lies along a menu on the arm, below its lower edge, and stands upright under
     line.update(.02, head, look, menu, true, { at, up: false, lies: null });
     line.object.updateWorldMatrix(true, false);
     expect(new Vector3(0, 1, 0).applyQuaternion(line.object.getWorldQuaternion(new Quaternion())).y).toBeCloseTo(1);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("a line too long for its rows still ends in the word to press", () => {
+  const controls = createControls({ title: "Grove" });
+  const written: string[] = [];
+  const context = new Proxy({ measureText: (s: string) => ({ width: s.length * 8 }), fillText: (s: string) => void written.push(s) }, {
+    get: (target, key) => Reflect.get(target, key) ?? (() => {}),
+  });
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
+  try {
+    const line = createSaidLine(controls);
+    controls.say("Many words of it ".repeat(20), "And the rest.");
+    expect(written).toHaveLength(SAID_LINE.rows + 1);
+    expect(written.at(-1)).toBe("More");
+    expect(written.at(-2)).toMatch(/… $/);
+    line.update(.02, new Vector3(0, 1.6, 0), new Vector3(0, 0, -1), new Group(), true, null);
+    const { x, w, y, h } = line.board()!.boxes[0]!;
+    expect(x + w).toBeLessThanOrEqual(1);
+    expect(y + h).toBeLessThan(1);
   } finally { vi.unstubAllGlobals(); }
 });

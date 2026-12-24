@@ -9,6 +9,7 @@ import { orchard } from "./orchard.mjs";
 import { createHash } from "node:crypto";
 import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampBuild, stampPage, buildWorldEvent } from "@nswp/core";
 import { build } from "esbuild";
+import { CHUNK, keepForGood, PREVIEW } from "./kept-for-good.mjs";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -207,10 +208,7 @@ const headers = [
   },
   {
     source: "/previews/(.*)",
-    headers: [
-      { key: "Access-Control-Allow-Origin", value: "*" },
-      { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
-    ],
+    headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
   },
   {
     source: "/.well-known/nswp.json",
@@ -371,6 +369,9 @@ if (!process.argv.includes("--before-pictures")) {
   mkdirSync(join(out, ".well-known"));
   writeFileSync(join(out, ".well-known/nswp.json"), JSON.stringify(manifest, null, 2) + "\n");
 }
+// Kept for good, by name: a missing file is under none of these (kept-for-good.mjs). After the rule for everything, which
+// says to ask each time: the later one of two holds.
+headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK));
 writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
 writeFileSync(html, stampPage(readFileSync(html, "utf8"), KIT_VERSION, headers));
