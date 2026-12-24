@@ -13,6 +13,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a full account says that it is full.** So does a relay that takes no more today, with the time when the save goes on. When only BitRelay is full, My Worlds says that public relays have the save. The largest worlds are now written in up to 48 pieces.
 - **Forge: opening a world no longer freezes the picture for half a second.** The pictures of the leaves are painted beside the page, and so are the plants, roads and water of a world that opens in pieces. They come in a little at a time.
 - **Forge: a world by the sea opens more smoothly.** Where the water is deep, where it meets the land and how far the waves go is worked out beside the page as well.
+- **Forge: a world's first picture no longer stands still while its shaders are made.** They are made one after another before it shows.
 - **Forge: a world you have been in opens with less waiting.** Its files stay in your browser and are checked again each time, so a second visit doesn't download them once more. On a first visit four files come at a time, where it was two.
 
 - **Forge: a performance test opens at the first press.** The browser could ask "Leave site?" when a test opened, between its parts and on the way back. In a headset nobody may see that question, and the page stayed where it was. Now nothing is asked, and what you were building is kept on the device first. If a test can't open, the reason stands beside the tests until your next press.
