@@ -18175,7 +18175,7 @@ ${e.o.says}`;
 
   // packages/sdk/src/relay-room.ts
   var HAND_OVER_MS = 1e4;
-  var NOT_HANDED = "rejected: auth-required: sign in as the author";
+  var ASKED = "rejected: auth-required: sign in as the author";
   var FULL = "rejected: restricted: your storage on BitRelay is full";
   var NO_MORE_TODAY = "rejected: rate-limited: no more records today on BitRelay; more after 00:00 UTC";
   var SAME_MOST = 3;
@@ -18185,7 +18185,7 @@ ${e.o.says}`;
   var handedBy = (signer) => {
     let mine = handing.get(signer);
     if (!mine) {
-      const made = { asked: null, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve() };
+      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve() };
       handing.set(signer, mine = made);
       signer.onChange(() => {
         if (made.asked !== signer.pubkey) made.asked = null;
@@ -18206,7 +18206,7 @@ ${e.o.says}`;
       const spent = () => mine.spent?.who === event.pubkey && Date.now() < mine.spent.until;
       const handOver = (late) => {
         const read6 = async (answer) => {
-          if (!answer) return NOT_HANDED;
+          if (!answer) return mine.words;
           if (answer.ok) return "ok";
           if (answer.why === "full") return /^restricted: .*\bfull\b/i.test(answer.said ?? "") ? `rejected: ${answer.said}` : FULL;
           if (answer.said) return `rejected: ${answer.said}`;
@@ -18216,22 +18216,22 @@ ${e.o.says}`;
           }
           if (answer.why === "unclaimed" && s.pubkey === event.pubkey) mine.unclaimed = event.pubkey;
           if (answer.why === "offline") return (await publish([url], event, timeoutMs)).relays[url] ?? "timeout";
-          return NOT_HANDED;
+          return mine.words;
         };
         const turn2 = mine.last.then(async () => {
-          if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return NOT_HANDED;
-          const before = mine.records.get(event.id) ?? { times: 0, said: NOT_HANDED };
+          if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return mine.words;
+          const before = mine.records.get(event.id) ?? { times: 0, said: mine.words };
           if (before.said === "ok" || before.times >= SAME_MOST) return before.said;
           if (spent()) return NO_MORE_TODAY;
           const now = { times: before.times + 1, said: before.said };
           mine.records.delete(event.id);
           mine.records.set(event.id, now);
           if (mine.records.size > REMEMBERED) mine.records.delete(mine.records.keys().next().value);
-          const answer = s.relayPublish(event).then(read6).catch(() => NOT_HANDED).then((said3) => now.said = said3);
+          const answer = s.relayPublish(event).then(read6).catch(() => mine.words).then((said3) => now.said = said3);
           const soon2 = await Promise.race([answer, pause(HAND_OVER_MS)]);
           if (soon2 !== null) return soon2;
           void answer.then((said3) => said3 === "ok" && late(said3));
-          return NOT_HANDED;
+          return mine.words;
         });
         mine.last = turn2;
         return turn2;
@@ -18250,6 +18250,7 @@ ${e.o.says}`;
       }
       const wants = (said3) => {
         if (!said3?.startsWith("rejected: auth-required:")) return false;
+        mine.words = said3;
         if (s.pubkey === event.pubkey) mine.asked = event.pubkey;
         return true;
       };

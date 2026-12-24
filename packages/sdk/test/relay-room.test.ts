@@ -108,6 +108,24 @@ describe("room on BitRelay for a signed-in person's records", () => {
     expect(off.handed).toEqual([e.id]);
   });
 
+  it("leaves BitRelay's own words as they are wherever the sign-in address didn't send the record", async () => {
+    const answers: (() => Promise<RelayPublished | null>)[] = [
+      async () => null,
+      async () => ({ ok: false, why: "unclaimed" }),
+      async () => ({ ok: false, why: "not-ours" }),
+      async () => Promise.reject(new Error("gone")),
+      () => new Promise(() => {}),
+    ];
+    for (const answer of answers) {
+      const t = setup({ answer });
+      for (let i = 0; i < 2; i++) {
+        const sent = t.send([BITRELAY], record());
+        await vi.advanceTimersByTimeAsync(HAND_OVER_MS + 1);
+        expect((await sent).relays[BITRELAY]).toBe(ASKS);
+      }
+    }
+  });
+
   it("says full as full, for that record alone, so that the page can make room", async () => {
     let room = false;
     const t = setup({ answer: async () => (room ? { ok: true } : { ok: false, why: "full" }) });

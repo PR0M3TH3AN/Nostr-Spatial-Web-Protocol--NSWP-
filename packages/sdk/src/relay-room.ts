@@ -19,8 +19,8 @@ import type { WorldSigner } from "./signer.js";
 
 /** How long one handed-over record holds up the next (and the answer, where nothing else took it). A later answer still counts. */
 export const HAND_OVER_MS = 10_000;
-/** What BitRelay is said to have answered where the record could not be handed over: its own first answer stands. */
-const NOT_HANDED = "rejected: auth-required: sign in as the author";
+/** BitRelay's ask for a sign-in, until it has been heard in its own words (`HandedOver.words`). */
+const ASKED = "rejected: auth-required: sign in as the author";
 const FULL = "rejected: restricted: your storage on BitRelay is full";
 const NO_MORE_TODAY = "rejected: rate-limited: no more records today on BitRelay; more after 00:00 UTC";
 /** One record is handed over this often at most. The sign-in address refuses a fourth, in the word it has for the day's end too. */
@@ -32,6 +32,11 @@ const DAY_MS = 24 * 3600 * 1000;
 interface HandedOver {
   /** Whose records BitRelay has asked a sign-in for, in this visit. */
   asked: string | null;
+  /**
+   * What it said then, whole. It is still its answer where a record couldn't be handed over: a page may read more in it
+   * than "auth-required:" (the Forge reads "allowance").
+   */
+  words: string;
   /** Who has no larger room there: not asked again until they sign in afresh. */
   unclaimed: string | null;
   /** Whose records go no more today, and until when (ms). */
@@ -46,7 +51,7 @@ const handing = new WeakMap<WorldSigner, HandedOver>();
 const handedBy = (signer: WorldSigner): HandedOver => {
   let mine = handing.get(signer);
   if (!mine) {
-    const made: HandedOver = { asked: null, unclaimed: null, spent: null, records: new Map(), last: Promise.resolve() };
+    const made: HandedOver = { asked: null, words: ASKED, unclaimed: null, spent: null, records: new Map(), last: Promise.resolve() };
     handing.set(signer, (mine = made));
     // Signed out, or someone else: what was learned was theirs.
     signer.onChange(() => {
@@ -76,7 +81,7 @@ export function publishWithRoom(signer: () => WorldSigner | null | undefined, pu
     /** What BitRelay says once the sign-in address has sent it. `late` is told an answer that came after the wait. */
     const handOver = (late: (said: string) => void): Promise<string> => {
       const read = async (answer: Awaited<ReturnType<WorldSigner["relayPublish"]>>): Promise<string> => {
-        if (!answer) return NOT_HANDED;
+        if (!answer) return mine.words;
         if (answer.ok) return "ok";
         if (answer.why === "full") return /^restricted: .*\bfull\b/i.test(answer.said ?? "") ? `rejected: ${answer.said}` : FULL;
         if (answer.said) return `rejected: ${answer.said}`;
@@ -87,22 +92,22 @@ export function publishWithRoom(signer: () => WorldSigner | null | undefined, pu
         if (answer.why === "unclaimed" && s.pubkey === event.pubkey) mine.unclaimed = event.pubkey;
         // It couldn't reach BitRelay: this page may. One more try, and whatever that says is the answer.
         if (answer.why === "offline") return (await publish([url], event, timeoutMs)).relays[url] ?? "timeout";
-        return NOT_HANDED;
+        return mine.words;
       };
       const turn = mine.last.then(async () => {
-        if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return NOT_HANDED;
-        const before = mine.records.get(event.id) ?? { times: 0, said: NOT_HANDED };
+        if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return mine.words;
+        const before = mine.records.get(event.id) ?? { times: 0, said: mine.words };
         if (before.said === "ok" || before.times >= SAME_MOST) return before.said;
         if (spent()) return NO_MORE_TODAY;
         const now = { times: before.times + 1, said: before.said };
         mine.records.delete(event.id);
         mine.records.set(event.id, now);
         if (mine.records.size > REMEMBERED) mine.records.delete(mine.records.keys().next().value!);
-        const answer = s.relayPublish(event).then(read).catch(() => NOT_HANDED).then((said) => (now.said = said));
+        const answer = s.relayPublish(event).then(read).catch(() => mine.words).then((said) => (now.said = said));
         const soon = await Promise.race([answer, pause(HAND_OVER_MS)]);
         if (soon !== null) return soon;
         void answer.then((said) => said === "ok" && late(said));
-        return NOT_HANDED;
+        return mine.words;
       });
       mine.last = turn;
       return turn;
@@ -124,6 +129,7 @@ export function publishWithRoom(signer: () => WorldSigner | null | undefined, pu
     }
     const wants = (said: string | undefined): boolean => {
       if (!said?.startsWith("rejected: auth-required:")) return false;
+      mine.words = said;
       if (s.pubkey === event.pubkey) mine.asked = event.pubkey;
       return true;
     };
