@@ -2,7 +2,8 @@ import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale } from "./flora.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
-import { closePond } from "./voxel/pond.js";
+import { drawnPond, untangle } from "./voxel/pond.js";
+import { fillPond, pondLevel } from "./pond-water.js";
 import type { RegionMaps } from "./region-stage.js";
 import {plantFilter,rootReach,type RegionCover} from "./region-cover.js";
 import {openSea} from "./water-geometry.js";
@@ -217,7 +218,10 @@ export class Blockout {
   softness?:number;
   forestRadius=6000;
   waterDepth=350;
-  enclosePond=false;
+  /** A pond is drawn by its outline, or painted with the brush. */
+  enclosePond=true;
+  /** What the last stroke did that one wouldn't expect, to be said once it is in place. */
+  aside?:string;
   riverMode:"channel"|"layer"|"rock"="channel";
   ribbonRadius=500;
   fallsStyle:"silk"|"torrent"|"braid"="braid";
@@ -389,10 +393,23 @@ export class Blockout {
     }
     pts.push([x,z,h]);
     this.samples.push([x,z]);
-    this.heights.push(m.kind==="pond"||m.kind==="river"?h:Math.round(at.y*1000));
+    // An outline lies on the ground while it is drawn. Its water gets one level at the end.
+    this.heights.push(!m.enclosed&&(m.kind==="pond"||m.kind==="river")?h:Math.round(at.y*1000));
     this.drawLine(this.samples,.035,!!m.enclosed && pts.length>=3,true,this.heights);
+    if(m.enclosed)this.showPond();
   }
   private heights:number[]=[];
+  /** Lightly fills what will be water if one lets go now. */
+  private showPond(){
+    const rim=untangle(this.samples.map(([x,z],i)=>[x,z,this.heights[i]])),p=this.pondPoints,index=this.pondFill.geometry.index!;
+    this.pondFill.visible=rim.length>=3;
+    if(!this.pondFill.visible)return;
+    let n=0;
+    rim.forEach(([x,z,y],i)=>p.setXYZ(i,x/1000,y/1000+.03,z/1000));
+    for(const face of THREE.ShapeUtils.triangulateShape(rim.map(([x,z])=>new THREE.Vector2(x,z)),[]))for(const i of face)index.setX(n++,i);
+    p.needsUpdate=index.needsUpdate=true;
+    this.pondFill.geometry.setDrawRange(0,n);
+  }
   private waterKey="";
   private detailsKey="";
   private detailsDirty=false;
@@ -854,7 +871,11 @@ export class Blockout {
     this.stroke.visible=false;
     this.stroke.frustumCulled=false;
     this.stroke.renderOrder=7;
-    model.add(this.sketches.mesh,this.preview.mesh,this.stroke,this.alignment.mesh);
+    this.pondFill.name="forge-pond-draft";
+    this.pondFill.visible=false;
+    this.pondFill.frustumCulled=false;
+    this.pondFill.renderOrder=6;
+    model.add(this.sketches.mesh,this.preview.mesh,this.pondFill,this.stroke,this.alignment.mesh);
     model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.pane, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
@@ -1653,6 +1674,9 @@ export class Blockout {
   private readonly stroke = new THREE.Line(this.guideLine,new THREE.LineBasicMaterial({
     color:0xffdb93,transparent:true,depthTest:false,depthWrite:false,
   }));
+  private readonly pondPoints = new THREE.BufferAttribute(new Float32Array(256*3),3);
+  private readonly pondFill = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position",this.pondPoints).setIndex(new THREE.BufferAttribute(new Uint16Array(256*3),1)),
+    new THREE.MeshBasicMaterial({color:0x53cfff,transparent:true,opacity:.28,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));
   private drawLine(points: Point[],y: number,close: boolean,valid: boolean,heights?: number[]) {
     const p=this.guidePoints;
     for (let i=0;i<points.length+Number(close);i++) {
@@ -1977,7 +2001,7 @@ export class Blockout {
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
-    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
+    return [this.lightGuides.group,this.pondFill,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
   }
   cancel() {
     this.draftMark=undefined;
@@ -1996,7 +2020,7 @@ export class Blockout {
     this.sketches.mask();
     this.preview.reset();
     this.alignment.reset();
-    this.stroke.visible=false;
+    this.stroke.visible=this.pondFill.visible=false;
     this.samples=[];
     this.traceError="";
     this.invalid = "";
@@ -2106,7 +2130,8 @@ export class Blockout {
     const pulled = this.handles.active;
     const tapped = this.tapped;
     const spawn=this.draftSpawn,zone=this.draftZone;
-    const error=this.traceError, plants=this.draftPlants, mark=this.draftMark;
+    const error=this.traceError, plants=this.draftPlants, mark=this.draftMark, heights=this.heights;
+    this.aside=undefined;
     this.cancel();
     if (error) throw Error(error);
     if(zone){
@@ -2132,10 +2157,16 @@ export class Blockout {
         });
       }
       if(mark.falls?.layer && mark.points.length<2)throw Error("Drag downhill to add a stream.");
-      if(mark.enclosed)mark.points=closePond(mark.points);
+      const ground=(x:number,z:number)=>this.soil?.(x,z)??NaN,water=(x:number,z:number)=>waterHeight(this.plan,x,z);
+      if(mark.enclosed){
+        const {line,radius,points}=drawnPond(mark.points.map(([x,z],i)=>[x,z,heights[i]]),mark.radius),level=pondLevel(line,radius,ground,water);
+        mark.radius=radius;
+        mark.points=points.map(([x,z])=>[x,z,level]);
+      }
       if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
       if(waterJoins.open && mark.kind==="river" && !mark.falls?.layer) mark.joins=true;
       (s.marks??=[]).push(mark);
+      if(mark.kind==="pond")this.aside=fillPond(s,mark,ground,water);
       return layout(s,this.halfExtent,this.maxHeightM>24);
     }
     if(plants){

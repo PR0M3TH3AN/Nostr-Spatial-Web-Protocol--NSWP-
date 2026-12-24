@@ -1753,7 +1753,11 @@ export class Forge {
           await this.change({...this.blockout.state,effects});return;
         }
         const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0, !!(this.recipe().edits.length || this.recipe().terrain.heightMm));
-        if (next !== this.blockout.state) await this.change(next);
+        if (next !== this.blockout.state) {
+          const {aside}=this.blockout,n=this.refused.n;
+          await this.change(next);
+          if(aside && this.refused.n===n)this.kit.controls.say(aside);
+        }
         else if(this.blockout.pickedRock)this.kit.controls.add();
         // Pressed, not pulled: one wall of the room, or the room again.
         else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
