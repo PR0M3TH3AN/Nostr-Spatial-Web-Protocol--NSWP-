@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { sharing, stateOf, unsaved } from "../src/drafts.js";
-import { lookedWords } from "../src/library.js";
+import { behindWords, guestWords, lookedWords, ONLY_HERE } from "../src/library.js";
 import { FORMAT, needsNewer, newerWords, newRecipe, recipeText, type Recipe } from "../src/voxel/recipe.js";
 
 const hash = (n: number) => n.toString(16).padStart(64, "0");
@@ -69,4 +69,11 @@ it("tells a newer world from a broken one in the look for missing worlds", () =>
   expect(lookedWords({ ...base, newer: 1 })).toContain(newerWords(1));
   expect(lookedWords({ ...base, newer: 2 })).toContain("2 worlds were made with a newer Forge.");
   expect(lookedWords({ ...base, broken: 1 })).not.toContain("newer Forge");
+});
+
+it("what is only in this browser says what clearing it does", () => {
+  expect(guestWords(0)).not.toContain("deletes");
+  for (const words of [guestWords(1), guestWords(3), behindWords(1), ONLY_HERE]) expect(words).toContain("Only in this browser. Clearing its site data deletes it.");
+  expect(behindWords(1)).toMatch(/^1 world isn't in your account yet\. /);
+  expect(behindWords(12)).toBe("12 worlds aren't in your account yet. Only in this browser. Clearing its site data deletes them.");
 });

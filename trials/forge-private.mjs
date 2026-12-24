@@ -11,6 +11,7 @@ import {
   saveAddress,
   sealMessage,
   sealSave,
+  joinCommentParts,
   verifyEvent,
   SAVE_KIND,
   WRAP_KIND,
@@ -42,6 +43,8 @@ export const kept = {
   slots: () => new Map([...kept.bitrelay.values()].map((e) => [openSave(e, options).slot, e.id])),
   slotOf: (id) => openSave(db.get(id), options)?.slot,
   read: (slot) => [...db.values()].filter((e) => e.kind === SAVE_KIND).map((e) => openSave(e, options)).filter((r) => r?.slot === slot).sort((a, b) => b.at - a.at)[0],
+  /** The comments that wait for this person in BitAgents, read as it reads them: strictly, and only what they wrote themselves. */
+  comments: () => joinCommentParts([...wraps.values()].map((e) => openWrap(e, user)).filter(Boolean), { from: pubkey }),
   write: (slot, data) => {
     const e = finalizeEvent(sealSave({ ...options, slot, data, now: ++at }), user);
     keep(e);
@@ -79,6 +82,8 @@ export async function simulateAccount(ctx) {
     if (new URL(frame.url()).origin !== login) return { t: "refused" };
     switch (d.t) {
       case "state":
+        // Signed out until a trial says otherwise.
+        if (kept.out) return { t: "state", unlocked: false, more: [] };
         return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: allowed ? ["messages"] : [] };
       case "trial-allow":
         allowed = true;
@@ -130,7 +135,8 @@ export async function simulateAccount(ctx) {
         assert.equal(Buffer.from(id.content, "base64")[0], 2, "not NIP-44 v2");
         assert.doesNotMatch(JSON.stringify({ ...id, content: "", pubkey: "", sig: "" }), /pond|grove|forge-review|fg-r-|forge-inbox|recipe-mm/);
         // A relay that doesn't take this one, when a trial asks for it.
-        if (id.kind === SAVE_KIND && kept.lose?.(openSave(id, options)?.slot)) return send("OK", id.id, false, "error: try later");
+        const no = id.kind === SAVE_KIND && kept.lose?.(openSave(id, options)?.slot, id);
+        if (no) return send("OK", id.id, false, typeof no === "string" ? no : "error: try later");
         if (id.kind === SAVE_KIND && kept.room && new URL(ws.url()).host === BITRELAY) {
           const no = atBitRelay(id);
           if (no) return send("OK", id.id, false, no);

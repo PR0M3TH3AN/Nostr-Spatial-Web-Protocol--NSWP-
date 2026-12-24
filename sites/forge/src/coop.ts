@@ -212,7 +212,7 @@ export class Coop {
         },
       },
       {
-        id: "team-connect", section, kind:"field", label:"Paste an invite link to request access",
+        id: "team-connect", section, kind:"field", fits:"plain", label:"Paste an invite link to request access",
         hidden:()=>this.active || this.connecting || !f.view.active,
         act:(text)=>this.join(text?.trim() ?? ""),
       },

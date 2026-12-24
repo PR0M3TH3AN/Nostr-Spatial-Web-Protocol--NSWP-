@@ -428,6 +428,11 @@ live-music plan (`live-music-choir-and-orchestra`). In the order they are to be 
    0.65 MB a singer, 8 MB a choir of twelve, 21 MB with an orchestra): a reliable, ordered channel per member, with
    chunking, a size bound per transfer set by the receiver, and the sender being the member's checked session. A
    design first, saying what else would use it and what a receiver must never accept.
+   **Later (2026-12-24):** the Forge would use it for edits in a room, once lasting block numbers and saves in parts are in use.
+   A possible form, not settled: `room.channel(name)` with `send(bytes, to)` and `on((from, bytes) => …)`. Messages arrive whole
+   and in order, go only to the people named and never to a relay, and the sender is told when somebody can't keep up. A kit
+   that doesn't know a channel ignores it, and the other side can see that. The order of edits, checking them, undo and who takes over
+   when the host leaves stay the world's own.
 6. **The template lags:** its README still says "play" is "the same today" as "allowed"; its page does not make the
    touch pad or crouch, though `template-parity` has had them written down since 2026-12-02; and
    `/.well-known/nswp/skills/` is served without the open header that lets another site's page read signed notes.

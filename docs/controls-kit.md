@@ -59,12 +59,17 @@ if (hit) xrConsole.press(hit);
 means, what is lit, the press, the tick, and the line and dot. A page gives it what it has and where its hands point:
 
 ```ts
-const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick: (hand) => input.pulse(hand, ...MENU_AIM.tick) });
+const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick: (hand) => input.pulse(hand, ...MENU_AIM.tick), pressed: (hand) => input.pulse(hand, ...MENU_AIM.pressed) });
 // each frame in a headset; `hands` in the order of createLeadHand, each { hand, side, down }
 menus.update(dt, camera, hands, { ray: (hand) => rayOf(hand), world: (hand) => whatOfMine(hand) });
-// on select, before anything of your own
+// on selectstart, before anything of your own: a key of the keyboard is typed as the trigger goes down
+if (menus.down(raycaster, hand)) return;
+// on select: that press was the keyboard's; else the menus', and then yours
+if (menus.up(raycaster, hand)) return;
 const on = menus.pick(raycaster);
 if (on) return menus.press(on);
+// on selectend, whatever came of it
+menus.drop(hand);
 // out of the headset
 menus.hide();
 ```
@@ -87,7 +92,8 @@ there, so it is the least of all. Both hands may be asked in one frame: light wh
 **One hand points and the other hangs:** the one on something to press has the line, whichever hand that is. With both on
 something it stays with the hand that has it, until the other presses or is clearly moved there: 10 degrees or 8 cm within half
 a second (`LEAD_HAND`), as the body holds it, so walking or turning with a stick moves neither. A hanging hand sways
-about 3 degrees, and never takes it. A panel of your own joins in through `own: () => [palette]`:
+about 3 degrees, and never takes it. A hand that sways off a menu's button keeps the line for 1.5 seconds (`MENU_AIM.keepsS`),
+though the other is on one. The hand that has the line is asked first, so one that only sways never takes it back. A hand that was clearly moved has it where it arrives, not while it flies past. A panel of your own joins in through `own: () => [palette]`:
 an object with `pick`, `aim` and `press` as the kit's have them, and a `boards()` that says which plane it is on and where its
 buttons are (`PressBoard`; `menu: true` where the way to it should show). **Which rows a press just beside them sets off.** A held-out hand sways, so a press up to 1.5° beside a row counts as that
 row's. The kit does that only where it does no harm: for its tabs, its Close, bars that are moved along, and those of its own rows that open, show
@@ -653,8 +659,37 @@ other page of the kit's in a frame between the two lines.
 ### Speaking instead of typing
 
 `panels.keyboard.voice` is one button's worth of speech: press to start,
-press again to finish, and the words are typed. The drawn keyboard has a
-**Speak** key wherever something can do the work.
+press again to finish, and the words are typed. The drawn keyboard always has a
+**Speak** key, in the same place. Where nothing can listen it is dim, and says so when it is pressed.
+
+```js
+panels.keyboard.voice.toggle({ onText: (words) => field.value += words, say: (line) => status.textContent = line });
+panels.keyboard.voice.add(clipListener({ name: "my computer", stays: "yours", transcribe: (pcm, lang) => sendSomewhereOfTheirs(pcm, lang) }));
+```
+
+- **Who turns the sound into words is the whole question.** A visitor's own
+  computer is preferred when one is connected
+  ([`browser/bridge.md`](../browser/bridge.md)). Otherwise the browser's own
+  recognition is used where it exists, on the device where the browser can.
+- **Where the browser would send the sound away, the visitor is told first,**
+  once, and a second press goes ahead.
+- **Speaking never presses Enter.** Words come back as one line.
+- **Nothing is said twice.** The kit records, and a listener only turns the sound into words, a stretch at each pause. Where one
+  fails, the next gets the same sound from the end of the last settled words; where all do, the recording is kept in the page's
+  memory, and pressing Speak tries again. It is gone once the words are there or the keyboard is closed.
+- **The room doesn't hear them meanwhile,** and the keyboard says so. It hears them again as they finish, or as the
+  keyboard closes, or as anything fails. `createPresence` sees to it for
+  every voice on the page, one of your own from `createVoice` too.
+- **The headset taken off, or its session over,** ends the recording as a press on Speak would, and the words still come. At a desk they may look at
+  another page while they speak. The kit's keyboard knows its session; a voice of your own is told it:
+  `createVoice({ session: () => renderer.xr.getSession() })`.
+- **A listener of your own** is a `Listener` (`packages/sdk/src/listen.ts`): it takes 16-bit, one-channel sound at 16,000 a
+  second. `clipListener` makes one of anything that turns a clip of up to 9 seconds into words, `""` where there are none. `stays` says where the sound goes:
+  `"here"`, `"yours"` or `"away"`, tried in that order (`LISTEN_ORDER`), and one that sends it away only after the visitor's yes.
+- **BitBrowser** can be such a listener on the headset, from the release that has it: the kit takes it up by itself, in a page that
+  isn't in a frame.
+- A browser's own recognition can't be handed a recording, so it is used where no listener can hear.
+- Not every browser has it. `voice.source` is null where nothing can listen: that is when the key is dim.
 
 ### Pasting
 
@@ -667,20 +702,6 @@ never seen by the page, and says so in place of its title (`PASTE_SAID`).
 Where there is none, it says what every row that reads what was copied says
 (`copiedRefused`): in a world shown inside another page, why, and to open the
 world by its own address. An empty clipboard says so too.
-
-```js
-panels.keyboard.voice.toggle({ onText: (words) => field.value += words, say: (line) => status.textContent = line });
-panels.keyboard.voice.add(computerVoice("my computer", (pcm, lang) => sendSomewhereOfTheirs(pcm, lang)));
-```
-
-- **Who turns the sound into words is the whole question.** A visitor's own
-  computer is preferred when one is connected
-  ([`browser/bridge.md`](../browser/bridge.md)). Otherwise the browser's own
-  recognition is used where it exists, on the device where the browser can.
-- **Where the browser would send the sound away, the visitor is told first,**
-  once, and a second press goes ahead.
-- **Speaking never presses Enter.** Words come back as one line.
-- Not every browser has it. Where nothing can listen there is no Speak key.
 
 ### A keyboard in the headset
 
@@ -695,17 +716,45 @@ In a world made from the template, a scene asks with `ctx.ask({ title, maxLength
 box on the page on a flat screen, one at a time, and `null` where they gave up, went through a door or took the headset
 off. The console's own rows are written the same way.
 
-- It comes up low in front of the visitor, leaning back like something on a
-  desk, with what they have written above the keys.
-- Letters, a second layer of numbers and marks, shift (once for one capital,
-  twice to stay), and a capital at the start of each sentence.
+- **For a field of the console it is the lower part of the console.** The keys are on the menu's own sheet, right under the
+  field that was pressed, with the menu's colours and corners. The menu comes forward to be written in, 66 cm from the
+  eyes and square to them, and goes back to the arm afterwards. Another tab or row pressed meanwhile ends the writing and is
+  then done.
+- **What was typed and not sent waits in its field,** where that is safe. In the chat panel it waits for the room, for the feed
+  or for the one conversation, each by itself; `controls.letters.attach({ key })` says which conversation it is, since two
+  people can share a name, and without `key` it is forgotten when a conversation is put up again. A row says what it is about:
+  `about: "search"`, or `about: () => sign.id` where it depends on what is chosen. It waits for that thing alone, and only while
+  `holds` is as it was. A row that doesn't say opens with what it holds, every time. Whenever somebody signs in or out, all of
+  it is forgotten.
+- **The headset's session over, the keyboard is put away,** as Close puts it away, and takes no key at the desk. Words still
+  being worked out are waited for first; nothing is sent. A scene that asked gets `null`.
+- **Asked for by your scene, with no menu up, it is a sheet of its own** with the same look: your title, the field and the keys.
+- It goes along as a stick walks or turns the visitor, and comes after them when they turn or step well away themselves. It
+  is drawn over the room, so it is never behind a wall, and under the visitor's hands.
+- Letters with a row of numbers, two more pages of signs and accented letters, shift (once for one capital, twice to stay), and
+  a capital at the start of each sentence. There is a cursor: press in the words, or use the arrows.
+- `does: "Search"` names the key that ends it, for `ask` and for a `kind: "field"` row. Left out, a row's own first word is
+  taken where it is one like Search, Send or Save, and "Done" elsewhere.
+- **The keys fit what is asked** where a row, or `ask`, says so with `fits`: `"number"` opens on a pad of large keys with the full stop
+  and the minus, `"color"` on one with 0 to 9, A to F and #. `"plain"` is for an address, a key or a search: the letters, with no
+  capital put in at the start. From a pad, ABC brings the letters. What is typed isn't checked: that stays the row's own to do.
+- **The key under the hand as the trigger goes down is the one typed,** at once, whichever hand it is and wherever it dips
+  to while it pulls. What ends the writing (Close, Done), and Speak, Paste, Clear and the headset's own keyboard, wait until the
+  trigger is let go. A page has this through `createMenuAim`'s `down`, `up` and `drop`; one that calls `panels.press()` on
+  `select` types as the trigger is let go, as before.
+- **No place among the keys types nothing:** between two it is the nearer. Never one that ends the writing.
+- Each hand has the menus' white light on its own key, brighter as it is pressed. Delete, and a terminal's arrows, go on while held.
+- **A row that is typed into opens with what it holds** where it says so: `holds: () => sign.words` on a `kind: "field"` row.
+  Cleared there and sent, that row's `act` is given `""`; a row that holds nothing is never sent empty words.
+  It stays in the page: a client above is never told it.
 - **A real keyboard types into it too,** and so does a paste. While it is up,
   nothing behind hears the keys: no walking, no shortcuts.
 - **It is in front of everything.** Its keys are found by `panels.pick()` and
   pressed by `panels.press()`, with no wiring of their own. A world that has a
-  console should ask `panels.keyboard.pick()` before its console, and put the
-  console away while `panels.keyboard.open`: the two come up in the same
-  place.
+  console asks `panels.keyboard.pick()` before its console (`createMenuAim` does), and puts the console away while
+  `panels.keyboard.open && !panels.keyboard.inMenu`. Pass `createConsole` your `ask` whole, `ask: (o) => panels.keyboard.ask(o)`:
+  that is how the menu's own fields get their keys. A page that puts the console away for every keyboard still works: the
+  keys then come up on a sheet of their own.
 - **The headset's own keyboard,** where its browser offers one to a page, is
   one key away. It is the visitor's choice, because it has been tried on no
   headset here.
@@ -1295,6 +1344,8 @@ closes the menu, and then the pen has the presses:
 Then the words, said or typed, and **Send to an agent**, **Save for later** or **Throw away**. Sending only lays it ready in
 their BitAgents ([NSWP-19](../protocol/19-spatial-comments.md)); a guest can where their client's page is above the world.
 What isn't sent stays in this browser, for this world, at most 20: pins that only they see, and "Comments not sent" in the menu.
+Where the browser's store for the site is full, or it keeps nothing, the sheet says so as soon as the pen is out. **Save for later** then leaves
+the words on the sheet (a second press puts the comment away until they leave), and **Send to an agent** works as ever.
 
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 
@@ -1632,7 +1683,11 @@ device (`"file"`, which is no window), goes out as above.
 
 When who they are here changes, the HUD says so once at the top centre of
 the view: their picture and name under "Signed in as", for a few seconds, and
-"Signed out" the same way. It reads the card at the head of You, so a client
+"Signed out" the same way. It never lies over a button: where your page has a
+bar of its own along the top, it stands just below it, and with no room there it
+is said as a line. It sees buttons in open shadow roots too. Those
+drawn on a canvas it can't see: say where they are with `addViewCover`, which
+keeps what a visitor holds clear of them as well. It reads the card at the head of You, so a client
 that fills that card in its own room (`card` on the section) gets the same
 badge. Nothing is shown to a guest who never signed in.
 
@@ -1884,6 +1939,13 @@ BitAgents panels, at `nswp-sdk/ui`):
   Send on the empty box at a desk, or the trigger on "Send it" in the
   headset. It's never sent on its own, and once it's sent the same words
   aren't suggested again. When there's no suggestion, nothing is drawn.
+- **Each side of the panel keeps its own words.** What a visitor typed and
+  hasn't sent waits with the room, the feed or the conversation it was typed
+  for. If that goes away while they write, the box is let go of, the panel
+  says so, and nothing is sent. Say which conversation it is with `key` in
+  `controls.letters.attach({ ..., key })`: the other person's public key, or
+  a session's id. Without it the words are forgotten once another
+  conversation is put up. All of it is forgotten at sign-in and sign-out.
 
 A world's own Messages tab can't sign in to relays yet: its signer, the
 visitor's sign-in address, signs a relay sign-in only for the owner's

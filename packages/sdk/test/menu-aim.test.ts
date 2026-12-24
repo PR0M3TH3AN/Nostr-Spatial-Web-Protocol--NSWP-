@@ -401,7 +401,7 @@ describe("the line and dot say what they are on", () => {
     expect(r.ticks).toHaveLength(2);
   });
 
-  it("lights the lead's, and the other's only where the lead is on nothing; the world is asked only off the menus", () => {
+  it("lights the lead's, and the other's where the lead is on nothing, which then keeps it; the world is asked only off the menus", () => {
     const r = room();
     up["the menu, its bar and its tabs"]!(r);
     r.frames();
@@ -412,7 +412,9 @@ describe("the line and dot say what they are on", () => {
     const asked: number[] = [];
     expect(d.go([away, two], { world: (hand) => (asked.push(hand), null) })).toMatchObject({ hand: 1, on: { id: "sheet:act:row1" } });
     expect(new Set(asked)).toEqual(new Set([0]));
-    expect(d.go([away, two], { world: () => ({ what: "door", hit: { point: new THREE.Vector3(0, 1, -2), facing: new THREE.Vector3(0, 0, 1) } }) })).toMatchObject({ hand: 0, on: null, what: "door", says: "button" });
+    const door = { world: () => ({ what: "door", hit: { point: new THREE.Vector3(0, 1, -2), facing: new THREE.Vector3(0, 0, 1) } }) };
+    expect(d.go([away, two], door)).toMatchObject({ hand: 1, on: { id: "sheet:act:row1" } });
+    expect(d.go([away, away], door)).toMatchObject({ on: null, what: "door", says: "button" });
   });
 
   it("takes in a panel of the page's own, lit, pressed and pointed the way to like the kit's", () => {
@@ -635,6 +637,163 @@ describe("one hand points, and the other hangs", () => {
         const { at, ...o } = of(r);
         expect(watch(r, at, { sways, ...o })).toEqual({ gone: 0, changes: 0 });
       });
+
+  /** A board of the page's own a metre off, with one button on it, and each hand turned to a height on it (0 to 100 from the top). */
+  const small = () => {
+    // No menus of the kit's in it: a hundred of these are made in one test.
+    const [scene, camera] = [new THREE.Scene(), new THREE.PerspectiveCamera(90, 1, 0.05, 100)];
+    camera.position.set(0, 1.6, 0);
+    scene.add(camera);
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+    surface.position.set(0, 1.6, -1);
+    scene.add(surface);
+    scene.updateMatrixWorld(true);
+    const button = { id: "open", x: 10, y: 40, w: 30, h: 20 };
+    const own = {
+      pick: (k: THREE.Raycaster) => {
+        const uv = k.intersectObject(surface, false)[0]?.uv;
+        if (!uv) return null;
+        const [x, y] = [uv.x * 100, (1 - uv.y) * 100];
+        return x >= button.x && x <= button.x + button.w && y >= button.y && y <= button.y + button.h ? button.id : "pane";
+      },
+      aim: act,
+      press: act,
+      boards: () => [{ surface, width: 100, height: 100, boxes: [button], menu: true }],
+    };
+    const aim = createMenuAim(scene, { own: () => [own] });
+    const from = [new THREE.Vector3(-0.2, 1.6, 0), new THREE.Vector3(0.2, 1.6, 0)];
+    return (heights: [number, number], down: number | null = null, dt = 1 / 72) => {
+      const rays = heights.map((y, i) => rayTo(new THREE.Vector3(-0.25, 1.6 + 0.5 - y / 100, -1), from[i]));
+      return aim.update(dt, camera, [0, 1].map((hand) => ({ hand, down: hand === down })), { ray: (hand) => rays[hand]!, world: () => ({ what: "floor" }) }).hand;
+    };
+  };
+
+  it("both hands swaying on and off a menu's button: the line stays with the one that has it, and a press takes it at once", () => {
+    // The left's and the right's sway, in radians a second: a quick one, and an arm's slow one, 2.2 s there and back.
+    for (const [hz, l, k] of [[7, 5, 4], [72, 5, 4], [72, 2.4, 2.8]] as const)
+      for (const [left, right] of [[50, 40], [40, 40], [45, 60], [60, 40], [50, 60]] as const) {
+        const at = small();
+        // Three degrees each way, a metre off: over the button's edge and back.
+        const heights = (t: number): [number, number] => [left + 5.2 * Math.sin(l * t), right + 5.2 * Math.sin(k * t)];
+        at(heights(0), 1, 1 / hz);
+        const had: (number | null)[] = [];
+        for (let t = 0; t < 20; t += 1 / hz) {
+          const hand = at(heights(t), null, 1 / hz);
+          if (had.at(-1) !== hand) had.push(hand);
+        }
+        expect({ hz, left, right, had }).toEqual({ hz, left, right, had: [1] });
+        expect(at(heights(20), 0, 1 / hz)).toBe(0);
+      }
+  });
+
+  /** Placings of the two hands over the button and off it, the right pressed first and then both at rest for a while: who has it then. */
+  const placings = (ways: readonly (readonly [hz: number, rest: number])[], go: (at: ReturnType<typeof small>, left: number, right: number, hz: number, has: number | null) => void) => {
+    for (const [hz, rest] of ways)
+      for (let left = 32; left <= 68; left += 6)
+        for (let right = 32; right <= 68; right += 3) {
+          const at = small();
+          at([left, right], 1, 1 / hz);
+          let has: number | null = null;
+          for (let t = 0; t < rest; t += 1 / hz) has = at([left, right], null, 1 / hz);
+          go(at, left, right, hz, has);
+        }
+  };
+
+  it("whichever hand has it, the lead or the one it was lent to, keeps it while both sway", () => {
+    const hopped: object[] = [];
+    // Seven frames a second is a busy machine's made-up headset; a Quest's 72 for fewer seconds, as there are ten times as many.
+    placings([[7, 0.3], [10, 0.7], [10, 2], [72, 0.3]], (at, left, right, hz, has) => {
+      let [was, changes] = [has, 0];
+      for (let t = 0; t < (hz > 7 ? 4 : 20); t += 1 / hz) {
+        const hand = at([left + 5.2 * Math.sin(5 * t), right + 5.2 * Math.sin(4 * t)], null, 1 / hz);
+        if (hand !== was) changes++;
+        was = hand;
+      }
+      if (changes) hopped.push({ hz, left, right, changes });
+    });
+    expect(hopped).toEqual([]);
+  });
+
+  it("one clear movement of the other hand onto the button takes the line over once, from wherever it began", () => {
+    const wrong: object[] = [];
+    for (const hz of [7, 10, 72])
+      for (const takes of [0.3, 0.6])
+        // From above the menu, from an empty place of it, and from the floor, twenty degrees and more; a little past the
+        // button's middle and back.
+        for (const from of [-30, 10, 90, 130, 400])
+          for (const rests of [50, 58, 66]) {
+            const at = small();
+            at([from, rests], 1, 1 / hz);
+            // The right has just been on the button: it has the line, and sways where it rests.
+            const right = (t: number) => (t < 0.5 ? 50 : rests + 5.2 * Math.sin(4 * t));
+            for (let t = 0; t < 1; t += 1 / hz) at([from, right(t)], null, 1 / hz);
+            const had: (number | null)[] = [];
+            for (let t = 0; t < 3; t += 1 / hz) {
+              const k = Math.min(1, t / takes);
+              const past = 3 * Math.sin(Math.min(1, Math.max(0, t - takes) / 0.3) * Math.PI);
+              const hand = at([from + (50 - from) * k + past, right(1 + t)], null, 1 / hz);
+              if (had.at(-1) !== hand) had.push(hand);
+            }
+            if (`${had}` !== "1,0" && `${had}` !== "0") wrong.push({ hz, takes, from, rests, had });
+          }
+    expect(wrong).toEqual([]);
+  });
+
+  it("the hand that has the line, swung off the menu and back, has it again; the other has it meanwhile", () => {
+    const wrong: object[] = [];
+    placings([[7, 0.3], [7, 1.2], [20, 1.2], [72, 1.2]], (at, left, right, hz, has) => {
+      if (has !== 1) return;
+      for (const up of [1, -1]) {
+        const had: (number | null)[] = [has];
+        for (let t = 0; t < 1.3; t += 1 / hz) {
+          const swung = up * 40 * Math.sin(Math.min(1, t / 0.8) * Math.PI) * DEG;
+          const hand = at([left, 50 - 100 * Math.tan(swung + Math.atan((50 - right) / 100))], null, 1 / hz);
+          if (had.at(-1) !== hand) had.push(hand);
+        }
+        if (`${had}` !== "1,0,1") wrong.push({ hz, left, right, up, had });
+        // At rest again, on an empty place it would give the line up by itself.
+        if (Math.abs(right - 50) > 10) return;
+        for (let t = 0; t < 1.5; t += 1 / hz) at([left, right], null, 1 / hz);
+      }
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it("a hand swung over the menu's edge and back takes the line once, and has it afterwards", () => {
+    const wrong: object[] = [];
+    placings([[7, 0.3], [7, 1.5], [20, 1.5], [72, 1.5], [72, 3]], (at, left, right, hz, has) => {
+      const had = [has];
+      for (let t = 0; t < 1.6; t += 1 / hz) {
+        const swung = 25 * Math.sin(Math.min(1, t / 0.8) * Math.PI) * DEG;
+        const hand = at([50 - 100 * Math.tan(swung + Math.atan((50 - left) / 100)), right], null, 1 / hz);
+        if (had.at(-1) !== hand) had.push(hand);
+      }
+      // Its own already, the other has it only while this one is off the menu.
+      if (!(has === 1 ? ["1,0"] : ["0", "0,1,0"]).includes(`${had}`)) wrong.push({ hz, left, right, had });
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it("while one holds its trigger the other's arm takes nothing, however it is moved; its press does", () => {
+    const at = small();
+    at([50, 50], 1);
+    const had = new Set<number | null>();
+    for (let t = 0; t < 3; t += 1 / 72) had.add(at([50 + 30 * Math.sin(6 * t), 50 + 20 * Math.min(1, t)], 1));
+    expect([...had]).toEqual([1]);
+    expect(at([50, 70], 0)).toBe(0);
+  });
+
+  it("a hand that comes to rest on an empty place gives the line to the other, on a button, after `keepsS`", () => {
+    const at = small();
+    at([50, 50], 1);
+    for (let t = 0; t < 1; t += 1 / 72) at([50, 50]);
+    const given = (() => {
+      for (let n = 1; n < 400; n++) if (at([50, 66]) === 0) return n / 72;
+      return Infinity;
+    })();
+    expect(given).toBeGreaterThan(MENU_AIM.keepsS - 0.05);
+    expect(given).toBeLessThan(MENU_AIM.keepsS + 0.1);
+  });
 
   /** Two signs, one for each hand, and what the page says of them: the world's own things, with the menu closed. */
   const twoSigns = () => {

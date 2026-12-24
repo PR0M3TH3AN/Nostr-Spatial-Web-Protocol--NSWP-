@@ -27,7 +27,7 @@ import {
   type NostrEvent,
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
-import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Today } from "./sending.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Today, Newer } from "./sending.js";
 import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
@@ -870,14 +870,14 @@ export class Cloud {
       !ours.has(conflict.root) &&
       !cached.some((r) => r.event === conflict.event)
     )
-      throw Error("Another device saved changes. Refresh, then open them or use Save As.");
+      throw new Newer("Another device saved changes. Refresh, then open them or use Save As.");
     const address = await this.address(slot(world));
     const current = (await this.read({ "#d": [address], limit: 4 }))[0];
     let currentEvent: string | undefined, whole: string | undefined;
     if (current) {
       const tip = JSON.parse((await this.opened(current, slot(world))).data) as Tip;
       currentEvent = tip.event;
-      if (!ours.has(tip.root)) throw Error("Newer version available. Open it or Save As a copy.");
+      if (!ours.has(tip.root)) throw new Newer("Newer version available. Open it or Save As a copy.");
       // All of it but the list got there last time.
       if (tip.root === root && !tip.gone && await this.exact(tip.event).then((d) => d.info.root === root, () => false)) whole = tip.event;
       // The same for a version before this one: the list has it from now on.
@@ -961,9 +961,9 @@ export class Cloud {
     // Re-read the index after uploading chunks. Never silently replace another device's newer head.
     const fresh = await this.index();
     const tip = fresh.find((r) => r.world === world);
-    if (tip && tip.event !== conflict?.event && tip.root !== root) throw Error("World changed while saving. Refresh or Save As.");
+    if (tip && tip.event !== conflict?.event && tip.root !== root) throw new Newer("World changed while saving. Refresh or Save As.");
     const last = (await this.read({ "#d": [address], limit: 4 }))[0];
-    if (last?.id !== current?.id) throw Error("Another device saved during upload. Refresh or Save As.");
+    if (last?.id !== current?.id) throw new Newer("Another device saved during upload. Refresh or Save As.");
     const data = await packIndex(withoutGone(merge(all, fresh, [row]), this.older), this.marks);
     if (!listOnly) await this.put(slot(world), JSON.stringify({ event, root, world }));
     await this.put(indexSlot, data);

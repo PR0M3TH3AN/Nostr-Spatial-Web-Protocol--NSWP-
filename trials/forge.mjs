@@ -4605,16 +4605,42 @@ async function worldTrials() {
       walking.root===m.root,{start,finish,initialRadius,after:walking.radiusM,sphere,overview:walking.overview});
     await ev(()=>{void window.__nswpTest.panels.keyboard.ask({title:"Test wrist entry"});});
     await frames(6);
+    // Asked for by a scene and not a row of the menu: a sheet of its own in front of the eyes, the palette away for it.
     const typing = await ev(()=>{
-      const {panels,console:con}=window.__nswpTest;
-      const g=panels.keyboard.group, mesh=g.children[0];
-      return {visible:g.visible && con.open && con.group.visible, scale:g.scale.x,
-        overlay:!mesh.material.depthTest && !mesh.material.depthWrite && mesh.renderOrder>con.workspaceSurface?.renderOrder};
+      const {panels,console:con}=window.__nswpTest, on=panels.keyboard.boards()[0]?.surface;
+      return {up:panels.keyboard.group.visible && !!on?.visible && !panels.keyboard.inMenu, palette:con.open && con.group.visible,
+        overlay:!!on && !on.material.depthTest && !on.material.depthWrite};
     });
-    check("Wrist keyboard fits between panels above the world",typing.visible && typing.scale<.3 && typing.overlay,typing);
+    check("Words a scene asks for are typed on a sheet of their own above the world",typing.up && !typing.palette && typing.overlay,typing);
     await ev(()=>window.__nswpTest.panels.keyboard.cancel());
-    await frames(4);
-    check("Releasing the keyboard restores its normal pose",await ev(()=>window.__nswpTest.panels.keyboard.group.scale.x===1),null);
+    await frames(8);
+    check("The palette is back after them",(await consoleState()).open,await consoleState());
+    // A row of the palette that is typed into: the palette comes forward with its keys, its field holding what it holds now.
+    // Under Materials the page last looked at is still up (Texture, above): Color is pressed for, and done a moment later.
+    await ray("Materials");
+    await ev(()=>window.__nswpTest.controls.run("fg-mat-channel-color"));
+    await frames(6);
+    const fieldRow = await ev(()=>{
+      const row=window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-mat-color");
+      return row ? {label:row.label,holds:row.holds ?? null} : null;
+    });
+    if(fieldRow)await ev((label)=>window.__nswpTest.console.pressLabelled(label),fieldRow.label);
+    await frames(45);
+    const written = await ev(()=>{
+      const {panels:{keyboard:k},console:con}=window.__nswpTest;
+      return {open:k.open,inMenu:k.inMenu,value:k.info().value,layer:k.info().layer,scale:con.group.scale.x,under:k.boards()[0]?.surface.name,
+        keys:["f","7","#","q"].map(c=>!!k.pointOf(`kb:${c}`))};
+    });
+    check("A field of the palette is typed into on the palette itself, large, with what it holds now",
+      !!fieldRow && written.open && written.inMenu && written.scale>.99 && !!fieldRow.holds && written.value===fieldRow.holds,{fieldRow,written});
+    check("A color opens on the keys for one: its letters, its numbers and #, and no others",
+      written.layer==="color" && written.keys.join()==="true,true,true,false",written);
+    await h.shot("typing-in-the-palette");
+    await ev(()=>window.__nswpTest.panels.keyboard.cancel());
+    await frames(45);
+    check("Written, the palette is on the wrist again",(await consoleState()).mount==="wrist" && (await consoleState()).scale<1,await consoleState());
+    // Back from Materials to the tool that was up before it, as what follows expects.
+    await ray("Raise");
     await ray("Done");
     check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
     // Reach the monitor through the actual wrist inspector. Count a completed

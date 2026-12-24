@@ -9,6 +9,7 @@
 import { heardPad } from "./hands-off.js";
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import { letPinchGo, takePinch } from "./pinch-taken.js";
+import { createRoomMic, setSpeakRoomOfPage } from "./speak-room.js";
 import * as THREE from "three";
 import { hypot, bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, isTryingItem, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
@@ -395,6 +396,8 @@ export interface Presence {
   rulesChanged(): void;
   leave(): void;
   setMicrophone(track: MediaStreamTrack | null): Promise<void>;
+  /** For the keyboard's Speak (`voice.room`): the room doesn't hear them while they speak to it, whatever microphone it has then. */
+  readonly speaking: { track(): MediaStreamTrack | null; hush(on: boolean): void };
   /** A quiet test tone to use in place of a microphone. */
   testTone(): MediaStreamTrack;
   /** Tell the others you are recording what you see, or have stopped. They are shown a light on your figure. */
@@ -981,7 +984,8 @@ export function createPresence(d: PresenceOptions): Presence {
   /** Whether the room joined by name is open to everyone in the place (Cyberspace's), not a private one. */
   let roomOpen = false;
   let sendTimer: ReturnType<typeof setInterval> | undefined;
-  let micTrack: MediaStreamTrack | null = null;
+  const roomMic = createRoomMic();
+  setSpeakRoomOfPage(roomMic);
   let offsetApplied = false;
   /** Their arrival, while it can still be put right: until when, and where they stood when they joined. */
   let arriving: { until: number; still: ArrivalStill; met: Set<string>; from: THREE.Vector3; places: readonly EntryPlace[]; canStand?: (x: number, z: number) => boolean; moving?: () => boolean; jump?: (fn: () => void) => void } | null = null;
@@ -2368,7 +2372,8 @@ export function createPresence(d: PresenceOptions): Presence {
       const a = avatars.get(m.pubkey);
       if (a) attachAudio(a, stream);
     });
-    if (micTrack) await s.setMicrophone(micTrack);
+    const mic = roomMic.track();
+    if (mic) await s.setMicrophone(mic);
     if (version !== joinVersion) return;
     sendTimer = setInterval(() => {
       if (session !== s) return;
@@ -2400,7 +2405,7 @@ export function createPresence(d: PresenceOptions): Presence {
       return !!roomName && !roomOpen;
     },
     get micOn() {
-      return !!micTrack;
+      return !!roomMic.track();
     },
     get screenOn() {
       return !!screenTrack;
@@ -2441,9 +2446,10 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     join,
     leave,
+    speaking: roomMic,
     async setMicrophone(track) {
-      if (!track && micTrack) micTrack.stop();
-      micTrack = track;
+      if (!track) roomMic.track()?.stop();
+      roomMic.take(track);
       await session?.setMicrophone(track);
       changed();
     },
