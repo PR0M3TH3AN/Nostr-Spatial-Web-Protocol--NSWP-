@@ -319,6 +319,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-import",
       kind: "field",
+      fits: "plain",
       hidden: outside,
       label: "Preview material code",
       async act(input) {
@@ -447,6 +448,8 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-color",
       kind: "field",
+      holds: () => hex(baseColor(palette(), slot)),
+      fits: "color",
       hidden: () => !active("color"),
       label: () => "Base color · " + hex(baseColor(palette(), slot)),
       act: (value) => {
@@ -507,6 +510,8 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-tint",
       kind: "field",
+      holds: () => { const { tint } = finish(); return tint === undefined ? "" : hex(tint); },
+      fits: "color",
       hidden: fold,
       label: () => "Second color · " + hex(finish().tint ?? 0xffffff),
       act(value) {
@@ -788,6 +793,8 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       add({
         id: "fg-mat-ground-" + key,
         kind: "field",
+        holds: () => hex(baseColor(rules(), from)),
+        fits: "color",
         hidden: () => noGround() || !groundSet,
         label: () => label + " · " + hex(baseColor(rules(), from)),
         act(value) {
@@ -799,6 +806,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-ground-name",
       kind: "field",
+      holds: () => regionsList()[groundSet - 1]?.name ?? "",
       hidden: () => noGround() || !groundSet,
       label: () => "Name · " + setName(groundSet),
       act(value) {

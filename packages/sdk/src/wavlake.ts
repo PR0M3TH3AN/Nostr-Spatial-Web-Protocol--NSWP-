@@ -334,6 +334,8 @@ export function addWavlakeControls(controls: Controls, sounds: Sounds, opts: Wav
       id: "wavlake-search",
       section,
       kind: "field",
+      fits: "plain",
+      about: "search",
       icon: "music",
       label: "Search Wavlake: an artist, an album or a song",
       short: "Wavlake",

@@ -193,7 +193,7 @@ export class CommentPen {
   }
   private listen() {
     if (this.voice) return;
-    this.voice = commentVoice();
+    this.voice = commentVoice(() => this.f.headset);
     this.voice.subscribe(() => {
       if (this.finishing) this.refresh();
     });
@@ -527,7 +527,7 @@ export class CommentPen {
     const selected = () => !!this.selected;
     const draft = () => !!this.book?.draft && !selected();
     const message = () => this.phase === "message";
-    const idle = () => message() && !this.nativeClose && this.voice?.state === "idle";
+    const idle = () => message() && !this.nativeClose && (this.voice?.state === "idle" || this.voice?.state === "kept");
     const hasVoice = () => !!this.voice?.source;
     row(
       "finish",
@@ -618,7 +618,7 @@ export class CommentPen {
         this.status = "";
       },
       idle,
-      { kind: "field" },
+      { kind: "field", holds: () => this.note ?? "" },
     );
     row(
       "step-headset",

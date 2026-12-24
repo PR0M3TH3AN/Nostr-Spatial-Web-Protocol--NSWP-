@@ -188,6 +188,8 @@ export function effectTools(
     add({
       id: "fg-fx-color-" + id,
       kind: "field",
+      holds: () => "#" + get().toString(16).padStart(6, "0"),
+      fits: "color",
       hidden: () => !open() || tab !== key || !when(),
       label: () => label + " #" + get().toString(16).padStart(6, "0"),
       act(v) {

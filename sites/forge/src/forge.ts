@@ -368,6 +368,7 @@ export class Forge {
     return grip?.visible ? grip : undefined;
   }
   get inXR() { return !!this.renderer?.xr.isPresenting; }
+  get headset(): XRSession | null { return this.renderer?.xr.getSession() ?? null; }
   /** Which program draws a material, for "What costs what". Nothing where it wasn't drawn since it last changed: then the old one says nothing. */
   programOf(m: THREE.Material) {
     const kept = this.renderer?.properties.get(m) as { currentProgram?: { cacheKey?: string }; __version?: number } | undefined;
