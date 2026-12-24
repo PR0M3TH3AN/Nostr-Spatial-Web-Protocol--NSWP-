@@ -26,7 +26,8 @@ You never type an address on the Quest: each step names the menu or button.
   the Grove. Your own room and Cyberspace get the line and dot with
   BitPortal's next release, and the rest of it right after.
   1. **The pointer:** open the menu and point just beside it. A faint line and a dot should show the way, and the button you point at
-     should light up. Can you find every button without hunting? The menu must stay where it is.
+     should get a white line round it. Can you find every button without hunting? The menu must stay where it is.
+     Then put the menu away, point at a door close by and let your other arm hang: the door must stay lit (kit 0.179.0).
   2. **In BitBrowser, in VR:** open the menu, then **Travel**, then **BitAgents**. It should open over the world you are in.
   3. **The same with You → Files and You → Wallet,** signed in. Your room may flash up for a moment and should then close by itself. If it
      stays, tell the orchestrator.
