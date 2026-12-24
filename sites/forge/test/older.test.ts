@@ -615,7 +615,7 @@ async function days(spare = 3000, grows = 0) {
     return got.sort((a, b) => a - b);
   };
   const listed = async () => (await a().index()).map((r) => Math.round((r.date - noon) / DAY)).sort((a, b) => a - b);
-  return { ...s, drawn, a, day, on, listed, rows: () => rows };
+  return { ...s, drawn, a, day, on, listed, size, rows: () => rows };
 }
 
 test("a full account, a large world saved on many days: after the yes every save is on BitRelay, and five stay", async () => {
@@ -658,7 +658,7 @@ test("a full account that has room again: the next save finds out, and the earli
 
 test("a full account: asking whether there is room again costs no save, and what fitted in half shrinks again", async () => {
   // Room for three pieces and a half beside the six versions.
-  const { a, day, on, listed, net, db, read, older } = await days(18_000);
+  const { a, day, on, listed, net, size, older } = await days(18_000);
   await day();
   await a().makeRoom(new Set(), true);
   for (let d = 8; d <= 14; d++) {
@@ -670,12 +670,9 @@ test("a full account: asking whether there is room again costs no save, and what
     expect(asked).toBeLessThanOrEqual(7 + 5);
     expect((await listed()).filter((x) => x > d - 5)).toHaveLength(5);
     expect(now - (await older()).full).toBeLessThan(DAY / 2);
+    // Asking fills nothing up: about as much stays free as before.
+    expect(net.room - size()).toBeGreaterThan(9_000);
   }
-  // Every piece on BitRelay belongs to a version that is in the list, or is nearly nothing.
-  const rows = await a().index(), all = [...db.get(BITRELAY)!.values()].map((e) => ({ e, ...read(e)! })).filter((x) => x.slot.startsWith("fg-v-") && x.data !== "-");
-  const of = new Set(all.filter((x) => rows.some((r) => r.event === x.e.id)).flatMap((x) => [x.e.id, ...(JSON.parse(x.data).ids as string[])]));
-  const lost = all.filter((x) => !of.has(x.e.id)).map((x) => x.slot.slice(0, 29));
-  expect(new Set(lost).size).toBeLessThanOrEqual(2);
 });
 
 test("a full account: several saves in one day don't ask each time", async () => {
