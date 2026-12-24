@@ -143,6 +143,7 @@ export function createConsole(
   /** Where the menu stands while a field of it is written in: in front of the eyes. After it, home to the arm. */
   const front = createInFront();
   let inFront = false;
+  let homing = false;
 
   // ------------------------------------------- the arch and the world's tile
   // Two of the kit's glass tiles, as the flat menu's (ui/mark.ts): the arch, and the world's in its colour beside it.
@@ -691,6 +692,7 @@ export function createConsole(
         inFront = typing;
         front.begin(t.motion);
         // Written, and no arm up to go home to: it stays near, with what came of the words, until one is.
+        homing = !typing;
         if (!typing && open && mount === "wrist" && !onForearm) mount = "floating";
       }
       if (typing) {
@@ -735,6 +737,10 @@ export function createConsole(
         } else if (open) {
           // Open, it stays where it opened, so it can be aimed at. Walk away and it closes.
           if (hypot(head.x - group.position.x, head.z - group.position.z) > 2.6) setOpen(false);
+          else if (homing) {
+            group.position.lerp(want, Math.min(1, dt * 14));
+            homing = group.position.distanceTo(want) > 0.01;
+          }
         } else {
           // Closed, the arch keeps to the visitor's side, but lazily: it moves once they have turned or walked well away.
           if (group.position.distanceTo(want) > 0.6) settling = true;

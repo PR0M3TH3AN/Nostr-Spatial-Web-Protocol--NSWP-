@@ -34,7 +34,13 @@
    - A row that is typed into can say what it holds now (`holds`), and the keyboard opens with it.
    - `trials/typing-in-vr.mjs` types one sentence with hands that sway and dip, and counts the letters that go wrong.
 2. **The new keys, on the menu's sheet:** the menu's field with a cursor, a row for numbers, arrows, more signs, a wide Speak key.
-3. **Where it stands:** the menu comes forward with its keys, in every world, the Forge and BitPortal's pages.
+   Built 2026-12-23 together with step 3, not yet in a release and not tried on a Quest (`packages/sdk/src/key-sheet.ts`):
+   - Pointing at a key draws nothing anew. A letter typed sends only the field to the graphics chip, not the sheet.
+   - Words show where the cursor is while they are being heard, where the listener can say them early.
+   - Done pressed before the words have come waits for them; pressed once more, it goes on without them.
+3. **Where it stands:** the menu comes forward with its keys, in every world and the Forge (`packages/sdk/src/in-front.ts`). The
+   small one in the Forge's palette is gone. BitPortal's pages, the template and COMBATRIG get it by not putting the menu away
+   while `keyboard.inMenu`; until then the keys come up there on a sheet of their own.
 4. **Speak.** The kit holds the microphone and the recording; a listener only turns sound into words. The room doesn't hear
    the person meanwhile, and the sheet says so; it hears them again the moment they stop, however that comes about, with a
    trial for each way. The sound is the voice chat's own where there is one. The order of listeners is one line of code.

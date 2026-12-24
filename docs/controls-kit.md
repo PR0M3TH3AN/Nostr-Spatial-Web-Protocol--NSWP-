@@ -683,12 +683,19 @@ In a world made from the template, a scene asks with `ctx.ask({ title, maxLength
 box on the page on a flat screen, one at a time, and `null` where they gave up, went through a door or took the headset
 off. The console's own rows are written the same way.
 
-- It comes up low in front of the visitor, leaning back like something on a
-  desk, with what they have written above the keys.
-- Letters, a second layer of numbers and marks, shift (once for one capital,
-  twice to stay), and a capital at the start of each sentence.
+- **For a field of the console it is the lower part of the console.** The keys are on the menu's own sheet, right under the
+  field that was pressed, with the menu's colours and corners. The menu comes forward to be written in, 66 cm from the
+  eyes and square to them, and goes back to the arm afterwards. Another tab or row pressed meanwhile ends the writing and is
+  then done; what was typed and not sent waits in its field for the rest of the visit.
+- **Asked for by your scene, with no menu up, it is a sheet of its own** with the same look: your title, the field and the keys.
+- It goes along as a stick walks or turns the visitor, and comes after them when they turn or step well away themselves. It
+  is drawn over the room, so it is never behind a wall, and under the visitor's hands.
+- Letters with a row of numbers, two more pages of signs and accented letters, shift (once for one capital, twice to stay), and
+  a capital at the start of each sentence. There is a cursor: press in the words, or use the arrows.
+- `does: "Search"` names the key that ends it, for `ask` and for a `kind: "field"` row. Left out, a row's own first word is
+  taken where it is one like Search, Send or Save, and "Done" elsewhere.
 - **The key under the hand as the trigger goes down is the one typed,** at once, whichever hand it is and wherever it dips
-  to while it pulls. What ends the writing (Cancel, Done), and Speak, Paste and the headset's own keyboard, wait until the
+  to while it pulls. What ends the writing (Close, Done), and Speak, Paste, Clear and the headset's own keyboard, wait until the
   trigger is let go. A page has this through `createMenuAim`'s `down`, `up` and `drop`; one that calls `panels.press()` on
   `select` types as the trigger is let go, as before.
 - **No place among the keys types nothing:** between two it is the nearer. Never one that ends the writing.
@@ -699,9 +706,10 @@ off. The console's own rows are written the same way.
   nothing behind hears the keys: no walking, no shortcuts.
 - **It is in front of everything.** Its keys are found by `panels.pick()` and
   pressed by `panels.press()`, with no wiring of their own. A world that has a
-  console should ask `panels.keyboard.pick()` before its console, and put the
-  console away while `panels.keyboard.open`: the two come up in the same
-  place.
+  console asks `panels.keyboard.pick()` before its console (`createMenuAim` does), and puts the console away while
+  `panels.keyboard.open && !panels.keyboard.inMenu`. Pass `createConsole` your `ask` whole, `ask: (o) => panels.keyboard.ask(o)`:
+  that is how the menu's own fields get their keys. A page that puts the console away for every keyboard still works: the
+  keys then come up on a sheet of their own.
 - **The headset's own keyboard,** where its browser offers one to a page, is
   one key away. It is the visitor's choice, because it has been tried on no
   headset here.

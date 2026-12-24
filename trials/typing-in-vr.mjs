@@ -137,7 +137,9 @@ try {
     const right = unit(p.map((x, i) => x - q[i]));
     const down = z.map((x, i) => x - q[i]);
     const over = down.reduce((sum, x, i) => sum + x * right[i], 0);
-    return { right, down: unit(down.map((x, i) => x - right[i] * over)) };
+    // Half the way to the next key beside it, and below it: a press lands on its key or in the gap round it.
+    const far = (a, b) => Math.hypot(...a.map((x, i) => x - b[i])) / 2;
+    return { right, down: unit(down.map((x, i) => x - right[i] * over)), half: [far(q, await place("w")), far(await place("g"), await place("t"))] };
   })();
   const off = (at, x, y) => at.map((v, i) => v + along.right[i] * x + along.down[i] * y);
   // The same "chance" every time.
@@ -146,7 +148,7 @@ try {
   /** One press: somewhere on the key or its gap, the trigger pulled, the hand sinking 28 mm on the board (two degrees), let go. */
   const strike = async (side, key, dip = 0.028, holds = 50) => {
     const middle = await place(key);
-    const at = off(middle, chance() * 0.039, chance() * 0.034);
+    const at = off(middle, chance() * along.half[0], chance() * along.half[1] * 0.95);
     await aimAt(side, at);
     await page.waitForTimeout(70);
     await page.evaluate((side) => window.__xr.controllers[side].updateButtonValue("trigger", 1), side);

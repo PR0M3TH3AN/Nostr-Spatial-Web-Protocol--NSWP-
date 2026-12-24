@@ -229,6 +229,7 @@ try {
   await press(await tabAt("Wavlake"));
   check("the same tab is in the headset's menu", (await page.evaluate(() => window.__nswpTest.console.describe().section)) === "wavlake", await page.evaluate(() => window.__nswpTest.console.describe()));
   await press(await where("Search Wavlake: an artist, an album or a song"));
+  await page.waitForTimeout(700); // the menu comes forward to be written in
   const kb = await page.evaluate(() => window.__nswpTest.panels.keyboard.info());
   for (const k of ["kb:o", "kb:w", "kb:l", "kb:enter"]) await press(await page.evaluate((k) => window.__nswpTest.panels.keyboard.pointOf(k)?.toArray() ?? null, k));
   const owl = await until(async () => ((await tab())?.includes("Night Owl, by Zoe Ray (1:00)") ? true : null), 8000);

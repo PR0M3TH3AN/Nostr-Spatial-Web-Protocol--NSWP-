@@ -1671,7 +1671,9 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
 export interface AskLayout {
   width: number;
   height: number;
+  /** The lines over the field; none where it is short enough to stand beside the small keys, as a menu's field has it. */
   title: string[];
+  label: string;
   writing: WritingPlaces;
 }
 
@@ -1681,12 +1683,16 @@ export function layAsk(view: UiView, o: { measure: Measure; width: number; title
   const pad = 1 + LOOK.rows.pad;
   const x = pad + LOOK.field.pad[1];
   const w = o.width - 2 * x;
-  const title = wrapWords(o.measure, o.title, font(scale, 1, 600), w).slice(0, 3);
-  const y = pad + 4 + title.length * S * scale * LH + 4;
+  // Judged with the small keys there, so that a line said in their place moves nothing.
+  const { says: _said, ...quiet } = o.writing;
+  const beside = writingButtons(o.measure, scale, x, 0, w, quiet).reduce((n, b) => Math.min(n, b.x), x + w) - x - LOOK.rows.gap;
+  const label = o.measure(o.title, font(scale)) <= beside ? o.title : "";
+  const title = label ? [] : wrapWords(o.measure, o.title, font(scale, 1, 600), w).slice(0, 3);
+  const y = pad + 4 + (title.length ? title.length * S * scale * LH + 4 : 0);
   const h = LOOK.writing.head + LOOK.writing.gap + writingBox(o.measure, scale, w, o.writing).h;
   const top = y + h + LOOK.rows.pad;
   const { keys, height } = layKeys(o.width, top, o.writing);
-  return { width: o.width, height: Math.ceil(top + height + 1), title, writing: writingPlaces(o.measure, scale, keys, { x, y, w, h }, x, y, w, o.writing) };
+  return { width: o.width, height: Math.ceil(top + height + 1), title, label, writing: writingPlaces(o.measure, scale, keys, { x, y, w, h }, x, y, w, o.writing) };
 }
 
 export function drawAsk(g: G, view: UiView, L: AskLayout, o: DrawOptions & { writing: Writing }): void {
@@ -1717,7 +1723,7 @@ export function drawAsk(g: G, view: UiView, L: AskLayout, o: DrawOptions & { wri
   g.stroke();
   const { field } = L.writing;
   L.title.forEach((line, i) => p.textAt(line, field.x, field.y - 4 - (L.title.length - i - 0.5) * S * scale * LH, font(scale, 1, 600), p.ink(1)));
-  drawWriting(g, "", o.writing, p, field.x, field.y, field.w);
+  drawWriting(g, L.label, o.writing, p, field.x, field.y, field.w);
   drawKeys(g, L.writing, o, p, L.width);
 }
 
@@ -1983,13 +1989,14 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: DrawOptions): voi
   const LHpx = S * scale * LH;
   g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
   g.clearRect(0, 0, L.width, L.height);
-  box(0, 0, L.width, L.height, C.corners);
+  // Written in, it is a sheet of the menu's like any other: the same corners, and no edge in the menu's colour.
+  box(0, 0, L.width, L.height, o.writing ? LOOK.sheet.corners : C.corners);
   g.fillStyle = `rgba(${Gl}, ${o.glass ?? 0.95})`;
   g.fill();
   g.lineWidth = 1;
   g.strokeStyle = acc(LOOK.glass.edge);
   g.stroke();
-  g.fillStyle = acc(1);
+  g.fillStyle = acc(o.writing ? 0 : 1);
   g.fillRect(L.width - C.edge, C.corners[1], C.edge, L.height - C.corners[1] - C.corners[2]);
   // The header: the sides as tabs, or the one side's name; and the press that puts it away.
   const H = C.header;

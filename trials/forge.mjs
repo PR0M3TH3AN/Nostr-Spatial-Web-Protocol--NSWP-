@@ -4605,16 +4605,16 @@ async function worldTrials() {
       walking.root===m.root,{start,finish,initialRadius,after:walking.radiusM,sphere,overview:walking.overview});
     await ev(()=>{void window.__nswpTest.panels.keyboard.ask({title:"Test wrist entry"});});
     await frames(6);
+    // Asked for by a scene and not a row of the menu: a sheet of its own in front of the eyes, the palette away for it.
     const typing = await ev(()=>{
-      const {panels,console:con}=window.__nswpTest;
-      const g=panels.keyboard.group, mesh=g.children[0];
-      return {visible:g.visible && con.open && con.group.visible, scale:g.scale.x,
-        overlay:!mesh.material.depthTest && !mesh.material.depthWrite && mesh.renderOrder>con.workspaceSurface?.renderOrder};
+      const {panels,console:con}=window.__nswpTest, on=panels.keyboard.boards()[0]?.surface;
+      return {up:panels.keyboard.group.visible && !!on?.visible && !panels.keyboard.inMenu, palette:con.open && con.group.visible,
+        overlay:!!on && !on.material.depthTest && !on.material.depthWrite};
     });
-    check("Wrist keyboard fits between panels above the world",typing.visible && typing.scale<.3 && typing.overlay,typing);
+    check("Words a scene asks for are typed on a sheet of their own above the world",typing.up && !typing.palette && typing.overlay,typing);
     await ev(()=>window.__nswpTest.panels.keyboard.cancel());
-    await frames(4);
-    check("Releasing the keyboard restores its normal pose",await ev(()=>window.__nswpTest.panels.keyboard.group.scale.x===1),null);
+    await frames(8);
+    check("The palette is back after them",(await consoleState()).open,await consoleState());
     await ray("Done");
     check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
     // Reach the monitor through the actual wrist inspector. Count a completed
