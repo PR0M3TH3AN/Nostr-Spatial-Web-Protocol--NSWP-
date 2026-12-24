@@ -70380,6 +70380,41 @@ void main() {
     return skinValues({ ...looks.whole, ...looks.pieces[piece] ?? {} }, theme);
   }
 
+  // packages/sdk/src/ui/as-place.ts
+  var AS_PLACE = {
+    /** Between the line and what it keeps clear of, in CSS pixels. */
+    gap: 8,
+    /** Its foot never stands lower than this share of the view's height: further down it is in the way of the view itself. */
+    most: 0.45,
+    /** Something pressable that covers more of the view than this is the view (a world that is pressed anywhere), not a button on it. */
+    whole: 0.4
+  };
+  function asPlace(home2, buttons, view2) {
+    const { gap, most, whole: whole2 } = AS_PLACE;
+    if (![home2.x, home2.y, home2.w, home2.h, view2.w, view2.h].every(Number.isFinite) || !(home2.w > 0 && home2.h > 0 && view2.w > 0 && view2.h > 0)) return 0;
+    const beside = buttons.filter((b) => b.w > 0 && b.h > 0 && b.w * b.h < view2.w * view2.h * whole2 && b.x < home2.x + home2.w + gap && b.x + b.w > home2.x - gap);
+    let y = home2.y;
+    for (; ; ) {
+      const under = beside.filter((b) => b.y < y + home2.h + gap / 2 && b.y + b.h > y - gap / 2);
+      if (!under.length) return Math.ceil(y - home2.y);
+      y = Math.max(...under.map((b) => b.y + b.h)) + gap;
+      if (y + home2.h > view2.h * most) return null;
+    }
+  }
+  var AS_PRESSED = 'button,a[href],input,select,textarea,summary,[role="button"],[role="tab"],[role="switch"],[role="slider"],[role="checkbox"],[role="radio"],[role="menuitem"],[role="toolbar"]';
+  function pressedOnPage(own2) {
+    const out = [];
+    const look = (root) => {
+      for (const e of root.querySelectorAll(AS_PRESSED)) {
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && e.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false) out.push({ x: r.x, y: r.y, w: r.width, h: r.height });
+      }
+      for (const e of root.querySelectorAll("*")) if (e.shadowRoot && e !== own2) look(e.shadowRoot);
+    };
+    if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") look(document);
+    return out;
+  }
+
   // packages/sdk/src/ui/says-place.ts
   var SAYS_LIFT_MOST = 0.5;
   var SAYS_LIFT_CARD = 0.8;
@@ -70855,8 +70890,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Keys the world has switched off aren't advertised. */
 :host(.no-hotbar-keys) :is(.key .num, .row kbd) { display: none; }
 
-/* Who they are signed in as, said once when it becomes so: top centre, in one place, and gone again. It is never
-   pressed and never in the way: it can't be clicked, and what is under it can. */
+/* Who they are signed in as, said once when it becomes so: top centre, just below what can be pressed there
+   (ui/as-place.ts), in one place, and gone again. It can't be clicked, and what is under it can. */
 .as { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px;
   padding: 6px 18px 6px 6px; border-radius: 999px; max-width: min(72vw, 380px); opacity: 0; visibility: hidden; pointer-events: none; }
 .as.plain { padding-left: 18px; }
@@ -71787,15 +71822,50 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         asLead.textContent = "Signed out";
         asName.textContent = "You are a guest here";
       }
-      if (host.hidden) {
-        const words2 = card ? `Signed in as ${card.title}.` : "Signed out. You are a guest here.";
-        return queueMicrotask(() => controls2.say(words2));
-      }
+      const words2 = card ? `Signed in as ${card.title}.` : "Signed out. You are a guest here.";
+      const sayIt = () => queueMicrotask(() => controls2.say(words2));
+      if (host.hidden) return sayIt();
       asWho.classList.toggle("plain", !card);
+      asSaid = sayIt;
+      asAt = Infinity;
+      asDown = 0;
+      asWho.style.marginTop = "";
+      keepAsClear();
+      if (!asSaid) return;
       asWho.classList.add("shown");
+      asAt = performance.now();
       clearTimeout(asTimer);
-      asTimer = setTimeout(() => asWho.classList.remove("shown"), AS_SHOWN_MS);
+      asTimer = setTimeout(asGone, AS_SHOWN_MS);
     };
+    let asSaid = null;
+    let asDown = 0;
+    let asAt = Infinity;
+    const AS_READ_MS = 1500;
+    const asGone = () => {
+      clearTimeout(asTimer);
+      asSaid = null;
+      asWho.classList.remove("shown");
+    };
+    function keepAsClear() {
+      if (!asSaid) return;
+      const all = host.getBoundingClientRect();
+      const [w, h] = [asWho.offsetWidth, asWho.offsetHeight];
+      const home2 = { x: all.left + asWho.offsetLeft - w / 2, y: all.top + asWho.offsetTop - asDown, w, h };
+      const covers = [...pressedOnPage(host), ...viewCovers(["buttons", "card", "page"])];
+      const down = asPlace({ ...home2, y: home2.y + asDown }, covers, { w: innerWidth, h: innerHeight });
+      const toStand = down === null ? null : asDown + down;
+      if (toStand === null || open3 && toStand > 0) {
+        const say3 = asAt === Infinity || performance.now() - asAt < AS_READ_MS ? asSaid : () => {
+        };
+        asGone();
+        asDown = 0;
+        asWho.style.marginTop = "";
+        return say3();
+      }
+      if (toStand === asDown) return;
+      asDown = toStand;
+      asWho.style.marginTop = `${toStand}px`;
+    }
     const measured = /* @__PURE__ */ new Map();
     let heldFor = "";
     let heldTall = 0;
@@ -71874,7 +71944,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const over = [];
       let lowest = -Infinity;
       for (const thing of [id2, menu2, quiet, asWho, full]) {
-        const r = thing.getBoundingClientRect();
+        let r = thing.getBoundingClientRect();
+        if (thing === asWho && asDown) r = new DOMRect(r.x, r.y - asDown, r.width, r.height);
         if (!(r.width > 0 && r.height > 0) || r.right + TOP_GAP <= left || r.left - TOP_GAP >= left + across || r.top >= foot2) continue;
         over.push(thing);
         lowest = Math.max(lowest, r.bottom);
@@ -72779,7 +72850,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         chat.style.bottom = chatOver ? `${chatOver}px` : "";
       }
     }
-    const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
+    const saysClear = typeof setInterval === "function" ? setInterval(() => (keepSaysClear(), keepAsClear()), 250) : null;
     keepSheet(hud2, () => {
       if (host.hidden || !open3) return { box: null, moving: false };
       const r = sheet.getBoundingClientRect();

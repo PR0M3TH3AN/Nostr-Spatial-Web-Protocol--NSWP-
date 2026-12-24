@@ -49,6 +49,7 @@ import { escapeDoes, escapeHeld, fullPlace, type FullPlace, fullscreenButton, le
 import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
+import { asPlace, pressedOnPage } from "./as-place.js";
 import { SAYS_LIFT_CARD, saysLift } from "./says-place.js";
 /** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
 export { SAYS_LIFT_MOST } from "./says-place.js";
@@ -550,8 +551,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Keys the world has switched off aren't advertised. */
 :host(.no-hotbar-keys) :is(.key .num, .row kbd) { display: none; }
 
-/* Who they are signed in as, said once when it becomes so: top centre, in one place, and gone again. It is never
-   pressed and never in the way: it can't be clicked, and what is under it can. */
+/* Who they are signed in as, said once when it becomes so: top centre, just below what can be pressed there
+   (ui/as-place.ts), in one place, and gone again. It can't be clicked, and what is under it can. */
 .as { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px;
   padding: 6px 18px 6px 6px; border-radius: 999px; max-width: min(72vw, 380px); opacity: 0; visibility: hidden; pointer-events: none; }
 .as.plain { padding-left: 18px; }
@@ -1701,16 +1702,58 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       asLead.textContent = "Signed out";
       asName.textContent = "You are a guest here";
     }
+    const words = card ? `Signed in as ${card.title}.` : "Signed out. You are a guest here.";
+    const sayIt = () => queueMicrotask(() => controls.say(words));
     // In a headset the page can't be seen: it is said the way everything is said there.
-    if (host.hidden) {
-      const words = card ? `Signed in as ${card.title}.` : "Signed out. You are a guest here.";
-      return queueMicrotask(() => controls.say(words));
-    }
+    if (host.hidden) return sayIt();
     asWho.classList.toggle("plain", !card);
+    asSaid = sayIt;
+    asAt = Infinity;
+    asDown = 0;
+    asWho.style.marginTop = "";
+    keepAsClear();
+    if (!asSaid) return;
     asWho.classList.add("shown");
+    asAt = performance.now();
     clearTimeout(asTimer);
-    asTimer = setTimeout(() => asWho.classList.remove("shown"), AS_SHOWN_MS);
+    asTimer = setTimeout(asGone, AS_SHOWN_MS);
   };
+  /** How to say it another way, while it is up; and how far below its own place it stands. */
+  let asSaid: (() => void) | null = null;
+  let asDown = 0;
+  /** When it came up, and how long it takes to read: gone after that, it isn't said a second time. */
+  let asAt = Infinity;
+  const AS_READ_MS = 1500;
+  const asGone = () => {
+    clearTimeout(asTimer);
+    asSaid = null;
+    asWho.classList.remove("shown");
+  };
+  /**
+   * Never over a button of the page's (a world's own bar along the top): it stands just below them, and where there is no
+   * room near the top it is said as a line instead. While it is up it only ever goes further down, as a bar comes in under
+   * it, and never back up again under their eyes. Its own place is read without what moves it, since the open menu keeps
+   * its room by it (`roomFor`): with the menu up and that place taken, it is said as a line too.
+   */
+  function keepAsClear(): void {
+    if (!asSaid) return;
+    const all = host.getBoundingClientRect();
+    const [w, h] = [asWho.offsetWidth, asWho.offsetHeight];
+    const home = { x: all.left + asWho.offsetLeft - w / 2, y: all.top + asWho.offsetTop - asDown, w, h };
+    const covers = [...pressedOnPage(host), ...viewCovers(["buttons", "card", "page"])];
+    const down = asPlace({ ...home, y: home.y + asDown }, covers, { w: innerWidth, h: innerHeight });
+    const toStand = down === null ? null : asDown + down;
+    if (toStand === null || (open && toStand > 0)) {
+      const say = asAt === Infinity || performance.now() - asAt < AS_READ_MS ? asSaid : () => {};
+      asGone();
+      asDown = 0;
+      asWho.style.marginTop = "";
+      return say();
+    }
+    if (toStand === asDown) return;
+    asDown = toStand;
+    asWho.style.marginTop = `${toStand}px`;
+  }
 
   /**
    * Keep the sheet the size it is while words too long for one line show in its strip. The sheet is measured with
@@ -1863,7 +1906,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const over: HTMLElement[] = [];
     let lowest = -Infinity;
     for (const thing of [id, menu, quiet, asWho, full]) {
-      const r = thing.getBoundingClientRect();
+      let r = thing.getBoundingClientRect();
+      // Its own place, wherever a button of the page's has it stand just now (`keepAsClear`).
+      if (thing === asWho && asDown) r = new DOMRect(r.x, r.y - asDown, r.width, r.height);
       // Not there, clear to one side of the sheet, or below where the sheet ends (the quiet mark, in a lower corner).
       // The mark for who you are signed in as counts whether or not it is showing: it shows for a moment, and a
       // sheet that left it no room would either lie over it then or move as it came.
@@ -3001,7 +3046,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       chat.style.bottom = chatOver ? `${chatOver}px` : "";
     }
   }
-  const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
+  const saysClear = typeof setInterval === "function" ? setInterval(() => (keepSaysClear(), keepAsClear()), 250) : null;
   // Where the sheet is, for the client's end of the port to tell a framed world what the menu covers (sheet-box.ts).
   keepSheet(hud, () => {
     if (host.hidden || !open) return { box: null, moving: false };

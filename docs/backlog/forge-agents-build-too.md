@@ -16,8 +16,12 @@
 - **And, the same day:** "this all needs to be added to the backlog", and "we also need to support claude build (the new 3d
   build artifact in claude) so that claude can import meshes into forge as items or meshes we can edit together in studio
   or the level". And: "if we can support GLB that would be good too".
-- **Asked again:** 2026-12-24, by the owner, after drawing a ring in the Forge with the words "Can you make a house here?": "and how can the agent edit
-  and update that map? would the new save streaming be required first for that? I want to co-edit with agents while in game. (not agent browser use)"
+- **And, on 2026-12-24,** after drawing a ring on the ground in the Forge and writing "Can you make a house here?" beside it: "and how can
+  the agent edit and update that map? would the new save streaming be required first for that? I want to co-edit with agents while in
+  game. (not agent browser use)" And: "so how will an agent edit a map in only in my browser? Should we have the comment trigger a save so
+  the agent can edit that version of the file? How will this work?" And: "but that wont work on quest. So we need to be able to have agents
+  edit maps that the player is in and commenting on in real time like a user." And: "the entire point of spacial comments is to use in VR..."
+  And: "streaming save data i think would make this doable from whatever computer".
 - **Who:** the Forge session. The chat and the comments' shared half: BitAgents. The skill: the Tessera session, with the
   Forge checking the facts. The shop: BitRoad and the NSWP builder ([forge-asset-store](forge-asset-store.md)).
 - **State (2026-12-22):** asked, nothing built. Everything under "Proposed" is the Forge session's and waits for the owner.
@@ -136,24 +140,6 @@ headset can do is asked for at the start, so better hardware gets more without t
 
 In [forge-asset-store](forge-asset-store.md), widened the same day to everything the owner named.
 
-## First slice: "make a house here", seen while it happens
-
-Set on 24 December 2026, after the owner's question. The Forge's plan, agreed by the orchestrator:
-
-- **Saves in parts aren't needed first.**
-- **The person's open Forge page is the workshop.** The agent sends commands over a relay; the page checks them, builds, and answers what changed. No browser is
-  driven, and the person can walk around meanwhile. Today's room for several builders isn't used: it can't run while somebody walks.
-- The agent can look, try a change without building it, build, change and remove. It can't save, publish or delete a world.
-- **In the headset, live, like another person.** The owner, 2026-12-24: "we need to be able to have agents edit maps that the player is in and commenting on in
-  real time like a user." The page in the headset is the workshop just the same; the agent itself runs on the person's computer. The first slice counts as done
-  when it works in VR on a Quest 3S: the agent has a place and a name in the world, hears further comments while it builds, and both can edit at once.
-- **A version is kept first.** The owner, 2026-12-24: "how will an agent edit a map in only in my browser? Should we have the comment trigger a save so the
-  agent can edit that version of the file?" A map that is only in this browser works too, as the open page does the building. The press that lets the agent in
-  first keeps a version by itself, "Before Claude built here": on the device always, in the account when there is room. A plain comment saves nothing.
-- One press on the comment lets it in: "Send to an agent · it may build here". Then "Claude is building", with Pause, Send away, and an Undo of its whole job.
-- In order: the commands in the page; building while walking, measured on a Quest; the invitation and the seat; the helper's MCP; the press on the comment.
-- [Saves in parts](forge-shared-saves.md) later make the numbers and authors last beyond one visit, and could let an agent build while the page is closed.
-
 ## Order
 
 1. The command list, with looking and pictures, and the local MCP over it.
@@ -165,6 +151,49 @@ Set on 24 December 2026, after the owner's question. The Forge's plan, agreed by
 
 **It works when** an agent that has read only the skill builds a small furnished house from one sentence, while the owner
 watches in a headset, points at a wall, says what to change and sees it change.
+
+## First slice: "make a house here", in the headset (set on 2026-12-24)
+
+Agreed with the orchestrator after the owner's questions. Nothing of it is live.
+
+**Done only when it works in VR on a Quest 3S:** the owner stands in their map, points, comments, lets the agent in with one press on the wrist or
+the card, and sees the house grow around them while they walk and edit too. No page is open on a computer.
+
+**How.** The person's open Forge page is the workshop, in the headset just the same. The agent runs on the person's computer and sends commands over a
+relay. The page checks them, builds, and answers what changed. No browser is driven, and saves in parts aren't needed first. The room for building
+together isn't used: it needs a browser's WebRTC, works only in Overview, and takes back brush strokes only.
+
+- **The agent can** look (what is here, how high, what is free), try a change without building it, place, change and remove. It can't save, publish or
+  delete a world: those commands don't exist.
+- **Like another person.** It has a place, a name and a color in the world, goes to where it works, and its words show there. "Make the door wider"
+  reaches it while it builds, without a new invitation.
+- **Both at once.** What the person holds or changes, the agent can't touch: it is told so and goes round it. Nothing appears inside the person or
+  closes them in.
+- **Smooth.** What the agent places has a hard limit of work for each frame and shows as a simple shape first. The measure is that 72 Hz holds as well
+  as without it, on the Quest, with the figures in BitPulse.
+- **Pause, Send away, and taking back its whole job with one press.** A piece the person changed afterwards stays.
+- **A version is kept first.** The press that lets the agent in keeps one named "Before Claude built here": on the device always, in the account too
+  when signed in and there is room. So a map that is only in this browser works too. If the device can't keep it, the agent isn't let in. Its work
+  stands on the device as it goes, and at the end one line offers Save. A plain comment saves nothing.
+- **Headset off:** the agent stops, the work is kept, and the seat waits.
+
+**One record.** What a command changes and what a streamed save writes down is the same edit: a lasting number, its author, the version it was made on,
+what changed, and what was there before. It is made that way from the first command on.
+
+**Pull requests, in order:** 1. the commands in the page, with this record. 2. Building around somebody who walks in VR, with the figure and a short
+test in the menu that needs no agent. 3. The road and the seat. 4. The helper's part (BitAgents). 5. The press on the comment. Beside them the world
+file learns to carry the lasting numbers: a release that reads them, then one that writes them.
+
+**From any computer, later, with [saves in parts](forge-shared-saves.md).** An agent reads the map from the account and works on it while the headset is
+off. Its work is then shown as its own, taken back with one press, and never written over the person's. It gets a right for one world, never the
+person's key. The live building doesn't wait for this.
+
+**What the first trials showed (24 December 2026).** A small Claude model built a house with two windows, a table and a lamp through the real commands,
+without a picture, and was then told "Make the door wider, please.". First run: 14 of 20 building commands refused, the wish undone. With refusals that
+name the number and what fits: 2 of 9 refused over three runs, the wish done in all three. Three runs of one model are a small sample. Left from it:
+
+- A room's entrance gets its own width and height. A release that reads it comes first, then the tool.
+- **Wood for things.** Models built from parts have five finishes (Brass, Enamel, Amber, Iron, Porcelain). An agent asked for a wooden table reaches for one that isn't there.
 
 ## Must not
 

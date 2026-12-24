@@ -1670,7 +1670,11 @@ device (`"file"`, which is no window), goes out as above.
 
 When who they are here changes, the HUD says so once at the top centre of
 the view: their picture and name under "Signed in as", for a few seconds, and
-"Signed out" the same way. It reads the card at the head of You, so a client
+"Signed out" the same way. It never lies over a button: where your page has a
+bar of its own along the top, it stands just below it, and with no room there it
+is said as a line. It sees buttons in open shadow roots too. Those
+drawn on a canvas it can't see: say where they are with `addViewCover`, which
+keeps what a visitor holds clear of them as well. It reads the card at the head of You, so a client
 that fills that card in its own room (`card` on the section) gets the same
 badge. Nothing is shown to a guest who never signed in.
 

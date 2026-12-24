@@ -55,6 +55,7 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { updateProbes } from "./lighting-probes.js";
 import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
+import type { Page } from "./workshop.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
@@ -1967,6 +1968,31 @@ export class Forge {
       this.cursor = this.changes.length;
     }
   }
+  private seen?: Parameters<Page["watch"]>[0];
+  /** What the workshop (workshop.ts) may use of this page. Nothing opens a way to it yet. */
+  workshopPage(): Page {
+    const b=this.blockout;
+    return {
+      recipe:()=>this.recipe(),
+      ground:(x,z)=>b.terrain!(Math.round(x*1000),Math.round(z*1000))/1000,
+      water:(x,z)=>b.water.waterLevel(x*1000,z*1000)/1000,
+      busy:()=>this.stream ? "This world loads in pieces. It needs a full copy first." : this.team?.active || this.team?.blocked ? "People are building together here." :
+        this.playing ? "The world is being tried out." : !this.ready || this.busyDrawing ? "The person is in the middle of a change." : undefined,
+      take:async s=>{
+        // What is chosen by hand is known by its place in the list. It stays chosen, or nothing is.
+        const {pick}=b, of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks, at=pick ? of(s).indexOf(of(b.state)[pick.index]) : -1;
+        const n=this.refused.n, before=this.recipe();
+        await this.change(s);
+        if(this.recipe()!==before){
+          this.fx.poseIndex=-1;
+          if(pick && at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
+        }
+        return this.refused.n===n ? undefined : this.refused.why;
+      },
+      kept:()=>this.displayed.saved,
+      watch:seen=>{this.seen=seen;},
+    };
+  }
   // One atomic swap after host approval and hash verification. Mesh only changed stroke bounds.
   async accept(r: Recipe, valid: () => boolean) {
     if (this.stream || !this.ready || !this.view.active || !valid()) return false;
@@ -2381,6 +2407,7 @@ export class Forge {
     this.inputBox.min.y=r.boundsMm[1]/1000;
     this.inputBox.max.y=r.boundsMm[4]/1000;
     this.displayed = { recipe: r, frame, work: prepared?.work, history, root, revision: this.displayed.revision + 1, saved };
+    this.seen?.(r.studio, kind==="load" && !resizing);
     if(this.elevation.open)this.elevation.reset();
     if(interfaceOnly){
       if(previous.studio?.models!==r.studio?.models){

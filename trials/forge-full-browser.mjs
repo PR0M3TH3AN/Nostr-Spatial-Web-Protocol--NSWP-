@@ -234,22 +234,71 @@ try {
   check("three worlds saved quickly all arrive", ["North shore", "South shore", "West shore"].every((n) => got.includes(n)), { got, note: await f.note() });
   await three.ctx.close();
 
+  // 3b. Three worlds that never reached the account go there with one press, and no relay has room for one of them.
+  const trio = await visitor(), given = ["Alder", "Birch", "Cedar"], listed = given.map((name, i) => ({ ...rows[0], world: id(), name, date: Date.now() - (i + 1) * 60000 }));
+  await trio.side.evaluate((e) => { for (const [k, v] of e) localStorage.setItem(k, v); }, [[prefix + "library", writeList(listed)], [prefix + "last", rows[0].root], old[2]]);
+  // The second one to go is refused as full, piece after piece; every other place takes what it is given.
+  const came = [], blocked = new Set();
+  kept.lose = (slot) => {
+    if (!/^fg-v-/.test(slot ?? "")) return false;
+    const base = slot.split("-").slice(0, 3).join("-");
+    if (!came.includes(base)) { came.push(base); if (came.length === 2) blocked.add(base); }
+    return blocked.has(base) && "restricted: your 2 MB on this relay is full";
+  };
+  f = await forge(trio.ctx);
+  got = await until(() => f.label("fg-behind-line"), Boolean, 40000);
+  check("three worlds with the same drawing come to light", got.startsWith("3 worlds aren't in your account yet"), got);
+  await f.press("fg-behind-save");
+  const arrived = async () => (await unpackShelf(kept.read("forge-library-v1").data)).rows.filter((r) => given.includes(r.name)).map((r) => r.name);
+  got = await until(f.note, (s) => /No room for/.test(s) && /2 of 3/.test(s), 90000);
+  check("two get in, and the one without room holds none of them up", (await arrived()).length === 2 && !(await arrived()).includes("Birch"), { got: await arrived(), note: await f.note(), came });
+  check("it says how many got in and which one didn't", got.includes("2 of 3 worlds are in your account.") && got.includes("No room for Birch yet, the Forge tries again later."), got);
+  await f.page.getByRole("button", { name: "Worlds", exact: true }).first().click();
+  await f.page.waitForTimeout(600);
+  await f.picture("full-3b-three");
+  check("the one left out is still on the device", (await look(trio.side)).small[prefix + "sending"]?.includes(listed[1].world) === true);
+  kept.lose = undefined;
+  await trio.ctx.close();
+
   // 4. What an older Forge left there: the note of a save, and a newer version it could no longer note down.
   const four = await visitor(), sent = () => [...kept.db.values()].length, shelf = async () => (await unpackShelf(kept.read("forge-library-v1").data)).rows.filter((r) => r.world === lone);
   const lone = id(), own = rows.map((r) => ({ ...r, world: lone, name: "Old harbour" })), { event: _, ...noted } = own[1];
   await fill(four.side, [[prefix + "library", writeList(own)], [prefix + "last", own[0].root], [prefix + "sending", JSON.stringify([{ info: noted, over: [], ids: [] }])], ...old]);
   f = await forge(four.ctx);
   got = await until(() => f.label("fg-behind-line"), Boolean, 40000);
-  check("a world that never got to the account comes to light", got === "1 world isn't in your account yet", { got, note: await f.note() });
+  check("a world that never got to the account comes to light", got === "1 world isn't in your account yet. Only in this browser. Clearing its site data deletes it.", { got, note: await f.note() });
   const quietly = sent();
   await f.page.waitForTimeout(6000);
   check("nothing of it is sent without a press, and the old note is gone", sent() === quietly && !(await shelf()).length && !(await look(four.side)).small[prefix + "sending"], { before: quietly, now: sent(), shelf: (await shelf()).length });
+  await f.page.getByRole("button", { name: "Worlds", exact: true }).first().click();
+  await f.page.waitForTimeout(600);
   await f.picture("full-4-behind");
   await f.press("fg-behind-save");
   got = await until(shelf, (all) => all.length > 0, 60000);
   check("one press saves its newest version, and only that one", got.length === 1 && got[0].root === own[0].root, got);
   check("and the line is gone", (await until(() => f.label("fg-behind-line"), (l) => !l, 8000)) === "", await f.label("fg-behind-line"));
   await four.ctx.close();
+
+  // 5. Saved here without a network, and meanwhile on another device: the account's newer one holds, and that is told once.
+  const five = await visitor(), theirs = (await shelf())[0], mine = { ...noted, date: theirs.date - 1000 };
+  await fill(five.side, [[prefix + "library", writeList([{ ...own[1], date: mine.date }])], [prefix + "sending", JSON.stringify([{ info: mine, over: [], ids: [] }])], ...old]);
+  f = await forge(five.ctx);
+  got = await until(() => f.label("fg-stayed-line"), Boolean, 40000);
+  check("a save that a newer one from elsewhere passed is told", got === "A save of Old harbour stayed on this device. A newer one is in your account.", { got, note: await f.note() });
+  check("it isn't offered as a world that never got there", !(await f.label("fg-behind-line")));
+  const calm = sent();
+  await f.page.waitForTimeout(3000);
+  check("nothing of it is sent", sent() === calm && (await shelf()).length === 1);
+  await f.page.getByRole("button", { name: "Worlds", exact: true }).first().click();
+  await f.page.waitForTimeout(600);
+  await f.picture("full-5-stayed");
+  await f.press("fg-stayed-open");
+  got = await until(() => f.label("fg-behind-line"), Boolean, 30000);
+  check("opened, it is a world of its own, and the line is gone", got.startsWith("1 world isn't in your account yet.") && !(await f.label("fg-stayed-line")), { got, note: await f.note() });
+  await f.press("fg-behind-save");
+  got = await until(async () => (await unpackShelf(kept.read("forge-library-v1").data)).rows.find((r) => r.name === "Old harbour copy"), Boolean, 60000);
+  check("saved beside the other one", !!got && got.world !== lone && got.root === mine.root && (await shelf()).length === 1 && (await shelf())[0].root === theirs.root, got);
+  await five.ctx.close();
   check("no page errors", !errors.length, errors);
 } finally {
   await browser.close();

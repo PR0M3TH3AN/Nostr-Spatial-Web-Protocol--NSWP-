@@ -5,13 +5,14 @@ import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
 import {Workbench} from "./studio-bench.js";
 import {effectTools} from "./fx-tools.js";
-import {designs} from "./decal-data.js";
+import {offered} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {USER_ACTION,slots} from "./input-map.js";
 import {comparisonButton,actions as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
+import { skinTools } from "./skin-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -19,7 +20,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
-import { chosenCut, hosts, front, placeOpening, wallLength, type Host } from "./voxel/openings.js";
+import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, wallLength, type Host } from "./voxel/openings.js";
 import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
@@ -281,7 +282,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         const pts=knots(p);
         for (let j=1;j<pts.length;j++) {
           const i=(p.sketch.entrance!+j)%pts.length;
-          if (distance(pts[i],pts[(i+1)%pts.length])>=1500+2*p.thickness) {
+          if (distance(pts[i],pts[(i+1)%pts.length])>=entranceSize(p).width+2*p.thickness && doorFits(p,i)) {
             p.sketch.entrance=i;
             if (p.steps) p.steps=f.supportDepth(p,true);
             return;
@@ -290,7 +291,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         throw Error("No other edge fits this doorway.");
       }
       if (p.steps) throw Error("Remove the stairs before turning the entrance.");
-      p.door = cycle([...faces], p.door ?? "+Z");
+      // Past the walls that are too short for its door.
+      do p.door = cycle([...faces], p.door ?? "+Z"); while (!doorFits(p,p.door));
     }),
   });
   // Only offer shared walls that are actually present. Cache by immutable
@@ -372,6 +374,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       });
       if(room())focusWall(w);
     }});
+  skinTools(f,{add,change,environment,wall,gone,hidden:wallHidden,refresh:()=>c.add()});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
   const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
   environment.slider("fg-room-wall-depth","Wing depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
@@ -1060,7 +1063,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
   add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
   add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,
-    act(){stamp.kind=cycle(designs,stamp.kind);stamp.erase=false;c.add();}});
+    act(){stamp.kind=cycle(offered,stamp.kind);stamp.erase=false;c.add();}});
   for (const [key,label,max,step] of [["size","Decal width",49,100],["angle","Turn decal",359,1]] as const){
     const min=key==="size"?100:0;
     add({id:"fg-decal-"+key,hidden:noDecal,label,kind:"slider",
