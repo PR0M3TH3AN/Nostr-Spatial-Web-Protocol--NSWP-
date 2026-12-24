@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { Group, InstancedMesh, Mesh, Scene, Vector3 } from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { bunker, rooms, spots, ways, type Room } from "../src/bunker.js";
+import { designs, offered } from "../src/decal-data.js";
 import { checkArrival } from "../src/entities.js";
 import { Forge } from "../src/forge.js";
 import { Landscape, waterHeight } from "../src/landscape.js";
@@ -14,14 +15,20 @@ import { architecture, validateClearance } from "../src/voxel/architecture.js";
 import { BasinCache } from "../src/voxel/basins.js";
 import { canonical } from "../src/voxel/canonical.js";
 import { candidateChunks, chunkField, fieldReader } from "../src/voxel/field.js";
+import { studio } from "../src/voxel/studio.js";
 import { sockets } from "../src/voxel/joints.js";
 import { meshChunk } from "../src/voxel/mc.js";
-import { FORMAT, normalize, recipeText, stateRoot } from "../src/voxel/recipe.js";
+import { FORMAT, newRecipe, normalize, recipeText, stateRoot } from "../src/voxel/recipe.js";
 import { waterGeometry } from "../src/water-geometry.js";
 import { bounds } from "../src/zones.js";
 
 const world = bunker(), s = world.studio!, field = fieldReader(world);
 const block = (name: Room) => s.blocks[rooms.indexOf(name)]!;
+
+it("asks for a newer Forge by name where it has marks that older ones refuse", () => {
+  const with_ = (kind: (typeof designs)[number]) => normalize({ ...newRecipe(1), studio: { ...studio(), decals: [{ ...s.decals![0]!, kind }] } }).format ?? 0;
+  expect([with_("Ash"), with_("Split"), with_("Hairline"), with_("Settling")]).toEqual([0, 22, 22, 22]);
+});
 
 it("is a valid world, always the same one, and opens as it was saved", async () => {
   expect(world.format ?? 0).toBeLessThanOrEqual(FORMAT);
@@ -148,6 +155,8 @@ it("has its marks and signs flat on something, and no copy stuck in a wall", () 
   for (const { model, poses } of s.models!) for (const p of poses) {
     const k = p.scale / 100, turned = p.yaw % 180 !== 0, back = p.yaw === 180 || p.yaw === 270 ? -1 : 1, y = p.y + (p.liftMm ?? 0);
     for (const q of model.parts) {
+      // The water is one sheet through all the lower rooms, and runs on through their walls.
+      if (q.name === "Water") continue;
       // Quarter turns only: x and z change places, and one of the two its sign.
       const u = turned ? q.z * back : q.x * back, v = turned ? -q.x * back : q.z * back, w = turned ? q.depth : q.width, d = turned ? q.width : q.depth;
       const lo = [p.x + (u - w / 2) * k, y + (q.y - q.height / 2) * k, p.z + (v - d / 2) * k], hi = [p.x + (u + w / 2) * k, y + (q.y + q.height / 2) * k, p.z + (v + d / 2) * k];
@@ -155,6 +164,61 @@ it("has its marks and signs flat on something, and no copy stuck in a wall", () 
     }
   }
   expect(wrong).toEqual([]);
+});
+
+it("shows no mark twice in one room, unless far apart, turned and at another size", () => {
+  const alike: string[] = [], marks = s.decals!.filter((d) => d.kind !== "Hazard");
+  const inRoom = (d: { x: number; y: number; z: number; normal: number[] }) => {
+    // Half a metre off its surface, so on the inner side of its wall.
+    const [x, y, z] = [d.x + d.normal[0]! / 2, d.y + d.normal[1]! / 2, d.z + d.normal[2]! / 2];
+    return rooms.findLast((n) => { const b = block(n); return x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h && z > b.z && z < b.z + b.d; }) ?? "outside";
+  };
+  for (const [i, a] of marks.entries()) for (const b of marks.slice(i + 1)) {
+    if (a.kind !== b.kind || inRoom(a) !== inRoom(b)) continue;
+    const turn = Math.abs(((a.angle - b.angle + 540) % 360) - 180), size = Math.max(a.size, b.size) / Math.min(a.size, b.size);
+    if (a.kind === "Damp" || turn < 40 || size < 1.5 || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 4000) alike.push([a.kind, inRoom(a), a.x, a.z, b.x, b.z].join());
+  }
+  expect(alike).toEqual([]);
+});
+
+it("shows each picture of a crack once on a level, so no two rooms there have the same", () => {
+  const cracks = s.decals!.filter((d) => ["Crack", "Split", "Hairline", "Settling"].includes(d.kind)), upper = cracks.filter((d) => d.y > -500), lower = cracks.filter((d) => d.y <= -500);
+  for (const level of [upper, lower]) expect(new Set(level.map((d) => d.kind)).size).toBe(level.length);
+});
+
+it("adds its new cracks after the marks that saved worlds have, and offers them in no menu yet", () => {
+  expect(designs).toEqual(["Crack", "Splatter", "Damp", "Scuff", "Impact", "Lath", "Pothole", "Hazard", "Ash", "Split", "Hairline", "Settling"]);
+  expect(offered).toEqual(designs.slice(0, 9));
+});
+
+it("shows the drafting grid nowhere, with one finish for all concrete and one for all steel", () => {
+  // The grid is drawn on a piece without cladding.
+  expect(s.blocks.filter((b) => !b.cladding)).toEqual([]);
+  expect(Object.keys(s.paint!.finishes!)).toEqual(["gray", "orange", "water", "deep"]);
+  expect(new Set(s.models!.flatMap((m) => (m.model.glaze ? JSON.stringify(m.model.glaze) : []))).size).toBe(3);
+  // Paint and linings lie under the marks, which are drawn 3 mm out. Ceilings hide the roofs, which take no material.
+  for (const name of rooms) { const b = block(name); expect(filled(b.x + b.w / 2, b.y + b.h - 1, b.z + b.d / 2), name).toBe(true); expect(filled(b.x + b.w / 2, b.y + b.h - 3, b.z + b.d / 2), name).toBe(false); }
+});
+
+it("hangs no light so close to a wall or a ceiling that it burns out", () => {
+  const close: string[] = [];
+  for (const l of s.lights) {
+    // The brightest spot of a surface is the one nearest to the point: power over the square of the distance, in metres.
+    const d = Math.min(...boxes.map((b) => Math.hypot(Math.max(b.x - l.x, 0, l.x - b.x - b.w), Math.max(b.y - l.y, 0, l.y - b.y - b.h), Math.max(b.z - l.z, 0, l.z - b.z - b.d)) / 1000));
+    if (l.power / d ** 2 > 14) close.push([l.x, l.y, l.z, l.power, d.toFixed(2)].join());
+  }
+  expect(close).toEqual([]);
+});
+
+it("lights the room one stands in, and what one should walk towards, with the four lamps that shine", () => {
+  // As the Forge chooses: the least distance for its range, from eye height. One that shines already counts as a bit nearer, so a lamp must win even if all others do.
+  const wins = (x: number, floor: number, z: number) => { const far = s.lights.map((l) => ((l.x - x) ** 2 + (l.y - floor - 1600) ** 2 + (l.z - z) ** 2) / l.range! ** 2); return s.lights.filter((_, i) => far.filter((d, j) => j !== i && d * 0.82 < far[i]!).length < 4); };
+  const shines = (x: number, floor: number, z: number, lx: number, lz: number) => wins(x, floor, z).some((l) => l.x === lx && l.z === lz);
+  const within = (l: { x: number; y: number; z: number }, name: Room) => { const b = s.blocks[rooms.indexOf(name)]!; return l.x > b.x && l.x < b.x + b.w && l.y > b.y && l.y < b.y + b.h && l.z > b.z && l.z < b.z + b.d; };
+  expect(rooms.filter((name) => !wins(...spots[name]).some((l) => within(l, name)))).toEqual([]);
+  // The foot of the stairs from their top, the far end of the passage, the clean room behind the lab's dark half; down the corridor, into control, and back out of it; the way out's stairs from the lobby; over the door, and the guard's window, from the yard.
+  expect([shines(0, 0, -14200, 0, -22750), shines(2200, -3000, -22500, 11400, -22500), shines(2400, 0, -5300, 11200, -8300),
+    shines(0, 0, 2600, 0, -4200), shines(0, 0, 2600, 4500, 0), shines(6800, 0, 1800, 0, 1000), shines(15000, 0, -12000, 15000, -17500), shines(1500, -50, 18000, 0, 8980), shines(1500, -50, 18000, 4200, 6000)]).toEqual(Array(9).fill(true));
 });
 
 it("has water 15 cm deep on the lower floor, and none above", () => {
@@ -170,7 +234,7 @@ it("uses what the note says", async () => {
   const used = new Set([...[...s.zones!.filter((z) => z.kind !== "boundary"), ...s.signs!.filter((g) => g.action !== "none"), ...s.effects!].map((e) => e.channel), ...s.rules!.map((r) => r.channel)].filter(Boolean));
   expect({ pieces: s.blocks.length, models: s.models!.length, copies, lights: s.lights.length, marks: s.decals!.length, signs: s.signs!.length, signals: used.size,
     rules: s.rules!.length, crates, effects: s.effects!.length, volumes: s.zones!.length, strokes: world.edits.length })
-    .toEqual({ pieces: 43, models: 8, copies: 64, lights: 24, marks: 48, signs: 16, signals: 14, rules: 8, crates: 8, effects: 24, volumes: 24, strokes: 19 });
+    .toEqual({ pieces: 157, models: 8, copies: 64, lights: 24, marks: 37, signs: 16, signals: 14, rules: 8, crates: 8, effects: 24, volumes: 21, strokes: 19 });
 });
 
 it("costs what the note says, counted from what builds the shapes", async () => {
@@ -205,8 +269,9 @@ it("costs what the note says, counted from what builds the shapes", async () => 
   bytes.poses = await without((r) => { for (const a of r.studio!.models!) a.poses.length = 1; });
   bytes.crates = await without((r) => { r.studio!.effects = r.studio!.effects!.filter((e) => e.kind !== "Crate"); });
   bytes.edits = await without((r) => { r.edits = []; });
-  expect({ building, terrain, copies, water }).toEqual({ building: { draws: 2, triangles: 2472 }, terrain: { draws: 93, triangles: 248416 }, copies: { draws: 24, triangles: 8168 }, water: 512 });
+  bytes.paint = await without((r) => { r.studio!.paint!.finishes = {}; delete r.studio!.paint!.tile; });
+  expect({ building, terrain, copies, water }).toEqual({ building: { draws: 2, triangles: 3840 }, terrain: { draws: 93, triangles: 248416 }, copies: { draws: 16, triangles: 14140 }, water: 512 });
   // Another zlib packs a little differently, so to the nearest few per cent only.
-  const note = { whole: 8448, blocks: 988, models: 2656, poses: 532, lights: 336, decals: 800, signs: 612, zones: 488, rules: 208, effects: 824, crates: 156, edits: 600 };
+  const note = { whole: 13932, blocks: 2872, models: 5432, poses: 552, lights: 416, decals: 800, signs: 628, zones: 452, rules: 204, effects: 836, crates: 160, edits: 592, paint: 608 };
   for (const [k, n] of Object.entries(note)) expect(Math.abs(bytes[k]! - n), k + " " + bytes[k]).toBeLessThan(40 + n * 0.05);
 }, 60_000);

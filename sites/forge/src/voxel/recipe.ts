@@ -17,6 +17,7 @@ export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeB
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
+import { since22 } from "../decal-data.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
 export { SCHEMA } from "./strokes.js";
@@ -46,6 +47,7 @@ export { SCHEMA } from "./strokes.js";
  *  20: rooms with walls taken out (`gone`), 2026-12-24. Written since the release after that one.
  *  22: a material on one wall, floor or ceiling of a room (`skins`), 2026-12-23. Read, kept and drawn; the tool that
  *      writes one is still closed.
+ *      Also the marks Split, Hairline and Settling.
  *  23: models that know what they fit (`fit`), copies fastened to a building (`fix`) and lasting numbers on building pieces
  *      (`id`), 2026-12-23. Read, kept and drawn; the tool stays out of the menus for a round.
  *  24: stairs between rooms, rooms without an entrance, dug into the ground or with a ceiling (`stairs`, `closed`, `dug`, `lid`). Read first, written a round later.
@@ -54,7 +56,7 @@ export const FORMAT = 24;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   if (studio?.stairs?.length || studio?.blocks.some(b=>b.closed || b.dug || b.lid)) return 24;
   if (studio?.blocks.some(b=>b.id) || studio?.models?.some(a=>a.model.fit || a.poses.some(p=>p.fix))) return 23;
-  if (studio?.blocks.some(b=>b.skins)) return 22;
+  if (studio?.blocks.some(b=>b.skins) || studio?.decals?.some(d=>since22.includes(d.kind))) return 22;
   if (studio?.blocks.some(b=>b.gone)) return 20;
   if (studio?.light) return 19;
   if (studio?.waters?.length) return 18;

@@ -1,9 +1,11 @@
 import * as T from "three";
 import { designs, type Decal } from "./decal-data.js";
 import type { Blockout } from "./blockout.js";
-function atlas() {
+/** The kinds before the three newer cracks. A world with only these keeps a sheet of exactly these, as it always was. */
+const FIRST = 9;
+function atlas(count: number) {
   const c = document.createElement("canvas");
-  c.width = designs.length * 256;
+  c.width = count * 256;
   c.height = 256;
   const g = c.getContext("2d")!;
   let seed = 1000;
@@ -95,9 +97,52 @@ function atlas() {
     g.fillStyle=rand()<.8?"#100c09a0":"#8c827553";
     g.fillRect(Math.cos(a)*r,Math.sin(a)*r,rand()*6+1,rand()*3+1);
   }
+  if (count > FIRST) cracks(g, rand);
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
   return map;
+}
+/** Split, Hairline and Settling, each in the next square: one long break, thin forks, and steps as a wall that sinks breaks in. */
+function cracks(g: CanvasRenderingContext2D, rand: () => number) {
+  g.lineCap = g.lineJoin = "round";
+  // From one point to another in short, crooked pieces, thin at the ends or from `wide` down to nothing.
+  const run = (x0: number, y0: number, x1: number, y1: number, wide: number, sway: number, fork = 0, ends = true) => {
+    const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 6)), a = Math.atan2(y1 - y0, x1 - x0);
+    let x = x0, y = y0, off = 0;
+    for (let i = 1; i <= n; i++) {
+      off = (off + (rand() - 0.5) * sway) * 0.93;
+      const t = i / n, u = x0 + (x1 - x0) * t - Math.sin(a) * off, v = y0 + (y1 - y0) * t + Math.cos(a) * off;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(u, v);
+      g.lineWidth = 0.5 + wide * (ends ? Math.sin(Math.PI * t) ** 0.6 : 1 - t) * (0.55 + 0.6 * rand());
+      g.stroke();
+      if (rand() < fork) {
+        const turn = a + (rand() < 0.5 ? -1 : 1) * (0.5 + 0.6 * rand()), far = 14 + 26 * rand();
+        run(u, v, u + Math.cos(turn) * far, v + Math.sin(turn) * far, wide * 0.45, sway * 0.7, 0, false);
+      }
+      x = u;
+      y = v;
+    }
+  };
+  g.translate(256, 0);
+  g.strokeStyle = "#1b1715e0";
+  run(-14, -116, 12, 114, 2.8, 9, 0.16);
+  g.translate(256, 0);
+  g.strokeStyle = "#1f1a17b8";
+  run(-112, -78, -8, -6, 1.1, 8, 0.1);
+  run(-8, -6, 108, 26, 0.9, 8, 0.14, false);
+  run(-8, -6, 34, 104, 1, 9, 0.12, false);
+  run(-60, -42, -84, 52, 0.7, 7, 0, false);
+  g.translate(256, 0);
+  g.strokeStyle = "#1b1715d0";
+  for (let i = 0, x = -108, y = -70; i < 5; i++) {
+    const w = 34 + 16 * rand(), h = 22 + 12 * rand(), to = Math.min(108, x + w);
+    run(x, y, to, y + 3, 1.7 - 0.2 * i, 4, 0.05, false);
+    if (to < 108) run(to, y + 3, to + 3, y + h, 1.9 - 0.2 * i, 4, 0.04, false);
+    x = to + 3;
+    y += h;
+  }
 }
 export class Stickers {
   kind: Decal["kind"] = "Crack";
@@ -126,6 +171,7 @@ export class Stickers {
   }
   erase = false;
   private mesh?: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
+  private kinds = FIRST;
   private signature = "";
   constructor(private group: T.Group) {}
   place(b: Blockout, at: T.Vector3) {
@@ -159,10 +205,16 @@ export class Stickers {
       if (this.mesh) this.mesh.visible = false;
       return;
     }
+    const kinds = list.some((d) => designs.indexOf(marks?.[d.kind] ?? d.kind) >= FIRST) ? designs.length : FIRST;
+    if (this.mesh && this.kinds !== kinds) {
+      this.mesh.material.map?.dispose();
+      this.mesh.material.map = atlas(kinds);
+    }
+    this.kinds = kinds;
     const mesh = (this.mesh ??= new T.Mesh(
       new T.BufferGeometry(),
       new T.MeshLambertMaterial({
-        map: atlas(),vertexColors:true,
+        map: atlas(kinds),vertexColors:true,
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
@@ -208,7 +260,7 @@ export class Stickers {
             pz / 1000 + n.z * 0.003,
           );
           rgba.push(color.r,color.g,color.b,(d.opacity??100)/100);
-          uv.push((designs.indexOf(marks?.[d.kind]??d.kind) + 0.01 + u * 0.98) / designs.length, v);
+          uv.push((designs.indexOf(marks?.[d.kind]??d.kind) + 0.01 + u * 0.98) / kinds, v);
           const k = valid.length - 1,
             l = k - steps - 1;
           if (i && j && valid[k] && valid[k - 1] && valid[l] && valid[l - 1])
