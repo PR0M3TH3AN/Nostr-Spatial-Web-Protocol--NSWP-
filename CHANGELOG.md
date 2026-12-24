@@ -5,6 +5,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **A comment isn't lost where this browser's store is full.** "Comment to an agent" says so as soon as the pen is out, and not after the words are said. **Save for later** then keeps the words on the sheet and says why, and **Send to an agent** works without saving.
+- **"Comment to an agent" shows its card on pages with strict rules for styles too.** On BitPortal's own pages, on a computer or phone, the card stood unseen behind the room while the pen took the presses. A world whose rules allow inline styles had no fault.
+- **A double click on Done no longer throws a comment away.** "Throw away" comes up where "Done" stood; for half a second after such a change, what sends or throws away takes no press.
 
 ## 0.181.0
 

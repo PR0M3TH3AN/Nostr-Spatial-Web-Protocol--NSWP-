@@ -14,6 +14,9 @@
 //      still opens the menu, and gives the world its presses back. Done brings the keyboard; two letters; the board
 //      with the words, before the eyes and under the hands; Send, and Save for later, by the trigger.
 //
+//   5. Under the strict rule for styles that BitPortal's own pages have: the card stands in front of the world, and a
+//      double click on Done throws nothing away.
+//
 // Real: the Gallery as built, its kit and its own content rules, Chrome, every press by mouse, finger, key or trigger.
 // Made up: the client above, a sign-in address with nobody signed in, and the headset with its hands (iwer). Sealed: no
 // name resolves, and no relay is answered or stood in for. Nothing here says that a window may open from a press: the
@@ -22,7 +25,7 @@
 // Fails on any fault on the page or its console (but for what the seal itself refused) and on any dialog of the browser's.
 // Pictures go to SHOTS (comment-tool-*.png), never into a commit. About a minute and a half.
 //
-//   npm run build && npm run trial -- trials/comment-tool.mjs            (one part: PART=desk, phone, frame, full or headset)
+//   npm run build && npm run trial -- trials/comment-tool.mjs            (one part: PART=desk, phone, strict, frame, full or headset)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fulfill, GRAPHICS, headsetFrames, openArmMenu, releaseRead, ROOT as NSWP, SEALED, SHOTS, siteRules } from "./lib.mjs";
@@ -185,7 +188,10 @@ timer.unref();
 /** Pictures are looked at here, away from the world and its rules. */
 const lens = await (await browser.newContext()).newPage();
 
-async function visit(name, { framed = false, headset = false, phone = false } = {}) {
+/** The world's own rules, with the strict one for styles that BitPortal's pages have: no <style> element, no style="". */
+const strictRules = (path) => Object.fromEntries(Object.entries(siteRules(DIST)(path)).map(([k, v]) => [k, /^content-security-policy$/i.test(k) ? v.replace(/style-src[^;]*/, "style-src 'self'") : v]));
+
+async function visit(name, { framed = false, headset = false, phone = false, strict = false } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } }) });
   // Casual, as a visitor who has answered the question once; what a part sets later stays.
   await ctx.addInitScript(() => {
@@ -210,7 +216,7 @@ async function visit(name, { framed = false, headset = false, phone = false } = 
     if (url.pathname === "/favicon.ico") return fulfill(route, { status: 204 });
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
-    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: strict ? strictRules(url.pathname) : siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -493,6 +499,32 @@ const parts = {
     const v = await visit("phone", { phone: true });
     await flatVisit(v, "phone", "Wade east, 3 steps.");
     v.clean();
+    await v.ctx.close();
+  },
+
+  async strict() {
+    const v = await visit("strict", { strict: true });
+    await v.until(() => v.hud().getByRole("button", { name: "Menu", exact: true }).first().isVisible(), 15000);
+    await v.ev(() => window.__nswpTest.face(0, -20));
+    await v.openMenu();
+    await v.pickRow();
+    await v.until(v.cardUp);
+    await v.page.waitForTimeout(300);
+    const stands = () => v.ev(() => {
+      const host = document.querySelector("[data-nswp-comment]"), r = host.shadowRoot.querySelector("section").getBoundingClientRect();
+      return { position: getComputedStyle(host).position, front: document.elementFromPoint(r.x + r.width / 2, r.y + 12) === host, bottom: r.bottom, high: innerHeight };
+    });
+    const at = await stands();
+    check("strict: where a page may add no style of its own, the card still stands in front of the world, in view", at.position === "fixed" && at.front && at.bottom <= at.high, at);
+    await v.drag(await v.pixel([-0.6, 0, 0.5]), await v.pixel([0.7, 0, 0.5]));
+    const b = await v.button("Done").boundingBox();
+    await v.page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+    await v.page.waitForTimeout(300);
+    check("strict: a double click on Done asks for the words, and throws nothing away", (await v.title()) === "Your comment" && (await v.comments()).kept.length === 1, { title: await v.title(), kept: (await v.comments()).kept.length });
+    await v.shot("strict-words");
+    await v.page.waitForTimeout(600);
+    await v.pressCard("Throw away");
+    check("strict: a press on Throw away a moment later does", !!(await v.until(async () => !(await v.cardUp()) && !(await v.comments()).kept.length)), await v.comments());
     await v.ctx.close();
   },
 
