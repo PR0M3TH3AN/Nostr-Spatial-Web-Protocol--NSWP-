@@ -67,7 +67,13 @@ export function fromPieces(parts: ReadonlyMap<string, Uint8Array>): { recipe: Re
 export async function writeVersion(r: Recipe, made: Made, edits: readonly EditRecord[], before?: Written) {
   if (!streamed.open) throw Error("Versions in parts aren't written by this Forge.");
   if (!covers(holds(made), Object.fromEntries(edits.map((e) => [e.by, numberOf(e.n).n])))) throw Error("These edits aren't in this version.");
-  return packVersion(piecesOf(r, made, inOrder([...edits])), { is: await stampOf(r, made), from: made.from, holds: holds(made) }, before);
+  // Once they are folded nobody can check it any more: all they were built on is in it, and none in the middle is left out.
+  const all = inOrder([...edits]), last = new Map<string, number>();
+  for (const e of all) {
+    if (!covers(holds(made), e.knew ?? {}) || (last.has(e.by) && last.get(e.by) !== e.prev)) throw Error("An edit that these were built on isn't in this version.");
+    last.set(e.by, numberOf(e.n).n);
+  }
+  return packVersion(piecesOf(r, made, all), { is: await stampOf(r, made), from: made.from, holds: holds(made) }, before);
 }
 /** A version from its newest file, and those it names. It is what it says it is, or this throws. */
 export async function readVersion(file: Uint8Array, get: (hash: string) => Promise<Uint8Array>): Promise<{ recipe: Recipe; made: Made; edits: EditRecord[]; written: Written; list: List }> {

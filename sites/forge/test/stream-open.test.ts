@@ -30,7 +30,7 @@ function account() {
   };
   const publish = async (urls: string[], e: NostrEvent) => { db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }; };
   const cloud = () => { const c = new Cloud(signer, query, publish); c.waits = [0, 1, 1, 1]; return c; };
-  return { cloud, asked, signed, calls, net, put: (slot: string, data: string) => publish(["x"], seal(slot, data)) };
+  return { cloud, asked, signed, calls, net, put: (slot: string, data: string) => publish(["x"], seal(slot, data)), write: (slot: string, data: string) => { const e = seal(slot, data); void publish(["x"], e); return e; } };
 }
 const stroke = (n: number) => ({ id: n, op: "dig" as const, pointsMm: [[n * 1000, 0, 0]] as [number, number, number][], radiusMm: 1500 });
 const strokes = (n: number): Recipe => normalize({ ...newRecipe(5), edits: Array.from({ length: n }, (_, i) => stroke(i + 1)) });
@@ -251,4 +251,39 @@ test("a world without names is stored on the device as ever", async () => {
   const lib = new Library(device, null), doc = await docOf(strokes(3));
   await lib.put(doc.info, doc.recipe, true);
   expect(await device.body(lib.prefix + doc.info.root)).toBe(recipeText(doc.recipe));
+});
+
+test("an agent built on the person's last edit, and that one is lost here: shut with words, and whole with the slot", async () => {
+  const { cloud, put } = account(), { doc, on } = await drawn(), w = doc.info.world, base = { recipe: doc.recipe, made: doc.made! };
+  streamed.open = true;
+  const at = await Lasting.open(doc.recipe, doc.made, { name: "Robin", kind: "person" }, true), bot = at.names.author({ name: "Builder", kind: "agent" });
+  const one = at.change(strokes(2), on)!, last = at.change(strokes(3), on)!, built = at.change(strokes(4), on, bot)!;
+  expect([one.knew, last.knew]).toEqual([undefined, undefined]);
+  expect([built.prev, built.knew]).toEqual([0, { [at.tag]: Number(last.n.split("-")[1]) }]);
+  for (const e of [one, built]) await keepEdit(pubkey, w, e);
+  expect((await withOurs(pubkey, w, base)).shut).toContain("some of them are missing here");
+  await put(editsSlot(w), await packEdits(on, [one, last]));
+  const got = (await withTheirs(pubkey, w, base, base, () => cloud().edits(w)))!;
+  expect(got.shut).toBeUndefined();
+  expect(got.recipe).toEqual(strokes(4));
+});
+
+test("what the trials put into a page and into the made-up account opens as it says", async () => {
+  // @ts-expect-error a script of the trials
+  const t = await import("../../../trials/forge-lasting.mjs");
+  const page = { evaluate: (work: (a: unknown) => unknown, a: unknown) => work(a) }, says = { whole: undefined, none: undefined, missing: "some of them are missing here", newer: "can't read yet" };
+  for (const who of [null, pubkey]) for (const [edits, words] of Object.entries(says)) {
+    const w = await t.lastingWorld("Hills"), lib = new Library(device, who), { cloud, write } = account(), kept = { write, read: () => undefined };
+    await t.onDevice(page, w, { edits, who });
+    await device.prepare(lib.prefix);
+    const row = lib.list().find((r) => r.world === w.info.world)!, base = (await lib.get(row))!, ours = await withOurs(who, w.info.world, base);
+    if (words) expect(ours.shut, edits).toContain(words); else expect(ours.shut, edits).toBeUndefined();
+    expect(await stateRoot(ours.recipe), edits).toBe(edits === "whole" ? w.wholeRoot : w.info.root);
+    const event = await t.inAccount(kept, w, { edits });
+    const doc = await cloud().exact(event), clean = { recipe: doc.recipe, made: doc.made! };
+    const theirs = await withTheirs(id(), w.info.world, clean, clean, () => cloud().edits(w.info.world));
+    if (words) expect(theirs!.shut, edits).toContain(words); else expect(theirs?.shut, edits).toBeUndefined();
+    if (edits === "whole") expect(await stateRoot(theirs!.recipe)).toBe(w.wholeRoot);
+    expect((await cloud().index()).map((r) => r.world)).toEqual([w.info.world]);
+  }
 });

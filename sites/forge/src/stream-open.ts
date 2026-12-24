@@ -14,15 +14,15 @@ export type Opened = Base & { kept?: Base; shut?: string };
 
 /**
  * The edits that aren't in this version yet. Ones made on a version this one doesn't come from can't be put onto it, nor
- * ones whose author made another before them that isn't here. Give it all there are: one place may have what another lacks.
+ * ones that were built on another that isn't here (`prev`, `knew`). Give it all there are: one place may have what another lacks.
  */
 export async function missing(edits: readonly EditRecord[], { recipe, made }: Base): Promise<{ edits: EditRecord[]; stamp: string }> {
   const has = holds(made), left = edits.filter((e) => !covers(has, { [e.by]: numberOf(e.n).n }));
   if (!left.length) return { edits: [], stamp: "" };
   const stamp = await stampOf(recipe, made), known = new Set([stamp, ...(made?.from ?? [])]);
   if (!made || left.some((e) => !hash(e.on) || !known.has(e.on))) throw new Apart();
-  const here = new Set(left.map((e) => e.n));
-  if (left.some((e) => !covers(has, { [e.by]: e.prev! }) && !here.has(e.by + "-" + e.prev))) throw new Gap();
+  const here = new Set(left.map((e) => e.n)), is = (by: string, n: number) => covers(has, { [by]: n }) || here.has(by + "-" + n);
+  if (left.some((e) => !is(e.by, e.prev!) || Object.entries(e.knew ?? {}).some(([by, n]) => !is(by, n)))) throw new Gap();
   return { edits: left, stamp };
 }
 /** The version with every edit since, each once. Nothing where there is none. */

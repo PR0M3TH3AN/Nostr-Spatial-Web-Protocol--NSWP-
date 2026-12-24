@@ -134,6 +134,9 @@ test("what this Forge can't read is said, and never put onto a world", async () 
   await expect(readEdits("{")).rejects.toThrow("This world has newer changes that this Forge can't read yet. Reload to get the newest Forge.");
   // One that doesn't say what came before it.
   await expect(readEdits(await packEdits(s.stamp, s.edits.map(({ prev, ...e }, i) => (i === 5 ? e : { ...e, prev }))))).rejects.toBeInstanceOf(NewerForm);
+  const tag = "aaaaaaaaaaaa";
+  for (const knew of [{ [s.edits[5].by]: 1 }, { [tag]: 0 }, { [tag]: 1.5 }, { [tag]: "1" }, { "no tag": 1 }, [], null, 3])
+    await expect(readEdits(await packEdits(s.stamp, s.edits.map((e, i) => (i === 5 ? { ...e, knew } as any : e)))), JSON.stringify(knew)).rejects.toBeInstanceOf(NewerForm);
   const odd = structuredClone(s.edits);
   (odd[3].steps[0] as any)[1] = "cloud";
   await expect(readEdits(await packEdits(s.stamp, odd))).rejects.toBeInstanceOf(NewerForm);
@@ -146,9 +149,9 @@ test("an edit that is missing in the middle is seen, and one that another place 
   const s = await session(rich(), 30, 5), base = { recipe: s.start, made: s.made }, mine = s.edits.filter((e) => e.by === s.hand);
   expect(mine[0].prev).toBe(0);
   for (const [i, e] of mine.entries()) if (i) expect(e.prev).toBe(numberOf(mine[i - 1].n).n);
-  // Each but the last of its author: nothing after that one says it was there.
-  const last = new Set([s.hand, s.bot].map((t) => s.edits.filter((e) => e.by === t).at(-1)!.n));
-  for (const e of s.edits.filter((e) => !last.has(e.n))) await expect(missing(s.edits.filter((o) => o !== e), base), e.n).rejects.toBeInstanceOf(Gap);
+  // Each that another was built on, by the same author or not. The very last one nobody names.
+  for (const e of s.edits.slice(0, -1)) await expect(missing(s.edits.filter((o) => o !== e), base), e.n).rejects.toBeInstanceOf(Gap);
+  expect((await missing(s.edits.slice(0, -1), base)).edits).toHaveLength(s.edits.length - 1);
   // This device has the first three, the account the first two and those after the third.
   const [a, b, c, d, f] = mine, others = s.edits.filter((e) => e.by === s.bot || !mine.slice(0, 5).includes(e));
   const got = await missing(inOrder([a, b, c], [a, b, d, f, ...others]), base);
@@ -157,6 +160,30 @@ test("an edit that is missing in the middle is seen, and one that another place 
   // The one before stands in the version already.
   const half = (await newest(base, s.edits.slice(0, 12)))!;
   expect((await missing(s.edits.slice(12), half)).edits).toHaveLength(18);
+});
+
+test("an edit names only what is new to its author, and somebody alone names nothing", async () => {
+  const s = await session(rich(), 40, 6), taken = new Map<string, Record<string, number>>(), last: Record<string, number> = {};
+  for (const e of s.edits) {
+    const other = e.by === s.hand ? s.bot : s.hand, fresh = (last[other] ?? 0) > (taken.get(e.by)?.[other] ?? 0);
+    expect(e.knew, e.n).toEqual(fresh ? { [other]: last[other] } : undefined);
+    last[e.by] = numberOf(e.n).n;
+    taken.set(e.by, { ...last });
+  }
+  expect(s.edits.filter((e) => e.knew).length).toBeGreaterThan(3);
+  // One that came from elsewhere: named once, by whoever draws next.
+  const start = rich(), at = await Lasting.open(start, undefined, person, true), roll = dice(3), draw = (r: Recipe): Recipe => { for (;;) try { const t = change(r, roll); if (JSON.stringify(t) !== JSON.stringify(r)) return t; } catch { /* refused */ } };
+  const one = draw(start), two = draw(one), tag = "aaaaaaaaaaaa";
+  at.heard([{ v: 1, n: tag + "-7", by: tag, prev: 0, t: 9, at: 1, on: "", steps: [] }]);
+  expect(at.change(one, "")).toMatchObject({ knew: { [tag]: 7 }, t: 10 });
+  expect(at.change(two, "")!.knew).toBeUndefined();
+  // What the version holds that an edit is made on needn't be named. What came while it was being saved must be.
+  const bot = at.names.author(agent), made = at.table(two), three = draw(two), four = draw(three), five = draw(four), hand = at.change(three, "")!;
+  at.saved("kept", made);
+  expect(at.change(four, "kept", bot)!.knew).toEqual({ [at.tag]: numberOf(hand.n).n, [tag]: 7 });
+  const all = at.table(four), other = at.names.author(agent);
+  at.saved("again", all);
+  expect(at.change(five, "again", other)!.knew).toEqual({ [tag]: 7 });
 });
 
 test("a version that has them all needs none of them", async () => {

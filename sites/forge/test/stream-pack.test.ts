@@ -110,6 +110,18 @@ test("a world as parts and back: the same world, with its names, and a small cha
   }
 });
 
+test("a version isn't written without all that its edits were built on", async () => {
+  streamed.open = true;
+  const line = (n: number) => normalize({ ...newRecipe(1), edits: Array.from({ length: n }, (_, i) => ({ id: i + 1, op: "dig" as const, radiusMm: 1500, pointsMm: [[i * 1000, 0, 0]] as [number, number, number][] })) });
+  const names = await Lasting.open(line(0), undefined, { name: "Robin", kind: "person" }, true), bot = names.names.author({ name: "Builder", kind: "agent" }), on = await stampOf(line(0), names.table(line(0)));
+  const edits = [1, 2, 3].map((n) => names.change(line(n), on)!), built = names.change(line(4), on, bot)!, made = names.table(line(4));
+  await writeVersion(line(4), made, [...edits, built]);
+  await expect(writeVersion(line(4), made, [edits[0]!, edits[2]!, built])).rejects.toThrow("built on");
+  await expect(writeVersion(line(4), made, [...edits, { ...built, knew: { aaaaaaaaaaaa: 5 } }])).rejects.toThrow("built on");
+  // Those folded in the version before needn't come along again.
+  await writeVersion(line(4), made, [edits[2]!, built]);
+});
+
 test("this Forge writes none of it", async () => {
   const r = normalize(newRecipe(1)), made = (await Lasting.open(r, undefined, { name: "x", kind: "person" })).table(r);
   expect(streamed.open).toBe(false);

@@ -4,7 +4,7 @@
  * rooms) names it here instead, since places shift when somebody else adds something.
  */
 import type { Asset } from "./studio-assets.js";
-import { holds, MOST_FROM, namesIn, numberOf, runsOf, stampOf, type Made, type Named } from "./lasting-table.js";
+import { covers, holds, MOST_FROM, namesIn, numberOf, runsOf, stampOf, type Made, type Named } from "./lasting-table.js";
 import { checked } from "./library.js";
 import type { Recipe, Stroke } from "./voxel/recipe.js";
 import type { Studio } from "./voxel/studio.js";
@@ -97,10 +97,15 @@ export class Lasting {
   private from: string[];
   private told: World;
   private t = 0;
+  /** The last edit of each author this page knows of, and what each author here had taken up of the others' with theirs. */
   private last = new Map<string, number>();
+  private taken = new Map<string, Map<string, number>>();
+  /** What the version holds that edits are made on: whoever has that one has those, so no edit names them. */
+  private base: { on: string; has: Record<string, number> };
   private constructor(r: Recipe, made: Made | undefined, who: Author, stamp: string, private record: boolean) {
     this.at = r;
     this.from = [stamp, ...(made?.from ?? [])].slice(0, MOST_FROM);
+    this.base = { on: stamp, has: made ? holds(made) : {} };
     if (made) {
       for (const [tag, last, kind, name] of made.authors) this.names.known(tag, { name, kind: kind ? "agent" : "person" }, last);
       const all = namesIn(made);
@@ -117,7 +122,14 @@ export class Lasting {
   private world() { return readWorld(this.at, (p) => this.names.of(p)!); }
   private follow(r: Recipe, by = this.tag) { if (r !== this.at) { this.names.followAll(this.at, r, by); this.at = r; } }
   /** Edits that are in what is shown: whatever is done from now on comes after them. */
-  heard(edits: readonly EditRecord[]) { for (const e of edits) this.t = Math.max(this.t, e.t ?? 0); }
+  heard(edits: readonly EditRecord[]) {
+    for (const e of edits) {
+      this.t = Math.max(this.t, e.t ?? 0);
+      this.last.set(e.by, Math.max(this.last.get(e.by) ?? 0, numberOf(e.n).n));
+    }
+  }
+  /** A version with this table and stamp was kept, and the next edits are made on it. Without this they name more than they need. */
+  saved(on: string, made: Made) { this.base = { on, has: holds(made) }; }
   /** The table for the world as it stands now. Those who made nothing in it aren't named. */
   table(r: Recipe): Made {
     this.follow(r);
@@ -132,9 +144,11 @@ export class Lasting {
     this.told = now;
     if (!steps.length) return;
     const { name, kind } = this.names.authors.get(by)!;
-    const n = this.names.next(by), prev = this.last.get(by) ?? 0;
+    const n = this.names.next(by), prev = this.last.get(by) ?? 0, before = this.taken.get(by), has = on === this.base.on ? this.base.has : {};
+    const news = [...this.last].filter(([tag, last]) => tag !== by && last > (before?.get(tag) ?? 0) && !covers(has, { [tag]: last })), knew = news.length ? { knew: Object.fromEntries(news) } : {};
     this.last.set(by, numberOf(n).n);
-    return { v: 1, n, by, who: { name, kind }, prev, t: ++this.t, at, on, steps };
+    this.taken.set(by, new Map(this.last));
+    return { v: 1, n, by, who: { name, kind }, prev, ...knew, t: ++this.t, at, on, steps };
   }
 }
 export { numberOf, type AnySort };
