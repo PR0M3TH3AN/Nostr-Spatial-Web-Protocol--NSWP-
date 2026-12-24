@@ -259,7 +259,7 @@ export function createSaidLine(controls: Controls): SaidLine {
       if (on) noteHit(raycaster, on);
       return !!on;
     },
-    board: () => (more && !opened && words && object.visible ? { surface: object, width: 1, height: 1, boxes: [{ id: SAID_MORE, ...moreAt }], areas: [moreAt], menu: false } : null),
+    board: () => (more && !opened && words && object.visible ? { surface: object, width: 1, height: 1, boxes: [{ id: SAID_MORE, ...moreAt, careful: true }], areas: [moreAt], menu: false } : null),
     update(dt, head, facing, parent, presenting, beside) {
       if (!presenting || !words) {
         object.visible = false;

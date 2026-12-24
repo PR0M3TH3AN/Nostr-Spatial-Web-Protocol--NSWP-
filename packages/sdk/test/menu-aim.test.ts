@@ -675,6 +675,16 @@ describe("the word More on a line just said gives way to what is behind it", () 
     expect(look()).toMatchObject({ on: { id: "said-more" }, says: "button" });
   });
 
+  it("only the word itself: neither the words before it nor a place just beside it", () => {
+    const { r } = said();
+    const { b, box } = middleOf(r, "said-more");
+    expect(box.careful).toBe(true);
+    const y = box.y + box.h / 2;
+    for (const x of [box.x - 0.02, box.x - 0.2, box.x + box.w + 0.02, 0.01, 0.99]) {
+      expect(r.aim.pick(rayTo(boardPoint(b, x, y, new THREE.Vector3()))), `at ${x}`).toBeNull();
+    }
+  });
+
   it("the door gone, More is there again", () => {
     const { ray, look, door, r } = said();
     look(door);
