@@ -36,20 +36,25 @@ be stood in, the far end opens and they walk out. At no moment is there an empty
    been drawn out of sight (that check exists).
 3. **BitBrowser draws the same stars between the pages,** in place of its dark loading door. The next address, how far it
    has loaded and the way back stay as they are, in front of the stars.
-4. **On a screen, inside BitPortal's frame,** the next world loads in a second frame behind the stars, and takes the
-   first one's place when it says it is ready.
+4. **On a screen, inside BitPortal's frame,** BitPortal's own page draws the stars over the frame from the first step to
+   the last, and the next world loads in that frame under them. One frame is enough: nobody can see what changes under
+   the stars, and a second one would cost a second world's memory. They open when the world says it is ready to be stood
+   in; a world that can't say so is shown as soon as it says it is there, as today. A door inside a world first sends its
+   frame to the Airlock, and that stretch is dark too: the world has to tell BitPortal's page that it is leaving.
 5. **In BitBrowser the next world loads fully behind the running one.** The world being left keeps its session and its
    stars until the next is ready, and then they change places. This is the owner's idea whole. It is engine work, so it
    comes after the engine's update.
 
-Steps 1 to 3 take the dark moment away. Steps 4 and 5 take away the change of pages itself.
+Steps 1 to 3 together take the dark moment away in a headset, and step 4 does on a screen. Step 3 alone leaves the next
+world's dark room. Step 5 takes away the change of pages itself. Steps 4 and 5 need the same word from a world, "ready",
+so it is made once for both.
 
 ## Rules
 
 - Loading starts when the visitor walks in, never for looking at a door. The door's check comes first, as today.
 - A world loading out of sight makes no sound, joins no room, asks for nothing and counts no visit until it is shown.
 - A world that doesn't come, or takes too long, says so among the stars with the way back. Nobody waits without words.
-- Two worlds at once need memory. Where there is too little, steps 4 and 5 fall back to steps 1 to 3.
+- Two worlds at once need memory. Where there is too little, step 5 falls back to steps 1 to 3.
 
 ## Done looks like
 
