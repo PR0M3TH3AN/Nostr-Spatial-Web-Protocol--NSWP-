@@ -276,7 +276,8 @@ function shell(b: Block, pts: Point[]) {
   const { h, y, thickness: t } = b,
     half = t / 2;
   const style = roomStyle(b),
-    sign = winding(pts);
+    sign = winding(pts),
+    gone = (i: number) => !!b.gone?.includes(i);
   const joints = sides(pts, t, true);
   // Preserve the exact floor bounds of early, unfitted sketches.
   const rim =
@@ -289,13 +290,13 @@ function shell(b: Block, pts: Point[]) {
   const out: Solid[] = [{ rim, bottom: y - Math.max(t, b.base ?? 0), top: y, support: true, role: "foundation" }];
   for (let i = 0; i < pts.length; i++) {
     const { length, at } = edgeFrame(pts, i, sign);
-    const [a, c] = joints[i],
-      [d, e] = joints[(i + 1) % pts.length];
     const door = i === b.sketch!.entrance;
-    // Keep the opening between the two mitres, even at acute corners.
-    const spare = Math.max(t, distance(a, pts[i]), distance(d, pts[(i + 1) % pts.length]));
-    const span = length - 2 * spare;
-    const window = !door && b.windows && span >= 850;
+    const steps = () => {
+      if (!door || !b.steps) return;
+      const count = stairCount(b.steps);
+      for (let j = 0; j < count; j++)
+        box(length / 2 - 900, half + j * 320, 1800, 320, -b.steps, -Math.round(((j + 1) * b.steps) / (count + 1)), "step");
+    };
     const box = (u: number, v: number, w: number, depth: number, bottom: number, top: number, role: Solid["role"]) => {
       out.push({
         rim: [at(u, v), at(u + w, v), at(u + w, v + depth), at(u, v + depth)],
@@ -305,6 +306,17 @@ function shell(b: Block, pts: Point[]) {
         support: role === "step",
       });
     };
+    if (gone(i)) {
+      steps();
+      continue;
+    }
+    // Beside a wall that is gone there is nothing to mitre with: the end is square.
+    const [a, c] = gone((i + pts.length - 1) % pts.length) ? [at(0, -sign * half), at(0, sign * half)] : joints[i],
+      [d, e] = gone((i + 1) % pts.length) ? [at(length, -sign * half), at(length, sign * half)] : joints[(i + 1) % pts.length];
+    // Keep the opening between the two mitres, even at acute corners.
+    const spare = Math.max(t, distance(a, pts[i]), distance(d, pts[(i + 1) % pts.length]));
+    const span = length - 2 * spare;
+    const window = !door && b.windows && span >= 850;
     const manual=fitted(b,i,length,spare+250);
     if (!manual && !door && !window) out.push({ rim: [a, d, e, c], bottom: y, top: y + h, support: false });
     else {
@@ -354,11 +366,7 @@ function shell(b: Block, pts: Point[]) {
         }
       }
       out.push({ rim: [prevL, d, e, prevR], bottom: y, top: y + h, support: false });
-      if (door && b.steps) {
-        const count = stairCount(b.steps);
-        for (let j = 0; j < count; j++)
-          box(length / 2 - 900, half + j * 320, 1800, 320, -b.steps, -Math.round(((j + 1) * b.steps) / (count + 1)), "step");
-      }
+      steps();
     }
     if (b.trim) {
       const band = b.profile === "hull" ? 180 : 95;

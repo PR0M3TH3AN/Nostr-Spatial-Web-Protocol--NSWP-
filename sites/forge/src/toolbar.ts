@@ -2,6 +2,7 @@ import type { forgeWelcome } from "./welcome.js";
 import { fullscreenState } from "nswp-sdk/three";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
+import { chosen } from "./delete-chosen.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
@@ -50,6 +51,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     button:hover,button:focus-visible{background:#414141;border-color:var(--muted)}
     button:focus-visible{outline:2px solid var(--active);outline-offset:-2px}
     button:disabled{opacity:.44;cursor:default}
+    .delete:not(:disabled){color:#ff9d8f}
     button[aria-pressed=true]{background:var(--active);color:#141414;font-weight:650}
     button svg{height:17px;width:17px;flex-shrink:0;pointer-events:none}
     nav button{flex-shrink:0}
@@ -527,6 +529,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   divide();
   const undo = button("Undo", () => c.run("forge-undo"));
   const redo = button("Redo", () => c.run("forge-redo"));
+  const remove = button("Delete", () => c.run("forge-delete"));
+  remove.classList.add("delete");
   const label = (el: HTMLButtonElement, text: string) => {
     if (el.lastChild!.textContent !== text) el.lastChild!.textContent = text;
   };
@@ -710,6 +714,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (release.disabled !== idle) release.disabled = idle;
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
+    const it = chosen(f);
+    remove.disabled = !it;
+    remove.hidden = !wide.matches && !it;
+    remove.title = it ? "Delete the " + it.name + " (Delete key)" : "Choose something with Select first, then delete it";
     refresh();
     const symbol = f.view.active ? toolPaths.Pan : toolPaths.Clear;
     const path = release.querySelector("path")!;

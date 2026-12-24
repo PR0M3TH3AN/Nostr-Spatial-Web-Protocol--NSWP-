@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
 import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
-import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, type MenuSeen, type RayHit } from "nswp-sdk/three";
+import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
@@ -76,6 +76,8 @@ export interface WorldKit {
   /** When this frame began (`performance.now()`): before hands, panels, doors and people, not when the world's turn comes. */
   readonly frameAt?: number;
   editorRayBlocked?(slot: number): boolean;
+  /** How this visitor moves in a headset: which stick walks, and in steps or not. */
+  readonly comfort?: Comfort;
   editorCovered?(): boolean;
   closeDialogue?(): boolean;
   gameArm?(): THREE.Group | undefined;
@@ -1108,6 +1110,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
     },
+    get comfort() { return input?.comfort; },
     editorPaletteOpen: () => paletteOpen(),
     editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
     ...(cfg.site==="forge" && cfg.roomPresence===false ? {
@@ -3438,6 +3441,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         crossing.dragMove(hand, raycaster);
       }
       let seen = null as MenuSeen | null;
+      // What each hand asked is on of the world's. Both may be asked: only what the hand that has it is on is lit.
+      const onWorld: { door: number; tile: typeof tile; spot: { x: number; z: number } | null }[] = [];
       guard("pointing at the menu", () => {
         seen = menus.update(dt, camera, order.map((hand) => ({ hand, side: handSide[hand]!, down: triggerDown[hand]! })), {
           ray: (hand) => (rayFrom(controllers[hand]!), raycaster),
@@ -3451,16 +3456,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
               if (doorHit >= 0) keepHit(metDoor);
               const door = doorHit >= 0 && doorLit(doorFar(doorHit)) ? doorHit : -1;
               const offer = offerAt();
-              if (offer) tile = offer;
-              if (door >= 0) aimed = door;
               const spot = editorPointers || door >= 0 ? null : floorUnder();
-              if (spot) {
-                reticle.position.set(spot.x, 0.02, spot.z);
-                reticle.visible = VISITOR_DEFAULTS.handPointers;
-                // Dim while the last step is still being paid for: a press now would do nothing.
-                (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
-              }
-              // With a menu up, a hand on the floor behind it is on nothing: the other may be on the menu.
+              onWorld[hand] = { door, tile: offer, spot: spot && { x: spot.x, z: spot.z } };
+              // With a menu up, a hand on the floor behind it is on nothing.
               if (offer || door >= 0 || (spot && !menuUp)) found = { what: door >= 0 ? "door" : offer ? "offer" : "floor" };
             });
             guard("what is pointed at by a hand", () => {
@@ -3491,6 +3489,17 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         });
       });
       const on = seen?.on ?? null;
+      const its = on || seen?.hand == null ? undefined : onWorld[seen.hand];
+      if (its) {
+        aimed = its.door;
+        tile = its.tile;
+        if (its.spot) {
+          reticle.position.set(its.spot.x, 0.02, its.spot.z);
+          reticle.visible = VISITOR_DEFAULTS.handPointers;
+          // Dim while the last step is still being paid for: a press now would do nothing.
+          (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
+        }
+      }
       panelAimed = on?.of === "panel" ? on.id : null;
       // For the trials: the hand whose target is lit, what it is, and what the line and dot say of it.
       state.aimLit = {

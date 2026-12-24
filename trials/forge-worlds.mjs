@@ -106,6 +106,23 @@ try {
   await c.button("Open world").click();
   await c.page.waitForFunction(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note.startsWith("Opened Harbour"));
   console.log("a lost world is found, listed again, and opens");
+
+  // The list of worlds isn't taken, and the page is closed in the middle: the next visit goes on by itself.
+  let lost = 0;
+  kept.lose = (slot) => slot === "forge-library-v1" && ++lost > 0;
+  await a.panel.getByLabel("Save as", { exact: true }).fill("Lighthouse");
+  await a.panel.getByRole("button", { name: "Apply Save as", exact: true }).click();
+  await a.panel.getByText("Saved on this device · Still sending it to your account").first().waitFor({ timeout: 60000 });
+  await a.shot("unfinished");
+  assert.ok(lost > 1, "it was sent once only");
+  const pieces = () => [...kept.db.values()].filter((e) => e.kind === 37304).length, before = pieces();
+  await a.page.reload();
+  await a.page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 40000 });
+  kept.lose = undefined;
+  const listed = () => unpackShelf(kept.read("forge-library-v1").data).then((l) => l.rows.some((r) => r.name === "Lighthouse"));
+  for (const end = Date.now() + 60000; !await listed(); await a.page.waitForTimeout(250)) assert.ok(Date.now() < end, "the next visit didn't finish the save");
+  assert.equal(pieces(), before + 1, "more was written than the list");
+  console.log("a save cut off in the middle is finished on the next visit, and only what was missing is written");
   assert.deepEqual(errors, []);
   console.log("forge worlds: all checks passed");
 } finally {

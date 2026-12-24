@@ -33,6 +33,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
+import { Late, unconfirmed, Unsent } from "./sending.js";
 import {
   checked,
   Library,
@@ -273,6 +274,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         if (latest?.root === level.root) active = latest;
       }
       if (active) active = rows.find((r) => key(r) === key(active!)) ?? active;
+      goOnSending(4);
       status = remote.length + " account revisions · " + living(rows, marks).filter((r) => !r.event).length + " local only";
     } else
       status = signer.device
@@ -400,6 +402,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(who);
       const doc = snapshot(name ?? (f.team?.active && !f.team.hosting ? "Co-op copy" : undefined));
       const owner = who;
+      const over = doc.info.world === active?.world ? unconfirmed(living(rows, marks), active) : [];
       let localSaved=true;
       try{await keep(doc)}catch(e){
         check(owner);
@@ -411,23 +414,86 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       status = localSaved?"Saved locally · Confirming with BitLogin…":"Device full · Trying account save…";
       display();
       try {
-        const cloud = new Cloud(signer), remote = await cloud.save(doc, living(rows, marks));
-        check(owner);
-        rows = merge(rows, remote);
-        await heed(cloud.marks);
-        check(owner);
-        active = remote.find((r) => key(r) === key(doc.info))!;
-        const name=active.name;
-        if(localSaved){
-          try{await library().put(active)}catch{localSaved=false}
-        }
-        check(owner);
-        say("Account save confirmed · " + name + (localSaved?"":" · Device copy unavailable"));
+        const { row, here } = await deliver(doc, over);
+        active = row;
+        say("Account save confirmed · " + row.name + (localSaved && here ? "" : " · Device copy unavailable"));
       } catch (e) {
+        check(owner);
+        if (e instanceof Late) {
+          inHand.set(doc.info.world, doc);
+          tries = 0;
+          goOnSending();
+          return say(localSaved ? "Saved on this device · Still sending it to your account" : "Not saved yet. Keep this page open, it is still being sent.");
+        }
+        unsent(owner!).drop(doc.info.world);
         throw Error((localSaved?"Local copy kept. ":"Unsaved. Use Save to Files. ") + (e as Error).message);
       }
     });
   }
+  // Saves the account hasn't confirmed go on by themselves: a while after they stopped, and on the next visit.
+  const unsent = (owner: string) => new Unsent({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) },
+    localPrefix(owner) + "sending");
+  const inHand = new Map<string, Document>(), gaps = [15, 45, 120, 300];
+  let tries = 0, nextTry: ReturnType<typeof setTimeout> | undefined;
+  async function deliver(doc: Document, over: string[]) {
+    const owner = who!, cloud = new Cloud(signer);
+    cloud.unsent = unsent(owner);
+    cloud.told = ({ done, of, wait }) => {
+      if (owner !== who || (of < 2 && !wait)) return;
+      status = "Saving · " + (wait ? "goes on in about " + wait + " seconds" : done + " of " + of);
+      c.add();
+    };
+    const remote = await cloud.save(doc, living(rows, marks), over);
+    check(owner);
+    rows = merge(rows, remote);
+    await heed(cloud.marks);
+    check(owner);
+    const row = remote.find((r) => key(r) === key(doc.info))!;
+    const here = await Promise.resolve(library().put(row)).then(() => true, () => false);
+    check(owner);
+    inHand.delete(row.world);
+    return { row, here };
+  }
+  function goOnSending(seconds = gaps[Math.min(tries, gaps.length - 1)]) {
+    clearTimeout(nextTry);
+    const owner = who;
+    // A test world's page measures: nothing goes on behind it.
+    if (!owner || isTestMap(f.performanceSample?.test) || !unsent(owner).all().length) return;
+    nextTry = setTimeout(() => {
+      if (owner !== who || !signed()) return;
+      if (busy) return goOnSending(5);
+      void sendNext(owner);
+    }, seconds * 1000);
+  }
+  async function sendNext(owner: string) {
+    // The one that has waited longest.
+    const next = unsent(owner).all().at(-1)!, { world, root } = next.info;
+    await run("Saving to your account…", async () => {
+      const kept = inHand.get(world), doc = kept?.info.root === root ? kept : await library().get(next.info).catch(() => null);
+      check(owner);
+      // Deleted since, or no longer on this device: there is nothing to go on with.
+      if (!doc || deleted(rows, marks).some((m) => m.world === world)) {
+        unsent(owner).drop(world);
+        return display();
+      }
+      try {
+        const { row } = await deliver({ ...doc, info: next.info }, next.over);
+        if (active && key(active) === key(row)) active = row;
+        tries = 0;
+        say("Account save confirmed · " + row.name);
+      } catch (e) {
+        check(owner);
+        if (!(e instanceof Late)) {
+          unsent(owner).drop(world);
+          throw Error(next.info.name + " is on this device only. " + (e as Error).message);
+        }
+        tries++;
+        status = next.info.name + " is on this device · Still sending it to your account";
+      }
+    });
+    goOnSending();
+  }
+  addEventListener("online", () => goOnSending(3));
   // A refresh must leave an independently readable local revision, even if
   // an account index already lists the root. No automatic uploads.
   let verifiedRefresh: (() => boolean) | undefined;
@@ -1794,6 +1860,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (previous) reviewAfterLogin = undefined;
     if (f.pen.enabled) f.setMode("off");
     accountSession = Symbol();
+    clearTimeout(nextTry);
+    inHand.clear();
+    tries = 0;
     currentAtlas=undefined;
     heads=undefined;
     who = next;

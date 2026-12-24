@@ -2803,7 +2803,7 @@ async function worldTrials() {
     const roomX = (await scene()).blocks[0].x;
     await row(/^Move X \+/);
     check("build: selected brush moves by one snap", await m.until(async () => (await scene()).blocks[0].x === roomX+500, 2500), await scene());
-    await row(/^Remove selected brush/);
+    await row(/^Delete room/);
     check("build: remove and undo from history", await until(f => f.ready && f.blocks === 0), await m.forge());
     await row(/^Close$/);
     for (let i = 0; i < 3; i++) await click("Undo");

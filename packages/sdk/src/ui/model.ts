@@ -198,9 +198,17 @@ export interface WorldSheet {
     content: number;
   };
 }
+/** A button on a sheet a page draws itself. Give each its `label`: by its first word the kit knows a careful one. */
 export interface WorldButton {
   id: string; x: number; y: number; w: number; h: number;
   label?: string;
+  /**
+   * As `UiAction.careful`: it leaves, deletes, pays, allows or the like, and in a headset only a press on the button
+   * itself is one. Left out, the label decides; with no label either, it is careful, since nobody can tell.
+   */
+  careful?: boolean;
+  /** It is there, and does nothing now: the kit gives it no press, and gives a press on it to no other button. */
+  off?: boolean;
 }
 export interface UiSection {
   workspace?: () => WorldSheet | undefined;
