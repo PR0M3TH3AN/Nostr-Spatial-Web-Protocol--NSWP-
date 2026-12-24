@@ -263,7 +263,7 @@ export class Wrist {
   // controls. Don't navigate away mid-recording or cover up a confirmation.
   get focused() {
     const f = this.f;
-    if (f.panel === "comments") return f.pen.finishing || f.pen.reviews.open || f.pen.choosing;
+    if (f.panel === "comments") return f.pen.finishing || f.pen.reviews.open;
     return f.panel === "hud" && !!this.recording && !this.recording.hidden?.();
   }
 
