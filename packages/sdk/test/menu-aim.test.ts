@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCrossing } from "../src/chamber.js";
 import { createConsole } from "../src/console.js";
-import { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type MenuAimFrame } from "../src/menu-aim.js";
+import { besideButton, boardPoint, createMenuAim, holdHands, MENU_AIM, offEdge, type MenuAimFrame } from "../src/menu-aim.js";
 import { createLeadHand } from "../src/lead-hand.js";
 import { createPanels } from "../src/panels.js";
 import type { PressBoard } from "../src/press-boxes.js";
@@ -685,6 +685,18 @@ describe("the word More on a line just said gives way to what is behind it", () 
     }
   });
 
+  it("while a tool has the hands, what is behind it isn't lit through it", () => {
+    const { ray, look, door, r } = said();
+    holdHands(createMenuAim(r.scene, {}));
+    try {
+      expect(look(door)).toMatchObject({ on: { id: "said-more" }, what: null });
+      expect(r.aim.pick(ray)?.id).toBe("said-more");
+    } finally {
+      holdHands(null);
+    }
+    expect(look(door).what).toBe("door");
+  });
+
   it("the door gone, More is there again", () => {
     const { ray, look, door, r } = said();
     look(door);
@@ -701,5 +713,38 @@ describe("the word More on a line just said gives way to what is behind it", () 
     expect(on?.of).toBe("panel");
     expect(on?.button).toBe(true);
     expect(r.aim.update(0.02, r.camera, [{ hand: 0, down: false }], { ray: () => rayTo(more) }).on?.of).toBe("panel");
+  });
+});
+
+describe("a tool that has the hands", () => {
+  it("rests every other aim until it gives them back, except on the menu: the way to it is never the tool's to take", () => {
+    const r = room();
+    r.con.setOpen(true);
+    r.controls.signal("show:play");
+    r.frames();
+    const { at } = middleOf(r, "sheet:act:row0");
+    const hands = [{ hand: 0, down: false }];
+    const menu: MenuAimFrame = { ray: () => rayTo(at) };
+    // Behind them, on a thing of the world's.
+    const away = HAND.clone().multiplyScalar(2).sub(at);
+    const world: MenuAimFrame = { ray: () => rayTo(away), world: () => ({ what: "door" }) };
+    expect(r.aim.update(0.05, r.camera, hands, world).what).toBe("door");
+    holdHands(createMenuAim(r.scene, {}));
+    try {
+      expect(r.aim.update(0.05, r.camera, hands, world)).toMatchObject({ hand: null, on: null, what: null });
+      expect(r.aim.update(0.05, r.camera, hands, menu).says).toBe("button");
+    } finally {
+      holdHands(null);
+    }
+    expect(r.aim.update(0.05, r.camera, hands, world).what).toBe("door");
+  });
+
+  it("closes the menu by its signal, and never opens it", () => {
+    const r = room();
+    r.controls.signal("closeMenu");
+    expect(r.con.open).toBe(false);
+    r.con.setOpen(true);
+    r.controls.signal("closeMenu");
+    expect(r.con.open).toBe(false);
   });
 });

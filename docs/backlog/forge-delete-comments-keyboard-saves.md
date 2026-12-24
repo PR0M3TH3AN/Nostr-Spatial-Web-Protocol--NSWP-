@@ -32,6 +32,9 @@ chosen room or wall no such button was found.
 
 ## 2. Comments go to an agent's session
 
+- **Built 2026-12-23, not live yet:** **Send to an agent** on every comment lays it ready in BitAgents, by the form in
+  `protocol/19-spatial-comments.md`. The conversation is chosen there, and the words go by a press there. Comments stay with the world.
+  Not built: the answer at the same spot, a picture and a sound note with the comment, and the Forge's list of what went where.
 - **Send to** in a comment offers the person's BitAgents sessions beside today's ways, and remembers the last one chosen.
 - The comment carries its line, the place, the picture and the version of the world, as [planned](agents-spatial-comments.md). The
   answer appears at the same spot.
@@ -60,6 +63,8 @@ chosen room or wall no such button was found.
 Today a voice note depends on the browser's own speech recognition. Where it has none, the Forge tells the person to leave VR and use
 the system's microphone. There is no sound recording as a note.
 
+- **Built 2026-12-23, not live yet:** in a headset, A or X held while pointing, on the browser's own speech recognition. The kit's Speak
+  key takes its place behind one function (`sites/forge/src/comment-speak.ts`). A sound recording isn't built.
 - Point, press, speak, let go: done. Typing is the second choice, never the first step.
 - Three kinds from the same button: speech as text, a sound recording, typed text. With no speech recognition the recording is
   kept, so nothing said is lost.

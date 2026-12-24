@@ -1,5 +1,5 @@
-// Local review notebook. This is deliberately independent of the playable recipe.
-import { id, validId } from "./library.js";
+// What a comment is, and its form as a review file. Where comments are kept is in comment-book.ts. Neither is part of the playable recipe.
+import { validId } from "./library.js";
 import { isHex64 } from "@nswp/core";
 import * as T from "three";
 import { cameraPose } from "./overview.js";
@@ -15,7 +15,9 @@ export const inks = {
   White: 0xffffff,
 };
 export type Ink = keyof typeof inks;
-export const limits = { saved: 32, marks: 12, points: 384, text: 500, chars: 240000 };
+export const limits = { marks: 12, points: 384, text: 500, chars: 240000 };
+/** The words of a comment that is only lines or a pin. */
+export const DRAWING_ONLY = "Drawing only";
 export const mm = (p: T.Vector3): Point => [Math.round(1000 * p.x), Math.round(1000 * p.y), Math.round(1000 * p.z)];
 
 export function viewpoint(group: T.Group, camera: T.Camera, xr: boolean) {
@@ -43,17 +45,16 @@ export interface Comment {
   view: ReturnType<typeof viewpoint>;
   marks: Mark[];
   text: string;
-}
-interface Page {
-  draft: Comment | null;
-  saved: Comment[];
+  /** What was pointed at, only where the Forge knew it. It stays on this device and in what goes to an agent, not in a review. */
+  object?: { name: string; id?: string };
 }
 const point = (p: unknown): p is Point =>
   Array.isArray(p) && p.length === 3 && p.every((n) => Number.isSafeInteger(n) && Math.abs(n) <= 1000000);
 const numbers = (a: unknown, n: number) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
-function valid(c: Comment, root: string, world: string | null) {
+const word = (s: unknown, most: number) => typeof s === "string" && s.length > 0 && s.length <= most;
+export function validComment(c: Comment, root: string, world: string | null) {
   return (
-    c &&
+    !!c &&
     validId(c.id) &&
     c.root === root &&
     c.world === world &&
@@ -82,25 +83,11 @@ function valid(c: Comment, root: string, world: string | null) {
         m.pointsMm.length > 0 &&
         m.pointsMm.length <= limits.points &&
         m.pointsMm.every(point),
-    )
+    ) &&
+    (c.object === undefined ||
+      (!!c.object && word(c.object.name, 80) && (c.object.id === undefined || word(c.object.id, 80))))
   );
 }
-function decode(raw: string, root: string, world: string | null): Page {
-  if (raw.length <= limits.chars) {
-    const page: Page = JSON.parse(raw);
-    if (
-      page &&
-      Array.isArray(page.saved) &&
-      page.saved.length <= limits.saved &&
-      (page.draft === null || valid(page.draft, root, world)) &&
-      page.saved.every((c) => valid(c, root, world) && !!c.text.trim()) &&
-      new Set(page.saved.map((c) => c.id)).size === page.saved.length
-    )
-      return page;
-  }
-  throw Error("Cannot read these comments. Original data kept.");
-}
-
 // Construct the handoff explicitly. Never copy browser storage, other notes or credentials.
 export function feedback(c: Comment) {
   const { positionMm, xyzw, projection, scale, xr } = c.view;
@@ -121,111 +108,20 @@ export function feedback(c: Comment) {
   });
 }
 
-export class Notebook {
-  private key: string;
-  private raw: string | null;
-  private page: Page;
-  private undone: Comment[] = [];
-  get draft() {
-    return this.page.draft;
-  }
-  get saved() {
-    return this.page.saved;
-  }
-  get canRedo() {
-    return this.undone.length > 0;
-  }
-  constructor(
-    private store: Pick<Storage, "getItem" | "setItem">,
-    prefix: string,
-    readonly root: string,
-    readonly world: string | null,
-  ) {
-    if (!isHex64(root) || (world !== null && !validId(world))) throw Error("No review target.");
-    this.key = prefix + "comments:v1:" + (world ?? "local") + ":" + root;
-    this.raw = store.getItem(this.key);
-    this.page = this.raw === null ? { draft: null, saved: [] } : decode(this.raw, root, world);
-  }
-  private write(page: Page) {
-    const raw = JSON.stringify(page);
-    if (raw.length > limits.chars) throw Error("Review space full. Export and remove an older comment.");
-    decode(raw, this.root, this.world);
-    if (this.store.getItem(this.key) !== this.raw) throw Error("Comments changed in another tab. Reopen Comments.");
-    this.store.setItem(this.key, raw);
-    this.page = page;
-    this.raw = raw;
-  }
-  append(mark: Mark, view: Comment["view"], ink: Ink, weight = 1) {
-    const draft = this.draft ?? {
-      id: id(),
-      root: this.root,
-      world: this.world,
-      created: Date.now(),
-      view,
-      ink,
-      weight,
-      text: "",
-      marks: [],
-    };
-    if (draft.marks.length >= limits.marks) throw Error("Save this drawing before adding more strokes.");
-    this.write({ ...this.page, draft: { ...draft, marks: [...draft.marks, mark] } });
-    this.undone = [];
-  }
-  recolor(ink: Ink) {
-    if (!this.draft) return;
-    this.write({ ...this.page, draft: { ...this.draft, ink } });
-    this.undone = this.undone.map(c => ({ ...c, ink }));
-  }
-  undo() {
-    const d = this.draft;
-    if (!d) return;
-    this.write({ ...this.page, draft: d.marks.length === 1 ? null : { ...d, marks: d.marks.slice(0, -1) } });
-    this.undone.push(d);
-  }
-  redo() {
-    const d = this.undone.at(-1);
-    if (!d) return;
-    this.write({ ...this.page, draft: d });
-    this.undone.pop();
-  }
-  save(text: string) {
-    if (!this.draft) throw Error("Place a pin or draw first.");
-    if (!text.trim() || text.length > limits.text) throw Error("Enter 1–500 characters.");
-    if (this.saved.length >= limits.saved) throw Error("Export and remove an older comment first.");
-    this.write({ draft: null, saved: [{ ...this.draft, text: text.trim() }, ...this.saved] });
-    this.undone = [];
-  }
-  import(comment: Comment) {
-    const incoming = fromFeedback(feedback(comment));
-    if (incoming.root !== this.root || incoming.world !== this.world)
-      throw Error("Open the same world and revision before importing this review.");
-    const prior = this.saved.find((c) => c.id === incoming.id);
-    if (prior) {
-      if (feedback(prior) !== feedback(incoming)) throw Error("A different local comment has this ID.");
-      return;
-    }
-    if (incoming.id === this.draft?.id) throw Error("Finish your local draft first.");
-    if (this.saved.length >= limits.saved) throw Error("Export and remove an older comment first.");
-    this.write({ ...this.page, saved: [incoming, ...this.saved] });
-  }
-  remove(comment: Comment) {
-    this.write({ ...this.page, saved: this.saved.filter((c) => c.id !== comment.id) });
-  }
-}
-
 // An attachment is untrusted input. Bound it before computing geometry or reporting the author's text.
 export function fromFeedback(raw: string): Comment {
   if (raw.length > limits.chars) throw Error("Feedback too large.");
   const record = JSON.parse(raw);
   const ink = (Object.keys(inks) as Ink[]).find((k) => "#" + inks[k].toString(16).padStart(6, "0") === record?.color);
   const c: Comment = { ...record, ink };
+  delete c.object;
   if (
     record?.type !== "forge-review" ||
     record.version !== 1 ||
     record.frame !== "recipe-mm-y-up" ||
     !isHex64(c.root) ||
     !(c.world === null || validId(c.world)) ||
-    !valid(c, c.root, c.world) ||
+    !validComment(c, c.root, c.world) ||
     !c.text.trim() ||
     !point(record.anchorMm) ||
     !record.anchorMm.every((n: number, i: number) => n === c.marks[0].pointsMm[0][i]) ||

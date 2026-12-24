@@ -231,6 +231,12 @@ interface HandFound {
   hit: RayHit;
 }
 
+/** The tool that has the hands for now, by its own aim (comment-tool.ts): every other aim rests meanwhile, but on the menu and the card. */
+let handsHeldBy: MenuAim | null = null;
+export function holdHands(aim: MenuAim | null): void {
+  handsHeldBy = aim;
+}
+
 export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const pointer = createPressPointer(parent);
   const meant = new THREE.Vector3();
@@ -255,6 +261,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const toward = new THREE.Vector3();
   const wasDown = new Set<number>();
   const places: HandFound[] = [];
+  /** Whether a tool of another's has the hands (`holdHands`): only the menu, its arch and the card are this one's then. */
+  const resting = () => !!handsHeldBy && handsHeldBy !== made;
   /** Where each hand was that pointed through the word More at something of the world's, this frame. */
   const through: THREE.Vector3[] = [];
   let throughs = 0;
@@ -296,7 +304,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     const boxOf = (on: Omit<MenuOn, "button"> | null) => (on ? up.flatMap((b) => b.boxes).find((b) => b.id === on.id) : undefined);
     let on = ask(raycaster);
     let box = boxOf(on);
-    if (on?.id === SAID_MORE) {
+    if (on?.id === SAID_MORE && !resting()) {
       // A panel's own button behind the word goes first.
       const behind = askPanels(raycaster);
       const its = boxOf(behind);
@@ -332,7 +340,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     let seen: ReturnType<NonNullable<MenuAimFrame["world"]>> = null;
     if (f.on?.id === SAID_MORE) {
       if (hit) keep(hit);
-      seen = frame.world?.(hand.hand) ?? null;
+      seen = resting() ? null : (frame.world?.(hand.hand) ?? null);
       if (seen && (seen.hit || seen.what !== "floor")) {
         f.on = null;
         (through[throughs++] ??= new THREE.Vector3()).copy(f.from);
@@ -400,7 +408,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     return best?.worth ? best : null;
   };
 
-  return {
+  const made: MenuAim = {
     pointer,
     pick(raycaster) {
       const on = pick(raycaster);
@@ -411,9 +419,11 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       (on.of === "card" ? o.crossing : on.of === "menu" ? o.console : on.of === "own" ? on.own : o.panels)?.press(on.id);
     },
     boards,
-    update(dt, camera, hands, frame) {
+    update(dt, camera, given, frame) {
       clock += dt;
       throughs = 0;
+      // A tool has the hands: nothing of this one's is lit or pointed at but the menu, its arch and the card, which a press still reaches.
+      const hands = resting() ? given.filter((h) => o.crossing?.pick(frame.ray(h.hand)) || o.console?.pick(frame.ray(h.hand))) : given;
       const found = whose(hands, frame, camera);
       const on = found?.on ?? null;
       const what = found?.what ?? null;
@@ -480,4 +490,5 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     },
     dispose: () => pointer.dispose(),
   };
+  return made;
 }

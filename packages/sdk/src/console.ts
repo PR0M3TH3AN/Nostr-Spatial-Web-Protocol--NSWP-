@@ -46,6 +46,7 @@ import { ARM_MENU, ARM_TILE, ARM_UP, armPlace, createArmKeeper, createHandsInUse
 import { noteHit } from "./press-pointer.js";
 import type { PressBoard } from "./press-boxes.js";
 import { createArmHint } from "./arm-hint.js";
+import { kitFront } from "./kit-boards.js";
 import { BOARD_READ, boardRead, byBoard, clearBoard } from "./board-read.js";
 
 export interface XrConsole {
@@ -409,6 +410,8 @@ export function createConsole(
       if (open && sm.section === name.slice(5)) setOpen(false, mount);
       return;
     }
+    // Something pressed in the menu that needs the room clear (comment-tool.ts).
+    if (name === "closeMenu") return void (open && setOpen(false, mount));
     if (!name.startsWith("show:") || !opts.renderer.xr.isPresenting) return;
     const tab = controls.view().sections.find((x) => x.id === name.slice(5));
     controls.menuOf = tab?.world ? "world" : "kit";
@@ -791,6 +794,7 @@ export function createConsole(
       return sm.pressLabelled(label);
     },
   };
+  kitFront(con);
   return con;
 }
 
