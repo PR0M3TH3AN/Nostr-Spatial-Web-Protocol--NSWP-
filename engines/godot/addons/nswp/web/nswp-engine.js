@@ -5433,7 +5433,7 @@ var NSWP = (() => {
       const clean3 = cleanRelayUrl(url);
       if (!clean3)
         continue;
-      if (clean3 === BITRELAY && /^rejected: (auth-required:|restricted: (your |storage-full))/.test(said3))
+      if (clean3 === BITRELAY && /^rejected: (auth-required:|rate-limited:|restricted: (your |storage-full))/.test(said3))
         continue;
       const had = next[clean3] && now - next[clean3].at <= RELAY_PICK.staleMs ? next[clean3] : { ok: 0, failed: 0, at: now };
       let { ok, failed: failed2 } = had;
@@ -9856,7 +9856,7 @@ ${roomName}`)));
       return [];
     return SIGNER_MORE.filter((name) => input.includes(name));
   }
-  var RELAY_NOT_SENT = ["offline", "limited", "unclaimed", "not-ours"];
+  var RELAY_NOT_SENT = ["offline", "limited", "unclaimed", "not-ours", "full"];
   var RELAY_SAID = 160;
   var ID = /^[0-9a-z-]{1,40}$/i;
   var wrapped = (data) => {
@@ -18176,15 +18176,21 @@ ${e.o.says}`;
   // packages/sdk/src/relay-room.ts
   var HAND_OVER_MS = 1e4;
   var NOT_HANDED = "rejected: auth-required: sign in as the author";
+  var FULL = "rejected: restricted: your storage on BitRelay is full";
+  var NO_MORE_TODAY = "rejected: rate-limited: no more records today on BitRelay; more after 00:00 UTC";
+  var SAME_MOST = 3;
+  var REMEMBERED = 200;
+  var DAY_MS = 24 * 3600 * 1e3;
   var handing = /* @__PURE__ */ new WeakMap();
   var handedBy = (signer) => {
     let mine = handing.get(signer);
     if (!mine) {
-      const made = { asked: null, unclaimed: null, last: Promise.resolve() };
+      const made = { asked: null, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve() };
       handing.set(signer, mine = made);
       signer.onChange(() => {
         if (made.asked !== signer.pubkey) made.asked = null;
         if (made.unclaimed !== signer.pubkey) made.unclaimed = null;
+        if (made.spent?.who !== signer.pubkey) made.spent = null;
       });
     }
     return mine;
@@ -18197,18 +18203,31 @@ ${e.o.says}`;
       if (!url || !s?.canRelayPublish || s.pubkey !== event.pubkey || event.kind === WRAP_KIND) return publish(relays, event, timeoutMs, o);
       const mine = handedBy(s);
       if (mine.unclaimed === event.pubkey) return publish(relays, event, timeoutMs, o);
+      const spent = () => mine.spent?.who === event.pubkey && Date.now() < mine.spent.until;
       const handOver = (late) => {
         const read6 = async (answer) => {
           if (!answer) return NOT_HANDED;
           if (answer.ok) return "ok";
+          if (answer.why === "full") return /^restricted: .*\bfull\b/i.test(answer.said ?? "") ? `rejected: ${answer.said}` : FULL;
           if (answer.said) return `rejected: ${answer.said}`;
+          if (answer.why === "limited") {
+            if (s.pubkey === event.pubkey) mine.spent = { who: event.pubkey, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS };
+            return NO_MORE_TODAY;
+          }
           if (answer.why === "unclaimed" && s.pubkey === event.pubkey) mine.unclaimed = event.pubkey;
           if (answer.why === "offline") return (await publish([url], event, timeoutMs)).relays[url] ?? "timeout";
           return NOT_HANDED;
         };
         const turn2 = mine.last.then(async () => {
           if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return NOT_HANDED;
-          const answer = s.relayPublish(event).then(read6).catch(() => NOT_HANDED);
+          const before = mine.records.get(event.id) ?? { times: 0, said: NOT_HANDED };
+          if (before.said === "ok" || before.times >= SAME_MOST) return before.said;
+          if (spent()) return NO_MORE_TODAY;
+          const now = { times: before.times + 1, said: before.said };
+          mine.records.delete(event.id);
+          mine.records.set(event.id, now);
+          if (mine.records.size > REMEMBERED) mine.records.delete(mine.records.keys().next().value);
+          const answer = s.relayPublish(event).then(read6).catch(() => NOT_HANDED).then((said3) => now.said = said3);
           const soon2 = await Promise.race([answer, pause(HAND_OVER_MS)]);
           if (soon2 !== null) return soon2;
           void answer.then((said3) => said3 === "ok" && late(said3));
@@ -18224,7 +18243,7 @@ ${e.o.says}`;
         void handed.then(tellLate);
         return { relays: others2 };
       };
-      if (mine.asked === event.pubkey) {
+      if (mine.asked === event.pubkey && !spent()) {
         const handed = handOver(tellLate);
         const rest = relays.filter((r) => r !== url);
         return together(rest.length ? (await publish(rest, event, timeoutMs, o)).relays : {}, handed);
@@ -66816,16 +66835,16 @@ void main() {
   var SPEECH_FULL = 768;
   var speechLabel = (width) => ({
     paint(canvas, text2) {
-      const FULL = SPEECH_FULL;
+      const FULL2 = SPEECH_FULL;
       const PAD2 = 30;
       const LINE2 = 54;
       const TAIL = 22;
       const g = canvas.getContext("2d");
       const font2 = "500 42px system-ui, sans-serif";
       g.font = font2;
-      const rows = wrapWords(text2, (t) => g.measureText(t).width, FULL - PAD2 * 2, 5);
+      const rows = wrapWords(text2, (t) => g.measureText(t).width, FULL2 - PAD2 * 2, 5);
       const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD2 * 2;
-      canvas.width = Math.min(FULL, wide);
+      canvas.width = Math.min(FULL2, wide);
       canvas.height = rows.length * LINE2 + PAD2 * 1.4 + TAIL;
       const h = canvas.height - TAIL;
       g.fillStyle = "rgba(246,248,251,0.95)";

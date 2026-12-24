@@ -252,9 +252,9 @@ export function learnRelays(notes: RelayNotes, results: Record<string, string>, 
   for (const [url, said] of Object.entries(results)) {
     const clean = cleanRelayUrl(url);
     if (!clean) continue;
-    // BitRelay's word on one person's account (sign in to use their room; their room is full) says nothing of the relay:
+    // BitRelay's word on one person's account (sign in; their room is full; no more today) says nothing of the relay:
     // it still takes what is sent as them, and a record that replaces an older one. Remembered as neither.
-    if (clean === BITRELAY && /^rejected: (auth-required:|restricted: (your |storage-full))/.test(said)) continue;
+    if (clean === BITRELAY && /^rejected: (auth-required:|rate-limited:|restricted: (your |storage-full))/.test(said)) continue;
     const had = next[clean] && now - next[clean]!.at <= RELAY_PICK.staleMs ? next[clean]! : { ok: 0, failed: 0, at: now };
     let { ok, failed } = had;
     if (said === "ok" || said === "eose") ok++;

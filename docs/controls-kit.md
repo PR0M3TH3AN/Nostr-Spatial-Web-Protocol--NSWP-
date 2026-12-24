@@ -1661,7 +1661,9 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
   `publish`: `publishWithRoom(() => worldSigner())`. It is called like
   `publishEvent` and answers the same. Where BitRelay asks for a sign-in,
   it hands the record to the visitor's sign-in address, which sends it as
-  them. With an address that can't, everything stays as it was.
+  them. With an address that can't, everything stays as it was. Its answer
+  for BitRelay says "restricted: … is full" where making room helps, and
+  "rate-limited: … today …" where only the next day (UTC) does.
 - **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
   `DEFAULT_RELAYS`), and always one more than would be asked without it, so
   no backup loses its place. It holds nobody up either: once the other

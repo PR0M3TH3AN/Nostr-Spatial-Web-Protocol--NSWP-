@@ -108,6 +108,48 @@ describe("room on BitRelay for a signed-in person's records", () => {
     expect(off.handed).toEqual([e.id]);
   });
 
+  it("says full as full, for that record alone, so that the page can make room", async () => {
+    let room = false;
+    const t = setup({ answer: async () => (room ? { ok: true } : { ok: false, why: "full" }) });
+    const e = record();
+    const said = (await t.send([BITRELAY, OTHER], e)).relays[BITRELAY]!;
+    // The Forge's own test for it (sending.ts, `saysFull`), and not the one for the day.
+    expect(said).toMatch(/^rejected: restricted: .*\bfull\b/);
+    expect(said).not.toMatch(/\btoday\b/);
+    room = true;
+    expect((await t.send([BITRELAY, OTHER], record())).relays[BITRELAY]).toBe("ok");
+    expect((await t.send([BITRELAY, OTHER], e)).relays[BITRELAY]).toBe("ok");
+    const own = setup({ answer: async () => ({ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full. Delete old records" }) });
+    expect((await own.send([BITRELAY], record())).relays[BITRELAY]).toBe("rejected: restricted: your 10 MB on BitRelay is full. Delete old records");
+  });
+
+  it("hands over no more once the day's records are used, until midnight UTC, and says so apart from full", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 24, 23, 0));
+    let spent = true;
+    const t = setup({ answer: async () => (spent ? { ok: false, why: "limited" } : { ok: true }) });
+    for (let i = 0; i < 3; i++) {
+      const said = (await t.send([BITRELAY, OTHER], record())).relays[BITRELAY]!;
+      expect(said).toMatch(/^rejected: rate-limited: .*\btoday\b/);
+      expect(said).not.toMatch(/\bfull\b/);
+    }
+    expect(t.handed).toHaveLength(1);
+    spent = false;
+    vi.setSystemTime(Date.UTC(2026, 11, 25, 0, 0, 1));
+    expect((await t.send([BITRELAY, OTHER], record())).relays[BITRELAY]).toBe("ok");
+    expect(t.handed).toHaveLength(2);
+  });
+
+  it("never hands one record over a fourth time, nor again once BitRelay has it", async () => {
+    const not = setup({ answer: async () => ({ ok: false, why: "not-ours" }) });
+    const e = record();
+    for (let i = 0; i < 6; i++) await not.send([BITRELAY, OTHER], e);
+    expect(not.handed).toHaveLength(3);
+    const has = setup();
+    const f = record();
+    for (let i = 0; i < 3; i++) expect((await has.send([BITRELAY, OTHER], f)).relays[BITRELAY]).toBe("ok");
+    expect(has.handed).toHaveLength(1);
+  });
+
   it("holds nothing up where another relay has it, and tells what comes later", async () => {
     let answer: (a: RelayPublished) => void = () => {};
     const t = setup({ answer: () => new Promise((r) => (answer = r)) });
@@ -214,7 +256,7 @@ describe("a save, from the world to BitRelay", () => {
 describe("what BitRelay says of one account", () => {
   it("doesn't count against BitRelay, and no refusal closes it for a week", () => {
     const now = 1_800_000_000_000;
-    for (const said of [ASKS, "rejected: restricted: your 10 MB on BitRelay is full.", "rejected: restricted: storage-full"]) expect(learnRelays({}, { [BITRELAY]: said }, now)).toEqual({});
+    for (const said of [ASKS, "rejected: restricted: your 10 MB on BitRelay is full.", "rejected: restricted: storage-full", "rejected: rate-limited: 1,000 new records today on BitRelay; more after 00:00 UTC"]) expect(learnRelays({}, { [BITRELAY]: said }, now)).toEqual({});
     expect(learnRelays({}, { [BITRELAY]: "rejected: restricted: the relay is full for today; try again tomorrow" }, now)[BITRELAY]).toEqual({ ok: 0, failed: 1, at: now });
     expect(learnRelays({}, { [OTHER]: "rejected: restricted: members only" }, now)[OTHER]!.closed).toEqual({ write: now });
   });
@@ -227,6 +269,7 @@ describe("the words between a world and its sign-in address", () => {
     const read = (more: object) => readSignerReply({ nswp: "nswp-signer", v: 1, t: "relayPublished", id: "rp1", ...more });
     expect(read({ ok: true, said: "x" })).toEqual({ t: "relayPublished", id: "rp1", ok: true });
     expect(read({ ok: false, why: "unclaimed" })).toEqual({ t: "relayPublished", id: "rp1", ok: false, why: "unclaimed" });
+    expect(read({ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full." })).toMatchObject({ why: "full", said: "restricted: your 10 MB on BitRelay is full." });
     expect(read({ ok: false, why: "whatever" })).toEqual({ t: "relayPublished", id: "rp1", ok: false });
     expect((read({ ok: false, said: "a".repeat(400) }) as { said?: string }).said?.length ?? 0).toBeLessThanOrEqual(160);
     expect(read({})).toBeNull();

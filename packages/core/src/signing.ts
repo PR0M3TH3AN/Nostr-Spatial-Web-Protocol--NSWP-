@@ -473,14 +473,15 @@ export type SignerReply =
 /**
  * How a record handed to the signer for BitRelay went. `said`: BitRelay's own words where it didn't take it. `why`: it
  * wasn't sent. "unclaimed", their account has no larger room there; "not-ours", not a record signed for this page
- * lately; "limited", the same record asked too often; "offline", BitRelay couldn't be reached.
+ * lately; "limited", no more goes today (or the same record was asked more than three times); "offline", BitRelay couldn't
+ * be reached; "full", their storage there has no room for a record that adds to it, `said` beside it where BitRelay said so.
  */
 export interface RelayPublished {
   ok: boolean;
   said?: string;
   why?: (typeof RELAY_NOT_SENT)[number];
 }
-export const RELAY_NOT_SENT = ["offline", "limited", "unclaimed", "not-ours"] as const;
+export const RELAY_NOT_SENT = ["offline", "limited", "unclaimed", "not-ours", "full"] as const;
 /** The most of a relay's words that is passed on. */
 export const RELAY_SAID = 160;
 
