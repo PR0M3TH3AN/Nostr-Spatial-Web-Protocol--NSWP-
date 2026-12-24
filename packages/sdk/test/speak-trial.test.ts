@@ -1,6 +1,7 @@
 /** The page that compares listeners: how words are counted, how a sentence's end is found, and that the room is hushed only while one reads. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSpeakTrial, resultLine, sentenceIn, slowShare, SPEAK_NAMES, SPEAK_SENTENCES, speakScore, spokenWords } from "../../../sites/shared/speak-trial.js";
+import { crc32 } from "node:zlib";
+import { createSpeakTrial, RECORDINGS_NAME, recordingsFile, resultLine, sentenceIn, slowShare, SPEAK_NAMES, SPEAK_SENTENCES, speakScore, spokenWords } from "../../../sites/shared/speak-trial.js";
 import { HEARD_RATE, type Listener } from "../src/listen.js";
 import { setSpeakRoomOfPage } from "../src/speak-room.js";
 
@@ -44,6 +45,30 @@ describe("a sentence's end", () => {
   });
   it("comes by itself after fifteen seconds without a pause", () => {
     expect(over(sentenceIn(), [...pieces(20, 0.5), ...pieces(3000, 16)])!.length / HEARD_RATE).toBeLessThan(15.2);
+  });
+});
+
+describe("the recordings as a file", () => {
+  const recordings = [{ read: "Open the door.", sound: Int16Array.of(0, 1, -1, 32767, -32768) }, { read: "Close it.", sound: piece(3000) }];
+  it("are a zip of one WAV for each sentence, and which sentence each is", () => {
+    const zip = Buffer.from(recordingsFile(recordings));
+    const files: Record<string, Buffer> = {};
+    let at = 0;
+    while (zip.readUInt32LE(at) === 0x04034b50) {
+      const [sum, size, letters] = [zip.readUInt32LE(at + 14), zip.readUInt32LE(at + 22), zip.readUInt16LE(at + 26)];
+      const from = at + 30 + letters;
+      const bytes = zip.subarray(from, from + size);
+      expect(crc32(bytes)).toBe(sum);
+      files[zip.toString("latin1", at + 30, from)] = bytes;
+      at = from + size;
+    }
+    expect(Object.keys(files)).toEqual(["01.wav", "02.wav", "sentences.json"]);
+    expect(JSON.parse(files["sentences.json"]!.toString())).toEqual({ names: [...SPEAK_NAMES], sentences: ["Open the door.", "Close it."] });
+    const wav = files["01.wav"]!;
+    expect([wav.toString("latin1", 0, 4), wav.readUInt16LE(22), wav.readUInt32LE(24), wav.readUInt16LE(34), wav.readUInt32LE(40)]).toEqual(["RIFF", 1, HEARD_RATE, 16, 10]);
+    expect([0, 1, 2, 3, 4].map((i) => wav.readInt16LE(44 + i * 2))).toEqual([0, 1, -1, 32767, -32768]);
+    expect(zip.readUInt32LE(zip.length - 22)).toBe(0x06054b50);
+    expect(zip.readUInt32LE(zip.length - 6)).toBe(at);
   });
 });
 
@@ -198,6 +223,37 @@ describe("the page", () => {
     await p.trial.start();
     p.trial.away();
     expect([p.trial.state, p.closed]).toEqual(["idle", 2]);
+  });
+
+  it("saves the recordings only by the press on its row, on this device, and not in VR", async () => {
+    let inVr = true;
+    const saved: { name: string; blob: Blob }[] = [];
+    vi.stubGlobal("URL", { createObjectURL: (blob: Blob) => (saved.push({ name: "", blob }), "blob:x"), revokeObjectURL() {} });
+    vi.stubGlobal("document", { createElement: () => ({ click(this: { download: string }) { saved.at(-1)!.name = this.download; }, remove() {} }), body: { append() {} } });
+    let sound: (s: Int16Array) => void = () => {};
+    const trial = createSpeakTrial({ listeners: () => [], canSave: () => !inVr, mic: async (o) => ((sound = o.onSound), { close() {} }) });
+    const rows = trial.rows("view");
+    const row = (id: string) => rows.find((r) => r.id === `speak-trial-${id}`)!;
+    const hidden = (id: string) => (row(id).hidden as () => boolean)();
+    const text = (id: string) => (row(id).label as () => string)();
+    expect([hidden("save"), hidden("save-what")]).toEqual([true, true]);
+    await trial.start();
+    for (const p of [...pieces(20, 0.5), ...pieces(3000, 1), ...pieces(20, 1.3)]) sound(p);
+    expect(hidden("save")).toBe(true);
+    trial.stop();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(trial.state).toBe("done");
+    expect([hidden("save"), text("save-what")]).toEqual([true, "To save the recordings as a file, leave VR first. They stay here meanwhile."]);
+    row("save").act("");
+    expect(saved).toEqual([]);
+    inVr = false;
+    expect([hidden("save"), text("save-what")]).toEqual([false, "The file holds your voice. It stays on this device until you give it to somebody."]);
+    row("save").act("");
+    expect(saved.map((s) => [s.name, s.blob.type])).toEqual([[RECORDINGS_NAME, "application/zip"]]);
+    expect(text("said")).toBe("Your browser is saving speech-recordings.zip. Nothing was sent.");
+    trial.forget();
+    expect(hidden("save")).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it("fetches nothing before its own row is pressed", async () => {

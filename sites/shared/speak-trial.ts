@@ -4,14 +4,17 @@
  * wrong, left out and added, our own names apart, how soon the words came, and how the world ran meanwhile.
  *
  * The sound and the words are kept in this page's memory only, and are gone with `forget` or with the page. Only figures can be
- * copied. The sound goes to listeners on the headset and on the person's own computer, never to anybody's service.
+ * copied. One row saves the recordings as a file on the person's own device, by a press on it and never otherwise, so that the
+ * same reading can be given to listeners that run elsewhere; the page itself sends it to nobody. The sound goes to listeners on the headset and on the person's own computer, never to anybody's service.
  *
  * A browser's own recognition opens the microphone itself and can't be given a recording, so it isn't compared here.
  */
 import { HEARD_RATE, type Listener } from "../../packages/sdk/src/listen.js";
 import { openSpeakMic } from "../../packages/sdk/src/speech.js";
 import { speakRoomOfPage } from "../../packages/sdk/src/speak-room.js";
+import { download } from "../../packages/sdk/src/save-file.js";
 import type { UiAction } from "../../packages/sdk/src/ui/model.js";
+import { wavFile, zipFile } from "./sound-zip.js";
 
 /** Read once, in an ordinary voice. */
 export const SPEAK_SENTENCES: readonly string[] = [
@@ -96,6 +99,17 @@ export function speakScore(read: string, heard: string): SpeakScore {
     namesRight += Math.min(n, times(heard, name));
   }
   return { words: a.length, right, wrong, missing, added, names, namesRight };
+}
+
+/** What the saved recordings are called. */
+export const RECORDINGS_NAME = "speech-recordings.zip";
+/** The recordings as one file: 01.wav, 02.wav and so on in the order they were read, and which sentence each of them is. */
+export function recordingsFile(recordings: readonly { read: string; sound: Int16Array }[]): Uint8Array<ArrayBuffer> {
+  const list = { names: SPEAK_NAMES, sentences: recordings.map((r) => r.read) };
+  return zipFile([
+    ...recordings.map((r, i) => ({ name: `${String(i + 1).padStart(2, "0")}.wav`, bytes: wavFile(r.sound, HEARD_RATE) })),
+    { name: "sentences.json", bytes: new TextEncoder().encode(JSON.stringify(list, null, 2)) },
+  ]);
 }
 
 /** How a sentence's end is found, in seconds: this long quiet after at least `least` of speech, or `most` in all. */
@@ -231,6 +245,8 @@ export interface SpeakTrialOptions {
   lang?: string;
   /** Something shown has changed. */
   onChange?(): void;
+  /** Whether a file can be saved now. In a headset's VR it can't: a line there says to leave VR first. */
+  canSave?(): boolean;
   /** For tests: how the microphone is opened. */
   mic?: typeof openSpeakMic;
 }
@@ -276,6 +292,8 @@ export function createSpeakTrial(o: SpeakTrialOptions): SpeakTrial {
     said = line;
     o.onChange?.();
   };
+  const canSave = () => o.canSave?.() !== false;
+  const toSave = () => state === "done" && recordings.length > 0;
   // One that sends sound to somebody's service is left out: nobody is asked for that here.
   const all = () => [...o.listeners(), ...(own ? [own] : [])].filter((l) => l.stays !== "away");
   const whereTo = () => {
@@ -331,7 +349,7 @@ export function createSpeakTrial(o: SpeakTrialOptions): SpeakTrial {
       }
     }
     state = "done";
-    show("Done. The recordings are kept only until you leave.");
+    show("Done. The recordings are kept only until you close the trial.");
   };
 
   const trial: SpeakTrial = {
@@ -437,6 +455,13 @@ export function createSpeakTrial(o: SpeakTrialOptions): SpeakTrial {
         button("back", () => "Read the last one again", () => state !== "reading" || !recordings.length, () => trial.back()),
         button("stop", () => (state === "listening" ? "Stop" : "That's enough"), () => !busy(), () => trial.stop()),
         button("again", () => "Listen to the same recordings again", () => state !== "done" || !recordings.length, () => void listen()),
+        button("save", () => "Save the recordings as a file", () => !toSave() || !canSave(), () => {
+          if (!toSave() || !canSave()) return;
+          // This device's own save, and never handed to a page around this one: it is their voice.
+          download(new Blob([recordingsFile(recordings)], { type: "application/zip" }), RECORDINGS_NAME);
+          show(`Your browser is saving ${RECORDINGS_NAME}. Nothing was sent.`);
+        }),
+        line("save-what", () => (!toSave() ? "" : canSave() ? "The file holds your voice. It stays on this device until you give it to somebody." : "To save the recordings as a file, leave VR first. They stay here meanwhile.")),
         button(
           "load",
           () => (loading ? "Fetching it…" : `Also try one that runs in this page · ${o.page?.mb} MB, once`),

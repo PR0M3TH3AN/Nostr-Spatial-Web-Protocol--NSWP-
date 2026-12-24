@@ -52,7 +52,7 @@ export function offerSpeechTrial(kit: WorldKit, load: () => Promise<Pick<typeof 
     c.add();
     try {
       const { createSpeakTrial } = await load();
-      trial = createSpeakTrial({ listeners: () => (headset ? [headset] : []), onChange: () => { c.add(); worn?.look(); } });
+      trial = createSpeakTrial({ listeners: () => (headset ? [headset] : []), canSave: () => !xr?.isPresenting, onChange: () => { c.add(); worn?.look(); } });
       const mine = trial.rows("view");
       rows = mine.map((r) => r.id);
       open = true;
