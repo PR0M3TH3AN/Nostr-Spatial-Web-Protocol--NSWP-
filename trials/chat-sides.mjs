@@ -65,7 +65,7 @@ const visit = async () => {
     now: () => page.evaluate(() => {
       const panel = trial.hud.element.shadowRoot.querySelector(".chat");
       const at = trial.hud.element.shadowRoot.activeElement;
-      return { went: [...trial.went], heard: [...trial.heard], holds: panel.querySelector("input").value, writing: at === panel.querySelector("input"), says: panel.querySelector(".hint").textContent, state: panel.dataset.state, side: panel.dataset.tab, seen: panel.innerText };
+      return { went: [...trial.went], heard: [...trial.heard], holds: panel.querySelector("input").value, writing: at === panel.querySelector("input"), says: panel.querySelector(".tells, .hint")?.textContent, state: panel.dataset.state, side: panel.dataset.tab, seen: panel.innerText };
     }),
     end: () => ctx.close(),
   };
@@ -154,6 +154,13 @@ try {
     await v.side("Ada");
     at = await v.now();
     is("and so is the one behind it", at.side === "letters" && at.holds === "", at);
+  });
+  await part("a line that couldn't be sent", async (v, is) => {
+    await v.run(() => (trial.controls.chat.attach(() => "That is a lot at once."), trial.open("toggle:chat")));
+    await v.write("hello");
+    await v.keys("", "Enter");
+    const at = await v.now();
+    is("says why, where they can read it, and stays in the box", at.holds === "hello" && /a lot at once/.test(at.seen), at);
   });
   check("no error on the page", errors.length === 0, errors);
 } finally {
