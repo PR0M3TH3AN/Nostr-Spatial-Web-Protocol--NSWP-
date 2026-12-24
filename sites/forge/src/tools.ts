@@ -24,7 +24,9 @@ import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
-import { rotate, translate } from "./voxel/frame.js";
+import { connected, joined, rotate, translate } from "./voxel/frame.js";
+import { floorRows } from "./stair-tool.js";
+import { raise } from "./voxel/storeys.js";
 import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
@@ -168,6 +170,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
                 return;
               }
               if (!("type" in o) && axis==="y" && o.aboveSoil!==undefined) o.aboveSoil+=delta;
+              // Storeys that stairs join go up and down together.
+              if ("type" in o && s.stairs && joined(s,b.pick!.index)) return raise(s,connected(s,b.pick!.index),delta);
               o[axis] += delta;
               if ("type" in o && axis === "y" && o.type === "room") {
                 // Keep the base and bottom landing fixed when raising a room.
@@ -256,7 +260,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({
     id: "fg-angle", kind: "field", hidden: noBlock,
-    label: () => (b.state.joints?.some(pair => pair.includes(b.pick?.index ?? -1)) ? "Group angle" : "Angle") +
+    label: () => (joined(b.state,b.pick?.index ?? -1) ? "Group angle" : "Angle") +
       " · " + (b.selectedBlock?.frame?.angle ?? 0)/100 + "°",
     act: value => change(s => {
       if (!value?.trim() || !Number.isFinite(Number(value))) throw Error("Enter an angle in degrees.");
@@ -272,7 +276,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({
     id: "fg-turn",
     label: () => "Turn door · " + (b.selectedBlock?.sketch ? "edge "+(b.selectedBlock.sketch.entrance!+1) : b.selectedBlock?.door ?? "+Z"),
-    hidden: () => b.selectedBlock?.type !== "room",
+    hidden: () => b.selectedBlock?.type !== "room" || !!b.selectedBlock.closed,
     act: () => change(s => {
       const p = s.blocks[b.pick!.index];
       if (p.sketch) {
@@ -320,10 +324,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-room-wall-side",icon:"room",hidden:wallHidden,
     label:()=>{
       const p=b.selectedBlock,w=wall();
-      return p?"Wall "+(typeof w==="number"?w+1:w)+" · "+metres(Math.round(wallLength(p,w)))+(gone()?" · taken out":w===front(p)?" · entrance":""):"Wall";
+      return p?"Wall "+(typeof w==="number"?w+1:w)+" · "+metres(Math.round(wallLength(p,w)))+(gone()?" · taken out":w===front(p)&&!p.closed?" · entrance":""):"Wall";
     },act:()=>focusWall(cycle(hosts(b.selectedBlock!),wall()))});
   for(const [key,label] of [["window","Add window"],["passage","Add passage"],["pair","Flank entrance with windows"]] as const)
-    add({id:"fg-room-wall-"+key,icon:"room",label,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cuts().length),
+    add({id:"fg-room-wall-"+key,icon:"room",label,hidden:()=>noWall()||key==="pair"&&(!!b.selectedBlock!.closed||wall()!==front(b.selectedBlock!)||!!cuts().length),
       act:async()=>{
         const w=wall(),n=cuts().length;
         await change(s=>{
@@ -403,6 +407,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     label: () => (neighbour(side)?.remove ? "Disconnect" : "Connect rooms") + " · " + face,
     act: () => change(s => toggleConnection(s,b.pick!.index,face)),
   }));
+  floorRows(f, add);
   add({
     id: "fg-cutaway", icon: "look", hidden: () => !f.view.active || !b.hasRoof,
     label: () => b.roofs.cutaway ? "Show roofs" : "Look inside",

@@ -29,6 +29,7 @@ const fields = [
   "dive",
   "ranger",
   "joints",
+  "stairs",
   "paint",
   "sky",
   "atmosphere",
@@ -143,7 +144,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
       if (!Array.isArray(p) || !fields.includes(p[0]) || seen.has(p[0])) throw Error("Unknown or repeated field.");
       const field = p[0];
       seen.add(field);
-      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints"].includes(field)) {
+      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints", "stairs"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -168,7 +169,8 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
             field === "plants" ||
             field === "marks" ||
             field === "waters" ||
-            field === "joints")
+            field === "joints" ||
+            field === "stairs")
         )
           delete next[field];
         else Object.assign(next, { [field]: list });

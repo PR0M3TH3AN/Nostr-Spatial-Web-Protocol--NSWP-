@@ -44,6 +44,8 @@ import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, t
 import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
 import { architecture, MAX_PARTS, type Part } from "./voxel/architecture.js";
+import { ends, pierced, stairHoles, stairPlans } from "./voxel/stairs.js";
+import { digsFor, dry, type Dig } from "./voxel/cellars.js";
 import { Handles, pull } from "./handles.js";
 import {sampleMaps,applyNormal} from "./packed-maps.js";
 import * as THREE from "three";
@@ -51,7 +53,7 @@ import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS,
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water";
+export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water" | "stairs";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -901,6 +903,9 @@ export class Blockout {
   // The plant brush, natural ground and light controls never change the
   // building buffers. Compare the resolved data once per accepted edit.
   structureRevision = 0;
+  private digs:Dig[]=[];
+  /** Whether a place, in metres, is in a room below ground, where no water comes. */
+  dug(x:number,y:number,z:number){return this.digs.length>0&&dry(this.digs,x*1000,y*1000,z*1000);}
   terrainRevision = 0;
   private structureKey="";
   private wheelKey="";
@@ -912,7 +917,7 @@ export class Blockout {
     // Traced sketches own live geometry and stay on the synchronous path.
     if(s.blocks.some(b=>b.sketch))return;
     const palette=this.palette(s);
-    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
+    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange,s.stairs]);
     if(key===this.structureKey)return;
     const install=yield* this.buildStructures(s,palette,true);
     return {key,install};
@@ -945,7 +950,7 @@ export class Blockout {
       }
       this.scene.background = s.atmosphere ? this.water.sky : new THREE.Color(s.sky);
     }
-    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
+    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange,s.stairs]);
     const changed=this.structureKey!==key;
     if(changed) {
       this.plantingDirty=true;
@@ -958,7 +963,9 @@ export class Blockout {
       }
       this.structureRevision++;
       this.structureKey=key;
+      this.digs=digsFor(s.blocks,s.stairs);
     }
+    this.water.keepOut(this.digs);
     const wheels = s.effects?.filter(p => p.kind === "Valve" && !p.track) ?? [];
     const wheelKey = JSON.stringify(wheels.map(p => [p.x, p.y, p.z, p.w, p.h, p.d, p.yaw]));
     if (changed || this.wheelKey !== wheelKey) {
@@ -1067,7 +1074,7 @@ export class Blockout {
     // Prepare instances and collision together. No staged buffer is bound
     // to the scene. Reuse the active GPU buffers only at the atomic swap.
     const capacity=staged?Math.min(MAX_BLOCKS*MAX_PARTS,
-      s.blocks.reduce((n,b)=>n+(b.type==="room"?MAX_PARTS:1),0)):0;
+      s.blocks.reduce((n,b)=>n+(b.type==="room"?MAX_PARTS:1),(s.stairs?.length??0)*MAX_PARTS)):0;
     const boxes=staged?new THREE.InstancedMesh(this.boxes.geometry,this.boxes.material,capacity):this.boxes;
     const planCenter=staged?new THREE.InstancedBufferAttribute(new Float32Array(capacity*2),2):this.planCenter;
     const finishKind=staged?new THREE.InstancedBufferAttribute(new Uint8Array(capacity),1):this.finishKind;
@@ -1075,6 +1082,7 @@ export class Blockout {
     const shells:typeof this.shells=new Map();
     if(!staged)this.sketches.reset();
     const ports = sockets(s.blocks, s.joints);
+    const plans=stairPlans(s.blocks,s.stairs), pairs=ends(s.blocks,s.stairs), holes=stairHoles(s.blocks,s.stairs,plans);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
     let i = 0;
     for(const [index,b] of s.blocks.entries()){
@@ -1089,7 +1097,7 @@ export class Blockout {
         continue;
       }
       let hasTrim=false;
-      for (const piece of architecture(b, ports[index])) {
+      for (const piece of pierced(architecture(b, ports[index]), b, holes[index])) {
         const box = boxOf(piece);
         const ceiling = !!b.roof && piece.y === b.y + b.h;
         bounds.union(box);
@@ -1127,6 +1135,21 @@ export class Blockout {
         }
       }
       if(staged)yield;
+    }
+    // Each stair has a range of its own after the rooms'. It is picked, coloured and turned with the room it stands in.
+    for(const [n,p] of plans.entries()){
+      const index=pairs[n][0], b=s.blocks[index], start=i, plan=this.transform(b.frame), bounds=new THREE.Box3();
+      for(const piece of p.parts){
+        const box=boxOf(piece);
+        bounds.union(box);
+        colliders.push({box,index,floor:!!piece.support,ramp:piece.ramp,upper:undefined,detail:undefined,ceiling:false,optional:false});
+        boxes.setMatrixAt(i,matrix.makeScale(piece.w/1000,piece.h/1000,piece.d/1000).setPosition(box.getCenter(this.tmp)).premultiply(plan));
+        planCenter.setXY(i,(piece.x+piece.w/2)/1000,(piece.z+piece.d/2)/1000);
+        finishKind.setX(i,surfaceKind(b,undefined,undefined)+(b.finish!=="orange"?8:0));
+        boxes.setColorAt(i++,color.setHex(palette[b.finish==="gray"?"orange":"gray"]).multiplyScalar(b.profile?.73:1));
+      }
+      // The first ramp begins one step before the first riser.
+      ranges.push({start,end:i,bounds:bounds.expandByVector(this.tmp.set(.3,0,.3)).applyMatrix4(plan),matrix:plan,inverse:plan.clone().invert()});
     }
     return ()=>{
       this.detailSample.invalidate();
@@ -1265,7 +1288,7 @@ export class Blockout {
     }
   }
   private handleSetup() {
-    const linked = this.state.joints?.some(pair => pair.includes(this.pick?.index ?? -1));
+    const linked = connected(this.state,this.pick?.index ?? -1).size > 1;
     this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked);
   }
   floor(x: number, z: number, from: number, base: number | null) {
@@ -1401,6 +1424,8 @@ export class Blockout {
   readonly aimDir=new THREE.Vector3();
   get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
+  /** The building piece the last ray met, by its place in the list, or -1. */
+  get aimedAt(){return this.hover && !this.hover.light ? this.hover.index : -1;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
     if(!landing && this.tool==="land" && this.layer==="river" && this.riverMode!=="channel"){
       if(this.rockMode && this.start && Math.abs(d.y)>.001){
@@ -1464,7 +1489,7 @@ export class Blockout {
       this.hover={index:sketch.index,light:false};
       hit=landing && !sketch.support ? null : this.at;
     }
-    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="effect" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light" && this.tool!=="water") {
+    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="effect" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light" && this.tool!=="water" && this.tool!=="stairs") {
       const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
@@ -1634,7 +1659,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land" || tool==="water") return;
+    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land" || tool==="water" || tool==="stairs") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -1691,7 +1716,7 @@ export class Blockout {
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError,this.pending?.sketch?.grades ? knotHeights(this.pending) : undefined);
   }
   move(at: THREE.Vector3) {
-    if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
+    if (!this.start || !this.tool || this.tool==="stairs" || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
       this.draftZone=drawZone(this.zoneKind,this.start,at.toArray(),this.interval,this.zoneChannel,this.zoneLevel,this.zoneCue,
         this.draftZone?.id??crypto.randomUUID().replaceAll("-","").slice(0,12));
@@ -1836,7 +1861,9 @@ export class Blockout {
               const draft = { ...this.state, blocks: this.state.blocks.slice() };
               const changed = resize(draft, this.pick.index, b);
               const ports = sockets(draft.blocks, draft.joints);
-              parts = changed.flatMap(i => architecture(draft.blocks[i], ports[i]));
+              const plans = stairPlans(draft.blocks, draft.stairs), pairs = ends(draft.blocks, draft.stairs), holes = stairHoles(draft.blocks, draft.stairs, plans);
+              parts = [...changed.flatMap(i => pierced(architecture(draft.blocks[i], ports[i]), draft.blocks[i], holes[i])),
+                ...plans.flatMap((p,i) => pairs[i].some(at => changed.includes(at)) ? p.parts : [])].slice(0,this.ghost.instanceMatrix.count);
               this.maskSelection(true, changed);
             } else parts = architecture(b);
           } catch (e) {
@@ -1903,6 +1930,7 @@ export class Blockout {
   private masked: number[] = [];
   private maskSelection(hide: boolean, changed: number[] = []) {
     if (hide === !!this.masked.length) return;
+    if (hide && this.state.stairs) changed = [...changed,...ends(this.state.blocks,this.state.stairs).flatMap((v,i)=>v.some(at=>changed.includes(at))?[this.state.blocks.length+i]:[])];
     const owners = hide ? changed : this.masked;
     this.masked = hide ? owners : [];
     this.detailSample.invalidate();

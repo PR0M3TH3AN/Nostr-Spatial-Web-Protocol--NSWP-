@@ -1,6 +1,7 @@
 // Adaptive terrain. All coordinates here are metres in the recipe frame.
 // A patch is a column of 32-cell cubes. Resolve detail before sampling.
 import { profileHeight } from "./profile-height.js";
+import { digs } from "./cellars.js";
 import { foundationChunks,bedChunks,chunkField, parseKey, strokeBox, hillRange, liftedBox } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
 import type { Recipe, Stroke } from "./recipe.js";
@@ -66,6 +67,8 @@ function dependencies(r:Recipe) {
       if(z*8000>=b[2]-1000)north.add(key);
     }
   }
+  // A room in the ground is a cave: full detail, so no coarse hill closes over it.
+  for(const d of digs(r))pinned.push(d.box);
   const contacts = new Set<number>();
   const footings = new Map<number,Set<number>>();
   const beds = new Set<number>();

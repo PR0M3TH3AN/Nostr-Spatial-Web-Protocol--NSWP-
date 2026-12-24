@@ -44,9 +44,12 @@ export { SCHEMA } from "./strokes.js";
  *  18: waters with settings of their own (`waters`), 2026-12-23. Read, kept and drawn; no tool here writes one yet.
  *  19: a light chosen by the builder (`light`): the soft one of before, or the deep one without shadows, 2026-12-23.
  *  20: rooms with walls taken out (`gone`), 2026-12-24. Written since the release after that one.
+ *  24: stairs between rooms, rooms without an entrance, dug into the ground or with a ceiling (`stairs`, `closed`, `dug`, `lid`). Read first, written a round later.
  */
-export const FORMAT = 20;
+export const FORMAT = 24;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.stairs?.length || studio?.blocks.some(b=>b.closed || b.dug || b.lid)) return 24;
+  if (studio?.blocks.some(b=>b.id)) return 23;
   if (studio?.blocks.some(b=>b.gone)) return 20;
   if (studio?.light) return 19;
   if (studio?.waters?.length) return 18;

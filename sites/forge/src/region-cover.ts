@@ -5,6 +5,7 @@ import { waterWays } from "./own-bodies.js";
 import { Landscape, small, waterHeight } from "./landscape.js";
 import { plantHeight } from "./growth.js";
 import { architecture, type Part } from "./voxel/architecture.js";
+import { ends, pierced, stairHoles, stairPlans } from "./voxel/stairs.js";
 import { sockets } from "./voxel/joints.js";
 import {original} from "./catalog.js";
 import {prepareRoots,type PreparedRoots} from "./prepared-roots.js";
@@ -71,9 +72,11 @@ export function* unpackPlants(cover:WorkerCover){
 // Use the same collision pieces as Blockout.clear, in recipe millimetres.
 // Traced architecture needs its sketch collider and stays on the editor path.
 function clearance(s:Studio,contacts?:Contacts):Clear{
-  const ports=sockets(s.blocks,s.joints);
-  const blocks=s.blocks.map((block,i)=>{
-    const pieces=architecture(block,ports[i]).filter(p=>!p.detail);
+  const ports=sockets(s.blocks,s.joints),plans=stairPlans(s.blocks,s.stairs),at=ends(s.blocks,s.stairs),holes=stairHoles(s.blocks,s.stairs,plans);
+  const own=[...s.blocks.map((block,i)=>({block,parts:pierced(architecture(block,ports[i]),block,holes[i])})),
+    ...plans.map((p,i)=>({block:s.blocks[at[i][0]],parts:p.parts}))];
+  const blocks=own.map(({block,parts})=>{
+    const pieces=parts.filter(p=>!p.detail);
     if(contacts){
       const frame=block.frame;
       const turn=new Matrix4().makeRotationY(-radians(frame));

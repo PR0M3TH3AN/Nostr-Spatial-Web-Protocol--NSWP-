@@ -14,6 +14,7 @@ import { overPool } from "./mouths.js";
  */
 import {DISTRICT_MM, STROKE_MARGIN_MM, strokeReach} from "./district.js";
 import {foundations, grade, gradeAt, padWeight} from "./foundations.js";
+import {digAt, digs} from "./cellars.js";
 import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
 import {featureSize,shape} from "./forms.js";
@@ -786,7 +787,7 @@ export function chunksTouched(r: Recipe, s: Stroke, streamed=false): ChunkKey[] 
   return boxChunks(r,dirtyBox(r,s),span);
 }
 
-export function foundationChunks(r:Recipe,pads=foundations(r)){
+export function foundationChunks(r:Recipe,pads:{box:number[]}[]=[...foundations(r),...digs(r)]){
   return pads.flatMap(p=>boxChunks(r,p.box,r.grid.chunkCells*r.grid.cellMm));
 }
 
@@ -925,6 +926,11 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       }
     }
   }
+  const kept=digs(r).filter(({box})=>origin.every((v,i)=>v*cell<=box[i+3]&&(v+size-1)*cell>=box[i]));
+  if(kept.length)for(let k=0;k<size;k++)for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const at=i+size*(j+size*k);
+    values[at]=digAt(kept,values[at],(origin[0]+i)*cell,(origin[1]+j)*cell,(origin[2]+k)*cell);
+  }
   // A surface only where the chunk's own corners (not its halo) hold both solid and air.
   let solid = false, air = false;
   const n = r.grid.chunkCells;
@@ -999,7 +1005,7 @@ export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
   }
   f=gradeAt(foundations(r),f,x,y,z);
   const bed=sculptedBasin(r);
-  return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
+  return digAt(digs(r),bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f,x,y,z);
 }
 
 /**
@@ -1012,7 +1018,7 @@ type Sample = (x: number, y: number, z: number) => number;
 export function fieldReader(r: Recipe, base?: Sample) {
   const span = r.grid.chunkCells * r.grid.cellMm;
   const bed=sculptedBasin(r);
-  const pads=foundations(r);
+  const pads=foundations(r), kept=digs(r);
   const entries = r.edits.filter(s=>!s.profile?.pitchMm).map(s => ({ s, b: strokeBox(s) }));
   const column=columnIndex(entries,span);
   const sample: Sample = (x, y, z) => {
@@ -1025,7 +1031,8 @@ export function fieldReader(r: Recipe, base?: Sample) {
       f = sculpt(r, s, f, x, local, z);
     }
     if(pads.length)f=gradeAt(pads,f,x,y,z);
-    return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
+    if(bed)f=cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined);
+    return kept.length?digAt(kept,f,x,y,z):f;
   };
   return Object.assign(sample, {
     top(x: number, z: number) {
@@ -1046,7 +1053,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
         const baseFloor=bed?.fill?bedAt(bed.fill,x,z,true):32767;
         if(baseFloor!==32767)top=Math.max(top,baseFloor);
         for(const pad of grades)top=Math.max(top,pad.y);
-        if(!nearby&&!grades.length){
+        if(!nearby&&!grades.length&&!kept.some(({box:b})=>x>=b[0]&&x<=b[3]&&z>=b[2]&&z<=b[5])){
           const cut=bed?bedAt(bed.cut,x,z):32767;
           return cut===32767 ? height : Math.min(top,cut);
         }
@@ -1083,7 +1090,8 @@ export function fieldReader(r: Recipe, base?: Sample) {
           if(local>=b[1] && local<=b[4])f=col?applyProfile(s,col,f,local):sculpt(r,s,f,x,local,z);
         }
         for(const pad of grades)if(Math.abs(y-pad.y)<2000)f=grade(f,y-pad.y,pad.weight);
-        return bed?cutBed(f,y,cut,fill):f;
+        if(bed)f=cutBed(f,y,cut,fill);
+        return kept.length?digAt(kept,f,x,y,z):f;
       },top,ceiling);
     },
   });

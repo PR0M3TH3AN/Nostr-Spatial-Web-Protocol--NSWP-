@@ -8,6 +8,7 @@ import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { worldPanel } from "./world-panel.js";
 import { connection } from "./voxel/architecture.js";
+import { joined } from "./voxel/frame.js";
 import { faces } from "./voxel/studio.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -749,9 +750,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
         b.wallTarget.cut < 0 ? "Delete takes only this wall · Press it again for the whole room" : "Preview → Properties to edit this wall" :
       tool === "select" && b.selectedBlock?.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Drag gold points to reshape · Mint lifts · Violet rotates" : "Gold moves corners · Blue pulls edges · Mint lifts · Violet rotates") :
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
-        "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Preview → Properties to turn group" : "Violet rotates")) :
+        "Drag to move · Gold resizes · Mint lifts · " + (joined(b.state,b.pick!.index) ? "Preview → Properties to turn group" : "Violet rotates")) :
       tool === "select" ? (b.pick ? "Preview → Properties to edit the selection." : "Pick a brush or a light.") :
       tool === "water" ? "Tap a lake, a river or the sea to give it settings of its own" :
+      tool === "stairs" ? f.stairs.words :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :
       tool === "room" ? (b.drawing ? "Release to build." : "Drag 3 × 3 m or more. " +

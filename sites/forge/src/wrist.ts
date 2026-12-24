@@ -245,6 +245,7 @@ export class Wrist {
 
   get hint() {
     if (!this.f.inXR) return;
+    if (this.f.blockout.tool === "stairs") return this.f.stairs.words;
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
     if (this.f.panel === "terrain" && !this.page)

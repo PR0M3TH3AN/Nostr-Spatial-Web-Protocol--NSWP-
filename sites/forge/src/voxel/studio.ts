@@ -1,7 +1,8 @@
 import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
 import {readGone,readOpenings,type Host,type Opening} from "./openings.js";
-import {architecture} from "./architecture.js";
+import {architecture,MAX_PARTS} from "./architecture.js";
+import {maxId,pierced,readStairs,readStorey,stairHoles,type Stair} from "./stairs.js";
 import {readLoft,type Loft} from "./inn.js";
 import { pondBounds } from "./pond.js";
 import {largeLimits,checkRegions} from "../regional-budget.js";
@@ -37,6 +38,8 @@ export type Finish = "gray" | "orange";
 export const faces = ["+Z", "-X", "-Z", "+X"] as const;
 export type Face = (typeof faces)[number];
 export interface Block {
+  /** A lasting number, only on a piece something is fastened to (format 23): its place in the list changes. */
+  id?: number;
   loft?: Loft;
   openings?: Opening[];
   /** Walls taken out of a room (see `readGone`). */
@@ -49,6 +52,10 @@ export interface Block {
   base?: number;
   /** Editable width of the grading zone around a room, in mm. */
   blend?: number;
+  /** Storeys (world format 24): no entrance of its own; the ground is kept out of it; a flat ceiling so thick, in mm. */
+  closed?: true;
+  dug?: true;
+  lid?: number;
   profile?: Profile;
   openingProfile?: Profile; // window dimensions retained across kit changes
   roof?: true;
@@ -241,6 +248,8 @@ export interface Studio {
   plants?: Plant[];
   paint?: Paint;
   joints?: Joint[];
+  /** Stairs between two rooms (world format 24). */
+  stairs?: Stair[];
   blocks: Block[];
   lights: Lamp[];
   atmosphere?: Day;
@@ -338,9 +347,10 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
       if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
+    readStorey(b);
     const openings=readOpenings(b), gone=readGone(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
-    return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
+    return { ...(b.id!==undefined?{id:n(b.id,1,maxId)}:{}), ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
       ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
       ...(sketch ? { sketch } : {}),
@@ -357,11 +367,23 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(b.blend !== undefined ? { blend: n(b.blend, 250, 4000) } : {}),
       ...(b.base !== undefined ? { base: n(b.base, 100, Math.min(12000, p.y - bottom)) } : {}),
       ...(b.steps !== undefined ? { steps: b.steps } : {}),
+      ...(b.closed ? { closed: true as const } : {}),
+      ...(b.dug ? { dug: true as const } : {}),
+      ...(b.lid !== undefined ? { lid: n(b.lid, 100, 1000) } : {}),
       ...(b.tint !== undefined ? { tint: n(b.tint, 0, 0xffffff) } : {}),
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
   checkRegions(lights,REGION_LIGHTS,"lights");
+  const named=blocks.filter(b=>b.id);
+  if(new Set(named.map(b=>b.id)).size!==named.length)throw Error("Two building pieces have the same number.");
   const joints = links(blocks, s.joints);
+  const stairs = readStairs(s.stairs);
+  if(stairs){
+    // A stair takes the room of one piece in the buffers.
+    if(blocks.length+stairs.length>MAX_BLOCKS)throw Error("Up to "+MAX_BLOCKS+" pieces, stairs counted. Remove one first.");
+    const holes=stairHoles(blocks,stairs),ports=sockets(blocks,joints);
+    for(const [i,h] of holes.entries())if(h&&pierced(architecture(blocks[i],ports[i]),blocks[i],h).length>MAX_PARTS)throw Error("Too many openings in one floor.");
+  }
   if(blocks.some(b=>b.openings&&!b.sketch)){
     const ports=sockets(blocks,joints);
     blocks.forEach((b,i)=>{if(b.openings&&!b.sketch)architecture(b,ports[i]);});
@@ -374,7 +396,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     let score=0, sketches=0;
     for(const b of blocks){
       if(b.sketch)sketches++;
-      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.openings||b.gone?80:7;
+      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.closed||b.lid||b.loft||b.openings||b.gone?80:7;
     }
     if(score>MAX_BLOCKS*80||sketches>MAX_BLOCKS)
       throw Error("Building detail budget reached. Simplify some rooms or traced brushes.");
@@ -432,6 +454,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(strokes ? {marks:strokes} : {}),
     ...(planting ? {plants:planting} : {}),
     ...(joints ? { joints } : {}),
+    ...(stairs ? { stairs } : {}),
     blocks,
     lights,
     ...(palette ? { paint: palette } : {}),

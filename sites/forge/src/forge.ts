@@ -43,6 +43,8 @@ import {Stickers} from "./decals.js";
 import {changedSurfaces} from "./voxel/surface.js";
 import {smoothTarget} from "./voxel/smooth.js";
 import {foundations} from "./voxel/foundations.js";
+import {digs} from "./voxel/cellars.js";
+import {StairTool} from "./stair-tool.js";
 import { boxColumns, chunkColumns, shoreColumns, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
 import {foundationChunks} from "./voxel/field.js";
 import {BasinCache,channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
@@ -302,6 +304,7 @@ export class Forge {
     this.note();
     this.kit.controls.add();
   }
+  readonly stairs = new StairTool(this, text => { this.kit.controls.say(text); this.kit.controls.add(); });
   readonly fx:Workshop;
   readonly stickers=new Stickers(this.group);
   readonly blockout: Blockout;
@@ -1255,7 +1258,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), this.stairs.ghost, ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -1440,6 +1443,7 @@ export class Forge {
         if(signs)void this.change({...this.blockout.state,signs}).catch(err=>this.refuse(err.message));
         return false;
       }
+      if(this.blockout.tool==="stairs"){this.stairs.press();return false;}
       if (this.blockout.tool==="water") {
         const found = this.blockout.chooseWater(at);
         this.kit.controls.say(found ? waterName(found) : "No water here.");
@@ -1592,7 +1596,7 @@ export class Forge {
           console.warn("Forge brush preview cut every stream: " + slow);
         }
         // Check a transient overlay without rebuilding the index of earlier strokes.
-        if(!this.view.active && r.boundsMm[1]===-8000 && !extra.profile?.pitchMm && !basin(r) && !foundations(r).length)this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
+        if(!this.view.active && r.boundsMm[1]===-8000 && !extra.profile?.pitchMm && !basin(r) && !foundations(r).length && !digs(r).length)this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
         const h = this.lastHead;
         if (!this.view.active && h && !this.eyeClear(preview, h.x, this.groundOffset + h.y, h.z)) {
           this.clearPreviews();
@@ -2104,7 +2108,7 @@ export class Forge {
     const land = adjustedStudio(r);
     const cuts = prepared || interfaceOnly || kind === "load" ? [] :
       changedChannels({...previous, studio:adjustedStudio(previous)}, {...r, studio:land});
-    const pads = prepared||kind==="load"||interfaceOnly?[]:[foundations(previous),foundations(r)];
+    const pads = prepared||kind==="load"||interfaceOnly?[]:[previous,r].map(v=>[...foundations(v),...digs(v)]);
     const changed = pads.flatMap((list,i)=>list.filter((pad,j)=>
       JSON.stringify(pad)!==JSON.stringify(pads[1-i][j])));
     const ground = r.studio?.motion?.ground !== false;
@@ -2442,7 +2446,7 @@ export class Forge {
       const y = floor(-Infinity);
       return y !== null && Number.isFinite(y) ? y : null;
     }
-    if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length) {
+    if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length && !digs(r).length) {
       const y = r.terrain.baseMm / 1000;
       return fromY < y ? null : floor(y);
     }
@@ -2544,7 +2548,7 @@ export class Forge {
     } else if (this.playing && this.customMotion) {
       const m = r.studio!.motion!;
       const floor = this.footing(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
-      const water = m.swim && m.ground ? this.blockout.water.surfaceLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
+      const water = m.swim && m.ground && !this.blockout.dug(head.x,this.groundOffset,head.z) ? this.blockout.water.surfaceLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
       const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
       const left = this.inXR ? this.pressing(this.hands.find(h => h?.handedness === "left")) : undefined;
       const primary = !this.usingPrimary && this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
@@ -2721,6 +2725,7 @@ export class Forge {
     }
     const aim = (p: THREE.Vector3 | null) => {
       if(this.placing)return this.blockout.aim(o,d,p,true);
+      if(this.blockout.tool==="stairs"&&!this.view.landing)return this.stairs.aim(d,this.blockout.aim(o,d,p,false));
       if (this.pen.enabled || this.blockout.tool === "sign") {
         return this.displays.aim(o, d, this.blockout.aim(o, d, p, false));
       }
@@ -2735,7 +2740,7 @@ export class Forge {
     const far=this.view.active ? box.min.distanceTo(box.max) : AIM_FAR_M;
     const empty = r.studio?.motion?.ground === false;
     if (empty && this.view.landing && r.studio?.motion?.gravity) return aim(null);
-    if (empty || (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length)) {
+    if (empty || (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length && !digs(r).length)) {
       const t = ((empty ? 0 : r.terrain.baseMm / 1000) - o.y) / d.y;
       if (t > 0 && t <= far) {
         const p = o.clone().addScaledVector(d, t);
@@ -2969,6 +2974,8 @@ export class Forge {
     this.placing=undefined;
     this.closeStudio();
     this.cancel();
+    // Not in cancel(): one may turn the table or the view between the two landings.
+    this.stairs.clear();
     if(this.stream && (tool||comments||(!this.stream.editing&&mode!=="off")))return this.editStream?.();
     if (mode !== "off" || tool || comments) this.exploring = false;
     if (!comments) {

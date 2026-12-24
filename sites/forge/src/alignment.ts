@@ -68,7 +68,7 @@ export class Alignment {
         const edge: Edge = {
           a,
           b: q,
-          door: b.type === "room" && (b.sketch ? b.sketch.entrance === i : (b.door ?? "+Z") === ["-Z", "+X", "+Z", "-X"][i]),
+          door: b.type === "room" && !b.closed && (b.sketch ? b.sketch.entrance === i : (b.door ?? "+Z") === ["-Z", "+X", "+Z", "-X"][i]),
           height: b.type === "room" ? b.y - 50 : b.sketch?.width ? b.y + 160 + (b.sketch.grades?.[i] ?? 0) : b.y,
           index,
           end: wall || strip,

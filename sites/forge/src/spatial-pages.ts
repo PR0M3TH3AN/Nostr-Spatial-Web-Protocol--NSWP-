@@ -97,7 +97,7 @@ export function partition(r:Recipe){
     s.decals?.forEach((v,i)=>rows.push(["decals",i,v]));
     delete studio.decals;
     delete studio.plants; delete studio.marks;
-    if(!s.joints?.length){
+    if(!s.joints?.length && !s.stairs?.length){
       s.blocks.forEach((v,i)=>rows.push(["blocks",i,v]));
       studio.blocks=[];
     }
