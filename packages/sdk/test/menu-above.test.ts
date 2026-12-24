@@ -477,6 +477,16 @@ describe("the visitor's few keys", () => {
     expect(w.sent.filter((s) => s.key).map((s) => s.key)).toEqual(["summon", "escape", "menu", "3"]);
   });
 
+  it("a tool of the kit's closes the client's menu by its signal, and never opens it", () => {
+    const w = make();
+    w.say(HAS);
+    w.controls.signal("closeMenu");
+    expect(w.sent.filter((s) => s.key)).toEqual([]);
+    w.say({ nswp: "menu", open: true });
+    w.controls.signal("closeMenu");
+    expect(w.sent.filter((s) => s.key).map((s) => s.key)).toEqual(["summon"]);
+  });
+
   it("are never any other key, a key held down, or anything typed into a box", () => {
     const w = make();
     w.say(HAS);

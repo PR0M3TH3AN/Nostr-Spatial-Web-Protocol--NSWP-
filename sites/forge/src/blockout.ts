@@ -815,7 +815,7 @@ export class Blockout {
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
-  private hover: typeof this.pick = null;
+  hover: typeof this.pick = null;
   private lastScale = 0;
   constructor(
     private scene: THREE.Scene,

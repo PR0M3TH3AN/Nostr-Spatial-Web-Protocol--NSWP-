@@ -6,7 +6,8 @@ import { localPrefix } from "./library.js";
 import { RunnerPermission } from "./review-runner.js";
 import { ReviewSync, type ReviewEntry } from "./review-sync.js";
 import { reviewer, clearProposal, chooseReviewer, restoreReviewer, sendReview } from "./review-send.js";
-import type { Comment, Notebook } from "./comments.js";
+import type { Notebook } from "./comment-book.js";
+import type { Comment } from "./comments.js";
 
 type Scope = { book: Notebook; selected?: Comment; prefix: string };
 const shortKey = (key: string) => key.slice(0, 8) + "…" + key.slice(-8);
@@ -133,7 +134,8 @@ export class ReviewPanel {
     const ready = () => open() && !this.busy && this.same();
     const browse = () => ready() && !this.confirmation;
     const entry = () => this.entries[this.index];
-    const matches = (e: ReviewEntry) => e.world === this.scope?.book.world && e.root === this.scope.book.root;
+    // The world counts, whatever version of it is open.
+    const matches = (e: ReviewEntry) => !!this.scope?.book.takes(e);
     const operation = async (message: string, task: (scope: Scope) => Promise<void> | void) => {
       if (!ready()) return;
       const scope = this.scope!;
@@ -153,7 +155,7 @@ export class ReviewPanel {
 
     row(
       "login",
-      "Sign in with BitLogin before drawing to sync",
+      "Sign in first · Comments stay with the account you make them in",
       () => !!this.current() && !this.open && !this.current()?.book.draft && !signed() && !signer.device,
       login,
     );
@@ -182,7 +184,6 @@ export class ReviewPanel {
         }
         this.refresh();
       },
-      "primary",
     );
 
     row(
@@ -256,7 +257,7 @@ export class ReviewPanel {
     );
     row(
       "mismatch",
-      () => "Open the matching world revision · " + entry().root.slice(0, 12),
+      () => "Open " + worldName(entry()) + " to see this one",
       () => listed() && !matches(entry()),
     );
     row(
