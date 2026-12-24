@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The line and dot that point at the crossing's card are seen on it, and so are the visitor's hands.** Under the wormhole they weren't drawn while the card was up, unless a page kept them itself, and then the card was painted over them; in the chamber the room was. `createMenuAim` now hands its pointer to the crossing (`crossing.keepInSight`), and the card is painted just under the hands. A page has nothing to change. Found by BitPortal.
+
 ## 0.178.0
 
 - **The kit's plugin, cut for kit 0.178.0** (`plugins/bitportal-kit/`, version 0.178.0): changed since kit 0.177.0: add-the-kit-to-an-existing-site, controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

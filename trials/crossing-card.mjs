@@ -156,6 +156,53 @@ try {
   check("the card stands an arm and a half off, 0.8 m wide", !!placed && placed.away > 0.9 && placed.away < 1.25 && Math.abs(placed.size[0] - 0.8) < 0.01, placed);
   await page.waitForTimeout(1000);
   await shot("1-card");
+  // ---- The dot that points at the card is on the picture, over the card (in the wormhole; the older chamber is menu-aim.test.ts's):
+  // read from the picture's own pixels, since the scene says it is there even where the card is painted over it.
+  await aimAt("switch:mic");
+  await page.waitForTimeout(900);
+  const dotSeen = async (name) => {
+    const at = await ev(() => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      const g = top.getObjectByName("nswp-press-pointer");
+      const dot = g?.getObjectByName("nswp-press-dot");
+      return g?.visible && dot.material.opacity > 0.9 ? window.__nswpTest.crossingCard.onScreen(dot.position.toArray()) : null;
+    });
+    // The same view with the pointer put out of sight and nothing else changed: what differs is what it draws.
+    const show = (on) => ev((on) => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      for (const m of top.getObjectByName("nswp-press-pointer").children) m.layers.mask = on ? 1 : 0;
+    }, on);
+    const withIt = await shot(name);
+    await show(false);
+    await page.waitForTimeout(400);
+    const without = await shot(`${name}-without`);
+    await show(true);
+    // Read in an empty page: this world's own content rules are its own.
+    const blank = await ctx.newPage();
+    const differ = await blank.evaluate(async ([a, b]) => {
+      const read = async (png) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${png}`;
+        await img.decode();
+        const c = document.createElement("canvas");
+        [c.width, c.height] = [img.width, img.height];
+        const g = c.getContext("2d", { willReadFrequently: true });
+        g.drawImage(img, 0, 0);
+        return g.getImageData(0, 0, c.width, c.height);
+      };
+      const [x, y] = [await read(a), await read(b)];
+      let n = 0;
+      for (let i = 0; i < x.data.length; i += 4) if (Math.abs(x.data[i] - y.data[i]) + Math.abs(x.data[i + 1] - y.data[i + 1]) + Math.abs(x.data[i + 2] - y.data[i + 2]) > 60) n++;
+      return n;
+    }, [withIt.toString("base64"), without.toString("base64")]);
+    await blank.close();
+    await page.bringToFront();
+    return { at, differ };
+  };
+  const dot = await dotSeen("1-dot-on-the-card");
+  check("the dot that points at the card is seen on it", !!dot.at && dot.differ >= 12, dot);
   // ---- Within the guard, Go does nothing: the trigger held on Go, the buttons changed (the guard starts again), and
   // the trigger let go at once (a select is made as it is let go). A busy machine may draw the release late: whatever
   // answer comes, it came no sooner than the guard after the change.

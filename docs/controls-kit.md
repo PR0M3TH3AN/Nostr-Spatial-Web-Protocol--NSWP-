@@ -69,6 +69,9 @@ if (on) return menus.press(on);
 menus.hide();
 ```
 
+Hand it the `crossing`: while its card is up nothing else of the scene is drawn, and the line and dot are kept in sight over
+the card (`crossing.keepInSight(thing)` does the same for a mark of your own).
+
 `world` is asked only for a hand that is on nothing of the kit's. Return `{ what, hit }` where the line and dot should show
 (`pointsTo` says when), `{ what }` where not, or null for nothing. A panel of your own joins in through `own: () => [palette]`:
 an object with `pick`, `aim` and `press` as the kit's have them, and a `boards()` that says which plane it is on and where its
