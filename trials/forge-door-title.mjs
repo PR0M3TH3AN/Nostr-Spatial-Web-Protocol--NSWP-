@@ -128,6 +128,20 @@ try {
         check(n(`building ${way}, the menu's row opens it`), await until(async () => (await panel())?.title === "World 0", 4000), await panel());
         await page.waitForTimeout(500);
         await shot(way.replace(/ /g, "-"));
+        if (device === "desk") {
+          // Below the Forge's toolbar whole, so that the cross in its own top bar is in reach.
+          const under = await ev(() => {
+            const bar = [...document.querySelectorAll("*")].map((e) => e.shadowRoot?.querySelector("nav .top")).find(Boolean)?.getBoundingClientRect().bottom ?? 0;
+            return { toolbar: Math.round(bar), cross: window.__nswpTest.detailsButton("cross")?.screen ?? null };
+          });
+          check(n(`${way}: it opens below the toolbar`), under.toolbar > 40 && under.cross?.[1] - 12 > under.toolbar, under);
+          const size = () => ev(() => { const f = window.__forge.it(); return JSON.stringify([f.radiusM, f.view.active ? f.editorCamera.position.toArray().map((x) => Math.round(x * 100)) : null]); });
+          const sized = await size();
+          const b = await ev(() => window.__nswpTest.detailsButton("gallery"));
+          await page.mouse.move(b.screen[0], b.screen[1]);
+          await page.mouse.wheel(0, -300); await page.waitForTimeout(600);
+          check(n(`${way}: the wheel over it leaves the map and the brush alone`), (await size()) === sized, { sized, now: await size() });
+        }
         await pressButton("about");
         check(n(`${way}: "About this world" turns its page`), (await panel())?.page === "about", await panel());
         await pressButton("about-text");
@@ -145,6 +159,9 @@ try {
           await page.mouse.click(500, 600, { delay: 80 });
           await settled();
           check(n(`${way}: with the panel gone, a press there raises the ground`), JSON.parse(await ground())[0] === JSON.parse(was)[0] + 1, await ground());
+          const small = await ev(() => window.__forge.it().radiusM);
+          await page.mouse.wheel(0, -300); await page.waitForTimeout(300);
+          check(n(`${way}: and the wheel there sizes the brush`), (await ev(() => window.__forge.it().radiusM)) > small, small);
         }
       }
       await ev(() => window.__forge.it().toggleView(false)); await settled();

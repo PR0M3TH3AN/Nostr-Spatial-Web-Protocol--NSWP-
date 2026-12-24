@@ -291,6 +291,8 @@ export interface WorldHandle {
   editingCanvas?(): boolean;
   /** Opt in only while authoring, never in a playable world. */
   xrEditor?(): "overview" | "tool" | "idle" | undefined;
+  /** How far down the screen the world's own bar reaches, in the page's pixels, on a flat screen: a panel opens below it. */
+  barBelow?(): number;
   jumpEnabled?(): boolean;
   /** May a visitor stand here? Asked on top of the world's `reach`. */
   canStand?(x: number, z: number): boolean;
@@ -2518,7 +2520,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     panels,
     camera,
     flat: () => !renderer.xr.isPresenting,
-    cover: () => ({ top: controls.cover().top / innerHeight, bottom: controls.cover().bottom / innerHeight }),
+    cover: () => ({ top: Math.max(controls.cover().top, handle.barBelow?.() ?? 0) / innerHeight, bottom: controls.cover().bottom / innerHeight }),
     accent: `#${accent.getHexString()}`,
     ink: cfg.palette.text,
     relays: sites.relays,
@@ -2546,6 +2548,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Where a button of the panel is, for a trial's own hand or mouse to go to.
   hooks.detailsButton = (id) => {
     const open = details!.current;
+    // The cross in the panel's own top bar, and not a button of the page's.
+    const cross = id === "cross" ? open?.panel.group.children.find((c) => c.name.endsWith(":close")) : null;
+    if (cross) {
+      const at = cross.getWorldPosition(new THREE.Vector3());
+      const mid = at.clone().project(camera);
+      return { at: at.toArray(), screen: [Math.round(((mid.x + 1) / 2) * innerWidth), Math.round(((1 - mid.y) / 2) * innerHeight)] };
+    }
     const b = open?.view().layout.boxes.find((x) => x.id === id);
     const body = open?.panel.group.children.find((c) => c.name.endsWith(":body"));
     if (!open || !b || !body) return null;

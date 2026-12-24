@@ -348,6 +348,8 @@ export class Forge {
   refreshSafe?: () => boolean;
   /** Leaving the page now would lose something (leaving.ts). My Worlds knows; a page without it keeps nothing. */
   leavingCosts?: () => boolean;
+  /** How far down the screen the toolbar's top bar reaches, in pixels (toolbar.ts). */
+  barBelow?: () => number;
   /** The last change isn't on this device: it is being written, or couldn't be. */
   unkept = false;
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
@@ -3569,7 +3571,7 @@ export class Forge {
     addEventListener(
       "wheel",
       (e) => {
-        if (!mine(e) || e.ctrlKey || e.metaKey || e.altKey || !e.deltaY ||
+        if (!mine(e) || this.kit.onPanel?.(e) || e.ctrlKey || e.metaKey || e.altKey || !e.deltaY ||
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
         e.preventDefault();
         e.stopPropagation();

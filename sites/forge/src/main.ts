@@ -476,6 +476,7 @@ void startWorld({
       },
       doorPanels: () => forge?.volumes.panels(),
       jumpEnabled: () => !!forge?.playing && !forge.usingPrimary && !forge.customMotion,
+      barBelow: () => forge?.barBelow?.() ?? 0,
       xrEditor: () => visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
       editingCanvas:()=>!visiting&&!!forge&&(forge.view.active||forge.transitioning),
