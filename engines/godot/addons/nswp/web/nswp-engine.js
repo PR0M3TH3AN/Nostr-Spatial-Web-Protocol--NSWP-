@@ -8086,14 +8086,19 @@ ${roomName}`)));
     return [...out].slice(0, chars).join("").trim();
   }
   var oneLine = (text2, chars) => cleanMessage(text2, chars).replace(/\n+/g, " ");
+  var wrapTagsAllowed = (tags) => tags.length <= 4 && tags.filter((t) => t[0] === "expiration").length <= 1 && tags.every((t) => {
+    if (t[0] === "expiration")
+      return t.length === 2 && /^[1-9]\d{9,10}$/.test(t[1]);
+    return (t[0] === "L" && t.length === 2 || t[0] === "l" && t.length === 3) && t.slice(1).every((v2) => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(v2));
+  });
   function wrapSeal(seal, to, o) {
-    if (!isHex64(to) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal))
+    if (!isHex64(to) || !wrapTagsAllowed(o.tags ?? []) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal))
       return null;
     const once = o.secretKey ?? randomBytes(32);
     const back = Math.floor((o.random ?? Math.random()) * MESSAGE_LIMITS.backdateSec);
     try {
       const content = nip44Encrypt(JSON.stringify(seal), getConversationKey(once, to), o.nonce);
-      return finalizeEvent({ kind: WRAP_KIND, created_at: Math.floor(o.now) - back, tags: [["p", to]], content }, once, o.auxRand);
+      return finalizeEvent({ kind: WRAP_KIND, created_at: Math.floor(o.now) - back, tags: [["p", to], ...(o.tags ?? []).map((t) => [...t])], content }, once, o.auxRand);
     } catch {
       return null;
     }
@@ -10761,6 +10766,11 @@ postMessage({ t: "started" });
       return false;
     return JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(want2.tags);
   }
+
+  // packages/core/dist/spatial-comment.js
+  var COMMENTS_ADDRESS = "41629a7d5301b67fb2c271c242c1ed6f883451c77a5825898b5bab1ea158bb34";
+  var DAY = 24 * 3600;
+  var isCommentMessage = (m) => m.to.includes(COMMENTS_ADDRESS);
 
   // packages/core/dist/ui-skin.js
   var UI_SKIN = {
@@ -76789,7 +76799,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         tried.add(wrap.id);
         const message = await hand.open(wrap).catch(() => null);
         if (hand.pubkey() !== me) return;
-        if (!message || read6.has(message.id)) continue;
+        if (!message || read6.has(message.id) || isCommentMessage(message)) continue;
         read6.set(message.id, message);
         if (!first && message.from !== me) for (const fn of newcomers) fn(message);
       }
