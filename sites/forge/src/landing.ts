@@ -16,7 +16,7 @@ import { tooNear } from "./around.js";
 export const LANDING_MS = 2;
 /** How long it waits for somebody who stands too near, and how often it looks. */
 export const NEAR_WAIT_MS = 5000, NEAR_LOOK_MS = 500;
-/** With the headset off, it goes on when it is put on again within this time. */
+/** While nobody can see it, it rests; it goes on when they are back within this time. */
 export const AWAY_MS = 30 * 60_000;
 /** Something else changed the layout in the meantime: work it out again. */
 export const CHANGED = "The world changed meanwhile.";

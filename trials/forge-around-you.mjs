@@ -1,6 +1,8 @@
 // A house goes up around somebody: at a desk and in a made-up headset. The player walks, both have edited, one Undo, and the
 // menu's own test "Watch a house go up". Sealed: every host but Forge is refused.
 // node --import tsx trials/forge-around-you.mjs      (after building Forge; DIST=<folder> for another build, SHOTS=<folder> for pictures)
+// Then Bellwater and Palm Bay, 640 m, in the headset: the one step of a landing that can't be split ("in place"), what it is
+// made of, and the longest picture round it.   ONLY=desk,headset,Bellwater,Palm Bay picks rounds.
 // Its times come from this computer: they rank two builds and say nothing about a Quest.
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
@@ -9,26 +11,30 @@ import { GRAPHICS, siteRules, SEALED, SHOTS } from "./lib.mjs";
 import { house } from "../sites/forge/src/watch-house.ts";
 import { normalize as recipe, recipeText } from "../sites/forge/src/voxel/recipe.ts";
 import { studio } from "../sites/forge/src/voxel/studio.ts";
+import { stressWorld640 } from "../sites/forge/src/stress640.ts";
+import { palmBay } from "../sites/forge/src/palm-bay.ts";
 const root = process.cwd(), DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network";
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png", ".glb": "model/gltf-binary", ".ogg": "audio/ogg" };
 mkdirSync(SHOTS, { recursive: true });
 setTimeout(() => { console.error("forge-around-you: over 11 minutes"); process.exit(2); }, 660000).unref();
 const world = recipe({ seed: 4, terrain: { heightMm: 0 }, edits: [], studio: { ...studio(), surface: "natural" } });
+const files = { "/flat.json": () => world, "/bellwater.json": () => recipe(stressWorld640()), "/palm.json": () => recipe(palmBay()) };
 const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("groundHere not found in app.js"); return out; };
 let bad = 0;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 700)); if (!ok) bad++; };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 
-async function round(where) {
-  const vr = where === "headset", ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+/** A page of its own with this world, on foot at (0, 14). */
+async function enter(where, vr, file) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   if (vr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (["data:", "blob:"].includes(url.protocol)) return route.continue();
     if (url.origin !== WORLD) return route.abort();
-    if (url.pathname === "/flat.json") return route.fulfill({ status: 200, contentType: "application/json", body: recipeText(world) });
+    if (Object.hasOwn(files, url.pathname)) return route.fulfill({ status: 200, contentType: "application/json", body: recipeText(files[url.pathname]()) });
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
     const js = extname(on) === ".js";
@@ -43,19 +49,30 @@ async function round(where) {
   const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(100)) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
   const pic = (n) => page.screenshot({ path: join(SHOTS, where + "-" + n + ".png") });
   const row = (id) => ev((id) => { const i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === id); return i ? String(typeof i.label === "function" ? i.label() : i.label) : ""; }, id);
-  try {
-    await page.goto(WORLD + "/?recipe=/flat.json");
-    check(say("the world is ready"), await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 60000));
+  const go = async () => {
+    await page.goto(WORLD + "/?recipe=" + file);
+    if (!await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 120000)) throw Error("the world never got ready");
     const start = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
     if (await start.isVisible().catch(() => false)) await start.click();
     if (vr) {
       await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
-      check(say("in VR"), await until(() => ev(() => window.__nswpTest?.state?.xr === "presenting"), 30000));
+      if (!await until(() => ev(() => window.__nswpTest?.state?.xr === "presenting"), 30000)) throw Error("it never got into VR");
     }
     await ev(() => window.__forge.it().explore(true));
     await until(() => ev(() => { const f = window.__forge.it(); return f.playing && !f.view.active && !f.transitioning && f.ready; }), 15000);
     await ev(() => { window.__nswpTest.teleport(0, 14); window.__nswpTest.face(0, 0); });
     await page.waitForTimeout(1500);
+  };
+  const end = async (e) => { if (e) { bad++; console.log("STOPPED", where, String(e).slice(0, 600)); await pic("stopped").catch(() => {}); } await ctx.close(); };
+  const clean = () => { check(say("no shader failed"), !shaders.length, shaders); check(say("no page errors"), !errors.length, errors); };
+  return { page, ev, say, until, pic, row, go, end, clean };
+}
+
+async function round(where) {
+  const vr = where === "headset", { page, ev, say, until, pic, row, go, end, clean } = await enter(where, vr, "/flat.json");
+  let failed;
+  try {
+    await go();
     // Each picture's own gap, with and without building.
     await ev(() => { const g = (window.__gaps = { all: [], last: 0 }); const f = window.__forge.it(), was = f.updateEffects.bind(f); f.updateEffects = (dt) => { const t = performance.now(); if (g.last) g.all.push(t - g.last); g.last = t; was(dt); }; });
     const gaps = async () => ev(() => { const a = window.__gaps.all.splice(0).sort((p, q) => q - p); return { frames: a.length, longest: a.slice(0, 5).map((v) => +v.toFixed(1)), middle: +(a[a.length >> 1] ?? 0).toFixed(1) }; });
@@ -117,12 +134,89 @@ async function round(where) {
       check(say("with a result and nothing gone wrong"), /pictures a second/.test(lines[1]) && !lines[3], lines[3]);
       await pic("5-result");
     }
-    check(say("no shader failed"), !shaders.length, shaders);
-    check(say("no page errors"), !errors.length, errors);
-  } catch (e) { bad++; console.log("STOPPED", where, String(e).slice(0, 600)); await pic("stopped").catch(() => {}); } finally { await ctx.close(); }
+    clean();
+  } catch (e) { failed = e; } finally { await end(failed); }
 }
-await round("desk");
-await round("headset");
+
+/** The step that can't be split, in a large world: how long it takes, what of, and the longest picture round it. */
+async function large(where, file) {
+  const { page, ev, say, until, pic, go, end, clean } = await enter(where, true, file);
+  let failed;
+  try {
+    await go();
+    await ev(async () => { window.__b = await window.__forge.builder("Claude"); window.__n = 0; });
+    const missing = await ev(() => {
+      const f = window.__forge.it(), b = f.blockout, steps = (window.__steps = []), gaps = (window.__gaps = []), stack = [], missing = [];
+      let on, last = 0;
+      const wrap = (o, n, label) => {
+        const was = o?.[n];
+        if (typeof was !== "function") return void missing.push(label);
+        o[n] = function (...a) {
+          if (!on) return was.apply(this, a);
+          const t = performance.now();
+          stack.push(0);
+          try { return was.apply(this, a); } finally { const all = performance.now() - t; on[label] = (on[label] ?? 0) + all - stack.pop(); if (stack.length) stack[stack.length - 1] += all; }
+        };
+      };
+      for (const [o, names, pre] of [[f, ["draw", "follow", "settleOnto", "seen"], ""], [f.terrainBatches, ["rebuild"], "ground batches."], [b, ["apply", "applyLand", "updateLights", "fixedShapes", "highlight", "resolvedLand", "refreshPlants"], "blockout."],
+        [b.cladding.shade, ["finish"], "shade."], [b.cladding.shade.contacts, ["bake", "install"], "contacts."], [b.water.coast, ["update"], "coast."], [b.water.crags, ["rebuild"], "crags."], [b.water.ribbons, ["rebuild"], "ribbons."], [b.planting, ["apply"], "planting."]])
+        for (const n of names) wrap(o, n, pre + n);
+      const install = f.installLanding;
+      f.installLanding = function* (...a) {
+        const { maps } = a[3];
+        if (maps.structures) wrap(maps.structures, "install", "the building put in");
+        if (maps.vegetation) wrap(maps, "vegetation", "the plants put in");
+        for (const work = install.apply(this, a); ; ) {
+          const at = performance.now();
+          let step;
+          on = {};
+          const parts = on;
+          try { step = work.next(); } finally { on = undefined; }
+          if (step.value === "in place") steps.push({ at, ms: performance.now() - at, parts });
+          if (step.done) return step.value;
+          yield step.value;
+        }
+      };
+      const was = f.updateEffects.bind(f);
+      f.updateEffects = (dt) => { const t = performance.now(); if (last) gaps.push([last, t]); last = t; was(dt); };
+      return missing;
+    });
+    check(say("every part to be timed is there"), !missing.length, missing);
+    const spot = await ev(async () => {
+      for (let ring = 0; ring < 30; ring++) for (const [u, v] of ring ? [[ring, 0], [-ring, 0], [0, ring], [0, -ring], [ring, ring], [-ring, -ring]] : [[0, 0]]) {
+        const x = u * 10, z = v * 10, g = await window.__b.run("ground", { x, z, w: 16, d: 16 });
+        if (g.ok && g.free && !g.paintedNear && g.highest - g.lowest < 1.5 && g.highest < 20) return [x, z, Math.round((g.highest + 0.06) * 100) / 100];
+      }
+    });
+    if (!spot) throw Error("no free place for the house");
+    await ev(([x, z]) => { window.__nswpTest.teleport(x, z + 14); window.__nswpTest.face(x, z); }, spot);
+    // The ground near them gets its detail first.
+    await page.waitForTimeout(5000);
+    const quiet = await ev(() => { const a = window.__gaps.splice(0).slice(-200).map(([p, q]) => q - p).sort((p, q) => q - p); return { frames: a.length, longest: +a[0].toFixed(1), middle: +a[a.length >> 1].toFixed(1) }; });
+    console.log("     " + where, "house at", JSON.stringify(spot), "· pictures without building", JSON.stringify(quiet));
+    const names = ["room", "floor and wall", "fences", "lamp", "table and lantern", "oak and sign", "take it back"], all = [];
+    for (const [i, steps] of [...house(...spot), undefined].entries()) {
+      const a = await ev((steps) => (steps ? window.__b.run("build", { id: "b" + ++window.__n, job: "house", steps }) : window.__b.run("take_back", { id: "back", job: "house" })), steps);
+      check(say(names[i]), a.ok, a.ok ? undefined : a);
+      await page.waitForTimeout(400);
+      // The picture it ran in and the one after, which draws and uploads what is new.
+      const got = await ev(() => { const gaps = window.__gaps.splice(0); return window.__steps.splice(0).map(({ at, ms, parts }) => { const k = gaps.findIndex(([p, q]) => q > at); return { ms, parts, round: k < 0 ? [] : gaps.slice(k, k + 2).map(([p, q]) => q - p) }; }); });
+      check(say(names[i] + " landed in its own step"), got.length > 0);
+      for (const g of got) {
+        all.push({ name: names[i], ...g });
+        console.log("     " + names[i].padEnd(18), "in place", g.ms.toFixed(1), "ms · pictures round it", g.round.map((v) => v.toFixed(1)).join(", "), "·", Object.entries(g.parts).sort((p, q) => q[1] - p[1]).slice(0, 5).map(([k, v]) => k + " " + v.toFixed(1)).join(", "));
+      }
+      if (i === 5) await pic("house");
+    }
+    const most = all.sort((p, q) => q.ms - p.ms)[0], part = Object.entries(most?.parts ?? {}).sort((p, q) => q[1] - p[1])[0];
+    if (most) console.log("     " + where + ": the longest is", most.name, most.ms.toFixed(1), "ms" + (most.ms > 8 ? ", over 8: most of it " + part[0] + " " + part[1].toFixed(1) : ""), "· longest picture round any", Math.max(...all.flatMap((g) => g.round)).toFixed(1), "ms");
+    await ev(() => window.__b.gone());
+    clean();
+  } catch (e) { failed = e; } finally { await end(failed); }
+}
+const only = process.env.ONLY?.split(",");
+for (const [name, run] of [["desk", () => round("desk")], ["headset", () => round("headset")], ["Bellwater", () => large("Bellwater", "/bellwater.json")], ["Palm Bay", () => large("Palm Bay", "/palm.json")]])
+  if (!only || only.includes(name)) await run();
 await browser.close();
 console.log(bad ? "bad " + bad : "all good");
 process.exit(bad ? 1 : 0);

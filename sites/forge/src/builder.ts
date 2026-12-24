@@ -105,8 +105,7 @@ export class Builder {
   readonly workshop: AgentWorkshop;
   private readonly tag: string;
   private readonly eye = new T.Vector3();
-  private worn = false;
-  /** Off: it goes on without the headset, to put everything back. */
+  /** Off: it goes on though nobody sees it, to put everything back. */
   waits = true;
   constructor(private f: Forge, kit: Pick<WorldKit, "sign">, name: string, color = colors[0]!) {
     if (f.builder) throw Error("Somebody is building here already.");
@@ -123,9 +122,8 @@ export class Builder {
   run(command: string, input: object = {}): Promise<Answer> { return this.workshop.run(this.tag, command, input); }
   /** Each frame, from the Forge. */
   update(dt: number) {
-    // The headset comes off: it stops at once, and goes on when it is put on again.
-    if (this.f.inXR) this.worn = true;
-    this.landing.resting = this.waits && this.worn && !this.f.inXR;
+    // The headset comes off: it stops at once, and goes on when it is put on again. At the desk they see it, so it goes on.
+    this.landing.resting = this.waits && this.f.unseen;
     const at = this.f.standing;
     this.figure.group.visible = !!at && !this.landing.resting;
     if (at) this.figure.update(dt, this.eye.set(at.x, at.y + at.head, at.z));

@@ -44,7 +44,7 @@ export class Pictures {
 export interface Place {
   open(): Promise<boolean>;
   /** Somebody comes who can build. */
-  come(): { run(command: string, input?: object): Promise<Answer>; figures: ReadonlyMap<string, Figure>; /** Don't wait for the headset any more. */ hurry(): void; gone(): void };
+  come(): { run(command: string, input?: object): Promise<Answer>; figures: ReadonlyMap<string, Figure>; /** Go on though nobody sees it. */ hurry(): void; gone(): void };
   /** Where the person stands. */
   at(): { x: number; z: number } | undefined;
   hz(): number;

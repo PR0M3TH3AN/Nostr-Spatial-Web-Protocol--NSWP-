@@ -371,6 +371,8 @@ export class Forge {
     return grip?.visible ? grip : undefined;
   }
   get inXR() { return !!this.renderer?.xr.isPresenting; }
+  /** Nobody can see a picture. In VR the session says so: its page may count as hidden behind it. */
+  get unseen() { return (this.inXR ? this.renderer!.xr.getSession() : document)?.visibilityState === "hidden"; }
   /** Which program draws a material, for "What costs what". Nothing where it wasn't drawn since it last changed: then the old one says nothing. */
   programOf(m: THREE.Material) {
     const kept = this.renderer?.properties.get(m) as { currentProgram?: { cacheKey?: string }; __version?: number } | undefined;
@@ -2079,10 +2081,14 @@ export class Forge {
           for(const k of a.plan.removed){const mesh=this.meshes.get(k);if(mesh){mesh.removeFromParent();this.retired.push(mesh.geometry);this.meshes.delete(k);}}
           this.tiles=a.plan.tiles;
         }
-        for(const mesh of this.meshes.values())mesh.material=b.terrainMaterial(mesh.userData.worn);
         this.stats.chunks=this.meshes.size;
       }
       b.apply(s,true,cover??({contacts:a.contacts} as RegionCover),maps.structures);
+      // The first tree gives the whole ground another material, the last one gives it back: also where nothing was cut.
+      for(const mesh of this.meshes.values()){
+        const material=b.terrainMaterial(mesh.userData.worn);
+        if(mesh.material!==material){mesh.material=material;this.terrainBatches.dirty=true;}
+      }
       b.resolvedLand(adjustedStudio(r),false);
       if(moved&&!cover)b.forgetPlants();
       b.refreshPlants(moved,!moved,moved?a.keys:undefined,false,cover,maps);

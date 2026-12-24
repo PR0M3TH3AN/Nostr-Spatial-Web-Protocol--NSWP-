@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Builder } from "../src/builder.js";
 import { Forge } from "../src/forge.js";
 import { handed, land, wayAgain } from "../src/landing-job.js";
-import { CHANGED, LANDING_MS } from "../src/landing.js";
+import { AWAY_MS, CHANGED, LANDING_MS } from "../src/landing.js";
 import { made } from "./workshop-page.js";
 import { RegionStage } from "../src/region-stage.js";
 import { house } from "../src/watch-house.js";
@@ -140,6 +140,66 @@ it("doesn't close them in", async () => {
   w.stop();
 });
 
+it("leaves every piece of ground the material the editor gives it, also when the first tree comes and the last one goes", async () => {
+  const there = await forge(), here = await forge();
+  const ground = (f: Forge) => { const b = f.blockout as unknown as Record<string, unknown>, meshes = [...(f as unknown as { meshes: Map<string, THREE.Mesh> }).meshes].sort(([p], [q]) => (p < q ? -1 : 1)); return meshes.map(([k, m]) => k + " " + ["natural", "ground", "wornGrid"].find((n) => b[n] === m.material)); };
+  const same = async () => { expect(await here.f.change(structuredClone(there.f.recipe().studio!))).not.toBe(false); expect(here.f.root).toBe(there.f.root); expect(ground(there.f)).toEqual(ground(here.f)); };
+  const seen = new Set<string>(), kinds = () => { for (const g of ground(there.f)) seen.add(g.split(" ")[1]!); };
+  kinds();
+  expect([...seen]).toEqual(["ground"]);
+  // A tree alone cuts no ground.
+  expect(await there.build({ do: "place", kind: "plant", set: { x: 20, z: 6, species: "oak" } })).toMatchObject({ ok: true });
+  kinds();
+  expect([...seen]).toEqual(["ground", "wornGrid"]);
+  await same();
+  expect(await there.back()).toMatchObject({ ok: true });
+  await same();
+  for (const steps of house(0, 0, 4.06)) { expect(await there.build(...steps)).toMatchObject({ ok: true }); await same(); }
+  expect(await there.back()).toMatchObject({ ok: true });
+  await same();
+  there.stop();
+  here.stop();
+}, 30_000);
+
+it("goes on at the desk after VR, rests while nobody can see it, and gives up after half an hour", async () => {
+  const w = await forge(), f = w.f as unknown as { renderer: unknown; landingStage?: RegionStage; breathing: (() => void)[] };
+  const page = document as unknown as { visibilityState: string }, xr = { isPresenting: true, getSession: () => (xr.isPresenting ? session : null) }, session = { visibilityState: "visible" };
+  f.renderer = { xr, initTexture() {} };
+  page.visibilityState = "visible";
+  // A picture each millisecond, also while nobody sees one: then it is the resting that holds it, not the missing pictures.
+  const pictures = setInterval(() => { f.landingStage?.frame(); f.breathing.shift()?.(); }, 1);
+  const pause = () => new Promise((r) => setTimeout(r, 150)), blocks = () => w.f.recipe().studio?.blocks.length ?? 0;
+  await vi.waitFor(() => expect(w.b.landing.resting).toBe(false));
+  expect(await w.build(wall(0))).toMatchObject({ ok: true });
+  // The system menu is open: the world still shows behind it. And a page behind its session may count as hidden.
+  session.visibilityState = "visible-blurred";
+  page.visibilityState = "hidden";
+  expect(await w.build(wall(5))).toMatchObject({ ok: true });
+  // They leave VR on purpose and look on at the desk.
+  xr.isPresenting = false;
+  page.visibilityState = "visible";
+  expect(await w.build(wall(0, 4))).toMatchObject({ ok: true });
+  const rests = async (off: () => void, on: () => void) => {
+    const had = blocks();
+    off();
+    await vi.waitFor(() => expect(w.b.landing.resting).toBe(true));
+    const going = w.build(wall(0, 4 + 2 * had));
+    await pause();
+    expect([blocks(), w.b.figure.group.visible]).toEqual([had, false]);
+    on();
+    return going;
+  };
+  expect(await rests(() => { page.visibilityState = "hidden"; }, () => { page.visibilityState = "visible"; })).toMatchObject({ ok: true });
+  expect(await rests(() => { xr.isPresenting = true; session.visibilityState = "hidden"; }, () => { session.visibilityState = "visible"; })).toMatchObject({ ok: true });
+  const had = blocks(), clock = performance.now.bind(performance);
+  let away = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => clock() + away);
+  expect(await rests(() => { session.visibilityState = "hidden"; }, () => { away = AWAY_MS + 1000; session.visibilityState = "visible"; })).toMatchObject({ ok: false, nothingChanged: true, error: expect.stringContaining("away for too long") });
+  expect(blocks()).toBe(had);
+  clearInterval(pictures);
+  w.stop();
+}, 30_000);
+
 /** A stage with pictures by hand and a clock of its own. */
 function stage() {
   let now = 0;
@@ -149,7 +209,7 @@ function stage() {
 }
 const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
-it("works no longer than its limit in one picture, and not at all while the headset is off", async () => {
+it("works no longer than its limit in one picture, and not at all while it rests", async () => {
   const { s, patient, take } = stage(), per: number[] = [];
   let ms = 0;
   function* work() { for (let i = 0; i < 40; i++) { take(0.3); ms += 0.3; yield; } return "done"; }
