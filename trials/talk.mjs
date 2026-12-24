@@ -6,16 +6,16 @@
 //     moves the mark and F says it; a click on a line says it; Escape leaves; walking away ends it.
 //   - Intense desk, by real keys: F facing them opens it; ↓ then F says the second line; ↑ held doesn't walk, W does.
 //   - A phone, by real taps: a tap on them opens it, a tap on a line says it.
-//   - A made-up headset (iwer), into it by a real press: the trigger pointed at them opens it, pointed at a line says
+//   - A made-up headset (iwer), into it by a real press: the trigger pointed at them opens it; a line pointed at is lit, and the trigger says
 //     it; the wrist menu still opens by its arch while it is up; walking away ends it.
 //
 // What is real: the Grove as built, its rules, the kit in it, the presses. Made up: the figure and its conversation
 // (a trial's), the headset, and every relay (nothing is sent anywhere).
 //
 //   npm run trial -- trials/talk.mjs
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
@@ -45,6 +45,7 @@ const CONVERSATION = {
 };
 const HELLO = "Welcome to the Grove. Ask me anything.";
 
+mkdirSync(SHOTS, { recursive: true });
 const results = {};
 const fail = [];
 const check = (name, ok, got) => {
@@ -280,7 +281,7 @@ try {
     await page.waitForTimeout(800);
     const frames = (k) => ev((k) => new Promise((done) => { const next = (j) => (j ? requestAnimationFrame(() => next(j - 1)) : done(true)); next(k); }), k);
     /** The right hand held low ahead of the head, pointed straight at `target` in the room, its trigger pulled and let go. */
-    const triggerAt = async (target) => {
+    const pointAt = async (target) => {
       await ev((t) => {
         const rig = window.__cam().parent;
         rig.updateMatrixWorld(true);
@@ -297,6 +298,9 @@ try {
       }, target);
       await page.waitForTimeout(400);
       await frames(2);
+    };
+    const triggerAt = async (target) => {
+      await pointAt(target);
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
       await page.waitForTimeout(150);
       await frames(2);
@@ -316,6 +320,16 @@ try {
     const opened = await until(async () => ((await talk()).open ? await talk() : null), 8000);
     check("headset: the trigger pointed at them opens it, with the trigger's hint", !!opened && opened.way === "headset" && /trigger/.test(opened.hint), opened ?? (await talk()));
     await page.waitForTimeout(500);
+    // Each line pointed at is lit, with the pointer's dot on it; pointed away, none is.
+    const pointing = async () => ({ lit: (await talk()).lit, says: await ev(() => window.__nswpTest.state.aimLit?.says ?? null) });
+    const l1 = await line(1);
+    if (l1) await pointAt(l1);
+    const onSecond = await until(async () => { const p = await pointing(); return p.lit === 1 && p.says === "button" ? p : null; }, 6000);
+    check("headset: the line a hand points at is lit, and the dot says it is a button", !!onSecond, { at: l1, now: await pointing() });
+    await page.screenshot({ path: join(SHOTS, "talk-headset-answer-lit.png") });
+    if (l1) await pointAt([l1[0], l1[1] + 6, l1[2]]);
+    const away = await until(async () => { const p = await pointing(); return p.lit === null ? p : null; }, 6000);
+    check("headset: pointed well away, none is lit", !!away, await pointing());
     const l0 = await line(0);
     if (l0) await triggerAt(l0);
     const said = await until(async () => ((await talk()).says === "Somewhere to sit and talk." ? await talk() : null), 6000);

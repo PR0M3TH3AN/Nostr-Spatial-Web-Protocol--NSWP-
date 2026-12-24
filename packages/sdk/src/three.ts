@@ -930,7 +930,7 @@ export { createFrameGuard, FRAME_GUARD_SAYS, WORLD_PART_STOPPED, type FrameGuard
 export { worldPlay, WORLD_BODIES_MOST, type WorldBody, type WorldLanded, type WorldPlay } from "./world-play.js";
 export { handsOff, heardPad, keepHandsOff } from "./hands-off.js";
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
-export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
+export { addPanelControls, createPanels, type Panel, type PanelButton, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";
 export { markReloaded } from "./reloaded.js";
 export { createStay, markComingBack, STAY_BACK_SEC, wasRefreshed, type Stay, type Stood } from "./stay.js";

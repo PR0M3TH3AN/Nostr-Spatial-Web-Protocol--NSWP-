@@ -15029,7 +15029,7 @@ ${e.o.says}`;
     const keep7 = (patch) => controls2.setTheme(patch, true);
     controls2.add(
       ...UI_PRESETS.map(
-        (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep7({ accent: p.accent }) })
+        (p) => ({ id: `look-${p.id}`, careful: false, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep7({ accent: p.accent }) })
       ),
       { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep7({ scale: theme.scale > 1 ? 1 : 1.25 }) },
       { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep7({ motion: !theme.motion }) },
@@ -22963,6 +22963,7 @@ ${e.o.says}`;
       songs.forEach(
         (s, i) => controls2.add({
           id: listed[i],
+          careful: false,
           section: "sound",
           icon: "note",
           on: () => sounds2.jukebox.playing && sounds2.jukebox.current?.id === s.id,
@@ -77393,6 +77394,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (state === "refused" || state === "off") add({ id: "sessions-again", icon: "turn", label: "Try your sessions relay again", short: "Again", act: () => s.start() });
       const row = (one) => ({
         id: `sessions-${one.key.slice(0, 16)}`,
+        careful: false,
         icon: "chat",
         // No on/off state: drawn as a switch, a row said "Off", which read as the session being off (2026-12-11). The
         // thread that is up says so in its words.
