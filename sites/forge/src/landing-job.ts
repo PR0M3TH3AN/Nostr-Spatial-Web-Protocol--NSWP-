@@ -13,7 +13,7 @@ import { adjustedStudio, fieldReader, foundationChunks, keyOf } from "./voxel/fi
 import { foundations } from "./voxel/foundations.js";
 import { radians, toPlan, type Frame } from "./voxel/frame.js";
 import { sockets } from "./voxel/joints.js";
-import { strokeFrame, type Recipe } from "./voxel/recipe.js";
+import { normalize, strokeFrame, type Recipe } from "./voxel/recipe.js";
 import { streamedPlan, type Focus } from "./voxel/residency.js";
 import { chunkColumns, shoreColumns } from "./voxel/shore-ground.js";
 import { layout, studio, type Studio } from "./voxel/studio.js";
@@ -121,7 +121,8 @@ export const wayAgain = (at: Body) => !next?.studio || wayOut(next.studio, at) |
 
 export async function land(ask: LandAsk): Promise<Landed | { why: string } | { ok: true }> {
   const start = performance.now();
-  if (ask.text) base = JSON.parse(ask.text) as Recipe;
+  // The saved words have their keys in another order than the editor's lists: read as the editor reads them, only what changed differs.
+  if (ask.text) base = normalize(JSON.parse(ask.text));
   if (!base) return { why: "The world to change is missing." };
   const was = base.studio ?? studio();
   let r: Recipe, text: string, frame: Landed["frame"];

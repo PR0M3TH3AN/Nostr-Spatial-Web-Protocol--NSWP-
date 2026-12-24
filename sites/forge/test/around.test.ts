@@ -4,7 +4,9 @@ import { HELD, handsOff, tooNear } from "../src/around.js";
 import { Figure } from "../src/builder.js";
 import { FLOOR, GONE, land, SOLID, wayAgain, wayOut, type Landed } from "../src/landing-job.js";
 import { house, LONGEST_MS, WatchHouse, type Place } from "../src/watch-house.js";
-import { newRecipe, recipeText, stateRoot } from "../src/voxel/recipe.js";
+import { palmBay } from "../src/palm-bay.js";
+import { stressWorld640 } from "../src/stress640.js";
+import { newRecipe, normalize, recipeText, stateRoot } from "../src/voxel/recipe.js";
 import { studio, type Block, type Studio } from "../src/voxel/studio.js";
 import { made } from "./workshop-page.js";
 
@@ -50,6 +52,16 @@ it("works a change out to the very words and hash the editor would save", async 
   expect(wayAgain({ x: 10, y: 0, z: 0 })).toBe(true);
   expect(await land({ change: { blocks: [{ ...ring[0]!, h: -5 }] }, gone: [], only: true })).toMatchObject({ why: expect.any(String) });
 });
+
+it("sees only what changed in the large worlds, whose words come in another order than the editor's own", async () => {
+  for (const world of [stressWorld640, palmBay]) {
+    const r = normalize(world()), was = r.studio!, lamp = { x: -140000, y: 12000, z: -140000, color: 0xffffff, power: 80, range: 7000 };
+    const lit = await land({ text: recipeText(r), change: { lights: [...was.lights, lamp] }, gone: [] }) as Landed;
+    expect([lit.why, Object.keys(lit.change ?? {}), lit.gone, lit.rows?.length, lit.wet]).toEqual([undefined, ["lights"], [], 0, false]);
+    const built = await land({ change: { blocks: [...was.blocks, { ...wall(-150000, -150000, 3000, 200), y: 9000 }] }, gone: [] }) as Landed;
+    expect([built.why, Object.keys(built.change ?? {}), (built.rows?.length ?? 0) / 8]).toEqual([undefined, ["blocks"], 1]);
+  }
+}, 30_000);
 
 it("refuses a builder what the person holds, and nothing else", async () => {
   const w = made(), { pieces: [a, b] } = await w.build("a", [{ do: "place", kind: "wall", set: { from: [0, 0], to: [3, 0], y: 0 } }, { do: "place", kind: "wall", set: { from: [0, 5], to: [3, 5], y: 0 } }]);

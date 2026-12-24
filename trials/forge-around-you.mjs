@@ -183,9 +183,10 @@ async function large(where, file) {
     });
     check(say("every part to be timed is there"), !missing.length, missing);
     const spot = await ev(async () => {
-      for (let ring = 0; ring < 30; ring++) for (const [u, v] of ring ? [[ring, 0], [-ring, 0], [0, ring], [0, -ring], [ring, ring], [-ring, -ring]] : [[0, 0]]) {
+      // Things stand below 20 m, and Palm Bay has no flat place down there.
+      for (const slope of [1.5, 5]) for (let ring = 0; ring < 30; ring++) for (const [u, v] of ring ? [[ring, 0], [-ring, 0], [0, ring], [0, -ring], [ring, ring], [-ring, -ring]] : [[0, 0]]) {
         const x = u * 10, z = v * 10, g = await window.__b.run("ground", { x, z, w: 16, d: 16 });
-        if (g.ok && g.free && !g.paintedNear && g.highest - g.lowest < 1.5 && g.highest < 20) return [x, z, Math.round((g.highest + 0.06) * 100) / 100];
+        if (g.ok && g.free && !g.paintedNear && g.highest - g.lowest < slope && g.highest < 20) return [x, z, Math.round((g.highest + 0.06) * 100) / 100];
       }
     });
     if (!spot) throw Error("no free place for the house");

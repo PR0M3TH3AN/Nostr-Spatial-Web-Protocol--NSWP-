@@ -1,5 +1,7 @@
 // What one building command costs the page's own thread, part by part, without a browser or graphics.
-// node --import tsx sites/forge/bench-around.mjs [empty|bellwater|palm]     The workers' own time isn't counted.
+// node --import tsx sites/forge/bench-around.mjs [empty|bellwater|palm] [after]     The workers' own time isn't counted.
+// "after": a builder is there, and its changes go up as they do around somebody (landing.ts). Without a screen it has no
+// pictures: what a step takes is right, how the steps spread over pictures isn't, nor what the graphics add.
 import * as THREE from "three";
 const raw = new Map(), store = { getItem: (k) => raw.get(k) ?? null, setItem: (k, v) => void raw.set(k, v), removeItem: (k) => void raw.delete(k), key: (i) => [...raw.keys()][i] ?? null, get length() { return raw.size; } };
 const answers = [];
@@ -10,8 +12,11 @@ globalThis.document = { baseURI: "https://forge.test/", createElement: () => ({ 
 await import("./src/voxel/worker.ts");
 const work = self.onmessage;
 let off = 0, line = Promise.resolve();
-// Only the ground's worker: pictures of leaves and the like do without.
-globalThis.Worker = class { onmessage; constructor(url) { if (!String(url).includes("forge-worker")) throw Error("not here"); } postMessage(data) { const copy = structuredClone(data); line = line.then(async () => { const t = performance.now(); answers.length = 0; await work({ data: copy }); const out = answers.splice(0); off += performance.now() - t; for (const m of out) this.onmessage({ data: m }); }); } terminate() {} };
+const { handed, land, wayAgain } = await import("./src/landing-job.ts");
+// What a builder's worker does (release-worker.ts), its answer handed over like there.
+const job = async ({ n, land: ask, way }) => { const value = ask ? await land(ask) : wayAgain(way); return structuredClone({ n, value }, { transfer: ask ? handed(value) : [] }); };
+// Only the ground's worker and the builder's: pictures of leaves and the like do without.
+globalThis.Worker = class { onmessage; constructor(url) { this.builds = String(url).includes("release-worker"); if (!this.builds && !String(url).includes("forge-worker")) throw Error("not here"); } postMessage(data) { const copy = structuredClone(data); line = line.then(async () => { const t = performance.now(); answers.length = 0; if (this.builds) answers.push(await job(copy)); else await work({ data: copy }); const out = answers.splice(0); off += performance.now() - t; for (const m of out) this.onmessage({ data: m }); }); } terminate() {} };
 const { Forge } = await import("./src/forge.ts"), { AgentWorkshop } = await import("./src/workshop.ts"), { normalize, newRecipe } = await import("./src/voxel/recipe.ts");
 const worlds = {
   empty: async () => [normalize({ seed: 7, terrain: { heightMm: 0 } }), 0, 12],
@@ -35,10 +40,13 @@ function wrap(o, name, label = name) {
     }
   };
 }
-const f = new Forge({ scene: new THREE.Scene(), head: new THREE.Vector3(X + 14, 1.6, Z), editView: (c) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} }, recipe);
+const after = process.argv[3] === "after", kit = { scene: new THREE.Scene(), head: new THREE.Vector3(X + 14, 1.6, Z), editView: (c) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} }, f = new Forge(kit, recipe);
 if (!await f.build(false)) throw Error("no world");
 f.follow(new THREE.Vector3(X + 14, 1.6, Z), 0.01);
-const b = f.blockout, w = new AgentWorkshop(f.workshopPage()), tag = w.author({ name: "Bench", kind: "agent" });
+const { Builder } = after ? await import("./src/builder.ts") : {};
+if (after) f.view.active = false;
+const them = after && new Builder(f, kit, "Bench"), b = f.blockout, w = after ? them.workshop : new AgentWorkshop(f.workshopPage()), tag = w.author({ name: "Bench", kind: "agent" });
+if (after) setInterval(() => them.update(0.05), 1);
 for (const [o, names, pre] of [
   [w, ["carryOut", "build", "problem", "draft", "land", "settle"], "workshop."], [w.names, ["follow", "carry", "start"], "names."],
   [Forge.prototype, ["replace", "draw", "follow", "settleOnto", "liftSigns", "updateSign", "note"], "forge."],
@@ -66,19 +74,20 @@ const house = (x, z, y) => [
   { do: "place", kind: "sign", set: { x: x + 1.4, z: z + 3.05, y: cm(y + 1.7), w: 0.8, text: "A house" } },
 ];
 // The main thread's longest unbroken stretches: from one real pause to the next.
-let from = 0; const blocks = [];
-const ticks = () => { if (!on) return; const now = performance.now(); if (from) blocks.push(now - from); from = now; setImmediate(ticks); };
+let from = 0, offAt = 0; const blocks = [];
+const ticks = () => { if (!on) return; const now = performance.now(); if (from) blocks.push(Math.max(0, now - from - (off - offAt))); from = now; offAt = off; setImmediate(ticks); };
 async function timed(label, run) {
-  parts.clear(); blocks.length = 0; off = 0; from = 0; on = true; ticks();
+  parts.clear(); blocks.length = 0; off = offAt = 0; from = 0; on = true; if (after) them.landing.figures.clear(); ticks();
   const t = performance.now(), a = await run(), all = performance.now() - t;
   await new Promise((r) => setImmediate(r));
   on = false;
   console.log(`\n${which} · ${label}: ${a.ok ? "ok" : "refused: " + a.error} · ${all.toFixed(0)} ms, ${off.toFixed(0)} of them the workers' · longest stretches ${blocks.sort((p, q) => q - p).slice(0, 5).map((v) => v.toFixed(1)).join(", ")}`);
+  if (after) console.log("steps of the landing:", [...them.landing.figures].sort((p, q) => q[1].most - p[1].most).map(([k, v]) => `${k} ${v.most.toFixed(1)} (${v.n}x, ${v.ms.toFixed(1)} in all)`).join(", "));
   for (const [k, p] of [...parts].sort((p, q) => q[1].own - p[1].own).filter(([, p]) => p.own > 0.15)) console.log(k.padEnd(28), String(p.n).padStart(4), "x  own", p.own.toFixed(1).padStart(7), " with inner", p.all.toFixed(1).padStart(7), " most", p.most.toFixed(1).padStart(6));
   return a;
 }
 let id = 0;
-const free = async () => { for (let ring = 0; ring < 30; ring++) for (const [u, v] of ring ? [[ring, 0], [-ring, 0], [0, ring], [0, -ring], [ring, ring], [-ring, -ring]] : [[0, 0]]) { const x = X + u * 10, z = Z + v * 10, g = await w.run(tag, "ground", { x, z, w: 16, d: 16 }); if (g.free && !g.paintedNear && g.highest - g.lowest < 1.5 && g.highest < 20) return [x, z, cm(g.highest + 0.06)]; } throw Error("no free place"); };
+const free = async () => { for (const slope of [1.5, 5]) for (let ring = 0; ring < 30; ring++) for (const [u, v] of ring ? [[ring, 0], [-ring, 0], [0, ring], [0, -ring], [ring, ring], [-ring, -ring]] : [[0, 0]]) { const x = X + u * 10, z = Z + v * 10, g = await w.run(tag, "ground", { x, z, w: 16, d: 16 }); if (g.free && !g.paintedNear && g.highest - g.lowest < slope && g.highest < 20) return [x, z, cm(g.highest + 0.06)]; } throw Error("no free place"); };
 console.log(which, "blocks", b.state.blocks.length, "lights", b.state.lights.length, "marks", b.state.marks?.length, "edits", f.recipe().edits.length, "heap", Math.round(process.memoryUsage().heapUsed / 1e6), "MB");
 const [x, z, y] = await free();
 console.log("at", x, z, y);
