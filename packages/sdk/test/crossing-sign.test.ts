@@ -12,17 +12,28 @@ const deg = (rad: number) => (rad * 180) / Math.PI;
 describe("its words", () => {
   it("are whole, inside it, and never smaller than capitals of half a degree", () => {
     for (const lines of [["To The Grove", "grove.example", "Your Airlock checks the address next"], ["To The Long Hall of Pictures and the Garden Beyond", long, "Arriving\u2026"], ["Arriving at The Observatory"]]) {
-      const { rows, tall } = layCrossingSign(measure, lines, 44);
+      const { rows, tall, end } = layCrossingSign(measure, lines, 44);
       expect(rows.map((r) => r.text).join("").replaceAll(" ", "")).toBe(lines.join("").replaceAll(" ", ""));
       for (const r of rows) {
         expect(measure(r.text, `${r.bold ? "600 " : ""}${r.px}px x`)).toBeLessThanOrEqual(CROSSING_SIGN.across + 0.01);
-        expect(r.y + r.px / 2).toBeLessThanOrEqual(tall - CROSSING_SIGN.pad - 44 + 0.01);
+        expect(r.y + r.px / 2).toBeLessThanOrEqual(end);
+        expect(end + 44 + CROSSING_SIGN.under).toBeLessThanOrEqual(tall + 0.01);
         // Its capitals (0.71 of its size), seen from the eyes: from their foot to their top.
         const m = CROSSING_SIGN.wide / CROSSING_SIGN.px;
         const at = (px: number) => Math.atan((CROSSING_SIGN.below + px * m) / CROSSING_SIGN.away);
         expect(deg(at(r.y + r.px * 0.355) - at(r.y - r.px * 0.355)), r.text).toBeGreaterThan(0.5);
       }
     }
+  });
+
+  it("are on a card of one size, the name on the same line, unless there is more than it holds", () => {
+    const a = layCrossingSign(measure, ["Arriving at The Grove", "grove.example"], 44);
+    const b = layCrossingSign(measure, ["To The Grove", "grove.example", "Your Airlock checks the address next"]);
+    expect([a.tall, b.tall]).toEqual([CROSSING_SIGN.least, CROSSING_SIGN.least]);
+    expect(a.rows[0]!.y).toBe(b.rows[0]!.y);
+    // BitBrowser's card between the two pages: its middle 0.63 m below the eyes.
+    expect(CROSSING_SIGN.below + (CROSSING_SIGN.least * CROSSING_SIGN.wide) / CROSSING_SIGN.px / 2).toBeCloseTo(0.63, 2);
+    expect(layCrossingSign(measure, ["To", long, "note"]).tall).toBeLessThan(600);
   });
 
   it("an address with no end keeps every letter, and the card its size", () => {
@@ -72,12 +83,12 @@ describe("its place", () => {
     return { crossing, seen, rig, scene, camera };
   }
 
-  it("in a headset is one, leaving and arriving: 9.5 degrees under the far end, 18 wide, from between the eyes", async () => {
+  it("in a headset is one, leaving and arriving: 10 degrees under the far end, 18 wide, from between the eyes", async () => {
     const { crossing, seen, rig, scene } = setup(true);
     await crossing.leave({ title: "The Grove", address: "grove.example" });
     const leaving = seen()!;
-    expect(leaving.below).toBeCloseTo(9.5, 1);
-    expect(leaving.wide).toBeCloseTo(18, 1);
+    expect(leaving.below).toBeCloseTo(10.2, 1);
+    expect(leaving.wide).toBeCloseTo(18.6, 1);
     expect(leaving.aside).toBeCloseTo(0, 5);
     expect(leaving.away).toBeCloseTo(2.5, 5);
     crossing.dismiss();
@@ -97,7 +108,7 @@ describe("its place", () => {
     const { crossing, seen } = setup(false);
     await crossing.leave({ title: "The Grove" });
     const s = seen()!;
-    expect(s.below).toBeCloseTo(9.5, 1);
+    expect(s.below).toBeCloseTo(10.2, 1);
     expect(s.wide).toBeCloseTo(2 * deg(Math.atan(0.52 / 1.6)), 5);
     crossing.dispose();
   });

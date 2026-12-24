@@ -384,8 +384,8 @@ try {
   for (const [name, how] of [["moving", {}], ["page-says-yes", { kept: true, says: "yes" }]]) {
     const got = await looks(name, how);
     check(`among the stars: they are there, and moving (${name})`, got.lit > 3000 && got.changed > 3000, got);
-    // 0.418 m below the eyes and 0.792 m wide (crossing-sign.ts): the same on every page, whatever the picture's scale.
-    check(`among the stars: the card is under their far end, in its one place (${name})`, !!got.card && Math.abs(got.card.top / got.card.wide - 0.528) < 0.05, got.card);
+    // 0.45 m below the eyes and 0.82 m wide (crossing-sign.ts): the same on every page, whatever the picture's scale.
+    check(`among the stars: the card is under their far end, in its one place (${name})`, !!got.card && Math.abs(got.card.top / got.card.wide - 0.549) < 0.05, got.card);
   }
   for (const [name, how] of [["less", { less: true }], ["kept", { kept: true }], ["brought", { hash: chose(false) }], ["both", { hash: chose(true), less: true }], ["page-says-no", { says: "no" }], ["device-over-page", { says: "yes", less: true }]]) {
     const got = await looks(name, how);

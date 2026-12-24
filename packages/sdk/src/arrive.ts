@@ -261,13 +261,14 @@ function holdArrival(session: XRSession, title: string, own?: string, tunnel = f
   // The card's words, painted once.
   const [pw, ph] = ARRIVE_CARD.px;
   const words = `Arriving at ${title}`;
-  // Among the stars it is the crossing's one card, with room under its words for the line that moves.
-  const sign = tunnel ? drawCrossingSign([words], t.ink, 44) : null;
+  // Among the stars it is the crossing's one card: this page's own address under the name, as on the card that follows it,
+  // and then the line that moves.
+  const sign = tunnel ? drawCrossingSign([words, title === location.hostname ? "" : location.hostname], t.ink, 44) : null;
   const paper = sign?.canvas ?? document.createElement("canvas");
   const wide = sign ? CROSSING_SIGN.wide : ARRIVE_CARD.wide;
   const tall = sign?.tall ?? ARRIVE_CARD.tall;
   if (!sign) [paper.width, paper.height] = [pw, ph];
-  const lineAt = sign ? [1 - (CROSSING_SIGN.pad + 14) / paper.height, 1 - (CROSSING_SIGN.pad + 2) / paper.height] as const : [0.74, 0.78] as const;
+  const lineAt = sign ? [(sign.end + 22) / paper.height, (sign.end + 34) / paper.height] as const : [0.74, 0.78] as const;
   const c = sign ? null : paper.getContext("2d");
   if (c) {
     c.fillStyle = t.glass;
