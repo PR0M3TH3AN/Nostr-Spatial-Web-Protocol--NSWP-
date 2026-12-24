@@ -18,9 +18,9 @@ more widely than reported (the card, the door's offer tiles and the reticle as w
 ## The fix
 
 - `createLeadHand()` (packages/sdk/src/lead-hand.ts, from `nswp-sdk`): the lead is the hand that last pressed
-  (`pressed(i)` on `selectstart`), or the other once it moves of itself, more than 2° or 2 cm within half a second
-  (`LEAD_HAND`). A hand held still, its slow drift or a tracker's shake, never takes it. Before any press or move, the
-  last hand shown, as before.
+  (`pressed(i)` on `selectstart`), or the other once it moves of itself, then more than 2° or 2 cm within half a second
+  (`LEAD_HAND`; since 2026-12-23 it is 10° or 8 cm, see below). A hand held still, its slow drift
+  or a tracker's shake, never takes it. Before any press or move, the last hand shown, as before.
 - Each frame `order(poses, seconds)` gives the hands lead first; the page aims with each in turn and lights the first
   target found (the card, a menu row or key, a panel, a door or its tile, the floor), and nothing from the hand after.
   The lead pointing at nothing (the sky) falls back to the other.
@@ -32,6 +32,18 @@ more widely than reported (the card, the door's offer tiles and the reticle as w
   lead moving keeps it, a hand gone gives it up.
 - `trials/two-hands-aim.mjs`, the Gallery in a made-up Quest 3: hands apart at two menu tabs, two keyboard keys and two
   doors; before a press the hand moved last is lit; the left presses and the left's is lit, only that; then the right.
+
+## The other hand hangs (2026-12-23)
+
+Found by BitPortal, asked of the kit by the orchestrator: with one hand at a board and the other hanging, the pointer went
+out. A hanging hand sways about 3 degrees, more than `LEAD_HAND`'s 2, so it leads; it points at the floor, and there the
+search ended. In the kit's own test with made-up movements the line was gone all the time on a hung panel, a world's sign
+and the crossing's card. Only the kit's menu on the arm or in front was safe: with it up a page doesn't count the floor.
+
+Two mends. `createMenuAim` asks the other hand wherever the lead is on nothing to press, the floor included. And
+`createLeadHand` itself changes over only by a press or a clear movement: 10 degrees or 8 cm within half a second, at most
+once a second. Both carried alike, as a stick's walking and turning do, is no movement of a hand.
+The figures are BitPortal's, measured with two swaying arms; the kit's test plays the same movements.
 
 ## Still to do
 

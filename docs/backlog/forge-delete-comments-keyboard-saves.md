@@ -8,7 +8,8 @@
     even version or checkpoint sub sub folders."
 - **Who:** the Forge session for 1, 2, 3 and 5. BitAgents for the receiving end of 2. The NSWP builder for 4 (the keyboard is the
   kit's, so BitPortal and every world get it). BitLogin for the folders in 5, if its Files is where they are kept.
-- **State (2026-12-23):** 1 is being built. For 5, the causes in the code are known (see there). The rest isn't started.
+- **State (2026-12-23):** 1 is live (Forge 5626bc68); taking one wall out of a room is built and comes with the next release. For 5, a
+  cut-off save goes on by itself since the same Forge, and the other causes in the code are known (see there). The rest isn't started.
 - **Related:** [agents-spatial-comments](agents-spatial-comments.md), [forge-agents-build-too](forge-agents-build-too.md),
   [vr-chat-paste-and-links](vr-chat-paste-and-links.md), [forge-find-missing-worlds](forge-find-missing-worlds.md),
   [forge-what-my-level-is-made-of](forge-what-my-level-is-made-of.md).

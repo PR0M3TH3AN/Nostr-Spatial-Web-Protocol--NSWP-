@@ -34,7 +34,7 @@ export interface PressBoard {
 }
 
 /** Words that begin a row nobody should press by a near miss. The kit's rows are English; a world's own can say `careful`. */
-const CAREFUL_WORDS = /^\W*(leave|exit|quit|travel|delete|remove|erase|clear|discard|empty|reset|forget|block|sign out|log out|pay|buy|send|withdraw|allow|approve|confirm|yes|stop|end|cancel|unpublish|publish)\b/i;
+const CAREFUL_WORDS = /^\W*(leave|exit|quit|travel|go to|go home|delete|remove|erase|clear|discard|empty|reset|forget|block|sign out|log out|pay|buy|send|withdraw|allow|approve|confirm|yes|stop|end|cancel|unpublish|publish)\b/i;
 /** Whether a row leaves, deletes, pays or the like. What the row says of itself (`UiAction.careful`) comes first. */
 export function carefulRow(item: { label: string; short?: string; tone?: string; careful?: boolean } | null | undefined): boolean {
   if (!item) return false;

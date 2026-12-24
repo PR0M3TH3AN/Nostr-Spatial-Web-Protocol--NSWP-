@@ -83,3 +83,6 @@ export function placeOpening(b:Block,wall:Host,passage:boolean){
   if(!gap)throw Error("No free bay here. Choose a longer wall or move an opening.");
   (b.openings??=[]).push({wall,...gap,sill:passage?0:900,height:passage?2200:1200});
 }
+
+/** The opening of a wall that is chosen: the first where none was named, none where the wall itself is meant (-1). */
+export const chosenCut = <T>(cuts: T[] | undefined, which = 0): T | undefined => (which < 0 ? undefined : (cuts?.[which] ?? cuts?.[0]));
