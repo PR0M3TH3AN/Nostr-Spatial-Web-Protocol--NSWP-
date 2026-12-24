@@ -314,6 +314,10 @@ export class Cloud {
   }
   /** The list of older versions, as last written. */
   private record = "";
+  /** The owner was told how long a deleted world can be brought back. From the first time on the days count, for all its devices. */
+  async startDays() {
+    if (this.older && !this.older.limit) await this.writeOlder((o) => (o.limit ? o : { ...o, limit: Date.now() }));
+  }
   /** Keep a version by hand under this name, or (no name) no longer. */
   async keep(event: string, name: string | null) {
     const [book, names] = await this.surely([olderSlot, keptSlot]), o = await this.olderFrom(book, names);
@@ -616,7 +620,10 @@ export class Cloud {
     }
     await this.put(slot(world), data);
     const rest = (await this.index()).filter((r) => r.world !== world);
-    return this.list(rest, { world, at, name: mine[0].name });
+    const now = await this.list(rest, { world, at, name: mine[0].name });
+    // The question said for how long. Where that can't be noted, the days begin later.
+    await this.startDays().catch(() => this.check());
+    return now;
   }
   /** Bring a deleted world back, with the history its own save kept. */
   async restore(world: string) {

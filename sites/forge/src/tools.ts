@@ -16,6 +16,7 @@ import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
+import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { chosenCut, hosts, front, placeOpening, wallLength, type Host } from "./voxel/openings.js";
@@ -61,8 +62,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     workspace: () => f.wrist.workspace(),
     icon: "raise",
     note: () => f.wrist.hint ?? (
-      f.panel==="comments" && f.pen.reviews.open ? "BitLogin sync is private to you. Agent sharing is separate. Local copies stay unencrypted." :
-      f.panel==="comments" ? "Local, unencrypted · Close to draw. Tap to pin, drag to sketch. Reopen Comments to add text." :
+      f.panel==="comments" && f.pen.reviews.open ? "Sync is private to you. Sending to an inbox is separate. The copies on this device aren't encrypted." :
+      f.panel==="comments" ? "Tap a spot or draw, then say what should change. Comments stay on this device until you send one." :
       f.panel==="studio" ? "Select a part to edit. Save on this device or to your private BitLogin draft." :
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Invite builders to edit the same revision." :
@@ -1163,6 +1164,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-spawn-reset",icon:"rewind",hidden:()=>inactive()||!b.state.entities,
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
   section = "comments";
+  f.pen.sends.ask = (then) => askWorldSigner(c, { presenting: () => f.inXR })("messages", "lay this ready for your agents", then);
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
     () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
     () => c.run("messages-setup"));

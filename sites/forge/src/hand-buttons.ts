@@ -20,6 +20,8 @@ export interface Situation {
   studio: boolean;
   /** Writing a comment in the world. */
   comment: boolean;
+  /** A finished comment is shown that can go to an agent. */
+  send?: boolean;
   /** What the trigger does with the tool in hand; "" with none. */
   tool: string;
   /** The tool has a brush whose size can change. */
@@ -68,7 +70,8 @@ export function buttonTable(s: Situation): ButtonTable {
       if (s.brush) h.lower = hand === "right" ? line("grow", "Bigger") : line("shrink", "Smaller");
     }
     if (s.tool) h.trigger = line("tool", s.tool);
-    if (s.comment && hand === "right") h.upper = line("finish", "Finish");
+    if (s.comment) h.lower = line("speak", "Hold to speak");
+    if (s.comment && hand === "right") h.upper = line("finish", s.send ? "Send to agent" : "Finish");
     else if (s.undo) h.upper = line("undo", "Undo");
   }
   return t;
