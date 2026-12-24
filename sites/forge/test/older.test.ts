@@ -637,12 +637,61 @@ test("a full account, a large world saved on many days: after the yes every save
   // No more went than needed: the one of day 7 never got to BitRelay, so it makes no room there and stays for now.
   expect(await listed()).toEqual([7, 16, 17, 18, 19, 20]);
   await whole(a(), drawn);
-  // More room since: a month later nothing gives way any more.
+});
+
+test("a full account that has room again: the next save finds out, and the earlier days stay", async () => {
+  const { a, day, on, listed, older, drawn, net } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  await day(3);
+  const before = await listed();
+  expect((await older()).full).toBeGreaterThan(0);
   net.room = Infinity;
-  now += 31 * DAY;
-  const before = (await listed()).length;
-  await day(2);
-  expect(await listed()).toHaveLength(before + 2);
+  const c = await day();
+  expect([c.bitrelay, c.inPlace, (await older()).full]).toEqual([undefined, false, 0]);
+  await day(3);
+  // None of them went. The place of the one that had gone already is used, and only that.
+  expect((await listed()).filter((d) => before.includes(d))).toEqual(before);
+  expect((await on(BITRELAY)).slice(-4)).toEqual([11, 12, 13, 14]);
+  await whole(a(), drawn);
+});
+
+test("a full account: asking whether there is room again costs no save, and what fitted in half shrinks again", async () => {
+  // Room for three pieces and a half beside the six versions.
+  const { a, day, on, listed, net, db, read, older } = await days(18_000);
+  await day();
+  await a().makeRoom(new Set(), true);
+  for (let d = 8; d <= 14; d++) {
+    net.signed.length = 0;
+    const c = await day();
+    const asked = pieces(net.signed).length;
+    await c.tidy();
+    expect([d, c.bitrelay, c.inPlace, (await on(BITRELAY)).at(-1)]).toEqual([d, undefined, true, d]);
+    expect(asked).toBeLessThanOrEqual(7 + 5);
+    expect((await listed()).filter((x) => x > d - 5)).toHaveLength(5);
+    expect(now - (await older()).full).toBeLessThan(DAY / 2);
+  }
+  // Every piece on BitRelay belongs to a version that is in the list, or is nearly nothing.
+  const rows = await a().index(), all = [...db.get(BITRELAY)!.values()].map((e) => ({ e, ...read(e)! })).filter((x) => x.slot.startsWith("fg-v-") && x.data !== "-");
+  const of = new Set(all.filter((x) => rows.some((r) => r.event === x.e.id)).flatMap((x) => [x.e.id, ...(JSON.parse(x.data).ids as string[])]));
+  const lost = all.filter((x) => !of.has(x.e.id)).map((x) => x.slot.slice(0, 29));
+  expect(new Set(lost).size).toBeLessThanOrEqual(2);
+});
+
+test("a full account: several saves in one day don't ask each time", async () => {
+  const { a, day, net, drawn, rows } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  await day();
+  let last = drawn.get(rows()[0]!.root)!, known = rows();
+  for (let i = 0; i < 3; i++) {
+    now += 30 * 60_000;
+    net.signed.length = 0;
+    const c = a();
+    last = await draw(last, now, large(36));
+    known = await c.save(last, known);
+    expect([c.bitrelay, c.inPlace, new Set(pieces(net.signed).map(base)).size]).toEqual([undefined, true, 1]);
+  }
 });
 
 test("a full account: who said yes to the words before these is asked again, and until then no earlier day goes", async () => {

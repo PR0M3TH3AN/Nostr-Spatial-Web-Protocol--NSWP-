@@ -28,7 +28,7 @@ import {
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
 import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Today } from "./sending.js";
-import { allThatMayGo, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
+import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
 import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
@@ -163,6 +163,8 @@ export class Cloud {
   patience = 4000;
   /** The page knows that BitRelay is full, from a save before. */
   private isFull = false;
+  /** What BitRelay took of this save. */
+  private taken = new Set<string>();
   /** Whether an older version makes room for the next save. */
   madeWay = false;
   private halted = new AbortController();
@@ -335,7 +337,11 @@ export class Cloud {
     const before = await this.index(), going = this.older ? allThatMayGo(before, this.older, this.open()).filter((r) => asked.has(r.event!)) : [];
     if (!this.older) throw new Late("The list of older versions couldn't be read. Nothing was let go.");
     this.isFull = full;
-    await this.release(before, going, true);
+    try {
+      await this.release(before, going, true);
+    } finally {
+      this.isFull = false;
+    }
     if (full) {
       const rows = await this.index(), last = [...rows].sort((a, b) => b.date - a.date)[0];
       const n = last ? (await this.slotsOf(last))[0]?.n ?? 1 : 1;
@@ -479,6 +485,15 @@ export class Cloud {
       },
     };
   }
+  /** BitRelay's word that the account is full is old, and slots wait for this save: it asks before it takes them. */
+  private asksAgain(pieces: number) {
+    const { older, device } = this;
+    return !!older?.agreed && older.full > 0 && Date.now() - older.full >= FULL_FOR && pieces <= ASKS && !!device && fitting(older, device.id, pieces).some((f) => !this.wasUsed(f));
+  }
+  /** BitRelay had no room for a piece of this save. */
+  private get refused() {
+    return [...this.missed.values()].some((m) => m === "full" || m === "allowance");
+  }
   /** Slots of a version let go that this device may take now: they are its own, no list has that version, no one named it, and it still stands there. */
   private async room(pieces: number): Promise<Free | undefined> {
     const older = this.older, mine = this.device?.id;
@@ -525,7 +540,7 @@ export class Cloud {
     try {
       await this.writeOlder((o) => {
         if (!o.free.some((x) => sameFree(x, f))) throw Error("Another device has these.");
-        return { ...o, free: o.free.filter((x) => x.base !== f.base) };
+        return { ...o, full: this.isFull ? Date.now() : o.full, free: o.free.filter((x) => x.base !== f.base) };
       });
       this.held = { base: f.base, event: f.event, first: null };
       this.until = 0;
@@ -716,6 +731,7 @@ export class Cloud {
       const said = relays[BITRELAY];
       if (said === "ok") {
         this.missed.delete(e.id);
+        this.taken.add(e.id);
         this.tookMore ||= [...this.missed.values()].includes("allowance");
       } else if (said && saysFull(said)) this.missed.set(e.id, saysMine(said) ? "full" : "relay");
       else if (said && saysAllowance(said)) this.missed.set(e.id, "allowance");
@@ -794,7 +810,8 @@ export class Cloud {
    */
   async save(doc: Document, known: Entry[], over: string[] = []): Promise<Entry[]> {
     this.missed.clear();
-    this.tookMore = this.madeWay = false;
+    this.taken.clear();
+    this.tookMore = this.madeWay = this.isFull = false;
     try {
       return await this.write(doc, known, over);
     } catch (e) {
@@ -862,6 +879,8 @@ export class Cloud {
       return all;
     }
     const listOnly = !!whole;
+    /** The pieces, where they were sent as new ones. */
+    let anew: (string | null)[] = [];
     if (!whole) {
       // Every version has slots of its own. The first piece is written last: with it, all of them can be read.
       const sum = await sha256Hex(packed);
@@ -872,12 +891,14 @@ export class Cloud {
         this.held = event ? { base, event, first: from.ids[0] ?? null } : undefined;
         if (!await this.holds()) from = undefined;
       }
-      if (!from) {
-        const free = await this.room(parts.length), mine = !!free && await this.claim(free);
-        from = { base: "fg-v-" + (mine ? free.base : id()), ids: [], reused: mine ? free.n : undefined };
-      }
-      const { base, ids, reused } = from;
-      note({ sum, base, ids, reused });
+      const place = async () => {
+        const free = await this.room(parts.length);
+        return free && await this.claim(free) ? { base: "fg-v-" + free.base, ids: [], reused: free.n } : undefined;
+      };
+      let asks = !from?.reused && this.asksAgain(parts.length), left: string[] = [];
+      from ??= (asks ? undefined : await place()) ?? { base: "fg-v-" + id(), ids: [], reused: undefined };
+      let { base, ids, reused }: { base: string; ids: (string | null)[]; reused?: number } = from;
+      if (!reused) this.held = undefined;
       const done = () => this.told((this.going = { done: ids.filter(Boolean).length, of: parts.length }));
       const send = async (n: number, name: string, data: string) => {
         const got = ids[n];
@@ -888,10 +909,37 @@ export class Cloud {
         }
         done();
       };
-      for (let n = 1; n < parts.length; n++) await send(n, base + "-" + n, parts[n]);
-      await send(0, base, JSON.stringify({ format: "forge-chunks/1", first: parts[0], ids: ids.slice(1) }));
+      const sendAll = async () => {
+        note({ sum, base, ids, reused });
+        for (let i = 1; i <= parts.length; i++) {
+          const n = i % parts.length;
+          try {
+            await send(n, n ? base + "-" + n : base, n ? parts[n] : JSON.stringify({ format: "forge-chunks/1", first: parts[0], ids: ids.slice(1) }));
+          } catch (e) {
+            if (!asks || !(e instanceof Full)) throw e;
+          }
+          if (asks && !n) await this.settled();
+          if (asks && (!ids[n] || this.refused)) return false;
+        }
+        return true;
+      };
+      if (!await sendAll()) {
+        // Still full. What did fit there shrinks again afterwards, and the save stands where an older one stood.
+        asks = false;
+        this.isFull = true;
+        const to = await place();
+        if (to) {
+          await this.settled();
+          left = ids.flatMap((e, n) => (e && this.taken.has(e) ? [n ? base + "-" + n : base] : []));
+          this.missed.clear();
+          ({ base, ids, reused } = to);
+        }
+        await sendAll();
+      }
       whole = ids[0]!;
-      if (reused) this.over = Array.from({ length: Math.max(0, reused - parts.length) }, (_, i) => base + "-" + (parts.length + i));
+      if (reused) left.push(...Array.from({ length: Math.max(0, reused - parts.length) }, (_, i) => base + "-" + (parts.length + i)));
+      this.over = left;
+      if (!reused) anew = ids;
     }
     const event = whole;
     // Later than the version before it, and than a deletion: a world saved after it was deleted is kept.
@@ -914,7 +962,10 @@ export class Cloud {
     const going = this.older?.agreed ? mayGo(confirmed.filter((r) => r.world === world), this.older, new Set([...this.open(), ...ours].filter((r): r is string => !!r))) : [];
     if (going.length >= 3) await this.letGo(going.filter((r) => confirmed.filter((o) => o.event === r.event).length === 1)).catch(() => {});
     // Full, or it was not long ago: the next save needs a place, too.
-    if (this.bitrelay === "full" || (this.older && Date.now() - this.older.full < FULL_FOR))
+    if (this.older?.full && !this.missed.size && anew.length && anew.every((e) => !!e && this.taken.has(e)))
+      // There is room again: nothing more goes for the sake of the next save.
+      await this.writeOlder((o) => ({ ...o, full: 0 })).catch(() => this.check());
+    else if (this.bitrelay === "full" || (this.older && Date.now() - this.older.full < FULL_FOR))
       await this.giveWay(withoutGone(confirmed, this.older), parts.length, new Set([...this.open(), ...ours].filter((r): r is string => !!r))).catch(() => this.check());
     return withoutGone(confirmed, this.older);
   }
