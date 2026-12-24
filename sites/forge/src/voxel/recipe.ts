@@ -48,9 +48,11 @@ export { SCHEMA } from "./strokes.js";
  *  21: woods of any plants grown from a rule (`sow` on a forest stroke), 2026-12-24. Read, kept and grown; no tool here sows one yet.
  *  22: a material on one wall, floor or ceiling of a room (`skins`), the marks Split, Hairline and Settling, and an
  *      entrance with a size of its own (`doorWidth`, `doorHeight`), 2026-12-24. Read, kept and drawn; no tool here writes them yet.
+ *  24: smooth strokes on a wall or a ceiling (`along` on a stroke), 2026-12-24. Read, kept and drawn; no tool here makes one yet.
  */
-export const FORMAT = 22;
+export const FORMAT = 24;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (edits?.some(s=>s.along)) return 24;
   if (studio?.blocks.some(b=>b.skins || b.doorWidth!==undefined || b.doorHeight!==undefined) || studio?.decals?.some(d=>since22.includes(d.kind))) return 22;
   if (studio?.marks?.some(m=>m.sow)) return 21;
   if (studio?.blocks.some(b=>b.gone)) return 20;
@@ -110,6 +112,11 @@ export interface Stroke {
    */
   joins?:true;
   strength?: number;
+  /**
+   * Smooth with the ball on a wall or a ceiling: for each point the way its surface faces, from the ground into the air,
+   * in thousandths (format 24). Without it the ball smooths a floor, as it always did.
+   */
+  along?: [number, number, number][];
   radiusMm: number;
   /** Integer millimetres, in order; consecutive equal points are one. */
   pointsMm: [number, number, number][];
