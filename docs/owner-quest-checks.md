@@ -2849,5 +2849,7 @@ fix" (23 December). Not tried on a Quest.
 - **Right:** it says how many versions would go and from which worlds, and nothing goes until you press. "Not now" is a fine answer.
 - **After the press:** your worlds open as before, and the next saves take the place of older ones by themselves.
 - **In the same Forge:** a world you have been in opens again without downloading its ground a second time.
+- **Since Forge 37bdea70:** worlds open with much shorter stops of the picture (measured on a laptop only). Open **My Worlds → Performance
+  tests → Trees, land and sea · Palm Bay 640 m**. Does the sea look right from the first moment, foam and waves too?
 
 **Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
