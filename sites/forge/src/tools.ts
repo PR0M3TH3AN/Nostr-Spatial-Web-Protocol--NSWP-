@@ -69,7 +69,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Invite builders to edit the same revision." :
       f.panel==="entities" ? b.tool==="effect"?"Drag to paint or tap to place. Select a placed effect to move it.":b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
-      f.panel==="nature" ? "Paint a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
+      f.panel==="nature" ? "Draw around a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
@@ -842,10 +842,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-water-style",label:()=>"Look · "+water(),act:()=>change(s=>{
     s.paint={...s.paint??original,water:cycle(Object.keys(waters) as WaterStyle[],water())};
   })});
-  land("pond","Paint pond");land("river","River & falls");land("drain","Drain");
+  land("pond","Pond");land("river","River & falls");land("drain","Drain");
   const pond = () => b.tool==="land" && b.layer==="pond";
-  add({id:"fg-water-outline",label:()=>b.enclosePond?"Trace shoreline · On":"Trace shoreline · Off",
-    hidden:()=>!pond(),on:()=>b.enclosePond,act(){b.enclosePond=!b.enclosePond;}});
+  for(const [id,label,outline] of [["outline","Draw the outline",true],["brush","Brush",false]] as const)
+    add({id:"fg-water-"+id,label,hidden:()=>!pond(),on:()=>b.enclosePond===outline,act(){b.enclosePond=outline;}});
   const lastPond=(s=b.state)=>{
     const marks=s.marks;
     if(marks)for(let i=marks.length-1;i>=0;i--)if(marks[i].enclosed)return marks[i];
@@ -875,8 +875,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       },
     });
   add({
-    id: "fg-water-help", kind: "line", hidden: () => !river(),
-    label: () => b.riverMode === "rock"
+    id: "fg-water-help", kind: "line", hidden: () => !river() && !pond(),
+    label: () => pond() ? b.enclosePond ? "Draw around it and let go." : "Drag to paint water along your line."
+      : b.riverMode === "rock"
       ? b.pickedRock ? "Drag the selected rock to move it." : "Pick a river rock to move, resize or remove it."
       : b.riverMode === "layer" ? "Paint a stream over rocks or water. The bed stays intact."
         : "Drag downhill to cut a channel. Layer adds smaller streams.",
