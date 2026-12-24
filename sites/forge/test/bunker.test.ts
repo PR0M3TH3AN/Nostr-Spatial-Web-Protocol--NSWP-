@@ -190,9 +190,9 @@ it("lights the room one stands in, and what one should walk towards, with the fo
   const shines = (x: number, floor: number, z: number, lx: number, lz: number) => wins(x, floor, z).some((l) => l.x === lx && l.z === lz);
   const within = (l: { x: number; y: number; z: number }, name: Room) => { const b = s.blocks[rooms.indexOf(name)]!; return l.x > b.x && l.x < b.x + b.w && l.y > b.y && l.y < b.y + b.h && l.z > b.z && l.z < b.z + b.d; };
   expect(rooms.filter((name) => !wins(...spots[name]).some((l) => within(l, name)))).toEqual([]);
-  // The foot of the stairs from their top, the far end of the passage, the clean room behind the lab's dark half; down the corridor, into control, and back out of it; the way out's stairs from the lobby.
+  // The foot of the stairs from their top, the far end of the passage, the clean room behind the lab's dark half; down the corridor, into control, and back out of it; the way out's stairs from the lobby; over the door, and the guard's window, from the yard.
   expect([shines(0, 0, -14200, 0, -22750), shines(2200, -3000, -22500, 11400, -22500), shines(2400, 0, -5300, 11200, -8300),
-    shines(0, 0, 2600, 0, -4200), shines(0, 0, 2600, 4500, 0), shines(6800, 0, 1800, 0, 1000), shines(15000, 0, -12000, 15000, -17500)]).toEqual(Array(7).fill(true));
+    shines(0, 0, 2600, 0, -4200), shines(0, 0, 2600, 4500, 0), shines(6800, 0, 1800, 0, 1000), shines(15000, 0, -12000, 15000, -17500), shines(1500, -50, 18000, 0, 8980), shines(1500, -50, 18000, 4200, 6000)]).toEqual(Array(9).fill(true));
 });
 
 it("has water 15 cm deep on the lower floor, and none above", () => {

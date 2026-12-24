@@ -192,10 +192,10 @@ const ceiling = (name: Room) => plan[name].y + plan[name].h;
  */
 type Hung = { in: Room | "yard"; x: number; z: number; yaw?: number; power: number; color: number; drop?: number; range?: number; wall?: number };
 const lamps: Hung[] = [
-  { in: "yard", x: 0, z: 8130, power: 6, color: 0xffd9a0, wall: 2430, range: 6000 },
-  { in: "entrance", x: 0, z: 6000, power: 13, color: 0xffe2b0 }, { in: "guard", x: 4200, z: 6000, power: 11, color: 0xffe2b0 },
-  ...([[1000, 10500], [-4200, 11500], [-9400, 7500], [-14600, 7500]] as const).map(([z, range]): Hung => ({ in: "corridor", x: 0, z, yaw: 90, power: 8, color: 0xffe7c0, drop: 1000, range })),
-  { in: "control", x: 4500, z: 0, yaw: 90, power: 11, color: 0xdfeaff, range: 10000 }, { in: "plant", x: -7200, z: 800, power: 13, color: 0xffd9a0, range: 9000 }, { in: "plant", x: -3600, z: -2600, power: 11, color: 0xffd9a0, range: 9000 },
+  { in: "yard", x: 0, z: 8130, power: 6, color: 0xffd9a0, wall: 2430, range: 8000 },
+  { in: "entrance", x: 0, z: 6000, power: 13, color: 0xffe2b0 }, { in: "guard", x: 4200, z: 6000, power: 11, color: 0xffe2b0, range: 8500 },
+  ...([[1000, 10500], [-4200, 12500], [-9400, 7500], [-14600, 7500]] as const).map(([z, range]): Hung => ({ in: "corridor", x: 0, z, yaw: 90, power: 8, color: 0xffe7c0, drop: 1000, range })),
+  { in: "control", x: 4500, z: 0, yaw: 90, power: 11, color: 0xdfeaff, range: 10000 }, { in: "plant", x: -7200, z: 800, power: 13, color: 0xffd9a0, range: 10000 }, { in: "plant", x: -3600, z: -2600, power: 11, color: 0xffd9a0, range: 10000 },
   { in: "store", x: -4500, z: -8500, power: 9, color: 0xffe2b0 },
   // The lab's near half. Over the far half hangs the dead one, and behind it the clean room is lit.
   { in: "lab", x: 3700, z: -10000, power: 7, color: 0xeaf6ff, range: 10000 }, { in: "lab", x: 3700, z: -6500, power: 5, color: 0xeaf6ff, range: 9500 },
