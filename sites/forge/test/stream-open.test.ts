@@ -2,6 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
 import { memory } from "./device-memory.js";
 import { largeStore } from "./device-large.js";
+import { walls } from "./rich-world.js";
 
 const large = largeStore(), small = memory();
 vi.stubGlobal("indexedDB", large.indexedDB);
@@ -38,7 +39,7 @@ function account() {
 }
 const stroke = (n: number) => ({ id: n, op: "dig" as const, pointsMm: [[n * 1000, 0, 0]] as [number, number, number][], radiusMm: 1500 });
 const strokes = (n: number): Recipe => normalize({ ...newRecipe(5), edits: Array.from({ length: n }, (_, i) => stroke(i + 1)) });
-const docOf = async (recipe: Recipe, made?: Document["made"], of = made?.world ?? id()): Promise<Document> => ({ recipe, ...(made ? { made } : {}), info: { world: of, root: await stateRoot(recipe), name: "Little", seed: 5, parent: null, date: ++clock * 1000, thumb: thumbnail([]), count: recipe.edits.length } });
+const docOf = async (recipe: Recipe, made?: Document["made"], of = made?.world ?? id()): Promise<Document> => ({ recipe, ...(made ? { made } : {}), info: { world: of, root: await stateRoot(recipe), name: "Little", seed: recipe.seed, parent: null, date: ++clock * 1000, thumb: thumbnail([]), count: recipe.edits.length } });
 /** A version of one stroke, and three edits after it. */
 async function drawn(of = id()) {
   const start = strokes(1), names = await Lasting.open(start, undefined, { name: "Robin", kind: "person" }, true, of), made = names.table(start), on = await stampOf(start, made);
@@ -366,6 +367,18 @@ test("a world without a table: under its hash as ever, and nobody is asked, besi
   await lib.put(sent);
   expect((await opened(pubkey, sent, none)).shut).toBeUndefined();
   expect(await device.roots(lib.prefix)).toEqual([plain.info.root]);
+});
+
+test("a world of format 22 without a table is saved, sent and opened as before: 22, the same text, and nobody is asked", async () => {
+  const { cloud } = account(), doc = await docOf(walls()), text = recipeText(doc.recipe), lib = new Library(device, pubkey), at = lib.prefix + doc.info.root;
+  expect(JSON.parse(text)).toMatchObject({ format: 22 });
+  expect(text).not.toContain('"made"');
+  const row = (await cloud().save({ ...doc, info: { ...doc.info, count: doc.recipe.edits.length, seed: doc.recipe.seed } }, []))[0]!;
+  await lib.put(row, doc.recipe, true);
+  expect(small.raw.get(at) ?? large.raw.get(at)).toBe(text);
+  const got = await opened(pubkey, row, () => { throw Error("asked"); });
+  expect(got).toEqual({ recipe: doc.recipe, info: row });
+  expect((await cloud().exact(row.event!)).recipe).toEqual(doc.recipe);
 });
 
 test("two tabs: each opens one of two worlds of the same content, and both save", async () => {

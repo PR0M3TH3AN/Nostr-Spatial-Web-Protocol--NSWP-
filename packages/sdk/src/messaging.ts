@@ -63,6 +63,7 @@ export function addMessagingControls(controls: Controls, opts: MessagingOptions)
     void profiles.fetch([pubkey], { fresh: true });
     controls.letters.attach({
       with: () => nameOf(pubkey),
+      key: `${hand.pubkey() ?? ""} ${pubkey}`,
       lines: () => m.thread(pubkey).map((x) => ({ key: x.id, mine: x.from !== pubkey, who: nameOf(x.from), text: x.text, at: x.at })),
       send: (text) => m.send(pubkey, text, profiles.get(pubkey)?.name ?? ""),
       seen: () => m.seen(pubkey),

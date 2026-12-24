@@ -11,6 +11,8 @@ import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
 import { barPresses, boxAt, chatAt, chatPresses, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sheetPresses, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
+import { readersOf } from "./ui/chat-box.js";
+import { signerKeyNow } from "./ui/identity.js";
 import type { Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { noteHit } from "./press-pointer.js";
@@ -270,8 +272,12 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         : side === "letters"
           ? { title: `Write to ${view.letters.with}. Only they can read it. Done sends it.`, maxLength: view.letters.limit, multiline: true }
           : { title: "Write to the room. Done sends it.", maxLength: view.chat.limit };
+    // Only to whom the panel was for as the keyboard came up.
+    const readers = readersOf(controls, side);
+    const by = signerKeyNow();
     void opts.ask(ask).then((text) => {
       if (!text?.trim()) return;
+      if (readersOf(controls, side) !== readers || signerKeyNow() !== by) return controls.say("Not sent: who it would go to has changed.");
       const trouble = side === "feed" ? controls.feed.send(text) : side === "letters" ? controls.letters.send(text) : controls.chat.send(text);
       if (trouble) controls.say(trouble);
     });
