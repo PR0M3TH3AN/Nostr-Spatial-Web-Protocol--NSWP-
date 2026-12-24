@@ -103,7 +103,7 @@ speed). Until then: list every place in both where one types in VR, and what eac
      needed from BitLogin or BitRelay. For each world the 5 newest stay, the last one of each of 5 earlier days, and every one marked
      "Keep this version". The first time the Forge says how many will go and waits for a press. **The owner is asked for their yes to this
      rule; until then nothing is built in that deletes anything.**
-  3. **The folder of its own,** as below, is the lasting home. There the 20 versions hold.
+  3. **The folder of its own,** as above, is the lasting home. There the 20 versions hold.
 - **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
   building, that a world is getting too large for the account.
 
