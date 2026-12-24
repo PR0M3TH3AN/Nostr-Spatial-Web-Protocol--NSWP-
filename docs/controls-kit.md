@@ -94,6 +94,8 @@ controls.add(
 );
 ```
 
+A row that pays, signs or sends says `careful: true` itself, so that nothing else can ever decide it.
+
 The same goes for a button on a sheet you draw yourself (`WorldSheet`, `ConsolePanel`; give each its `label`, and `off: true`
 where it does nothing now) and for a crossing card's buttons (`careful: false` on "Back"). In the chat, a suggested answer's
 "Send it" and the links people wrote take only a press on themselves. Before kit 0.180.0 the kit guessed by a row's first word.
@@ -712,8 +714,16 @@ A `custom` panel shows a texture the page draws, and can hear about it:
 ```js
 panels.open({ kind: "custom", title: "Scores", texture, aspect: 16 / 9,
   onPress: (x, y) => {},      // where on the picture, each from 0 to 1, y downwards
+  buttons: () => [{ id: "week", x: 0.05, y: 0.8, w: 0.2, h: 0.12, careful: false }], // what can be pressed on it now, in the same measure
   onClose: () => {} });
 ```
+
+**Name its buttons,** and the kit lights the one pointed at, by a hand or a mouse, and a hand's pointer finds it as it finds
+a menu's: the larger dot and the light tick. A press still comes to `onPress`, with where. `buttons` is asked each time, so a
+picture drawn anew needs nothing said. A button takes only a press on itself until it says `careful: false`; then a hand's
+press just beside it counts too. Say that of one that only shows or changes something the same press puts back (another
+page, another week). `off: true` is one that does nothing now. The world's details panel and the terminal's row of buttons are
+named this way.
 
 It is never kept between visits. The terminal panel (`nswp-sdk/terminal`,
 [`browser/bridge.md`](../browser/bridge.md)) is one of these. That entry is
@@ -2295,7 +2305,9 @@ in the visitor's saves for the world, and moves it each frame.
   (`TALK_PANEL.underFace`), and further off if it must.
 - **Each line is a thing `interact` means:** a click, a tap, or pointing
   and the trigger says it, through the same press as everything else. The
-  press that opened it never chooses (400 ms).
+  press that opened it never chooses (400 ms). The line under a mouse is
+  marked, and in a headset the line a hand points at is lit, and no other; only a press on it says it. In a page
+  of your own that points with `createMenuAim`, hand it the open ones: `own: () => (talk.isOpen ? [talk] : [])`.
 - **Keys at a desk, while it is open:** ↑ and ↓, or the wheel, move the
   mark; F or Enter says it. They are its own then: they don't walk or use
   what is ahead. W and S still walk; ← and → still step. On a casual desk

@@ -99,12 +99,12 @@ export function addScoreControls(controls: Controls, opts: ScoringOptions): Scor
         look(b.id);
         continue;
       }
-      add({ id: `scores-look-${b.id}`, icon: "turn", label: got === null ? `${many}The board couldn't be reached. Look again` : `${many}Look again`, short: "Look", act: () => look(b.id, true) });
+      add({ id: `scores-look-${b.id}`, careful: false, icon: "turn", label: got === null ? `${many}The board couldn't be reached. Look again` : `${many}Look again`, short: "Look", act: () => look(b.id, true) });
       if (!got) continue;
       const row = (s: Standing): UiAction => ({
         // A row each, in order: a board is read from the top down, and who is known is told from who isn't by
         // where they stand in it.
-        id: `scores-${b.id}-${s.by.slice(0, 16)}`,
+        id: `scores-${b.id}-${s.by.slice(0, 16)}`, careful: false,
         icon: "you",
         label: () => `${s.rank}. ${nameOf(s.by)}: ${scores.words(b.id, s.score)}`,
         act: () => (opts.choose ? opts.choose(s.by) : controls.say(`${nameOf(s.by)}: ${scores.words(b.id, s.score)}, as they say.`)),
@@ -112,7 +112,7 @@ export function addScoreControls(controls: Controls, opts: ScoringOptions): Scor
       add(...got.known.map(row));
       if (got.others.length) {
         // Said apart: nobody the visitor has reason to know. Anyone can make a key and claim a score.
-        add({ id: `scores-others-${b.id}`, icon: "people", label: `${many}${got.known.length ? "Everyone else" : "Everyone"} (${got.count - got.known.length})`, act: () => controls.say("These are people you don't follow. A score is only what its owner says it is.") });
+        add({ id: `scores-others-${b.id}`, careful: false, icon: "people", label: `${many}${got.known.length ? "Everyone else" : "Everyone"} (${got.count - got.known.length})`, act: () => controls.say("These are people you don't follow. A score is only what its owner says it is.") });
         add(...got.others.map(row));
       }
     }
