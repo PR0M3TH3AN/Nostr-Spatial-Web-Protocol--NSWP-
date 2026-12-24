@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, a near miss never presses "Allow", "Stop" or "Delete" on a sheet a page draws itself.** The kit gives a press just beside a button to that button, but not one that leaves, deletes, pays or allows. On a page's own sheet it couldn't tell which those are. Now the button's `label` says so, or its own `careful`; one with neither is careful. A button can also be `off`: there, and not pressable now (`WorldButton`). "Go home" and "Go to …" are careful in every menu.
 - **The line and dot that point at the crossing's card are seen on it, and so are the visitor's hands.** Under the wormhole they weren't drawn while the card was up, unless a page kept them itself, and then the card was painted over them; in the chamber the room was. `createMenuAim` now hands its pointer to the crossing (`crossing.keepInSight`), and the card is painted just under the hands. A page has nothing to change. Found by BitPortal. The card's picture also fills the card again where a page gives the crossing its menu's look (`look: () => controls.theme`): it was drawn at half size in a corner, while presses went by the whole card.
 
 ## 0.178.0

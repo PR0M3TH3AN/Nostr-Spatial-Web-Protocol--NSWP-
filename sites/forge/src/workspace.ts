@@ -1,6 +1,6 @@
 // Desktop and XR use this order, including the grouping of the two-column tool rail.
 export const topGroups = [
-  ["Project", ["Worlds", "Undo", "Redo"]],
+  ["Project", ["Worlds", "Undo", "Redo", "Delete"]],
   ["View", ["View", "Tilt", "Walk", "Fit", "XYZ"]],
   ["Workspace", ["Comments", "Team", "HUD", "Preview", "Explore", "Jump", "Bag"]],
 ] as const;

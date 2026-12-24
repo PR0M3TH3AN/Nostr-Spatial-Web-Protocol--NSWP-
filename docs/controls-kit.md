@@ -76,7 +76,9 @@ the card (`crossing.keepInSight(thing)` does the same for a mark of your own).
 (`pointsTo` says when), `{ what }` where not, or null for nothing. A panel of your own joins in through `own: () => [palette]`:
 an object with `pick`, `aim` and `press` as the kit's have them, and a `boards()` that says which plane it is on and where its
 buttons are (`PressBoard`; `menu: true` where the way to it should show). A row that leaves, deletes or pays under a label the kit can't
-know by its first word ("Leave", "Delete", "Pay", "Buy", "Send") says `careful: true`.
+know by its first word ("Leave", "Delete", "Pay", "Buy", "Send", "Allow", "Go to") says `careful: true`. On a sheet you
+draw yourself (`WorldSheet`, `ConsolePanel`), give every button its `label`, and `careful: true` or `off: true` where they
+hold: with neither a label nor `careful`, it takes only a press on itself. `off` is a button that does nothing now.
 
 **A board that people read, in a headset.** The first time somebody is in a
 headset, one line tells them where the menu is, and everything else the kit

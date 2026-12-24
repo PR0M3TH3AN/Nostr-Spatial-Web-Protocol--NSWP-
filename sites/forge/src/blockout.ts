@@ -38,6 +38,7 @@ import { corners } from "./voxel/face-edit.js";
 import { hosts, type Host } from "./voxel/openings.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
+import { BEFORE_GROUND } from "./before-ground.js";
 import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, type Frame } from "./voxel/frame.js";
 import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
@@ -853,7 +854,10 @@ export class Blockout {
     });
     this.boxes.count = 0;
     model.add(this.boxes, this.lightGuides.group, this.outline, this.fill, this.sun, this.sun.target);
-    for(const m of [this.boxes,...this.roofs.meshes,this.sketches.mesh])m.castShadow=m.receiveShadow=true;
+    for(const m of [this.boxes,...this.roofs.meshes,this.sketches.mesh]){
+      m.castShadow=m.receiveShadow=true;
+      m.renderOrder=BEFORE_GROUND;
+    }
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.water.reflectSky(this.atmosphere.reflection);
     this.apply(studio());
@@ -1492,13 +1496,18 @@ export class Blockout {
       // A first tap selects. Drag the selected surface itself to reposition.
       if (selected && (this.handles.begin(this.ray, at, this.screenUp) ||
           (this.hover && !this.hover.light && this.pick?.index === this.hover.index && this.handles.slide(this.ray, at)))) {
-        if (this.handles.active === "move") this.moving = [...connected(this.state,this.pick!.index)];
+        if (this.handles.active === "move") {
+          this.moving = [...connected(this.state,this.pick!.index)];
+          this.wallTarget = undefined;
+        }
         this.start = at.toArray();
         this.lastDelta = 0;
         this.pending = this.selectedBlock;
         return true;
       }
       this.pick = this.hover;
+      // Pointed at, the whole piece is chosen: no longer the one wall or opening from the list.
+      this.wallTarget = undefined;
       this.highlight();
       return false;
     }

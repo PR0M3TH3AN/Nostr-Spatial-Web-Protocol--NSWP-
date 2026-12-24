@@ -12,6 +12,7 @@ import {
   hintProblem,
   DEFAULT_RELAYS,
   SAVE_KIND,
+  SAVE_LIMITS,
   prepareForWorld,
   encodeNaddr,
   getTagValue,
@@ -24,6 +25,8 @@ import {
   type Filter,
   type NostrEvent,
 } from "@nswp/core";
+import { sha256Hex } from "./voxel/canonical.js";
+import { Late, type Sending, type Unsent } from "./sending.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
 import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
@@ -83,6 +86,13 @@ async function confirmRead<T>(read: () => Promise<T>, ok: (result: T) => boolean
   }
   throw Error("Relay confirmation pending. Refresh before retrying.");
 }
+/** How a save is going: how many of its pieces are in the account, and for how many seconds it waits before the next. */
+export type Going = { done: number; of: number; wait?: number };
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// Pieces signed on this page that no relay has shown yet: sent again as they are, never signed twice.
+const signedHere = new Map<string, { event: NostrEvent; data: string }>();
+// When this page last had saves signed, by account. The signer takes `SAVE_LIMITS.burst` in `perMs`.
+const signedAt = new Map<string, number[]>();
 /** What a world's own save says: its newest version; and once deleted, when, and the versions the list had. */
 type Tip = { event: string; root: string; world: string; gone?: number; rows?: string };
 // A world's own save is about 700 characters once encrypted; a piece of a world is thousands.
@@ -104,6 +114,11 @@ export class Cloud {
     this.owner = account(signer) ?? "";
     this.check();
   }
+  /** Where an unfinished save is remembered, and who is told how it goes. */
+  unsent?: Pick<Unsent, "of" | "put" | "drop">;
+  told: (going: Going) => void = () => {};
+  /** How long to wait before each look for what was sent, in ms. From the fourth look on it is sent once more too. */
+  waits = [0, 320, 1000, 3000, 6000];
   private check() {
     if (!this.owner || this.owner !== account(this.signer)) throw Error("Sign in to the same BitLogin account first.");
   }
@@ -329,59 +344,126 @@ export class Cloud {
     if (!fitsInSave(data)) throw Error("Too large for account sync. Use Save to Files.");
     const d = await this.address(name);
     this.check();
-    const e = await this.signer.save(name, data);
-    this.check();
+    // Only a world's pieces have a slot of their own. An older pointer or list must never be sent after a newer one.
+    const mine = this.owner + "/" + name, piece = name.startsWith("fg-v-"), kept = piece ? signedHere.get(mine) : undefined;
+    const e = kept?.data === data ? kept.event : await this.signed(name, data);
     if (!e || !verifyEvent(e) || e.kind !== SAVE_KIND || e.pubkey !== this.owner || getTagValue(e, "d") !== d)
       throw Error("Account save unavailable. Wait a minute and try again.");
-    const sent = await sendWell(e, { own: this.own, usual: DEFAULT_RELAYS, publish: this.publish, query: this.query });
-    if (!sent.took) throw Error("No relay confirmed the save.");
-    const back = await confirmRead(
-      async () => (await this.read({ "#d": [d], limit: 4 }))[0],
-      (entry) => entry?.id === e.id,
-    );
-    if (back?.id !== e.id || (await this.opened(back, name)).data !== data)
-      throw Error("Could not confirm this revision. Refresh and retry.");
-    return e;
+    if (piece) signedHere.set(mine, { event: e, data });
+    // Relays can say they took it before they show it. Ask again, and send the same one again. Never sign a second.
+    let took = false;
+    for (const [n, wait] of this.waits.entries()) {
+      if (wait) await sleep(wait);
+      this.check();
+      if (!took || n > 2) took = (await sendWell(e, { own: this.own, usual: DEFAULT_RELAYS, publish: this.publish, query: this.query })).took > 0 || took;
+      if (!took) continue;
+      const back = await this.read({ "#d": [d], limit: 4 }).then((all) => all[0], () => undefined);
+      this.check();
+      if (back?.id !== e.id) continue;
+      if ((await this.opened(back, name)).data !== data) throw Error("Could not confirm this revision. Refresh and retry.");
+      signedHere.delete(mine);
+      return e;
+    }
+    throw new Late(took ? "Your relays haven't shown the save yet." : "No relay confirmed the save.");
   }
-  async save(doc: Document, known: Entry[]) {
+  /** Signed by BitLogin. Refused because this page asked too often this minute: it waits, and asks once more. */
+  private async signed(name: string, data: string) {
+    for (let again = false; ; again = true) {
+      const e = await this.signer.save(name, data);
+      this.check();
+      const lately = (signedAt.get(this.owner) ?? []).filter((t) => Date.now() - t < SAVE_LIMITS.perMs);
+      if (e) {
+        signedAt.set(this.owner, [...lately, Date.now()]);
+        return e;
+      }
+      if (lately.length < SAVE_LIMITS.burst - 1) return null;
+      if (again) throw new Late("BitLogin takes no more saves right now.");
+      const free = lately[Math.max(0, lately.length - SAVE_LIMITS.burst)] + SAVE_LIMITS.perMs + 1500 - Date.now();
+      this.told({ ...this.going, wait: Math.ceil(free / 1000) });
+      await sleep(free);
+      this.check();
+      this.told(this.going);
+    }
+  }
+  private going: Going = { done: 0, of: 0 };
+  /** Whether this piece is in the account as it should be. */
+  private async there(event: string, name: string, data: string) {
+    const e = (await this.read({ ids: [event] }))[0];
+    return !!e && (await this.opened(e, name)).data === data;
+  }
+  /**
+   * Save a version into the account. `over`: versions made here on the way to this one that were never confirmed
+   * (`unconfirmed`); one of them may have got as far as the world's own save, and is no other device's work.
+   */
+  async save(doc: Document, known: Entry[], over: string[] = []) {
     const { world, root } = doc.info;
+    // Begun before: it goes on as the same version, with the date it had, so that its pieces are the same.
+    const begun = this.unsent?.of(world), before = begun?.info;
+    const same = before && before.root === root && before.name === doc.info.name && before.parent === doc.info.parent ? begun : undefined;
+    if (same) doc = { ...doc, info: same.info };
+    const ours = new Set([root, doc.info.parent, ...over, ...(same?.over ?? [])]);
+    const { event: _, address: __, ...info } = doc.info as Entry;
+    let state: Sending = { info, over: [...new Set([...over, ...(same?.over ?? [])])].slice(0, 64), ids: same?.ids ?? [], ...(same?.base ? { sum: same.sum, base: same.base } : {}) };
+    const note = (more: Partial<Sending> = {}) => this.unsent?.put((state = { ...state, ...more }));
     const packed = await pack(fileOf(doc));
     const parts: string[] = [];
     for (let i = 0; i < packed.length; i += PART_CHARS) parts.push(packed.slice(i, i + PART_CHARS));
     if (!parts.length || parts.length > MAX_PARTS) throw Error("Large world. Use Save to Files for this revision.");
+    note();
+    this.told((this.going = { done: 0, of: parts.length }));
     const remote = await this.index();
     const cached = living(known.filter((row) => row.event && row.address), this.marks);
-    const all = merge(cached, remote);
+    let all = merge(cached, remote);
     const conflict = remote.find((r) => r.world === world);
     if (
       conflict &&
-      conflict.root !== root &&
-      conflict.root !== doc.info.parent &&
+      !ours.has(conflict.root) &&
       !cached.some((r) => r.event === conflict.event)
     )
       throw Error("Another device saved changes. Refresh, then open them or use Save As.");
     const address = await this.address(slot(world));
     const current = (await this.read({ "#d": [address], limit: 4 }))[0];
-    let currentEvent: string | undefined;
+    let currentEvent: string | undefined, whole: string | undefined;
     if (current) {
-      const tip = JSON.parse((await this.opened(current, slot(world))).data);
+      const tip = JSON.parse((await this.opened(current, slot(world))).data) as Tip;
       currentEvent = tip.event;
-      if (tip.root !== doc.info.parent && tip.root !== root) throw Error("Newer version available. Open it or Save As a copy.");
+      if (!ours.has(tip.root)) throw Error("Newer version available. Open it or Save As a copy.");
+      // All of it but the list got there last time.
+      if (tip.root === root && !tip.gone && await this.exact(tip.event).then((d) => d.info.root === root, () => false)) whole = tip.event;
+      // The same for a version before this one: the list has it from now on.
+      const lost = tip.root !== root && !tip.gone && !all.some((r) => r.event === tip.event) && known.find((r) => r.world === world && r.root === tip.root);
+      if (lost) all = merge(all, [{ ...lost, event: tip.event, address }]);
     }
-    // Each chunk has a fresh slot, including retries. Publish part zero only once the rest can be read.
     const prior = all.find((r) => r.world === world && r.root === root);
     if (prior && conflict?.root === root && currentEvent === prior.event) {
       await this.exact(prior.event!);
+      this.unsent?.drop(world);
       return all;
     }
-    const suffix = id();
-    const base = "fg-v-" + suffix;
-    const ids: string[] = [];
-    for (let n = 1; n < parts.length; n++) ids.push((await this.put(base + "-" + n, parts[n])).id);
-    const event = await this.put(base, JSON.stringify({ format: "forge-chunks/1", first: parts[0], ids }));
+    const listOnly = !!whole;
+    if (!whole) {
+      // Every version has slots of its own. The first piece is written last: with it, all of them can be read.
+      const sum = await sha256Hex(packed);
+      const { base, ids } = state.sum === sum && state.base ? { base: state.base, ids: [...state.ids] } : { base: "fg-v-" + id(), ids: [] };
+      note({ sum, base, ids });
+      const done = () => this.told((this.going = { done: ids.filter(Boolean).length, of: parts.length }));
+      const send = async (n: number, name: string, data: string) => {
+        const got = ids[n];
+        if (!got || !await this.there(got, name, data)) {
+          ids[n] = null;
+          ids[n] = (await this.put(name, data)).id;
+          note({ ids: Array.from({ length: parts.length }, (_, i) => ids[i] ?? null) });
+        }
+        done();
+      };
+      for (let n = 1; n < parts.length; n++) await send(n, base + "-" + n, parts[n]);
+      await send(0, base, JSON.stringify({ format: "forge-chunks/1", first: parts[0], ids: ids.slice(1) }));
+      whole = ids[0]!;
+    }
+    const event = whole;
     // Later than the version before it, and than a deletion: a world saved after it was deleted is kept.
     const after = Math.max(0, ...(conflict ? [conflict.date + 1] : []), ...this.marks.filter((m) => m.world === world).map((m) => m.at + 1));
-    const row = { ...doc.info, date: Math.max(doc.info.date, after), address, event: event.id };
+    const row = { ...doc.info, date: Math.max(doc.info.date, after), address, event };
     // Re-read the index after uploading chunks. Never silently replace another device's newer head.
     const fresh = await this.index();
     const tip = fresh.find((r) => r.world === world);
@@ -390,10 +472,11 @@ export class Cloud {
     if (last?.id !== current?.id) throw Error("Another device saved during upload. Refresh or Save As.");
     const rows = merge(all, fresh, [row]);
     const data = await packIndex(rows, this.marks);
-    await this.put(slot(world), JSON.stringify({ event: event.id, root, world }));
+    if (!listOnly) await this.put(slot(world), JSON.stringify({ event, root, world }));
     await this.put(indexSlot, data);
     const confirmed = await this.index();
-    if (confirmed.find((r) => r.world === world)?.event !== event.id) throw Error("Refresh to confirm the library.");
+    if (confirmed.find((r) => r.world === world)?.event !== event) throw new Late("Your list of worlds doesn't show this version yet.");
+    this.unsent?.drop(world);
     return confirmed;
   }
   async exact(event: string) {
@@ -407,7 +490,7 @@ export class Cloud {
       o?.format !== "forge-chunks/1" ||
       typeof o.first !== "string" ||
       !Array.isArray(o.ids) ||
-      o.ids.length >= MAX_PARTS ||
+      o.ids.length >= READ_PARTS ||
       !o.ids.every(isHex64)
     )
       throw Error("This is not an editable Forge revision.");
@@ -437,7 +520,9 @@ export class Cloud {
 const origin = "https://forge.bitblocks.network";
 const PART_CHARS = 30500,
   // The signer permits six writes per minute. Reserve two for the head and index.
-  MAX_PARTS = 4;
+  MAX_PARTS = 4,
+  // More than are written today, so that whoever has this Forge open can read a larger world later.
+  READ_PARTS = 16;
 export const POST_CHARS = 20800;
 function note(doc: Document, data: string, policy?: Policy) {
   const saved = doc.recipe.studio?.visitors;
