@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A comment made in any world can be laid ready for the visitor's own agents** ([NSWP-19](protocol/19-spatial-comments.md)). The form, a strict reader, and the sender a world calls at the visitor's press on Send: `sendCommentToAgents` from `nswp-sdk/three`. It goes to BitPortal's page above the world where there is one, and otherwise by the visitor's own private inbox, where they let this world send their messages. It waits in BitAgents until the visitor sends it from there; it never goes by itself. Nothing in a world changes until it calls it. In core: `readSpatialComment`, `writeSpatialComment`, `commentParts`, `joinCommentParts`, `thinComment`, `commentsFilter`, `COMMENTS_ADDRESS`, and the words between a world and its client. `wrapSeal` takes `tags` for the outer wrap: labels and an end date, and nothing else. The Messages tab leaves these messages out.
+
 ## 0.179.0
 
 - **The kit's plugin, cut for kit 0.179.0** (`plugins/bitportal-kit/`, version 0.179.0): nothing in it changed since kit 0.178.0, so there is nothing new to publish.
