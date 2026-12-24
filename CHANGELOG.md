@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a test that says what costs what.** It takes one part of the picture away at a time and times the rest, on four pages with one press, in BitBrowser. It stands under **Performance tests** with `?tests=all` for now, and sends nothing.
+
 ## 0.180.0
 
 - **The kit's plugin, cut for kit 0.180.0** (`plugins/bitportal-kit/`, version 0.180.0): changed since kit 0.179.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
