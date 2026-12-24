@@ -4,8 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **Forge: after a stroke, the helpers read the ground under the plants too** (`sites/forge/src/jobs.ts`, `voxel/worker.ts`, `blockout.ts`). On a map with many
-  strokes over each other the page asked for some thousand heights itself, each through all older strokes. Plants stand exactly where they stood. What is kept
+- **Forge: after a stroke, the helpers read the ground under the plants, the signs and the 1.8 m figure too** (`sites/forge/src/jobs.ts`, `voxel/worker.ts`, `blockout.ts`). On a map with many
+  strokes over each other the page asked for some thousand heights itself, each through all older strokes. They all stand exactly where they stood. What is kept
   for sculpting also goes when you step down from the table into the world, and the texts of strokes long gone no longer pile up.
 - **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, on a map without broad strokes
   (the ones the largest brushes make from the map view), what the older strokes made of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
