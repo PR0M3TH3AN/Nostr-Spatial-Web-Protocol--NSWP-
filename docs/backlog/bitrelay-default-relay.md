@@ -59,3 +59,9 @@
 - **"Your relays" in the menu,** flat and in a headset: the list, remove on
   each, and Add; one list for each person in every world. Waits for
   BitLogin's shape. Not built.
+- **Worlds' own saves and the 10 MB** (decided 2026-12-24). BitRelay gives an
+  account more storage for its records, but only on a connection signed in as
+  that account, and a world has none. So BitLogin will send a world's saves
+  itself, over its own connection: no new question, nothing for the world to
+  sign in to. It stops a little short of full, and says so. BitLogin first,
+  then the kit, then the Forge. Not built.

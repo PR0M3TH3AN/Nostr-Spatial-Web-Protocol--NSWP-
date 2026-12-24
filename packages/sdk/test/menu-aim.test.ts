@@ -650,19 +650,44 @@ describe("one hand points, and the other hangs", () => {
     expect(hopped).toEqual([]);
   });
 
-  it("a hand swung over the menu's edge and back takes the line at once, and at most twice does it change", () => {
-    const more: object[] = [];
-    placings([[7, 1.5], [72, 1.5], [72, 3]], (at, left, right, hz, has) => {
-      let [was, changes] = [has, 0];
-      for (let t = 0; t < 1.5; t += 1 / hz) {
-        const swung = 25 * Math.sin((Math.min(1, Math.max(0, t - 0.3) / 0.8) * Math.PI)) * DEG;
+  it("one clear movement of the other hand onto the button takes the line over once, from wherever it began", () => {
+    const wrong: object[] = [];
+    for (const hz of [7, 10, 72])
+      for (const takes of [0.3, 0.6])
+        // From above the menu, from an empty place of it, and from the floor, twenty degrees and more; a little past the
+        // button's middle and back.
+        for (const from of [-30, 10, 90, 130, 400])
+          for (const rests of [50, 58, 66]) {
+            const at = small();
+            at([from, rests], 1, 1 / hz);
+            // The right has just been on the button: it has the line, and sways where it rests.
+            const right = (t: number) => (t < 0.5 ? 50 : rests + 5.2 * Math.sin(4 * t));
+            for (let t = 0; t < 1; t += 1 / hz) at([from, right(t)], null, 1 / hz);
+            const had: (number | null)[] = [];
+            for (let t = 0; t < 3; t += 1 / hz) {
+              const k = Math.min(1, t / takes);
+              const past = 3 * Math.sin(Math.min(1, Math.max(0, t - takes) / 0.3) * Math.PI);
+              const hand = at([from + (50 - from) * k + past, right(1 + t)], null, 1 / hz);
+              if (had.at(-1) !== hand) had.push(hand);
+            }
+            if (`${had}` !== "1,0" && `${had}` !== "0") wrong.push({ hz, takes, from, rests, had });
+          }
+    expect(wrong).toEqual([]);
+  });
+
+  it("a hand swung over the menu's edge and back takes the line once, and has it afterwards", () => {
+    const wrong: object[] = [];
+    placings([[7, 0.3], [7, 1.5], [20, 1.5], [72, 1.5], [72, 3]], (at, left, right, hz, has) => {
+      const had = [has];
+      for (let t = 0; t < 1.6; t += 1 / hz) {
+        const swung = 25 * Math.sin(Math.min(1, t / 0.8) * Math.PI) * DEG;
         const hand = at([50 - 100 * Math.tan(swung + Math.atan((50 - left) / 100)), right], null, 1 / hz);
-        if (hand !== was) changes++;
-        was = hand;
+        if (had.at(-1) !== hand) had.push(hand);
       }
-      if (changes > 2) more.push({ hz, left, right, changes });
+      // Its own already, the other has it only while this one is off the menu.
+      if (!(has === 1 ? ["1,0"] : ["0", "0,1,0"]).includes(`${had}`)) wrong.push({ hz, left, right, had });
     });
-    expect(more).toEqual([]);
+    expect(wrong).toEqual([]);
   });
 
   it("while one holds its trigger the other's arm takes nothing, however it is moved; its press does", () => {

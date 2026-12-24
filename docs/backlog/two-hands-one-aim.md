@@ -54,7 +54,8 @@ resting on an empty place of a menu keeps the line about a second longer.
 
 That alone left some hops (BitPortal's second trial, the same day): the lead was asked first each frame, so a hand the line
 had been lent to lost it at its own first empty place. Now the hand that has the line is asked first. A lead that was clearly
-moved has it at once, or as soon as it is on something; while the other holds its trigger, only a press takes it.
+moved has it where it arrives (`MENU_AIM.arrives`), not in passing: swung over the menu's edge and back, it had it, lost it
+and had it again. While the other holds its trigger, only a press takes it.
 
 ## Still to do
 
