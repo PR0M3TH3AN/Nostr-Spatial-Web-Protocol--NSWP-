@@ -10,7 +10,8 @@
   map at one point."
 - **Who:** the Forge session. BitLogin (the folder and its permission), BitRelay (room and limits) and the NSWP builder (the kit's
   calls) have to agree before anything is built.
-- **State (2026-12-24):** a proposal, not decided and not built.
+- **State (2026-12-24):** the owner wants it right after the building pieces, ahead of the dark woods ("Yes, saves first"). The form below is a
+  proposal until BitLogin, BitRelay and the kit agree. Nothing is built.
 - **Related:** [forge-worlds-grow](forge-worlds-grow.md), [forge-smaller-worlds](forge-smaller-worlds.md),
   [forge-delete-comments-keyboard-saves](forge-delete-comments-keyboard-saves.md), the study
   [forge-edit-from-inside](../plans/forge-edit-from-inside.md) and [districts and buildings](../plans/forge-districts-and-buildings.md).
