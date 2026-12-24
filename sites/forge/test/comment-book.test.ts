@@ -65,7 +65,7 @@ it("keeps a deleted comment and a taken back drawing away, and touches nothing e
   const again = new Notebook(store, "forge:", v1, world);
   expect([words(again), again.draft]).toEqual([["Keep"], null]);
   // Deleted from this device means from the old place too.
-  expect(raw.get(oldKey(v1))).toBe(page([a], d));
+  expect(raw.get(oldKey(v1))).toBe(page([a]));
   expect([...raw.values()].join()).not.toContain('"Go"');
   // One that was finished here and deleted right away.
   raw.set(oldKey(v2), page([], note(v2, "")));
@@ -103,6 +103,137 @@ it("shows old comments from their old place where the browser has no room for a 
   // With room again they are carried over.
   new Notebook(memory(raw).store, "forge:", v2, world);
   expect(raw.size).toBeGreaterThan(3);
+});
+
+// A drawing copied here, then finished with words in an older Forge.
+const line: Mark = { mode: "surface", pointsMm: [[1, 2, 3], [4, 5, 6]] };
+const used = (raw: Map<string, string>) => [...raw].reduce((k, [a, b]) => k + a.length + b.length, 0);
+const drafts = (raw: Map<string, string>) => [...raw.keys()].filter((k) => k.includes(":draft:"));
+
+it("shows a comment that an older Forge finished instead of the drawing copied before", () => {
+  // Opened at the drawing's version it is a drawing here, at another one a comment without words.
+  for (const at of [v1, v2]) {
+    const { raw, store } = memory(), d = note(v1, ""), done = { ...d, text: "Lower the porch" };
+    raw.set(oldKey(v1), page([], d));
+    new Notebook(store, "forge:", at, world);
+    const next = note(v1, "", { marks: [line] });
+    raw.set(oldKey(v1), page([done], next));
+    const book = new Notebook(store, "forge:", v1, world);
+    expect([book.saved, book.draft]).toEqual([[done], next]);
+    expect(drafts(raw)).toEqual(["forge:comments:v2:" + world + ":draft:" + next.id]);
+    const again = new Notebook(store, "forge:", v1, world);
+    expect([again.saved, again.draft]).toEqual([[done], next]);
+    again.remove(done);
+    expect(new Notebook(store, "forge:", v1, world).saved).toEqual([]);
+  }
+});
+
+it("keeps both when the drawing was drawn on here as well", () => {
+  const { raw, store } = memory(), d = note(v1, ""), done = { ...d, text: "Lower the porch" };
+  raw.set(oldKey(v1), page([], d));
+  new Notebook(store, "forge:", v1, world).append(line, view, "Amber");
+  raw.set(oldKey(v1), page([done]));
+  const book = new Notebook(store, "forge:", v1, world), drawn = book.draft!;
+  expect([book.saved, drawn.marks]).toEqual([[done], [pin, line]]);
+  expect(drawn.id).not.toBe(d.id);
+  expect(drafts(raw)).toEqual(["forge:comments:v2:" + world + ":draft:" + drawn.id]);
+  const again = new Notebook(store, "forge:", v1, world);
+  expect([again.saved, again.draft]).toEqual([[done], drawn]);
+  const mine = again.save("And the steps"), both = new Notebook(store, "forge:", v1, world);
+  expect([new Set(both.saved), both.draft]).toEqual([new Set([mine, done]), null]);
+  both.remove(done);
+  expect(new Notebook(store, "forge:", v1, world).saved).toEqual([mine]);
+});
+
+it("keeps both when the drawing got other words here", () => {
+  const { raw, store } = memory(), d = note(v1, "");
+  raw.set(oldKey(v1), page([], d));
+  new Notebook(store, "forge:", v1, world).save("Here");
+  raw.set(oldKey(v1), page([{ ...d, text: "There" }]));
+  for (let i = 0; i < 2; i++) expect(words(new Notebook(store, "forge:", v1, world)).sort()).toEqual(["Here", "There"]);
+  const book = new Notebook(store, "forge:", v1, world);
+  book.remove(book.saved.find((c) => c.text === "Here")!);
+  for (let i = 0; i < 2; i++) expect(words(new Notebook(store, "forge:", v1, world))).toEqual(["There"]);
+});
+
+it("does the same without room, and twice over", () => {
+  for (const more of [false, true]) {
+    const { raw, store } = memory(), d = note(v1, ""), done = { ...d, text: "Lower the porch. " + "x".repeat(400) };
+    raw.set(oldKey(v1), page([], d));
+    const first = new Notebook(store, "forge:", v1, world);
+    if (more) first.append(line, view, "Amber");
+    raw.set(oldKey(v1), page([done]));
+    const marks = more ? [pin, line] : undefined;
+    // Not one character more than there is.
+    for (let i = 0; i < 2; i++) {
+      const book = new Notebook(memory(raw, used(raw)).store, "forge:", v1, world);
+      expect([book.saved, book.draft?.marks]).toEqual([[done], marks]);
+    }
+    expect(drafts(raw)).toHaveLength(more ? 1 : 0);
+    const roomy = new Notebook(store, "forge:", v1, world);
+    expect([roomy.saved, roomy.draft?.marks]).toEqual([[done], marks]);
+    expect(drafts(raw)).toHaveLength(more ? 1 : 0);
+    if (more) roomy.undo();
+    if (more) roomy.undo();
+    const last = new Notebook(store, "forge:", v1, world);
+    expect([last.saved, last.draft]).toEqual([[done], null]);
+  }
+});
+
+it("goes on right after being cut off while it set a drawing apart", () => {
+  const { raw, store } = memory(), d = note(v1, "", { marks: [pin, line] }), done = { ...d, marks: [pin], text: "Porch" };
+  const key = "forge:comments:v2:" + world + ":";
+  raw.set(key + "draft:" + d.id, JSON.stringify(d));
+  raw.set(key + d.id, JSON.stringify(done));
+  const book = new Notebook(store, "forge:", v1, world);
+  expect([book.saved, book.draft!.marks]).toEqual([[done], [pin, line]]);
+  // The first copy was still there.
+  raw.set(key + "draft:" + d.id, JSON.stringify(d));
+  const again = new Notebook(store, "forge:", v1, world);
+  expect([again.saved, again.draft?.marks]).toEqual([[done], [pin, line]]);
+});
+
+it("deletes an old comment and takes back an old drawing in a full browser", () => {
+  for (const copied of [true, false]) {
+    const { raw, store } = memory(), a = note(v1, "Keep"), b = note(v1, "Go"), d = note(v1, "");
+    raw.set(oldKey(v1), page([a, b], d));
+    if (copied) new Notebook(store, "forge:", v1, world);
+    const full = () => new Notebook(memory(raw, used(raw)).store, "forge:", v1, world), book = full();
+    book.remove(b);
+    expect(words(book)).toEqual(["Keep"]);
+    const next = full();
+    expect([words(next), next.draft]).toEqual([["Keep"], d]);
+    next.undo();
+    const last = full();
+    expect([words(last), last.draft]).toEqual([["Keep"], null]);
+    expect(raw.get(oldKey(v1))).toBe(page([a]));
+    expect([...raw.keys()].filter((k) => k.endsWith(":carried"))).toEqual([]);
+  }
+});
+
+it("keeps a deleted one away where its old record can't be changed, or says that it is still here", () => {
+  const { raw, store } = memory(), a = note(v1, "Go"), d = note(v1, "");
+  raw.set(oldKey(v1), page([a], d));
+  let refuse = (key: string) => key.includes(":v1:") || key.endsWith(":carried");
+  const stiff = { ...store, get length() { return raw.size; }, setItem: (key: string, value: string) => {
+    if (refuse(key)) throw new DOMException("full", "QuotaExceededError");
+    store.setItem(key, value);
+  } };
+  const book = new Notebook(stiff, "forge:", v1, world);
+  expect(() => book.remove(a)).toThrow(/still here/);
+  expect(() => book.undo()).toThrow(/still here/);
+  expect([book.saved, book.draft, book.canRedo]).toEqual([[a], d, false]);
+  const same = new Notebook(stiff, "forge:", v1, world);
+  expect([same.saved, same.draft]).toEqual([[a], d]);
+  // With room for the note.
+  refuse = (key) => key.includes(":v1:");
+  same.remove(a);
+  same.undo();
+  const gone = new Notebook(stiff, "forge:", v1, world);
+  expect([gone.saved, gone.draft]).toEqual([[], null]);
+  // Words written for the drawing later are not what was taken back.
+  raw.set(oldKey(v1), page([a, { ...d, text: "Later" }]));
+  expect(words(new Notebook(stiff, "forge:", v1, world))).toEqual(["Later"]);
 });
 
 it("leaves damaged records untouched and shows the rest", () => {
