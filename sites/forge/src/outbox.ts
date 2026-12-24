@@ -5,7 +5,7 @@ import type { Load } from "./headset-load.js";
 import { inBitBrowser, namedQuest, quests, whatRan, type Quest } from "./ran.js";
 import { asksNotToBeTracked, sharing } from "./share-tests.js";
 import type { SculptReport } from "./sculpt-report.js";
-import type { CostReport, OrderReport, SizeReport, SpeedReport, StepsReport } from "./speed-report.js";
+import type { CostReport, OrderReport, ShadowReport, SizeReport, SpeedReport, StepsReport } from "./speed-report.js";
 import { post, speedMaps } from "./stress-share.js";
 
 // The results of finished speed tests, from the end of a test until BitPulse has said it has them. Each is written down
@@ -14,7 +14,7 @@ import { post, speedMaps } from "./stress-share.js";
 export type State = "asks" | "off" | "sending" | "sent" | "unconfirmed" | "limit" | "closed" | "refused";
 export type Result = {
   /** The added-load test's (v 5) is never kept here. */
-  body: SpeedReport | StepsReport | SculptReport | OrderReport | SizeReport | CostReport;
+  body: SpeedReport | StepsReport | SculptReport | OrderReport | SizeReport | CostReport | ShadowReport;
   /** It goes to the address for the tests' own results. Missing on one that an older Forge kept: that may have reached the other address already. */
   own?: true;
   /** How hard the headset worked: it belongs in the body only once it is known which Quest that was. */
@@ -174,7 +174,7 @@ export function outboxRows(kit: WorldKit, id: string, section: string, hidden: (
     }),
     ...Array.from({ length: most }, (_, i) => line("-kept-" + i, () => {
       const r = kept()[i];
-      return (r.body.v === 7 ? "Sculpting" : r.body.v === 8 ? "Drawing order" : r.body.v === 9 ? "Smaller picture" : r.body.v === 10 ? "What costs what" : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
+      return (r.body.v === 7 ? "Sculpting" : r.body.v === 8 ? "Drawing order" : r.body.v === 9 ? "Smaller picture" : r.body.v === 10 ? "What costs what" : r.body.v === 12 ? "Sun shadows" : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
     }, () => !kept()[i])),
     {
       id: id + "-send", section, tone: "primary", hidden: () => none() || !sendable().length,

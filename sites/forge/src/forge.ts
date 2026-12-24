@@ -21,6 +21,7 @@ import { firstShaders } from "./first-shaders.js";
 import { regionCover, regionTiles } from "./release.js";
 import { unpackPlants, type RegionCover, type WorkerCover } from "./region-cover.js";
 import type { CostPart } from "./costs.js";
+import type { ShadowPart } from "./shadow-test.js";
 import type { SizePart } from "./size-test.js";
 import type { BlossomTiles, Stage } from "./blossom-tiles.js";
 import { EditorPreview } from "./editor-preview.js";
@@ -607,7 +608,7 @@ export class Forge {
   sceneFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
   /** Begins this test map's nine views, or its drawing orders, with no other press. False while it can't yet. */
   /** `size`: the smaller-picture test, with the parts measured before this page. */
-  startTest?: (order: boolean, size?: SizePart[], costs?: CostPart[]) => boolean;
+  startTest?: (order: boolean, size?: SizePart[], costs?: CostPart[], shadows?: ShadowPart[]) => boolean;
   /** What a test chosen under My Worlds still waits for, in words. Undefined once it has begun, by itself or by a press. */
   testWaits?: string;
   benchmarkFrame?: (began:number, calls:number, triangles:number, work:number)=>void;

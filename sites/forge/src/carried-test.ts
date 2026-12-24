@@ -1,5 +1,5 @@
 // A press on a test under My Worlds → Performance tests, carried to the page of the map it stands on.
-export type Walk = "speed" | "order" | "size" | "nature" | "costs";
+export type Walk = "speed" | "order" | "size" | "nature" | "costs" | "shadows";
 export type Test = Walk | "sculpting";
 const carried = "forge:quest-test";
 export const carriedForMs = 180_000;
@@ -19,7 +19,7 @@ export function arrive(store = tab(), now = Date.now()): Came | undefined {
     kept = store?.getItem(carried) ?? null;
     store?.removeItem(carried);
   } catch { return; }
-  const [, test, at, more] = /^(speed|sculpting|order|size|nature|costs) (\d+)(?: (.+))?$/.exec(kept ?? "") ?? [], age = now - Number(at);
+  const [, test, at, more] = /^(speed|sculpting|order|size|nature|costs|shadows) (\d+)(?: (.+))?$/.exec(kept ?? "") ?? [], age = now - Number(at);
   if (!test || !(age >= 0 && age <= carriedForMs)) return;
   try { return { test: test as Test, ...(more && { parts: JSON.parse(more) }) }; } catch { return; }
 }

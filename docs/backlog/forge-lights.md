@@ -27,6 +27,9 @@
   shadow that goes along, with the darker shade (Forge 7d515215, 23:45 UTC). Bellwater on the laptop, at the Quest's eye size and on
   power-saver, graphics time at the fires: 21.9 ms before, 21.9 with the new shadows, 19.3 with them off, as a headset starts. Not
   measured on a Quest. The light kit is not started.
+- **A Quest test of the shadows** (the owner, 24 December: "Switch them on in a new test when it's ready for me to run a test on the
+  Quest."): built on `claude/forge-shadows-test`, not live yet. One press; at three places the shadows go on and off by themselves, and
+  are redrawn as on a walk. It says what they cost and whether a walk would hitch.
 - **Related:** [the lighting plan](../plans/forge-lighting-probes.md),
   [the building plan](../plans/forge-districts-and-buildings.md),
   [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md), [forge-engine-areas](forge-engine-areas.md).
