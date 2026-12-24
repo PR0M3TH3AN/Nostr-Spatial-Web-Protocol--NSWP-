@@ -2,7 +2,7 @@ import { atlasLink as link, atlasNote, atlasSibling as sibling, type AtlasLink }
 export { atlasNote, signedAtlas, type AtlasLink } from "./cloud.js";
 import { PublicAtlas, type PublicDistrict } from "./atlas-publish.js";
 import { MAX_ATLAS_BYTES, WorldAtlas, type AtlasStore } from "./world-atlas.js";
-import { readBounded, readPin, savePublicFile } from "./release.js";
+import { readBounded, readPublicPin, savePublicFile } from "./release.js";
 import { sha256Hex } from "./voxel/canonical.js";
 import type { Address } from "./atlas-editor.js";
 
@@ -16,7 +16,7 @@ export function remoteAtlas(source:AtlasLink,signal?:AbortSignal){
 
 // Build the entire selected branch set in memory. No device store can leak
 // into this queue. Children are inserted before the root, one approval per file.
-export async function stageAtlas(author:string, selected:readonly PublicDistrict[], reader=readPin, current:()=>void=()=>{}){
+export async function stageAtlas(author:string, selected:readonly PublicDistrict[], reader=readPublicPin, current:()=>void=()=>{}){
   current();
   if(!selected.length || selected.length>256)throw Error("Select between 1 and 256 public districts.");
   const selection=structuredClone(selected);
@@ -47,7 +47,7 @@ export async function stageAtlas(author:string, selected:readonly PublicDistrict
       for(const hash of files){
         check();
         const expected=nodes.get(hash)!;
-        const bytes=await readBounded(hash,sibling(host,hash),MAX_ATLAS_BYTES);
+        const bytes=await readBounded(hash,sibling(host,hash),MAX_ATLAS_BYTES,undefined,true);
         if(bytes.length!==expected.length)throw Error("District index changed.");
       }
       // An author can spend several minutes approving the index files.
