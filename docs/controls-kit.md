@@ -69,7 +69,14 @@ if (on) return menus.press(on);
 menus.hide();
 ```
 
-`world` is asked only for a hand that is on nothing of the kit's. Return `{ what, hit }` where the line and dot should show
+`world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
+line hangs low in view, in front of the room, so More gives way to a door, a button or a thing behind it: say those with `what`,
+and the same press then goes to them. The rest of the line takes no press. **A page that asks `xrConsole.pick` itself** does
+this by hand: where it answers `SAID_MORE`, look for a door or a button of your own on that ray, and press that first. That holds for a page with `createMenuAim` as well: a
+null from `menus.pick` is final, so what you do next on that press mustn't ask `xrConsole.pick` again, or the door is lit and
+More is pressed.
+
+From `world`, return `{ what, hit }` where the line and dot should show
 (`pointsTo` says when), `{ what }` where not, or null for nothing. Say `what: "floor"` for the floor: a hand that hangs points
 there, so it is the least of all. Both hands may be asked in one frame: light what the hand that has it is on
 (`MenuSeen.hand`), after `update`.
@@ -93,6 +100,11 @@ controls.add(
   { id: "ride", section: "play", label: "One more ride · 5 sats", act: ride },         // only a press on it
 );
 ```
+
+A row that pays, signs or sends says `careful: true` itself, so that nothing else can ever decide it.
+
+**On a board of your own,** `carefulRow(row)` gives the kit's answer for a row, by its own `careful` and its `id`. Asked with only a label
+it always answers true, as no words say what a row does: decide it yourself there, or pass the row's own `careful`.
 
 The same goes for a button on a sheet you draw yourself (`WorldSheet`, `ConsolePanel`; give each its `label`, and `off: true`
 where it does nothing now) and for a crossing card's buttons (`careful: false` on "Back"). In the chat, a suggested answer's
@@ -152,7 +164,7 @@ sees to all of that by itself. Our worlds' page does (`state.aimLit` says what, 
 |---|---|
 | A button | `controls.add({ id, label, icon, section, act })`. Add `hotbar: true` to keep it at hand, `on: () => boolean` if it is on or off |
 | A section | `controls.addSection({ id, label, icon, note })`. The note is where to say what a visitor should know first |
-| Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on it show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
+| Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on that word show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
 | What is being pointed at | `controls.setTarget("World B, at example.org")` |
 | Still loading, though they are in | `controls.setLoading({ fraction: 0.4, words: "Loading the arena" })`, and `controls.setLoading(null)` when it is done. Plain text, at most 80 characters; nothing is held up by it |
 | An icon | One line of SVG path data in `packages/sdk/src/ui/icons.ts`. Both renderers draw from it. The names a row's `icon` may be: `home`, `turn`, `room`, `leave`, `mic`, `micOff`, `list`, `vr`, `exit`, `look`, `help`, `menu`, `door`, `link`, `save`, `play`, `pause`, `next`, `previous`, `rewind`, `forward`, `shuffle`, `repeat`, `music`, `pin`, `step`, `size`, `full`, `motion`, `check`, `camera`, `selfie`, `record`, `panel`, `note`, `sound`, `soundOff`, `you`, `close`, `key`, `chat`, `people`, `bag`, `trophy`, `tip`, `invite`, `sit`, `stand`, `coin`, and for sculpting, `raise` (a mound with a plus: ground made) and `dig` (a shovel: ground taken away) |
@@ -712,8 +724,16 @@ A `custom` panel shows a texture the page draws, and can hear about it:
 ```js
 panels.open({ kind: "custom", title: "Scores", texture, aspect: 16 / 9,
   onPress: (x, y) => {},      // where on the picture, each from 0 to 1, y downwards
+  buttons: () => [{ id: "week", x: 0.05, y: 0.8, w: 0.2, h: 0.12, careful: false }], // what can be pressed on it now, in the same measure
   onClose: () => {} });
 ```
+
+**Name its buttons,** and the kit lights the one pointed at, by a hand or a mouse, and a hand's pointer finds it as it finds
+a menu's: the larger dot and the light tick. A press still comes to `onPress`, with where. `buttons` is asked each time, so a
+picture drawn anew needs nothing said. A button takes only a press on itself until it says `careful: false`; then a hand's
+press just beside it counts too. Say that of one that only shows or changes something the same press puts back (another
+page, another week). `off: true` is one that does nothing now. The world's details panel and the terminal's row of buttons are
+named this way.
 
 It is never kept between visits. The terminal panel (`nswp-sdk/terminal`,
 [`browser/bridge.md`](../browser/bridge.md)) is one of these. That entry is
@@ -1257,6 +1277,35 @@ const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
 Under a client that draws the menu, the world doesn't describe the row upward: the client's own BitAgents stands in its
 place. An engine's menu has the same row (`agentsRow`): it opens the window by itself, and only for the room is the engine
 told `{ type: "agents" }`, to call `NSWP.agents(state)`.
+
+### A comment to their agents
+
+`addViewControls` also adds **"Comment to an agent"** under Travel (`addCommentTool`, packages/sdk/src/comment-tool.ts). It
+closes the menu, and then the pen has the presses:
+
+- **At a desk and by touch:** a press is a pin, a press held and moved a line. The other mouse button looks round; so does
+  "Look round" on its card, for touch. Escape puts it away and keeps what is drawn.
+- **In a headset:** the trigger of either hand, on what is there, or in the air from the hand's tip ("Pen: in the air").
+  The arch on the forearm still opens the menu, and with the menu up the trigger is the world's again.
+- Where there is nothing to draw on, it is in the air at arm's length.
+
+Then the words, said or typed, and **Send to an agent**, **Save for later** or **Throw away**. Sending only lays it ready in
+their BitAgents ([NSWP-19](../protocol/19-spatial-comments.md)); a guest can where their client's page is above the world.
+What isn't sent stays in this browser, for this world, at most 20: pins that only they see, and "Comments not sent" in the menu.
+
+It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
+
+```js
+await addViewControls(controls, { renderer, rig, camera, comments: false });              // no comments here
+await addViewControls(controls, { renderer, rig, camera, comments: {
+  place: () => level.id,                                                                   // several places on one page
+  world: () => ({ id: level.id, name: level.name, revision: level.version }),              // what a comment says of it
+} });
+```
+
+A world that reads the session's `selectstart` itself is asked after the tool if it listens after `addViewControls` has
+taken the session. One that reads the trigger off the gamepad each frame still sees it pressed while somebody draws: read
+`selectstart` instead, or turn the tool off.
 
 ### What a visitor prefers, in every world
 
@@ -2295,7 +2344,9 @@ in the visitor's saves for the world, and moves it each frame.
   (`TALK_PANEL.underFace`), and further off if it must.
 - **Each line is a thing `interact` means:** a click, a tap, or pointing
   and the trigger says it, through the same press as everything else. The
-  press that opened it never chooses (400 ms).
+  press that opened it never chooses (400 ms). The line under a mouse is
+  marked, and in a headset the line a hand points at is lit, and no other; only a press on it says it. In a page
+  of your own that points with `createMenuAim`, hand it the open ones: `own: () => (talk.isOpen ? [talk] : [])`.
 - **Keys at a desk, while it is open:** ↑ and ↓, or the wheel, move the
   mark; F or Enter says it. They are its own then: they don't walk or use
   what is ahead. W and S still walk; ← and → still step. On a casual desk

@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
 import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
-import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
+import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, SAID_MORE, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
@@ -311,6 +311,8 @@ export interface WorldConfig {
   manualMusic?: boolean;
   /** Disable public and private room presence, including joins carried through doors. */
   roomPresence?: boolean;
+  /** False for a world with comments of its own: no "Comment to an agent" from the kit (comment-tool.ts). */
+  comments?: false;
   /**
    * What this place sounds like as a room: `acoustics` from its world.json, such as
    * `{ "reverb": { "decay": 4.5, "wet": 0.35 } }` for a stone hall (core `cleanAcoustics`). Its cues, its music and the
@@ -1073,6 +1075,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let pendingLanding: (() => void) | undefined;
   /** Characters that talk (`kit.talk`), moved each frame; and the visitor's stories, in their saves, once asked for. */
   const talks = new Set<Talk>();
+  const talksUp: Talk[] = [];
+  /** Those with their panel up now: kept in one list, since it is asked for several times a frame. */
+  const openTalks = (): readonly Talk[] => {
+    talksUp.length = 0;
+    for (const talk of talks) if (talk.isOpen) talksUp.push(talk);
+    return talksUp;
+  };
   const talkFaces = new Map<Talk, { speaking(seconds: number): void; isSpeaking?: boolean }>();
   let stories: Promise<StoryStore> | null = null;
   // The world's one voice for its characters (nswp-sdk/voice), loaded when a character first asks for it: a world
@@ -2163,6 +2172,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     get console() { return xrConsole; },
     get panels() { return panels ?? undefined; },
     typing: () => typingOnWrist(),
+    // A conversation's lines are found as a menu's rows are.
+    own: openTalks,
     tick: (hand) => input?.pulse(hand, ...MENU_AIM.tick),
   });
   const triggerDown = [false, false];
@@ -2291,7 +2302,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // The surface under the initial press owns the gesture through release.
       capture = undefined;
       if (handle.xrEditor?.() && crossing.state === "none") {
-        const hit = xrConsole.pick(raycaster);
+        let hit = xrConsole.pick(raycaster);
+        // A door or a thing behind the word More has this press (`menus.pick`), from its start to its release.
+        if (hit === SAID_MORE && !menus.pick(raycaster)) hit = null;
         const grab = hit && !sliderDrag && !panels?.keyboard.open && xrConsole.grabSlider?.(hit);
         if (grab) {
           const grip = renderer.xr.getControllerGrip(i);
@@ -3217,6 +3230,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     hud,
     onState: (x) => (state.xr = x),
     onFaced: (degrees) => void (facedBy = degrees),
+    ...(cfg.comments === false ? { comments: false as const } : {}),
     ...(backToHeadset ? { arrived: { title: cfg.title } } : {}),
     onOffer: (showing) => {
       offered = showing;
@@ -3545,6 +3559,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         if (fps!.enabled || panelAimed || aimed >= 0 || tile || currentForm() === "touch") thingKept = null;
         else if (thingTick++ % 3 === 0) thingKept = meantAt();
         thingAimed = thingKept;
+        // The line of a conversation under a mouse is marked, as a hand's is in a headset.
+        if (!fps!.enabled && !panelAimed && currentForm() !== "touch") for (const talk of openTalks()) talk.aim(talk.pick(raycaster));
         // Moving the intense way, the pointer's picture is the kit's to hide: the middle of the view is what points.
         if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || panelAimed || thingAimed ? "pointer" : "grab";
         // The casual way, with a pointer that hovers: a ring on the floor where a press would take them. With a finger

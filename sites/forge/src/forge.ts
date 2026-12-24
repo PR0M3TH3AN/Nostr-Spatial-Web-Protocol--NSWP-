@@ -322,6 +322,8 @@ export class Forge {
   /** Open the desktop inspector, optionally on one palette or as the current tool's properties. */
   openInspector?:(palette?:Palette,forTool?:boolean)=>void;
   reviewWorld: () => string | null = () => null;
+  /** The name of the world that is open, and the versions its list knows. */
+  reviewAbout: () => { name: string | null; versions: { root: string; date: number }[] } = () => ({ name: null, versions: [] });
   readonly elevation:ElevationEditor;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
@@ -425,6 +427,7 @@ export class Forge {
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     const r = checked(recipe);
+    this.pen.leaving();
     const keys = r.boundsMm[3]>=160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
     this.switching = true;
     const before = this.prefix;
@@ -3586,7 +3589,7 @@ export class Forge {
     const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused, offer = this.displays.offer();
     return this.handButtons.table({
       blocked: this.switching || !!this.kit.crossingActive?.() || !!this.kit.editingBlocked?.(palette),
-      playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, tool: toolWord(this),
+      playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, send: this.pen.enabled && this.pen.sendable, tool: toolWord(this),
       brush: this.ready && this.resizable(), undo: this.ready && this.editing && this.canUndo, vertical: this.playing && this.customMotion,
       use: offer ? shortWord(offer.word) : "", useOn: offer?.on ?? "", keepsA: this.displays.inputs.vr === "A",
     });
@@ -3652,6 +3655,9 @@ export class Forge {
       const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i], down = this.pressing(src);
       const held = !!down?.[0]?.pressed;
+      // Writing a comment, A or X is held to say it.
+      const lower = !!down?.[4]?.pressed, talk = lower && this.repeatSize[i] === 0 && lines[src?.handedness as "left" | "right"]?.lower?.does === "speak";
+      if (!lower && this.pen.speaking?.hand === i) this.pen.letGo();
       // A grows, X shrinks. Latch during play, grabs and menus until release.
       if (!src || !down?.[4]?.pressed) this.repeatSize[i] = 0;
       else if (!this.ready || !this.resizable()) this.repeatSize[i] = Infinity;
@@ -3695,7 +3701,7 @@ export class Forge {
         this.triggerWas[i] = held;
         continue;
       }
-      const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || (!aimed && !overPalette && (this.editing || this.view.landing))));
+      const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || talk || (!aimed && !overPalette && (this.editing || this.view.landing))));
       const at: THREE.Vector3 | null =
         !src || !c.visible || !wantsAim || (!this.editing && !this.view.landing)
           ? null
@@ -3705,6 +3711,10 @@ export class Forge {
       if (at && (this.hand === i || held || !aimed)) aimed = at;
       const pressed = held && !this.triggerWas[i];
       this.triggerWas[i] = held;
+      if (talk && this.camera && this.pen.speak(at, i, this.camera)) {
+        this.kit.controls.signal("show:forge");
+        return;
+      }
       if (this.hand === i) {
         if (!held) void this.end();
         else if (at) this.extend(at);
