@@ -74,3 +74,15 @@ The owner never types an address on the Quest. A test starts from a menu row, a 
 
 The owner starts any test on the Quest from My Worlds with one press, finishes it without help or a panel in the way, reads the
 result without leaving VR, and finds it in BitPulse without having sent it.
+
+## 2026-12-23: a test's map would not load
+
+- **Said by the owner:** "I could not get the performance test maps to load in forge for someone reason. Were they stored on Nostr or in
+  forges website storage correctly?"
+- **Where the maps are:** on the Forge's own website, not on Nostr. Every piece of both maps answers there and matches its hash, and both
+  maps open at a desk.
+- **A fault found:** the editor always counts as being played, so the browser asks "Leave site?" when a test opens its page, and again
+  between the parts of the smaller-picture test. In a headset that question may not be seen. Whether it is the cause isn't known: it has
+  been so since 15 December, and tests have run since.
+- **To do (the Forge):** leave on purpose, after the drawing is kept; a trial that fails on any such question; a reason that stays on the
+  panel where a test can't open; and a try with a large, unsaved world.

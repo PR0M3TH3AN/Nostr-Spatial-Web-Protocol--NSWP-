@@ -47,6 +47,13 @@ chosen room or wall no such button was found.
   - Sending again is safe only once BitAgents' helper remembers comment ids. Until then the Forge says "not confirmed" and the person
     decides.
   - It waits for a small permission in BitLogin ("Your agents") and in the kit's signer.
+- **Begun, 2026-12-23, late evening,** on the owner's word: "ok use a new swarm and get it done. i want to send spacial comments from
+  forge or any bitportal world directly to an agents chat like this one." So it is for every world of the kit, not only the Forge.
+  - **Send to an agent** lays the comment ready in BitAgents (words, spot, lines, world and version). The person sees all of it there
+    and presses **Send here**. A world can never send by itself. The answer comes in that chat.
+  - It needs no new permission: a world inside BitPortal hands it to the page above; one at its own address leaves it in the person's
+    own sealed inbox.
+  - Later: a picture with it, a sound note, and the answer at the spot.
 
 ## 3. A note in one press
 
@@ -105,6 +112,16 @@ speed). Until then: list every place in both where one types in VR, and what eac
   - Saves go to BitRelay unless the person chose another server, and nobody has to choose one first. When storage runs full, this
     world's oldest unnamed versions go first, down to the newest five. If that isn't enough, the world stays on the device and the page
     says how much is used and by what.
+- **Asked again, 2026-12-23, late evening,** from the headset, when the owner's own island was refused: "this is a problem we need to
+  permanently fix". In three steps:
+  1. **The refusal goes** (NSWP 2354, merged the same evening): 16 parts instead of four; the largest world tried takes seven. The world is
+     safe on the device at once and goes to the account while one builds on, part by part.
+  2. **Older versions make room in the account.** Every version stays for good today, about 300 KB for a world of seven parts, and BitRelay
+     gives 2 MB for posts and settings, 10 MB once claimed. The plan: a new save is written over a version the rule lets go, so nothing is
+     needed from BitLogin or BitRelay. For each world the 5 newest stay, the last one of each of 5 earlier days, and every one marked
+     "Keep this version". The first time the Forge says how many will go and waits for a press. **The owner is asked for their yes to this
+     rule; until then nothing is built in that deletes anything.**
+  3. **The folder of its own,** as above, is the lasting home. There the 20 versions hold.
 - **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
   building, that a world is getting too large for the account.
 
