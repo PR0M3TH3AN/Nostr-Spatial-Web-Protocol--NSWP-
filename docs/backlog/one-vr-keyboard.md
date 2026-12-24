@@ -6,7 +6,8 @@
   A minute later, with a picture of the wrist menu: "it should look like and intigrate with the bitportal menus."
 - **Who:** the NSWP builder, in the kit, so that every world, the Forge and BitPortal get it at once. BitBrowser and BitAgents for
   listening. The Forge says which of its rows are numbers, colours or names.
-- **State (2026-12-23):** planned and drawn; building begins, first in kit 0.180.0. How pages listen is being worked out.
+- **State (2026-12-24):** being built, for kit 0.182.0. The owner has been sent the first pictures. How pages listen is worked out; which speech model listens best
+  is still to be compared.
 
 ## The keyboard
 

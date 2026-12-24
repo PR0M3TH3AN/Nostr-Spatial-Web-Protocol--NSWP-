@@ -35,6 +35,163 @@ async function read(key: string) {
     req.onerror = () => reject(req.error);
   });
 }
+/** One change of the large store, done when it is written. `durability`: "strict" waits for the disk. */
+async function change(work: (store: IDBObjectStore) => void, durability: IDBTransactionDurability = "default") {
+  const base = await db();
+  await new Promise<void>((resolve, reject) => {
+    const tx = base.transaction("revisions", "readwrite", { durability });
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? Error("Device storage unavailable"));
+    try {
+      work(tx.objectStore("revisions"));
+    } catch (e) {
+      tx.abort();
+      reject(e);
+    }
+  });
+}
+
+// What the small store refuses. It holds about five million characters for the whole site, and in a browser that has been
+// used for long, old drawings can fill it to the last one. Then everything else that is written there fails.
+const NEAR = "near:";
+/** `was`: what the small store held when it refused. If that has changed since, another page wrote there later. */
+type Spilled = { value: string; was: string | null };
+const spill = new Map<string, Spilled>();
+const isFull = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
+let large = typeof indexedDB !== "undefined", refused = false, writing: Promise<unknown> = Promise.resolve();
+function put(key: string, s: Spilled | null) {
+  writing = writing.then(() => change((store) => void (s ? store.put(s, NEAR + key) : store.delete(NEAR + key)))).catch(() => {
+    if (!s) return;
+    // Nowhere to keep it but this page.
+    large = false;
+    near.onLost?.();
+  });
+}
+/** What stands beside the small store for this key, if nobody wrote there since. */
+function beside(key: string) {
+  const s = spill.get(key);
+  if (s && legacy(key) !== s.was) {
+    spill.delete(key);
+    put(key, null);
+    return;
+  }
+  return s;
+}
+const extra = () => (spill.size ? [...spill.keys()].filter((k) => legacy(k) === null) : []);
+/** The small store. What it has no room for stands on this page at once, and in the large one a moment later. */
+export const near = {
+  /** Whether what an earlier visit put beside it is known. */
+  loaded: false,
+  ready: Promise.resolve(),
+  /** Neither store took something that was written: it is on this page only. */
+  get lost() { return !large && spill.size > 0; },
+  onLost: undefined as (() => void) | undefined,
+  getItem: (key: string) => beside(key)?.value ?? legacy(key),
+  setItem(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value);
+      if (spill.delete(key)) put(key, null);
+    } catch (e) {
+      if (!large || !isFull(e)) throw e;
+      refused = true;
+      const s = { value, was: legacy(key) };
+      spill.set(key, s);
+      put(key, s);
+    }
+  },
+  removeItem(key: string) {
+    if (spill.delete(key)) put(key, null);
+    localStorage.removeItem(key);
+  },
+  key: (i: number) => (i < localStorage.length ? localStorage.key(i) : extra()[i - localStorage.length] ?? null),
+  get length() { return localStorage.length + extra().length; },
+  /** There may be room again. */
+  settle() {
+    for (const key of [...spill.keys()]) {
+      const s = beside(key);
+      if (!s) continue;
+      try {
+        localStorage.setItem(key, s.value);
+      } catch {
+        return;
+      }
+      spill.delete(key);
+      put(key, null);
+    }
+  },
+  /** Written as far as it goes. */
+  get done() { return writing; },
+};
+async function load() {
+  try {
+    const base = await db(), range = IDBKeyRange.bound(NEAR, NEAR + "\uffff"), store = base.transaction("revisions").objectStore("revisions");
+    const all = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+    const [keys, values] = await Promise.all([all(store.getAllKeys(range)), all(store.getAll(range))]);
+    keys.forEach((k, i) => {
+      const key = String(k).slice(NEAR.length), s = values[i] as Spilled;
+      // Written here since the page opened: that is newer.
+      if (typeof s?.value === "string" && !spill.has(key)) spill.set(key, { value: s.value, was: s.was ?? null });
+    });
+    near.settle();
+  } catch {
+    large = false;
+  }
+}
+if (typeof localStorage !== "undefined" && large) {
+  // A blocked store must not hold anything up.
+  near.ready = Promise.race([load(), new Promise<void>((r) => setTimeout(r, 3000))]).then(() => { near.loaded = true; });
+} else near.loaded = true;
+
+// Drawings kept by Forge builds from before the large store: they move there, a few at a time. Each is written, read again
+// and compared before the small store lets go of it, so it can be read at every moment, also from a second page.
+const OLD = /^forge:(user:[0-9a-f]{64}:)?[0-9a-f]{64}$/, GROUP = 8, GROUP_CHARS = 400_000;
+/** What this Forge itself puts into the small store before it turns to the large one. */
+const ROOM = 750_000;
+const oldKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter((k) => OLD.test(k));
+/** One page moves at a time, and nothing is forgotten meanwhile. */
+const turn = (work: () => Promise<void>, wait = false) => typeof navigator === "undefined" || !navigator.locks ? work()
+  : navigator.locks.request("forge-device-move", { ifAvailable: !wait }, (lock) => (lock ? work() : undefined));
+async function moveGroup(pairs: Pair[]) {
+  // Only where nothing stands yet: `add` would end the whole group on the first that is there.
+  await change((store) => {
+    for (const [k, v] of pairs) {
+      const there = store.get(k);
+      there.onsuccess = () => { if (there.result === undefined) store.put(v, k); };
+    }
+  }, "strict");
+  for (const [k, v] of pairs) if (await read(k) === v && localStorage.getItem(k) === v) localStorage.removeItem(k);
+}
+/**
+ * Whether it is finished: every old drawing that can move has moved, or there are few and nothing was refused.
+ * `quiet`: asked before each group. Where it says no, this ends, and a later call goes on.
+ */
+export async function moveOld(quiet: () => boolean, pause = () => new Promise<void>((r) => setTimeout(r, 120))): Promise<boolean> {
+  if (typeof indexedDB === "undefined") return true;
+  try {
+    let keys = oldKeys(), size = 0;
+    for (const k of keys) size += legacy(k)?.length ?? 0;
+    if (!keys.length || (size <= ROOM && !refused)) return true;
+    while (keys.length) {
+      if (!quiet()) return false;
+      const pairs: Pair[] = [];
+      let chars = 0;
+      while (keys.length && pairs.length < GROUP && chars < GROUP_CHARS) {
+        const k = keys.shift()!, v = legacy(k);
+        if (v !== null) pairs.push([k, v]), chars += v.length;
+      }
+      let mine = false;
+      await turn(async () => { mine = true; await moveGroup(pairs); });
+      if (!mine) return false;
+      near.settle();
+      await pause();
+    }
+    refused = false;
+    return true;
+  } catch {
+    // The large store is full or closed: what is left stays where it is.
+    return true;
+  }
+}
 export const device = {
   getItem(key: string) {
     return heads.get(key) ?? legacy(key);
@@ -86,16 +243,10 @@ export const device = {
   /** Takes these states off the device for good. */
   async forget(prefix: string, roots: string[]) {
     const keys = roots.filter((r) => /^[0-9a-f]{64}$/.test(r)).map((r) => prefix + r);
-    if (typeof indexedDB !== "undefined") {
-      const base = await db();
-      await new Promise<void>((resolve, reject) => {
-        const tx = base.transaction("revisions", "readwrite");
-        tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error ?? Error("Device storage unavailable"));
-        for (const k of keys) tx.objectStore("revisions").delete(k);
-      });
-    }
-    for (const k of keys) localStorage.removeItem(k);
+    await turn(async () => {
+      if (typeof indexedDB !== "undefined") await change((store) => { for (const k of keys) store.delete(k); });
+      for (const k of keys) localStorage.removeItem(k);
+    }, true);
   },
   async write(prefix: string, entries: Pair[]) {
     if (!prepared.has(prefix)) await device.prepare(prefix);
@@ -120,18 +271,7 @@ export const device = {
         /* Includes a full or unavailable Web Storage area. */
       }
     }
-    const base = await db();
-    await new Promise<void>((resolve, reject) => {
-      const tx = base.transaction("revisions", "readwrite");
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error ?? Error("Device storage unavailable"));
-      try {
-        for (const [k, v] of entries) tx.objectStore("revisions").put(v, k);
-      } catch (e) {
-        tx.abort();
-        reject(e);
-      }
-    });
+    await change((store) => { for (const [k, v] of entries) store.put(v, k); });
     for (const [k, v] of entries) if (k === last || k === library) heads.set(k, v);
   },
 };
