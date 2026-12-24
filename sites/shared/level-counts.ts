@@ -39,8 +39,9 @@ export interface LevelCounts {
 const NOTHING: LevelCounts = { update() {}, area() {}, finished() {}, again() {}, next() {} };
 
 export const deviceWord = (agent: string): string =>
+  // BitBrowser asked for the desktop site says neither "VR" nor "Mobile".
   /Quest 3S/i.test(agent) ? "quest-3s"
-  : /OculusBrowser|Quest|\bVR\b/i.test(agent) ? "unknown"
+  : /BitBrowser|Wolvic|OculusBrowser|Quest|\bVR\b/i.test(agent) ? "unknown"
   : /Android|iPhone|iPad|\bMobile\b/i.test(agent) ? "phone"
   : "desktop";
 

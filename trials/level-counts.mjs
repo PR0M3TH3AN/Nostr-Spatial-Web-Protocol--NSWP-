@@ -114,7 +114,7 @@ const walkTour = async (page) => {
 };
 
 try {
-  for (const [site, view, o] of [["tour", "desk", { viewport: { width: 1280, height: 720 } }], ["arcade", "desk", { viewport: { width: 1280, height: 720 } }], ["tour", "phone", { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }]]) {
+  for (const [site, view, o] of [["tour", "desk", { viewport: { width: 1280, height: 720 } }], ["arcade", "desk", { viewport: { width: 1280, height: 720 } }], ["tour", "phone", { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, userAgent: "Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36" }]]) {
     const v = await open(site, o);
     const b = await board(v.page);
     await v.page.screenshot({ path: join(SHOTS, `level-counts-${site}-${view}.png`) });

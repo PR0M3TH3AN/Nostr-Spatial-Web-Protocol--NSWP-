@@ -161,6 +161,7 @@ it("tells how smooth a headset ran once, after half a minute, and takes no pause
 });
 
 it("names a device by four words only", () => {
-  expect([deviceWord("Mozilla/5.0 (X11; Linux x86_64; Quest 3S) OculusBrowser/40"), deviceWord("Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/40"), deviceWord("Android 15 Mobile"), deviceWord("X11; Linux x86_64")])
-    .toEqual(["quest-3s", "unknown", "phone", "desktop"]);
+  expect([deviceWord("Mozilla/5.0 (X11; Linux x86_64; Quest 3S) OculusBrowser/40"), deviceWord("Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/40"), deviceWord("Android 15 Mobile"), deviceWord("X11; Linux x86_64"),
+    deviceWord("Mozilla/5.0 (Linux; Android 10; K) Chrome/150.0.0.0 Mobile VR BitBrowser/1.5"), deviceWord("Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5")])
+    .toEqual(["quest-3s", "unknown", "phone", "desktop", "unknown", "unknown"]);
 });
