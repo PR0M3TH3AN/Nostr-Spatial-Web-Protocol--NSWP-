@@ -95,6 +95,10 @@ during which the laptop stopped for heat don't count. The crowded map has 450 st
 - **Next, in this order:** ask those questions in the helpers, beside the shore's, and give the page only the answers; a quicker answer
   where many strokes lie over each other (`top` in `field.ts`, which the shore uses too); then time the helpers' ground by kind of piece
   before anything is built for it. Pieces worked out ahead: not now, the first stroke isn't slower than the ones after it.
+- **River beds on a 640 m map: done.** After each stroke every bed was worked out again. Now only those are that the stroke reaches, or that lie below it on
+  the same stream. The first aim after a large stroke on Lantern Tarn, in the middle on this laptop: 92 → 17 ms, at most 26.
+- **River beds on a 320 m map: open, a step of its own.** All its water is one bed there. It can't simply be cut into pages: the shore's rim is worked out
+  point by point from neighbours that have already changed, so pages could come out slightly different.
 - **Only where somebody can sculpt** is anything kept: a visitor's helpers keep nothing.
 
 ## Done looks like
