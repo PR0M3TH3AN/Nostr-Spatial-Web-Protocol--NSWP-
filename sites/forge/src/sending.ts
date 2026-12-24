@@ -12,6 +12,8 @@ export type Sending = {
   /** The slot its pieces are in, and the save that holds each: the first is written last. */
   base?: string;
   ids: (string | null)[];
+  /** Its slots held a version that was let go: this many. They may only be written while this device may use them. */
+  reused?: number;
   /** Versions made here on the way to this one that the account's list may not have. */
   over: string[];
   /** Saved while this one was on its way: it goes next. */
@@ -27,14 +29,34 @@ export class Late extends Error {
 }
 /** No relay took it, and at least one said the account has no more room: asking again soon wouldn't help. */
 export class Full extends Late {
-  constructor() {
-    super("The relays that keep your account have no more room.", Date.now() + HOUR);
+  /** `after`: when there is room, where some was just made. */
+  constructor(after = Date.now() + HOUR) {
+    super("The relays that keep your account have no more room.", after);
   }
 }
+/** No relay took it, and at least one takes no more today. A relay's day ends at midnight UTC. */
+export class Today extends Late {
+  constructor(now = Date.now()) {
+    super("Your relays take no more saves today.", (Math.floor(now / DAY) + 1) * DAY + 60_000);
+  }
+}
+/** How a relay says no: `publishEvent` puts "rejected: " before the relay's own words. */
+const words = (answer: string) => answer.replace(/^rejected: /i, "");
+/** "restricted: the relay is full for today…" and "rate-limited: 200 new records today on BitRelay; more after 00:00 UTC…" */
+export const saysToday = (answer: string) => /^(restricted|blocked|error|rate-limited): .*\btoday\b/i.test(words(answer));
 /** A relay's answer that says so, as BitRelay ("restricted: your 5 MB on BitRelay is full…") and others word it. */
-export const saysFull = (answer: string) => /^(restricted|blocked|error|invalid): .*(\bfull\b|quota|out of (space|storage)|storage limit)/i.test(answer);
+export const saysFull = (answer: string) =>
+  !saysToday(answer) && /^(restricted|blocked|error|invalid): .*(\bfull\b|quota|out of (space|storage)|storage limit)/i.test(words(answer));
 
-const HOUR = 3600_000;
+/** The account is full there, not the relay: "restricted: your 2 MB on BitRelay is full…" Only then does it help that an older version goes. */
+export const saysMine = (answer: string) => saysFull(answer) && /\byour\b/i.test(words(answer));
+/**
+ * "auth-required: sign in as the author to use your BitLogin allowance": the free room that needs no signing in is used
+ * up. It says the same when the day's saves are.
+ */
+export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\b/i.test(words(answer));
+
+const HOUR = 3600_000, DAY = 24 * HOUR;
 /** When this browser last had saves signed, for an hour: BitLogin counts them, and doesn't say how many are left. */
 export class Signings {
   private here: number[] = [];
@@ -117,7 +139,7 @@ function read(row: unknown): Sending | null {
     const s = row as Sending, now = wanted(s), then = s.then && wanted(s.then);
     if (!now || !Array.isArray(s.ids) || !s.ids.every((i) => i === null || isHex64(i))) return null;
     const begun = isHex64(s.sum) && typeof s.base === "string" && /^fg-v-/.test(s.base) && validId(s.base.slice(5));
-    return { ...now, ...(then && then.info.world === now.info.world ? { then } : {}), ids: begun ? s.ids : [], ...(begun ? { sum: s.sum, base: s.base } : {}) };
+    return { ...now, ...(then && then.info.world === now.info.world ? { then } : {}), ids: begun ? s.ids : [], ...(begun ? { sum: s.sum, base: s.base, ...(Number.isInteger(s.reused) && s.reused! > 0 && s.reused! <= 64 ? { reused: s.reused } : {}) } : {}) };
   } catch {
     return null;
   }

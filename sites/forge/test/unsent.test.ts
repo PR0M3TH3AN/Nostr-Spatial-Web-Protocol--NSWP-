@@ -245,9 +245,9 @@ test("saved again while the one before is on its way: that one is finished, then
   expect(unsent.all().map((s) => [s.info.root, s.then])).toEqual([[second.info.root, undefined]]);
 });
 
-test("a world in 48 pieces can be read, though none is written in more than 16 yet", async () => {
+test("a world is written in up to 48 pieces and read again, and no more", async () => {
   const { net, page } = setup(), doc = await world(8000), c = page(), length = (await storageSize(doc)).encoded;
-  c.most = { parts: 16, chars: Math.ceil(length / 48) };
+  c.most = { parts: 47, chars: Math.ceil(length / 48) };
   await expect(c.save(doc, [])).rejects.toThrow("Too large for your account");
   c.most.parts = 48;
   // Asked for a few at a time: a relay answers only so many questions at once.
@@ -275,7 +275,7 @@ test("a world of the full file size can be unpacked where nothing in it packs", 
 
 test("no room in the account: it says so at once and asks again in an hour, and one relay with room is enough", async () => {
   const { net, page, unsent } = setup(), doc = await world(4000);
-  net.answer = "restricted: your 5 MB on BitRelay is full. Delete old records at https://relay.test/account";
+  net.answer = "rejected: restricted: your 5 MB on BitRelay is full. Delete old records at https://relay.test/account";
   net.lose = () => true;
   const got = await page().save(doc, []).then(() => null, (e: unknown) => e as Late);
   expect(got).toBeInstanceOf(Full);

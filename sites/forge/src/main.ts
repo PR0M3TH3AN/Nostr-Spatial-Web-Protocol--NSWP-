@@ -1,3 +1,4 @@
+import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
 import { waterHeight } from "./landscape.js";
@@ -30,6 +31,7 @@ import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { openForgePage, opening } from "./opening.js";
+import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { mapLabel, ourMaps, startMap } from "./map-label.js";
 import { short } from "./test-readout.js";
 
@@ -92,6 +94,7 @@ void startWorld({
   manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    markBeside(kit.controls);
     // Reserve the kit's action before asynchronous landscape hydration. No
     // automatic reloads or unguarded fallback while opening a workspace.
     if (!visiting) kit.controls.add(freshAction(kit.controls, {
@@ -424,6 +427,7 @@ void startWorld({
           act() {
             // Reload the same page, even when only the immersive fragment changes.
             if (xr?.isPresenting) history.replaceState(history.state, "", buildArrivalUrl(location.href, { immersive: true }));
+            leavingOnPurpose();
             location.reload();
           },
         });

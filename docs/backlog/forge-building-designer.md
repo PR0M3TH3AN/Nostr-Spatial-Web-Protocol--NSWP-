@@ -8,7 +8,11 @@
   - "Could this scale all the way up to large areas of city streets and entire city areas? And then all the way down to like
     individual hallways with unique elements that are atmospheric."
 - **Who:** the Forge session.
-- **State (2026-12-23):** planned. It keeps its place in [the order](../plans/forge-status.md): after the light kit.
+- **Begun, 2026-12-23, late evening,** ahead of the light kit, on the owner's word to the Forge: "Can you use a swarm to start building out
+  the building and level design stuff?" Five parts are built side by side: a rough bunker with the table of limits, leaving out rooms one
+  can't see, a material on one wall, pieces that attach, and a lower level with stairs. Each new saved field is only read first; its tool
+  stays switched off for one release.
+- **Planned before that:** after the light kit in [the order](../plans/forge-status.md).
 - **Related:** the design in [districts and buildings](../plans/forge-districts-and-buildings.md) and
   [authoring](../plans/forge-authoring.md), [forge-mesh-modelling](forge-mesh-modelling.md), [forge-lights](forge-lights.md),
   [forge-more-speed-ideas](forge-more-speed-ideas.md), [forge-smaller-worlds](forge-smaller-worlds.md).

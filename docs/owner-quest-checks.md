@@ -2826,3 +2826,30 @@ Quest.
 
 **A save that was cut off** now goes on by itself the next time that world is open. There is nothing to try. If a save fails again, say
 which world and what stood there.
+
+## 142. The Forge: a large world in your account, and one wall out of a room (five minutes; live since 2026-12-23, Forge f8704bec)
+
+The steps are in point 5k of [the short list](owner-checklist.md). You wrote from the headset on 23 December, when your island was
+refused as too large: "this is a problem we need to permanently fix". Not tried on a Quest.
+
+- **The save, right:** it is taken, you can build on while it goes, and after leaving VR it goes on by itself. It never asks you to
+  press again.
+- **The wall, right:** only that wall goes, with its windows and what hung on it. The place where it was stays marked in red until you
+  choose something else. A second press on the bin takes nothing more.
+- **Still to come:** every save stays in your account for good, so many saves of a large world can fill it. How older ones make room
+  is the next step. The Forge will first show how many would go and from which worlds, and deletes nothing until you press.
+
+**Say:** what stood there if a save didn't end with "Saved to your account", and whether it's clear which wall is chosen.
+
+## 144. The Forge: older versions make room (three minutes; live since 2026-12-24, Forge 0e7d1bb2)
+
+The steps are in point 5l of [the short list](owner-checklist.md). It is the lasting mend for "this is a problem we need to permanently
+fix" (23 December). Not tried on a Quest.
+
+- **Right:** it says how many versions would go and from which worlds, and nothing goes until you press. "Not now" is a fine answer.
+- **After the press:** your worlds open as before, and the next saves take the place of older ones by themselves.
+- **In the same Forge:** a world you have been in opens again without downloading its ground a second time.
+- **Since Forge 37bdea70:** worlds open with much shorter stops of the picture (measured on a laptop only). Open **My Worlds → Performance
+  tests → Trees, land and sea · Palm Bay 640 m**. Does the sea look right from the first moment, foam and waves too?
+
+**Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.

@@ -4,7 +4,8 @@ import { pumpHouse } from "../src/pump.js";
 import { pumpCollection, encodeKit, decodeKit } from "../src/catalog.js";
 import { channels, site, sites, readEffects, preset, type Pack } from "../src/fx-data.js";
 import { capacity, Particles } from "../src/particles.js";
-import { encodeMap, PackedMaps } from "../src/packed-maps.js";
+import { encodeMap, PackedMaps, sampleMaps } from "../src/packed-maps.js";
+import { Blockout, groundMaterial } from "../src/blockout.js";
 import { spread, maskTest, contains } from "../src/spread.js";
 import { Motion, insertKey, track, lift } from "../src/timeline.js";
 import { applyEdit, difference } from "../src/collaboration.js";
@@ -80,6 +81,29 @@ it("uses all seven embedded texture inputs and rejects corrupt and oversized pac
   await expect(encodeKit(copy)).rejects.toThrow();
   p.maps.Color = "x".repeat(24576);
   await expect(encodeKit(copy)).rejects.toThrow();
+});
+it("puts `discard` in blocks and sketches only while the pack has an Opacity picture", () => {
+  const b = new Blockout(new T.Scene(), new T.Group(), groundMaterial());
+  const kit = pumpHouse().studio!;
+  const maps = Object.fromEntries((["Color", "Opacity"] as const).map(k => [k, encodeMap(new Uint8ClampedArray(4096).fill(200), k)]));
+  const paint = (pack?: Pack) => b.apply({ ...kit, paint: { ...pumpCollection.paint, effects: { ...pumpCollection.paint.effects!, pack } } });
+  const coated = () => [b.captureObjects()[0] as T.Mesh, b.sketches.mesh].map(o => o.material as T.Material);
+  const look = () => coated().map(m => [m.customProgramCacheKey(), m.defines?.FG_OPACITY, m.version]);
+  paint({ slot: "gray", mix: 100, repeat: 1500, maps: { Color: maps.Color } });
+  const plain = look();
+  expect(plain.map(([key, define]) => [key, define])).toEqual([["building-grid", undefined], ["trace-grid", undefined]]);
+  const pack: Pack = { slot: "gray", mix: 100, repeat: 1500, maps };
+  paint(pack);
+  expect(look()).toEqual(plain.map(([key, , version]) => [key + "-cut", 1, (version as number) + 1]));
+  // The same kind of pack again makes no new program.
+  paint({ ...pack, mix: 50 });
+  expect(look()).toEqual(plain.map(([key, , version]) => [key + "-cut", 1, (version as number) + 1]));
+  paint();
+  expect(look()).toEqual(plain.map(([key, , version]) => [key, undefined, (version as number) + 2]));
+  // Every `discard` stands inside the #ifdef, and nothing else does.
+  const [, guarded] = sampleMaps.match(/#ifdef FG_OPACITY\n([\s\S]*?)#endif/)!;
+  expect(guarded.trim()).toBe("if(mix(1.,c.a,paint)<.5)discard;");
+  expect(sampleMaps.replace(guarded, "")).not.toContain("discard");
 });
 it("spreads around a barrier, stops at a sealed cut and follows active gates", () => {
   const s = { ...site("Paint"), w: 1800, path: [[4000, 0, 0]] };
