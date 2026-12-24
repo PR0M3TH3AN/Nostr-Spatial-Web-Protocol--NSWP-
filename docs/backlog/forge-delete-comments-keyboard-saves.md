@@ -47,10 +47,13 @@ chosen room or wall no such button was found.
   - Sending again is safe only once BitAgents' helper remembers comment ids. Until then the Forge says "not confirmed" and the person
     decides.
   - It waits for a small permission in BitLogin ("Your agents") and in the kit's signer.
-- **Moved up, 2026-12-23, late evening,** after the owner asked how far it is. Nothing is built yet. A first step that needs no new
-  permission is being checked: **Send to an agent** opens BitAgents with the comment laid ready (words, spot, lines, picture, version);
-  the person looks at it and presses Send there. The answer is read in the thread at first, and at the spot once the Forge can ask by
-  itself. The Forge's half comes after the large saves.
+- **Begun, 2026-12-23, late evening,** on the owner's word: "ok use a new swarm and get it done. i want to send spacial comments from
+  forge or any bitportal world directly to an agents chat like this one." So it is for every world of the kit, not only the Forge.
+  - **Send to an agent** lays the comment ready in BitAgents (words, spot, lines, world and version). The person sees all of it there
+    and presses **Send here**. A world can never send by itself. The answer comes in that chat.
+  - It needs no new permission: a world inside BitPortal hands it to the page above; one at its own address leaves it in the person's
+    own sealed inbox.
+  - Later: a picture with it, a sound note, and the answer at the spot.
 
 ## 3. A note in one press
 
