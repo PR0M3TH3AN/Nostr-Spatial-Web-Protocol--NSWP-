@@ -5,6 +5,19 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **A world's code files are asked for together** (`packages/core/src/preload-code.ts`, `scripts/build-sites.mjs`). Each world's page names the files its script starts with, so a browser asks for them with that script and not after it: one wait on the line less at every visit. `loadedAtStart` and `preloadCode` do the same for a build of your own ([`docs/add-your-site.md`](docs/add-your-site.md)). They are still served `no-cache`.
+- **Forge: worlds that never reached your account come to light.** A full browser could lose the note of an unfinished save without a word. My Worlds now says, for example, "2 worlds aren't in your account yet", and one press saves the newest version of each. Nothing is sent without it.
+- **Forge: an old, unfinished save never goes out after a newer one.** And where the browser can't note down a save at all, it says "Keep this page open until it's saved."
+- **Forge: the usage switch works in browsers that ask sites not to count.** It stays off there until you press it yourself, and a line beside it says so. One switch now covers all of bitblocks.network.
+
+## 0.181.1
+
+- **The kit's plugin, cut for kit 0.181.1** (`plugins/bitportal-kit/`, version 0.181.1): nothing in it changed since kit 0.181.0, so there is nothing new to publish.
+- **In a headset, with both hands at a menu, the line stays with one hand.** It hopped between them while both arms only swayed over a button's edge. A hand now keeps it for 1.5 seconds on an empty place of the menu (`MENU_AIM.keepsS`, 0.4 before), whichever hand led before; a press of the other hand takes it at once, and a clear movement as it arrives, once (`MENU_AIM.arrives`).
+- **Forge: a browser whose storage is full keeps comments and saves again.** Old drawings from earlier Forge versions could fill the browser's small storage to the last character, and then no comment could be saved. They now move to the large storage by themselves, a few at a time while you do nothing else; each is read again and compared before the old copy goes. A comment that finds no room is kept there too, and a save to your account that is broken off goes on at your next visit.
+- **Forge: "Send to an agent" shows in Comments.** The row was missing; only B in a headset sent a comment.
+- **Forge: Comments stays open when you sign in from it.**
+- **"Comment to an agent" shows its card on pages with strict rules for styles too.** On BitPortal's own pages, on a computer or phone, the card stood unseen behind the room while the pen took the presses. A world whose rules allow inline styles had no fault.
+- **A double click on Done no longer throws a comment away.** "Throw away" comes up where "Done" stood; for half a second after such a change, what sends or throws away takes no press.
 
 ## 0.181.0
 

@@ -19,7 +19,7 @@ it("takes only a press on the row itself where something is saved, sent, taken a
     fg-build-delete fg-room-wall-delete fg-room-wall-remove fg-mat-save fg-mat-forget fg-mat-l-remove fg-mat-clear fg-water-delete-layer
     fg-elevation-apply fg-elevation-clear fg-zone-delete fg-sign-delete fg-fx-remove fg-hud-off fg-hud-replace fg-hud-delete-row
     fg-hud-radio-record fg-hud-talk-dictate fg-hud-talk-prune fg-studio-save fg-studio-sync fg-studio-public fg-studio-delete fg-spawn-test
-    fg-comment-send fg-comment-delete fg-comment-runner-access fg-comment-confirm fg-test-stress640 fg-test-out-send fg-test-out-forget
+    fg-comment-send fg-comment-to-agent fg-comment-delete fg-comment-runner-access fg-comment-confirm fg-test-stress640 fg-test-out-send fg-test-out-forget
     fg-access-share-issues fg-access-test-map-share-send fg-sculpt-laggy forge-delete forge-route forge-pulse-send team-host team-allow-1
     team-leave back-to-forge open-in-forge fg-open-comparison forge-something-new`)).toEqual([]);
 });

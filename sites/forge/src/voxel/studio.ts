@@ -1,3 +1,4 @@
+import { places, placesLimit, readSow, type Sow } from "../sown.js";
 import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
 import {readGone,readOpenings,type Host,type Opening} from "./openings.js";
@@ -150,6 +151,8 @@ export type Mark = {
   followBank?:number;
   /** A river that opens where it meets a lake or the sea (format 17). One without it keeps the width it was painted with. */
   joins?:true;
+  /** A wood of any plants, grown from a rule (format 21). `scale` is then in percent of a real plant. */
+  sow?:Sow;
   /** Where it opens, worked out from the other water each time. Never saved. */
   flare?:Flare[];
   enclosed?:true;/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;/** Forests: scale is in percent of a real plant. Older ones count from the small sizes. */real?:true;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
@@ -161,6 +164,7 @@ function marks(input:Mark[]|undefined,half:number){
     if(!layers.includes(m.kind)||!Array.isArray(m.points)||!m.points.length||m.points.length>96)throw Error("Invalid landscape stroke.");
     if(m.fringe!==undefined&&m.kind!=="forest")throw Error("Unexpected forest edge.");
     if(m.real!==undefined&&(m.real!==true||m.kind!=="forest"))throw Error("Invalid plant size.");
+    if(m.sow!==undefined&&(m.kind!=="forest"||m.mix!==undefined||m.real!==undefined))throw Error("Invalid planted area.");
     let mix:ForestMix|undefined;
     if(m.mix!==undefined){
       if(m.kind!=="forest"||!Array.isArray(m.mix)||m.mix.length!==4)throw Error("Invalid forest mix.");
@@ -212,8 +216,9 @@ function marks(input:Mark[]|undefined,half:number){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(m.joins&&m.kind==="river"?{joins:true as const}:{}),...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{})}:{})};
+    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(m.joins&&m.kind==="river"?{joins:true as const}:{}),...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{}),...(m.sow===undefined?{}:{sow:readSow(m.sow)})}:{})};
   });
+  if(list.reduce((sum,m)=>sum+(m.sow?places(m):0),0)>placesLimit)throw Error("Too much planted at once. Paint a smaller area, or fewer grasses.");
   return list.length?list:undefined;
 }
 export interface Studio {
