@@ -1,8 +1,8 @@
 // A house goes up around somebody: at a desk and in a made-up headset. The player walks, both have edited, one Undo, and the
-// menu's own test "Watch a house go up". Sealed: every host but Forge is refused.
+// menu's own test "Watch a house go up", in Bellwater. Sealed: every host but Forge is refused.
 // node --import tsx trials/forge-around-you.mjs      (after building Forge; DIST=<folder> for another build, SHOTS=<folder> for pictures)
 // Then Bellwater and Palm Bay, 640 m, in the headset: the one step of a landing that can't be split ("in place"), what it is
-// made of, and the longest picture round it.   ONLY=desk,headset,Bellwater,Palm Bay picks rounds.
+// made of, and the longest picture round it.   ONLY=desk,menu,headset,Bellwater,Palm Bay picks rounds.
 // Its times come from this computer: they rank two builds and say nothing about a Quest.
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
@@ -98,6 +98,8 @@ async function round(where) {
     await pic("2-house");
     const busy = await gaps(), figures = await ev(() => Object.fromEntries([...window.__b.landing.figures].sort((a, b) => b[1].most - a[1].most).map(([k, v]) => [k, { n: v.n, most: +v.most.toFixed(1) }])));
     console.log("     " + where + " pictures without building", JSON.stringify(quiet), "\n     with", JSON.stringify(busy), "\n     parts (ms)", JSON.stringify(figures));
+    const lantern = await ev(() => window.__forge.recipe().studio.models.flatMap((m) => m.poses).map((p) => [p.y, p.liftMm]));
+    check(say("the lantern stands on the table"), lantern.length === 2 && lantern.some(([, lift]) => lift === 780), lantern);
     // On the floor of it, and into its wall.
     await ev(() => window.__nswpTest.teleport(2, 1.5));
     await page.waitForTimeout(1500);
@@ -121,19 +123,29 @@ async function round(where) {
     check(say("taking it back leaves the world as it was"), back.ok && await root() === empty, back);
     await ev(() => window.__b.gone());
     check(say("nothing of the builder is left"), await ev(() => !window.__forge.it().group.getObjectByName("forge-builder")));
-    // The menu's own test, in the world made for it.
-    if (!vr) {
-      await ev(() => window.__forge.it().houseTest());
-      check(say("the test begins"), await until(async () => /Nothing is built/.test(await row("fg-house-now")), 60000), await row("fg-house-now"));
-      check(say("a house goes up"), await until(async () => /A house goes up/.test(await row("fg-house-now")), 40000));
-      await page.waitForTimeout(9000);
-      await pic("4-test");
-      check(say("it ends by itself"), await until(async () => !!(await row("fg-house-again")), 170000));
-      const lines = [await row("fg-house-result-0"), await row("fg-house-result-1"), await row("fg-house-result-2"), await row("fg-house-result-3")];
-      console.log("     " + lines.filter(Boolean).join("\n     "));
-      check(say("with a result and nothing gone wrong"), /pictures a second/.test(lines[1]) && !lines[3], lines[3]);
-      await pic("5-result");
-    }
+    clean();
+  } catch (e) { failed = e; } finally { await end(failed); }
+}
+
+/** The menu's own test, started by its row. It opens Bellwater by itself. */
+async function menu() {
+  const { ev, say, until, pic, row, go, end, clean, page } = await enter("menu", false, "/flat.json");
+  let failed;
+  try {
+    await go();
+    check(say("its row names the world"), /Bellwater/.test(await row("fg-test-house")), await row("fg-test-house"));
+    await ev(() => window.__nswpTest.controls.run("fg-test-house"));
+    check(say("the test begins"), await until(async () => /Nothing is built/.test(await row("fg-house-now")), 60000), await row("fg-house-now"));
+    check(say("Bellwater is open"), await ev(() => window.__forge.recipe().boundsMm[3] === 320000 && window.__forge.recipe().studio.blocks.length > 200));
+    check(say("a house goes up"), await until(async () => /A house goes up/.test(await row("fg-house-now")), 40000));
+    await page.waitForTimeout(9000);
+    await pic("4-test");
+    check(say("it ends by itself"), await until(async () => !!(await row("fg-house-again")), 170000));
+    const lines = [await row("fg-house-result-0"), await row("fg-house-result-1"), await row("fg-house-result-2"), await row("fg-house-result-3")];
+    console.log("     " + lines.filter(Boolean).join("\n     "));
+    check(say("with a result and nothing gone wrong"), /pictures a second/.test(lines[1]) && !lines[3], lines[3]);
+    check(say("the panel tells the longest pieces of building work"), /^Longest pieces of building work in ms: .*in place/.test(lines[2]), lines[2]);
+    await pic("5-result");
     clean();
   } catch (e) { failed = e; } finally { await end(failed); }
 }
@@ -183,7 +195,7 @@ async function large(where, file, near = [0, 0]) {
     });
     check(say("every part to be timed is there"), !missing.length, missing);
     const spot = await ev(async ([X, Z]) => {
-      // Things stand below 20 m, and Palm Bay has no flat place down there. Beside the water a cut goes up at once, as before: so it looks from a drier spot.
+      // Things stand below 20 m, and Palm Bay has no flat place down there. A cut that changes the water goes up at once, as before: so it looks from a drier spot.
       for (const slope of [1.5, 5]) for (let ring = 0; ring < 30; ring++) for (const [u, v] of ring ? [[ring, 0], [-ring, 0], [0, ring], [0, -ring], [ring, ring], [-ring, -ring]] : [[0, 0]]) {
         const x = X + u * 10, z = Z + v * 10, g = await window.__b.run("ground", { x, z, w: 16, d: 16 });
         if (g.ok && g.free && !g.paintedNear && g.highest - g.lowest < slope && g.highest < 20) return [x, z, Math.round((g.highest + 0.06) * 100) / 100];
@@ -216,7 +228,7 @@ async function large(where, file, near = [0, 0]) {
   } catch (e) { failed = e; } finally { await end(failed); }
 }
 const only = process.env.ONLY?.split(",");
-for (const [name, run] of [["desk", () => round("desk")], ["headset", () => round("headset")], ["Bellwater", () => large("Bellwater", "/bellwater.json")], ["Palm Bay", () => large("Palm Bay", "/palm.json", [-240, 100])]])
+for (const [name, run] of [["desk", () => round("desk")], ["menu", menu], ["headset", () => round("headset")], ["Bellwater", () => large("Bellwater", "/bellwater.json")], ["Palm Bay", () => large("Palm Bay", "/palm.json", [-240, 100])]])
   if (!only || only.includes(name)) await run();
 await browser.close();
 console.log(bad ? "bad " + bad : "all good");

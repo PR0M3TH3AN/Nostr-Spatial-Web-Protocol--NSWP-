@@ -454,6 +454,8 @@ export class Blockout {
     }else if(this.mask)this.mask.needsUpdate=true;
   }
   private waterDirty=false;
+  /** While a landing refreshes: it changed no water, nor how deep it is anywhere. */
+  waterStays=false;
   /** Reads a large map's exact ground for the shore, where the worker has not. */
   shore?:Land;
   private shoreSolid=true;
@@ -617,7 +619,8 @@ export class Blockout {
       if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
       if(!resettle && this.bed){
         const changed=terrainChanged?keys:[], solid=this.state.motion?.ground!==false;
-        if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.water.shoreFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
+        if(this.waterStays && !this.waterDirty && changed && solid===this.shoreSolid && this.water.coast.goOn(this.plan,changed)){/* Nothing to work out. */}
+        else if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.water.shoreFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
         else this.water.coast.update(this.plan,this.bed,this.water.shoreFX,this.waterDirty?undefined:changed);
         this.shoreSolid=solid;
         this.water.settle();

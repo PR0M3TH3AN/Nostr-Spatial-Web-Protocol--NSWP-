@@ -530,8 +530,9 @@ export class Forge {
   sculptTest?:()=>void;
   /** "Watch a house go up" (watch-house.ts). */
   houseTest?: () => void;
-  /** It opens Lantern Tarn in place of this map, and the way back. Both keep the current edit first. */
+  /** They open Lantern Tarn or Bellwater in place of this map, and the way back. All keep the current edit first. */
   openLantern?:()=>Promise<boolean>;
+  openBellwater?:()=>Promise<boolean>;
   leaveTest?:()=>void;
   /** Bellwater's speed test, from this map. */
   speedTest?:()=>void;
@@ -2091,7 +2092,9 @@ export class Forge {
       }
       b.resolvedLand(adjustedStudio(r),false);
       if(moved&&!cover)b.forgetPlants();
-      b.refreshPlants(moved,!moved,moved?a.keys:undefined,false,cover,maps);
+      // One that changes water goes the usual way (landing.ts).
+      b.waterStays=true;
+      try{b.refreshPlants(moved,!moved,moved?a.keys:undefined,false,cover,maps);}finally{b.waterStays=false;}
       if(moved)b.terrainRevision++;
       const history=branch?r.edits:before.history;
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,root:a.hash,revision:before.revision+1,saved:false};

@@ -7,15 +7,16 @@ import { Contacts } from "./contact.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { packPlants, prepareCover, type WorkerCover } from "./region-cover.js";
 import { bodyBounds } from "./studio-assets.js";
+import { DRY, Landscape, waterTools } from "./landscape.js";
 import { architecture, validateClearance, type Part } from "./voxel/architecture.js";
 import { sha256Hex } from "./voxel/canonical.js";
-import { adjustedStudio, fieldReader, foundationChunks, keyOf } from "./voxel/field.js";
+import { adjustedStudio, fieldReader, foundationChunks, keyOf, strokeBox } from "./voxel/field.js";
 import { foundations } from "./voxel/foundations.js";
 import { radians, toPlan, type Frame } from "./voxel/frame.js";
 import { sockets } from "./voxel/joints.js";
 import { normalize, strokeFrame, type Recipe } from "./voxel/recipe.js";
 import { streamedPlan, type Focus } from "./voxel/residency.js";
-import { chunkColumns, shoreColumns } from "./voxel/shore-ground.js";
+import { COLUMN, SAMPLES } from "./voxel/shore-ground.js";
 import { layout, studio, type Studio } from "./voxel/studio.js";
 import { tallness } from "./flora.js";
 import { Matrix4, Quaternion, Vector3 } from "three";
@@ -39,7 +40,7 @@ export type Landed = {
   change: Partial<Studio>; gone: string[];
   rows: Float32Array;
   keys: string[]; plan?: ReturnType<typeof streamedPlan>;
-  /** A water's bed or shore lies where the ground changes. */
+  /** The water, or how deep it is somewhere, comes out different, or it can't be shown that it doesn't. */
   wet: boolean;
   /** Something here was traced by hand: such geometry is made at once, on the page. */
   traced: boolean;
@@ -115,6 +116,36 @@ function trunks(before: Studio, after: Studio, top: (x: number, z: number) => nu
   return out;
 }
 
+/** Ground this far above a water says nothing to its shore: coast.ts tells depths from -2 m. The drawn ground, which a small map goes by, may lie a little lower. */
+const CLEAR = 2000, DRAWN = 500;
+/** So far round a cut the shore is compared: what lies on it, and the slope between two points, look past their own place (mm). */
+const ROUND = 4000;
+let levels: Landscape | undefined;
+/**
+ * Whether these cuts change any water. It stays the same, figure for figure, when the water's own marks and the sea do, and
+ * when every point of the shore's map in and round the cuts is out of its reach, with the ground as it was and as it will be.
+ */
+export function wets(was: Recipe, r: Recipe, cuts: readonly { box: number[] }[]): boolean {
+  if (!cuts.length) return false;
+  const [a, b] = [was, r].map((v) => { const s = adjustedStudio(v); return { s, words: JSON.stringify([s?.sea, s?.marks?.filter((m) => waterTools.some((k) => k === m.kind))]) }; }) as [{ s?: Studio; words: string }, { s?: Studio; words: string }];
+  if (a.words !== b.words) return true;
+  const half = r.boundsMm[3], large = half > 32000, step = large ? COLUMN / SAMPLES : 500, side = (2 * half) / step, clear = CLEAR + (large ? 0 : DRAWN);
+  if (levels?.half !== half) levels = new Landscape(half / 125);
+  levels.refreshChannels(b.s!);
+  if (!levels.wet) return false;
+  const tops = [fieldReader(was).top, fieldReader(r).top], free = r.edits.filter((e) => !e.profile).map(strokeBox), cell = (v: number) => Math.min(side - 1, Math.max(0, Math.floor((v + half) / step)));
+  for (const { box } of cuts) {
+    const [x0, , z0, x1, , z1] = box as [number, number, number, number, number, number], w = x0 - ROUND, n = z0 - ROUND, e = x1 + ROUND, s = z1 + ROUND;
+    // Somebody dug there freely: water may lie under a roof of rock, which only the drawn ground knows.
+    const dug = free.some((f) => f[0]! <= e + COLUMN && f[3]! >= w - COLUMN && f[2]! <= s + COLUMN && f[5]! >= n - COLUMN);
+    for (let j = cell(n); j <= cell(s); j++) for (let i = cell(w); i <= cell(e); i++) {
+      const x = (i + 0.5) * step - half, z = (j + 0.5) * step - half, level = levels.level(x, z);
+      if (level !== DRY && (dug || !tops.every((top) => top(x, z) >= level + clear))) return true;
+    }
+  }
+  return false;
+}
+
 let base: Recipe | undefined, next: Recipe | undefined;
 /** The way out again, from where they stand now, in the world of the last answer. */
 export const wayAgain = (at: Body) => !next?.studio || wayOut(next.studio, at) || !wayOut(base!.studio ?? studio(), at);
@@ -143,7 +174,7 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
   const moved = pads.flatMap((l, i) => l.filter((p) => !words[1 - i]!.has(JSON.stringify(p)))), solid = s.motion?.ground !== false;
   const dirty = solid ? [...new Set(foundationChunks(r, moved).map(keyOf))] : [];
   const plan = wide && solid && ask.focus ? streamedPlan(r, ask.focus, new Set(ask.tiles), dirty, false) : undefined, keys = plan?.keys ?? dirty;
-  const under = chunkColumns(dirty, half), wet = !!under.size && shoreColumns(adjustedStudio(r), half).some((c) => under.has(c));
+  const wet = solid && wets(base, r, moved);
   const built = !!(change.blocks || change.joints), traced = s.blocks.some((b) => b.sketch);
   const grows = !!(s.plants?.length || s.marks?.some((m) => m.kind === "forest"));
   let cover: WorkerCover | undefined, contacts: Landed["contacts"];

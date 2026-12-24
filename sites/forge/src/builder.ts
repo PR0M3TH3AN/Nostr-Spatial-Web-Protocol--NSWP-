@@ -14,6 +14,8 @@ import { AgentWorkshop, type Answer } from "./workshop.js";
 const EACH_MS = 40, MOST = 256;
 /** It keeps this far from them, stands this far beside its work, and moves this fast (m, m/s). */
 const AWAY = 1.5, BESIDE = 0.7, SPEED = 4;
+/** So high it stays above the ground at its own place, never lower than so, and looks again after so many metres. */
+const OVER = 1.4, LEAST = 0.5, LOOK = 0.25;
 /** None of them a colour of the ground's or of ink. */
 export const colors = [0xff8ad8, 0x8fd0ff, 0xc9a2ff, 0xffb27a];
 
@@ -27,6 +29,11 @@ export class Figure implements Show {
   private readonly to = new T.Vector3();
   private all = 0;
   private since = 0;
+  /** The ground's height at a place (m), and where it was last asked. */
+  ground?: (x: number, z: number) => number;
+  private low = -Infinity;
+  private askedX = NaN;
+  private askedZ = NaN;
   constructor(private kit: Pick<WorldKit, "sign">, private name: string, color: number) {
     this.body.material.color.setHex(color);
     this.shapes.material.color.setHex(color);
@@ -68,6 +75,8 @@ export class Figure implements Show {
     this.shapes.count = 0;
     this.all = n;
     this.since = 0;
+    // The ground may have changed under it.
+    this.askedX = NaN;
     if (n) { box.getCenter(at); this.go(box.max.x + BESIDE, this.body.position.y, at.z); }
   }
   built() { return this.shapes.count >= this.all; }
@@ -75,11 +84,17 @@ export class Figure implements Show {
   /** Each frame; makes nothing. `eye`: the person's, in the recipe's frame. */
   update(dt: number, eye: T.Vector3) {
     const p = this.body.position, step = Math.min(1, (SPEED * dt) / Math.max(1e-3, p.distanceTo(this.to)));
-    this.to.y = eye.y;
+    this.to.y = Math.max(eye.y, this.low + OVER);
     p.lerp(this.to, step);
     // Round them, never through their face.
     const dx = p.x - eye.x, dz = p.z - eye.z, far = Math.hypot(dx, dz);
     if (far < AWAY) { p.x = eye.x + (far > 1e-3 ? dx / far : 1) * AWAY; p.z = eye.z + (far > 1e-3 ? dz / far : 0) * AWAY; }
+    // A hill between its last place and this one doesn't swallow it.
+    if (this.ground && !(Math.hypot(p.x - this.askedX, p.z - this.askedZ) < LOOK)) {
+      const y = this.ground(this.askedX = p.x, this.askedZ = p.z);
+      this.low = Number.isFinite(y) ? y : -Infinity;
+    }
+    if (p.y < this.low + LEAST) p.y = this.low + LEAST;
     if (this.card) this.card.position.set(p.x, p.y + 0.34, p.z);
     if (this.shapes.count < this.all) {
       this.since += dt * 1000;
@@ -113,6 +128,8 @@ export class Builder {
     this.workshop.mayTouch = handsOff(() => f.held(), this.workshop.names);
     this.tag = this.workshop.author({ name, kind: "agent" });
     this.figure = new Figure(kit, name, color);
+    const { blockout } = f;
+    this.figure.ground = (x, z) => blockout.terrain!(Math.round(x * 1000), Math.round(z * 1000)) / 1000;
     this.landing = f.landing = new Landing(f.landingSite()) as Landing<never>;
     this.landing.show = this.figure;
     const at = f.standing;

@@ -70,6 +70,23 @@ it("refuses a builder what the person holds, and nothing else", async () => {
   expect(await w.build("a", [{ do: "change", piece: b, set: { h: 2 } }])).toMatchObject({ ok: true });
 });
 
+it("the figure keeps above the ground where it is, also on a hill, and asks for its height only as it moves", () => {
+  const ground = vi.fn((x: number) => 8 / (1 + ((x + 6) / 3) ** 2)), f = new Figure(kit as never, "Claude", 0xff8ad8), eye = new T.Vector3(0, 1.6, 0), ball = f.group.children[0]!;
+  f.ground = ground;
+  f.place(-12, 1.6, 0);
+  f.go(-3, 1.6, 0);
+  let least = Infinity, highest = 0;
+  for (let i = 0; i < 400; i++) { f.update(1 / 72, eye); least = Math.min(least, ball.position.y - ground.getMockImplementation()!(ball.position.x)); highest = Math.max(highest, ball.position.y); }
+  expect(least).toBeGreaterThan(0);
+  expect(highest).toBeGreaterThan(8.4);
+  // It asked a quarter of a metre ago at most.
+  expect(Math.abs(ball.position.y - 5.4)).toBeLessThan(0.4);
+  const asked = ground.mock.calls.length;
+  expect(asked).toBeLessThan(60);
+  for (let i = 0; i < 100; i++) f.update(1 / 72, eye);
+  expect(ground.mock.calls.length).toBe(asked);
+});
+
 const kit = { sign: () => new T.Sprite() };
 it("shows one shape after the other, and never comes nearer than a metre and a half", () => {
   const f = new Figure(kit as never, "Claude", 0xff8ad8), eye = new T.Vector3(0, 1.6, 0), rows = Float32Array.from([...box(0, 1, -4, 1, 1, 1), ...box(0, 2, -4, 1, 1, 1), ...box(0, 0, 0, 1, 1, 1, GONE)]);

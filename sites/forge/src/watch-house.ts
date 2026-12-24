@@ -1,7 +1,7 @@
 /**
  * "Watch a house go up", under My Worlds → Performance tests: 20 seconds without building, 20 with a house going up, three
- * times each, and what that did to the pictures. It runs in Lantern Tarn, a world made for looking at: never in one of the
- * person's, and nothing it builds goes to the device. The result stays on the panel; nothing is sent.
+ * times each, and what that did to the pictures. It runs in Bellwater, a large world of ours: never in one of the person's,
+ * and nothing it builds goes to the device. The result stays on the panel; nothing is sent.
  */
 import type { WorldKit } from "../../shared/world.js";
 import { Builder } from "./builder.js";
@@ -147,7 +147,7 @@ export function houseTest(kit: WorldKit, f: Forge) {
   let test: WatchHouse | undefined;
   const place: Place = {
     async open() {
-      if (!await f.openLantern?.()) return false;
+      if (!await f.openBellwater?.()) return false;
       if (f.view.active) f.explore(true);
       return true;
     },

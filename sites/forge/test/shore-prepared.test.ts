@@ -3,13 +3,15 @@ import { expect, it, vi } from "vitest";
 import { Group, Scene } from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { Coast } from "../src/coast.js";
+import { land, type Landed } from "../src/landing-job.js";
 import { checked } from "../src/library.js";
 import { palmBay } from "../src/palm-bay.js";
 import { prepareCover, prepareShore } from "../src/region-cover.js";
 import { stressWorld640 } from "../src/stress640.js";
 import { adjustedStudio, fieldReader } from "../src/voxel/field.js";
 import { COLUMN, shoreColumns, shoreGround } from "../src/voxel/shore-ground.js";
-import type { Recipe } from "../src/voxel/recipe.js";
+import { recipeText, type Recipe } from "../src/voxel/recipe.js";
+import type { Block } from "../src/voxel/studio.js";
 
 const bellwater = checked(stressWorld640()), bay = checked(palmBay());
 const change = (r: Recipe, studio: Partial<NonNullable<Recipe["studio"]>>, edits = r.edits): Recipe => ({ ...r, edits, studio: { ...r.studio!, ...studio } });
@@ -103,3 +105,60 @@ it("isn't taken for another plan or another kind of sea", () => {
     expect(coast.pack().rolls).toBe(!!surf);
   }
 }, 60000);
+
+/** A room on Palm Bay whose ground is levelled round it, in the first place that lies like this over the sea (m). */
+function room(low: number, high: number): Block {
+  const { top } = fieldReader(bay), sea = bay.studio!.sea!;
+  for (let x = -300; x <= 290; x += 6) for (let z = -300; z <= 290; z += 6) {
+    const at = [-7, 0, 7].flatMap((u) => [-6, 0, 6].map((v) => (top((x + u) * 1000, (z + v) * 1000) - sea) / 1000)), least = Math.min(...at), most = Math.max(...at);
+    if (least >= low && most <= high && most - least > 0.2) return { type: "room", x: x * 1000 - 4000, z: z * 1000 - 3000, w: 8000, d: 6000, y: Math.round(sea + most * 1000 + 60), h: 3000, thickness: 200, finish: "gray", base: 500, blend: 1500 };
+  }
+  throw Error("no such place");
+}
+/** What the page does with a change of the building: at once with everything looked at again, or as a landing in steps does. */
+function builds(b: Blockout, r: Recipe, a: Landed, steps: boolean) {
+  const cover = prepareCover(r, true), { top } = fieldReader(r);
+  delete (cover as Partial<typeof cover>).bed;
+  if (steps) delete cover.water;
+  b.terrain = top;
+  b.bed = (x, z) => top(x, z);
+  b.shore = (columns) => shoreGround(r, top, columns);
+  b.apply(r.studio!, true, cover);
+  b.resolvedLand(adjustedStudio(r), !steps);
+  b.waterStays = steps;
+  b.refreshPlants(a.keys.length > 0, !a.keys.length, a.keys, false, cover);
+  b.waterStays = false;
+}
+const surface = (b: Blockout) => { const { geometry } = (b.water as unknown as { mesh: { geometry: { index: { array: ArrayLike<number> } | null; attributes: Record<string, { array: ArrayLike<number> }> } } }).mesh; return { index: geometry.index?.array, ...Object.fromEntries(Object.entries(geometry.attributes).map(([k, v]) => [k, v.array])) }; };
+
+it("a house on dry ground by the sea changes no water, and the landing in steps leaves it byte for byte as the old way makes it", async () => {
+  const dry = room(3, 9), text = recipeText(bay), of = (blocks: Block[]) => change(bay, { blocks });
+  const lands = async (blocks: Block[], first?: true) => await land({ ...(first ? { text } : {}), change: { blocks }, gone: [] }) as Landed;
+  const up = await lands([dry], true);
+  expect([up.why, up.wet, up.keys.length > 0]).toEqual([undefined, false, true]);
+  const old = page(), stepped = page();
+  open(old, bay, true); open(stepped, bay, true);
+  const was = found(stepped), looked = vi.spyOn(stepped.water.coast, "update");
+  builds(old, checked(of([dry])), up, false);
+  builds(stepped, checked(of([dry])), up, true);
+  expect(looked).not.toHaveBeenCalled();
+  const water = ({ data, levels, hollow, puddles, rolls, asked, reach }: ReturnType<typeof found>) => ({ data, levels, hollow, puddles, rolls, asked, reach });
+  expect(water(found(stepped))).toEqual(water(found(old)));
+  expect(water(found(stepped))).toEqual(water(was));
+  expect(surface(stepped)).toEqual(surface(old));
+  // A piece that cuts nothing, then somebody digs at the shore: both know the same ground again.
+  const lamp = checked(change(bay, { blocks: [dry], lights: [{ x: 0, y: 12000, z: 0, color: 0xffffff, power: 80, range: 7000 }] })), none = { ...up, keys: [] };
+  builds(old, lamp, none, false);
+  builds(stepped, lamp, none, true);
+  expect(looked).not.toHaveBeenCalled();
+  for (const b of [old, stepped]) {
+    const { water: w, bed, shore, plan } = b as unknown as { water: Blockout["water"]; plan: Parameters<Coast["update"]>[0] } & Pick<Blockout, "bed" | "shore">;
+    w.coast.update(plan, bed!, w.shoreFX, ["0,0,0", "1,0,0"], (c) => shore!(c));
+  }
+  same(old, stepped);
+}, 90000);
+it("a house at the water's edge or in the sea does", async () => {
+  const text = recipeText(bay);
+  const edge = await land({ text, change: { blocks: [room(-1.2, 1.2)] }, gone: [] }) as Landed, sea = await land({ change: { blocks: [room(-3.5, -1)] }, gone: [] }) as Landed;
+  expect([edge.why, edge.wet, sea.why, sea.wet]).toEqual([undefined, true, undefined, true]);
+}, 90000);
