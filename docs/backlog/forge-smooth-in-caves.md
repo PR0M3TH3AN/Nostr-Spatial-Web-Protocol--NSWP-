@@ -4,7 +4,9 @@
   above. It should only smooth the terrain inside the cave it's touching and not try to like collapse the cave by
   smoothing the upper and lower areas."
 - **Who:** the Forge session.
-- **State (2026-12-24):** the cause is known and repeated in a test world. Nothing is built.
+- **State (2026-12-24):** the floor of a cave is built, with the table below as its test: only the floor changes, roof and
+  hill stay as they were. On walls and ceilings Smooth changes nothing for now and says so. Still open: walls and
+  ceilings, and a hill smoothed from above over a cave (next part).
 
 ## Why it happens
 
@@ -25,6 +27,19 @@ Repeated with a 4 m high tunnel through a 14 m hill, one touch with a 2.5 m brus
 | 2 m | the whole roof is gone | the tunnel is filled |
 | 4 m | the ceiling goes up 1 m | the ceiling comes down 1.2 m, the hill above loses 0.1 m |
 | 6 m | the ceiling goes up 1 m | the tunnel is filled, the hill above loses 2.1 m |
+
+## The other direction: the hill over a cave
+
+The same reach works downwards. One touch on top of the hill, over the same 4 m tunnel, brush 2.5 m:
+
+| Ground above the tunnel | Smooth, strength 3 | Level |
+|---:|---|---|
+| 2 m | the tunnel is filled | the ceiling comes down 0.2 m |
+| 4 m | the ceiling comes down 1.2 m | nothing |
+| 6 m | the ceiling comes down 0.4 m | nothing |
+
+Level reaches only as far as its brush. On a cave's floor it did no harm here; on the ceiling it leaves a slab hanging in the
+cave. The rule for walls and ceilings, along the touched surface, has to cover the top of the hill as well.
 
 ## Done looks like
 

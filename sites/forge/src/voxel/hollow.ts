@@ -10,7 +10,7 @@ export type Touched = "open" | "floor" | "other";
 /** Two samples of the field on either side of a surface decide where it lies: this far from it nothing moves it. */
 const CLEAR = 434, WALL = 250, STEP = 125;
 /** The largest ball under ground, and the smallest that still smooths something. */
-export const HOLLOW_MAX = 8000, HOLLOW_MIN = 750;
+export const HOLLOW_MAX = 8000, HOLLOW_MIN = 500;
 const around = Array.from({ length: 8 }, (_, i) => [[1, 0], [0.7071, 0.7071], [0, 1], [-0.7071, 0.7071], [-1, 0], [-0.7071, -0.7071], [0, -1], [0.7071, -0.7071]][i] as [number, number]);
 
 /** What a point on the ground belongs to. Open ground has nothing but air above it. */

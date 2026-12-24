@@ -124,3 +124,17 @@ it("keeps to its own surface in caves dug by hand", () => {
   }
   expect(strokes).toBeGreaterThan(20);
 });
+
+it("gets smaller where the hollow gets lower, without letting go, and still touches only the floor", () => {
+  // The same floor under a roof that comes down from 4 m to 2 m.
+  const world = normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: [{ id: 1, op: "dig", radiusMm: 2000, pointsMm: [[-9000, 6000, 0], [0, 6000, 0]] }, { id: 2, op: "dig", radiusMm: 1000, pointsMm: [[0, 5000, 0], [9000, 5000, 0]] }, { id: 3, op: "add", radiusMm: 300, pointsMm: [[-3000, 4100, 0]] }] });
+  const e = editor(world), g = fieldReader(world), y = (x: number) => floorNear(g, x, 4100, 0, 1500), was = all(world);
+  expect(e.begin(-4000, y(-4000), 0)).toBe(true);
+  const wide = e.inside.stroke!.s.radiusMm;
+  for (let x = -3500; x <= 4000; x += 500) e.extend(x, y(x), 0);
+  const { s } = e.inside.stroke!;
+  expect(s.radiusMm).toBeLessThan(wide);
+  expect(s.pointsMm.at(-1)![0]).toBeGreaterThan(3000);
+  expect(e.say).not.toHaveBeenCalled();
+  all(e.after()).forEach((col, i) => expect(col.slice(1)).toEqual(was[i]!.slice(1)));
+});

@@ -159,6 +159,7 @@ type Crossing = {
   answers:MeshAnswer[]; meshes:(THREE.Mesh|null)[]; edge:THREE.Group;
   dx:number; dz:number; stream?:BlossomTiles; consumed:boolean; shore?:ShoreGround;
 };
+const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.";
 export class Forge {
   bench?: import("./studio-bench.js").Workbench;
   closeStudio() {
@@ -1550,12 +1551,10 @@ export class Forge {
   private underGround(at:THREE.Vector3){
     const [x,y,z]=this.toMm(at),g=this.reader(this.editBase()),where=touched(g,x,y,z);
     if(where==="open")return;
-    if(where==="other")return "Under ground, Smooth works on the floor for now, not on walls and ceilings.";
+    if(where==="other")return FLOOR_ONLY;
     const brush=Math.round(this.radiusM*1000), first=room(g,x,y,z,brush);
-    const most=first<HOLLOW_MIN ? first : room(g,x,this.sculptPoint(at,first)[1],z,first);
-    // The hollow gets narrower and wider along the way: leave some room for that.
-    const radius=most<brush ? Math.floor(most*.8) : most;
-    return radius<HOLLOW_MIN && radius<brush ? "It is too narrow here for Smooth. Try the middle of the floor." : {radius};
+    const radius=first<HOLLOW_MIN ? first : room(g,x,this.sculptPoint(at,first)[1],z,first);
+    return radius<HOLLOW_MIN && radius<brush ? NARROW : {radius};
   }
   /** `under`: the radius of a stroke under ground, which keeps to the floor of its hollow. */
   private sculptPoint(at:THREE.Vector3,under=this.stroke?.under?this.stroke.s.radiusMm:undefined){
@@ -1566,12 +1565,18 @@ export class Forge {
       smoothTarget(under===undefined?g.top:floorOf(g,p[0],p[1],p[2]),p[0],p[1],p[2],under??Math.round(this.radiusM*1000))));
     return p;
   }
-  /** Why a smooth stroke can't go on to this place. */
+  /** Why a smooth stroke can't go on to this place. Under ground it may get smaller here. */
   private leaves(st:{s:Stroke;under?:boolean},at:THREE.Vector3,y:number){
     const [x,h,z]=this.toMm(at),g=this.reader(this.editBase()),where=touched(g,x,h,z);
     if(!st.under)return where==="open" ? undefined : "The ground under the hill needs a stroke of its own.";
-    if(where==="other")return "Under ground, Smooth works on the floor for now, not on walls and ceilings.";
-    return room(g,x,y,z,st.s.radiusMm)<st.s.radiusMm ? "It gets narrower here. Let go and start again with this brush." : undefined;
+    if(where==="other")return FLOOR_ONLY;
+    const radius=room(g,x,y,z,st.s.radiusMm);
+    if(radius<HOLLOW_MIN && radius<st.s.radiusMm)return NARROW;
+    // The hollow is lower or narrower here: the whole stroke gets smaller, and goes on. What it no longer reaches is drawn again.
+    if(radius<st.s.radiusMm){
+      this.preview({...st.s,pointsMm:st.s.pointsMm.slice()});
+      st.s.radiusMm=radius;
+    }
   }
   extend(at: THREE.Vector3): void {
     if(this.elevation.hand!==undefined)return this.elevation.extend(at);
