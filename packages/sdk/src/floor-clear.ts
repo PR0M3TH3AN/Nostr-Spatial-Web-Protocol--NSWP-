@@ -17,7 +17,7 @@ export interface FloorClearOptions {
 }
 
 /** Triangles in a run, for a large still mesh: runs of them in order, each with its box, are tried before them. */
-const RUN = 128;
+export const RUN = 128;
 interface Runs {
   /** Each run's box, in the geometry's own space, six numbers a run (min xyz, max xyz). */
   boxes: Float32Array;
@@ -25,7 +25,7 @@ interface Runs {
 }
 const runsOf = new WeakMap<THREE.BufferGeometry, Runs>();
 /** A large still mesh's triangles cut into runs, worked out once for its geometry. */
-const runsFor = (g: THREE.BufferGeometry): Runs => {
+export const runsFor = (g: THREE.BufferGeometry): Runs => {
   const known = runsOf.get(g);
   const position = g.attributes.position as THREE.BufferAttribute;
   const triangles = (g.index ? g.index.count : position.count) / 3;
