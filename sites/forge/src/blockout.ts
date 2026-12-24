@@ -436,6 +436,8 @@ export class Blockout {
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
+  /** The sea's level in metres, where there is one. */
+  get seaM(){ const mm=this.plan?.wet ? this.plan.sea??openSea(this.plan,true) : undefined; return mm===undefined ? undefined : mm/1000; }
   /** Whether there is a sea here, with or without rivers and lakes beside it. */
   isSea(){ return !!this.plan?.wet && (this.plan.sea!==undefined || openSea(this.plan,true)!==undefined); }
   private bindLandscape(maps?:RegionMaps){

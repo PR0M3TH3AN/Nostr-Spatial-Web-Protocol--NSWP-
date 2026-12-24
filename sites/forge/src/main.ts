@@ -38,6 +38,7 @@ import { short } from "./test-readout.js";
 import { doorAt, readLevel, visit } from "./doors.js";
 import { testMapAt, testMaps } from "./test-maps.js";
 import { arrive } from "./carried-test.js";
+import { costPages, costsBefore } from "./costs.js";
 import { drawSmall, partsBefore } from "./size-test.js";
 import { entryPoint, defaultEntrance } from "./entities.js";
 declare const __forgeErrorSharing: boolean;
@@ -112,7 +113,7 @@ void startWorld({
     // controllers before the recipe loads or a window animation frame runs.
     const xr = kit.editorXR?.();
     // Before VR begins: a running headset can't change its picture's size.
-    if (xr && stress640 && came?.test === "size" && partsBefore(came.parts).length === 1) drawSmall(xr);
+    if (xr && stress640 && (came?.test === "size" && partsBefore(came.parts).length === 1 || came?.test === "costs" && costPages[costsBefore(came.parts).length]?.size === .75)) drawSmall(xr);
     const hands: (XRInputSource | null)[] = [null, null];
     if (xr) for (const i of [0, 1]) {
       const ray = xr.getController(i);
