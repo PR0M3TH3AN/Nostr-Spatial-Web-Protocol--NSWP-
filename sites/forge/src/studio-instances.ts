@@ -43,6 +43,7 @@ class Batch {
         // Preserve authored blend order on translucent finishes.
         const Draw = !Array.isArray(m.material) && !m.material.transparent ? ViewInstances : T.InstancedMesh;
         const draw = new Draw(m.geometry, m.material, 64);
+        if (draw instanceof ViewInstances) draw.roomed = true;
         draw.name = "forge-object-" + asset.hash;
         if (curved) draw.userData.detail = detail;
         draw.visible = false;
@@ -52,6 +53,7 @@ class Batch {
     if (this.levels[2].length > 1 && !this.parts.meshes.some(m => m.material.transparent)) {
       const { geometry, material } = this.parts.miniature();
       const draw = new ViewInstances(geometry, material, 64);
+      draw.roomed = true;
       draw.name = "forge-object-" + asset.hash;
       draw.userData.detail = 0;
       draw.visible = false;

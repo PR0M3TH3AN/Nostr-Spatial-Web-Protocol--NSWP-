@@ -586,6 +586,7 @@ export class Displays {
               16,
             );
             this.caps.name = "Forge push buttons";
+            this.caps.userData.roomed = "whole";
             this.group.add(this.caps);
           }
           this.targets.push(t);
@@ -598,6 +599,7 @@ export class Displays {
       map.colorSpace = T.SRGBColorSpace;
       this.mesh = new T.Mesh(g, new T.MeshBasicMaterial({ map, alphaTest: 0.4, toneMapped: false }));
       this.mesh.name = "Forge panels";
+      this.mesh.userData.roomed = "spots";
       this.group.add(this.mesh);
     }
     this.render();
@@ -680,6 +682,7 @@ export class Displays {
       if (!this.props) {
         this.props = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), 16);
         this.props.name = "Forge gates and props";
+        this.props.userData.roomed = "whole";
         this.group.add(this.props);
       }
       const w = p.width / 1000,

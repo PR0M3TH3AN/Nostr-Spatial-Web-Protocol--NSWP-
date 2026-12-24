@@ -23,6 +23,9 @@ import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
+import { viewCentre } from "./editor-eye.js";
+import { RoomSight } from "./room-sight.js";
+import { Leading, drawnFirst } from "./room-draws.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
@@ -1000,6 +1003,67 @@ export class Blockout {
       }
     }
   }
+  // Rooms that can't be seen from here (room-sight.ts). Their boxes go behind the others in the same draw, and the picture
+  // stops before them. The shadow pass, collision and the light worked out ahead go on with every box.
+  readonly sight=new RoomSight();
+  private readonly leading=new Leading(this.boxes);
+  private sightAt=-1;
+  private unsplit=true;
+  /** Before the picture is drawn, once for both eyes. Nothing when every room has to be drawn. Always followed by looked(). */
+  look(camera:THREE.Camera, walking:boolean) {
+    const s=this.sight;
+    if(!s.on || !walking || this.roofs.cutaway || this.groundCutaway || this.masked.length){
+      s.stats.all=s.on?"editing":"off";
+      return;
+    }
+    if(this.sightAt!==this.structureRevision && !this.prepareSight(camera))return;
+    s.stats.pieces=s.stats.piecesAll=this.boxes.count;
+    if(!s.look(camera,this.sightInverse.copy(this.model.matrixWorld).invert()))return;
+    if(s.settle() || this.unsplit){
+      this.unsplit=false;
+      this.leading.last=this.splitBoxes(s.drawn);
+      this.roofs.split(s.drawn);
+    }
+    s.stats.pieces=this.leading.use=this.leading.last;
+    for(const l of this.roofs.leading)l.use=l.last;
+    return s;
+  }
+  looked(){
+    this.leading.use=-1;
+    for(const l of this.roofs.leading)l.use=-1;
+  }
+  private readonly sightInverse=new THREE.Matrix4();
+  private sightSteps?:{at:number;next:Generator<void,void>};
+  /** Works out a new building's holes, 1.5 ms in each frame, from when somebody stands in it. Until then all of it is drawn. */
+  private prepareSight(camera:THREE.Camera) {
+    const s=this.sight,at=this.structureRevision;
+    viewCentre(camera,this.tmp);
+    this.model.worldToLocal(this.tmp);
+    let inside=false;
+    for(const r of this.ranges)if(r.bounds.distanceToPoint(this.tmp)<.1){inside=true;break;}
+    s.stats.all=inside?"getting ready":"outside";
+    if(!inside)return false;
+    if(this.sightSteps?.at!==at)this.sightSteps={at,next:s.steps(this.state.blocks,this.state.joints)};
+    const end=performance.now()+1.5;
+    while(performance.now()<end)if(this.sightSteps.next.next().done){
+      this.sightSteps=undefined;
+      this.sightAt=at;
+      this.unsplit=true;
+      return true;
+    }
+    return false;
+  }
+  private splitBoxes(drawn:Uint8Array) {
+    // Every attribute that moves with a box has to be in this list.
+    return drawnFirst([this.boxes.instanceMatrix,this.boxes.instanceColor!,this.finishKind,this.planCenter],this.boxes.count,drawn,
+      slot=>this.colliders[this.owners[slot]].index,(a,b)=>{
+        const left=this.owners[a],right=this.owners[b];
+        this.slots[left]=b;
+        this.slots[right]=a;
+        this.owners[a]=right;
+        this.owners[b]=left;
+      });
+  }
   private lastOverview=false;
   private lastEditing=false;
   private lastSelected=-1;
@@ -1055,6 +1119,7 @@ export class Blockout {
         first=Math.min(first,slot);
       }
     }
+    if(first<Infinity)this.unsplit=true;
     if (first<this.boxes.count) {
       for (const attr of [this.boxes.instanceMatrix,this.boxes.instanceColor!,this.finishKind,this.planCenter]) {
         // Keep outstanding drag/mask ranges until the renderer consumes them.

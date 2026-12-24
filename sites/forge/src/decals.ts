@@ -172,6 +172,7 @@ export class Stickers {
     ));
     if (!mesh.parent) this.group.add(mesh);
     mesh.name = "forge-decals";
+    mesh.userData.roomed = "spots";
     mesh.visible = true;
     mesh.geometry.dispose();
     const g = (mesh.geometry = new T.BufferGeometry());

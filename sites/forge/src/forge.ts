@@ -25,6 +25,7 @@ import { EditorPreview } from "./editor-preview.js";
 import { TerrainBatches, terrainMesh } from "./terrain-batches.js";
 import { HorizonRender } from "./horizon-render.js";
 import { Visibility } from "./visibility.js";
+import { RoomDraws } from "./room-draws.js";
 import { detailReading } from "./performance.js";
 import {FrameBudget} from "./frame-budget.js";
 import {TestClock} from "./test-readout.js";
@@ -165,6 +166,7 @@ export class Forge {
   private readonly objects=new PlacedModels(this.group);
   readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
+  private readonly roomDraws = new RoomDraws();
   readonly terrainStats={reduced:0,triangles:0,full:0};
   readonly frameBudget=new FrameBudget();
   private terrainLoad=0;
@@ -3091,6 +3093,8 @@ export class Forge {
       this.blockout.coatings.shade.probes.end();
       this.terrainBatches.end();
       this.visibility.end(this.group);
+      this.roomDraws.end();
+      this.blockout.looked();
       after.apply(this.kit.scene, args);
       if(args[0].xr.isPresenting || !args[0].getRenderTarget())this.preparing?.frame();
       if(this.pen.enabled) this.pen.capture(args[0]);
@@ -3107,7 +3111,11 @@ export class Forge {
       this.blockout.atmosphere.before(renderer,this.view.active || preview);
       if (this.group.visible) {
         const sky=this.blockout.atmosphere;
-        const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity);
+        // Only the visitor's own picture leaves rooms out, never a reflection, a thumbnail or the editor's table.
+        const own=renderer.xr.isPresenting ? camera===renderer.xr.getCamera() : !renderer.getRenderTarget();
+        const sight=this.blockout.look(camera, own && this.playing && !this.view.active && !this.bench?.active && !preview);
+        const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity, sight);
+        this.roomDraws.begin(this.group, sight, !sky.terrainShadowsCached());
         this.terrainBatches.begin(this.group,this.tiles && sky.terrainShadowsCached() ? frustum : undefined);
       }
       if (preview) this.previewMode.begin(this.kit.scene, this.group, this.blockout.water, this.previewExclusions());
