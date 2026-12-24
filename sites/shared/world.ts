@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
 import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
-import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
+import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, SAID_MORE, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
@@ -2300,7 +2300,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // The surface under the initial press owns the gesture through release.
       capture = undefined;
       if (handle.xrEditor?.() && crossing.state === "none") {
-        const hit = xrConsole.pick(raycaster);
+        let hit = xrConsole.pick(raycaster);
+        // A door or a thing behind the word More has this press (`menus.pick`), from its start to its release.
+        if (hit === SAID_MORE && !menus.pick(raycaster)) hit = null;
         const grab = hit && !sliderDrag && !panels?.keyboard.open && xrConsole.grabSlider?.(hit);
         if (grab) {
           const grip = renderer.xr.getControllerGrip(i);
