@@ -112,7 +112,8 @@ export function pressMenu(controls: Controls, d: MenuDrawing, id: string, o: Pre
   } else if (item?.kind === "field" && o.ask) {
     // A row to type in: the keyboard asks for the words, and they go where the flat menu's box sends them.
     void o.ask({ id, does: rowDoes(item), ...(item.holds ? { value: item.holds } : {}), title: `${item.label}: what you type goes to ${view.title}.`, maxLength: MENU_LIMITS.field }).then((text) => {
-      if (text?.trim()) controls.run(item.id, text);
+      // A field that held something, cleared: its row is told so, with nothing in it.
+      if (text?.trim() || (text !== null && item.holds)) controls.run(item.id, text);
     });
   } else if (item?.kind === "slider" && item.slider) {
     // A song's bar: pressed along, it is moved to there.

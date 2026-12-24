@@ -181,6 +181,7 @@ export function doorRows(
     row({
       id: "fg-door-" + key,
       kind: "field",
+      holds: () => draft()[key] ?? "",
       label: () => label + " · " + (draft()[key] || max + " characters"),
       act(v) {
         draft()[key] = (v ?? "").trim().slice(0, max);
@@ -219,6 +220,7 @@ export function doorRows(
   row({
     id: "fg-door-alt",
     kind: "field",
+    holds: () => selected()?.alt ?? "",
     hidden: () => !selected(),
     label: () => "Picture or clip description · " + (selected()?.alt || ""),
     act(v) {

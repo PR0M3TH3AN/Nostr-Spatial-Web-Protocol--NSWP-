@@ -100,7 +100,7 @@ export function ruleTools(
     const title = v?.trim();
     if (!title || title.length > 40) throw Error("Enter an objective of 1–40 characters.");
     r.title = title;
-  }), objective, { kind: "field" });
+  }), objective, { kind: "field", holds: () => card()?.title ?? "" });
   row("shared", "One completion per room. Use steady switches. Add Menu to show progress.", () => {}, objective, { kind: "line" });
   function number(key: "input" | "area" | "cue" | "require" | "channel", title: string, first: number) {
     row(key, title, v => edit(r => {

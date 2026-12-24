@@ -31,7 +31,7 @@
    - Between two keys it is the nearer one. Cancel, Done and the like are only ever pressed on themselves.
    - Each hand has the menus' white light on its own key, brighter as it is pressed, and each hand feels its keys.
    - Delete held down goes on, after a while word by word. So does an arrow in a terminal.
-   - A row that is typed into can say what it holds now (`holds`), and the keyboard opens with it.
+   - A row that is typed into can say what it holds now (`holds`), and the keyboard opens with it. The Forge's rows do.
    - `trials/typing-in-vr.mjs` types one sentence with hands that sway and dip, and counts the letters that go wrong.
 2. **The new keys, on the menu's sheet:** the menu's field with a cursor, a row for numbers, arrows, more signs, a wide Speak key.
    Built 2026-12-23 together with step 3, not yet in a release and not tried on a Quest (`packages/sdk/src/key-sheet.ts`):

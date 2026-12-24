@@ -123,7 +123,7 @@ export interface UiAction {
   copy?: Text;
   /**
    * For a "field" row: what it holds now. A headset's keyboard opens with it, so that one letter of a name is mended
-   * without typing all of it again. Read by this page alone: no word of the menu's port carries it.
+   * without typing all of it again; cleared there and sent, `act` is given "". Read by this page alone: no word of the menu's port carries it.
    */
   holds?: Text;
   /** For a "field" row: the word on the key that ends the writing in a headset, short: "Search", "Rename". Left out, by its label, or "Done". */

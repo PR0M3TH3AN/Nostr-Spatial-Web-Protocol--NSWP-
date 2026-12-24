@@ -74721,7 +74721,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       );
     } else if (item?.kind === "field" && o.ask) {
       void o.ask({ id: id2, does: rowDoes(item), ...item.holds ? { value: item.holds } : {}, title: `${item.label}: what you type goes to ${view2.title}.`, maxLength: MENU_LIMITS.field }).then((text2) => {
-        if (text2?.trim()) controls2.run(item.id, text2);
+        if (text2?.trim() || text2 !== null && item.holds) controls2.run(item.id, text2);
       });
     } else if (item?.kind === "slider" && item.slider) {
       const L2 = d.sheetLayout;

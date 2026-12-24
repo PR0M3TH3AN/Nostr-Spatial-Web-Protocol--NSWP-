@@ -1543,7 +1543,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   const mine = () => (history && selected?.event && who && older ? keptName(older, selected.event) : undefined);
   add({ id: "fg-keep-now", kind: "line", icon: "check", hidden: () => none() || !mine(), act() {}, label: () => "Kept as “" + mine() + "”" });
-  add({ id: "fg-keep", kind: "field", icon: "save", label: () => (mine() ? "Another name" : "Keep this version"), hidden: () => none() || mine() === undefined,
+  add({ id: "fg-keep", kind: "field", holds: () => mine() ?? "", icon: "save", label: () => (mine() ? "Another name" : "Keep this version"), hidden: () => none() || mine() === undefined,
     act(name) {
       const words = title(name ?? "");
       if (!words) return c.say("Type a name for this version.");
@@ -1933,7 +1933,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     valid();
     status="Review your public door details.";
   });
-  add({id:"fg-door-title",kind:"field",hidden:()=>!editingDoor(),label:()=>"Door name · "+confirm?.info.name,
+  add({id:"fg-door-title",kind:"field",holds:()=>confirm?.info.name??"",hidden:()=>!editingDoor(),label:()=>"Door name · "+confirm?.info.name,
     act(v){if(confirm&&v?.trim()&&title(v)){confirm.info.name=title(v);c.add();}}});
   doorRows(add,editingDoor,()=>c.add(),
     ()=>doorAction("Capturing the entrance…",async(draft,valid)=>draft.capture(await f.captureEntrance(valid))),

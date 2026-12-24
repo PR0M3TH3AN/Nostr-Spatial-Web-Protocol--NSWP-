@@ -727,6 +727,7 @@ off. The console's own rows are written the same way.
 - **No place among the keys types nothing:** between two it is the nearer. Never one that ends the writing.
 - Each hand has the menus' white light on its own key, brighter as it is pressed. Delete, and a terminal's arrows, go on while held.
 - **A row that is typed into opens with what it holds** where it says so: `holds: () => sign.words` on a `kind: "field"` row.
+  Cleared there and sent, that row's `act` is given `""`; a row that holds nothing is never sent empty words.
   It stays in the page: a client above is never told it.
 - **A real keyboard types into it too,** and so does a paste. While it is up,
   nothing behind hears the keys: no walking, no shortcuts.

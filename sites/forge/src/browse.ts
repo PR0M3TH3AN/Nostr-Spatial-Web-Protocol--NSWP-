@@ -126,6 +126,7 @@ export function browser(kit: WorldKit, busy: () => boolean, edit: (row: Listing,
   add({
     id: "fg-query",
     kind: "field",
+    holds: () => search,
     label: () => (search ? "Search · " + search : "Search worlds or creators"),
     hidden: details,
     act(s) {

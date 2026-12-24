@@ -223,6 +223,23 @@ describe("a field of the menu, written in", () => {
     expect(w.keyboard.info().value).toBe("Ow");
   });
 
+  it("opens with what it holds, and cleared, says so to its row; one that held nothing is not sent empty", async () => {
+    const w = world();
+    const got: (string | undefined)[] = [];
+    w.controls.add({ id: "sign", section: "play", kind: "field", label: "Words of the sign", holds: () => "Hi", act: (typed) => void got.push(typed) });
+    w.press("Words of the sign");
+    w.frames(1);
+    expect(w.keyboard.info().value).toBe("Hi");
+    w.strike("clear", "done");
+    await new Promise((r) => setTimeout(r));
+    expect(got).toEqual([""]);
+    w.press("Search the songs");
+    w.frames(1);
+    w.strike("done");
+    await new Promise((r) => setTimeout(r));
+    expect(w.ran).toEqual([]);
+  });
+
   it("goes on on a sheet of its own where a page puts the menu away for a keyboard, as pages did", () => {
     const w = world({ olderPage: true });
     w.press("Search the songs");

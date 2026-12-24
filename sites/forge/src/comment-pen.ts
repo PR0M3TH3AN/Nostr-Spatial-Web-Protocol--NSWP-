@@ -611,7 +611,7 @@ export class CommentPen {
         this.status = "";
       },
       idle,
-      { kind: "field" },
+      { kind: "field", holds: () => this.note ?? "" },
     );
     row(
       "step-headset",
