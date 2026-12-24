@@ -72,7 +72,9 @@ menus.hide();
 `world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
 line hangs low in view, in front of the room, so More gives way to a door, a button or a thing behind it: say those with `what`,
 and the same press then goes to them. The rest of the line takes no press. **A page that asks `xrConsole.pick` itself** does
-this by hand: where it answers `SAID_MORE`, look for a door or a button of your own on that ray, and press that first.
+this by hand: where it answers `SAID_MORE`, look for a door or a button of your own on that ray, and press that first. That holds for a page with `createMenuAim` as well: a
+null from `menus.pick` is final, so what you do next on that press mustn't ask `xrConsole.pick` again, or the door is lit and
+More is pressed.
 
 From `world`, return `{ what, hit }` where the line and dot should show
 (`pointsTo` says when), `{ what }` where not, or null for nothing. Say `what: "floor"` for the floor: a hand that hangs points
@@ -100,6 +102,9 @@ controls.add(
 ```
 
 A row that pays, signs or sends says `careful: true` itself, so that nothing else can ever decide it.
+
+**On a board of your own,** `carefulRow(row)` gives the kit's answer for a row, by its own `careful` and its `id`. Asked with only a label
+it always answers true, as no words say what a row does: decide it yourself there, or pass the row's own `careful`.
 
 The same goes for a button on a sheet you draw yourself (`WorldSheet`, `ConsolePanel`; give each its `label`, and `off: true`
 where it does nothing now) and for a crossing card's buttons (`careful: false` on "Back"). In the chat, a suggested answer's
