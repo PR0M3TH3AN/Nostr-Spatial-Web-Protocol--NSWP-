@@ -1,7 +1,9 @@
 import * as THREE from "three";
 
 import type { DoorSurface } from "./portal-threshold.js";
-import { hyperspaceClocks, hyperspaceField, mainDoorDetail, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_HEIGHT } from "./main-door.js";
+import { heldFront } from "./arrive.js";
+import { HYPERSPACE, hyperspaceClock, hyperspaceField } from "./hyperspace.js";
+import { mainDoorDetail, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_HEIGHT } from "./main-door.js";
 
 // One triangle per eye. Both views sample the same field in metres, including to the sides and behind.
 const vertexShader = `
@@ -61,8 +63,8 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
   shell.frustumCulled = false;
   shell.layers.enableAll();
   backdrop.add(shell);
-  // One depth-tested window shared by all ordinary doors. The same field extends beyond
-  // the pane in metres. The main door already draws it, including its own clock.
+  // One depth-tested window shared by all doors. The same field extends beyond the pane in metres. The main door's own
+  // runs faster, on a clock of its own: this one fades in over it too, so that nothing jumps as the visitor steps in.
   const profile = new THREE.Vector3();
   const blend = { value: 0 };
   const windowMaterial = new THREE.ShaderMaterial({
@@ -99,6 +101,8 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
     if (drawn === scene) views.add(eye);
   };
   const clear = new THREE.Color();
+  const ground = new THREE.Color(`rgb(${HYPERSPACE.ground.join(",")})`);
+  const clock = hyperspaceClock();
   const foreground = new THREE.Scene();
   foreground.name = "nswp-crossing-controls";
   let available = true;
@@ -106,7 +110,7 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
     approach(surface?: DoorSurface, side: number = 1, mix = 0) {
       approaching = false;
       // Retain the destination picture until close. Retreat reverses the blend.
-      if (!surface || mix <= .56 || hyperspaceClocks.has(surface.frame)) return;
+      if (!surface || mix <= .56) return;
       const { frame, profile: p } = surface;
       profile.set(p.width / 2, p.height, p.shape === "rect" ? p.height : p.spring);
       blend.value = THREE.MathUtils.smoothstep(mix, .56, .96);
@@ -115,10 +119,10 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
       pane.matrixWorldNeedsUpdate = true;
       approaching = true;
     },
-    world(renderer: THREE.WebGLRenderer, draw: () => void, step: number) {
+    world(renderer: THREE.WebGLRenderer, draw: () => void, moving: boolean, step: number) {
       if (!approaching || !available) return draw();
       uniforms.uLayers.value = renderer.xr.isPresenting ? 2 : layers;
-      uniforms.uTime.value += Math.min(.1, Math.max(0, step));
+      uniforms.uTime.value = clock(step, moving);
       scene.add(pane);
       try { draw(); } finally { pane.removeFromParent(); }
     },
@@ -138,8 +142,6 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
           normal.multiplyScalar(-side);
           front.copy(normal);
         }
-        const clock = hyperspaceClocks.get(gate);
-        if (clock) uniforms.uTime.value = clock();
         origin.set(0, (surface?.profile.height ?? MAIN_DOOR_HEIGHT) / 2, 0).applyMatrix4(gate.matrixWorld);
       }
       // The rig may be placed at a new spawn while covered. Follow that transform only,
@@ -148,6 +150,15 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
       else inverse.identity();
       localOrigin.copy(origin).applyMatrix4(inverse);
       localFront.copy(front).transformDirection(inverse);
+    },
+    /** The quiet room (arrive.ts) drew these stars in this session before now: they go on running the same way. */
+    goOn(renderer: THREE.WebGLRenderer) {
+      const held = renderer.xr.isPresenting ? heldFront() : null;
+      if (!held) return;
+      renderer.xr.updateCamera(camera as THREE.PerspectiveCamera);
+      localOrigin.setFromMatrixPosition(camera.matrixWorld);
+      if (camera.parent) localOrigin.applyMatrix4(inverse.copy(camera.parent.matrixWorld).invert());
+      localFront.set(held[0], 0, held[1]);
     },
     warm(renderer: THREE.WebGLRenderer) {
       try {
@@ -186,7 +197,7 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
         renderer.shadowMap.enabled = false;
         if (scissor) renderer.setScissorTest(false);
         if (opening <= 0) {
-          renderer.setClearColor(0x050d20, 1);
+          renderer.setClearColor(ground, 1);
           renderer.clear(true, true, true);
         }
         uniforms.opening.value = opening;
@@ -198,7 +209,7 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
           front.transformDirection(camera.parent.matrixWorld);
         }
         uniforms.uLayers.value = renderer.xr.isPresenting ? 2 : layers;
-        if (moving) uniforms.uTime.value += Math.min(.1, Math.max(0, time));
+        uniforms.uTime.value = clock(time, moving);
         if (available) {
           try {
             renderer.render(backdrop, camera);

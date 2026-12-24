@@ -327,7 +327,8 @@ export function createChamber(accent: THREE.ColorRepresentation, opts: { textCol
 export interface CrossingOptions {
   /** Wormhole callers must draw through renderFrame, including while the world is not ready. */
   style?: "chamber" | "wormhole";
-  /** Moving streaks are opt-in in a headset. Motion preferences always win. */
+  /** False holds the streaks still. Left out, they move for as long as the crossing lasts, in a headset too, unless the
+   *  visitor or their device asks for less motion: that always wins. */
   animated?: boolean;
   /** Restore a safe scene and dismiss, or offer recovery while the cover stays opaque. */
   onFailure?: (error: unknown) => void;
@@ -462,6 +463,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
   let hold: (() => boolean) | undefined;
   let shut: (() => void) | null = null;
   const moves = () => (o.motion?.() ?? true) && (!tunnel || !prefersReducedMotion());
+  /** The stars move from the door gone into to the one come out of, waiting or not (docs/backlog/hyperspace-never-stops.md). */
+  const streaming = () => o.animated !== false && moves();
   const at = new THREE.Vector3();
   const facing = new THREE.Vector3();
 
@@ -793,7 +796,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
     renderFrame(renderer, drawWorld) {
       const mode = frameMode();
       if (!tunnel) return drawWorld();
-      if (mode === "world") return tunnel.world(renderer, drawWorld, moves() ? fieldStep : 0);
+      if (mode === "world") return tunnel.world(renderer, drawWorld, streaming(), fieldStep);
       const id = generation;
       let tested = false;
       try {
@@ -807,8 +810,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
       }
       // Even the first successful probe is fully covered. Reveal starts with the next view set.
       const opening = mode === "reveal" && id === generation ? Math.min(1, since / OPEN) : 0;
-      const moving = moves() && (o.animated ?? !renderer.xr.isPresenting) && !model.up && !failure && since < 1.5 && state !== "none";
-      tunnel.draw(renderer, opening, moving, fieldStep, mode === "cover" ? shownSign() : null, model.up ? cardMesh : null,
+      if (state === "arriving") tunnel.goOn(renderer);
+      tunnel.draw(renderer, opening, streaming(), fieldStep, mode === "cover" ? shownSign() : null, model.up ? cardMesh : null,
         mode === "cover" && (model.up || failure || o.showControls?.()) ? o.keep : undefined);
       if (tested && id === generation) {
         try {

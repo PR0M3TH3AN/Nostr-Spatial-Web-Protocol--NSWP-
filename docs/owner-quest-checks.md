@@ -111,6 +111,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
+- **149. The stars never stop between two worlds** (three minutes; once the next kit release is live): walk through five doors in a
+  row in BitBrowser. See 149 below.
 - **148. Typing is part of the menu** (four minutes; once the next kit release is live): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -2947,3 +2949,18 @@ space sucks", and "it should look like and intigrate with the bitportal menus." 
 
 **Say:** whether the keys are the right size and at the right distance, whether a letter ever came out wrong, and whether Speak got
 your words right.
+
+## 149. The stars never stop between two worlds (three minutes; once the next kit release is live)
+
+You wrote on 24 December: "there's like a pause and a glitch where it just kind of goes dark for a second and the hyperspace
+animation does not continue to play". This is the kit's half: the world you leave and the world you arrive at. What BitBrowser shows
+between the two is its own next step, so a short change there is still expected. Not tried on a Quest.
+
+1. In BitBrowser, in VR, walk through a door to another world. **Right:** the stars close round you and keep moving until the page
+   changes. They no longer stand still.
+2. Watch the first moment of the new world. **Right:** the same stars, moving, with "Arriving at …" readable in front of them. Not a
+   plain dark blue room.
+3. Go through four more doors, two of them back to worlds you have just been in.
+
+**Say:** whether the stars ever stood still or stuttered, and in which world; whether the pace feels gentle or too fast; and whether
+any of it made you feel unwell.

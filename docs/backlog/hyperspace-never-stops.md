@@ -6,7 +6,8 @@
   prefetch the website until it's completely ready to go while the animation is playing around the player, and then load
   in the next site and have the exit portal open up?"
 - **Who:** the NSWP builder (steps 1 and 2), BitBrowser (steps 3 and 5), BitPortal (step 4).
-- **State (2026-12-24):** the causes were read in the code, not measured on a headset. Nothing is built.
+- **State (2026-12-24):** steps 1 and 2 are built in the kit (`packages/sdk/src/hyperspace.ts`), tried in made-up headsets, not
+  yet on a Quest. The recipe is with BitBrowser for step 3. Steps 4 and 5 are not begun.
 - **Related:** [bitbrowser-crossing-stays-in-vr](bitbrowser-crossing-stays-in-vr.md),
   [arrive-immersive-at-once](arrive-immersive-at-once.md), [doors-straight-through](doors-straight-through.md),
   [the crossing's own page](../wormhole-crossing.md).
@@ -50,6 +51,13 @@ Steps 1 to 3 take the dark moment away. Steps 4 and 5 take away the change of pa
 - A world loading out of sight makes no sound, joins no room, asks for nothing and counts no visit until it is shown.
 - A world that doesn't come, or takes too long, says so among the stars with the way back. Nobody waits without words.
 - Two worlds at once need memory. Where there is too little, steps 4 and 5 fall back to steps 1 to 3.
+
+## Left over from steps 1 and 2
+
+- **A world made in another engine** (the Godot addon) covers its start with a still drawing in HTML
+  (`packages/sdk/src/engine-crossing.ts`): still on a screen too, on the old dark ground.
+- **`nswp-sdk/arrive` is meant to be light, and brings about 100 KB of web address endings** that it never uses: `settings.ts`
+  is brought in, and with it the whole of `@nswp/core`. Taking them out would let the room stand sooner on a first visit.
 
 ## Done looks like
 

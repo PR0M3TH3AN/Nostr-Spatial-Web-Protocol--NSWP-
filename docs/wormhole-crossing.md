@@ -35,8 +35,9 @@ arrival field or room message. Existing chamber callers retain the old rendering
 The main place's hyperspace and the travel scene share the same streak distribution,
 colour, stars and metric depth calculations. Ordinary doors retain their pictures at
 a distance. Near one, one depth-tested window blends in the field behind that aperture.
-Backing up restores the picture. At the main door the existing material supplies the
-preview and its clock carries over. The complete field extends in both directions.
+Backing up restores the picture. The main door's own streaks run faster, on a clock of
+their own: the window blends in over them too, so nothing jumps at the threshold.
+The complete field extends in both directions.
 There is no enclosing geometry, panorama, second framebuffer or extra network room.
 Both eyes trace from their own positions. The origin follows a change of rig coordinates
 under cover, while head motion stays relative to the same particles. Test the six views,
@@ -53,10 +54,33 @@ and input readiness. A rejected promise or failed draw keeps coverage and offers
 Use `probeWhileHeld` for scenes that need a frame to complete preparation.
 
 In reference worlds `?crossing=legacy` selects the old chamber and proximity check.
-A headset holds the two particle layers still during transit by default. Head motion continues to change their perspective. Test moving streaks with `?crossing=animated`
-only when motion is allowed. Verify warm and cold routes on Quest 3S, including twenty
+`?crossing=static` holds the streaks still, for comparing. Verify warm and cold routes on Quest 3S, including twenty
 consecutive trips. Compare missed intervals, application and display cadence, time
 covered, heat and memory at equal settings. Browser simulation cannot certify display.
+
+## The same stars all the way
+
+The streaks move from the door gone into to the door come out of, on a screen and in a
+headset, however long the crossing waits (the owner, 2026-12-24; it replaces the still
+field of 2026-12-18). Always at one gentle pace: they never speed up, turn or tilt.
+
+- `packages/sdk/src/hyperspace.ts` is the whole recipe, with no three.js: the pattern,
+  its pace, its ground colour, and shaders for a page that draws it by itself.
+- **The clock of the day is the pattern's clock** (`hyperspaceTime`), so pages agree with
+  nothing passed between them. `hyperspaceClock` evens it out from frame to frame.
+- **The quiet room draws them from its first frame** (`arriveImmersive({ style: "wormhole" })`),
+  in WebGL of its own, while the world is built. Until its shader is ready it shows the
+  pattern's plain ground colour, never a darker one. The world's own crossing goes on the way
+  the room's stars ran.
+- **Still for less motion:** the device's `prefers-reduced-motion`, or Motion off in the
+  visitor's menu, kept here or brought with them (`settings.motion`). They then stand at
+  the same place on every page. `animated: false` on `createCrossing` holds them still too.
+- A page that is busy building draws no frames, and the stars stand still with it. Keep
+  each piece of work short. `trials/arrive-immersive.mjs` prints the longest standstill
+  and what caused it.
+
+A page from an older kit, and a cover drawn in HTML over another engine's game, still show
+their own.
 
 ## Room behavior
 
