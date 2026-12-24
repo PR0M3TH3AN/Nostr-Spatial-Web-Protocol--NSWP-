@@ -114,12 +114,19 @@ it("keeps 45 cm between the entrance and an opening beside it", () => {
   const beside = (offset: number, make = room) => make({ doorWidth: 3000, openings: [{ wall: make === room ? "+Z" : 0, offset, width: 1000, sill: 900, height: 1200 }] });
   for (const make of [room, traced]) {
     no(beside(2450, make)).not.toThrow();
-    no(beside(2449, make)).toThrow("needs more room");
+    no(beside(2449, make)).toThrow(`Opening 1 on wall ${make === room ? "+Z" : 1} is too close to the entrance, which keeps the middle 3 m of its wall and 45 cm beside it.`);
     const b = make({ doorWidth: 3000 });
     placeOpening(b, make === room ? "+Z" : 0, false);
     expect(Math.abs(b.openings![0]!.offset) - b.openings![0]!.width / 2).toBeGreaterThanOrEqual(1950);
     no(b).not.toThrow();
   }
+});
+
+it("names the entrance where a short traced wall holds only that", () => {
+  // 2.2 m: enough for the door, but not for the frame at both ends that an opening on the same wall asks for.
+  const short = (offset: number) => room({ w: 4000, sketch: { points: [[1000, 0], [3200, 0], [4000, 7000], [0, 7000]], entrance: 0 }, openings: [{ wall: 0, offset, width: 500, sill: 900, height: 1200 }] });
+  no({ ...short(0), openings: undefined }).not.toThrow();
+  for (const offset of [-400, 0, 400]) no(short(offset)).toThrow("The entrance on wall 1 keeps the middle 1.5 m of its wall, and that leaves no room for an opening beside it.");
 });
 
 it("leaves the trim around the opening, not in it", () => {

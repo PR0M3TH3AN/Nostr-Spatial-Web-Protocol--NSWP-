@@ -79,14 +79,24 @@ export function fitted(b:Block,wall:Host,length:number,margin:number,linked=fals
   const list=b.openings?.filter(o=>o.wall===wall);
   if(!list?.length)return;
   if(linked)throw Error("Reset the fitted openings before connecting this wall.");
-  const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill}));
-  const own=entrance(b);
-  if(wall===front(b))cuts.push({center:length/2,width:own.width,sill:0,head:own.height,door:true});
+  const name=typeof wall==="number"?wall+1:wall,own=entrance(b),middle="the middle "+own.width/1000+" m of its wall";
+  const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill})),given=[...cuts];
+  if(wall===front(b)){
+    // A short traced wall holds its entrance without the frame at both ends, and then nothing beside it.
+    // So below, the entrance always fits by itself: what fails first there is in the list, or has one of the list before it.
+    if(length/2-own.width/2<margin || length/2+own.width/2>length-margin)
+      throw Error("The entrance on wall "+name+" keeps "+middle+", and that leaves no room for an opening beside it.");
+    cuts.push({center:length/2,width:own.width,sill:0,head:own.height,door:true});
+  }
   cuts.sort((a,c)=>a.center-c.center);
   let left=margin;
   for(const [i,c] of cuts.entries()){
-    if(c.center-c.width/2<left || c.center+c.width/2>length-margin)
-      throw Error("Opening "+(i+1)+" on wall "+(typeof wall==="number"?wall+1:wall)+" needs more room between frames or corners.");
+    if(c.center-c.width/2<left || c.center+c.width/2>length-margin) {
+      // By its place in the room's own list, so that it can be found there. The entrance isn't in it.
+      const last=i?cuts[i-1]:undefined,door=[c,last].some(k=>k && !given.includes(k)),it=given.includes(c)||!last?c:last;
+      throw Error("Opening "+(b.openings!.indexOf(list[given.indexOf(it)])+1)+" on wall "+name+(door && c.center-c.width/2<left ?
+        " is too close to the entrance, which keeps "+middle+" and 45 cm beside it." : " needs more room between frames or corners."));
+    }
     left=c.center+c.width/2+450;
   }
   return cuts;

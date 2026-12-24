@@ -58,6 +58,9 @@ export const saysMine = (answer: string) => saysFull(answer) && /\byour\b/i.test
  */
 export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\b/i.test(words(answer));
 
+/** Another device saved this world meanwhile, from the same version before it: this save never takes its place. */
+export class Newer extends Error {}
+
 const HOUR = 3600_000, DAY = 24 * HOUR;
 /** When this browser last had saves signed, for an hour: BitLogin counts them, and doesn't say how many are left. */
 export class Signings {
@@ -164,11 +167,78 @@ export function overtaken(s: Sending, rows: Entry[]): boolean {
   const last = Math.max(s.info.date, s.then?.info.date ?? 0, ...its.filter((r) => from.has(r.root)).map((r) => r.date));
   return its.some((r) => r.date > last && !own.has(r.root));
 }
+const listOf = (names: string[]) => names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "");
+/** Several worlds sent with one press: which got in, and what to say about it. */
+export class Round {
+  private readonly open = new Map<string, string>();
+  private readonly public: string[] = [];
+  private readonly noRoom = new Map<string, string>();
+  private readonly failed: string[] = [];
+  private readonly stayed: string[] = [];
+  private inside = 0;
+  of: number;
+  constructor(rows: Pick<Entry, "world" | "name">[]) {
+    for (const r of rows) this.open.set(r.world, r.name);
+    this.of = this.open.size;
+  }
+  /**
+   * `how`: in the account; there, but on public relays alone; no relay has room for it just now; not at all; it stayed on
+   * this device, as another one saved a newer version (My Worlds tells of it); or no longer wanted, as it was deleted. Whether this world belongs to it.
+   */
+  heard(world: string, how: "in" | "public" | "full" | "failed" | "stayed" | "gone"): boolean {
+    const name = this.open.get(world) ?? this.noRoom.get(world);
+    if (name === undefined) return false;
+    this.open.delete(world);
+    this.noRoom.delete(world);
+    if (how === "full") this.noRoom.set(world, name);
+    else if (how === "failed") this.failed.push(name);
+    else if (how === "stayed") this.stayed.push(name);
+    else if (how === "gone") this.of--;
+    else this.inside++, how === "public" && this.public.push(name);
+    return true;
+  }
+  /** Every world had its turn. One without room is tried again later. */
+  get over() { return !this.open.size; }
+  get done() { return this.over && !this.noRoom.size; }
+  get count() { return this.inside + " of " + this.of + (this.of === 1 ? " world " : " worlds ") + (this.inside === 1 ? "is" : "are") + " in your account."; }
+  get words() {
+    return this.count + (this.public.length ? " Only public relays have " + listOf(this.public) + "." : "") +
+      (this.noRoom.size ? " No room for " + listOf([...this.noRoom.values()]) + " yet, the Forge tries again later." : "") +
+      (this.stayed.length ? " Another device saved a newer version of " + listOf(this.stayed) + ". Yours stayed on this device." : "") + (this.failed.length ? " Not saved: " + listOf(this.failed) + "." : "");
+  }
+}
+/** One version of one world. Copies of a world begin with the same drawing, so its hash alone isn't enough. */
+export const versionOf = (r: Pick<Entry, "world" | "root">) => r.world + ":" + r.root;
+/**
+ * Which one goes next: the one that has waited longest, but not one the account had no room for a moment ago. `noRoom`: until
+ * when, by `versionOf`. Another one may still fit. Without `next`, `at` is when the first of them may try again.
+ */
+export function nextUp(all: Sending[], noRoom: ReadonlyMap<string, number>, now = Date.now()): { next?: Sending; at?: number } {
+  const next = all.filter((s) => (noRoom.get(versionOf(s.info)) ?? 0) <= now).at(-1);
+  return next ? { next } : all.length ? { at: Math.min(...all.map((s) => noRoom.get(versionOf(s.info))!)) } : {};
+}
 /** The worlds whose newest version is on this device only and isn't on its way, newest first. `here`: what this device lists, `all`: with the account's. */
 export function notSent(here: Entry[], all: Entry[], going: Sending[]): Entry[] {
   const newest = new Map<string, Entry>(), mine = new Set(here.map((r) => r.world + r.root)), sent = new Set(going.map((s) => s.info.world));
   for (const r of all) if (r.date > (newest.get(r.world)?.date ?? -1)) newest.set(r.world, r);
   return [...newest.values()].filter((r) => !r.event && mine.has(r.world + r.root) && !sent.has(r.world)).sort((a, b) => b.date - a.date);
+}
+/** A save made here, while the account got a newer one of the same world from another device: it stays here, and that is said once. */
+export type Stayed = [world: string, root: string];
+export function readStayed(text: string | null): Stayed[] {
+  try {
+    const all: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(all) ? all.filter((s): s is Stayed => Array.isArray(s) && s.length === 2 && validId(s[0]) && isHex64(s[1])).slice(0, MOST) : [];
+  } catch {
+    return [];
+  }
+}
+/** Those of them that are still only here, of worlds that live. */
+export function stayedHere(stayed: Stayed[], here: Entry[], all: Entry[]): Entry[] {
+  return stayed.flatMap(([world, root]) => {
+    const it = (r: Entry) => r.world === world && r.root === root;
+    return all.some((r) => it(r) && r.event) || !all.some((r) => r.world === world && r.event) ? [] : here.filter(it).slice(0, 1);
+  });
 }
 /** The versions between the last one the account confirmed and this one: made here, one after the other, none confirmed. */
 export function unconfirmed(rows: Entry[], active: Entry | undefined): string[] {

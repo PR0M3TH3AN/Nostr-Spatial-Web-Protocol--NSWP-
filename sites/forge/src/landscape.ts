@@ -33,7 +33,7 @@ const hash = (x: number, z: number, s: number) => {
 // Visit only the tiles reached by each capsule. In overlapping segments
 // apply the closest sample once, independent of pointer sampling rate.
 import {Roads} from "./roads.js";
-import {grow,Standing} from "./sown.js";
+import {grow,Later,Standing} from "./sown.js";
 // 32 m cores and a three metre halo for water (three smoothing passes,
 // a neighbour and six cells of foam). Only core samples can emit faces.
 const span=128, border=12;
@@ -481,7 +481,7 @@ export class Landscape {
     // Woods saved as a rule stand on their own: one may be sown under another. The older forests below keep off their trees.
     this.sownBy.clear();
     if(s.marks?.some(m=>m.sow)){
-      const standing=new Standing();
+      const standing=new Standing(), later=new Later(s.marks);
       for(const p of plants)standing.add(p);
       s.marks.forEach((m,i)=>{
         if(!m.sow)return;
@@ -489,7 +489,7 @@ export class Landscape {
           const full=small(p)?plants.length-trees.length>=grassMax:trees.length>=treesMax;
           if(full||pinned.has(p.x*1048576+p.z)||!add(p))return;
           this.sownBy.set(p,i);
-        },low=>low&&skyline);
+        },low=>low&&skyline,later);
       });
     }
     // Distribute the limited near-tree templates across a broad painted

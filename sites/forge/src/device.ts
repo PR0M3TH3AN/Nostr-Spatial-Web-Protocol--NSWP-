@@ -1,6 +1,7 @@
 // Older Forge builds put every hash in localStorage. Keep those readable, but
 // spill to a transactional store before edits crowd out login and preferences.
-type Pair = [string, string];
+/** A function gets what stands there at that moment, written by whichever page, and says what comes in its place. */
+type Pair = [string, string | ((now: string | null) => string)];
 let opening: Promise<IDBDatabase> | undefined;
 function db() {
   if (!opening) {
@@ -249,9 +250,10 @@ export const device = {
     }, true);
   },
   async write(prefix: string, entries: Pair[]) {
-    if (!prepared.has(prefix)) await device.prepare(prefix);
     const last = prefix + "last",
       library = prefix + "library";
+    // Another page may have moved the list to the large store since this one looked.
+    if (!prepared.has(prefix) || (!heads.has(last) && !heads.has(library))) await device.prepare(prefix);
     // Once a namespace spills, its newer pointers must always win on reload.
     if (!heads.has(last) && !heads.has(library)) {
       try {
@@ -262,16 +264,34 @@ export const device = {
             if (key?.startsWith("forge:")) remaining -= localStorage.getItem(key)?.length ?? 0;
           }
         }
-        remaining -= entries.reduce((n, [, v]) => n + v.length, 0);
+        const texts = entries.map(([k, v]) => [k, typeof v === "string" ? v : v(legacy(k))] as const);
+        remaining -= texts.reduce((n, [, v]) => n + v.length, 0);
         if (remaining >= 0 || typeof indexedDB === "undefined") {
-          for (const [k, v] of entries) localStorage.setItem(k, v);
+          for (const [k, v] of texts) localStorage.setItem(k, v);
           return;
         }
       } catch {
         /* Includes a full or unavailable Web Storage area. */
       }
     }
-    await change((store) => { for (const [k, v] of entries) store.put(v, k); });
-    for (const [k, v] of entries) if (k === last || k === library) heads.set(k, v);
+    // One change for all of it: what another page wrote before is read in it, and none can write in between.
+    const written = new Map<string, string>();
+    let wrong: unknown;
+    await change((store) => {
+      const put = (k: string, v: string) => { store.put(v, k); written.set(k, v); };
+      for (const [k, v] of entries) {
+        if (typeof v === "string") { put(k, v); continue; }
+        const now = store.get(k);
+        now.onsuccess = () => {
+          try {
+            put(k, v(now.result ?? legacy(k)));
+          } catch (e) {
+            wrong = e;
+            store.transaction.abort();
+          }
+        };
+      }
+    }).catch((e) => { throw wrong ?? e; });
+    for (const [k, v] of written) if (k === last || k === library) heads.set(k, v);
   },
 };
