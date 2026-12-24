@@ -52,6 +52,9 @@ could then stand on one device and be missing on the next.
 **Packing the lists tighter** is a smaller gain without any new places. Measured on Palm Bay: 53.5 KB of listed plants
 become 32.1 KB as columns in the same order, or 25.4 KB sorted by place. It comes after the rule, if a world still needs it.
 
+**First measurement of the rule (2026-12-23):** Palm Bay's whole file is 56,128 bytes packed. With its jungle as two strokes it is 2,157
+bytes. That jungle is a like one and not the same one: 5,107 plants stand in place of 6,370, in new places.
+
 ## Must hold
 
 - A generator keeps its version for good. A changed generator must never move a plant in a saved world.
