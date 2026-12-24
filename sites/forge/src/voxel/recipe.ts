@@ -17,6 +17,7 @@ export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeB
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
+import { since22 } from "../decal-data.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
 export { SCHEMA } from "./strokes.js";
@@ -45,9 +46,12 @@ export { SCHEMA } from "./strokes.js";
  *  19: a light chosen by the builder (`light`): the soft one of before, or the deep one without shadows, 2026-12-23.
  *  20: rooms with walls taken out (`gone`), 2026-12-24. Written since the release after that one.
  *  21: woods of any plants grown from a rule (`sow` on a forest stroke), 2026-12-24. Read, kept and grown; no tool here sows one yet.
+ *  22: a material on one wall, floor or ceiling of a room (`skins`), and the marks Split, Hairline and Settling, 2026-12-24.
+ *      Read, kept and drawn; no tool here writes either yet.
  */
-export const FORMAT = 21;
+export const FORMAT = 22;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.blocks.some(b=>b.skins) || studio?.decals?.some(d=>since22.includes(d.kind))) return 22;
   if (studio?.marks?.some(m=>m.sow)) return 21;
   if (studio?.blocks.some(b=>b.gone)) return 20;
   if (studio?.light) return 19;
