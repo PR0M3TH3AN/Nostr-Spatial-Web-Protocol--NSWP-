@@ -191,7 +191,7 @@ export class CommentPen {
   }
   private listen() {
     if (this.voice) return;
-    this.voice = commentVoice();
+    this.voice = commentVoice(() => this.f.headset);
     this.voice.subscribe(() => {
       if (this.finishing) this.refresh();
     });
