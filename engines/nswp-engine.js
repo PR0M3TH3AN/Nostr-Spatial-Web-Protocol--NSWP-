@@ -18691,8 +18691,10 @@ ${e.o.says}`;
     firstMs: 1e4,
     /** Between one word of a save and the next, and for a file to come. The signer says its step again every 20 s. */
     wordMs: 12e4,
-    /** For a list, a name, or putting one in the bin. */
+    /** For a list. */
     askMs: 3e4,
+    /** For a name, or putting one in the bin: another page of theirs may be changing the folder first. */
+    changeMs: 6e4,
     /** For their yes, as long as the sign-in address keeps the question. */
     yesMs: 5 * 6e4,
     /** After its page has gone, for the signer to say how it stands. */
@@ -18848,7 +18850,7 @@ ${e.o.says}`;
       return { is: "done", ...said3 };
     };
     const done = async (request) => {
-      const reply = await send(request, W.askMs, W.askMs);
+      const reply = await send(request, W.changeMs, W.changeMs);
       return reply?.t === "own-done" && reply.file === request.file ? { is: "done", file: reply.file } : noFrom(reply);
     };
     const dropAll = () => {

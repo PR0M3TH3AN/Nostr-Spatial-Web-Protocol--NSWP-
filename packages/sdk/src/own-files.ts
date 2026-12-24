@@ -17,8 +17,10 @@ export const OWN_FILES_WAIT = {
   firstMs: 10_000,
   /** Between one word of a save and the next, and for a file to come. The signer says its step again every 20 s. */
   wordMs: 120_000,
-  /** For a list, a name, or putting one in the bin. */
+  /** For a list. */
   askMs: 30_000,
+  /** For a name, or putting one in the bin: another page of theirs may be changing the folder first. */
+  changeMs: 60_000,
   /** For their yes, as long as the sign-in address keeps the question. */
   yesMs: 5 * 60_000,
   /** After its page has gone, for the signer to say how it stands. */
@@ -268,7 +270,7 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     return { is: "done", ...said };
   };
   const done = async (request: OwnFilesRequest & { file: string }): Own<{ file: string }> => {
-    const reply = await send(request, W.askMs, W.askMs);
+    const reply = await send(request, W.changeMs, W.changeMs);
     return reply?.t === "own-done" && reply.file === request.file ? { is: "done", file: reply.file } : noFrom(reply);
   };
 

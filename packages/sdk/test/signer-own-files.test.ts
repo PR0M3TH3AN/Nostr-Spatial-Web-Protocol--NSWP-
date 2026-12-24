@@ -284,6 +284,10 @@ describe("what is there", () => {
     const gone = own.remove("v1");
     say({ t: "own-done", id: sent("own-remove")[0]!.id, file: "v2" });
     expect(await gone).toEqual({ is: "unknown" });
+    const slow = own.remove("v1");
+    await pass(59_000);
+    say({ t: "own-done", id: sent("own-remove")[1]!.id, file: "v1" });
+    expect(await slow).toEqual({ is: "done", file: "v1" });
     expect(await own.remove("a b")).toEqual({ is: "refused", why: "not-sound" });
   });
 });
