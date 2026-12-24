@@ -29,6 +29,7 @@ import { cleanUi, UI_SKIN, UI_TYPE_STACKS, uiHudNow, uiLookOf, uiProblems } from
 import { decodeSettings as decodeTravel, encodeSettings as encodeTravel } from "../packages/core/src/settings.js";
 import { cleanMenuSettings, cleanMenuWorld, LEAVE_MS, MENU_CARD_PICTURE, MENU_FILE_KINDS, MENU_TURNING_HZ, MENU_KEYS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_SAVE_TYPES, MENU_SHOW_KEEP_MS, MENU_SIGN_IN, MENU_LIMITS, MENU_REPORTED, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, MENU_WORLD_TABS, menuBytes, menuVersionOf, readMenuWordDown, readMenuWordUp, reportedSettings, type MenuReadOptions } from "../packages/core/src/menu.js";
 import { accessFor } from "../packages/core/src/manifest.js";
+import { COMMENT_LIMITS, COMMENT_REFUSALS, COMMENTS_ADDRESS, COMMENTS_LABEL, COMMENTS_PHRASE, commentKept, commentRefused, commentsFilter, commentWrapTags, commentWord, joinCommentParts, readCommentAnswer, readCommentWord, readSpatialComment, type SpatialComment } from "../packages/core/src/spatial-comment.js";
 import { cleanItemLists, itemAllowed, ITEM_REFUSED_WORDS, ITEMS_LISTED_MOST, itemsWords } from "../packages/core/src/item-lists.js";
 import { checkItemPicture, ITEM_PICTURE_SIDE, ITEM_THUMB_MOST, itemPictureAddresses } from "../packages/core/src/item-picture.js";
 import { LOOK_BUDGET, LOOK_HEIGHT, lookHeight, readLookModel } from "../packages/core/src/look-model.js";
@@ -4186,12 +4187,142 @@ if (failures.length) {
   };
 }
 
+// ---- A comment made in a place (protocol/19-spatial-comments.md): what a reader takes, what it makes of it, how one
+// comes together from private messages, and the words between a world and its client.
+{
+  const good: SpatialComment = {
+    type: "spatial-comment",
+    version: 1,
+    id: "0123456789abcdef01234567",
+    created: T0,
+    site: "https://forge.bitblocks.network",
+    world: { name: "Bellwater", id: "89abcdef0123456789abcdef", revision: "ab".repeat(32) },
+    frame: "recipe-mm-y-up",
+    anchorMm: [1200, 0, -3400],
+    view: { positionMm: [0, 1600, 0], xyzw: [0, 0, 0, 1], projection: [1, 0, 0, 0, 0, 1.5, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0], scale: 1, xr: false },
+    marks: [{ mode: "surface", pointsMm: [[1200, 0, -3400], [1300, 20, -3400], [1400, 0, -3390]] }],
+    color: "#ffbb32",
+    weight: 1,
+    text: "Make this bank less steep.",
+    object: { name: "River bank" },
+  };
+  const line = (n: number) => Array.from({ length: n }, (_, i): [number, number, number] => [1200 + i, 0, -3400]);
+  type Case = { name: string; description: string; comment: unknown; expect: SpatialComment | null };
+  const took = (name: string, description: string, change: object = {}, expect: object = change): Case => ({ name, description, comment: { ...good, ...change }, expect: { ...good, ...expect } });
+  const no = (name: string, description: string, change: object): Case => ({ name, description, comment: { ...good, ...change }, expect: null });
+  const { object: _object, ...plain } = good;
+  const cases: Case[] = [
+    took("a_line_and_words", "A whole comment, from the Forge."),
+    { name: "nothing_pointed_at", description: "`object` is left out where the world doesn't know.", comment: plain, expect: plain },
+    took("a_line_and_no_words", "The words may be empty where a line was drawn.", { text: "" }),
+    took("a_spot_and_words", "One mark of one point is a spot.", { marks: [{ mode: "tip", pointsMm: [[1200, 0, -3400]] }] }),
+    no("a_spot_and_no_words", "A spot alone says nothing.", { marks: [{ mode: "tip", pointsMm: [[1200, 0, -3400]] }], text: " \n " }),
+    took("unknown_fields", "What a reader doesn't know is dropped: a comment carries no command.", { thread: "main", send: true, world: { ...good.world, model: "any" } }, {}),
+    took("hidden_letters", "Letters that are never drawn, or that reorder what is, are taken out: an agent would read them and a person wouldn't.", { text: "Raise\u200b it\u202e \u{e0061}\u{e0062}here", world: { ...good.world, name: "Bell\u2066water\n" } }, { text: "Raise it here", world: { ...good.world, name: "Bellwater" } }),
+    took("an_emoji_of_several", "One emoji made of several is kept whole.", { text: "Here \u{1f469}\u{1f3fd}\u200d\u{1f680} \u2764\ufe0f" }),
+    took("a_capital_colour", "A colour is read in small letters.", { color: "#FFBB32" }, { color: "#ffbb32" }),
+    took("as_many_words_as_may_be", "500 characters.", { text: "a".repeat(500) }),
+    no("too_many_words", "501 characters are refused, never cut.", { text: "a".repeat(501) }),
+    took("as_far_as_may_be", "A million metres from zero.", { anchorMm: [1e9, -1e9, 0], marks: [{ mode: "plane", pointsMm: [[1e9, -1e9, 0], [0, 0, 0]] }] }),
+    no("too_far", "One millimetre more.", { anchorMm: [1e9 + 1, 0, 0], marks: [{ mode: "plane", pointsMm: [[1e9 + 1, 0, 0], [0, 0, 0]] }] }),
+    no("half_a_millimetre", "Coordinates are whole.", { anchorMm: [0.5, 0, 0], marks: [{ mode: "plane", pointsMm: [[0.5, 0, 0], [0, 0, 0]] }] }),
+    no("another_anchor", "The anchor is the first point of the first mark.", { anchorMm: [0, 0, 0] }),
+    no("no_marks", "At least one mark.", { marks: [] }),
+    no("too_many_points", "385 points in one mark.", { marks: [{ mode: "surface", pointsMm: line(385) }] }),
+    no("too_many_marks", "13 marks.", { marks: Array.from({ length: 13 }, () => ({ mode: "surface", pointsMm: line(2) })) }),
+    no("another_mode", "A mode from the closed list only.", { marks: [{ mode: "beam", pointsMm: line(2) }] }),
+    no("milliseconds", "`created` is in seconds.", { created: T0 * 1000 }),
+    no("not_a_secure_site", "https only.", { site: "http://forge.bitblocks.network" }),
+    no("more_than_an_origin", "An origin, as a browser writes it, with nothing after it.", { site: "https://forge.bitblocks.network/" }),
+    no("a_view_that_isnt_turned", "`xyzw` is a turn of length one.", { view: { ...good.view, xyzw: [0, 0, 0, 0] } }),
+    no("too_few_numbers", "Sixteen numbers in `projection`.", { view: { ...good.view, projection: [1, 0, 0] } }),
+    no("a_name_with_nothing_in_it", "A world has a name that can be seen.", { world: { name: "\u200b" } }),
+    no("a_bad_address", "An id, an address or a revision that is there has to be readable.", { world: { ...good.world, address: "two words" } }),
+    no("another_version", "Version 1.", { version: 2 }),
+    no("another_type", "The Forge's older notes are another format.", { type: "forge-review" }),
+  ];
+  for (const c of cases) expectEqual(`spatial-comments/reading/${c.name}`, readSpatialComment(c.comment), c.expect);
+
+  // gzip with nothing made smaller (one stored block): written the same by any machine, where a real packer's bytes
+  // differ from one version to the next. A reader takes either.
+  const parts = (c: SpatialComment): string[] => {
+    const bytes = Buffer.from(JSON.stringify(c), "utf8");
+    let crc = 0xffffffff;
+    for (const b of bytes) {
+      crc ^= b;
+      for (let k = 0; k < 8; k++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+    }
+    const block = Buffer.alloc(5);
+    block[0] = 1;
+    block.writeUInt16LE(bytes.length, 1);
+    block.writeUInt16LE(bytes.length ^ 0xffff, 3);
+    const end = Buffer.alloc(8);
+    end.writeUInt32LE((crc ^ 0xffffffff) >>> 0, 0);
+    end.writeUInt32LE(bytes.length, 4);
+    const data = Buffer.concat([Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]), block, bytes, end]).toString("base64");
+    const n = Math.ceil(data.length / 1880);
+    return Array.from({ length: n }, (_, i) => `Spatial comment v1 ${bytesToHex(sha256(utf8ToBytes(data)))} ${i + 1}/${n} ${data.slice(i * 1880, (i + 1) * 1880)}`);
+  };
+  const drawn = Array.from({ length: 60 }, (_, i): [number, number, number] => [1200 + 40 * i, (i * i) % 97, -3400 + 25 * i]);
+  const long: SpatialComment = { ...good, id: "fedcba9876543210fedcba98", anchorMm: drawn[0]!, marks: [{ mode: "surface", pointsMm: drawn }] };
+  const [whole, two] = [parts(good), parts(long)];
+  expectEqual("spatial-comments/parts", [whole.length, two.length], [1, 2]);
+  const msg = (text: string, at = T0, from = PK1, to = [COMMENTS_ADDRESS]) => ({ from, to, text, at });
+  type Join = { name: string; description: string; messages: ReturnType<typeof msg>[]; expect: SpatialComment[] };
+  const joins: Join[] = [
+    { name: "one_part", description: "A small comment is one message.", messages: [msg(whole[0]!)], expect: [good] },
+    { name: "two_parts_in_any_order", description: "Parts come in any order, and twice.", messages: [msg(two[1]!), msg(two[0]!), msg(two[1]!, T0 + 9)], expect: [long] },
+    { name: "one_missing", description: "Nothing until all are there.", messages: [msg(two[0]!)], expect: [] },
+    { name: "from_two_people", description: "Parts are never put together across senders.", messages: [msg(two[0]!), msg(two[1]!, T0, PK2)], expect: [] },
+    { name: "to_someone_else", description: "Only messages to the comments' own address count.", messages: [msg(whole[0]!, T0, PK1, [PK2])], expect: [] },
+    { name: "to_the_visitor_too", description: "A stranger can write to the visitor and the address at once. That isn't the visitor's own.", messages: [msg(whole[0]!, T0, PK2, [PK1, COMMENTS_ADDRESS])], expect: [] },
+    { name: "another_hash", description: "Data that doesn't fit its hash is no comment.", messages: [msg(whole[0]!.replace(/v1 ./, (m) => `v1 ${m.endsWith("0") ? "1" : "0"}`))], expect: [] },
+  ];
+  for (const j of joins) expectEqual(`spatial-comments/joining/${j.name}`, await joinCommentParts(j.messages), j.expect);
+
+  const said = commentWord(good);
+  const words = [
+    { name: "from_its_own_site", data: said, origin: good.site, expect: good },
+    { name: "from_another_site", data: said, origin: "https://grove.bitblocks.network", expect: null },
+    { name: "another_word", data: { ...said, nswp: "menu" }, origin: good.site, expect: null },
+    { name: "written_out", data: { ...said, comment: JSON.stringify(good) }, origin: good.site, expect: null },
+  ];
+  for (const w of words) expectEqual(`spatial-comments/words/${w.name}`, readCommentWord(w.data, w.origin), w.expect);
+  const answers = [
+    { name: "kept", data: commentKept(good.id), expect: { nswp: "comment", t: "comment-kept", id: good.id } },
+    ...COMMENT_REFUSALS.map((why) => ({ name: `refused_${why}`, data: commentRefused(good.id, why), expect: { nswp: "comment", t: "comment-refused", id: good.id, why } })),
+    { name: "refused_for_no_known_reason", data: { nswp: "comment", t: "comment-refused", id: good.id, why: "<b>no</b>" }, expect: null },
+    { name: "about_nothing", data: { nswp: "comment", t: "comment-kept" }, expect: null },
+  ];
+  for (const a of answers) expectEqual(`spatial-comments/answers/${a.name}`, readCommentAnswer(a.data), a.expect);
+  const wrapTags = [["L", "nswp.comment"], ["expiration", "1795046400"]];
+  expectEqual("spatial-comments/wrap", commentWrapTags(T0), wrapTags);
+  const filter = { kinds: [1059], "#p": [PK1], "#L": ["nswp.comment"], since: T0 - 777_600 };
+  expectEqual("spatial-comments/filter", commentsFilter(PK1, T0), filter);
+
+  files["spatial-comments.json"] = {
+    description:
+      "Comments made in a place (protocol/19-spatial-comments.md). `reading`: a comment as it came, and what a reader makes of it (`readSpatialComment`), or null where it is refused whole. `joining`: private messages as they were opened (`from`, `to`, `text`, `at`), and the comments in them (`joinCommentParts`). `address`: who such a message is to, the SHA-256 of `phrase` and \":0\", which nobody holds the key of. `words`: what a page in a client's frame says to it, with the origin the browser gave, and what the client reads. `answers`: what a world makes of the client's answer. `wrap`: the tags of the outer wrap, beside `p`, of a comment sent at `now`; `filter`: what its reader asks relays for at `now`.",
+    limits: COMMENT_LIMITS,
+    address: COMMENTS_ADDRESS,
+    phrase: COMMENTS_PHRASE,
+    label: COMMENTS_LABEL,
+    now: T0,
+    reading: cases,
+    joining: joins,
+    words,
+    answers,
+    wrap: wrapTags,
+    filter,
+  };
+}
+
 mkdirSync(outDir, { recursive: true });
 let stale = 0;
 for (const [name, body] of Object.entries(files)) {
   const path = join(outDir, name);
   // Invisible characters are written as escapes, so nothing in a vector file is hidden from a reader.
-  const text = `${JSON.stringify(body, null, 2)}\n`.replace(/[\u2000-\u206f\ufeff]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  const text = `${JSON.stringify(body, null, 2)}\n`.replace(/[\u2000-\u206f\ufeff]|\udb40[\udc00-\udfff]/g, (ch) => [...Array(ch.length).keys()].map((i) => `\\u${ch.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""));
   if (check) {
     let current = "";
     try {

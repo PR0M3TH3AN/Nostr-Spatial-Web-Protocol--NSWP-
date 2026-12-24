@@ -35,7 +35,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
 import { Late, Signings, unconfirmed, Unsent, type Wanted, Full, Today } from "./sending.js";
-import { allThatMayGo, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
+import { allThatMayGo, daysLeft, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { isHex64 } from "@nswp/core";
 import {
   checked,
@@ -47,6 +47,7 @@ import {
   merge,
   title,
   deleted,
+  BACK_DAYS,
   deleteQuestion,
   lookedWords,
   plural,
@@ -105,6 +106,26 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // being asked, and whether they said not now.
   let older: Older | undefined, going: Entry[] = [], earlier = 0, makingRoom = false, notNow = false;
   const binned = () => deleted(rows, marks);
+  // One that never left this device has no limit.
+  const inAccount = (m: Mark) => { const own = rows.filter((r) => r.world === m.world); return !own.length || own.some((r) => r.event); };
+  const daysWords = (m: Mark) => {
+    const n = who && inAccount(m) ? daysLeft(m.at, older) : undefined;
+    return n === undefined ? "" : n ? " · " + plural(n, "day") + " left" : " · may make room for new saves";
+  };
+  /** Deleted worlds are on show, with the words about the days: from the first time on these count. A save goes first. */
+  async function startDays() {
+    const owner = who;
+    if (!owner || !signed() || busy || !older || older.limit || !binned().some(inAccount)) return;
+    await alone(owner, async () => {
+      check(owner);
+      const cloud = connect();
+      await cloud.index();
+      await cloud.startDays();
+      check(owner);
+      older = cloud.older ?? older;
+    }, 0);
+    c.add();
+  }
   // Drawings on this device that no list shows, and the one somebody is asked about before it is deleted.
   let drafts: Draft[] = [], dropping: Draft | undefined, searched = 0;
   const search = draftSearch();
@@ -150,6 +171,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     say("Deleted the drawing from this device");
   });
   f.reviewWorld = () => active?.world ?? level?.world ?? null;
+  f.reviewAbout = () => {
+    const world = f.reviewWorld();
+    return { name: active?.name ?? level?.name ?? null, versions: world ? rows.filter((r) => r.world === world) : [] };
+  };
   let publishSize = "";
   let parts: Pending[] = [], pins: Pin[] = [];
   // Only remember previously confirmed public files during this account's visit.
@@ -386,6 +411,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return run("Deleting " + row.name + "…", async () => {
       await hold();
       const owner = who, at = Math.max(Date.now(), ...rows.filter((r) => r.world === row.world).map((r) => r.date));
+      let own = false;
       // One whose first save is on its way may be in the account by now.
       const begun = signed() && !!unsent(owner!).of(row.world) && (await new Cloud(signer).index().catch(() => [])).some((r) => r.world === row.world);
       check(owner);
@@ -393,6 +419,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         if (!signed()) throw Error("Sign in first. This world is in your account too.");
         const cloud = connect(), remote = await cloud.remove(row.world, rows);
         check(owner);
+        own = true;
+        older = cloud.older ?? older;
         rows = merge(rows, remote);
         await heed(cloud.marks);
       } else {
@@ -405,7 +433,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // What is on screen stays, and is a new world from here on.
       if (active?.world === row.world) active = undefined;
       reset();
-      say("Deleted " + row.name + " · Deleted worlds can bring it back");
+      say("Deleted " + row.name + " · Deleted worlds can bring it back" + (own ? " for " + BACK_DAYS + " days" : ""));
     });
   }
   function bringBack(mark: Mark) {
@@ -1400,7 +1428,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     icon: "list",
     label: () =>
       bin
-        ? "Deleted worlds · Choose one to bring it back"
+        ? "Deleted worlds · Choose one to bring it back" + (who && binned().some(inAccount) ? ". In your account that works for " + BACK_DAYS + " days." : "")
         : loose
         ? "Not saved yet · Drawings kept on this device"
         : shown.length
@@ -1426,7 +1454,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     add({
       id: "fg-gone-" + i,
       icon: "rewind",
-      label: () => (gone() ? gone()!.name + " · deleted " + when(gone()!.at) : ""),
+      label: () => (gone() ? gone()!.name + " · deleted " + when(gone()!.at) + daysWords(gone()!) : ""),
       hidden: () => !gone(),
       act: () => bringBack(gone()!),
     });
@@ -1573,7 +1601,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-loose", icon: "save", label: () => whole() ? "Not saved yet · " + whole() : "Not saved yet · small steps", hidden: () => main() || !drafts.length,
     act() { loose = true; page = 0; } });
   add({ id: "fg-bin", icon: "rewind", label: () => "Deleted worlds · " + binned().length, hidden: () => main() || !binned().length,
-    act() { bin = true; page = 0; } });
+    act() { bin = true; page = 0; void startDays().catch(() => { /* They begin the next time. */ }); } });
   add({
     id: "fg-draft",
     icon: "rewind",
