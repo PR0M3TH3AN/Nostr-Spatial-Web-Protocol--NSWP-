@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent, type publishEvent } from "@nswp/core";
+import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, prepareForWorld, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent, type publishEvent } from "@nswp/core";
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
-import { Cloud } from "../src/cloud.js";
+import { Cloud, publicNote } from "../src/cloud.js";
+import { readLevel, type Door } from "../src/doors.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
-import { allThatMayGo, daysLeft, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
+import { allThatMayGo, daysLeft, endedOf, endQuestion, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
 import { Full, saysAllowance, saysFull, saysMine, saysToday, Signings, Today, Unsent } from "../src/sending.js";
 import { newRecipe, normalizeEdits, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 
@@ -22,12 +23,16 @@ function setup() {
     room: Infinity, /** BitRelay answers so many milliseconds after the others. */ late: undefined as number | undefined, says: "rejected: restricted: your 2 MB on BitRelay is full. Delete old records at https://relay.bitblocks.network/account",
     /** What happens elsewhere between a look and the save that follows it. */
     meanwhile: undefined as undefined | ((slot: string) => Promise<unknown>) };
+  /** Somebody else on the same device. */
+  const theirs = crypto.getRandomValues(new Uint8Array(32)), them = getPublicKey(theirs), theirTalk = getConversationKey(theirs, them);
   const signer = {
-    state: "unlocked" as const, pubkey, guest: false, device: false, sign: async () => null, find: async (slot: string) => at(slot), open: async (e: NostrEvent) => read(e),
+    state: "unlocked" as "unlocked" | "none", pubkey: pubkey as string | null, guest: false, device: false, sign: async () => null, find: async (slot: string) => signer.pubkey === them ? saveAddress(theirTalk, origin, slot) : at(slot), open: async (e: NostrEvent) => read(e),
     save: async (slot: string, data: string) => {
       await net.meanwhile?.(slot);
+      if (!signer.pubkey) return null;
       net.signed.push(slot);
-      return finalizeEvent(sealSave({ conversationKey, world: origin, slot, data, now: ++clock })!, key);
+      const other = signer.pubkey === them;
+      return finalizeEvent(sealSave({ conversationKey: other ? theirTalk : conversationKey, world: origin, slot, data, now: ++clock })!, other ? theirs : key);
     },
   };
   const query = async (urls: string[], filter: Filter | Filter[]) => {
@@ -58,7 +63,7 @@ function setup() {
     let empty: string | undefined;
     const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
     return (chars?: number) => {
-      const c = new Cloud(signer, query, publish);
+      const c = new Cloud(signer as never, query, publish);
       c.waits = [0, 1, 1];
       c.unsent = new Unsent(store, "sending");
       c.signings = new Signings(undefined);
@@ -70,7 +75,8 @@ function setup() {
   const held = (relay: string, slot: string) => db.get(relay)!.get(at(slot));
   const put = async (slot: string, data: string) => { const e = await signer.save(slot, data); for (const all of db.values()) all.set(at(slot), e); };
   const older = async (relay = BITRELAY): Promise<Older> => unpackOlder(read(held(relay, olderSlot)!)!.data);
-  return { net, db, device, held, put, older, read, listed: async (relay = BITRELAY) => (await unpackShelf(read(held(relay, indexSlot)!)!.data)).rows };
+  const as = (who: "me" | "them" | "nobody") => { signer.pubkey = who === "me" ? pubkey : who === "them" ? them : null; signer.state = who === "nobody" ? "none" : "unlocked"; };
+  return { net, db, device, held, put, older, read, as, me: pubkey, key, listed: async (relay = BITRELAY) => (await unpackShelf(read(held(relay, indexSlot)!)!.data)).rows };
 }
 let seed = 0;
 async function draw(from?: Document, date = now, recipe: Recipe = newRecipe(++seed)): Promise<Document> {
@@ -115,7 +121,7 @@ test("the five newest stay, the last one of each of five earlier days, what was 
 });
 
 test("the list of older versions comes back as it was, and one that isn't understood lets nothing go", async () => {
-  const o: Older = { agreed: 5, earlier: 7, full: 6, limit: 9, kept: [], gone: [{ event: "b".repeat(16), at: 3 }], free: [{ event: "b".repeat(64), base: "c".repeat(24), n: 7, by: "d".repeat(24), at: 3 }] };
+  const o: Older = { agreed: 5, earlier: 7, full: 6, limit: 9, kept: [], gone: [{ event: "b".repeat(16), at: 3 }], free: [{ event: "b".repeat(64), base: "c".repeat(24), n: 7, by: "d".repeat(24), at: 3 }], ended: [{ world: "e".repeat(24), at: 4, done: false }] };
   expect(await unpackOlder(await packOlder(o))).toEqual(o);
   await expect(unpackOlder("fg2:abc")).rejects.toThrow("Unknown list");
   await expect(unpackOlder(await packOlder({ ...o, free: [{ ...o.free[0]!, base: "x" }] }))).rejects.toThrow("Damaged list");
@@ -553,11 +559,14 @@ test("the lists stay small enough to save, however many versions were let go or 
   const hex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
   const free = Array.from({ length: 128 }, (_, i) => ({ event: hex(32), base: hex(12), n: 7, by: hex(12), at: noon - i * 7919 }));
   // The oldest ones let go are those whose places aren't used yet.
-  const gone = [...Array.from({ length: 3000 }, (_, i) => ({ event: hex(32), at: noon - i * 104729 })), ...free.map((f) => ({ event: f.event, at: 1 }))];
-  const text = await packOlder({ agreed: 1, kept: [], gone, free }), back = await unpackOlder(text);
+  const gone = [...Array.from({ length: 3000 }, (_, i) => ({ event: hex(32), at: noon - i * 104729 })), ...free.map((f) => ({ event: f.event, at: 1 })), { event: hex(32), at: 77 }];
+  const ended = Array.from({ length: 300 }, (_, i) => ({ world: hex(12), at: i === 299 ? 77 : noon - i, done: i < 299 }));
+  const text = await packOlder({ ...none(), agreed: 1, gone, free, ended }), back = await unpackOlder(text);
   expect(text.length).toBeLessThanOrEqual(32768);
   expect(back.gone.length).toBeGreaterThan(400);
   expect(back.gone[0]!.event).toBe(gone[0]!.event.slice(0, 16));
+  // A world being deleted for good, and what goes with it, is never forgotten.
+  expect([back.ended.length, back.ended.filter((e) => !e.done).map((e) => e.at), back.gone.at(-1)!.at]).toEqual([256, [77], 77]);
   expect(free.every((f) => back.gone.some((g) => f.event.startsWith(g.event)))).toBe(true);
   const kept = Array.from({ length: 150 }, (_, i) => ({ event: hex(32), at: i, name: hex(30) }));
   const names = await packKept([...kept, ...Array.from({ length: 300 }, (_, i) => ({ event: hex(32), at: i, name: null }))]);
@@ -884,4 +893,240 @@ test("an older Forge that forgets the limit gives the days anew, and a list that
   expect(d.older).toBeUndefined();
   await d.startDays();
   await expect(older()).rejects.toThrow();
+});
+
+/** A world of three versions, deleted, beside a living one of one version. */
+async function binned(chars = 180) {
+  const all = setup(), drawn = new Map<string, Document>(), a = all.device(), b = all.device(), c = () => a(chars);
+  const mill = await saves(c, 3, drawn), inn = await saves(c, 1, drawn, undefined, mill.rows), world = mill.last.info.world;
+  await c().remove(world, inn.rows);
+  now += 60_000;
+  all.net.signed.length = 0;
+  const events = mill.rows.map((r) => r.event!);
+  /** The slots of the living world's one version. */
+  const living = async () => { const [r] = await c().index(); expect((await c().exact(r!.event!)).recipe).toEqual(drawn.get(r!.root)!.recipe); return r!; };
+  const large = (relay = BITRELAY) => [...all.db.get(relay)!.values()].filter((e) => e.content.length > 400 && /^fg-v-/.test(all.read(e)!.slot)).length;
+  const asked = async (cloud = c()) => new Set((await cloud.leftOf(world)).filter((l) => l.name === null).map((l) => l.row.event!));
+  return { ...all, drawn, a: c, b: () => b(chars), world, mill, inn, events, living, large, asked };
+}
+
+test("deleted for good: every piece of it is emptied on every relay, nothing brings it back, and the other world is as it was", async () => {
+  const { a, b, db, world, events, living, large, asked, older, listed, net } = await binned(), before = large();
+  const left = await a().leftOf(world);
+  expect(left.map((l) => l.row.event)).toEqual([...events]);
+  expect(left.every((l) => l.bytes > 1000)).toBe(true);
+  expect(net.signed).toEqual([]);
+  expect(await a().endWorld(world, await asked())).toBe(true);
+  const kept = await a().index().then(async ([r]) => (await a().exact(r!.event!), large()));
+  expect(kept).toBeLessThan(before);
+  for (const relay of db.keys()) expect(large(relay)).toBeLessThanOrEqual(kept);
+  // Written down first, and only then emptied. Each version from its last piece to its first, the oldest first.
+  expect(net.signed[0]).toBe(olderSlot);
+  expect(net.signed.at(-1)).toBe(olderSlot);
+  const emptied = pieces(net.signed), bases = [...new Set(emptied.map(base))];
+  expect(bases.length).toBe(3);
+  for (const one of bases) {
+    const n = emptied.filter((s) => base(s) === one).map((s) => Number(s.split("-")[3] ?? 0));
+    expect(n).toEqual(Array.from({ length: n.length }, (_, i) => n.length - 1 - i));
+  }
+  const o = await older(), c = b();
+  expect([o.ended.map((e) => [e.world, e.done]), o.agreed, o.free, o.gone.length]).toEqual([[[world, true]], 0, [], 3]);
+  await c.index();
+  const mark = c.marks.find((m) => m.world === world)!;
+  expect(endedOf(c.older, world, mark.at)?.done).toBe(true);
+  await expect(c.restore(world)).rejects.toThrow("deleted for good");
+  expect((await c.lookForMissing()).found).toEqual([]);
+  expect((await c.leftOf(world)).length).toBe(0);
+  expect((await listed()).map((r) => r.root)).toEqual([(await living()).root]);
+});
+test("brought back on another device while it is being written down: that is taken back, and every version opens", async () => {
+  const { a, b, net, world, asked, older, drawn, large } = await binned(), ask = await asked(), before = large();
+  const met = once(net, /^forge-older/, () => b().restore(world));
+  expect(await a().endWorld(world, ask)).toBe(false);
+  expect(met()).toBe(true);
+  expect([(await older()).ended, (await older()).gone, large()]).toEqual([[], [], before]);
+  expect((await whole(b(), drawn)).length).toBe(4);
+});
+test("saved again after it was deleted: it is a living world, and nothing goes", async () => {
+  const { a, b, net, world, mill, asked, drawn, large } = await binned(), ask = await asked();
+  now += 60_000;
+  const next = await draw(mill.last), before = large();
+  drawn.set(next.info.root, next);
+  await b().save(next, [], [mill.last.info.root]);
+  net.signed.length = 0;
+  await expect(a().endWorld(world, ask)).rejects.toThrow("Nothing was deleted");
+  await expect(a().leftOf(world)).rejects.toThrow("back in My Worlds");
+  expect(net.signed).toEqual([]);
+  expect(large()).toBeGreaterThanOrEqual(before);
+  await whole(a(), drawn);
+});
+test("saved again while its old versions are being emptied: the new one opens, and deleting the world later is a new deletion", async () => {
+  const { a, b, net, world, mill, asked, older, drawn } = await binned(), ask = await asked();
+  now += 60_000;
+  const next = await draw(mill.last);
+  drawn.set(next.info.root, next);
+  const met = once(net, /^fg-v-[0-9a-f]{24}$/, () => b().save(next, [], [mill.last.info.root]));
+  expect(await a().endWorld(world, ask)).toBe(true);
+  expect(met()).toBe(true);
+  const rows = await whole(a(), drawn);
+  expect(rows.map((r) => r.root)).toContain(next.info.root);
+  expect((await older()).ended).toEqual([]);
+  await a().remove(world, rows);
+  const c = a();
+  await c.index();
+  expect(endedOf(c.older, world, c.marks.find((m) => m.world === world)!.at)).toBeUndefined();
+  await c.restore(world);
+  expect((await whole(a(), drawn)).map((r) => r.root)).toContain(next.info.root);
+});
+test("a named version stays, with the way back to it, until it is asked about by its name", async () => {
+  const { a, b, world, events, asked, drawn, older, mill } = await binned(), ask = await asked();
+  // Named on another device after the question was shown.
+  await b().keep(events[1]!, "Before the storm");
+  expect(ask.has(events[1]!)).toBe(true);
+  expect(await a().endWorld(world, ask)).toBe(true);
+  expect((await older()).ended).toEqual([]);
+  expect((await a().leftOf(world)).map((l) => [l.row.event, l.name])).toEqual([[events[1], "Before the storm"]]);
+  // It comes back, alone, and is deleted again.
+  await b().restore(world);
+  expect((await whole(b(), drawn)).filter((r) => r.world === world).map((r) => r.event)).toEqual([events[1]]);
+  now += 60_000;
+  await b().remove(world, []);
+  const one = new Set([events[1]!]);
+  await expect(a().endWorld(world, one)).rejects.toThrow("Nothing was deleted");
+  await expect(a().endWorld(world, one, "Before the rain")).rejects.toThrow("another name");
+  expect((await a().exact(events[1]!)).info.root).toBe(mill.rows[1]!.root);
+  expect(await a().endWorld(world, one, "Before the storm")).toBe(true);
+  await expect(a().exact(events[1]!)).rejects.toThrow();
+  expect((await older()).ended.map((e) => e.done)).toEqual([true]);
+});
+test("broken off at any signature: nothing is half there, and it goes on from there on another device", async () => {
+  for (let at = 1; ; at++) {
+    const { a, b, net, world, asked, older, living, large } = await binned(), ask = await asked(a());
+    let n = 0;
+    net.meanwhile = async () => { if (++n === at) throw Error("The page was closed."); };
+    const done = await a().endWorld(world, ask).then(() => true, (e) => { expect(String(e)).toMatch(/closed/); return false; });
+    net.meanwhile = undefined;
+    if (done) {
+      expect(at).toBeGreaterThan(8);
+      break;
+    }
+    await living();
+    now += 60_000;
+    const o = await older().catch(() => none()), c = b();
+    if (at === 1) {
+      expect(o.ended).toEqual([]);
+      expect((await c.leftOf(world)).length).toBe(3);
+      await c.endWorld(world, ask);
+    } else {
+      expect(o.ended.map((e) => e.done)).toEqual([false]);
+      await expect(b().restore(world)).rejects.toThrow("being deleted for good");
+      expect(await c.goOnEnding(world)).toBe(true);
+    }
+    expect((await older()).ended.map((e) => e.done)).toEqual([true]);
+    const r = await living(), n1 = large();
+    expect(n1).toBe((await a().exact(r.event!), pieces(net.signed), n1));
+    expect((await a().leftOf(world)).length).toBe(0);
+  }
+}, 60_000);
+test("signed out, or in as somebody else, in the middle: nothing of theirs is touched, and the first one goes on", async () => {
+  for (const who of ["them", "nobody"] as const) {
+    const { a, b, db, net, as, me, world, asked, older, living } = await binned(), ask = await asked();
+    const met = once(net, /^fg-v-[0-9a-f]{24}-1$/, async () => as(who));
+    await expect(a().endWorld(world, ask)).rejects.toThrow();
+    expect(met()).toBe(true);
+    for (const all of db.values()) for (const e of all.values()) expect(e.pubkey).toBe(me);
+    // While they are here, nothing goes on for them either.
+    const signed = net.signed.length;
+    if (who === "nobody") expect(() => b()).toThrow("Sign in");
+    else expect(await b().goOnEnding(world)).toBe(false);
+    expect(net.signed.length).toBe(signed);
+    as("me");
+    expect((await older()).ended.map((e) => e.done)).toEqual([false]);
+    expect(await b().goOnEnding(world)).toBe(true);
+    expect((await a().leftOf(world)).length).toBe(0);
+    await living();
+  }
+});
+test("an account full to the last byte: it empties, and a save fits again", async () => {
+  const { a, net, db, world, asked, drawn, older, inn } = await binned();
+  const size = () => [...db.get(BITRELAY)!.values()].reduce((n, e) => n + JSON.stringify(e).length, 0);
+  net.room = size();
+  const ask = await asked();
+  expect(await a().endWorld(world, ask)).toBe(true);
+  expect(size()).toBeLessThan(net.room);
+  // BitRelay has the last word on it, too.
+  expect((await older()).ended.map((e) => e.done)).toEqual([true]);
+  now += 60_000;
+  const next = await draw(inn.last), c = a();
+  drawn.set(next.info.root, next);
+  await c.save(next, await a().index());
+  expect(c.bitrelay).toBeUndefined();
+  await whole(a(), drawn);
+});
+test("BitRelay is silent, or most others are, or it takes no more today: nothing goes unseen", async () => {
+  const { a, net, world, asked, older, large } = await binned(), ask = await asked(), before = large();
+  net.silent.add(BITRELAY);
+  await expect(a().endWorld(world, ask)).rejects.toThrow(/can't be reached|couldn't be read/);
+  net.silent.clear();
+  for (const r of DEFAULT_RELAYS) if (r !== BITRELAY) net.silent.add(r);
+  await expect(a().endWorld(world, ask)).rejects.toThrow(/can't be reached|couldn't be read/);
+  net.silent.clear();
+  expect([net.signed, large()]).toEqual([[], before]);
+  net.refuse = (relay, slot) => (relay === BITRELAY && slot.startsWith("fg-v-") ? "rejected: rate-limited: 200 new records today on BitRelay; more after 00:00 UTC" : undefined);
+  await expect(a().endWorld(world, ask)).rejects.toMatchObject({ after: expect.any(Number) });
+  expect(large()).toBe(before);
+  net.refuse = () => undefined;
+  expect((await older()).ended.map((e) => e.done)).toEqual([false]);
+  expect(await a().goOnEnding(world)).toBe(true);
+  expect(large()).toBeLessThan(before);
+  expect((await a().leftOf(world)).length).toBe(0);
+});
+test("what a living world also uses stays, and so do places another save has or may be given", async () => {
+  const { a, put, world, events, asked, mill, inn, older, held } = await binned(), ask = await asked();
+  const { rows, marks } = await (async () => { const c = a(), rows = await c.index(); return { rows, marks: c.marks }; })();
+  // The living world's list names the oldest version as one of its own.
+  const oldest = mill.rows.find((r) => r.event === events[2])!;
+  await put(indexSlot, await packIndex([...rows, { ...oldest, world: inn.last.info.world }], marks));
+  // The middle one made room just as the world was deleted: a save may be on its way there.
+  const middle = mill.rows.find((r) => r.event === events[1])!;
+  const o = await older();
+  await put(olderSlot, await packOlder({ ...o, gone: [{ event: middle.event!, at: now - 5 }] }));
+  const seen = async (event: string) => a().exact(event).then(() => true, () => false);
+  expect(await a().endWorld(world, ask)).toBe(true);
+  expect([await seen(events[0]!), await seen(events[1]!), await seen(events[2]!)]).toEqual([false, true, true]);
+  expect(held(BITRELAY, olderSlot)).toBeTruthy();
+});
+test("the owner's saves come first: it stops with a third of the hour's saves free, and says when it goes on", async () => {
+  const { a, world, asked, older } = await binned(), ask = await asked(), c = a();
+  for (let i = 38; i > 0; i--) c.signings!.add(now - 1000 * i);
+  const e = await c.endWorld(world, ask).then(() => undefined, (e) => e as { after?: number });
+  expect(e?.after).toBeGreaterThan(now);
+  expect(e!.after).toBeLessThanOrEqual(now + 3601_500);
+  expect((await older()).ended.map((e) => e.done)).toEqual([false]);
+  now = e!.after! + 1000;
+  expect(await a().goOnEnding(world)).toBe(true);
+});
+test("the question names what goes, what stays and the door", () => {
+  expect(endQuestion("Mill", 3, 1_240_000, ["Before the storm"], "Old mill")).toBe("Delete Mill for good? Its 3 versions leave your account on all your devices and free about 1.2 MB. That can't be undone, and private links to them stop working. “Before the storm” stays, because you named it. Its public door “Old mill” has a copy of its own and stays open to visitors. Anything you published stays public.");
+  expect(endQuestion("Mill", 1, 44_000, [], null)).toBe("Delete Mill for good? Its one version leaves your account on all your devices and frees about 40 KB. That can't be undone, and private links to it stop working. Anything you published stays public.");
+  expect(endQuestion("Mill", 1, 0, [], undefined, "Before the storm")).toMatch(/^Delete “Before the storm” of Mill for good\? You named this version to keep it\. It leaves your account on all your devices\. .* If it has a public door/);
+});
+test("a public door has a copy of its own: after everything is emptied it opens for somebody who never had the world", async () => {
+  const { a, world, asked, mill, drawn, me, key } = await binned(), doc = drawn.get(mill.last.info.root)!;
+  const policy = { items: "none" as const, skins: true, npc: false, companion: false };
+  const post = finalizeEvent(prepareForWorld(await publicNote(doc, policy), origin, 1700000000)!, key);
+  const door = { ...policy, slug: "old-mill", name: doc.info.name, kit: "", summary: "", post: post.id, root: doc.info.root, world, author: me } as Door;
+  expect(await a().endWorld(world, await asked())).toBe(true);
+  await expect(a().exact(mill.rows[0]!.event!)).rejects.toThrow();
+  // The visitor has nothing but the site's copy of the signed post. No relay is asked, and no account.
+  const asks: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => (asks.push(url), new Response(url === "/posts/" + post.id + ".json" ? JSON.stringify(post) : "", { status: url.startsWith("/posts/") ? 200 : 404 })));
+  vi.stubGlobal("WebSocket", class { constructor() { throw Error("A visitor asked a relay."); } });
+  try {
+    const seen = await readLevel(door, true);
+    expect([seen.info.root, seen.recipe]).toEqual([doc.info.root, doc.recipe]);
+    expect(asks).toEqual(["/posts/" + post.id + ".json"]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

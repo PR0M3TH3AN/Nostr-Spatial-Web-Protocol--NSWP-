@@ -28,7 +28,7 @@ import {
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
 import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Today } from "./sending.js";
-import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
+import { allThatMayGo, ASKS, endedOf, fitting, FULL_FOR, goneAt, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withEnded, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
 import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
@@ -442,11 +442,13 @@ export class Cloud {
   }
   /** Where a version stands. One no relay has any more leaves nothing to use. */
   private async slotsOf(r: Entry): Promise<Free[]> {
-    const e = (await this.read({ ids: [r.event!] }))[0];
-    if (!e || !this.device) return [];
+    const e = this.device && (await this.read({ ids: [r.event!] }))[0], at = e && await this.slotsIn(e);
+    return at ? [{ event: r.event!, base: at.base, n: Math.min(at.n, this.takes.get(r.event!) ?? Infinity), by: this.device!.id, at: Date.now() }] : [];
+  }
+  /** The slots of the version whose first piece this is. */
+  private async slotsIn(e: NostrEvent) {
     const { slot: name, data } = await this.opened(e), ids = JSON.parse(data)?.ids;
-    if (!/^fg-v-[0-9a-f]{24}$/.test(name) || !Array.isArray(ids)) return [];
-    return [{ event: r.event!, base: name.slice(5), n: Math.min(ids.length + 1, this.takes.get(r.event!) ?? Infinity), by: this.device.id, at: Date.now() }];
+    return /^fg-v-[0-9a-f]{24}$/.test(name) && Array.isArray(ids) ? { base: name.slice(5), n: ids.length + 1 } : undefined;
   }
   /** Slots that turned out to hold something else. */
   private spent = new Set<string>();
@@ -487,6 +489,8 @@ export class Cloud {
         const [mine, theirs] = [here, there].map((side) => side.at(at[3 + i]!)?.id);
         return !!mine && ids.includes(mine) && (!theirs || ids.includes(theirs));
       },
+      /** Whether nothing but this version, whole or emptied, stands in the first slot on either side. */
+      still: (i: number, event: string) => [here, there].every((side) => { const e = side.at(at[3 + i]!); return !e || e.id === event || !holdsMuch(e); }),
     };
   }
   /** BitRelay's word that the account is full is old, and slots wait for this save: it asks before it takes them. */
@@ -631,15 +635,139 @@ export class Cloud {
     const head = (await this.read({ "#d": [address], limit: 4 }))[0];
     if (!head) throw Error("This world's own save could not be found. Try again later.");
     const tip = await this.tip(head, world);
-    const old = tip.rows ? (await unpackShelf(tip.rows)).rows.filter((r) => r.world === world && r.event && r.address) : [];
-    const rows = old.some((r) => r.event === tip.event) ? old : merge(old, [await this.row(tip, address, old)]);
     const now = await this.index();
+    if (tip.gone) {
+      // Versions that were let go or deleted for good must not come back in pieces.
+      if (!this.older) throw new Late("The list of older versions couldn't be read. Try again later.");
+      const ended = endedOf(this.older, world, tip.gone);
+      if (ended) throw Error(ended.done ? "This world was deleted for good." : "This world is being deleted for good.");
+    }
+    const old = await this.history(tip);
+    const rows = old.some((r) => r.event === tip.event) ? old : merge(old, [await this.row(tip, address, old)]);
     const mark = { world, at: Math.max(Date.now(), ...this.marks.filter((m) => m.world === world).map((m) => m.at + 1)), name: null };
     const all = withoutGone(merge(rows, now), this.older);
     // Would it fit? Asked before anything is written.
     await packIndex(all, mergeMarks(this.marks, [mark]));
     if (tip.gone) await this.put(slot(world), JSON.stringify({ event: tip.event, root: tip.root, world }));
     return this.list(all, mark);
+  }
+  /** The versions a deleted world's own save kept. */
+  private async history(tip: Tip): Promise<Entry[]> {
+    return tip.rows ? (await unpackShelf(tip.rows)).rows.filter((r) => r.world === tip.world && r.event && r.address) : [];
+  }
+  /**
+   * A world as BitRelay and most other relays have it, if it is still deleted: by its own save, and by the list, where an
+   * older Forge may have put it back without a word. `listed`: its versions in the list, those let go too.
+   */
+  private async stillDeleted(world: string) {
+    await this.index();
+    if (!this.older) throw new Late("The list of older versions couldn't be read. Try again later.");
+    const [head, list] = await this.surely([slot(world), indexSlot]);
+    const shelf = list && await unpackShelf((await this.opened(list, indexSlot)).data), tip = head && await this.tip(head, world);
+    const listed = (shelf?.rows ?? []).filter((r) => r.world === world), back = shelf ? living(listed, shelf.marks).length > 0 : false;
+    if (!head || !tip?.gone || back) return { listed };
+    const old = await this.history(tip);
+    // Its newest version wasn't in the list. Emptied already, there is nothing to know about it.
+    const rows = old.some((r) => r.event === tip.event) ? old : merge(old, await this.row(tip, getTagValue(head, "d")!, old).then((r) => [r], (e) => { this.check(); if (e instanceof Late) throw e; return []; }));
+    return { listed, head, tip, rows };
+  }
+  /** What a deleted world still has in the account: its versions, the newest first, and about how many bytes each takes up. */
+  async leftOf(world: string): Promise<{ row: Entry; bytes: number; name: string | null }[]> {
+    const { rows } = await this.stillDeleted(world), was = goneFrom(this.older), out: { row: Entry; bytes: number; name: string | null }[] = [];
+    if (!rows) throw Error("This world is back in My Worlds. Refresh to see it.");
+    const mine = rows.filter((r) => !was(r.event)).sort((a, b) => b.date - a.date);
+    for (let i = 0; i < mine.length; i += 8)
+      out.push(...await Promise.all(mine.slice(i, i + 8).map(async (row) => {
+        const e = (await this.read({ ids: [row.event!] }))[0], at = e && await this.slotsIn(e);
+        // All pieces are as long as the first, but the last.
+        return { row, bytes: at ? Math.round((at.n > 1 ? at.n - 0.5 : 1) * JSON.stringify(e).length) : 0, name: keptName(this.older, row.event) };
+      })));
+    return out;
+  }
+  /**
+   * The owner said yes to deleting these versions (`asked`, by their saves) of a deleted world for good. First it is written
+   * down that they go: from then on no device brings them back. Only then, after another look, their pieces are emptied.
+   * `named`: the one version kept by this name, asked about by it. No other named one ever goes.
+   */
+  async endWorld(world: string, asked: ReadonlySet<string>, named?: string) {
+    const { tip, rows } = await this.stillDeleted(world);
+    if (!tip) throw Error("This world is back in My Worlds. Nothing was deleted.");
+    if (this.older!.ended.some((e) => e.world === world && !e.done)) return this.goOnEnding(world);
+    if (named !== undefined) {
+      const [event] = asked;
+      if (asked.size !== 1 || keptName(this.older, event) !== named) throw Error("This version has another name now. Nothing was deleted.");
+      await this.keep(event!, null);
+    }
+    let mine: string[] = [];
+    await this.writeOlder((o) => {
+      const was = goneFrom(o), at = Math.max(Date.now(), tip.gone!, ...[...this.marks, ...o.ended].filter((m) => m.world === world).map((m) => m.at + 1));
+      // Named on another device meanwhile: it stays.
+      mine = rows.map((r) => r.event!).filter((e) => asked.has(e) && !keptName(o, e) && !was(e));
+      if (!mine.length) throw Error("Nothing was deleted. Look again.");
+      return { ...o, gone: [...mine.map((event) => ({ event, at })), ...o.gone], ended: withEnded(o, world, { at, done: false }) };
+    });
+    return this.goOnEnding(world, mine);
+  }
+  /**
+   * Empty what is left of a world deleted for good, the oldest version first, each from its last piece to its first: as
+   * long as the first one stands, the others can be found. Broken off anywhere, this goes on from there.
+   * `mine`: what was just written down as going. The world is back meanwhile: then that is taken back, and nothing goes.
+   * Whether it is done.
+   */
+  async goOnEnding(world: string, mine: string[] = []): Promise<boolean> {
+    const { head, tip, rows, listed } = await this.stillDeleted(world);
+    // Only what went with the world: a version that made room has its slots given away, maybe to a save under way right now.
+    const ended = this.older!.ended.find((e) => e.world === world);
+    if (!ended || ended.done) return !!ended;
+    const was = goneAt(this.older, ended.at);
+    if (!tip) {
+      const whole: string[] = [];
+      for (const event of new Set([...mine, ...listed.map((r) => r.event!).filter(was)])) if (await this.exact(event).then(() => true, (e) => { this.check(); if (e instanceof Late) throw e; return false; })) whole.push(event);
+      const back = goneFrom({ ...none(), gone: whole.map((event) => ({ event, at: 0 })) });
+      await this.writeOlder((o) => ({ ...o, gone: o.gone.filter((g) => !back(g.event)), ended: withEnded(o, world) }));
+      return false;
+    }
+    const going = rows.filter((r) => was(r.event)).sort((a, b) => a.date - b.date);
+    for (const [done, r] of going.entries()) {
+      this.told((this.going = { done, of: going.length }));
+      await this.emptyVersion(r.event!);
+    }
+    const end = await this.stillDeleted(world), left = (end.rows ?? []).filter((r) => !goneFrom(this.older)(r.event)).sort((a, b) => b.date - a.date);
+    // Its own save goes on saying that it is deleted, so that no look for missing worlds puts it back. What is named stays with it.
+    if (end.head?.id === head.id) {
+      const last = left[0] ?? tip;
+      await this.put(slot(world), JSON.stringify({ event: last.event, root: last.root, world, gone: tip.gone, ...(left.length ? { rows: await packIndex(left) } : {}) }));
+    }
+    await this.writeOlder((o) => { const at = o.ended.find((e) => e.world === world)?.at; return { ...o, ended: withEnded(o, world, end.tip && !left.length && at ? { at, done: true } : undefined) }; });
+    return true;
+  }
+  /** Every piece of a version let go becomes nearly nothing. Never one whose slots hold something else by now, or that is wanted. */
+  private async emptyVersion(event: string) {
+    const others = [...new Set([...this.own, ...DEFAULT_RELAYS])].filter((r) => r !== BITRELAY).slice(0, 8);
+    const found = await Promise.all([[BITRELAY], others].map((relays) => this.query(relays, { ids: [event], kinds: [SAVE_KIND], authors: [this.owner] }, 15000).catch(() => null)));
+    this.check();
+    const answered = (n: number, relays: string[]) => relays.filter((r) => found[n]?.relays[r] === "eose").length;
+    if (!answered(0, [BITRELAY]) || answered(1, others) * 2 <= others.length) throw new Late("BitRelay can't be reached.");
+    const e = found.flatMap((f) => f?.events ?? []).find((e) => e.id === event && e.pubkey === this.owner && e.kind === SAVE_KIND && verifyEvent(e));
+    const at = e && await this.slotsIn(e);
+    if (!at) return;
+    const got = await this.look([at.base]);
+    if (!got) throw new Late("BitRelay can't be reached.");
+    if (!got.still(0, event) || got.wanted(event) || got.books.some((all) => all.some((f) => f.base === at.base))) return;
+    const places = await this.places({ ...at, event, by: "", at: 0 }), here = await this.standing([BITRELAY], places);
+    if (!here.answered) throw new Late("BitRelay can't be reached.");
+    for (let n = at.n - 1; n >= 0; n--) {
+      const now = here.at(places[n]!);
+      if (now && !holdsMuch(now)) continue;
+      // The owner's own saves come first: they can always sign a third of what an hour allows.
+      const signed = this.signings?.all() ?? [], most = Math.floor((SAVE_LIMITS.hourly * 2) / 3);
+      if (signed.length >= most) throw new Late("The rest follows later.", signed[signed.length - most]! + 3600_000 + 1500);
+      const { id } = await this.put("fg-v-" + at.base + (n ? "-" + n : ""), "-", false, true);
+      await this.settled();
+      // Others took it, BitRelay didn't: there the piece still takes up its room.
+      const no = this.missed.get(id);
+      if (no) throw no === "today" || no === "allowance" ? new Today() : new Late("BitRelay didn't take it.");
+    }
   }
   private async list(rows: Entry[], ...marks: Mark[]) {
     await this.put(indexSlot, await packIndex(rows, mergeMarks(this.marks, marks)));
