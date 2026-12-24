@@ -29,7 +29,8 @@ import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
 import { resize } from "./voxel/joints.js";
-import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
+import { brushName, deletePiece, deleteRow, deleteWall, losing, restoreWall } from "./delete-chosen.js";
+import { attachTools, fitTools, withPieces } from "./attach-tools.js";
 import {largeLimits} from "./regional-budget.js";
 import { sliderStep, withStepRows } from "./slider-steps.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
@@ -186,7 +187,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }
     add({
       id: "fg-" + tab + "-delete",
-      label: isLight ? "Delete light" : () => "Delete " + brushName(b.selectedBlock),
+      label: isLight ? "Delete light" : () => withPieces("Delete " + brushName(b.selectedBlock), b.selectedBlock ? losing(f, b.pick!.index) : 0),
       icon: "close",
       tone: "warn",
       hidden,
@@ -333,7 +334,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         });
         if(room()&&cuts().length>n)focusWall(w,n);
       }});
-  add({id:"fg-room-wall-delete",icon:"close",tone:"warn",careful:true,hidden:()=>noWall()||!!b.selectedBlock?.loft,label:"Take this wall out",
+  add({id:"fg-room-wall-delete",icon:"close",tone:"warn",careful:true,hidden:()=>noWall()||!!b.selectedBlock?.loft,
+    label:()=>withPieces("Take this wall out",losing(f,b.pick?.index??-1,wall())),
     act:async()=>{
       const w=wall();
       await change(s=>deleteWall(s,b.pick!.index,w));
@@ -360,7 +362,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         s.blocks[b.pick!.index].openings![i][key]=n;
       }),max,min,metres);
   }
-  add({id:"fg-room-wall-remove",icon:"room",hidden:cutHidden,label:"Remove opening",
+  add({id:"fg-room-wall-remove",icon:"room",hidden:cutHidden,
+    label:()=>withPieces("Remove opening",cut()?losing(f,b.pick!.index,undefined,b.selectedBlock!.openings!.indexOf(cut()!)):0),
     act:async()=>{
       const w=wall();
       await change(s=>{
@@ -657,6 +660,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }),
   });
   transform(false);
+  attachTools(f, add, environment.slider, () => c.add());
 
   const goEffects=(tab:string)=>{
     f.panel="entities";f.setMode("off","effect");f.wrist.open();
@@ -1171,6 +1175,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   section = "studio";
   f.bench = new Workbench(f,kit);
   f.bench.actions(add);
+  fitTools(f, add);
   section = "kits";
   library(f, c, add, change);
   const resetScroll = () => {

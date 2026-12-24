@@ -115,6 +115,7 @@ export function effectTools(
   const poseEdit = (patch: Partial<Pose>) =>
     change((s) => {
       const pose = s.models!.flatMap((m) => m.poses)[fx.poseIndex];
+      if (pose.fix && !("solid" in patch)) throw Error("This piece is fastened to a building. Let it go first.");
       Object.assign(pose, patch);
     });
   const motion = (patch: Partial<Track>) => (fx.pose ? poseEdit : edit)({ track: { ...track(), ...patch } });

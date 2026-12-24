@@ -4,6 +4,7 @@ import { Selection, type Pose } from "./studio-group.js";
 import { solid, operations, type Solid, type Operation } from "./studio-solid.js";
 import { coatings, type FinishLayer } from "./environment.js";
 import { cage, type Op } from "./studio-cage.js";
+import { readFit, type Fit } from "./voxel/fastening.js";
 export const forms = ["Box", "Cylinder", "Sphere", "Capsule", "Cone", "Plane", "Ring", "Shade"] as const;
 export const finishes = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
 export const dimensions = {
@@ -28,7 +29,7 @@ export type Part = Record<Field, number> & {
   recipe?: Solid;
   stamp?: [Burst, number, number, number, number];
 };
-export type Model = { version: 1; parts: Part[]; next: number; grip?: number; glaze?: FinishLayer };
+export type Model = { version: 1; parts: Part[]; next: number; grip?: number; glaze?: FinishLayer; /** What it fits on a building (world format 23). */ fit?: Fit };
 export const limit = 64;
 export const draftKey = "forge/studio/lantern/1";
 export function lantern(): Model {
@@ -86,10 +87,11 @@ export function decodeDraft(raw: string): Model {
     !Array.isArray(m.parts) ||
     !m.parts.length ||
     m.parts.length > limit ||
-    Object.keys(m).length !== 3 + Number(m.grip !== undefined) + Number(m.glaze !== undefined)
+    Object.keys(m).length !== 3 + Number(m.grip !== undefined) + Number(m.glaze !== undefined) + Number(m.fit !== undefined)
   )
     bad();
   if (m.glaze !== undefined) coatings({ finishes: { gray: m.glaze } });
+  if (m.fit !== undefined) m.fit = readFit(m.fit);
   const seen = new Set<number>();
   for (const p of m.parts) {
     if (
@@ -295,6 +297,7 @@ export class Draft {
     this.change((m) => {
       delete m.grip;
       delete m.glaze;
+      delete m.fit;
       Object.assign(m, next);
       return 0;
     });

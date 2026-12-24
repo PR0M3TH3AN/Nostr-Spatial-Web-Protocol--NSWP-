@@ -7,7 +7,9 @@ import { canonical } from "./voxel/canonical.js";
 
 import {site,type Site} from "./fx-data.js";
 import {track,type Track} from './timeline.js';
-export type Pose = { solid?:number; track?:Track;channel?:number; liftMm?:number; x: number; z: number; y: number; yaw: number; scale: number };
+import {readFix,type Fix} from "./voxel/fastening.js";
+/** `fix`: fastened to a building. Its numbers are then worked out from there (voxel/attach.ts). */
+export type Pose = { fix?:Fix; solid?:number; track?:Track;channel?:number; liftMm?:number; x: number; z: number; y: number; yaw: number; scale: number };
 export type Asset = { hash: string; model: Model; poses: Pose[] };
 export function assetId(model: Model) {
   return bytesToHex(sha256(new TextEncoder().encode(canonical(model))));
@@ -40,6 +42,7 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
     triangles += modelTriangles(model) * a.poses.length;
     if (triangles > 160000) throw Error("Studio geometry budget reached. Simplify the model or use fewer copies.");
     const poses = a.poses.map((p) => ({
+      ...(p.fix!==undefined?{fix:fastened(p,model)}:{}),
       ...(p.track?{track:track(p.track),channel:integer(p.channel??0,0,16)}:{}),
       ...(p.solid!==undefined ? {solid:integer(p.solid,0,1)}:{}),
       ...(p.liftMm!==undefined?{liftMm:integer(p.liftMm,-8000,24000)}:{}),
@@ -58,6 +61,10 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
   }
   return assets;
 }
+function fastened(p:Pose,model:Model){
+  if(p.track||p.liftMm!==undefined)throw Error("This piece is fastened to a building. Let it go first.");
+  return readFix(p.fix!,model.fit);
+}
 export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose) {
   const hash = assetId(model);
   const versions = existing ? [...existing] : [];
@@ -67,9 +74,8 @@ export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose
   return readAssets(versions,320000);
 }
 
-// A single oriented box per loose copy. Use the authored dimensions at every
-// LOD and in workers. A thin plane still needs a stable contact thickness.
-export function bodyBounds(model: Model, scale: number) {
+/** The box around a model, in its own millimetres. */
+export function modelBounds(model: Model) {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   for (const p of model.parts) {
     const angle = p.yaw * Math.PI / 180;
@@ -91,6 +97,12 @@ export function bodyBounds(model: Model, scale: number) {
       max[i] = Math.max(max[i], value + extents[i]/2);
     });
   }
+  return {min,max};
+}
+// A single oriented box per loose copy. Use the authored dimensions at every
+// LOD and in workers. A thin plane still needs a stable contact thickness.
+export function bodyBounds(model: Model, scale: number) {
+  const {min,max} = modelBounds(model);
   const [x,y,z] = max.map((v,i) => (v + min[i]) * scale / 200);
   const [w,h,d] = max.map((v,i) => Math.max(100, Math.ceil((v-min[i])*scale/100 - 1e-6)));
   if (Math.max(w,h,d) > 4000) throw Error("Scale the loose Studio model down to four metres per side.");
@@ -106,6 +118,7 @@ export function fitBodies(effects: Site[], assets?: Asset[]) {
     const asset = assets?.find(a => a.hash === ref.hash);
     const p = asset?.poses[ref.copy];
     if (!asset || !p || used.has(p)) throw Error("Missing or duplicate Studio body.");
+    if (p.fix) throw Error("This piece is fastened to a building. Let it go first.");
     if (p.track || p.solid) throw Error("Disable the Studio timeline and fixed collision before enabling physics.");
     used.add(p);
     const {x,y,z,w,h,d} = bodyBounds(asset.model, p.scale);

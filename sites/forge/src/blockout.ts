@@ -1401,6 +1401,8 @@ export class Blockout {
   readonly aimDir=new THREE.Vector3();
   get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
+  /** The building piece the last ray met, by its place in the list, or -1. */
+  get aimedAt(){return this.hover && !this.hover.light ? this.hover.index : -1;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
     if(!landing && this.tool==="land" && this.layer==="river" && this.riverMode!=="channel"){
       if(this.rockMode && this.start && Math.abs(d.y)>.001){

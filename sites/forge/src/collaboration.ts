@@ -4,6 +4,7 @@ import { checked, MAX_BYTES, sculptWork } from "./library.js";
 import { canonical } from "./voxel/canonical.js";
 import { nextStrokeId } from "./voxel/basins.js";
 import { chunksTouched, strokeBox } from "./voxel/field.js";
+import { Seating } from "./voxel/attach.js";
 import { validateClearance } from "./voxel/architecture.js";
 import { type Recipe, type Stroke } from "./voxel/recipe.js";
 import { studio, type Studio } from "./voxel/studio.js";
@@ -59,6 +60,7 @@ function packModel(a: Asset, before: Studio) {
       : {
           next: a.model.next,
           ...(a.model.grip ? {grip:a.model.grip} : {}),
+          ...(a.model.fit ? {fit:a.model.fit} : {}),
           parts: a.model.parts.map((p) => [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw, ...(p.edits ? [p.edits] : [])]),
         }),
   };
@@ -70,6 +72,7 @@ function unpackModel(raw: unknown, before: Studio): Asset {
         version: 1 as const,
         next: a.next!,
         ...(a.grip !== undefined ? {grip:a.grip} : {}),
+        ...(a.fit !== undefined ? {fit:a.fit} : {}),
         parts: a.parts.map((row) => {
           if (!Array.isArray(row) || (row.length !== 11 && row.length !== 12)) throw Error("Bad model part");
           const [id, name, shape, finish, x, y, z, width, height, depth, yaw] = row;
@@ -82,14 +85,21 @@ function unpackModel(raw: unknown, before: Studio): Asset {
   if (!model) throw Error("Missing model version");
   return { hash: a.hash, poses: a.poses, model };
 }
+// Where a fastened copy stands follows from its building, so both sides work it out. Pulling a long wall then sends the wall
+// alone, not every piece on it.
+function withoutPlaces(s: Studio): Asset[] | undefined {
+  if (!s.models?.some((a) => a.poses.some((p) => p.fix))) return s.models;
+  const seating = new Seating(s);
+  return s.models.map((a) => ({ ...a, poses: a.poses.map((p) => (p.fix && seating.seats(a.model, p)?.length ? { ...p, x: 0, y: 0, z: 0, yaw: 0 } : p)) }));
+}
 const equal = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null);
 export function difference(before: Studio, after: Studio): Edit {
   if (!equal(before.visitors, after.visitors)) throw Error("End co-op before changing visitor settings.");
   if (!equal(before.backdrop, after.backdrop)) throw Error("End co-op before changing the skybox.");
   const patch: Patch[] = [];
   for (const field of fields) {
-    const a = before[field],
-      b = after[field];
+    const a = field === "models" ? withoutPlaces(before) : before[field],
+      b = field === "models" ? withoutPlaces(after) : after[field];
     if (equal(a, b)) continue;
     // The host already verified this map with the base root. Keep ordinary
     // sky edits well inside the real-time co-op envelope.
