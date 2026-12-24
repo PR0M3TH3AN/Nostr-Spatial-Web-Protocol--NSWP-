@@ -26,6 +26,8 @@
 - **One wide key, always in the same place,** that does something on the first press. Where the sound goes is asked once at most.
 - **Nothing is said twice.** The sound is kept until the words have come; if one listener fails, the next gets the same recording.
 - **Words come at the cursor** and can be edited. Nothing is sent by itself.
+- **The room doesn't hear you while you speak to the keyboard,** and the key says so. It hears you again the moment you stop.
+- **The kit holds the microphone and the recording.** Whoever listens only gets the sound and gives back words, so no page gains an ear.
 - **Who listens, best first:** BitBrowser on the headset itself, the person's own computer, the browser's own service. A small speech model
   in the page, for other browsers, is tried first. No server of ours hears anything.
 
