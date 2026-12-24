@@ -30,6 +30,7 @@ export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-
 export { createGrabMark, GRAB_MARK, type GrabMark } from "./grab-mark.js";
 export { createPressPointer, lastHit, noteHit, pointsTo, PRESS_POINTER, type PointedAt, type PointingFacts, type PressPointer, type RayHit } from "./press-pointer.js";
 export { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type Aimable, type AimedMenus, type AimingHand, type MenuAim, type MenuAimFrame, type MenuOn, type MenuSeen } from "./menu-aim.js";
+export { SAID_MORE } from "./said-line.js";
 export { carefulRow, type PressBoard, type PressBox } from "./press-boxes.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";

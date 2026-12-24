@@ -69,7 +69,14 @@ if (on) return menus.press(on);
 menus.hide();
 ```
 
-`world` is asked only for a hand that is on nothing of the kit's. Return `{ what, hit }` where the line and dot should show
+`world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
+line hangs low in view, in front of the room, so More gives way to a door, a button or a thing behind it: say those with `what`,
+and the same press then goes to them. The rest of the line takes no press. **A page that asks `xrConsole.pick` itself** does
+this by hand: where it answers `SAID_MORE`, look for a door or a button of your own on that ray, and press that first. That holds for a page with `createMenuAim` as well: a
+null from `menus.pick` is final, so what you do next on that press mustn't ask `xrConsole.pick` again, or the door is lit and
+More is pressed.
+
+From `world`, return `{ what, hit }` where the line and dot should show
 (`pointsTo` says when), `{ what }` where not, or null for nothing. Say `what: "floor"` for the floor: a hand that hangs points
 there, so it is the least of all. Both hands may be asked in one frame: light what the hand that has it is on
 (`MenuSeen.hand`), after `update`.
@@ -95,6 +102,9 @@ controls.add(
 ```
 
 A row that pays, signs or sends says `careful: true` itself, so that nothing else can ever decide it.
+
+**On a board of your own,** `carefulRow(row)` gives the kit's answer for a row, by its own `careful` and its `id`. Asked with only a label
+it always answers true, as no words say what a row does: decide it yourself there, or pass the row's own `careful`.
 
 The same goes for a button on a sheet you draw yourself (`WorldSheet`, `ConsolePanel`; give each its `label`, and `off: true`
 where it does nothing now) and for a crossing card's buttons (`careful: false` on "Back"). In the chat, a suggested answer's
@@ -154,7 +164,7 @@ sees to all of that by itself. Our worlds' page does (`state.aimLit` says what, 
 |---|---|
 | A button | `controls.add({ id, label, icon, section, act })`. Add `hotbar: true` to keep it at hand, `on: () => boolean` if it is on or off |
 | A section | `controls.addSection({ id, label, icon, note })`. The note is where to say what a visitor should know first |
-| Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on it show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
+| Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on that word show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
 | What is being pointed at | `controls.setTarget("World B, at example.org")` |
 | Still loading, though they are in | `controls.setLoading({ fraction: 0.4, words: "Loading the arena" })`, and `controls.setLoading(null)` when it is done. Plain text, at most 80 characters; nothing is held up by it |
 | An icon | One line of SVG path data in `packages/sdk/src/ui/icons.ts`. Both renderers draw from it. The names a row's `icon` may be: `home`, `turn`, `room`, `leave`, `mic`, `micOff`, `list`, `vr`, `exit`, `look`, `help`, `menu`, `door`, `link`, `save`, `play`, `pause`, `next`, `previous`, `rewind`, `forward`, `shuffle`, `repeat`, `music`, `pin`, `step`, `size`, `full`, `motion`, `check`, `camera`, `selfie`, `record`, `panel`, `note`, `sound`, `soundOff`, `you`, `close`, `key`, `chat`, `people`, `bag`, `trophy`, `tip`, `invite`, `sit`, `stand`, `coin`, and for sculpting, `raise` (a mound with a plus: ground made) and `dig` (a shovel: ground taken away) |

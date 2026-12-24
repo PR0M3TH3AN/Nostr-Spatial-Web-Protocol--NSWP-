@@ -38,7 +38,7 @@
 import * as THREE from "three";
 import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, type Controls, type UiView } from "./ui/model.js";
-import { createSaidLine } from "./said-line.js";
+import { createSaidLine, SAID_MORE } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
@@ -365,7 +365,7 @@ export function createConsole(
   const pickOn = (raycaster: THREE.Raycaster): string | null => {
     if (!group.visible) return null;
     // A said line with the rest behind More, low in view or under the open menu: More, pressed by a ray.
-    if (said.hit(raycaster)) return "said-more";
+    if (said.hit(raycaster)) return SAID_MORE;
     const tile = tileOn(raycaster);
     if (open) {
       const onSheet = sm.pick(raycaster);
@@ -562,7 +562,7 @@ export function createConsole(
       const hit = pickOn(raycaster);
       // Not the said line: it comes and goes by itself, and a forearm turned up to take the menu pointed its hand at it,
       // which held the menu off that arm until the line had gone (8 s in the trial, 2026-12-22).
-      if (hit && hit !== "said-more") {
+      if (hit && hit !== SAID_MORE) {
         const side = pointedBy(raycaster);
         if (side) inUse.use(side);
       }
@@ -576,7 +576,7 @@ export function createConsole(
       if (grip && palmOf(grip, side, palm).y <= ARM_UP.up) inUse.use(side);
     },
     aim(hit) {
-      if (open && hit !== "open" && hit !== "world" && hit !== "said-more") sm.aim(hit);
+      if (open && hit !== "open" && hit !== "world" && hit !== SAID_MORE) sm.aim(hit);
       else if (open) sm.aim(null);
       const next = hit === "open" || hit === "world" ? hit : null;
       if (next === aimedTile) return;
@@ -596,7 +596,7 @@ export function createConsole(
     },
     press(hit) {
       // The rest in place: on the said line and in the menu's own strip alike (`said:more`).
-      if (hit === "said-more") return controls.signal("said:more");
+      if (hit === SAID_MORE) return controls.signal("said:more");
       if (hit === "open") return openMenu("kit");
       if (hit === "world") return openMenu("world");
       if (!open || hit === "pane") return;
