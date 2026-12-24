@@ -280,6 +280,22 @@ try {
   await page.waitForTimeout(700);
   const kb2 = await page.evaluate(() => ({ ...window.__nswpTest.panels.keyboard.info(), inChat: window.__nswpTest.panels.keyboard.boards()[0]?.surface.name === "chat" }));
   await page.screenshot({ path: join(SHOTS, "menu-in-headset-chat-written.png") });
+  // The chat with a long text half written, and a few lines above it: a picture to judge the look by.
+  const LONG = "the arch looks good from below. the third stone on the left sits a little too far out, and the lantern hook could be lower";
+  await page.evaluate((text) => {
+    const { controls, panels } = window.__nswpTest;
+    controls.chat.add({ id: "l1", who: "Juniper", text: "The bridge is nearly done. Can you look at the arch from below?", mine: false, color: "#f0a04b" });
+    controls.chat.add({ id: "l2", who: "Rook", text: "Bring the lantern, it's dark down there", mine: false, color: "#f0a04b" });
+    for (const c of text) panels.keyboard.press(`kb:${c === " " ? "space" : c}`);
+  }, LONG);
+  const onT = await page.evaluate(() => window.__nswpTest.panels.keyboard.pointOf("kb:t")?.toArray() ?? null);
+  if (onT) await aimAt("right", onT);
+  await page.waitForTimeout(700);
+  const long = await page.evaluate(() => window.__nswpTest.panels.keyboard.info().value);
+  check("a long text is written in the chat whole", long.toLowerCase() === LONG, long);
+  await page.screenshot({ path: join(SHOTS, "typing-chat-long.png") });
+  await page.evaluate(() => { const k = window.__nswpTest.panels.keyboard; for (let n = k.info().value.length; n > 0; n--) k.press("kb:back"); });
+  await page.waitForTimeout(300);
   for (const key of ["kb:y", "kb:o", "kb:enter"]) {
     const at = await page.evaluate((key) => window.__nswpTest.panels.keyboard.pointOf(key)?.toArray() ?? null, key);
     if (at) await aimAt("right", at);

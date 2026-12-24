@@ -231,6 +231,14 @@ try {
   await press(await where("Search Wavlake: an artist, an album or a song"));
   await page.waitForTimeout(700); // the menu comes forward to be written in
   const kb = await page.evaluate(() => window.__nswpTest.panels.keyboard.info());
+  // The page with the keys open and words in its box, as somebody writes it: a picture to judge the look by.
+  const key = (k) => page.evaluate((k) => window.__nswpTest.panels.keyboard.pointOf(`kb:${k}`)?.toArray() ?? null, k);
+  await page.evaluate(() => { for (const c of "night market") window.__nswpTest.panels.keyboard.press(`kb:${c === " " ? "space" : c}`); });
+  await aimAt("right", (await key("k")) ?? [0, 0, -1]);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(SHOTS, "typing-wavlake.png") });
+  check("the words written stand in its box", (await page.evaluate(() => window.__nswpTest.panels.keyboard.info().value)).toLowerCase() === "night market", await page.evaluate(() => window.__nswpTest.panels.keyboard.info()));
+  await page.evaluate(() => { const k = window.__nswpTest.panels.keyboard; for (let n = k.info().value.length; n > 0; n--) k.press("kb:back"); });
   for (const k of ["kb:o", "kb:w", "kb:l", "kb:enter"]) await press(await page.evaluate((k) => window.__nswpTest.panels.keyboard.pointOf(k)?.toArray() ?? null, k));
   const owl = await until(async () => ((await tab())?.includes("Night Owl, by Zoe Ray (1:00)") ? true : null), 8000);
   check("its box asks the kit's keyboard, and what is typed there is searched", kb.open && !!owl, { keyboard: { open: kb.open, title: kb.title }, tab: await tab(), said: (await said()).slice(-2) });
