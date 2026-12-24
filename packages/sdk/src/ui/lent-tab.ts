@@ -10,6 +10,9 @@ import { controlsOf, type Controls, type UiAction } from "./model.js";
 /** Before the id of every tab and row lent by the client: so nothing lent can stand for a world's own, or the kit's. */
 export const LENT = "lent:";
 
+/** A conversation that comes up this soon after their press on one of the tab's rows is what they pressed for. */
+const OPENS_WITHIN_MS = 5000;
+
 /** Which of the client's tabs each controls has on loan now. */
 const lentNow = new WeakMap<Controls, string>();
 
@@ -27,6 +30,9 @@ export function createLentTab(controls: Controls, say: (word: Record<string, unk
   let rows: string[] = [];
   /** The conversation the client lent, while it is the one up here. */
   let letters: string | null = null;
+
+  /** When a row of the tab was last pressed here, by the visitor. */
+  let pressedAt = -Infinity;
 
   const up = (id: string, typed?: string) => say({ tabPress: id, ...(typed === undefined ? {} : { typed }) });
 
@@ -70,8 +76,10 @@ export function createLentTab(controls: Controls, say: (word: Record<string, unk
             ...(r.kind === "copy" ? { copy: r.copy ?? "" } : {}),
             // A line is read, and a copy row is copied here: neither goes up. A field goes up with what was typed.
             act: (typed?: string) => {
+              if (r.kind !== "button" && !(r.kind === "field" && typed !== undefined)) return;
+              pressedAt = Date.now();
               if (r.kind === "button") up(r.id);
-              else if (r.kind === "field" && typed !== undefined) up(r.id, typed);
+              else up(r.id, typed);
             },
           }),
         ),
@@ -84,6 +92,7 @@ export function createLentTab(controls: Controls, say: (word: Record<string, unk
       // Another id is another conversation. A client from before 24 December 2026 gives every one the same: its name tells.
       const which = l.id.endsWith("-letters") ? `${l.id} ${l.with}` : l.id;
       if (letters === which) return void controls.letters.touch();
+      const first = letters === null;
       letters = which;
       const now = () => tab?.letters;
       controls.letters.attach({
@@ -104,7 +113,8 @@ export function createLentTab(controls: Controls, say: (word: Record<string, unk
           return { ok: true, said: "" };
         },
       });
-      controls.signal("open:letters");
+      // The client turned to another by itself: a panel that is up shows it, and one they put away stays away.
+      if (first || Date.now() - pressedAt < OPENS_WITHIN_MS) controls.signal("open:letters");
     },
   };
 }
