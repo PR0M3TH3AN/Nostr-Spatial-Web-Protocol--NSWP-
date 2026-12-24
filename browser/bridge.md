@@ -320,7 +320,10 @@ and prefers the owner's own computer whenever one is connected.
 - **Keeps the program of a page that went without a word**, for 30 minutes
   (see "Coming back to a program"). Its screen says so. Type `kept` there to
   see every terminal, with a page or without, and how often the home came back
-  to it. `end 3` ends number 3 at once, whether a page is at it or not.
+  to it. `end 3` ends number 3 at once, whether a page is at it or not. With
+  `--tmux` that ends its tmux session too; everything else that closes a
+  terminal leaves the session running. One that no page was at for the 30
+  minutes isn't in the list any more, though it runs on: `tmux ls` shows it.
   Stopping the Bridge ends all.
 - **Says so on its own screen** when a session opens and when it ends, with
   the time.

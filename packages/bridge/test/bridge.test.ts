@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +14,7 @@ import { createBridge, lastingTerminal, type AskAbout, type Bridge, type BridgeO
 import { commandEars, wav, whisperEars } from "../src/ears.js";
 import { describeRunning } from "../src/index.js";
 import { Tail } from "../src/tail.js";
+import { endTmux } from "../src/tmux.js";
 import { startRelay, type TestRelay } from "./relay.js";
 
 const key = () => Uint8Array.from(randomBytes(32));
@@ -783,6 +784,51 @@ describe("a program whose page went", () => {
     await headset.close();
     await k.over();
   }, 60000);
+
+  it("a lasting one is ended for good only from the computer's own screen, and it says so where that failed", async () => {
+    const ended: unknown[][] = [];
+    let fails = false;
+    const k = await kept({ lasting: true, keepMs: 1500, endLasting: (...what) => (ended.push(what), fails ? Promise.reject(new Error("no server")) : Promise.resolve()) });
+    const a = await k.go();
+    await k.frame(a, "ready");
+    a.channel!.send('{"t":"end"}'); // the person closed the panel
+    await k.until(() => k.b.state().sessions === 0);
+    const b = await k.go();
+    await k.frame(b, "ready");
+    await k.leave(b);
+    await k.until(() => k.said.some((l) => /nobody came back for it/.test(l)));
+    expect(ended).toEqual([]);
+    const c = await k.go();
+    await k.frame(c, "ready");
+    const d = await k.go({ world: WORLD });
+    await k.frame(d, "ready");
+    const [home, world] = k.b.running();
+    expect(k.b.end(home!.number)).toBe(true);
+    expect(ended).toEqual([[1, undefined]]);
+    fails = true;
+    expect(k.b.end(world!.number)).toBe(true);
+    expect(ended[1]).toEqual([1, WORLD]);
+    await k.until(() => k.said.some((l) => l.includes(`from the world ${WORLD}, may still run on by itself: no server.`)));
+    await k.over();
+  }, 60000);
+
+  // A tmux of the test's own (-L), never the one of whoever runs it.
+  it.skipIf(spawnSync("tmux", ["-V"]).status !== 0)("ends that very tmux session, with what runs in it, and no other", async () => {
+    const mine = ["tmux", "-L", `nswp-test-${process.pid}`, "-f", "/dev/null"];
+    const tmux = (...args: string[]) => spawnSync(mine[0]!, [...mine.slice(1), ...args], { encoding: "utf8" });
+    try {
+      for (const name of ["nswp-bridge-1", "nswp-bridge-11"]) expect(tmux("new-session", "-d", "-s", name, "sleep 600").status).toBe(0);
+      const pid = Number(tmux("list-panes", "-t", "=nswp-bridge-1:", "-F", "#{pane_pid}").stdout);
+      expect(pid).toBeGreaterThan(1);
+      await endTmux("nswp-bridge-1", mine);
+      expect(tmux("list-sessions", "-F", "#{session_name}").stdout.trim()).toBe("nswp-bridge-11");
+      await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 5000);
+      await expect(endTmux("nswp-bridge-1", mine)).rejects.toThrow(/can't find session/);
+      expect(tmux("list-sessions", "-F", "#{session_name}").stdout.trim()).toBe("nswp-bridge-11");
+    } finally {
+      tmux("kill-server");
+    }
+  }, 20000);
 });
 
 describe("the last lines", () => {

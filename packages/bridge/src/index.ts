@@ -10,6 +10,7 @@ import { createInterface } from "node:readline";
 import { randomBytes } from "node:crypto";
 import { cleanWorldOrigin, decodeNpub, encodeNpub, getPublicKey, LIVE_RELAYS } from "@nswp/core";
 import { createBridge, lastingTerminal, type Bridge } from "./bridge.js";
+import { endTmux } from "./tmux.js";
 import { commandEars, whisperEars, type Ears, type Transcribe } from "./ears.js";
 
 export { createBridge, lastingTerminal, type Bridge, type BridgeOptions, type AskAbout } from "./bridge.js";
@@ -202,6 +203,7 @@ function main() {
     allowForSec: allowFor * 60,
     keepMs: keep * 60_000,
     lasting: !!args.tmux,
+    endLasting: (slot, world) => endTmux(lastingTerminal(slot, world)),
     ...(transcribe ? { transcribe } : {}),
     worlds,
     log: (line) => console.log(`[${stamp()}] ${line}`),

@@ -98,6 +98,8 @@ export interface BridgeOptions {
    * the lowest place that no page is at, instead of being asked which one to take up.
    */
   lasting?: boolean;
+  /** End for good what a lasting terminal runs. Only for `end` at this computer: whatever else ends one lets it go on. */
+  endLasting?(slot: number, world?: string): Promise<void>;
   /** No terminal lasts longer than this. */
   maxMs?: number;
   askTimeoutMs?: number;
@@ -590,6 +592,8 @@ export function createBridge(o: BridgeOptions): Bridge {
       const channel = it?.page?.channel;
       if (channel?.readyState === "open") channel.send(JSON.stringify({ t: "exit", code: 0 }));
       it?.end("it was ended here");
+      if (it && o.lasting)
+        void Promise.resolve(o.endLasting?.(it.slot, it.world)).catch((e: Error) => log(`${it.label}${it.world ? "," : ""} may still run on by itself: ${e.message}.`));
       return !!it;
     },
   };
