@@ -16,5 +16,6 @@ meant the windows or the tabs themselves has been asked.
 - A new window takes the size of the one in use.
 - Where windows differ, the menu has a row **Same size**, "Make every window as big as this one". Nothing changes a size by
   itself.
-- To look at before it goes out: windows of the same size at different distances still look different. Then the row should
-  bring them to the same distance too.
+- Side by side, windows share one curve, a little ahead of the person. At the usual distance a side window of the same size
+  therefore looks about 6 % larger than the front one, and more so farther out. The curve is to follow the distance once the
+  stick moves windows farther than today ([bitbrowser-move-windows-with-the-stick](bitbrowser-move-windows-with-the-stick.md)).
