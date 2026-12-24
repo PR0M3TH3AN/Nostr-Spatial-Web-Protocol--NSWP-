@@ -2,7 +2,7 @@
 
 - **Asked:** 2026-12-23, by the owner, in the Forge session: "Another performance wins like that you can think of?"
 - **Who:** the Forge session.
-- **State (2026-12-23):** the owner: "Yes build all of these". They are built one by one, in the order below. Nothing is built yet.
+- **State (2026-12-23):** the owner: "Yes build all of these". Each is tried in the order below, and only built where it helps.
 - **Related:** [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md),
   [forge-plants-pass](forge-plants-pass.md), [headset-calls-per-eye](headset-calls-per-eye.md).
 
@@ -10,9 +10,9 @@ Figures are graphics time for both eyes on the owner's laptop, in its power-save
 
 | | Idea | What is known |
 |---|---|---|
-| 1 | **The ground under a painted region is worked out once.** Where a region covers fully, the ground below it was worked out and thrown away | Painted regions cost 1.2 ms at the fires of Bellwater and 0.6 ms at the falls, with buildings drawn first. Nothing measurable in Palm Bay's clearing. Built, being compared |
-| 2 | **Near plants first, far ones after,** within each kind, so that covered leaves aren't worked out | Tried in four views of Bellwater: no gain that can be measured. Palm Bay's jungle is being measured. It is built only if it helps there |
-| 3 | **Skip plants behind hills and walls.** The Forge leaves out what is outside the view, and never asks what is hidden | In the same four views hills hide 21 to 35 % of the plants in view, and 13 to 33 % of their triangles. Leaving them out saved at most 0.8 ms, and mostly nothing measurable. Palm Bay is being measured |
+| 1 | **The ground under a painted region is worked out once.** Where a region covers fully, the ground below it was worked out and thrown away | Tried, and not taken: the same picture, but no faster. Against the old way: 0.4 ms slower at the fires of Bellwater, 0.3 faster at the falls, 0.1 slower in the village, 0.5 slower on the hill |
+| 2 | **Near plants first, far ones after,** within each kind, so that covered leaves aren't worked out | No gain that can be measured in seven of eight views. On Palm Bay's ridge, the slowest view, 1.6 and 2 ms of about 21 in two separate runs. Being built if the cause is found |
+| 3 | **Skip plants behind hills.** The Forge leaves out what is outside the view, and never asks what is hidden | Measured, and not built: no gain in any of eight views. Hills hide 14 of 1,381 plants in Palm Bay's jungle, and at most 356 of 1,488 on Bellwater's hill, nearly all of them already flat pictures. **Correction:** the shares and the 0.8 ms written here earlier on 23 December were wrong. The test had the plants too low and took out some in plain sight. Walls are not measured: this comes back with the [building designer](forge-building-designer.md), for rooms one can't see |
 | 4 | **Bumps on the ground only near the viewer** | All bumps together are 0.5 to 0.6 ms at Bellwater, and a line could show. Last, and only if a figure from a Quest says it is worth it |
 | – | **Both eyes in one pass:** on hold | Our renderer can't do it, BitBrowser's engine doesn't offer it, and it saves processor time where graphics is the limit. See [the performance list](../todo/performance.md) |
 
