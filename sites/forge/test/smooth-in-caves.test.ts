@@ -286,8 +286,8 @@ it("reads one upright line of the ground exactly as it reads single points", () 
     { id: 1, op: "dig", radiusMm: 2000, pointsMm: [[-6000, 6000, 0], [6000, 6000, 0]] },
     { id: 2, op: "add", radiusMm: 1500, pointsMm: [[1000, 14000, 500]] },
     { id: 3, op: "smooth", radiusMm: 2500, strength: 3, pointsMm: [[1000, 14000, 0]] },
-    { id: 4, op: "add", radiusMm: 3000, profile: { height: 2, curve: "round" }, pointsMm: [[-3000, 14000, 0]] },
-    { id: 5, op: "smooth", radiusMm: 2500, strength: 3, profile: { height: 1, curve: "round" }, pointsMm: [[-3000, 15000, 1000], [2000, 15000, 1000]] },
+    { id: 4, op: "add", radiusMm: 3000, profile: { curve: "round", core: 40, height: 1800, noise: 20, scale: 2000 }, pointsMm: [[-3000, 14000, 0]] },
+    { id: 5, op: "smooth", radiusMm: 2500, strength: 3, profile: { curve: "round", core: 40, height: 900, noise: 0, scale: 2000 }, pointsMm: [[-3000, 15000, 1000], [2000, 15000, 1000]] },
   ];
   const g = fieldReader(normalize({ ...newRecipe(7), terrain: { heightMm: 3000, baseMm: 14000 }, edits }));
   for (let x = -7000; x <= 7000; x += 875) for (let z = -3000; z <= 3000; z += 750) {
