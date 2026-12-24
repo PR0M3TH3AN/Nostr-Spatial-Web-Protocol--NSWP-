@@ -46,6 +46,16 @@ const fragmentShader = `
     #include <colorspace_fragment>
   }`;
 
+const oneEye = new THREE.Vector3();
+/** Where their eyes are, in the world: between the two in a headset, where three's own camera stands at the left one. */
+export function eyesAt(renderer: THREE.WebGLRenderer, camera: THREE.Camera, out: THREE.Vector3): THREE.Vector3 {
+  const eyes = renderer.xr.isPresenting ? renderer.xr.getCamera().cameras : [];
+  if (eyes.length < 2) return camera.getWorldPosition(out);
+  out.set(0, 0, 0);
+  for (const eye of eyes) out.addScaledVector(oneEye.setFromMatrixPosition(eye.matrixWorld), 1 / eyes.length);
+  return out;
+}
+
 /** The protected frame and the one concealed draw before reveal. No second scene target or XR session. */
 export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
   const backdrop = new THREE.Scene();
@@ -152,14 +162,17 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
       localFront.copy(front).transformDirection(inverse);
     },
     /** The quiet room (arrive.ts) drew these stars in this session before now: they go on running the same way. */
-    goOn(renderer: THREE.WebGLRenderer) {
+    goOn(renderer: THREE.WebGLRenderer): boolean {
       const held = renderer.xr.isPresenting ? heldFront() : null;
-      if (!held) return;
+      if (!held) return false;
       renderer.xr.updateCamera(camera as THREE.PerspectiveCamera);
-      localOrigin.setFromMatrixPosition(camera.matrixWorld);
+      eyesAt(renderer, camera, localOrigin);
       if (camera.parent) localOrigin.applyMatrix4(inverse.copy(camera.parent.matrixWorld).invert());
       localFront.set(held[0], 0, held[1]);
+      return true;
     },
+    /** The level way the stars come from, in the space the camera stands in (its rig's). */
+    far: localFront as Readonly<THREE.Vector3>,
     warm(renderer: THREE.WebGLRenderer) {
       try {
         backdrop.add(pane);

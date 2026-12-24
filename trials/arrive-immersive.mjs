@@ -364,7 +364,18 @@ try {
         if (px[0][i + 2] > 170 && px[0][i + 1] > 110) lit++;
         if (Math.abs(px[0][i + 1] - px[1][i + 1]) > 24) changed++;
       }
-      return { lit, changed, all: px[0].length / 4 };
+      // The card, by its own ground: where its upper edge is, and how wide it is.
+      const wide = innerWidth, across = new Map();
+      for (let i = 0; i < px[0].length; i += 4) {
+        const [r, g, b] = px[0].subarray(i, i + 3);
+        if (Math.abs(r - 16) < 4 && Math.abs(g - 30) < 4 && Math.abs(b - 52) < 4) {
+          const y = Math.floor(i / 4 / wide), x = (i / 4) % wide, row = across.get(y) ?? [x, x, 0];
+          across.set(y, [Math.min(row[0], x), Math.max(row[1], x), row[2] + 1]);
+        }
+      }
+      const rows = [...across].filter(([, r]) => r[2] > 40);
+      const card = rows.length ? { top: Math.min(...rows.map(([y]) => y)) - innerHeight / 2, wide: Math.max(...rows.map(([, r]) => r[1])) - Math.min(...rows.map(([, r]) => r[0])) + 1 } : null;
+      return { lit, changed, all: px[0].length / 4, card };
     }, [one, two].map((b) => `data:image/png;base64,${b.toString("base64")}`));
     await p.close();
     return read;
@@ -373,6 +384,8 @@ try {
   for (const [name, how] of [["moving", {}], ["page-says-yes", { kept: true, says: "yes" }]]) {
     const got = await looks(name, how);
     check(`among the stars: they are there, and moving (${name})`, got.lit > 3000 && got.changed > 3000, got);
+    // 0.418 m below the eyes and 0.792 m wide (crossing-sign.ts): the same on every page, whatever the picture's scale.
+    check(`among the stars: the card is under their far end, in its one place (${name})`, !!got.card && Math.abs(got.card.top / got.card.wide - 0.528) < 0.05, got.card);
   }
   for (const [name, how] of [["less", { less: true }], ["kept", { kept: true }], ["brought", { hash: chose(false) }], ["both", { hash: chose(true), less: true }], ["page-says-no", { says: "no" }], ["device-over-page", { says: "yes", less: true }]]) {
     const got = await looks(name, how);

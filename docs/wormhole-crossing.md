@@ -90,6 +90,14 @@ field of 2026-12-18). Always at one gentle pace: they never speed up, turn or ti
   in WebGL of its own, while the world is built. Until its shader is ready it shows the
   pattern's plain ground colour, never a darker one. The world's own crossing goes on the way
   the room's stars ran.
+- **The card has one place on the whole way** (`packages/sdk/src/crossing-sign.ts`): where a door
+  leads as they leave, "Arriving at …" in the quiet room, and the world's own card after it.
+  In a headset it stands 2.5 m ahead, its upper edge 9.5 degrees under the far end and 18 degrees
+  wide, so it covers neither the far end nor the world as it opens. A long address goes onto more
+  lines, never into smaller letters: capitals are half a degree or more. On a screen it is
+  under the far end at the size it had. BitBrowser's card between two pages stands in the same
+  place with the same ground and corners: change one, and tell the other. A card that asks or has a
+  Stop (`crossing.ask`, `crossing.stop`) stays in reach, where it was.
 - **Still for less motion:** the device's `prefers-reduced-motion`, or Motion off in the
   visitor's menu, kept here or brought with them (`settings.motion`). A page that knows
   their setting otherwise says it with `motion: () => boolean`, on `arriveImmersive` as on

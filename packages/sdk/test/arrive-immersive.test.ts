@@ -256,8 +256,10 @@ describe("arriving in a headset at once", () => {
     const src = readFileSync(new URL("../src/arrive.ts", import.meta.url), "utf8");
     // No three.js, and none of the world's kit: it runs before the rest of a world's code is read.
     const from = (text: string) => [...text.matchAll(/^(?:import|export) .* from "(.*)";$/gm)].map((m) => m[1]);
-    expect(from(src)).toEqual(["./ui/theme.js", "./ui/headset.js", "./stars.js", "./reduced-motion.js"]);
+    expect(from(src)).toEqual(["./ui/theme.js", "./ui/headset.js", "./stars.js", "./crossing-sign.js", "./reduced-motion.js"]);
     expect(from(readFileSync(new URL("../src/stars.ts", import.meta.url), "utf8"))).toEqual(["./hyperspace.js", "./hyperspace.js"]);
+    expect(from(readFileSync(new URL("../src/crossing-sign.ts", import.meta.url), "utf8"))).toEqual(["./menu-drawing.js", "./wrap-whole.js"]);
+    expect(readFileSync(new URL("../src/crossing-sign.ts", import.meta.url), "utf8")).toContain('import type { Measure } from "./menu-drawing.js"');
     for (const own of ["hyperspace", "reduced-motion"]) expect(from(readFileSync(new URL(`../src/${own}.ts`, import.meta.url), "utf8")), own).toEqual([]);
     const three = readFileSync(new URL("../src/three.ts", import.meta.url), "utf8");
     const take = three.indexOf("const arriving = takeArrival();");

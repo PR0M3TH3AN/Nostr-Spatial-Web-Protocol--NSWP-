@@ -2958,8 +2958,8 @@ between the two is its own next step, so a short change there is still expected.
 
 1. In BitBrowser, in VR, walk through a door to another world. **Right:** the stars close round you and keep moving until the page
    changes. They no longer stand still.
-2. Watch the first moment of the new world. **Right:** the same stars, moving, with "Arriving at …" readable in front of them. Not a
-   plain dark blue room.
+2. Watch the first moment of the new world. **Right:** the same stars, moving. Not a plain dark blue room.
+   "Arriving at …" stands under the middle of them, where the card with the world's name stood as you left, and is easy to read.
 3. Go through four more doors, two of them back to worlds you have just been in.
 
 **Say:** whether the stars ever stood still or stuttered, and in which world; whether the pace feels gentle or too fast; and whether

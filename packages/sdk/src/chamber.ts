@@ -37,7 +37,8 @@ import { CARD, cardAt, cardPresses, createCardModel, drawCard, layCard, wrapWhol
 import { noteWorld } from "./noted.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 import type { DoorSurface } from "./portal-threshold.js";
-import { wormhole } from "./wormhole.js";
+import { eyesAt, wormhole } from "./wormhole.js";
+import { CROSSING_SIGN, crossingGround, drawCrossingSign } from "./crossing-sign.js";
 import { hypot } from "@nswp/core";
 import { noteHit } from "./press-pointer.js";
 import type { PressBoard } from "./press-boxes.js";
@@ -147,13 +148,16 @@ export function laySign(measure: (text: string, font: string) => number, lines: 
 }
 
 /** The sign over the doors, drawn as `laySign` lays it. */
-function signTexture(lines: string[], color: string): THREE.CanvasTexture {
+function signTexture(lines: string[], color: string, amongStars = false): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = SIGN.w;
   canvas.height = SIGN.h;
   const g = canvas.getContext("2d")!;
-  g.fillStyle = "rgba(6,9,14,0.92)";
-  g.fillRect(0, 0, canvas.width, canvas.height);
+  if (amongStars) crossingGround(g, canvas.width, canvas.height);
+  else {
+    g.fillStyle = "rgba(6,9,14,0.92)";
+    g.fillRect(0, 0, canvas.width, canvas.height);
+  }
   g.fillStyle = color;
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -456,6 +460,13 @@ export function createCrossing(o: CrossingOptions): Crossing {
   let failure = false;
   let sign: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   let words: string[] = [];
+  /** How the sign was made: over a card that asks or stops, under the far end on a screen, or the headset's own. */
+  let signFor: "card" | "screen" | "headset" | null = null;
+  /** Where it stands and where their eyes were as it first came up, both in the rig's space, so it goes where the rig goes. */
+  const signAt = new THREE.Matrix4();
+  let signEye: THREE.Vector3 | null = null;
+  /** The room held on arriving had its card up until now: this one takes its place at once. */
+  let signNow = false;
   let chamber: Chamber | null = null;
   let state: CrossingState = "none";
   let since = 0; // seconds in this state
@@ -512,6 +523,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
     words = [];
   };
   const protect = (next: "arriving" | "shut", lines: string[] = []) => {
+    if (state === "none") signEye = null;
+    signNow = false;
     if (!guarded && state === "none") tunnel?.orient();
     tunnel?.approach();
     generation++;
@@ -757,24 +770,49 @@ export function createCrossing(o: CrossingOptions): Crossing {
   const DRAG_PX = 8;
   const drags = new Map<number, { from: number; scroll: number; moved: boolean }>();
 
+  /** The sign's own place: under the stars' far end, from where their eyes were as it first came up. */
+  const standSign = (renderer: THREE.WebGLRenderer, away: number, below: number) => {
+    const rig = o.camera.parent;
+    const inRig = signAt.identity();
+    if (rig) inRig.copy(rig.matrixWorld).invert();
+    if (!signEye) signEye = eyesAt(renderer, o.camera, new THREE.Vector3()).applyMatrix4(inRig);
+    // Gone through a door sideways or backwards, the far end is out of sight: then it stands where they look.
+    o.camera.getWorldDirection(facing).transformDirection(inRig).setY(0);
+    if (facing.lengthSq() < 1e-6 || facing.normalize().dot(tunnel!.far) > 0.5) facing.copy(tunnel!.far);
+    signAt.makeRotationY(Math.atan2(-facing.x, -facing.z)).setPosition(signEye.x + facing.x * away, signEye.y - below, signEye.z + facing.z * away);
+  };
   // Stop carries no address of its own. Keep the full sign above it even as the visitor turns.
-  const shownSign = () => {
-    if (typeof document === "undefined" || !words.length || (model.up ? model.stopLabel === null : !failure && since < 0.35)) return null;
+  const shownSign = (renderer: THREE.WebGLRenderer) => {
+    const headset = renderer.xr.isPresenting;
+    if (typeof document === "undefined" || !words.length || (model.up ? model.stopLabel === null : !failure && !signNow && since < 0.35)) return null;
+    const kind = model.up ? "card" : headset ? "headset" : "screen";
+    if (sign && signFor !== kind) {
+      if ((signFor === "headset") !== headset) signEye = null;
+      const kept = words;
+      dropSign();
+      words = kept;
+    }
     if (!sign) {
-      sign = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.39), new THREE.MeshBasicMaterial({
-        map: signTexture(words, o.textColor ?? "#eef5fb"), transparent: true, depthWrite: false, depthTest: false,
-      }));
+      signFor = kind;
+      const ink = o.textColor ?? "#eef5fb";
+      const own = kind === "headset" ? drawCrossingSign(words, ink) : null;
+      const map = own ? new THREE.CanvasTexture(own.canvas) : signTexture(words, ink, true);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const [wide, tall] = own ? [CROSSING_SIGN.wide, own.tall] : [1.04, 0.39];
+      sign = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
       sign.name = "nswp-crossing-address";
       sign.renderOrder = CHAMBER_ORDER;
-      o.camera.getWorldPosition(sign.position);
-      o.camera.getWorldDirection(facing);
-      sign.rotation.y = Math.atan2(-facing.x, -facing.z);
-      sign.translateZ(-1.6);
+      if (own) standSign(renderer, CROSSING_SIGN.away, CROSSING_SIGN.below + tall / 2);
+      else if (kind === "screen") standSign(renderer, 1.6, (1.6 * CROSSING_SIGN.below) / CROSSING_SIGN.away + tall / 2);
     }
-    if (model.up && cardMesh) {
+    if (kind === "card" && cardMesh) {
       sign.position.copy(cardMesh.position);
       sign.rotation.copy(cardMesh.rotation);
       sign.position.y += cardMesh.scale.y * 0.5 + 0.235;
+    } else {
+      sign.matrix.copy(signAt);
+      if (o.camera.parent) sign.matrix.premultiply(o.camera.parent.matrixWorld);
+      sign.matrix.decompose(sign.position, sign.quaternion, sign.scale);
     }
     return sign;
   };
@@ -810,8 +848,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
       }
       // Even the first successful probe is fully covered. Reveal starts with the next view set.
       const opening = mode === "reveal" && id === generation ? Math.min(1, since / OPEN) : 0;
-      if (state === "arriving") tunnel.goOn(renderer);
-      tunnel.draw(renderer, opening, streaming(), fieldStep, mode === "cover" ? shownSign() : null, model.up ? cardMesh : null,
+      if (state === "arriving" && tunnel.goOn(renderer)) [signNow, signEye] = [true, null];
+      tunnel.draw(renderer, opening, streaming(), fieldStep, mode === "cover" ? shownSign(renderer) : null, model.up ? cardMesh : null,
         mode === "cover" && (model.up || failure || o.showControls?.()) ? o.keep : undefined);
       if (tested && id === generation) {
         try {

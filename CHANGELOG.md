@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **The stars never stop between two worlds** (`packages/sdk/src/hyperspace.ts`, `docs/wormhole-crossing.md`). Walk through a door in a headset and they keep moving round you for as long as the crossing lasts, at one gentle pace. The world you arrive at draws the same ones from its first frame, where it showed a plain dark room. They stand still for anyone who asked for less motion. A page of your own changes nothing: it needs `style: "wormhole"` on `arriveImmersive` and `createCrossing`, as before. New for a page that wants more: `motion` on `arriveImmersive`, and `nswp-sdk/stars`, the same stars as a small drawing with no three.js, for a page of your own or a worker.
+- **The stars never stop between two worlds** (`packages/sdk/src/hyperspace.ts`, `docs/wormhole-crossing.md`). Walk through a door in a headset and they keep moving round you for as long as the crossing lasts, at one gentle pace. The world you arrive at draws the same ones from its first frame, where it showed a plain dark room. The card with the world's name keeps one place and one width on the whole way, under the far end instead of over it. They stand still for anyone who asked for less motion. A page of your own changes nothing: it needs `style: "wormhole"` on `arriveImmersive` and `createCrossing`, as before. New for a page that wants more: `motion` on `arriveImmersive`, and `nswp-sdk/stars`, the same stars as a small drawing with no three.js, for a page of your own or a worker.
 
 ## 0.182.0
 

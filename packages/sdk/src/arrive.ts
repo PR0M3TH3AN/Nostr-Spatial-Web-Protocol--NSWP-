@@ -29,6 +29,7 @@
 import { DEFAULT_THEME, loadVisitorTheme } from "./ui/theme.js";
 import { whenSessionGranted } from "./ui/headset.js";
 import { createStars, HYPERSPACE, starsClock } from "./stars.js";
+import { CROSSING_SIGN, drawCrossingSign } from "./crossing-sign.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 
 /**
@@ -234,7 +235,8 @@ export function heldFront(): [number, number] | null {
 
 /**
  * The kit's quiet room, drawn in the held session with a context of its own: dark all round, or among the crossing's
- * stars (`tunnel`, hyperspace.ts), and a card ahead at eye height, "Arriving at <world>", with a line moving under it.
+ * stars (`tunnel`, hyperspace.ts), and a card, "Arriving at <world>", with a line moving under it: ahead at eye height, or among
+ * the stars under their far end (crossing-sign.ts).
  * Raw WebGL, so it needs nothing of the world's.
  */
 function holdArrival(session: XRSession, title: string, own?: string, tunnel = false, motion?: () => boolean): { stop(): void } | null {
@@ -258,10 +260,15 @@ function holdArrival(session: XRSession, title: string, own?: string, tunnel = f
 
   // The card's words, painted once.
   const [pw, ph] = ARRIVE_CARD.px;
-  const paper = document.createElement("canvas");
-  paper.width = pw;
-  paper.height = ph;
-  const c = paper.getContext("2d");
+  const words = `Arriving at ${title}`;
+  // Among the stars it is the crossing's one card, with room under its words for the line that moves.
+  const sign = tunnel ? drawCrossingSign([words], t.ink, 44) : null;
+  const paper = sign?.canvas ?? document.createElement("canvas");
+  const wide = sign ? CROSSING_SIGN.wide : ARRIVE_CARD.wide;
+  const tall = sign?.tall ?? ARRIVE_CARD.tall;
+  if (!sign) [paper.width, paper.height] = [pw, ph];
+  const lineAt = sign ? [1 - (CROSSING_SIGN.pad + 14) / paper.height, 1 - (CROSSING_SIGN.pad + 2) / paper.height] as const : [0.74, 0.78] as const;
+  const c = sign ? null : paper.getContext("2d");
   if (c) {
     c.fillStyle = t.glass;
     c.beginPath();
@@ -277,7 +284,6 @@ function holdArrival(session: XRSession, title: string, own?: string, tunnel = f
     c.textBaseline = "middle";
     const family = 'ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif';
     let size = 64;
-    const words = `Arriving at ${title}`;
     do c.font = `600 ${size}px ${family}`;
     while (c.measureText(words).width > pw - 96 && (size -= 4) > 28);
     c.fillText(words, pw / 2, ph * 0.44);
@@ -300,27 +306,27 @@ function holdArrival(session: XRSession, title: string, own?: string, tunnel = f
 in vec2 corner;
 uniform mat4 proj, view;
 uniform vec3 at;
-uniform vec2 size;
+uniform vec2 size, front;
 out vec2 uv;
 void main() {
   uv = vec2(corner.x + 0.5, 0.5 - corner.y);
-  gl_Position = proj * view * vec4(at + vec3(corner * size, 0.0), 1.0);
+  gl_Position = proj * view * vec4(at + vec3(-front.y * corner.x * size.x, corner.y * size.y, front.x * corner.x * size.x), 1.0);
 }`, `#version 300 es
 precision mediump float;
 in vec2 uv;
 uniform sampler2D words;
 uniform vec3 accent;
 uniform float time;
+uniform vec2 line;
 out vec4 colour;
 void main() {
   vec4 w = texture(words, uv);
   // The line that moves: a short bar running along under the words, so a held moment never looks stuck.
   float along = fract(time * 0.45);
-  float bar = step(0.74, uv.y) * step(uv.y, 0.78) * step(0.12, uv.x) * step(uv.x, 0.88);
+  float bar = step(line.x, uv.y) * step(uv.y, line.y) * step(0.12, uv.x) * step(uv.x, 0.88);
   float lit = bar * (1.0 - smoothstep(0.0, 0.12, abs(uv.x - (0.12 + along * 0.76))));
   vec3 rgb = mix(w.rgb, accent, max(lit, bar * 0.18));
-  if (w.a < 0.02) discard;
-  colour = vec4(rgb, 1.0);
+  ${sign ? "colour = vec4(rgb * w.a, w.a);" : "if (w.a < 0.02) discard;\n  colour = vec4(rgb, 1.0);"}
 }`);
   const ok = gl.getProgramParameter(program, gl.LINK_STATUS) as boolean;
   const buffer = gl.createBuffer();
@@ -329,11 +335,12 @@ void main() {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  if (sign) gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, sign ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const where = (n: string) => gl.getUniformLocation(program, n);
-  const u = { proj: where("proj"), view: where("view"), at: where("at"), size: where("size"), words: where("words"), accent: where("accent"), time: where("time") };
+  const u = { proj: where("proj"), view: where("view"), at: where("at"), size: where("size"), front: where("front"), line: where("line"), words: where("words"), accent: where("accent"), time: where("time") };
 
   let space: XRReferenceSpace | null = null;
   // Where the head was when the session began is "local"'s start: the card hangs ahead of it, at eye height.
@@ -390,8 +397,13 @@ void main() {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform1i(u.words, 0);
-    gl.uniform3f(u.at, 0, 0, -ARRIVE_CARD.ahead);
-    gl.uniform2f(u.size, ARRIVE_CARD.wide, ARRIVE_CARD.tall);
+    if (sign && middle) gl.uniform3f(u.at, middle.x + ahead[0] * CROSSING_SIGN.away, middle.y - CROSSING_SIGN.below - tall / 2, middle.z + ahead[1] * CROSSING_SIGN.away);
+    else gl.uniform3f(u.at, 0, 0, -ARRIVE_CARD.ahead);
+    gl.uniform2f(u.front, ahead[0], ahead[1]);
+    gl.uniform2f(u.size, wide, tall);
+    gl.uniform2f(u.line, lineAt[0], lineAt[1]);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform3f(u.accent, accent[0], accent[1], accent[2]);
     gl.uniform1f(u.time, moving ? (performance.now() - start) / 1000 : 0);
     for (const view of pose.views) {
@@ -402,6 +414,7 @@ void main() {
       gl.uniformMatrix4fv(u.view, false, view.transform.inverse.matrix);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
+    gl.disable(gl.BLEND);
   };
   session.requestAnimationFrame(frame);
   const quiet = {
