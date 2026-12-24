@@ -846,6 +846,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const pond = () => b.tool==="land" && b.layer==="pond";
   for(const [id,label,outline] of [["outline","Draw the outline",true],["brush","Brush",false]] as const)
     add({id:"fg-water-"+id,label,hidden:()=>!pond(),on:()=>b.enclosePond===outline,act(){b.enclosePond=outline;}});
+  add({id:"fg-water-pond-help",kind:"line",hidden:()=>!pond(),act(){},
+    label:()=>b.enclosePond?"Draw around it and let go.":"Drag to paint water along your line."});
   const lastPond=(s=b.state)=>{
     const marks=s.marks;
     if(marks)for(let i=marks.length-1;i>=0;i--)if(marks[i].enclosed)return marks[i];
@@ -875,9 +877,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       },
     });
   add({
-    id: "fg-water-help", kind: "line", hidden: () => !river() && !pond(),
-    label: () => pond() ? b.enclosePond ? "Draw around it and let go." : "Drag to paint water along your line."
-      : b.riverMode === "rock"
+    id: "fg-water-help", kind: "line", hidden: () => !river(),
+    label: () => b.riverMode === "rock"
       ? b.pickedRock ? "Drag the selected rock to move it." : "Pick a river rock to move, resize or remove it."
       : b.riverMode === "layer" ? "Paint a stream over rocks or water. The bed stays intact."
         : "Drag downhill to cut a channel. Layer adds smaller streams.",

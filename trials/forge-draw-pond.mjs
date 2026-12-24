@@ -17,7 +17,7 @@ setTimeout(() => { console.error("forge-draw-pond: over 5 minutes"); process.exi
 // Land two metres above a rolling sea in Lagoon colours, a bay in the west, a hill in the east.
 const SEA = 2000, stroke = (id, op, x, z, y, radiusMm, height) => ({ id, op, radiusMm, pointsMm: [[x, y, z]], profile: { curve: "round", core: op === "dig" ? 60 : 5, height, noise: 0, scale: 8000 } });
 const bay = [-28000, -14000, 0, 14000, 28000].flatMap((z, i) => Array.from({ length: 5 }, (_, k) => stroke(1 + i * 5 + k, "dig", -26000, z, 4000 - k * 900, 16000, 900)));
-const hill = Array.from({ length: 5 }, (_, k) => stroke(26 + k, "raise", 20000, -14000, 4000 + k * 900, 15000, 900));
+const hill = Array.from({ length: 5 }, (_, k) => stroke(26 + k, "add", 20000, -14000, 4000 + k * 900, 15000, 900));
 const made = (minutes) => recipes.normalize({ seed: 4, terrain: { heightMm: 0 }, edits: [...bay, ...hill], studio: { ...studio(), surface: "natural", ocean: true, sea: SEA, atmosphere: { minutes, clouds: 35, scale: 50, speed: 20, haze: 20, shadows: false }, paint: { ...original, water: "Lagoon", waterFX: rollingSea({}) } } });
 const worlds = { "/day.json": recipes.recipeText(made(720)) };
 const ring = (x, z, r, squash = 1) => Array.from({ length: 21 }, (_, i) => { const a = .4 + i * .27, w = r * (1 + .12 * Math.sin(3 * a)); return [x + w * Math.cos(a), z + squash * w * Math.sin(a)]; });
@@ -63,10 +63,15 @@ try {
   // Where a place on the ground is in the picture.
   const spot = ([x, z]) => ev(([x, z]) => { const f = window.__forge.it(), V = f.camera.position.constructor, y = f.blockout.soil(Math.round(x * 1000), Math.round(z * 1000)) / 1000, v = f.group.localToWorld(new V(x, y, z)).project(f.camera), c = document.querySelector("canvas").getBoundingClientRect(); return [c.left + (v.x + 1) / 2 * c.width, c.top + (1 - v.y) / 2 * c.height]; }, [x, z]);
   const draw = async (line, during) => { await page.mouse.move(...await spot(line[0])); await page.mouse.down(); for (const p of line.slice(1)) { await page.mouse.move(...await spot(p), { steps: 3 }); await page.waitForTimeout(40); } await during?.(); await page.mouse.up(); await page.waitForTimeout(400); await d.settled(); await page.waitForTimeout(1500); };
-  await d.run("fg-land-pond");
+  await page.getByLabel("Forge workspace").locator('[data-tool="Water"]').click(); await page.waitForTimeout(400);
+  await page.getByLabel("Forge inspector", { exact: true }).locator('[data-id="fg-land-pond"]').first().click({ timeout: 8000 }); await d.settled();
   const rows = await d.rows(), row = (id) => rows.find((r) => r.id === id);
   check("the outline comes first and is chosen, the brush second", row("fg-water-outline")?.label === "Draw the outline" && row("fg-water-outline").on === true && row("fg-water-brush")?.label === "Brush" && row("fg-water-brush").on === false && rows.indexOf(row("fg-water-outline")) < rows.indexOf(row("fg-water-brush")), rows.slice(0, 12));
-  check("one line says what to do", row("fg-water-help")?.label === "Draw around it and let go.", row("fg-water-help"));
+  check("one line says what to do", row("fg-water-pond-help")?.label === "Draw around it and let go.", row("fg-water-pond-help"));
+  const top = await page.getByLabel("Forge inspector", { exact: true }).locator('[data-id="fg-water-outline"]').boundingBox();
+  check("and both stand at the top of the panel", top && top.y > 100 && top.y < 300, top);
+  const stand = async (x, z, pitch) => { await ev(([x, z, pitch]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(0, pitch); }, [x, z, pitch]); await page.waitForTimeout(900); };
+  await stand(2, 19, -20);
   const before = await d.text();
   await draw(ring(2, 4, 6), async () => { check("while drawing, the area is filled", (await d.draft()).shown && (await d.draft()).triangles > 8, await d.draft()); await d.pic("1-desk-drawing"); });
   let s = await d.now(); await d.pic("2-desk-pond");
@@ -78,11 +83,12 @@ try {
   check("one Undo takes back the pond and its settings", await d.text() === before);
   await d.run("forge-redo");
   const slope = ring(12, -14, 5), under = await Promise.all(slope.map(([x, z]) => d.ground(x, z)));
+  await stand(12, 0, -14);
   await draw(slope, () => d.pic("3-desk-slope-drawing"));
   s = await d.now(); await d.pic("4-desk-slope-pond");
   check("on the hill's side the water lies below its lowest bank", s.ponds === 2 && s.pond.points[0][2] < Math.min(...under) && Math.max(...under) - Math.min(...under) > 800, [s.pond?.points[0][2], Math.min(...under), Math.max(...under)]);
   const kept = await d.text();
-  await draw([[6, 18], [6.3, 18]]);
+  await draw([[12, -5], [12.3, -5]]);
   check("too short a line says so and changes nothing", await d.text() === kept && /too short for a pond/.test(await ev(() => window.__forge.it().refused.why)), await ev(() => window.__forge.it().refused.why));
   // Beside the sea, by day and at dusk: the same place, seen from the land.
   const near = JSON.parse(kept); worlds["/seen-day.json"] = recipes.recipeText(near);

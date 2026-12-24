@@ -5,7 +5,7 @@ import { deepest, overPond, pondBounds, widened } from "./voxel/pond.js";
 import type { Mark, Studio } from "./voxel/studio.js";
 
 /** Green where it is shallow, brown where it is deep, and clear at the edge. No waves, and no foam on the shore. */
-export const freshWater = { shallow: 0x6f7f4a, deep: 0x2b2a18, fx: { clarity: 60, edge: 0, still: waves.Lake } } as const satisfies Omit<OwnWater, "x" | "z">;
+export const freshWater = { shallow: 0x7a8a3e, deep: 0x474a1b, fx: { clarity: 60, edge: 0, still: waves.Lake } } as const satisfies Omit<OwnWater, "x" | "z">;
 
 type Height = (x: number, z: number) => number;
 
