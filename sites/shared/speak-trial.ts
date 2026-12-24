@@ -10,7 +10,7 @@
  * A browser's own recognition opens the microphone itself and can't be given a recording, so it isn't compared here.
  */
 import { HEARD_RATE, type Listener } from "../../packages/sdk/src/listen.js";
-import { openSpeakMic } from "../../packages/sdk/src/speech.js";
+import { openSpeakMic, type SpeakMicSettings } from "../../packages/sdk/src/speech.js";
 import { speakRoomOfPage } from "../../packages/sdk/src/speak-room.js";
 import { download } from "../../packages/sdk/src/save-file.js";
 import type { UiAction } from "../../packages/sdk/src/ui/model.js";
@@ -103,9 +103,9 @@ export function speakScore(read: string, heard: string): SpeakScore {
 
 /** What the saved recordings are called. */
 export const RECORDINGS_NAME = "speech-recordings.zip";
-/** The recordings as one file: 01.wav, 02.wav and so on in the order they were read, and which sentence each of them is. */
-export function recordingsFile(recordings: readonly { read: string; sound: Int16Array }[]): Uint8Array<ArrayBuffer> {
-  const list = { names: SPEAK_NAMES, sentences: recordings.map((r) => r.read) };
+/** The recordings as one file: 01.wav, 02.wav and so on in the order they were read, which sentence each of them is, and what the browser had done to the sound. */
+export function recordingsFile(recordings: readonly { read: string; sound: Int16Array }[], mic: SpeakMicSettings = {}): Uint8Array<ArrayBuffer> {
+  const list = { names: SPEAK_NAMES, sentences: recordings.map((r) => r.read), mic };
   return zipFile([
     ...recordings.map((r, i) => ({ name: `${String(i + 1).padStart(2, "0")}.wav`, bytes: wavFile(r.sound, HEARD_RATE) })),
     { name: "sentences.json", bytes: new TextEncoder().encode(JSON.stringify(list, null, 2)) },
@@ -279,6 +279,7 @@ export function createSpeakTrial(o: SpeakTrialOptions): SpeakTrial {
   const lang = o.lang ?? "en";
   let state: SpeakTrialState = "idle";
   let recordings: { read: string; sound: Int16Array }[] = [];
+  let settings: SpeakMicSettings = {};
   let results: ListenerResult[] = [];
   let said = "";
   let own: Listener | null = null;
@@ -376,6 +377,7 @@ export function createSpeakTrial(o: SpeakTrialOptions): SpeakTrial {
       // Not heard in the room from here on, and heard again exactly once, however the reading ends.
       const room = speakRoomOfPage();
       room?.hush(true);
+      settings = {};
       let mic: { close(): void } | null = null;
       let open = true;
       const end = (line?: string, elsewhere = false) => {
@@ -407,6 +409,7 @@ export function createSpeakTrial(o: SpeakTrialOptions): SpeakTrial {
         });
         if (!open) return opened.close();
         mic = opened;
+        settings = opened.settings ?? {};
         state = "reading";
         show(room ? "The room can't hear you now." : "");
       } catch {
@@ -458,7 +461,7 @@ export function createSpeakTrial(o: SpeakTrialOptions): SpeakTrial {
         button("save", () => "Save the recordings as a file", () => !toSave() || !canSave(), () => {
           if (!toSave() || !canSave()) return;
           // This device's own save, and never handed to a page around this one: it is their voice.
-          download(new Blob([recordingsFile(recordings)], { type: "application/zip" }), RECORDINGS_NAME);
+          download(new Blob([recordingsFile(recordings, settings)], { type: "application/zip" }), RECORDINGS_NAME);
           show(`Your browser is saving ${RECORDINGS_NAME}. Nothing was sent.`);
         }),
         line("save-what", () => (!toSave() ? "" : canSave() ? "The file holds your voice. It stays on this device until you give it to somebody." : "To save the recordings as a file, leave VR first. They stay here meanwhile.")),

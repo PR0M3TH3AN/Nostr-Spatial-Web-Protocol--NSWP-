@@ -106,11 +106,21 @@ export async function recordVoice(maxSeconds = 90): Promise<{ stop(): Promise<In
   };
 }
 
+/** What the browser does to the sound before a page gets it. Not there where it doesn't say. Never which microphone it is. */
+export interface SpeakMicSettings { echoCancellation?: boolean; noiseSuppression?: boolean; autoGainControl?: boolean }
+function speakMicSettings(track: MediaStreamTrack | undefined): SpeakMicSettings {
+  const said = track?.getSettings?.() ?? {};
+  const out: SpeakMicSettings = {};
+  // "all" and "remote-only" are newer words for an echo that is taken out.
+  for (const k of ["echoCancellation", "noiseSuppression", "autoGainControl"] as const) if (said[k] !== undefined) out[k] = said[k] !== false;
+  return out;
+}
+
 /**
  * The microphone, open: 16,000 samples a second as they come. `track` is one that is open already (a room's), and is
  * copied, so that the room's can be hushed without silencing this. `lost` is told where the microphone goes away.
  */
-export async function openSpeakMic(o: { track: MediaStreamTrack | null; onSound(sound: Int16Array): void; lost(): void }): Promise<{ close(): void }> {
+export async function openSpeakMic(o: { track: MediaStreamTrack | null; onSound(sound: Int16Array): void; lost(): void }): Promise<{ close(): void; settings?: SpeakMicSettings }> {
   const stream = o.track ? new MediaStream([o.track.clone()]) : await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const end = () => stream.getTracks().forEach((t) => t.stop());
   try {
@@ -131,6 +141,7 @@ export async function openSpeakMic(o: { track: MediaStreamTrack | null; onSound(
     quiet.connect(ctx.destination);
     void ctx.resume?.();
     return {
+      settings: speakMicSettings(stream.getTracks()[0]),
       close() {
         if (closed) return;
         closed = true;

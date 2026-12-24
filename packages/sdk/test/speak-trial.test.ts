@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { crc32 } from "node:zlib";
 import { createSpeakTrial, RECORDINGS_NAME, recordingsFile, resultLine, sentenceIn, slowShare, SPEAK_NAMES, SPEAK_SENTENCES, speakScore, spokenWords } from "../../../sites/shared/speak-trial.js";
 import { HEARD_RATE, type Listener } from "../src/listen.js";
+import { openSpeakMic } from "../src/speech.js";
 import { setSpeakRoomOfPage } from "../src/speak-room.js";
 
 const piece = (loud: number, s = 0.1) => Int16Array.from({ length: Math.round(s * HEARD_RATE) }, (_, i) => (i % 2 ? loud : -loud));
@@ -49,9 +50,23 @@ describe("a sentence's end", () => {
 });
 
 describe("the recordings as a file", () => {
+  it("know what the browser did to the sound, and never which microphone it was", async () => {
+    const node = () => ({ connect() {}, disconnect() {}, gain: { value: 1 } });
+    vi.stubGlobal("AudioContext", class { sampleRate = 48000; destination = {}; createMediaStreamSource = node; createScriptProcessor = node; createGain = node; close = async () => {}; });
+    const opened = async (said: object) => {
+      const track = { getSettings: () => said, addEventListener() {}, stop() {}, enabled: false };
+      vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) } });
+      const mic = await openSpeakMic({ track: null, onSound() {}, lost() {} });
+      mic.close();
+      return mic.settings;
+    };
+    expect(await opened({ deviceId: "abc", groupId: "def", sampleRate: 48000, echoCancellation: "all", noiseSuppression: true, autoGainControl: false })).toEqual({ echoCancellation: true, noiseSuppression: true, autoGainControl: false });
+    expect(await opened({ deviceId: "abc" })).toEqual({});
+    vi.unstubAllGlobals();
+  });
   const recordings = [{ read: "Open the door.", sound: Int16Array.of(0, 1, -1, 32767, -32768) }, { read: "Close it.", sound: piece(3000) }];
   it("are a zip of one WAV for each sentence, and which sentence each is", () => {
-    const zip = Buffer.from(recordingsFile(recordings));
+    const zip = Buffer.from(recordingsFile(recordings, { noiseSuppression: true }));
     const files: Record<string, Buffer> = {};
     let at = 0;
     while (zip.readUInt32LE(at) === 0x04034b50) {
@@ -63,7 +78,7 @@ describe("the recordings as a file", () => {
       at = from + size;
     }
     expect(Object.keys(files)).toEqual(["01.wav", "02.wav", "sentences.json"]);
-    expect(JSON.parse(files["sentences.json"]!.toString())).toEqual({ names: [...SPEAK_NAMES], sentences: ["Open the door.", "Close it."] });
+    expect(JSON.parse(files["sentences.json"]!.toString())).toEqual({ names: [...SPEAK_NAMES], sentences: ["Open the door.", "Close it."], mic: { noiseSuppression: true } });
     const wav = files["01.wav"]!;
     expect([wav.toString("latin1", 0, 4), wav.readUInt16LE(22), wav.readUInt32LE(24), wav.readUInt16LE(34), wav.readUInt32LE(40)]).toEqual(["RIFF", 1, HEARD_RATE, 16, 10]);
     expect([0, 1, 2, 3, 4].map((i) => wav.readInt16LE(44 + i * 2))).toEqual([0, 1, -1, 32767, -32768]);
@@ -231,7 +246,7 @@ describe("the page", () => {
     vi.stubGlobal("URL", { createObjectURL: (blob: Blob) => (saved.push({ name: "", blob }), "blob:x"), revokeObjectURL() {} });
     vi.stubGlobal("document", { createElement: () => ({ click(this: { download: string }) { saved.at(-1)!.name = this.download; }, remove() {} }), body: { append() {} } });
     let sound: (s: Int16Array) => void = () => {};
-    const trial = createSpeakTrial({ listeners: () => [], canSave: () => !inVr, mic: async (o) => ((sound = o.onSound), { close() {} }) });
+    const trial = createSpeakTrial({ listeners: () => [], canSave: () => !inVr, mic: async (o) => ((sound = o.onSound), { close() {}, settings: { echoCancellation: true, autoGainControl: false } }) });
     const rows = trial.rows("view");
     const row = (id: string) => rows.find((r) => r.id === `speak-trial-${id}`)!;
     const hidden = (id: string) => (row(id).hidden as () => boolean)();
@@ -250,6 +265,7 @@ describe("the page", () => {
     expect([hidden("save"), text("save-what")]).toEqual([false, "The file holds your voice. It stays on this device until you give it to somebody."]);
     row("save").act("");
     expect(saved.map((s) => [s.name, s.blob.type])).toEqual([[RECORDINGS_NAME, "application/zip"]]);
+    expect(Buffer.from(await saved[0]!.blob.arrayBuffer()).toString("latin1").replace(/\s/g, "")).toContain('"mic":{"echoCancellation":true,"autoGainControl":false}');
     expect(text("said")).toBe("Your browser is saving speech-recordings.zip. Nothing was sent.");
     trial.forget();
     expect(hidden("save")).toBe(true);
