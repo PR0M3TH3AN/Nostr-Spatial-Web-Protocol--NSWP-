@@ -9,7 +9,7 @@
 - **Who:** the Forge session for 1, 2, 3 and 5. BitAgents for the receiving end of 2. The NSWP builder for 4 (the keyboard is the
   kit's, so BitPortal and every world get it). BitLogin for the folders in 5, if its Files is where they are kept.
 - **State (2026-12-23):** 1 is live, one wall out of a room too (Forge f8704bec). For 5, a world can take up to 16 pieces of an account
-  where it was four (the same Forge); how older versions make room comes next, see there. The rest isn't started.
+  where it was four (the same Forge). Older versions make room since 2026-12-24 (Forge 0e7d1bb2), see there. The rest isn't started.
 - **Related:** [agents-spatial-comments](agents-spatial-comments.md), [forge-agents-build-too](forge-agents-build-too.md),
   [vr-chat-paste-and-links](vr-chat-paste-and-links.md), [forge-find-missing-worlds](forge-find-missing-worlds.md),
   [forge-what-my-level-is-made-of](forge-what-my-level-is-made-of.md).
@@ -111,7 +111,7 @@ speed). Until then: list every place in both where one types in VR, and what eac
      "Keep this version". The first time, in an account that already has saves, the Forge shows how many would go and from which
      worlds, and **deletes nothing until the person presses.** That press is the yes; new saves follow the rule by themselves after it.
      Also: say so when BitRelay was full and only public relays took a save, and tell "full for today" from "full".
-     **Built, not live yet** (branch `claude/forge-older-saves`, `sites/forge/src/older.ts` has the rule):
+     **Live since 2026-12-24, 05:37 UTC** (NSWP 2369, Forge 0e7d1bb2; `sites/forge/src/older.ts` has the rule). Not tried on a Quest:
      - The press is asked once in every account, a new one too, because a version let go doesn't come back.
      - The versions let go stand in a save of their own (`forge-older-v1`), and the named ones in another (`forge-kept-v1`), so that letting
        go never writes over a name: a name always wins. An older Forge writes the main list anew without fields it doesn't know, so they
@@ -126,6 +126,9 @@ speed). Until then: list every place in both where one types in VR, and what eac
      - A world saved by a clock more than an hour ahead lets nothing go until that time has passed.
      - Found on the way: a full account was never recognised, because the answer begins with "rejected:". It said "No relay confirmed the
        save" and tried on. Mended with it.
+     - How much fits: a version of a world with seven pieces takes about 290 KB (270 to 310) on BitRelay. An account with 2 MB there holds
+       about six such versions of all worlds together, one with 10 MB about 33. The rule keeps up to ten a world (2.9 MB at this size), so
+       a large world saved on several days still fills an account of 2 MB. The Forge then says that only public relays have the save.
      - What it doesn't do: versions of a deleted world make no room yet, and a link to one exact older version stops working once that goes.
   3. **The folder of its own,** as above, is the lasting home. There the 20 versions hold.
 - **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
