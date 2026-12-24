@@ -6,9 +6,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createCrossing } from "../src/chamber.js";
+import { createCrossing, WORMHOLE_CARD_ORDER } from "../src/chamber.js";
 import { createConsole } from "../src/console.js";
+import { CARD } from "../src/crossing-card.js";
 import { besideButton, boardPoint, createMenuAim, holdHands, MENU_AIM, offEdge, type MenuAimFrame } from "../src/menu-aim.js";
+import { drawnLast } from "../src/input.js";
 import { createLeadHand } from "../src/lead-hand.js";
 import { createPanels } from "../src/panels.js";
 import type { PressBoard } from "../src/press-boxes.js";
@@ -32,7 +34,7 @@ afterEach(() => {
 
 const act = () => {};
 /** A room with all of the kit's menus in it, none of them up. */
-function room(own: Parameters<typeof createConsole>[1] | object = {}) {
+function room(own: Parameters<typeof createConsole>[1] | object = {}, style: "chamber" | "wormhole" = "chamber") {
   const scene = new THREE.Scene();
   const rig = new THREE.Group();
   const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 100);
@@ -57,7 +59,7 @@ function room(own: Parameters<typeof createConsole>[1] | object = {}) {
   const con = createConsole(controls, { renderer, rig, ...own });
   scene.add(con.group);
   const panels = createPanels({ scene, camera });
-  const crossing = createCrossing({ scene, camera, accent: "#ffb65c", motion: () => false });
+  const crossing = createCrossing({ scene, camera, accent: "#ffb65c", motion: () => false, style, keep: [rig, con.group] });
   let t = 0;
   const frames = (n = 40) => {
     for (let i = 0; i < n; i++) {
@@ -445,6 +447,68 @@ describe("the line and dot say what they are on", () => {
     up["the crossing's card"]!(r);
     r.frames();
     expect(r.aim.boards().map((b) => b.surface.name)).toEqual(["nswp-crossing-card"]);
+  });
+
+  it("its picture fills it, whatever else the look it is given says", async () => {
+    const scales: number[] = [];
+    const paper: object = new Proxy(function () {}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "setTransform" ? (k: number) => void scales.push(k) : () => paper), set: () => true, apply: () => paper });
+    const canvases: { width: number }[] = [];
+    g.document = { createElement: () => { const c = { width: 0, height: 0, style: {}, getContext: () => paper }; canvases.push(c); return c; } };
+    const [scene, camera] = [new THREE.Scene(), new THREE.PerspectiveCamera()];
+    scene.add(camera);
+    // The menu's whole theme, as a page gives it: its text's scale is not the card's.
+    const crossing = createCrossing({ scene, camera, accent: "#ffb65c", motion: () => false, look: () => ({ ...createControls({ title: "The Gallery" }).theme, scale: 1.5 }) });
+    void crossing.ask({ title: "The Gallery", address: "gallery.test", buttons: [{ id: "go", label: "Go" }] });
+    crossing.update(1, 0.05);
+    const wide = Math.max(...canvases.map((c) => c.width));
+    expect(scales).toEqual([wide / CARD.width]);
+    crossing.dispose();
+  });
+
+  /** What is painted, first to last, as three sorts what is see-through: by the group's order, then the thing's own. */
+  const painted = (roots: THREE.Object3D[]) => {
+    const all: { name: string; order: number; group: number }[] = [];
+    const walk = (at: THREE.Object3D, group: number) => {
+      if (!at.visible) return;
+      const now = (at as THREE.Group).isGroup ? at.renderOrder : group;
+      if ((at as THREE.Mesh).isMesh && ((at as THREE.Mesh).material as THREE.Material).transparent) all.push({ name: at.name, order: at.renderOrder, group: now });
+      for (const child of at.children) walk(child, now);
+    };
+    for (const root of roots) walk(root, 0);
+    return all.sort((x, y) => x.group - y.group || x.order - y.order).map((x) => x.name);
+  };
+
+  it.each(["wormhole", "chamber"] as const)("in the %s, the hands and the dot are painted over the card", (style) => {
+    const r = room({}, style);
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial());
+    hand.name = "hand";
+    drawnLast(hand);
+    r.grips[1]!.add(hand);
+    r.con.setOpen(true);
+    up["the crossing's card"]!(r);
+    r.frames();
+    const go = middleOf(r, "card:button:go");
+    const frame = (): void => {
+      r.aim.update(0.05, r.camera, [{ hand: 0, down: false }], { ray: () => rayTo(go.at) });
+      r.scene.updateMatrixWorld(true);
+    };
+    for (let i = 0; i < 20; i++) frame();
+    let drawn: string[] = [];
+    if (style === "wormhole") {
+      const renderer = { autoClear: true, shadowMap: { enabled: true }, xr: { isPresenting: true }, getClearColor: (c: THREE.Color) => c, getClearAlpha: () => 1, getScissorTest: () => false, setClearColor: act, clear: act, render: (s: THREE.Scene) => void (drawn = painted([...s.children])) };
+      r.crossing.renderFrame(renderer as unknown as THREE.WebGLRenderer, () => { throw new Error("the world isn't drawn under a card"); });
+    } else drawn = painted([r.scene]);
+    const card = drawn.indexOf("nswp-crossing-card");
+    expect(card).toBeGreaterThan(-1);
+    expect(drawn.indexOf("nswp-press-dot")).toBeGreaterThan(card);
+    expect(drawn.filter((n) => n === "nswp-press-dot")).toHaveLength(1);
+    expect(drawn.indexOf("hand")).toBeGreaterThan(card);
+    // Only the card can be pressed now, so in the wormhole it covers an open menu, as it did.
+    if (style === "wormhole") r.con.group.traverseVisible((m) => void ((m as THREE.Mesh).isMesh && expect(m.renderOrder, m.name).toBeLessThan(WORMHOLE_CARD_ORDER)));
+    // Gone, everything has its usual turn again.
+    r.crossing.dismiss();
+    r.frames(80);
+    expect(r.aim.pointer.group.getObjectByName("nswp-press-dot")!.renderOrder).toBe(40);
   });
 });
 

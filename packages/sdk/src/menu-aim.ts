@@ -173,7 +173,7 @@ export interface Aimable {
 /** What a page hands over: whichever of these it has. The front one is asked first: the card, the keyboard, the menu, the panels. */
 export interface AimedMenus {
   /** The crossing's card (chamber.ts). While it is up it is the only one. */
-  crossing?: Aimable;
+  crossing?: Aimable & { keepInSight?(thing: THREE.Object3D): void };
   /** The console, on the arm or in front (console.ts). */
   console?: Aimable;
   /** The panels, with their keyboard and library (panels.ts). */
@@ -265,6 +265,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const along = new THREE.Vector3();
   const edge = new THREE.Vector3();
   const met: RayHit = { point: new THREE.Vector3(), facing: new THREE.Vector3() };
+  let toldCrossing: AimedMenus["crossing"];
   let felt = "";
   /** The key the other hand was last on: both type, so both are shown and felt. */
   const onKey = new Map<number, string>();
@@ -506,6 +507,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     },
     boards,
     update(dt, camera, given, frame) {
+      // The crossing covers the whole scene, this pointer too: it keeps it in sight, over its card.
+      if (o.crossing !== toldCrossing) (toldCrossing = o.crossing)?.keepInSight?.(pointer.group);
       clock += dt;
       throughs = 0;
       // A tool has the hands: nothing of this one's is lit or pointed at but the menu, its arch and the card, which a press still reaches.

@@ -74,6 +74,9 @@ menus.drop(hand);
 menus.hide();
 ```
 
+Hand it the `crossing`: while its card is up nothing else of the scene is drawn, and the line and dot are kept in sight over
+the card (`crossing.keepInSight(thing)` does the same for a mark of your own).
+
 `world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
 line hangs low in view, in front of the room, so More gives way to a door, a button or a thing behind it: say those with `what`,
 and the same press then goes to them. The rest of the line takes no press. **A page that asks `xrConsole.pick` itself** does

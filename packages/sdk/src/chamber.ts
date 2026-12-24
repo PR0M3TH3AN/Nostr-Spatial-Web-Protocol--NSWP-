@@ -70,6 +70,11 @@ const DOOR_H = 2.2;
  */
 export const CHAMBER_ORDER = 10000;
 /** After everything solid, the visitor's own things included: the last solid thing in a frame. */
+/**
+ * The card's turn in the wormhole, where it is drawn in one go with what is kept and nothing is raised: over an open menu
+ * (console.ts, `MENU_ORDER`), and just under the hands and the dot that points at it (input.ts, `HANDS_ORDER`, 40).
+ */
+export const WORMHOLE_CARD_ORDER = 38;
 const SHUT_ORDER = CHAMBER_ORDER + 1_000_000;
 
 /**
@@ -415,6 +420,11 @@ export interface Crossing {
   aim(hit: string | null): void;
   /** Press what `pick` said: true where it did something. */
   press(hit: string): boolean;
+  /**
+   * One more thing that stays in sight over the room and its card, as `keep` does: the line and dot that point at the
+   * card (menu-aim.ts hands them over itself, so a page has nothing to do).
+   */
+  keepInSight(thing: THREE.Object3D): void;
   /** Whether a ray rests on the card: its sticks scroll it, and don't walk or turn the visitor. */
   readonly holding: boolean;
   /**
@@ -479,9 +489,12 @@ export function createCrossing(o: CrossingOptions): Crossing {
   };
   // The visitor's own things are drawn after the room while it stands, and in their usual turn again when it goes.
   const usual = new Map<THREE.Object3D, number>();
-  const keepInSight = (on: boolean) => {
+  /** What was handed over to be kept as well (`keepInSight`). */
+  const keptToo: THREE.Object3D[] = [];
+  const kept = (): THREE.Object3D[] => [...new Set([...(o.keep ?? []), ...keptToo])];
+  const raiseKept = (on: boolean) => {
     if (on) {
-      for (const root of o.keep ?? []) {
+      for (const root of kept()) {
         root.traverse((part) => {
           if (usual.has(part)) return;
           usual.set(part, part.renderOrder);
@@ -498,7 +511,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
     if (state === "arriving" && (next === "opening" || next === "none")) noteWorld("open", { step: "entrance", result: "ok", ms: performance.now() });
     state = next;
     since = 0;
-    if (!tunnel) keepInSight(next !== "none");
+    if (!tunnel) raiseKept(next !== "none");
   };
 
   const dropSign = () => {
@@ -582,7 +595,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       const material = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
       cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
       cardMesh.name = "nswp-crossing-card";
-      cardMesh.renderOrder = CHAMBER_ORDER + 1;
+      cardMesh.renderOrder = tunnel ? WORMHOLE_CARD_ORDER : CHAMBER_ORDER + 1;
       o.scene.add(cardMesh);
       cardUnread = kitBoard(cardMesh);
     }
@@ -721,7 +734,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
     c.width = Math.ceil(laid.width * K);
     c.height = Math.max(1, Math.ceil(laid.height * K));
     const look = o.look?.() ?? { accent: String(o.accent), ink: o.textColor ?? "#eef5fb", glass: "#0a1018", warn: "#ff7566" };
-    drawCard(c.getContext("2d")!, laid, { scale: K, ...look, accent: typeof look.accent === "string" && look.accent.startsWith("#") ? look.accent : "#ffb65c", hot, scroll });
+    // The card's own scale last: a menu's look (`controls.theme`) has a scale too, its text's.
+    drawCard(c.getContext("2d")!, laid, { ...look, scale: K, accent: typeof look.accent === "string" && look.accent.startsWith("#") ? look.accent : "#ffb65c", hot, scroll });
     const material = cardMesh.material;
     material.map?.dispose();
     material.map = new THREE.CanvasTexture(c);
@@ -762,7 +776,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
         map: signTexture(words, o.textColor ?? "#eef5fb"), transparent: true, depthWrite: false, depthTest: false,
       }));
       sign.name = "nswp-crossing-address";
-      sign.renderOrder = CHAMBER_ORDER;
+      sign.renderOrder = tunnel ? WORMHOLE_CARD_ORDER - 1 : CHAMBER_ORDER;
       o.camera.getWorldPosition(sign.position);
       o.camera.getWorldDirection(facing);
       sign.rotation.y = Math.atan2(-facing.x, -facing.z);
@@ -787,6 +801,12 @@ export function createCrossing(o: CrossingOptions): Crossing {
       if (state === "none" && (approach || (decision.cover && (!guarded || surface)))) tunnel.orient(surface, side);
       guarded = decision.cover;
     },
+    keepInSight(thing) {
+      if (keptToo.includes(thing)) return;
+      keptToo.push(thing);
+      // Handed over with the chamber already up: raised with the rest now.
+      if (!tunnel && state !== "none") raiseKept(true);
+    },
     coverNow() {
       if (tunnel) protect("shut");
     },
@@ -809,7 +829,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       const opening = mode === "reveal" && id === generation ? Math.min(1, since / OPEN) : 0;
       const moving = moves() && (o.animated ?? !renderer.xr.isPresenting) && !model.up && !failure && since < 1.5 && state !== "none";
       tunnel.draw(renderer, opening, moving, fieldStep, mode === "cover" ? shownSign() : null, model.up ? cardMesh : null,
-        mode === "cover" && (model.up || failure || o.showControls?.()) ? o.keep : undefined);
+        mode === "cover" && (model.up || failure || o.showControls?.()) ? kept() : undefined);
       if (tested && id === generation) {
         try {
           prepared?.();
@@ -1048,7 +1068,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       chamber?.dispose();
       chamber = null;
       state = "none";
-      keepInSight(false);
+      raiseKept(false);
       model.dismiss();
       cardMesh?.material.map?.dispose();
       cardMesh?.material.dispose();
