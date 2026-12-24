@@ -1,3 +1,4 @@
+import { BEFORE_GROUND } from "./before-ground.js";
 import * as T from "three";
 import type { Shade } from "./shade.js";
 import { crateTile } from "./timber.js";
@@ -15,6 +16,7 @@ export class FixtureBatch {
     const first = parts[0];
     this.mesh = new T.InstancedMesh(first.geometry, material, parts.length);
     this.mesh.name = name;
+    this.mesh.renderOrder = BEFORE_GROUND;
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     this.mesh.receiveShadow = first.receiveShadow;
     this.mesh.castShadow = first.castShadow;
