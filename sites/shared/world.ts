@@ -314,6 +314,11 @@ export interface WorldConfig {
   /** False for a world with comments of its own: no "Comment to an agent" from the kit (comment-tool.ts). */
   comments?: false;
   /**
+   * Whether leaving the page now would cost the visitor something they made. Left out: while a round is played
+   * (`setPlaying`). For a place that is worked in, not played: then `playing` only holds the keys.
+   */
+  leavingCosts?(): boolean;
+  /**
    * What this place sounds like as a room: `acoustics` from its world.json, such as
    * `{ "reverb": { "decay": 4.5, "wet": 0.35 } }` for a stone hall (core `cleanAcoustics`). Its cues, its music and the
    * voices of the people in it are heard with that echo; the visitor's own music and the menu's sounds stay dry, and
@@ -864,7 +869,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const desk = () => controls.moving() === "intense" || controls.moving() === "casual";
   /** The game's keys are in use: at a desk, while a round is played or a world here means something. */
   const keysInUse = () => desk() && (controls.view().playing || padMeanings(controls).meant().length > 0);
-  const kept = topPage ? keepOpen({ playing: () => controls.view().playing, keysInUse, atDesk: desk, say: (w) => controls.say(w) }) : null;
+  const kept = topPage ? keepOpen({ playing: () => cfg.leavingCosts ? cfg.leavingCosts() : controls.view().playing, keysInUse, atDesk: desk, say: (w) => controls.say(w) }) : null;
   if (kept) controls.onMoving(() => kept.check());
   // Under a client, the client's page asks before leaving and holds the keys; a press while this frame has the focus
   // reaches this page, so the refusing alone runs here, by the same rule (nswp-sdk/keep-open, `refuseShortcuts`).
