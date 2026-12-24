@@ -1,5 +1,7 @@
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
-import { DEFAULTS, newerWords, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { UNREACHED, UNREAD } from "./streamed.js";
+import { keepsNames, MADE_BYTES, MADE_FORMAT, madeOf, worldText, type Made, type Table } from "./lasting-table.js";
+import { DEFAULTS, newerWords, normalize, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
 import { sculptBudget, MAX_BYTES } from "./voxel/sculpt-budget.js";
@@ -19,7 +21,8 @@ export type Revision = {
   thumb: string;
 };
 export type Entry = Revision & { event?: string; address?: string };
-export type Document = { info: Revision; recipe: Recipe };
+/** `made`: the names of its pieces and who made them, where it has any. Only `privateFile` and this device keep them. */
+export type Document = { info: Revision; recipe: Recipe } & Table;
 /**
  * What was last decided about a whole world, and when: deleted (the name it had), or brought back (no name). The latest
  * decision wins on every device. A deleted world leaves My Worlds, but not its own save, so it can be brought back.
@@ -81,6 +84,11 @@ export async function verify(info: Revision, input: unknown): Promise<Document> 
   if (info.seed !== recipe.seed || info.count !== recipe.edits.length || (await stateRoot(recipe)) !== info.root)
     throw Error("The world does not match its saved hash.");
   return { info: metadata(info), recipe };
+}
+/** `verify` for what was kept privately: with the names beside it. */
+export async function verifyMade(info: Revision, input: unknown): Promise<Document> {
+  const doc = await verify(info, input);
+  return { ...doc, ...madeOf(input, doc.recipe, info.world) };
 }
 
 // A tiny topographic thumbnail. Sample the surface vertices already in memory, never render another scene.
@@ -270,7 +278,7 @@ export class Library {
     if (text === writeList(shelf.rows, shelf.marks)) return;
     await this.relist((now) => writeList(now.rows, mergeMarks(now.marks, marks)));
   }
-  put(info: Entry, recipe?: Recipe, last=false) {
+  put(info: Entry, recipe?: Recipe, last=false, made?: Made) {
     const row = metadata(info), withIt = (now: Shelf) => {
       let rows = merge(now.rows, [row]);
       // Full: the oldest versions of deleted worlds make room.
@@ -281,10 +289,20 @@ export class Library {
       if (rows.length > 512) throw Error("Library full. Existing saves preserved.");
       return writeList(rows, now.marks);
     };
-    const key = this.prefix + "library", list = withIt(this.shelf()), drawing: [string, string][] = recipe ? [[this.prefix + info.root, recipeText(recipe)]] : [], end: [string, string][] = last ? [[this.prefix + "last", info.root]] : [];
+    const key = this.prefix + "library", list = withIt(this.shelf()), own = made?.world === info.world ? made : undefined, text = recipe && worldText(recipe, own), at = own ? this.own(info) : this.prefix + info.root, stands = (now: string | null) => (own ? keepsNames(now, text!) : text!), end: [string, string][] = last ? [[this.prefix + "last", info.root]] : [];
     // As it stands on the device at that moment: see `relist`.
-    if ("write" in this.store) return this.store.write(this.prefix, [...drawing, [key, (now) => withIt(readShelf(now))], ...end]);
-    for (const [k, v] of [...drawing, [key, list], ...end]) this.store.setItem(k!, v!);
+    if ("write" in this.store) return this.store.write(this.prefix, [...(text ? [[at, stands] as [string, (now: string | null) => string]] : []), [key, (now) => withIt(readShelf(now))], ...end]);
+    for (const [k, v] of [...(text ? [[at, stands(this.store.getItem(at))]] : []), [key, list], ...end]) this.store.setItem(k!, v!);
+  }
+  /** Where a version with a table stands: two worlds of the same content have a place each. One without stands under its hash alone. */
+  private own(info: Pick<Revision, "world" | "root">) { return this.prefix + info.root + ":" + info.world; }
+  /** Whether what stands under this hash without a table is this very version, and not another world of the same content. */
+  has(info: Entry) { const row = this.list().find((r) => r.world === info.world && r.root === info.root); return !!row && (row.event === info.event || (!row.event && row.date === info.date)); }
+  /** Whether the small store has this content on its own, as a version without a table is kept. The large store may still have more. */
+  bare(info: Pick<Entry, "root">) { return this.store.getItem(this.prefix + info.root) !== null; }
+  /** Whether this device knows that this version has no table: it was opened or saved here, and has no place of its own. */
+  async plain(info: Pick<Entry, "world" | "root" | "event">) {
+    return this.has(info as Entry) && await Promise.resolve(this.body(this.own(info))).then((text) => text === null, () => false);
   }
   private body(key:string){
     return "body" in this.store?this.store.body(key):this.store.getItem(key);
@@ -301,23 +319,47 @@ export class Library {
     if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:"Recovered draft",date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
   }
   async get(info: Entry) {
-    const text = await this.body(this.prefix + info.root);
-    if (!text) return null;
-    return verify(info, JSON.parse(text));
+    let closed: unknown;
+    // Its own place first. That may fail while the content is here all the same, under its hash.
+    const at = async (key: string) => { try { return await this.body(key); } catch (e) { closed ??= e; } };
+    const own = await at(this.own(info)), text = own ?? (await at(this.prefix + info.root));
+    // Nothing is only said where everything was read.
+    if (!text) { if (closed) throw closed; return null; }
+    const doc = await verifyMade(info, JSON.parse(text));
+    if (own === undefined && !doc.made && !doc.lacks) return { ...doc, lacks: UNREAD };
+    // The table here is damaged. The account's may not be.
+    return own && !doc.made && !doc.lacks && info.event ? { ...doc, lacks: UNREACHED } : doc;
   }
 }
 
+/** A world as anybody may have it: what is published, downloaded or exported. Never the names of who made what. */
 export function fileOf(doc: Document) {
   const { event, address, ...info } = metadata(doc.info);
   const bytes = new TextEncoder().encode(JSON.stringify({ format: "forge-terrain/1", info, recipe: doc.recipe }));
   if (bytes.length > MAX_BYTES) throw Error("This terrain exceeds the file budget.");
   return bytes;
 }
-export async function fromFile(bytes: Uint8Array) {
-  if (bytes.length > MAX_BYTES) throw Error("Too large for this Forge version.");
+const withoutFormat = ({ schema: _, format: __, ...rest }: Recipe) => rest;
+/**
+ * For the account only, where nobody else reads it: with the names. They take nothing of the room a world has. `table`
+ * stands at the beginning, so the first part of a save alone says whether there is one, and its format (`Cloud.tableOf`).
+ */
+export function privateFile(doc: Document) {
+  if (doc.lacks) throw Error(doc.lacks);
+  const bytes = fileOf(doc), { made } = doc;
+  if (made?.world !== doc.info.world) return bytes;
+  const { format, info, recipe } = JSON.parse(new TextDecoder().decode(bytes));
+  const table = Math.max(MADE_FORMAT, recipe.format ?? 0);
+  return new TextEncoder().encode(JSON.stringify({ format, table, info, recipe: { schema: recipe.schema, format: table, ...withoutFormat(recipe), made } }));
+}
+export const PRIVATE_BYTES = MAX_BYTES + MADE_BYTES;
+export const fromFile = (bytes: Uint8Array) => read(bytes, MAX_BYTES, verify);
+export const fromPrivate = (bytes: Uint8Array) => read(bytes, PRIVATE_BYTES, verifyMade);
+async function read(bytes: Uint8Array, most: number, verified: typeof verify) {
+  if (bytes.length > most) throw Error("Too large for this Forge version.");
   const o = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   if (o?.format !== "forge-terrain/1") throw Error("Choose a Forge terrain file.");
-  return verify(metadata(o.info), o.recipe);
+  return verified(metadata(o.info), o.recipe);
 }
 
 export async function transform(bytes: Uint8Array, compress: boolean, limit = MAX_BYTES) {
@@ -343,18 +385,37 @@ export async function transform(bytes: Uint8Array, compress: boolean, limit = MA
   return out;
 }
 
-export async function pack(bytes: Uint8Array) {
-  const data = await transform(bytes, true);
+/**
+ * What the first piece of a packed world begins with, whether the rest is here or not: read on until `enough` says so, the
+ * piece ends or it gets longer than anything that may stand before a world's recipe.
+ */
+export async function beginning(text: string, enough: (start: string) => boolean, most = 65536) {
+  const { readable, writable } = new DecompressionStream("gzip"), to = writable.getWriter(), from = readable.getReader(), words = new TextDecoder();
+  // In small bites, so that a piece cut off in the middle gives what comes before the cut.
+  const bytes = Uint8Array.from(atob(text.slice(0, text.length & ~3)), (c) => c.charCodeAt(0));
+  void (async () => { for (let i = 0; i < bytes.length; i += 4096) await to.write(bytes.subarray(i, i + 4096)); await to.close(); })().catch(() => {});
+  let start = "";
+  while (start.length < most && !enough(start)) {
+    const next = await from.read().catch(() => undefined);
+    if (!next || next.done) break;
+    start += words.decode(next.value, { stream: true });
+  }
+  void from.cancel().catch(() => {});
+  return start;
+}
+export async function pack(bytes: Uint8Array, most = MAX_BYTES) {
+  const data = await transform(bytes, true, most);
   let text = "";
   for (let i = 0; i < data.length; i += 8192) text += String.fromCharCode(...data.subarray(i, i + 8192));
   return btoa(text);
 }
-export async function unpack(text: string) {
+export async function unpack(text: string, most = MAX_BYTES) {
   // Data that packs badly takes a little more room packed than plain.
-  if (typeof text !== "string" || text.length > MAX_BYTES * 1.1) throw Error("Unsupported world data.");
+  if (typeof text !== "string" || text.length > most * 1.1) throw Error("Unsupported world data.");
   return transform(
     Uint8Array.from(atob(text), (c) => c.charCodeAt(0)),
     false,
+    most,
   );
 }
 
