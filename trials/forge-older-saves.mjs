@@ -135,21 +135,25 @@ try {
       await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 });
       return until(() => label("fg-tile-0"), Boolean);
     };
-    const letGo = new Set((await unpackOlder(kept.read("forge-older-v1").data)).gone.map((g) => g[0])), before = (await list()).map((r) => r.event);
+    const letGo = new Set((await unpackOlder(kept.read("forge-older-v1").data)).gone.map((g) => g.event)), before = (await list()).map((r) => r.event);
     got = await visit(process.env.OLD);
+    check("versions were let go before", letGo.size === 10, letGo.size);
     check("the build before shows the same worlds", got.startsWith("After the storm"), got);
     await press("fg-tile-0");
     await press("fg-open");
     got = await until(() => page.evaluate(() => window.__nswpTest.state.forge?.root), (r) => r === fresh?.root);
     check("and opens the newest", got === fresh?.root, got);
     await page.evaluate(() => { window.later = 400_000; });
-    await press("fg-as", "Saved by the build before");
+    // Its buttons rest until the world is open.
+    await until(note, (s) => s.startsWith("Opened"));
+    const pressed = await until(() => press("fg-as", "Saved by the build before"), Boolean);
+    check("its Save as takes the press", !!pressed);
     got = await until(list, (all) => all.some((r) => r.name === "Saved by the build before"), 60000);
     check("it saves, and no version is lost or comes back", got.length === before.length + 1 && before.every((e) => got.some((r) => r.event === e)) && !got.some((r) => letGo.has(r.event)), got.length + " of " + (before.length + 1) + "; " + (await note()));
     check("every version in the list can still be read", got.every((r) => kept.db.has(r.event)));
     got = await visit(dist);
     check("this build shows that save first", got.startsWith("Saved by the build before"), got);
-    const names = (await unpackOlder(kept.read("forge-older-v1").data)).kept.map((k) => k[2]);
+    const names = (await unpackOlder(kept.read("forge-older-v1").data)).kept.map((k) => k.name);
     check("and still knows the named version", names.includes("Before the storm"), names.join());
   }
   check("no page errors", !errors.length, errors.join(" | "));
