@@ -680,7 +680,7 @@ off. The console's own rows are written the same way.
   trigger is let go. A page has this through `createMenuAim`'s `down`, `up` and `drop`; one that calls `panels.press()` on
   `select` types as the trigger is let go, as before.
 - **No place among the keys types nothing:** between two it is the nearer. Never one that ends the writing.
-- Each hand has a white edge on its own key, and a pressed key is green. Delete, and a terminal's arrows, go on while held.
+- Each hand has the menus' white light on its own key, brighter as it is pressed. Delete, and a terminal's arrows, go on while held.
 - **A row that is typed into opens with what it holds** where it says so: `holds: () => sign.words` on a `kind: "field"` row.
   It stays in the page: a client above is never told it.
 - **A real keyboard types into it too,** and so does a paste. While it is up,

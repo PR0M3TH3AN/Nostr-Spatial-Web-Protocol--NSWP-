@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **Typing in a headset: the key you press is the key you get** (`packages/sdk/src/keyboard.ts`, `docs/backlog/the-keyboard-in-vr.md`). A key is typed as the trigger goes down, on the one under the hand then, not on whatever the hand has sunk to as it lets go. Between two keys it is the nearer one. Each hand marks its own key in white, and a pressed one is green. Delete goes on while it is held. A row can say what it holds (`holds`), and the keyboard opens with it. A page has this with three lines beside `createMenuAim` (`down`, `up`, `drop`); without them it types as before.
+- **Typing in a headset: the key you press is the key you get** (`packages/sdk/src/keyboard.ts`, `docs/backlog/the-keyboard-in-vr.md`). A key is typed as the trigger goes down, on the one under the hand then, not on whatever the hand has sunk to as it lets go. Between two keys it is the nearer one. Each hand lights its own key in white, more brightly as it is pressed. Delete goes on while it is held. A row can say what it holds (`holds`), and the keyboard opens with it. A page has this with three lines beside `createMenuAim` (`down`, `up`, `drop`); without them it types as before.
 
 ## 0.179.0
 

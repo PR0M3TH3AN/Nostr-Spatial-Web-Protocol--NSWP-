@@ -1,6 +1,6 @@
 /**
- * What a hand is on, on the keyboard in a headset (keyboard.ts): a white edge and light on the key each hand points at,
- * and green on a key that is pressed. One small shape over the board, one draw, so that a hand crossing the keys sends
+ * What a hand is on, on the keyboard in a headset (keyboard.ts): the light a menu's row has (`SHEET_LOOK.aimed`) on the
+ * key each hand points at, and a stronger one on a key that is pressed. One small shape over the board, one draw, so that a hand crossing the keys sends
  * no picture of the board anew. It is there only while a hand is on a key.
  */
 import * as THREE from "three";
@@ -26,7 +26,8 @@ const MARKS_MOST = 4;
 const MARK_CORNER = 5; // points to a corner
 const MARK_ROUND = 16; // the keys' own corner, as they are painted
 const MARK_EDGE = 5;
-const MARK_GREEN = [0.24, 0.86, 0.46];
+/** How strong the light on a pressed key is; on one only pointed at it is `SHEET_LOOK.aimed.fill`. */
+const MARK_PRESSED = 0.62;
 
 /** `unit`: metres to one pixel of the board's picture. */
 export function createKeyMarks(unit: number): KeyMarks {
@@ -74,13 +75,13 @@ export function createKeyMarks(unit: number): KeyMarks {
           }
         };
         const L = SHEET_LOOK.aimed;
-        const face = k.pressed ? MARK_GREEN : [1, 1, 1];
+        const face = k.pressed ? MARK_PRESSED : L.fill;
         ring(0, 0, [1, 1, 1], L.edge);
         ring(round, MARK_EDGE, [1, 1, 1], L.edge);
-        ring(round * 2, 0, face, k.pressed ? 0.6 : L.fill);
+        ring(round * 2, 0, [1, 1, 1], face);
         const middle = m * each + round * 3;
         place.setXYZ(middle, (k.x + k.w / 2) * unit, (k.y - k.h / 2) * unit, 0);
-        colour.setXYZW(middle, face[0]!, face[1]!, face[2]!, k.pressed ? 0.6 : L.fill);
+        colour.setXYZW(middle, 1, 1, 1, face);
       });
       geometry.setDrawRange(0, some.length * round * 9);
       place.needsUpdate = colour.needsUpdate = true;

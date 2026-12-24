@@ -210,7 +210,7 @@ describe("a key held down", () => {
 });
 
 describe("each hand sees its own key", () => {
-  it("both are marked and felt, a pressed one green, and the board isn't painted for it", () => {
+  it("both are marked and felt, a pressed one more brightly, and the board isn't painted for it", () => {
     const s = set();
     void s.keyboard.ask({ title: "A name", value: "x" });
     s.point(0, "a");
@@ -226,14 +226,14 @@ describe("each hand sees its own key", () => {
     s.frames(0.2);
     expect(painted).toBe(was);
     expect(s.ticks.length).toBeGreaterThanOrEqual(4);
-    const green = () => { const c = s.marks().geometry.getAttribute("color"); return Array.from({ length: s.marks().geometry.drawRange.count / one }, (_x, m) => c.getX(m * 61 + 60) < 0.5); };
-    expect(green()).toEqual([false, false]);
+    const bright = () => { const c = s.marks().geometry.getAttribute("color"); return Array.from({ length: s.marks().geometry.drawRange.count / one }, (_x, m) => c.getW(m * 61 + 60) > 0.5); };
+    expect(bright()).toEqual([false, false]);
     s.down(1);
     s.frames();
-    expect(green().filter(Boolean)).toHaveLength(1);
+    expect(bright().filter(Boolean)).toHaveLength(1);
     s.up(1);
     s.frames(0.3);
-    expect(green()).toEqual([false, false]);
+    expect(bright()).toEqual([false, false]);
   });
 
   it("no mark where no hand is on a key, and none left after it is put away and brought back", () => {
