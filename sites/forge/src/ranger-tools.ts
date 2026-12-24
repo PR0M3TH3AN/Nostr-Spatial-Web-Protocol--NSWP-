@@ -181,7 +181,7 @@ export function rangerTools(
   );
   button(
     "line",
-    "New greeting · up to 120 characters",
+    "Change the greeting · 120 characters",
     (text) =>
       change((s) => {
         s.ranger!.greeting = text?.trim() ?? "";
