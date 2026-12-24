@@ -414,7 +414,8 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     press(hit) {
       const d = drawing();
       if (hit.startsWith("sheet:local:")) {
-        d.sheetLayout?.local?.press(hit.slice(6));
+        const L = d.sheetLayout;
+        if (!L?.tabs.find((b) => b.id === hit.slice(6))?.off) L?.local?.press(hit.slice(6));
         return;
       }
       if (hit.startsWith("chat:")) {
