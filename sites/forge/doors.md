@@ -75,7 +75,7 @@ sh scripts/heavy.sh node --import tsx sites/forge/showcase-preview.mjs --doors
 node --import tsx sites/forge/release-doors.mjs list
 ```
 
-With release authorization deploy only sites/forge/dist to nswp-forge. Verify the site, then pass the exact approved door event IDs from the list. The release command checks the live app, routes, origin manifest, post signatures and both preview hashes. It verifies post readback before advertising the doors. The publisher never signs on behalf of a creator.
+Before a release run `node sites/forge/keep-chunks.mjs <the live build's folder> sites/forge/dist`: a page opened before the release still asks for the scripts it was built with. With release authorization deploy only sites/forge/dist to nswp-forge. Verify the site, then pass the exact approved door event IDs from the list. The release command checks the live app, routes, origin manifest, post signatures and both preview hashes. It verifies post readback before advertising the doors. The publisher never signs on behalf of a creator.
 
 ```sh
 node --import tsx sites/forge/release-doors.mjs --publish DOOR_ID ...

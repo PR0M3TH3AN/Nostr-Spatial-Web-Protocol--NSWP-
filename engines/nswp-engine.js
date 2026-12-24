@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.179.0";
+  var KIT_VERSION = "0.180.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -73334,7 +73334,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     if (doors.has(id2) || doors.size >= 24) return;
     doors.set(id2, words(d.label, 80) || "A door");
-    controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id2) ?? "A door", short: "Door", act: () => tell({ type: "door", id: id2 }) });
+    controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id2) ?? "A door", short: "Door", careful: true, act: () => tell({ type: "door", id: id2 }) });
   }
 
   // packages/sdk/src/keys.ts

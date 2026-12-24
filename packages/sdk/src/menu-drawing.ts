@@ -2129,9 +2129,10 @@ export function sliderTrack(b: Pick<MenuBox, "x" | "w">, words: string, measure:
  */
 export function sheetPresses(L: SheetLayout, rowsScroll: number): PressBox[] {
   const out: PressBox[] = [];
-  // On a sheet a page draws itself, a button may have no row behind it: then its own word decides, or its label, and one
-  // that says neither is careful (BitAgents' "Allow" runs a command on somebody's computer).
-  const careful = (b: MenuBox) => b.careful ?? (b.item || !L.workspace ? carefulRow(b.item) : b.lines?.[0] ? carefulRow({ label: b.lines[0] }) : true);
+  // On a sheet a page draws itself, a button may have no row behind it: it is careful until it says it isn't (BitAgents'
+  // "Allow" runs a command on somebody's computer). The tabs, Close and the pin are the menu's own.
+  const plain = (id: string) => ["close", "pin", "tabs-left", "tabs-right"].includes(id) || id.startsWith("tab:");
+  const careful = (b: MenuBox) => b.careful ?? (b.item ? carefulRow(b.item) : !!L.workspace && !plain(b.id));
   const add = (b: MenuBox | null) => {
     if (b && b.w > 0 && b.h > 0) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(careful(b) ? { careful: true } : {}), ...(b.off ? { off: true } : {}) });
   };
@@ -2157,8 +2158,14 @@ export function sheetPresses(L: SheetLayout, rowsScroll: number): PressBox[] {
 /** The same for the bar: a key takes a press a little above it too, as `barAt` does. */
 export const barPresses = (B: { keys: MenuBox[] }): PressBox[] => B.keys.map((k) => ({ id: k.id, x: k.x, y: k.y - 6, w: k.w, h: k.h + 6, ...(carefulRow(k.item) ? { careful: true } : {}) }));
 
-/** And for the panel of chat, posts and letters. Its suggestion is sent with one press, so only a press on it is one. */
-export const chatPresses = (L: ChatLayout): PressBox[] => [...L.tabs, L.close, L.write, L.send, ...L.links.map((k) => k.box)].map((b) => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(b.id === "chat-suggestion" ? { careful: true } : {}) }));
+/**
+ * And for the panel of chat, posts and letters. Its suggestion is sent with one press, and a link somebody wrote leads away:
+ * only a press on them is one. With no suggestion its Send only asks the keyboard for the words, as the box beside it does.
+ */
+export const chatPresses = (L: ChatLayout): PressBox[] => {
+  const links = L.links.map((k) => k.box);
+  return [...L.tabs, L.close, L.write, L.send, ...links].map((b) => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(b.id === "chat-suggestion" || links.includes(b) ? { careful: true } : {}) }));
+};
 
 /** What is at a point of the panel: a tab, the press that puts it away, where to write, or a link in a line. */
 export function chatAt(L: ChatLayout, x: number, y: number): string | null {

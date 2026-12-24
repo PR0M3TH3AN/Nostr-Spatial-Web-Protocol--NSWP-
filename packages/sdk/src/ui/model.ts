@@ -64,9 +64,10 @@ export interface UiAction {
   /** A function is read again as things change, like the label: a row that is the main button only some of the time. */
   tone?: "normal" | "primary" | "warn" | (() => "normal" | "primary" | "warn");
   /**
-   * True for a row that leaves, deletes, pays or the like: in a headset only a press on the row itself is one, where a
-   * press just beside any other counts as that row's (menu-aim.ts). Left out, the kit goes by a "warn" tone and by how
-   * the label begins ("Leave", "Delete", "Pay", "Buy", "Send"): say it where yours begins some other way. False: never.
+   * Whether, in a headset, only a press on the row itself is one. Beside any other row a press up to 1.5° off counts as
+   * that row's (menu-aim.ts), since a held-out hand sways. The kit knows its own rows; a world's own takes only a press on
+   * itself until it says `careful: false`. Say that of one that only opens, shows or changes something the same press
+   * puts back.
    */
   careful?: boolean;
   /** A tile's small icon in its corner, saying something about the thing at a glance (the bag's: it is in your bag). */
@@ -204,13 +205,13 @@ export interface WorldSheet {
     content: number;
   };
 }
-/** A button on a sheet a page draws itself. Give each its `label`: by its first word the kit knows a careful one. */
+/** A button on a sheet a page draws itself. Give each its `label`, and `careful: false` where a near miss does no harm. */
 export interface WorldButton {
   id: string; x: number; y: number; w: number; h: number;
   label?: string;
   /**
-   * As `UiAction.careful`: it leaves, deletes, pays, allows or the like, and in a headset only a press on the button
-   * itself is one. Left out, the label decides; with no label either, it is careful, since nobody can tell.
+   * As `UiAction.careful`: in a headset only a press on the button itself is one, until it says `false`. The menu's tabs
+   * (`tab:…`) and its `close` need not say it. One with a row of the menu behind it (`act:…`) goes by that row.
    */
   careful?: boolean;
   /** It is there, and does nothing now: the kit gives it no press, and gives a press on it to no other button. */

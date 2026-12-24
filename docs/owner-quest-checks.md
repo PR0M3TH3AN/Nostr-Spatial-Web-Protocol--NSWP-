@@ -2858,3 +2858,16 @@ space sucks", and "it should look like and intigrate with the bitportal menus." 
 
 **Say:** whether the keys are the right size and at the right distance, whether a letter ever came out wrong, and whether Speak got
 your words right.
+
+## 144. The Forge: older versions make room (three minutes; live since 2026-12-24, Forge 0e7d1bb2)
+
+The steps are in point 5l of [the short list](owner-checklist.md). It is the lasting mend for "this is a problem we need to permanently
+fix" (23 December). Not tried on a Quest.
+
+- **Right:** it says how many versions would go and from which worlds, and nothing goes until you press. "Not now" is a fine answer.
+- **After the press:** your worlds open as before, and the next saves take the place of older ones by themselves.
+- **In the same Forge:** a world you have been in opens again without downloading its ground a second time.
+- **Since Forge 37bdea70:** worlds open with much shorter stops of the picture (measured on a laptop only). Open **My Worlds → Performance
+  tests → Trees, land and sea · Palm Bay 640 m**. Does the sea look right from the first moment, foam and waves too?
+
+**Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
