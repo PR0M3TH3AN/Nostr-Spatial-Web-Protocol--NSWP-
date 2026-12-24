@@ -11,6 +11,7 @@ import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
 import { barPresses, boxAt, caretAt, chatAt, keyRound, chatPresses, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sheetPresses, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout, type Writing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
+import { readersOf } from "./ui/chat-box.js";
 import type { Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { noteHit } from "./press-pointer.js";
@@ -324,7 +325,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     return text;
   };
   /** Who writes on a side of the chat panel, and to whom: the room, their own feed, or the one person. */
-  const readers = (side: ChatSide): string => (side === "letters" ? `letters ${typist} ${controls.letters.about()}` : side === "feed" ? `feed ${typist} ${controls.feed.about()}` : "room");
+  const readers = (side: ChatSide): string => `${signerKeyNow()} ${readersOf(controls, side)}`;
   let writingTo = "";
 
   /** The chat panel, beside the floating sheet, while a side of it is up and there is a side to show. */

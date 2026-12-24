@@ -1936,6 +1936,13 @@ BitAgents panels, at `nswp-sdk/ui`):
   Send on the empty box at a desk, or the trigger on "Send it" in the
   headset. It's never sent on its own, and once it's sent the same words
   aren't suggested again. When there's no suggestion, nothing is drawn.
+- **Each side of the panel keeps its own words.** What a visitor typed and
+  hasn't sent waits with the room, the feed or the conversation it was typed
+  for. If that goes away while they write, the box is let go of, the panel
+  says so, and nothing is sent. Say which conversation it is with `key` in
+  `controls.letters.attach({ ..., key })`: the other person's public key, or
+  a session's id. Without it the words are forgotten once another
+  conversation is put up. All of it is forgotten at sign-in and sign-out.
 
 A world's own Messages tab can't sign in to relays yet: its signer, the
 visitor's sign-in address, signs a relay sign-in only for the owner's

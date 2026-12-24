@@ -14047,6 +14047,7 @@ ${e.o.says}`;
     let unread = 0;
     let version = 0;
     let count3 = 0;
+    let ups = 0;
     const bump2 = () => {
       version++;
       changed();
@@ -14061,6 +14062,7 @@ ${e.o.says}`;
     return {
       attach(fn, opts = {}) {
         send = fn;
+        ups++;
         title = opts.title ?? "Room chat";
         company = opts.company ?? (() => true);
         lines = [];
@@ -14093,6 +14095,7 @@ ${e.o.says}`;
         unread = 0;
         bump2();
       },
+      about: () => send ? ups : 0,
       follow(url) {
         const chk = checkDestination(url);
         if (follow && chk.ok) follow(chk.value.url);
@@ -19951,6 +19954,7 @@ ${e.o.says}`;
     const back = arrival.returnAirlock();
     return { under: arrival.signer(), airlock: back && namedHere(back) ? back : null };
   }
+  var signerKeyNow = () => signerNow?.state === "unlocked" ? signerNow.pubkey : null;
   var signerInUse = () => {
     if (signerNow) return signerNow;
     signerNow = createWorldSigner({ ...signerPlace(), retry: signerRetry });
@@ -69232,12 +69236,13 @@ void main() {
           if (letters !== null) letters = null, controls2.letters.detach();
           return;
         }
-        if (letters === l.id) return void controls2.letters.touch();
-        letters = l.id;
+        const which = l.id.endsWith("-letters") ? `${l.id} ${l.with}` : l.id;
+        if (letters === which) return void controls2.letters.touch();
+        letters = which;
         const now = () => tab?.letters;
         controls2.letters.attach({
           with: () => now()?.with ?? "",
-          key: `lent ${l.id}`,
+          key: `lent ${which}`,
           lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...x.state ? { state: x.state } : {} })),
           ordered: true,
           limit: l.limit,
@@ -69247,7 +69252,7 @@ void main() {
           suggestion: () => now()?.suggestion ?? "",
           // Sent up as words; the client sends it, and its next words show it on its way, or gone.
           send: async (text2) => {
-            const id2 = now()?.id;
+            const id2 = letters === which ? now()?.id : void 0;
             if (!id2) return { ok: false, said: "That conversation has gone." };
             up(id2, text2);
             return { ok: true, said: "" };
@@ -70064,6 +70069,37 @@ void main() {
     return moved2;
   }
 
+  // packages/sdk/src/ui/chat-box.ts
+  var readersOf = (controls2, side) => `${side} ${side === "letters" ? controls2.letters.about() : side === "feed" ? controls2.feed.about() : controls2.chat.about()}`;
+  function createChatBox(typist, controls2) {
+    const kept3 = /* @__PURE__ */ new Map();
+    let by = typist();
+    let now = readersOf(controls2, "room");
+    const comesBack = (readers) => /^\w+ key /.test(readers) || ["room", "feed", "letters"].some((side) => readersOf(controls2, side) === readers);
+    return {
+      get for() {
+        return now;
+      },
+      anotherTypist() {
+        const is = typist();
+        if (is === by) return false;
+        by = is;
+        kept3.clear();
+        return true;
+      },
+      turn(readers, holds2) {
+        if (readers === now) return holds2;
+        if (holds2.trim()) kept3.set(now, holds2);
+        else kept3.delete(now);
+        now = readers;
+        for (const k of [...kept3.keys()]) if (!comesBack(k)) kept3.delete(k);
+        const words2 = kept3.get(now) ?? "";
+        kept3.delete(now);
+        return words2;
+      }
+    };
+  }
+
   // packages/sdk/src/ui/bar-keys.ts
   function keysKept(keyOf, make, patch) {
     let nodes = /* @__PURE__ */ new Map();
@@ -70614,6 +70650,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); width: min(340px, calc(100vw - 24px));
   display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
 .chat[data-state="closed"] { display: none; }
+.chat:focus { outline: none; }
 .chat [hidden] { display: none !important; }
 .chat .frame { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
 .chat[data-state="open"] .frame { pointer-events: auto; border-radius: 14px 6px 6px 14px; border-right: 2px solid rgb(var(--accent)); overflow: hidden; }
@@ -71245,7 +71282,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const chatHint = el("p", { class: "hint", role: "status" });
     const chatSend = el("button", { type: "submit" }, "Send");
     const chatForm = el("form", {}, chatField, chatSend);
-    const chat = el("section", { class: "chat", "aria-label": "Room chat", "data-state": "closed", "data-tab": "room" }, el("div", { class: "frame glass" }, chatWhose, el("header", {}, chatTitle, chatTabs, chatClose), feedLead, chatEmpty, chatLines, chatHint, feedSaid, chatForm));
+    const chat = el("section", { class: "chat", tabindex: "-1", "aria-label": "Room chat", "data-state": "closed", "data-tab": "room" }, el("div", { class: "frame glass" }, chatWhose, el("header", {}, chatTitle, chatTabs, chatClose), feedLead, chatEmpty, chatLines, chatHint, feedSaid, chatForm));
     const outside = el("div", { class: "outside", "aria-hidden": "true", hidden: "" });
     const trace = el("div", { class: "trace", "aria-hidden": "true" });
     let rowsFor = "";
@@ -71480,8 +71517,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const range = el("input", { type: "range", min: "0", step: "1", value: "0" });
         const name = el("span", { class: "name" });
         const time = el("span", { class: "time mono" });
-        const box = el("label", { class: "slide" }, icon(item.icon), name, range, time);
-        const made = { box, name, range, time, item, held: false };
+        const box2 = el("label", { class: "slide" }, icon(item.icon), name, range, time);
+        const made = { box: box2, name, range, time, item, held: false };
         s = made;
         const letGo = () => made.held = false;
         range.addEventListener("pointerdown", () => made.held = true);
@@ -71594,6 +71631,30 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let chatState = "closed";
     let dockTab = "room";
     let chatDrawn = "";
+    const box = createChatBox(signerKeyNow, controls2);
+    const sideUp = () => chatState === "open" ? dockTab : "room";
+    const turnBox = () => {
+      if (box.anotherTypist()) chatField.value = "";
+      chatField.value = box.turn(readersOf(controls2, sideUp()), chatField.value);
+    };
+    const readyNow = (side) => (side === "feed" ? controls2.feed : side === "letters" ? controls2.letters : controls2.chat).view().ready;
+    const turnedByItself = (gone) => {
+      const writing2 = focused() === chatField;
+      const had = !!chatField.value.trim();
+      const other = box.anotherTypist();
+      if (other) chatField.value = "";
+      if (!other && gone === null && readersOf(controls2, sideUp()) === box.for) return false;
+      const side = sideUp();
+      turnBox();
+      if (!writing2 && !had) return true;
+      const words2 = `${other ? "Who is signed in here has changed." : gone === "letters" ? "That conversation was closed." : gone === "feed" ? "Your feed was closed." : gone === "room" ? "You are no longer in that room." : side === "letters" ? "Another conversation is open now." : side === "feed" ? "Another feed is open now." : "This is another room now."}${had ? " What you were writing wasn't sent." : ""}`;
+      if (chatState !== "open") controls2.say(words2);
+      else {
+        if (writing2) chat.focus({ preventScroll: true });
+        chatHint.textContent = words2;
+      }
+      return true;
+    };
     let putBack2 = "";
     let chatNewest = "";
     let peekTimer;
@@ -71618,12 +71679,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const f = view2.feed;
       const l = view2.letters;
       const readyOf = (tab) => tab === "feed" ? f.ready : tab === "letters" ? l.ready : c.ready;
-      if (chatState === "open" && !readyOf(dockTab)) {
+      const gone = chatState === "open" && !readyOf(dockTab) ? dockTab : null;
+      if (gone) {
         const other = ["room", "letters", "feed"].find(readyOf);
         if (other) dockTab = other;
         else setChatState("closed");
       }
       if (chatState === "peek" && !c.ready) setChatState("closed");
+      turnedByItself(gone);
       const newest2 = c.lines[c.lines.length - 1]?.key ?? "";
       if (c.ready && newest2 && newest2 !== chatNewest && chatState !== "open" && !c.lines[c.lines.length - 1].mine) setChatState("peek");
       chatNewest = newest2;
@@ -71735,6 +71798,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const was = chatState === "open";
         if (was && want2 === dockTab) return;
         dockTab = want2;
+        if (was) turnBox();
         if (want2 === "feed") controls2.feed.opened();
         chatHint.textContent = "";
         if (!was) {
@@ -71742,6 +71806,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           chatCameFrom = focused();
           setChatState("open");
         }
+        turnBox();
         draw();
         chatLines.scrollTop = want2 === "feed" ? 0 : chatLines.scrollHeight;
         chatField.focus({ preventScroll: true });
@@ -71750,6 +71815,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       if (chatState !== "open") return;
       setChatState("closed");
+      turnBox();
       draw();
       controls2.signal("chatClose");
       const back = chatCameFrom;
@@ -71762,8 +71828,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     tabRoom.addEventListener("click", () => setChatOpen(true, "room"));
     tabFeed.addEventListener("click", () => setChatOpen(true, "feed"));
     tabLetters.addEventListener("click", () => setChatOpen(true, "letters"));
+    const boxStands = () => {
+      if (readyNow(dockTab) && !turnedByItself(null)) return true;
+      draw();
+      return false;
+    };
     chatForm.addEventListener("submit", (e) => {
       e.preventDefault();
+      if (!boxStands()) return;
       const text2 = chatField.value;
       if (!text2.trim() && dockTab === "letters" && controls2.letters.view().suggestion) {
         chatHint.textContent = controls2.letters.take() ?? "";
@@ -71785,8 +71857,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       if (e.key === "Tab" && !e.shiftKey && !chatField.value.trim() && dockTab === "letters" && controls2.letters.view().suggestion) {
         e.preventDefault();
-        chatHint.textContent = controls2.letters.take() ?? "";
+        if (boxStands()) chatHint.textContent = controls2.letters.take() ?? "";
       }
+    });
+    chat.addEventListener("keydown", (e) => {
+      if (e.target !== chat) return;
+      e.stopPropagation();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setChatOpen(false);
     });
     chatField.addEventListener("keypress", (e) => e.stopPropagation());
     const vv = typeof visualViewport === "undefined" ? null : visualViewport;
@@ -77286,7 +77365,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       void profiles.fetch([pubkey], { fresh: true });
       controls2.letters.attach({
         with: () => nameOf(pubkey),
-        key: pubkey,
+        key: `${hand.pubkey() ?? ""} ${pubkey}`,
         lines: () => m.thread(pubkey).map((x) => ({ key: x.id, mine: x.from !== pubkey, who: nameOf(x.from), text: x.text, at: x.at })),
         send: (text2) => m.send(pubkey, text2, profiles.get(pubkey)?.name ?? ""),
         seen: () => m.seen(pubkey)
@@ -77698,7 +77777,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       withWhom = key;
       controls2.letters.attach({
         with: () => nameOf(key),
-        key: `session ${key}`,
+        key: `session ${o.pubkey() ?? ""} ${key}`,
         lines: () => threaded(s.thread(key)).map((m) => ({ key: m.id, mine: m.from !== key, who: m.from === key ? nameOf(key) : "You", text: m.text, at: m.at })),
         ordered: true,
         send: (text2) => s.send(key, text2),

@@ -81,12 +81,14 @@ export function createLentTab(controls: Controls, say: (word: Record<string, unk
         if (letters !== null) (letters = null), controls.letters.detach();
         return;
       }
-      if (letters === l.id) return void controls.letters.touch();
-      letters = l.id;
+      // Another id is another conversation. A client from before 24 December 2026 gives every one the same: its name tells.
+      const which = l.id.endsWith("-letters") ? `${l.id} ${l.with}` : l.id;
+      if (letters === which) return void controls.letters.touch();
+      letters = which;
       const now = () => tab?.letters;
       controls.letters.attach({
         with: () => now()?.with ?? "",
-        key: `lent ${l.id}`,
+        key: `lent ${which}`,
         lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...(x.state ? { state: x.state } : {}) })),
         ordered: true,
         limit: l.limit,
@@ -96,7 +98,7 @@ export function createLentTab(controls: Controls, say: (word: Record<string, unk
         suggestion: () => now()?.suggestion ?? "",
         // Sent up as words; the client sends it, and its next words show it on its way, or gone.
         send: async (text) => {
-          const id = now()?.id;
+          const id = letters === which ? now()?.id : undefined;
           if (!id) return { ok: false, said: "That conversation has gone." };
           up(id, text);
           return { ok: true, said: "" };

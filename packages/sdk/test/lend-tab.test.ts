@@ -191,6 +191,45 @@ describe("a tab the client lends", () => {
     expect(sends).toEqual(["Yes, go on.", "Run the tests"]);
   });
 
+  it("a message written in the world goes to the conversation it was written for, or nowhere", () => {
+    const c = client();
+    const w = world();
+    const sends: string[] = [];
+    const talk = (name: string, key?: string) => c.controls.letters.attach({ with: name, ...(key ? { key } : {}), lines: () => [], send: async (text) => (sends.push(`${name}: ${text}`), { ok: true, said: "" }) });
+    talk("Fix the build", "one");
+    c.below.lendTab("agents", { letters: () => true });
+    w.down(c.sent.at(-1));
+    const first = w.controls.letters.about();
+    // The client turns to another session of the same name. The world hasn't been told yet: what it sends now was for the first.
+    talk("Fix the build", "two");
+    w.controls.letters.send("Yes, delete it.");
+    c.from(w.presses().at(-1));
+    expect(sends).toEqual([]);
+    vi.advanceTimersByTime(LEND_EVERY_MS);
+    w.down(c.sent.at(-1));
+    expect(w.controls.letters.about()).not.toBe(first);
+    expect(w.controls.view().letters.said).toBe("Not sent: another conversation is open now.");
+    w.controls.letters.send("Wait.");
+    c.from(w.presses().at(-1));
+    expect(sends).toEqual(["Fix the build: Wait."]);
+    // Back at the first: the same one again to the world, so what waited there for it is its own.
+    talk("Fix the build", "one");
+    vi.advanceTimersByTime(LEND_EVERY_MS);
+    w.down(c.sent.at(-1));
+    expect(w.controls.letters.about()).toBe(first);
+  });
+
+  it("an older client gives every conversation one id: its name tells them apart", () => {
+    const w = world();
+    const say = (name: string) => w.down({ nswp: "menu", clientTab: { id: "agents", label: "BitAgents", rows: [], letters: { id: "agents-letters", with: name, title: name, lead: "", said: "", suggestion: "", limit: 8000, lines: [] } } });
+    say("Fix the build");
+    const first = w.controls.letters.about();
+    say("Fix the build");
+    expect(w.controls.letters.about()).toBe(first);
+    say("Write the notes");
+    expect(w.controls.letters.about()).not.toBe(first);
+  });
+
   it("goes from the world with the client: a client that no longer has the menu takes its tab with it", () => {
     const c = client();
     const w = world();

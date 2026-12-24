@@ -34,7 +34,7 @@ export function addSessionsControls(controls: Controls, o: { sessions: Sessions;
     withWhom = key;
     controls.letters.attach({
       with: () => nameOf(key),
-      key: `session ${key}`,
+      key: `session ${o.pubkey() ?? ""} ${key}`,
       lines: () => threaded(s.thread(key)).map((m) => ({ key: m.id, mine: m.from !== key, who: m.from === key ? nameOf(key) : "You", text: m.text, at: m.at })),
       ordered: true,
       send: (text) => s.send(key, text),
