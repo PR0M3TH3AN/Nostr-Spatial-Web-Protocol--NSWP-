@@ -43,7 +43,8 @@ whole map is sent. Pressing **Save** then only gives the state of that moment a 
    checkpoint costs next to nothing.
 3. **Edits since the last version** are kept beside it. They are written down at once on the device, go live to the others, and go
    to the account in bundles every few minutes. After a crash or a dead battery the world is the last version plus its edits.
-4. **Folding.** In a pause, or after so many edits, they are folded into new parts and a new list. Then they can go.
+4. **Folding.** In a pause, or after so many edits, they are folded into new parts and a new list. Then their slot
+   is emptied. The folded edits go into the same file as the parts, with their authors, so that the history stays.
 
 **Not every part at every stroke:** one wide stroke touches many parts, and uploads are counted by the day. The edit is small and is kept at
 once. The parts follow in a pause.
@@ -177,7 +178,34 @@ These are hard to change later:
 
 ## Must hold
 
+- **What others built stays in the owner's world.** The owner, 2026-12-24, to the orchestrator: "the owner of the map should be able to import
+  others work into their worlds. So the person who made them cant detelet and destroy their map out of spite or somthing". How that is meant
+  to work is in the next section.
 - The last good version stays whole until the new one is confirmed.
 - Worlds saved today open for good. A world somebody has alone stays as simple as now: they press Save, or nothing at all.
 - A private world's parts are sealed. What stays visible, such as sizes and times, is written down for the person.
 - Publishing stays a press of its own. A co-editor's edit never reaches visitors by itself.
+
+## Nobody can destroy the owner's world by leaving
+
+The orchestrator's reading of the owner's rule above, with the Forge's additions. Not the owner's words, and not built.
+
+1. **Taking in is the normal case and needs no press.** When the owner's Forge accepts a co-editor's edit, the edit and everything it needs (ground,
+   pieces, pictures, sounds) goes into the owner's own next version, in the owner's own storage. From then on it changes nothing in the world
+   if the co-editor deletes their files, leaves, or is taken off the list.
+2. **What isn't taken in yet is shown,** for example after the owner was away: "3 changes by <name> aren't in your copy yet", with "Bring
+   them in". Another builder's Forge that has them can hand them over, if the author's signature still fits.
+3. **Deleting is an edit like any other** and is kept in the history. The owner undoes it in one step: "Undo everything by <name> since <time>".
+   Nobody but the owner can remove versions or the history.
+   - The state before that step is kept as a version of its own, so it can be taken back.
+   - Where somebody else has built on top since, that is listed first, and the owner chooses. Their work never goes without a word.
+   - So the history has to stay in the owner's storage after folding. How far back it reaches when the room gets short has to be decided, and shown.
+4. **A finished piece or a whole world by somebody else** can be brought in the same way, as a copy with its author named, when they share it with the owner.
+5. **The co-editor is told before they start:** "What you build here stays in this world, even if you leave or delete your own copy." The owner sees
+   these words before building together goes live.
+
+**Counted as taken in** is only what is confirmed in the owner's storage. If that is full, the Forge says that these changes aren't safe yet.
+
+**The test:** a co-editor builds, the owner takes it in, the co-editor deletes everything of theirs, and the world opens whole on a fresh device of the
+owner's. A second one: the co-editor deletes everything in the shared world, and the owner has it back in one step, with the work of a third
+person untouched.
