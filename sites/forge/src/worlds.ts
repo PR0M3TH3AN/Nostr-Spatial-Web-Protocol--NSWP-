@@ -1536,22 +1536,29 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const asking = () => ending ? binned().slice(page * pageSize, (page + 1) * pageSize).findIndex((m) => m.world === ending!.world) : -1;
     const gone = () => bin && (asking() < 0 || i <= asking()) ? binned()[page * pageSize + i] : undefined;
     const asked = () => !!gone() && asking() === i;
+    // Its name across the whole width, and under it what can be done: on the wrist rows stand two abreast, and so each of
+    // these keeps its place whatever the others do.
+    add({
+      id: "fg-gone-name-" + i, kind: "line", act() {},
+      label: () => (gone() ? gone()!.name + (beingEnded(gone()!) ? " · being deleted for good" : " · deleted " + when(gone()!.at) + daysWords(gone()!)) : ""),
+      hidden: () => !gone(),
+    });
     add({
       id: "fg-gone-" + i,
       icon: "rewind",
-      label: () => (gone() ? gone()!.name + (beingEnded(gone()!) ? " · being deleted for good" : " · deleted " + when(gone()!.at) + daysWords(gone()!)) : ""),
-      hidden: () => !gone(),
-      act: () => beingEnded(gone()!) ? c.say("This world is being deleted for good. That goes on by itself.") : bringBack(gone()!),
+      label: () => "Bring back " + (gone()?.name ?? ""),
+      hidden: () => !gone() || beingEnded(gone()!),
+      act: () => bringBack(gone()!),
     });
     // Its press opens the question under it and turns into the way out. So a second press there never says yes, and nothing stands
     // under the question but the yes. Only a press on the rows themselves counts.
     add({
-      id: "fg-end-" + i, icon: "close", careful: true,
+      id: "fg-gone-end-" + i, icon: "close", careful: true,
       label: () => (asked() ? "Keep it" : "Delete for good…"),
       hidden: () => !gone() || !signed() || !inAccount(gone()!) || beingEnded(gone()!),
       act() { if (asked()) { ending = undefined; c.add(); } else askToEnd(gone()!); },
     });
-    add({ id: "fg-end-ask-" + i, kind: "line", hidden: () => !asked(), act() {},
+    add({ id: "fg-gone-ask-" + i, kind: "line", hidden: () => !asked(), act() {},
       label() {
         const m = gone();
         if (!m || !ending) return "";
@@ -1559,7 +1566,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         const { of, named, only } = toEnd(), door = (openDoors ?? catalog).find((d) => d.world === m.world && d.author === who);
         return endQuestion(m.name ?? "this world", of.length, of.reduce((n, l) => n + l.bytes, 0), named, door?.name ?? (openDoors ? null : undefined), only);
       } });
-    add({ id: "fg-end-yes-" + i, icon: "close", tone: "warn", careful: true, hidden: () => !asked() || !ending?.left,
+    add({ id: "fg-gone-yes-" + i, icon: "close", tone: "warn", careful: true, hidden: () => !asked() || !ending?.left,
       label: () => "Delete " + (toEnd().only ? "“" + toEnd().only + "”" : gone()?.name ?? "it") + " for good", act: () => endForGood(gone()!) });
     const draft = () => loose && !dropping ? drafts[page * pageSize + i] : undefined;
     add({ id: "fg-loose-" + i, icon: "play", label: () => draft() ? (draft()!.small ? "Go on · one step apart · " : "Go on · ") + draftWords(draft()!) : "", hidden: () => !draft(), act: () => goOn(draft()!) });

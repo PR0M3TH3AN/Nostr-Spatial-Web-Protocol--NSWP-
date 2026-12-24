@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a deleted world can be deleted for good, and then it frees its room in your account.** Deleted worlds has "Delete for good…" under each world. It asks once more, and says how much room that frees and what stays: versions you named, and a public door, which has a copy of its own. It can't be undone. It goes on by itself if you close the page in the middle, and your saves go first.
 - **Forge: a deleted world can be brought back for 30 days.** The question before you delete says so, and Deleted worlds shows how many days are left. Worlds you deleted earlier have 30 days from the first time you see this. A world that was only on one device has no limit.
 
 ## 0.180.0

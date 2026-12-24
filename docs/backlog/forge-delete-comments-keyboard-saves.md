@@ -155,7 +155,7 @@ speed). Until then: list every place in both where one types in VR, and what eac
        a second more. Its "full" after that went unread, and the save could say it was in the account. A save now waits up to 4 seconds
        at its end for what BitRelay still has to say.
      - What it doesn't do: versions of a deleted world make no room yet (the next piece, below), and a link to one exact older version stops working once that goes.
-     - **Next on saves: a deleted world makes room** (asked by the orchestrator, 2026-12-24; begun: the 30 days and their words come first, then "Delete for good", then room by itself. Until the last of these nothing goes). Deleting is the first thing one tries
+     - **Next on saves: a deleted world makes room** (asked by the orchestrator, 2026-12-24; the 30 days and their words are merged, "Delete for good" is built and goes only by the owner's own yes; room by itself comes last, and until then nothing goes by itself). Deleting is the first thing one tries
        when an account is full, and today it frees nothing: the world leaves the list, but its versions stay on BitRelay, and "Deleted
        worlds" can bring it back **without any time limit**. So a limit comes first. Proposed:
        - A deleted world can be brought back for 30 days. The question before deleting says so, and "Deleted worlds" shows the days left.

@@ -80,8 +80,8 @@ try {
   assert.equal(await b.button(/^Old mill ·/).count(), 0);
   await b.button("Deleted worlds · 1").click();
   await b.shot("bin-phone");
-  await b.button(/^Old mill · deleted .* · 30 days left$/).waitFor();
-  await b.button(/^Old mill · deleted/).click();
+  await b.says(/^Old mill · deleted .* · 30 days left$/);
+  await b.button("Bring back Old mill").click();
   await b.says("Old mill is back in My Worlds");
   await b.button(/^Old mill ·/).waitFor();
   console.log("another browser sees it deleted, and brings it back");
@@ -168,6 +168,8 @@ try {
 
   // Deleted for good. From here on the relays keep the newest save of each address only, as real ones do.
   kept.replaces = true;
+  // Each page draws without a graphics chip here. The ones that are done make way.
+  for (const done of [a, b, c, d, e]) await done.page.context().close();
   /** The pieces that aren't emptied. */
   const standing = () => [...kept.db.values()].filter((e) => e.kind === 37304 && e.content.length > 400 && kept.slotOf(e.id)?.startsWith("fg-v-")).map((e) => e.id).sort();
   const ready = (page) => page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 40000 });
@@ -215,9 +217,9 @@ try {
   await g.page.waitForFunction(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note?.includes("Meadow is deleted for good"), null, { timeout: 90000 });
   const left = standing();
   // A phone that had the old list open: bringing it back is refused there, and the other deleted world still comes back.
-  await h.button(/^Meadow · deleted/).click();
+  await h.button("Bring back Meadow").click();
   await h.says("This world was deleted for good.");
-  await h.button(/^Old mill · deleted/).click();
+  await h.button("Bring back Old mill").click();
   await h.says("Old mill is back in My Worlds");
   const k = await open({ width: 1180, height: 900 });
   await k.button(/^Old mill ·/).waitFor();
