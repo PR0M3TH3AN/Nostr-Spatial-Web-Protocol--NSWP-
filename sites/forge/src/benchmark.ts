@@ -254,7 +254,7 @@ export function installBenchmark(
             guard();
             switches.set(what);
             view = place + ", " + what;
-            kit.note("forge-cost", view);
+            kit.note("forge-cost", list.length + 1 + ". " + view);
             if (what === "wall" && !loops) {
               const measure = async (n: number) => {
                 switches!.heavy(n);

@@ -357,8 +357,11 @@ export class Forge {
     return grip?.visible ? grip : undefined;
   }
   get inXR() { return !!this.renderer?.xr.isPresenting; }
-  /** Which program a material was last drawn with, for "What costs what". */
-  programOf(m: THREE.Material) { return (this.renderer?.properties.get(m) as { currentProgram?: { cacheKey?: string } } | undefined)?.currentProgram?.cacheKey; }
+  /** Which program draws a material, for "What costs what". Nothing where it wasn't drawn since it last changed: then the old one says nothing. */
+  programOf(m: THREE.Material) {
+    const kept = this.renderer?.properties.get(m) as { currentProgram?: { cacheKey?: string }; __version?: number } | undefined;
+    return kept?.__version === m.version ? kept.currentProgram?.cacheKey : undefined;
+  }
   /** Whether the browser offers the cheap way to smooth edges, for a speed test's report. */
   get tileSmoothing() { return !!this.renderer?.extensions.has("WEBGL_multisampled_render_to_texture"); }
   refreshActions() { this.kit.controls.add(); }

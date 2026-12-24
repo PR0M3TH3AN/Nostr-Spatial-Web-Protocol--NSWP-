@@ -151,7 +151,7 @@ try {
         for (const p of await panels()) seen.add(p);
         const now = await ev(() => window.__part ? window.__nswpTest.state["forge-cost"] ?? "" : "gone");
         if (now === "gone") return true;
-        if (now && now !== last) { last = now; steps.push(now); await page.waitForTimeout(1300); await pic("costs-" + part + "-" + String(steps.length - from).padStart(2, "0") + "-" + now.replace(", ", "-")); }
+        if (now && now !== last) { last = now; steps.push(now.replace(/^\d+\. /, "")); await page.waitForTimeout(1300); await pic("costs-" + part + "-" + String(steps.length - from).padStart(2, "0") + "-" + now.replace(/^\d+\. /, "").replace(", ", "-")); }
         stopped = await row("forge-route-stopped") ?? ""; return !!await row("forge-route-verdict") || / stopped/.test(stopped);
       }, 240000);
       check("part " + part + ": it runs its " + count + " steps", steps.length - from === count && !/ stopped/.test(stopped), steps.slice(from).join(" · ") + " " + stopped);

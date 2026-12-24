@@ -161,7 +161,7 @@ export class CostSwitches {
       const own = this.owns.get(m);
       if (own?.mode !== mode) all = false;
       const key = this.programOf(m);
-      // A material that wasn't drawn yet has no program, and one that can't be changed keeps its own.
+      // A material that wasn't drawn since the switch says nothing, and one that can't be changed keeps its own.
       if (key !== undefined && key.includes(mark + (mode ?? "")) !== !!mode && own?.can !== false) all = false;
       if (mode && own?.can && key !== undefined) touched++;
     }
