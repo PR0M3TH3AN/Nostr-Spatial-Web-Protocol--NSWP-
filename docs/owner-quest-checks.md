@@ -111,6 +111,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
+- **148. Typing is part of the menu** (four minutes; once the next kit release is live): in the Forge, menu, **Wavlake**, press the
+  search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
@@ -2929,3 +2931,19 @@ It has been tried with your account in a browser on a computer, and in a made-up
    - **Right:** the comment is there with **Send here**, **Not now** and **Remove**. Nothing goes to the agent before you press Send here.
 
 **Say:** whether pointing and drawing felt exact, and whether anything took one press too many.
+
+## 148. Typing is part of the menu (four minutes; once the next kit release is live)
+
+You wrote on 23 December: "bitportal needs an integrated keyboard withreliable voice dictation built right into kit. this one in world
+space sucks", and "it should look like and intigrate with the bitportal menus." Not tried on a Quest.
+
+1. In the Forge, open the menu on your wrist, go to **Wavlake** and press the search field. **Right:** the menu comes to the front,
+   faces you, and has the keys as its lower part. There is no second keyboard anywhere.
+2. Type a song's name with both hands, quickly. **Right:** you get the letters you meant, and each hand's key lights up.
+3. Walk and turn with the stick while the keys are up. **Right:** the menu comes with you.
+4. Press **Speak**, say the name of a song, press Speak again. **Right:** the words come at the cursor. In a room, it says that the room
+   can't hear you now, and the others hear you again as soon as you stop.
+5. Press **Search**. **Right:** you can read what was found, and with your arm up the menu is on it again.
+
+**Say:** whether the keys are the right size and at the right distance, whether a letter ever came out wrong, and whether Speak got
+your words right.

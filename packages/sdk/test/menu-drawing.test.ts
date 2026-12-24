@@ -496,6 +496,42 @@ describe("what a hand points at", () => {
     }
   });
 
+  it("drawn alone, it is the same thing as on the whole sheet, and the rows away from it are left out", () => {
+    const L = laySheet(v, "s", { measure, width: 780 });
+    const sheet = (id: string, part?: { x: number; y: number; w: number; h: number }) => drawn((g) => drawSheet(g, v, L, { scale: 1, hot: id, ...(part ? { part } : {}) }));
+    for (const id of ["tab:t", "act:a", "act:vol", "pin", "close"]) {
+      const b = boxAt(L, id, 0)!;
+      const alone = sheet(id, b);
+      expect(alone.length, id).toBeLessThan(sheet(id).length);
+      expect(alone.filter((x) => x.endsWith(`, ${edge}) ${line}`)), id).toEqual(sheet(id).filter((x) => x.endsWith(`, ${edge}) ${line}`)));
+    }
+    const B = layBar(v, { measure });
+    const key = B.keys.find((k) => k.id === "act:a")!;
+    expect(drawn((g) => drawBar(g, v, B, { scale: 1, hot: "act:a", part: key })).filter((x) => x.endsWith(`, ${edge}) ${line}`))).toHaveLength(1);
+  });
+
+  it("shown over the pictures by the caller, going from row to row draws neither of them anew", () => {
+    const c = createControls({ title: "A world" });
+    c.add({ id: "a", section: "s", label: "One", act, hotbar: true }, { id: "b", section: "s", label: "Two", act });
+    for (const aimedApart of [true, false]) {
+      const painted: string[] = [];
+      const g: object = new Proxy({}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => g), set: () => true });
+      vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => g }) });
+      vi.stubGlobal("Path2D", class {});
+      try {
+        const d = createMenuDrawing(c, { aimedApart, painted: (what) => painted.push(what) });
+        d.section = "s";
+        d.paint();
+        painted.length = 0;
+        for (const id of ["act:a", "act:b"]) ((d.aimed = d.hollow = id), d.paint());
+        ((d.barAimed = d.barHollow = "act:a"), d.paint());
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(painted).toEqual(aimedApart ? [] : ["sheet", "sheet", "bar"]);
+    }
+  });
+
   it("never in the accent, which says what is open or on: nothing pointed at can be taken for that", () => {
     const [red, green, blue] = [1, 3, 5].map((i) => parseInt(v.theme.accent.slice(i, i + 2), 16));
     const accent = new RegExp(`rgba\\(${red}, ?${green}, ?${blue}`);

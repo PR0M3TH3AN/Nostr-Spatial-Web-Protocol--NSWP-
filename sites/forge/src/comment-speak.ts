@@ -32,6 +32,8 @@ export function holdToSpeak(voice: Voice, o: { say(line: string): void; done(wor
         if (over) return;
         // First use where the browser sends sound away: it says so, and the next hold is the yes.
         if (voice.state === "asking") return words ? finish("") : finish(line);
+        // Its words didn't come. A hold has no second press to try the same sound again with: it is let go of, and they say it again.
+        if (voice.state === "kept") return voice.cancel(), finish("The words didn't come. Hold and say it again.");
         if (voice.state !== "idle") return held ? o.say("Listening. Let go when you have finished.") : o.say("Working out what you said…");
         // Ended. Still held after some words: there may be more to say.
         if (held && heard) return listen();
