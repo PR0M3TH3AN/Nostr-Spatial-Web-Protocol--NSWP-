@@ -1,0 +1,151 @@
+import { beforeEach, expect, test, vi } from "vitest";
+import { memory } from "./device-memory.js";
+import { largeStore } from "./device-large.js";
+import { fits, holds, keepsNames, MADE_FORMAT, madeOf, namesIn, newer, runsOf, stampOf, worldText, type Made } from "../src/lasting-table.js";
+import { fileOf, fromFile, fromPrivate, id, Library, privateFile, thumbnail, type Document } from "../src/library.js";
+import { Lasting, readWorld, writeWorld } from "../src/stream-state.js";
+import { palmBay } from "../src/palm-bay.js";
+import { FORMAT, newRecipe, normalize, recipeText, stateRoot, type Recipe } from "../src/voxel/recipe.js";
+import { studio } from "../src/voxel/studio.js";
+import { allSorts, listOf } from "../src/workshop-names.js";
+
+const large = largeStore(), small = memory();
+vi.stubGlobal("indexedDB", large.indexedDB);
+vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
+vi.stubGlobal("localStorage", small.store);
+beforeEach(() => { large.raw.clear(); small.raw.clear(); });
+
+const me = { name: "Robin Example", kind: "person" as const };
+const stroke = (n: number) => ({ id: n, op: "dig" as const, pointsMm: [[n * 1000, 0, 0]] as [number, number, number][], radiusMm: 1500 });
+function little(strokes = 3, plants = 4): Recipe {
+  const r = newRecipe(5), s = (r.studio = studio());
+  s.plants = Array.from({ length: plants }, (_, i) => ({ kind: "grass" as const, x: i * 1000, z: 2000, scale: 100 }));
+  return normalize({ ...r, edits: Array.from({ length: strokes }, (_, i) => stroke(i + 1)) });
+}
+const docOf = async (recipe: Recipe, made?: Made): Promise<Document> => ({ recipe, ...(made ? { made } : {}), info: { world: id(), root: await stateRoot(recipe), name: "Little", seed: recipe.seed, parent: null, date: 1, thumb: thumbnail([]), count: recipe.edits.length } });
+const words = (b: Uint8Array) => new TextDecoder().decode(b);
+
+test("a world from before is one run a list, and Palm Bay's table is small", async () => {
+  const bay = palmBay(), made = (await Lasting.open(bay, undefined, me)).table(bay);
+  expect(made.authors.map((a) => [a[2], a[3]])).toEqual([[0, "Here before"]]);
+  for (const sort of allSorts) expect(made.runs[sort]?.length ?? 0, sort).toBe(listOf(bay, sort).length ? 1 : 0);
+  expect(JSON.stringify(made).length).toBeLessThan(600);
+  expect(made.from).toEqual([await stateRoot(bay)]);
+  expect(fits(made, bay)).toEqual(made);
+});
+
+test("what is built later has its author's names, and every piece keeps its own through saving and opening", async () => {
+  const first = little(), names = await Lasting.open(first, undefined, me), one = names.table(first);
+  const s = structuredClone(first);
+  s.edits.push(stroke(9));
+  s.studio!.plants!.splice(1, 1);
+  s.studio!.plants!.push({ kind: "grass", x: 9000, z: 100, scale: 100 });
+  const next = normalize(s), two = names.table(next), was = namesIn(one), now = namesIn(two);
+  expect(two.authors.map((a) => a[3])).toEqual(["Here before", "Robin Example"]);
+  expect(now.stroke.slice(0, 3)).toEqual(was.stroke);
+  expect(now.plant.slice(0, 3)).toEqual([was.plant[0], was.plant[2], was.plant[3]]);
+  expect(now.plant[3]).toMatch(new RegExp("^" + names.tag + "-"));
+  expect(runsOf(now, two.authors)).toEqual(two.runs);
+  // Opened again: the same names, and another tag for whatever comes next.
+  const again = await Lasting.open(next, fits(JSON.parse(JSON.stringify(two)), next), me);
+  expect(namesIn(again.table(next))).toEqual(now);
+  expect(again.tag).not.toBe(names.tag);
+});
+
+test("two tabs and a reload never give one name twice", async () => {
+  const r = little(), made = (await Lasting.open(r, undefined, me)).table(r), all = new Set<string>();
+  for (let visit = 0; visit < 50; visit++) {
+    const tab = await Lasting.open(r, made, me);
+    for (let n = 0; n < 5; n++) all.add(tab.names.next(tab.tag));
+  }
+  expect(all.size).toBe(250);
+});
+
+test("without a table a world is saved byte for byte as before, and its hash is the same with one", async () => {
+  for (const r of [little(), palmBay()]) {
+    const made = (await Lasting.open(r, undefined, me)).table(r), text = worldText(r, made);
+    expect(worldText(r)).toBe(recipeText(r));
+    expect(await stampOf(r)).toBe(await stateRoot(r));
+    const kept = JSON.parse(text);
+    expect(kept.format).toBe(MADE_FORMAT);
+    expect(recipeText(normalize(kept))).toBe(recipeText(r));
+    expect(madeOf(kept, normalize(kept))).toEqual(made);
+    const doc = await docOf(r);
+    expect(words(privateFile(doc))).toBe(words(fileOf(doc)));
+  }
+  expect(FORMAT).toBe(23);
+});
+
+test("a table that doesn't fit: the world opens all the same, with one line to the console", async () => {
+  const r = little(), made = (await Lasting.open(r, undefined, me)).table(r), said = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const wrong: ((m: any) => void)[] = [
+    (m) => m.runs.plant[0][2]++, (m) => m.runs.plant[0][2]--, (m) => delete m.runs.stroke, (m) => (m.runs.plant[0][0] = 7), (m) => (m.v = 2), (m) => (m.runs.trees = []), (m) => m.authors.push([...m.authors[0]]),
+    (m) => (m.runs.plant[0][1] = m.runs.stroke[0][1]), (m) => (m.authors[0][1] = 1), (m) => (m.authors[0][0] = "<b>"), (m) => (m.runs = null), (m) => (m.from = ["x"]), (m) => (m.runs.plant = [[0, 1, 1e9]]),
+  ];
+  for (const [i, change] of wrong.entries()) {
+    const m = structuredClone(made);
+    change(m);
+    said.mockClear();
+    const lib = new Library(memory().store, null), doc = await docOf(r);
+    lib.put(doc.info, r);
+    (lib as any).store.setItem(lib.prefix + doc.info.root, JSON.stringify({ ...r, format: 23, made: m }));
+    const got = (await lib.get(doc.info))!;
+    expect(got.made, String(i)).toBeUndefined();
+    expect(got.recipe).toEqual(r);
+    expect(said, String(i)).toHaveBeenCalledTimes(1);
+  }
+  said.mockRestore();
+});
+
+test("nothing anybody else gets has a name in it", { timeout: 60_000 }, async () => {
+  const r = little(), names = await Lasting.open(r, undefined, me), s = structuredClone(r);
+  s.edits.push(stroke(7));
+  const recipe = normalize(s), made = names.table(recipe), doc = await docOf(recipe, made);
+  expect(words(privateFile(doc))).toContain("Robin Example");
+  for (const secret of ["Robin Example", names.tag, '"made"']) expect(words(fileOf(doc)), secret).not.toContain(secret);
+  expect(await fromPrivate(privateFile(doc))).toEqual(doc);
+  // Somebody else's file with names in it: they stay outside.
+  expect((await fromFile(privateFile(doc))).made).toBeUndefined();
+  const { publicNote, storageSize } = await import("../src/cloud.js");
+  const { made: _, ...bare } = doc;
+  const post = await publicNote(doc), plain = await publicNote(bare);
+  expect(post.content).toBe(plain.content);
+  expect(await storageSize(doc)).toEqual(await storageSize(bare));
+  const { split } = await import("../src/release-codec.js"), bay = palmBay(), withNames = await docOf(bay, (await Lasting.open(bay, undefined, me)).table(bay)), without = { recipe: bay, info: withNames.info };
+  for (const tiled of [false, true]) expect((await split(withNames, tiled)).map((p) => p.hash)).toEqual((await split(without, tiled)).map((p) => p.hash));
+});
+
+test("a page that doesn't know the names never writes over them", async () => {
+  const r = little(), names = await Lasting.open(r, undefined, me), one = names.table(r), a = worldText(r, one), b = worldText(r);
+  expect(keepsNames(null, b)).toBe(b);
+  expect(keepsNames(b, a)).toBe(a);
+  expect(keepsNames(a, b)).toBe(a);
+  names.names.next(names.tag);
+  const two = names.table(r), c = worldText(r, two);
+  expect(keepsNames(a, c)).toBe(c);
+  expect(keepsNames(c, a)).toBe(c);
+  const lib = new Library(memory().store, null), doc = await docOf(r, one);
+  lib.put(doc.info, r, true, one);
+  lib.put(doc.info, r);
+  expect((await lib.get(doc.info))!.made).toEqual(one);
+});
+
+test("which version is newer is said without a clock", () => {
+  const v = (stamp: string, from: string[] = [], h?: Record<string, number>) => ({ stamp, from, ...(h ? { holds: h } : {}) });
+  expect(newer(v("a"), v("a"))).toBe("same");
+  expect(newer(v("b", ["a"]), v("a"))).toBe("a");
+  expect(newer(v("a"), v("b", ["a"]))).toBe("b");
+  // Not directly from each other, but one has all of the other's work.
+  expect(newer(v("c", ["b"], { x: 3, y: 1 }), v("a", [], { x: 3 }))).toBe("a");
+  expect(newer(v("a", [], { x: 3 }), v("c", ["b"], { x: 2, y: 1 }))).toBe("apart");
+  expect(newer(v("a"), v("b"))).toBe("apart");
+  expect(newer(v("a", ["b"]), v("b", ["a"]))).toBe("apart");
+});
+
+test("a whole world by names and back is the same world", async () => {
+  for (const r of [little(), palmBay()]) {
+    const made = (await Lasting.open(r, undefined, me)).table(r), got = writeWorld(readWorld(r, namesIn(made), holds(made)));
+    expect(await stateRoot(got.recipe)).toBe(await stateRoot(r));
+    expect(got.names).toEqual(namesIn(made));
+  }
+});

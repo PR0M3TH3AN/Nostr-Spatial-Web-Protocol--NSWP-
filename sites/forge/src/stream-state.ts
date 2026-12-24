@@ -1,0 +1,137 @@
+/**
+ * A whole world by names, and back: what the edits after a version are put onto. Every list of a recipe is in it, and its
+ * settings. What points at another piece by its place in a list (an effect at a thing or another effect, a passage at its
+ * rooms) names it here instead, since places shift when somebody else adds something.
+ */
+import type { Asset } from "./studio-assets.js";
+import { holds, MOST_FROM, namesIn, numberOf, runsOf, stampOf, type Made, type Named } from "./lasting-table.js";
+import { checked } from "./library.js";
+import type { Recipe, Stroke } from "./voxel/recipe.js";
+import type { Studio } from "./voxel/studio.js";
+import { allSorts, listed, listOf, Names, type AnySort, type Author, type Content } from "./workshop-names.js";
+import { replay, stepsBetween, whats, type EditRecord, type Lists } from "./workshop-records.js";
+
+/** `done`: the last number of each author in it. */
+export type World = { lists: Lists; done: Record<string, number> };
+type Site = NonNullable<Studio["effects"]>[number];
+const ofRecipe = ["seed", "district", "boundsMm", "grid", "terrain"] as const, lists = new Set<string>([...Object.values(listed), "models", "joints"]);
+const places = ["support", "pinA", "pinB"] as const, bodies = ["studioBody", "studioFace"] as const;
+
+export function readWorld(r: Recipe, name: Named | ((piece: object) => string), done: World["done"] = {}): World {
+  const s = r.studio, out = Object.fromEntries(whats.map((w) => [w, new Map()])) as Lists, names = {} as Named;
+  for (const sort of allSorts) {
+    const all = listOf(r, sort);
+    names[sort] = typeof name === "function" ? all.map((i) => name(i.piece)) : name[sort];
+    all.forEach((i, at) => out[sort].set(names[sort][at], i.content));
+  }
+  for (const k of ofRecipe) if (r[k] !== undefined) out.rest.set("world." + k, { is: r[k] });
+  for (const [k, is] of Object.entries(s ?? {})) if (!lists.has(k)) out.rest.set(k, { is });
+  for (const a of s?.models ?? []) out.model.set(a.hash, a.model as unknown as Content);
+  for (const pair of s?.joints ?? []) { const both = pair.map((i) => names.block[i]).sort(); out.joint.set(both.join("+"), both as unknown as Content); }
+  // The first copy of each model, in the one list of things.
+  const first = new Map<string, number>();
+  let n = 0;
+  for (const a of s?.models ?? []) { first.set(a.hash, n); n += a.poses.length; }
+  s?.effects?.forEach((e, i) => {
+    const v = { ...e } as Content;
+    for (const k of places) if (e[k]) v[k] = names.effect[e[k]! - 1];
+    for (const k of bodies) if (e[k]) v[k] = { ...e[k], copy: names.thing[first.get(e[k]!.hash)! + e[k]!.copy] };
+    out.effect.set(names.effect[i], v);
+  });
+  return { lists: out, done };
+}
+
+/**
+ * The recipe again, checked as any other, and the names in the order of its lists. What points at something that has gone
+ * goes with it: with one author's work taken out, the others' may have stood on it.
+ */
+export function writeWorld({ lists: l }: World): { recipe: Recipe; names: Named } {
+  const names = Object.fromEntries(allSorts.map((s) => [s, [...l[s].keys()]])) as Named, of = (k: string) => l.rest.get(k)?.is;
+  const assets = new Map<string, Asset & { names: string[] }>([...l.model].map(([hash, model]) => [hash, { hash, model: model as unknown as Asset["model"], poses: [], names: [] }]));
+  for (const [name, { hash, ...pose }] of l.thing) { const a = assets.get(hash as string); a?.poses.push(pose as unknown as Asset["poses"][number]); a?.names.push(name); }
+  const models = [...assets.values()].filter((a) => a.poses.length), copy = new Map(models.flatMap((a) => a.names.map((n, i) => [n, i])));
+  names.thing = models.flatMap((a) => a.names);
+  const stays = (v: Content) => bodies.every((k) => !v[k] || copy.has((v[k] as { copy: string }).copy)) && (!v.support || names.effect.includes(v.support as string));
+  // One that stood on a gone one may carry another.
+  for (let n = -1; n !== names.effect.length; ) { n = names.effect.length; names.effect = names.effect.filter((e) => stays(l.effect.get(e)!)); }
+  const at = new Map(names.effect.map((n, i) => [n, i + 1])), room = new Map(names.block.map((n, i) => [n, i]));
+  const effects = names.effect.map((n) => {
+    const v = { ...l.effect.get(n)! };
+    for (const k of places) if (v[k]) v[k] = at.get(v[k] as string) ?? 0;
+    for (const k of bodies) if (v[k]) v[k] = { ...(v[k] as Content), copy: copy.get((v[k] as { copy: string }).copy) };
+    return v as unknown as Site;
+  });
+  const joints = [...l.joint.values()].map((pair) => (pair as unknown as string[]).map((n) => room.get(n)!)).filter((pair) => !pair.includes(undefined!)) as [number, number][];
+  // The number of a stroke says when it was made, and they rise. Two pages can have given the same one.
+  const strokes = names.stroke.map((name) => ({ name, s: l.stroke.get(name) as unknown as Stroke })).sort((a, b) => a.s.id - b.s.id);
+  let last = 0;
+  const edits = strokes.map(({ s }) => { last = Math.max(s.id, last + 1); return s.id === last ? s : { ...s, id: last }; });
+  names.stroke = strokes.map((s) => s.name);
+  const all = (sort: keyof typeof listed) => (names[sort].length ? { [listed[sort]]: names[sort].map((n) => l[sort].get(n)) } : {});
+  // A world with nothing built in it and no light set has no studio at all.
+  const studio = of("sky") === undefined ? undefined : {
+    ...Object.fromEntries([...l.rest].filter(([k]) => !k.startsWith("world.")).map(([k, v]) => [k, v.is])),
+    blocks: [], lights: [], ...all("block"), ...all("light"), ...all("plant"), ...all("sign"), ...all("decal"), ...all("mark"), ...all("entrance"), ...all("volume"), ...all("water"),
+    ...(effects.length ? { effects } : {}), ...(models.length ? { models: models.map(({ hash, model, poses }) => ({ hash, model, poses })) } : {}), ...(joints.length ? { joints } : {}),
+  };
+  const recipe = checked({ ...Object.fromEntries(ofRecipe.flatMap((k) => (of("world." + k) === undefined ? [] : [[k, of("world." + k)]]))), edits, ...(studio ? { studio } : {}) });
+  for (const sort of allSorts) if (listOf(recipe, sort).length !== names[sort].length) throw Error("The changes don't fit this world.");
+  return { recipe, names };
+}
+
+/** A version with the edits after it. `without`: leave this author's out. */
+export function withEdits(r: Recipe, made: Made, edits: readonly EditRecord[], stamp: string, without?: string): { recipe: Recipe; made: Made } {
+  const world = replay(readWorld(r, namesIn(made), holds(made)), edits, without), { recipe, names } = writeWorld(world);
+  const authors: Made["authors"] = made.authors.map(([tag, last, kind, name]) => [tag, Math.max(last, world.done[tag] ?? 0), kind, name]), known = new Set(authors.map((a) => a[0]));
+  for (const e of edits) if (!known.has(e.by)) { known.add(e.by); authors.push([e.by, world.done[e.by] ?? 0, e.who?.kind === "agent" ? 1 : 0, Array.from(e.who?.name ?? "").slice(0, 32).join("")]); }
+  return { recipe, made: { v: 1, from: [stamp, ...made.from].slice(0, MOST_FROM), authors, runs: runsOf(names, authors) } };
+}
+
+const BEFORE: Author = { name: "Here before", kind: "person" };
+/** The names of one open world, from its opening on. */
+export class Lasting {
+  readonly names = new Names();
+  /** Who works here on this visit. */
+  readonly tag: string;
+  private at: Recipe;
+  private from: string[];
+  private told: World;
+  private t = 0;
+  private constructor(r: Recipe, made: Made | undefined, who: Author, stamp: string, private record: boolean) {
+    this.at = r;
+    this.from = [stamp, ...(made?.from ?? [])].slice(0, MOST_FROM);
+    if (made) {
+      for (const [tag, last, kind, name] of made.authors) this.names.known(tag, { name, kind: kind ? "agent" : "person" }, last);
+      const all = namesIn(made);
+      for (const sort of allSorts) this.names.put(r, sort, all[sort]);
+    } else {
+      const before = this.names.author(BEFORE);
+      for (const sort of allSorts) this.names.put(r, sort, listOf(r, sort).map(() => this.names.next(before)));
+    }
+    this.tag = this.names.author(who);
+    this.told = record ? this.world() : { lists: {} as Lists, done: {} };
+  }
+  /** `record`: whether `change` will be asked for the edits, which takes a state to compare with. */
+  static async open(r: Recipe, made: Made | undefined, who: Author, record = false) { return new Lasting(r, made, who, await stampOf(r, made), record); }
+  private world() { return readWorld(this.at, (p) => this.names.of(p)!); }
+  private follow(r: Recipe, by = this.tag) { if (r !== this.at) { this.names.followAll(this.at, r, by); this.at = r; } }
+  /** Edits that are in what is shown: whatever is done from now on comes after them. */
+  heard(edits: readonly EditRecord[]) { for (const e of edits) this.t = Math.max(this.t, e.t ?? 0); }
+  /** The table for the world as it stands now. Those who made nothing in it aren't named. */
+  table(r: Recipe): Made {
+    this.follow(r);
+    const authors: Made["authors"] = [...this.names.authors].flatMap(([tag, { name, kind }]) => (this.names.last(tag) ? [[tag, this.names.last(tag), kind === "agent" ? 1 : 0, Array.from(name).slice(0, 32).join("")] as Made["authors"][number]] : []));
+    return { v: 1, from: this.from, authors, runs: runsOf(Object.fromEntries(allSorts.map((s) => [s, listOf(r, s).map((i) => this.names.of(i.piece)!)])) as Named, authors) };
+  }
+  /** What was done since the last time, as one edit: by hand, by Undo or Redo. `by`: another author's tag. Nothing where nothing changed. */
+  change(r: Recipe, on: string, by = this.tag, at = Math.floor(Date.now() / 1000)): EditRecord | undefined {
+    if (!this.record) throw Error("Changes aren't followed here.");
+    this.follow(r, by);
+    const now = this.world(), steps = stepsBetween(this.told.lists, now.lists);
+    this.told = now;
+    if (!steps.length) return;
+    const { name, kind } = this.names.authors.get(by)!;
+    return { v: 1, n: this.names.next(by), by, who: { name, kind }, t: ++this.t, at, on, steps };
+  }
+}
+export { numberOf, type AnySort };

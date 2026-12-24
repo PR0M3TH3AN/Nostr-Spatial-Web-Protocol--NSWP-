@@ -21,8 +21,8 @@ import type { Opening } from "./voxel/openings.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
-import { Names, same, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
-import { copied, numberOf, put, read, write, type EditRecord, type RecordStep, type State, type What } from "./workshop-records.js";
+import { Names, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
+import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type RecordStep, type State, type What } from "./workshop-records.js";
 
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
 export interface Page {
@@ -220,7 +220,7 @@ class Draft {
   constructor(from: State, private page: Page, private may: MayTouch, private fresh: () => string) { this.state = { ...from, lists: copied(from.lists) }; }
   private get lists() { return this.state.lists; }
   put(...step: RecordStep) {
-    const [, what, name, value] = step, may = what === "joint" || what === "model" || this.may(what, name, value);
+    const [, what, name, value] = step, may = what === "joint" || what === "model" || this.may(what as Sort, name, value);
     if (may !== true) throw new Untouchable(may);
     put(this.lists, step);
     this.touched.add(name);
@@ -464,10 +464,7 @@ export class AgentWorkshop {
     this.shown = first.s;
     this.now = read(first.s, this.names, was.done);
     // From what the recipe holds now, not from what was asked for.
-    const steps = (["model", ...sorts, "joint"] as const).flatMap((w) => {
-      const a = was.lists[w], b = this.now.lists[w], names = w === "model" ? [...new Set([...a.keys(), ...b.keys()])] : [...new Set([...a.keys(), ...b.keys()].filter((n) => d.touched.has(n)))];
-      return names.flatMap((n): RecordStep[] => { const from = a.get(n), to = b.get(n); return !from ? [["add", w, n, to!]] : !to ? [["cut", w, n, from]] : same(from, to) ? [] : [["set", w, n, to, from]]; });
-    });
+    const steps = stepsBetween(was.lists, this.now.lists, d.touched);
     if (!steps.length) return;
     const record = structuredClone({ v: 1, n: this.names.next(by), by, at: Math.floor(Date.now() / 1000), on: this.page.savedRoot?.() ?? "", job, steps } satisfies EditRecord);
     this.log.push(record);

@@ -1,26 +1,35 @@
 /**
  * A number for every piece of a world, and who made it. A piece's name is `<tag>-<n>`: the tag is drawn at random once for
- * each author on each device, `n` counts up for that tag and is never used again. Two builders never give the same name.
+ * each author on each visit of a page, `n` counts up for that tag. No tag is ever taken up again, after a reload or in a
+ * second tab, so there is no counter that two pages could share or a browser could lose: no name is given twice.
  *
- * Names live in this page's memory only: nothing here is saved. `layout` makes every piece anew with each change, so a
- * piece is known again by the place its command gave it (`carry`), else by equal content (`follow`). Lasting names saved
- * in the world can take the place of this file.
+ * `layout` makes every piece anew with each change, so a piece is known again by the place its command gave it (`carry`),
+ * else by equal content (`follow`). How names are saved with a world: lasting-table.ts.
  */
+import type { Recipe } from "./voxel/recipe.js";
 import type { Studio } from "./voxel/studio.js";
 
 export type Author = { name: string; kind: "person" | "agent" };
 export const sorts = ["block", "light", "plant", "sign", "thing", "decal"] as const;
 export type Sort = (typeof sorts)[number];
+/** The other lists of a world, which the workshop doesn't build with. `stroke`: of the ground. `mark`: painted. */
+const others = ["stroke", "mark", "entrance", "volume", "effect", "water"] as const;
+export const allSorts = [...sorts, ...others] as const;
+export type AnySort = (typeof allSorts)[number];
+/** Where each list stands in the studio. Things stand under their models, and strokes beside the studio. */
+export const listed = { block: "blocks", light: "lights", plant: "plants", sign: "signs", decal: "decals", mark: "marks", entrance: "entities", volume: "zones", effect: "effects", water: "waters" } as const;
 export type Content = Record<string, unknown>;
 /** `piece` is the object in the studio's own list. `content` is all that makes it what it is: a thing's model too. */
-export type Item = { sort: Sort; piece: object; content: Content };
+export type Item<S extends AnySort = AnySort> = { sort: S; piece: object; content: Content };
 
-function list(s: Studio, sort: Sort): Item[] {
-  if (sort === "thing") return (s.models ?? []).flatMap((a) => a.poses.map((p) => ({ sort, piece: p, content: { hash: a.hash, ...p } })));
-  const all: object[] = (sort === "block" ? s.blocks : sort === "light" ? s.lights : sort === "plant" ? s.plants : sort === "sign" ? s.signs : s.decals) ?? [];
+function list<S extends AnySort>(s: Studio | undefined, sort: S, strokes?: object[]): Item<S>[] {
+  if (sort === "thing") return (s?.models ?? []).flatMap((a) => a.poses.map((p) => ({ sort, piece: p, content: { hash: a.hash, ...p } })));
+  const all: object[] = (sort === "stroke" ? strokes : s?.[listed[sort as keyof typeof listed]]) ?? [];
   return all.map((piece) => ({ sort, piece, content: piece as Content }));
 }
 export const items = (s: Studio) => sorts.flatMap((sort) => list(s, sort));
+/** One list of a whole world, in its order. */
+export const listOf = (r: Recipe, sort: AnySort) => list(r.studio, sort, r.edits);
 /** The same text for the same content, whatever the order of its fields. */
 export const text = (v: unknown) => JSON.stringify(v, (_, o) => (o && typeof o === "object" && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))) : o));
 
@@ -31,12 +40,15 @@ export function same(a: Content, b: Content) {
 }
 /** How much of two pieces is alike, 0 to 1. A sign has an id of its own, which settles it. */
 function alike(a: Content, b: Content) {
+  // A stroke of the ground is made once. Its number is given again after Undo, to another one.
+  if (a.pointsMm) return a.id === b.id && a.op === b.op && equal(a.pointsMm, b.pointsMm) ? 1 : 0;
   if (a.id !== undefined || b.id !== undefined) return a.id === b.id ? 1 : 0;
   if (a.type !== b.type || a.kind !== b.kind) return 0;
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...keys].filter((k) => equal(a[k], b[k])).length / keys.size;
 }
-const drawn = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
+/** 48 bits: with thousands of visits to one world, two of the same are still not to be expected. */
+const drawn = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 export class Names {
   /** Tag → who it stands for. */
@@ -59,6 +71,19 @@ export class Names {
     return tag + "-" + n;
   }
   of(piece: object) { return this.names.get(piece); }
+  /** The highest number given for this tag so far. */
+  last(tag: string) { return this.counts.get(tag) ?? 0; }
+  /** An author of before, by the tag they had. Their numbers go on after `last`. */
+  known(tag: string, who: Author, last: number) {
+    this.authors.set(tag, { ...who });
+    this.counts.set(tag, Math.max(last, this.last(tag)));
+  }
+  /** Names that were saved with a world, in the order of its list. */
+  put(r: Recipe, sort: AnySort, names: readonly string[]) { listOf(r, sort).forEach((i, at) => this.give(i.piece, names[at])); }
+  /** `follow` for every list of a world. */
+  followAll(before: Recipe, after: Recipe, tag: string) {
+    for (const sort of allSorts) this.match(listOf(before, sort), listOf(after, sort), tag);
+  }
   private give(piece: object, name: string) { this.names.set(piece, name); }
 
   /** Another world: its pieces are new ones, whatever they look like. */
@@ -98,7 +123,7 @@ export class Names {
     let left = [...olds.values()].flat();
     this.leave(left);
     // 2. Content that was here before, as after Undo: the name it had then, unless another piece has it now.
-    const used = news.length ? new Set(b.map((i) => this.of(i.piece))) : new Set();
+    const fresh = new Set(news), used = new Set(news.length ? b.filter((i) => !fresh.has(i)).map((i) => this.of(i.piece)) : []);
     news = news.filter((i) => {
       const name = this.former.get(text(i.content))?.filter((f) => !used.has(f)).at(-1);
       if (!name) return true;

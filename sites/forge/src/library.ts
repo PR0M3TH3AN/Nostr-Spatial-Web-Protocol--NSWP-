@@ -1,5 +1,6 @@
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
-import { DEFAULTS, newerWords, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { keepsNames, MADE_BYTES, MADE_FORMAT, madeOf, worldText, type Made } from "./lasting-table.js";
+import { DEFAULTS, newerWords, normalize, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
 import { sculptBudget, MAX_BYTES } from "./voxel/sculpt-budget.js";
@@ -19,7 +20,8 @@ export type Revision = {
   thumb: string;
 };
 export type Entry = Revision & { event?: string; address?: string };
-export type Document = { info: Revision; recipe: Recipe };
+/** `made`: the names of its pieces and who made them, where it has any. Only `privateFile` and this device keep them. */
+export type Document = { info: Revision; recipe: Recipe; made?: Made };
 /**
  * What was last decided about a whole world, and when: deleted (the name it had), or brought back (no name). The latest
  * decision wins on every device. A deleted world leaves My Worlds, but not its own save, so it can be brought back.
@@ -81,6 +83,11 @@ export async function verify(info: Revision, input: unknown): Promise<Document> 
   if (info.seed !== recipe.seed || info.count !== recipe.edits.length || (await stateRoot(recipe)) !== info.root)
     throw Error("The world does not match its saved hash.");
   return { info: metadata(info), recipe };
+}
+/** `verify` for what was kept privately: with the names beside it. */
+export async function verifyMade(info: Revision, input: unknown): Promise<Document> {
+  const doc = await verify(info, input), made = madeOf(input, doc.recipe);
+  return made ? { ...doc, made } : doc;
 }
 
 // A tiny topographic thumbnail. Sample the surface vertices already in memory, never render another scene.
@@ -270,7 +277,7 @@ export class Library {
     if (text === writeList(shelf.rows, shelf.marks)) return;
     await this.relist((now) => writeList(now.rows, mergeMarks(now.marks, marks)));
   }
-  put(info: Entry, recipe?: Recipe, last=false) {
+  put(info: Entry, recipe?: Recipe, last=false, made?: Made) {
     const row = metadata(info), withIt = (now: Shelf) => {
       let rows = merge(now.rows, [row]);
       // Full: the oldest versions of deleted worlds make room.
@@ -281,10 +288,10 @@ export class Library {
       if (rows.length > 512) throw Error("Library full. Existing saves preserved.");
       return writeList(rows, now.marks);
     };
-    const key = this.prefix + "library", list = withIt(this.shelf()), drawing: [string, string][] = recipe ? [[this.prefix + info.root, recipeText(recipe)]] : [], end: [string, string][] = last ? [[this.prefix + "last", info.root]] : [];
+    const key = this.prefix + "library", list = withIt(this.shelf()), text = recipe && worldText(recipe, made), at = this.prefix + info.root, end: [string, string][] = last ? [[this.prefix + "last", info.root]] : [];
     // As it stands on the device at that moment: see `relist`.
-    if ("write" in this.store) return this.store.write(this.prefix, [...drawing, [key, (now) => withIt(readShelf(now))], ...end]);
-    for (const [k, v] of [...drawing, [key, list], ...end]) this.store.setItem(k!, v!);
+    if ("write" in this.store) return this.store.write(this.prefix, [...(text ? [[at, (now) => keepsNames(now, text)] as [string, (now: string | null) => string]] : []), [key, (now) => withIt(readShelf(now))], ...end]);
+    for (const [k, v] of [...(text ? [[at, keepsNames(this.store.getItem(at), text)]] : []), [key, list], ...end]) this.store.setItem(k!, v!);
   }
   private body(key:string){
     return "body" in this.store?this.store.body(key):this.store.getItem(key);
@@ -303,21 +310,32 @@ export class Library {
   async get(info: Entry) {
     const text = await this.body(this.prefix + info.root);
     if (!text) return null;
-    return verify(info, JSON.parse(text));
+    return verifyMade(info, JSON.parse(text));
   }
 }
 
+/** A world as anybody may have it: what is published, downloaded or exported. Never the names of who made what. */
 export function fileOf(doc: Document) {
   const { event, address, ...info } = metadata(doc.info);
   const bytes = new TextEncoder().encode(JSON.stringify({ format: "forge-terrain/1", info, recipe: doc.recipe }));
   if (bytes.length > MAX_BYTES) throw Error("This terrain exceeds the file budget.");
   return bytes;
 }
-export async function fromFile(bytes: Uint8Array) {
-  if (bytes.length > MAX_BYTES) throw Error("Too large for this Forge version.");
+/** For the account only, where nobody else reads it: with the names. They take nothing of the room a world has. */
+export function privateFile(doc: Document) {
+  const bytes = fileOf(doc), { made } = doc;
+  if (!made) return bytes;
+  const { format, info, recipe } = JSON.parse(new TextDecoder().decode(bytes));
+  return new TextEncoder().encode(JSON.stringify({ format, info, recipe: { ...recipe, format: Math.max(MADE_FORMAT, recipe.format ?? 0), made } }));
+}
+export const PRIVATE_BYTES = MAX_BYTES + MADE_BYTES;
+export const fromFile = (bytes: Uint8Array) => read(bytes, MAX_BYTES, verify);
+export const fromPrivate = (bytes: Uint8Array) => read(bytes, PRIVATE_BYTES, verifyMade);
+async function read(bytes: Uint8Array, most: number, verified: typeof verify) {
+  if (bytes.length > most) throw Error("Too large for this Forge version.");
   const o = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   if (o?.format !== "forge-terrain/1") throw Error("Choose a Forge terrain file.");
-  return verify(metadata(o.info), o.recipe);
+  return verified(metadata(o.info), o.recipe);
 }
 
 export async function transform(bytes: Uint8Array, compress: boolean, limit = MAX_BYTES) {
@@ -343,18 +361,19 @@ export async function transform(bytes: Uint8Array, compress: boolean, limit = MA
   return out;
 }
 
-export async function pack(bytes: Uint8Array) {
-  const data = await transform(bytes, true);
+export async function pack(bytes: Uint8Array, most = MAX_BYTES) {
+  const data = await transform(bytes, true, most);
   let text = "";
   for (let i = 0; i < data.length; i += 8192) text += String.fromCharCode(...data.subarray(i, i + 8192));
   return btoa(text);
 }
-export async function unpack(text: string) {
+export async function unpack(text: string, most = MAX_BYTES) {
   // Data that packs badly takes a little more room packed than plain.
-  if (typeof text !== "string" || text.length > MAX_BYTES * 1.1) throw Error("Unsupported world data.");
+  if (typeof text !== "string" || text.length > most * 1.1) throw Error("Unsupported world data.");
   return transform(
     Uint8Array.from(atob(text), (c) => c.charCodeAt(0)),
     false,
+    most,
   );
 }
 

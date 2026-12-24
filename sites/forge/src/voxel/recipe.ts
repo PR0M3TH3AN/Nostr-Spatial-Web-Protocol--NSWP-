@@ -45,8 +45,11 @@ export { SCHEMA } from "./strokes.js";
  *  19: a light chosen by the builder (`light`): the soft one of before, or the deep one without shadows, 2026-12-23.
  *  20: rooms with walls taken out (`gone`), 2026-12-24. Written since the release after that one.
  *  21: woods of any plants grown from a rule (`sow` on a forest stroke), 2026-12-24. Read, kept and grown; no tool here sows one yet.
+ *  22: materials on one wall and new marks (another pull request).
+ *  23: a number for every piece and stroke, and who made it (`made`), 2026-12-24. Read and kept; it isn't part of the world
+ *      itself nor of its hash (lasting-table.ts), so `formatNeeded` never asks for it.
  */
-export const FORMAT = 21;
+export const FORMAT = 23;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   if (studio?.marks?.some(m=>m.sow)) return 21;
   if (studio?.blocks.some(b=>b.gone)) return 20;
@@ -141,7 +144,7 @@ export interface Recipe {
 export function normalize(input: unknown): Recipe {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error("a recipe is an object");
   const r = input as Record<string, unknown>;
-  for (const k of Object.keys(r)) if (!["schema", "format", "seed", "district", "units", "boundsMm", "grid", "terrain", "edits", "studio"].includes(k)) throw new Error(`unknown key "${k}"`);
+  for (const k of Object.keys(r)) if (!["schema", "format", "seed", "district", "units", "boundsMm", "grid", "terrain", "edits", "studio", "made"].includes(k)) throw new Error(`unknown key "${k}"`);
   const schema = r.schema ?? SCHEMA;
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
   if (r.format !== undefined) {
