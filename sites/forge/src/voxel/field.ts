@@ -263,7 +263,7 @@ function baseHeight(r:Recipe,x:number,z:number) {
 }
 
 /** A stroke's box (min and max corners, mm), its brush and margin included: it reaches samples inside, and no others. */
-const verticalReach=(s:Stroke)=>s.op==="smooth"&&s.profile?smoothReach(s.radiusMm):s.radiusMm;
+export const verticalReach=(s:Stroke)=>s.op==="smooth"&&s.profile?smoothReach(s.radiusMm):s.radiusMm;
 export function strokeBox(s: Stroke): [number, number, number, number, number, number] {
   // Erosion has zero weight outside its radius. The halo for normals is
   // included by the chunk intersection, independently of this brush bound.
@@ -360,9 +360,16 @@ export function contact(s: Stroke, x: number, z: number, segments?: number[]) {
   return {target,weight:influence(Math.sqrt(best)/radius,p.core,p.curve),side,best};
 }
 export function profileColumn(r: Pick<Recipe,"seed"|"district"|"boundsMm">, s: Stroke, x: number, z: number, segments?: number[]): Column | undefined {
-  const seed=r.seed;
   const hit=contact(s,x,z,segments);
-  if(!hit)return;
+  return hit && columnFrom(r,s,hit,x,z);
+}
+
+/** The noise of the last spacing asked for at one place: strokes of the same grain share it. */
+export type Waves = { size:number; x:number; z:number; warp:number; wide:number; grain:number };
+export type Contact = NonNullable<ReturnType<typeof contact>>;
+/** What a brush does in one column, once it is known how near its path is. */
+export function columnFrom(r: Pick<Recipe,"seed"|"district"|"boundsMm">, s: Stroke, hit: Contact, x: number, z: number, waves?: Waves): Column | undefined {
+  const seed=r.seed;
   const {target,weight,side,best}=hit,p=s.profile!,radius=s.radiusMm;
   if(s.flow){
     const delta=-displacement(s,x,z,r.boundsMm[3]);
@@ -377,9 +384,11 @@ export function profileColumn(r: Pick<Recipe,"seed"|"district"|"boundsMm">, s: S
     if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
     const wave = (a:number, b:number, length:number, octave:number) =>
       valueNoise(seed, Math.round(a), Math.round(b), Math.round(length), octave)/32768 - 1;
-    const warp = wave(x,z,size*1.5,5)*size*.38;
-    const wide = wave(x+warp,z-warp,size,6);
-    const grain = wave(x,z,Math.max(500,size*.36),7);
+    const known = waves?.size===size && waves.x===x && waves.z===z;
+    const warp = known ? waves.warp : wave(x,z,size*1.5,5)*size*.38;
+    const wide = known ? waves.wide : wave(x+warp,z-warp,size,6);
+    const grain = known ? waves.grain : wave(x,z,Math.max(500,size*.36),7);
+    if(waves && !known){waves.size=size;waves.x=x;waves.z=z;waves.warp=warp;waves.wide=wide;waves.grain=grain;}
     const noise = p.noise/100;
     if (s.op === "erode") {
       // Seeded channels and beds stay registered across neighbouring passes.
@@ -1126,95 +1135,93 @@ export function profileSegments(s: Stroke, x:number, z:number, span:number) {
   return ids;
 }
 
-// Only the worker uses the acceleration path. chunkField with no options
-// remains an independent, complete replay for comparisons and recovery.
-function strokeIndex(r: Recipe) {
-  const buckets = new Map<string, Stroke[]>();
-  let remaining = 65536;
-  for (const s of r.edits) {
-    const keys = chunksTouched(r, s);
-    if ((remaining -= keys.length) < 0) {
-      // Broad histories can fill the index even on a sparse map. Keep one
-      // box per stroke instead and scan only bounds for a requested chunk.
-      // Preserve order so checkpoint counts still refer to the same prefix.
-      const entries=r.edits.map(s=>({s,b:strokeBox(s)}));
-      return (c:ChunkKey) => {
-        const {origin,size}=chunkSpan(r,c), cell=r.grid.cellMm;
-        const matches:Stroke[]=[];
-        for(const {s,b} of entries){
-          if(!origin.some((v,i)=>v*cell>b[i+3] || (v+size-1)*cell<b[i]))matches.push(s);
-        }
-        return matches;
-      };
-    }
-    for (const c of keys) {
-      const k = keyOf(c);
-      const list = buckets.get(k);
-      if (list) list.push(s);
-      else buckets.set(k, [s]);
-    }
-  }
-  return (c:ChunkKey) => buckets.get(keyOf(c)) ?? [];
-}
+/** How much ground of older strokes one worker keeps, and how many strokes lower it stays while one takes strokes back. */
+const KEEP_BYTES = 12 * 1024 * 1024, BACK = 8;
+/** A piece of ground before water and floors. `of` names the strokes in it, in order; `asked` is how many the last question had. */
+type Kept = { field: ChunkField; of: number[]; asked: number; run: number };
+const holds = (kept: Kept, of: readonly number[]) => kept.of.length <= of.length && kept.of.every((n, i) => n === of[i]);
 
-/** Retain only pre-water, pre-gesture fields. Undo and remote branches can
- * reuse stroke IDs, so compare actual serialized content, never IDs. */
+/**
+ * What the older strokes made of each piece, so that only the newest is worked out. Only the worker uses it: chunkField
+ * without options stays an independent, complete replay for comparisons and recovery. Undo and other people's strokes
+ * can use a number again, so strokes are told apart by their whole text, piece by piece: a change leaves alone what it
+ * doesn't reach, and a reader of an older world can't be given ground of a newer one.
+ */
 export class BrushCache {
-  private readonly fields = new Map<string, { field: ChunkField; count: number }>();
-  private signature = "";
+  private readonly fields = new Map<string, Kept>();
+  /** One number for each different stroke text. The texts are kept, not the strokes, which would hold on to whole old worlds. */
+  private readonly names = new Map<string, number>();
+  private named = 0;
+  private ground = "";
   private bytes = 0;
-  private epoch = 0;
+  private run = 0;
+  private resting = false;
   private readonly hills = new HillCache();
   get hits() { return this.hills.hits; }
+  get kept() { return this.bytes; }
   checkpointHits = 0;
+  constructor(private readonly limit = KEEP_BYTES) {}
+  private clear() { this.fields.clear(); this.names.clear(); this.bytes = 0; }
+  /** Gives the memory back. Nothing is kept again before the next change to the ground. */
+  forget() { this.clear(); this.resting = true; }
   prepare(r: Recipe) {
-    const last = r.edits.at(-1);
     // Broad lifts move earlier detail. A cached prefix at fixed Y would
     // point into the wrong band, so rebuild only the requested surface tiles.
     if (r.boundsMm[1]===-128000) return (c:ChunkKey)=>chunkField(r,c,undefined,undefined,0,true);
-    if (!last) return (c: ChunkKey) => chunkField(r, c, this.hills);
-    const base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
-    // JSON array without the closing bracket gives an exact, append-only
-    // prefix of complete records. An old asynchronous job cannot reuse or
-    // overwrite a newer job's index or checkpoints.
-    const signature = JSON.stringify([base.seed, base.district, base.grid, base.boundsMm, base.terrain, ...base.edits]).slice(0,-1);
-    if (!signature.startsWith(this.signature)) {
-      this.fields.clear();
-      this.bytes = 0;
-    }
-    this.signature = signature;
-    const epoch = ++this.epoch;
-    const index = strokeIndex(base);
-    // Share the basin WeakMap across chunks. Never recut an already cut bed.
-    const start = r.edits.length - 1;
+    if (!r.edits.length) return (c: ChunkKey) => chunkField(r, c, this.hills);
+    const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
+    if (ground !== this.ground) this.clear();
+    this.ground = ground;
+    this.resting = false;
+    const run = ++this.run, start = r.edits.length - 1, base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
+    const all = r.edits.map((s) => ({ s, b: strokeBox(s), text: JSON.stringify(s) }));
     return (c: ChunkKey) => {
-      const span = r.grid.cellMm * r.grid.chunkCells;
-      if (epoch !== this.epoch || [c.cx,c.cy,c.cz].some((v,i) =>
-          v*span < r.boundsMm[i] || v*span >= r.boundsMm[i+3])) return chunkField(r, c, this.hills);
-      const key = keyOf(c);
-      const prior = this.fields.get(key);
-      const edits = index(c);
+      const { origin, size } = chunkSpan(r, c), cell = r.grid.cellMm, span = cell * r.grid.chunkCells;
+      if ([c.cx,c.cy,c.cz].some((v,i) => v*span < r.boundsMm[i]! || v*span >= r.boundsMm[i+3]!)) return chunkField(r, c, this.hills);
+      const over = all.filter(({ b }) => !origin.some((v, i) => v*cell > b[i+3]! || (v+size-1)*cell < b[i]!));
+      const newest = over.at(-1)?.s === r.edits[start] ? over.pop() : undefined, edits = over.map(({ s }) => s);
       if (!edits.length) return chunkField(r, c, this.hills, undefined, start, true);
-      if (prior) {
-        this.fields.delete(key);
-        this.bytes -= fieldBytes(prior.field);
-        this.checkpointHits++;
+      const of = over.map(({ text }) => {
+        let n = this.names.get(text);
+        if (n === undefined) this.names.set(text, (n = ++this.named));
+        return n;
+      });
+      const key = keyOf(c), prior = this.fields.get(key), asked = of.length + (newest ? 1 : 0);
+      const again = (kept: Kept) => { this.fields.delete(key); this.fields.set(key, kept); kept.asked = asked; kept.run = run; this.checkpointHits++; };
+      // One stroke was taken back: what is kept is this very ground.
+      if (prior && newest && prior.of.length === asked && holds(prior, [...of, this.names.get(newest.text) ?? 0])) {
+        again(prior);
+        return chunkField(r, c, this.hills, prior.field, start + 1, true);
       }
-      const count = prior?.count ?? 0;
-      const field = prior && count === edits.length ? prior.field
-        : chunkField({ ...base, edits }, c, this.hills, prior?.field, count, true);
-      const size = fieldBytes(field), limit = 1536 * 1024;
-      if (size <= limit && edits.length) {
-        while (this.bytes + size > limit && this.fields.size) {
-          const [oldKey, old] = this.fields.entries().next().value!;
-          this.fields.delete(oldKey);
-          this.bytes -= fieldBytes(old.field);
-        }
-        this.fields.set(key, { field, count: edits.length });
-        this.bytes += size;
+      const back = !!prior && asked < prior.asked;
+      let kept = prior && holds(prior, of) ? prior : undefined;
+      if (kept) again(kept);
+      // Going back stroke by stroke, a piece is kept a little below, so that the next step back needs a few strokes and not all.
+      const count = back ? Math.max(kept?.of.length ?? 0, of.length - BACK) : of.length;
+      if (!kept || (kept.of.length < count && !back)) {
+        const field = chunkField({ ...base, edits: edits.slice(0, count) }, c, this.hills, kept?.field, kept?.of.length ?? 0, true);
+        const from = kept;
+        kept = { field, of: of.slice(0, count), asked, run };
+        this.keep(key, kept, from ?? prior);
       }
+      const field = kept.of.length === of.length ? kept.field : chunkField({ ...base, edits }, c, this.hills, kept.field, kept.of.length, true);
       return chunkField(r, c, this.hills, field, start, true);
     };
+  }
+  private keep(key: string, kept: Kept, prior?: Kept) {
+    if (prior && this.fields.delete(key)) this.bytes -= fieldBytes(prior.field);
+    const size = fieldBytes(kept.field);
+    if (this.resting || size > this.limit) return;
+    // The longest unused goes first, but never for another piece of the same stroke: one piece too many would cost all of them.
+    for (const [k, old] of this.fields) {
+      if (this.bytes + size <= this.limit) break;
+      if (old.run === kept.run) return;
+      this.fields.delete(k);
+      this.bytes -= fieldBytes(old.field);
+    }
+    if (this.bytes + size > this.limit) return;
+    this.fields.set(key, kept);
+    this.bytes += size;
   }
 }
 function fieldBytes(f: ChunkField) {

@@ -106,6 +106,7 @@ export function installBenchmark(
     const { stops: route, route: routeName } = testMaps[tested];
     confirm = false;
     running = true;
+    forge.restGround();
     forge.testWaits = undefined;
     aborted = false;
     lines = undefined;

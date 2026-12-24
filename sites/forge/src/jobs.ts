@@ -16,20 +16,22 @@ type Batch = {
   timer: ReturnType<typeof setTimeout>;
 };
 
-// Keep the layers of a tiled column together. They sample the same hill
-// grid, and sending every third layer to the same worker concentrates
-// empty upper layers on one worker and the surface on another.
+/**
+ * Which worker makes which piece. An 8 m piece always goes to the same one, by its column on the map, because that worker
+ * keeps what the older strokes made of it (BrushCache) and the hills of the whole column. Everything else, and every
+ * other question, goes where the least is waiting. Coarser columns stay together too: they sample the same hills.
+ */
 export function meshParts(keys: Set<string>, count: number, tiles?: ReadonlyMap<string, Tile>) {
-  const parts: string[][] = Array.from({ length: count }, () => []);
-  if (!tiles || keys.size < count * 4) {
-    let i = 0;
-    for (const key of keys) parts[i++ % count]!.push(key);
-    return parts;
+  const parts: string[][] = Array.from({ length: count }, () => []), rest: string[] = [];
+  for (const key of keys) {
+    const tile = tiles?.get(key), at = tile ? !tile.surface && tile.span === 8 ? [tile.x / 8, tile.z / 8] : undefined : /^(-?\d+),-?\d+,(-?\d+)$/.exec(key)?.slice(1).map(Number);
+    if (at) parts[(((at[0]! + at[1]!) % count) + count) % count]!.push(key);
+    else rest.push(key);
   }
   let next = 0;
   let previous: Tile | undefined;
-  for (const key of keys) {
-    const tile = tiles.get(key);
+  for (const key of rest) {
+    const tile = tiles?.get(key);
     if (!tile || !previous || tile.x !== previous.x || tile.z !== previous.z || tile.span !== previous.span) {
       next = 0;
       for (let i = 1; i < count; i++) if (parts[i]!.length < parts[next]!.length) next = i;
@@ -100,6 +102,11 @@ export class MeshJobs {
     this.residents.clear();
   }
 
+  /** The workers give back the ground of older strokes they keep. It costs time once, at the next stroke, and changes nothing. */
+  forget() {
+    for (const worker of this.workers) worker.postMessage({ forget: true });
+  }
+
   async prepare(recipe: Recipe, request: StrokeRequest) {
     const [answer] = await this.dispatch(recipe, ["stroke"], { prepare: request });
     if (!answer?.prepared) throw Error("Missing terrain preparation. Reload the editor.");
@@ -147,7 +154,7 @@ export class MeshJobs {
       const timer = setTimeout(() => this.stop("Ground maker timed out"), 60000);
       const pending = new Set(keys);
       this.running.set(job, { pending, answers: [], resolve, reject, timer });
-      const parts = meshParts(pending, this.workers.length, preview ? undefined : tiles);
+      const parts = meshParts(pending, this.workers.length, tiles);
       try {
         const marks=recipe.studio?.marks?.filter(m=>channel(m)||m.kind==="drain"||m.facing)??[];
         const blocks=recipe.studio?.blocks.filter(b=>b.blend)??[];

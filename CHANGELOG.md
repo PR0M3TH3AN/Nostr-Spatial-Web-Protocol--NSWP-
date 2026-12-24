@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
+  of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
+  memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. The heights of all other pieces are worked out
+  about twice as fast, without keeping anything. The ground is the same to the last bit.
+
 ## 0.182.0
 
 - **What a page of your own changes by hand.** Nothing breaks if you change nothing: a page that puts its menu away for every keyboard gets the keys on a sheet of their own. To have them on the menu, put the menu away only while `panels.keyboard.open && !panels.keyboard.inMenu`, in both places where your page does it, and hand `createConsole` your `ask` whole: `ask: (o) => panels.keyboard.ask(o)`. To type as the trigger goes down, call `menus.down(raycaster, hand)` on `selectstart` and `menus.up(raycaster, hand)` on `select`, and return where either is true; call `menus.drop(hand)` on `selectend`. `keyboard.dock()` is gone: `keyboard.inMenu` takes its place, so remove the call. On a `kind: "field"` row, `holds: () => sign.words` opens it with what it holds, `fits: "number"`, `"color"` or `"plain"` brings keys that fit, and `about: () => sign.id` keeps words not sent for that one thing. A row without `about` opens with what it holds, every time. If you put conversations up yourself, `controls.letters.attach({ key })` says which one it is. Without it, words not sent are forgotten once another is put up. If you use `createVoice` yourself, its `state` can also be `"kept"`: the words didn't come, and the next press tries the same recording again. Pass it `session` so that taking the headset off ends a recording. Worlds made from the template from now on have the page's part already.
