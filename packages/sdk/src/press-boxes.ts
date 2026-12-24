@@ -35,23 +35,24 @@ export interface PressBoard {
 
 /**
  * The kit's own rows a press just beside them may set off: each only opens, shows or changes something here, for the
- * visitor alone, that the same press or the one beside it puts back. What is filled in: "#" a number, "&" a key's hex, "*"
- * anything; as narrow as it can be, so a world's own row is not taken for one.
+ * visitor alone, that the same press or the one beside it puts back. What is filled in: "#" a number, "&" a key's
+ * hex. Never anything wider, or a world's own row could be taken for one: where the kit fills in more, its row says
+ * `careful: false` itself.
  */
 const PRESS_BESIDE = `
-  achievements-* bag-again bag-look bag-more bag-nohold bag-taking door-back door-detail:# files-# files-back files-refresh wallet-back
-  wallet-copy-invoice wallet-refresh figure following-& following-again following-more messages-& messages-look messages-requests
-  scores-*-& scores-look-* scores-others-* sessions-* sessions-again person-& room-chat log-copy log-read refresh-later
-  desk-casual desk-intense how-casual how-intense fov fps jump turn turn-mode vr-performance look-* look-motion look-own look-size
-  look-speed look-wrist move-fade move-hand move-mode move-narrow move-style item-swap-hands item-thumbs seat-sit seat-stand
-  your-look-*-* your-look-*-emoji-# your-look-*-type your-look-back your-look-done your-look-finish-* your-look-part-*
-  your-look-part-hat your-look-top-* panel-hide panel-library panel-note
-  sound-all sound-delay sound-echo sound-effects sound-hear sound-hum sound-music sound-nudge sound-piece sound-shared sound-voices
-  sound-words song-* juke-back juke-bar juke-forward juke-next juke-place juke-play juke-previous juke-repeat juke-shuffle
-  wavlake-after wavlake-all wavlake-back wavlake-next wavlake-playing wavlake-release-# wavlake-search wavlake-track-#`;
+  bag-again bag-look bag-more bag-nohold bag-taking door-back door-detail:# files-# files-back files-refresh wallet-back
+  wallet-copy-invoice wallet-refresh figure following-& following-again following-more messages-& messages-look
+  messages-requests sessions-again person-& room-chat log-copy log-read refresh-later desk-casual desk-intense how-casual
+  how-intense fov fps jump turn turn-mode vr-performance look-motion look-own look-size look-speed look-wrist move-fade
+  move-hand move-mode move-narrow move-style item-swap-hands item-thumbs seat-sit seat-stand your-look-back your-look-done
+  your-look-part-hat panel-hide panel-library panel-note sound-all sound-delay sound-echo sound-effects sound-hear sound-hum
+  sound-music sound-nudge sound-piece sound-shared sound-voices sound-words juke-back juke-bar juke-forward juke-next
+  juke-place juke-play juke-previous juke-repeat juke-shuffle wavlake-after wavlake-all wavlake-back wavlake-next
+  wavlake-playing wavlake-release-# wavlake-search wavlake-track-#`;
 /**
  * And those only a press on the row itself sets off, whatever they say: they pay, sign, send, allow, hand something over,
  * let others see or hear, take away, block, change who one is, or go somewhere. Read first: a row that fits both is one.
+ * "*" is anything filled in: a world's row that fits by accident only stays exact.
  */
 const PRESS_EXACT = `
   bitlogin-asks-* bitlogin-asks-yes bitlogin-asks-no bitlogin-own-page vr-way *-tip *-tip-* gate-buy gate-buy-* bag-buy your-look-hat-buy

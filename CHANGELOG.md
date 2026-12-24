@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world's own row can no longer be taken for one of the kit's harmless ones by its name.** The kit's list held wide patterns, so a row called `song-buy-3` could count as harmless without saying so. Those rows of the kit now say `careful: false` themselves, and a test keeps the list narrow. Say `careful: true` on a row of yours that pays, signs or sends.
+- **In a headset, a client may begin a door's check while the visitor stands at that door** (`protocol/08-lists.md`, "Looking is private"). The world's site sees their network address then, before a press. NSWP-08 names the conditions: a moment's stand, a door whose picture shows unasked, no cookies and no referrer, and visitors are told.
 - **A conversation's answers and a drawn panel's buttons light up when you point at them.** In a headset the answer your hand points at is lit, and no other; under a mouse the mark goes to the line you are over. Both are found like a menu's buttons, with the dot and one light tick. A panel a world draws itself (`panels.open({ kind: "custom", … })`) can now name its buttons with `buttons: () => [{ id, x, y, w, h }]`, and the kit lights them. A button that only shows something, or changes it back at the same press, says `careful: false`; then a press just beside it counts too. The world's details panel and the terminal do so already.
 - **Forge: a deleted world can be brought back for 30 days.** The question before you delete says so, and Deleted worlds shows how many days are left. Worlds you deleted earlier have 30 days from the first time you see this. A world that was only on one device has no limit.
 
