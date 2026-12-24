@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: in a headset, a press just beside a tool, tab or setting still counts as a press on it.** Each of the Forge's rows now says so itself. What saves, sends, deletes, starts a test or opens another world takes only a press on itself.
 - **Forge: older versions of a world can make room for new ones.** Until now every save stayed in your account until it was full. My Worlds now says how many older versions could go and from which worlds, and nothing goes until you press. Each world keeps its 5 newest saves, the last save from each of 5 earlier days, and every version you name. After that new saves take the place of older ones by themselves.
 - **Forge: when your BitRelay storage is full, the earlier days make room too.** One goes for each new save, the oldest first, and each world keeps its 5 newest. Named versions and the open one stay. My Worlds asks once before this starts.
 - **Forge: earlier days stop making room as soon as there is room again.** The Forge asks BitRelay again every few hours while you save, and it costs you no save.
