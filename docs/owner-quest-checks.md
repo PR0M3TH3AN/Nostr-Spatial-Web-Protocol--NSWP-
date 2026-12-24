@@ -2826,3 +2826,17 @@ Quest.
 
 **A save that was cut off** now goes on by itself the next time that world is open. There is nothing to try. If a save fails again, say
 which world and what stood there.
+
+## 142. The Forge: a large world in your account, and one wall out of a room (five minutes; live since 2026-12-23, Forge f8704bec)
+
+The steps are in point 5k of [the short list](owner-checklist.md). You wrote from the headset on 23 December, when your island was
+refused as too large: "this is a problem we need to permanently fix". Not tried on a Quest.
+
+- **The save, right:** it is taken, you can build on while it goes, and after leaving VR it goes on by itself. It never asks you to
+  press again.
+- **The wall, right:** only that wall goes, with its windows and what hung on it. The place where it was stays marked in red until you
+  choose something else. A second press on the bin takes nothing more.
+- **Still to come:** every save stays in your account for good, so many saves of a large world can fill it. How older ones make room
+  is the next step. The Forge will first show how many would go and from which worlds, and deletes nothing until you press.
+
+**Say:** what stood there if a save didn't end with "Saved to your account", and whether it's clear which wall is chosen.

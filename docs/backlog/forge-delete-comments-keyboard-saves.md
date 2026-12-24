@@ -8,8 +8,8 @@
     even version or checkpoint sub sub folders."
 - **Who:** the Forge session for 1, 2, 3 and 5. BitAgents for the receiving end of 2. The NSWP builder for 4 (the keyboard is the
   kit's, so BitPortal and every world get it). BitLogin for the folders in 5, if its Files is where they are kept.
-- **State (2026-12-23):** 1 is live (Forge 5626bc68); taking one wall out of a room is built and comes with the next release. For 5, a
-  cut-off save goes on by itself since the same Forge, and the other causes in the code are known (see there). The rest isn't started.
+- **State (2026-12-23):** 1 is live, one wall out of a room too (Forge f8704bec). For 5, a world can take up to 16 pieces of an account
+  where it was four (the same Forge); how older versions make room comes next, see there. The rest isn't started.
 - **Related:** [agents-spatial-comments](agents-spatial-comments.md), [forge-agents-build-too](forge-agents-build-too.md),
   [vr-chat-paste-and-links](vr-chat-paste-and-links.md), [forge-find-missing-worlds](forge-find-missing-worlds.md),
   [forge-what-my-level-is-made-of](forge-what-my-level-is-made-of.md).
@@ -71,6 +71,17 @@ speed). Until then: list every place in both where one types in VR, and what eac
   Unchanged pieces are kept once and shown in each version, so ten versions don't cost ten times the room.
 - **A checkpoint** is a version with a name, made by one press, and never cleared away by itself.
 - Worlds saved before open unchanged. Moving old saves into folders is offered, not done unasked.
+- **The owner's own island was refused (23 December, from the headset):** "this is a problem we need to permanently fix". Since Forge
+  f8704bec a world may take 16 pieces, saves while one builds, and goes on by itself. That Forge also reads up to 48 pieces, so the one after
+  it may write them; a world of the full file size in which nothing packs takes 35.
+- **Next, so that it lasts: older versions make room.** Each version's pieces stay in the account for good today, about 300 KB for a world in
+  7 pieces, and BitRelay gives 2 MB, or 10 MB claimed.
+  - First, a new save is written over the pieces of a version the rule lets go. BitRelay then counts only the new one. Later each world
+    gets its folder in the person's files.
+  - The rule: the 5 newest saves of each world stay, and the last one of each of 5 earlier days. In an account that already has saves,
+    the Forge first shows how many old versions would go and from which worlds, and **deletes nothing until the person presses.** After
+    that it follows the rule by itself. With it comes "Keep this version", with a name.
+  - Also: say so when BitRelay was full and only public relays took a save, and tell "full for today" from "full".
 - **What the code says (read 2026-12-23, Forge bc9d3595; `sites/forge/src/cloud.ts`):**
   - **A fixed size limit.** An account save is cut into parts of 30,500 characters, four at most: about 91 KB of packed world. Anything
     larger is refused every time, with "Large world. Use Save to Files for this revision."

@@ -48,6 +48,12 @@ What follows describes the version before this.
 - **A new drawing order since the evening of 23 December 2026** (02:50 UTC on the 24th; Forge 5626bc68, commit 58dc1337): buildings, rocks and fences are drawn before the
   ground. On the laptop that made three of four Bellwater views 2 to 4 ms cheaper. So results of any speed test, and of "Drawing order",
   from before and after that minute are not compared with each other. Every result names its build.
+- **Changed once more the same night** (04:17 UTC on the 24th; Forge f8704bec, commit a3bf9a7a): the nearest whole trees are drawn first. The same
+  holds: no comparing across that minute.
+- **A test that doesn't open** (the owner, 23 December 2026: "I could not get the performance test maps to load in forge for someone
+  reason."): a press on a test, or on "Back to Forge", can bring up the browser's own "Leave site?". Nobody may see that question in a
+  headset, and unanswered it keeps the page where it is. Shown on a desktop with Forge 5626bc68, for both test maps, from a large unsaved
+  world. Forge f8704bec still has it. The mend comes next: nothing is asked, and if a test can't open, the reason stands beside the tests.
 - **Drawing order, 2 minutes** (written 2026-12-22, not live yet): two places on Bellwater, each drawn in three orders, there and
   back. The panel says which order is worth using, with every reading. BitBrowser only, because it needs the graphics time.
   Its result goes to BitPulse by itself since the change after NSWP 2209.
