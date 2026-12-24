@@ -39,9 +39,12 @@ const shelf = (full = false) => {
   const kept = new Map<string, string>();
   return {
     kept,
+    fill(on: boolean) {
+      full = on;
+    },
     getItem: (k: string) => kept.get(k) ?? null,
     setItem: (k: string, v: string) => {
-      if (full) throw new Error("QuotaExceededError");
+      if (full) throw Object.assign(new Error("no room"), { name: "QuotaExceededError" });
       kept.set(k, v);
     },
     removeItem: (k: string) => void kept.delete(k),
@@ -78,9 +81,12 @@ describe("the comments that wait in a browser", () => {
 
   it("stay for the visit where the browser won't keep them, and what another tab wrote isn't lost", () => {
     const book = createCommentBook("/a", shelf(true));
-    expect(book.put(comment())).toBe("not-kept");
+    expect([book.room(), book.put(comment())]).toEqual(["no-room", "no-room"]);
     expect(book.list).toHaveLength(1);
+    const none = createCommentBook("/a", null);
+    expect([none.room(), none.put(comment())]).toEqual(["not-kept", "not-kept"]);
     const store = shelf();
+    expect([createCommentBook("/a", store).room(), store.kept.size]).toEqual(["kept", 0]);
     const [one, two] = [createCommentBook("/a", store), createCommentBook("/a", store)];
     one.put(comment());
     two.put(comment());
@@ -457,6 +463,49 @@ describe("on the page", () => {
     next.press("away");
     expect(next.state.waiting).toHaveLength(0);
     expect(mesh()).toBeUndefined();
+  });
+
+  it("a full store is said before anything is written, Save leaves the words on the sheet, and Send needs no saving", async () => {
+    store.fill(true);
+    const heard: string[] = [];
+    vi.spyOn(controls, "say").mockImplementation((words) => void heard.push(String(words)));
+    const elements: El[] = [];
+    vi.stubGlobal("document", { ...document, createElement: () => (elements.push(new El()), elements.at(-1)) });
+    const shows = (words: string) => elements.some((e) => (e as { textContent?: string }).textContent === words);
+    const t = tool();
+    t.start();
+    expect(shows(COMMENT_TOOL_WORDS.noRoom)).toBe(true);
+    drag([0, 0]);
+    t.press("done");
+    t.press("say");
+    expect(shows(COMMENT_TOOL_WORDS.noRoom)).toBe(true);
+    t.press("save");
+    expect(t.state).toMatchObject({ stage: "words", note: COMMENT_TOOL_WORDS.noRoomSave });
+    expect(shows(COMMENT_TOOL_WORDS.noRoomSave)).toBe(true);
+    expect(t.state.hand!.text).toBe("Said aloud.");
+    expect(heard).toEqual([]);
+    t.press("send");
+    await vi.waitFor(() => expect(t.state.stage).toBe("off"));
+    expect(sends.map((c) => c.text)).toEqual(["Said aloud."]);
+    expect(t.state.waiting).toHaveLength(0);
+  });
+
+  it("not kept, a second Save puts it away for this visit, and one with room again is saved", () => {
+    store.fill(true);
+    const t = tool();
+    t.start();
+    drag([0, 0], [0.2, 0]);
+    const escape = () => page.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" }));
+    escape();
+    expect(t.state).toMatchObject({ stage: "words", note: COMMENT_TOOL_WORDS.noRoomSave });
+    escape();
+    expect([t.state.stage, t.state.waiting.length, store.kept.size]).toEqual(["off", 1, 0]);
+    t.start();
+    drag([0, 0], [0.2, 0]);
+    t.press("done");
+    store.fill(false);
+    t.press("save");
+    expect([t.state.stage, t.state.waiting.length, store.kept.size]).toEqual(["off", 2, 1]);
   });
 
   it("Escape puts it away and keeps what was drawn", () => {

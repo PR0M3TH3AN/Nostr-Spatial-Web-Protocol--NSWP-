@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A comment isn't lost where this browser's store is full.** "Comment to an agent" says so as soon as the pen is out, and not after the words are said. **Save for later** then keeps the words on the sheet and says why, and **Send to an agent** works without saving.
+
 ## 0.181.0
 
 - **The kit's plugin, cut for kit 0.181.0** (`plugins/bitportal-kit/`, version 0.181.0): nothing in it changed since kit 0.180.0, so there is nothing new to publish.

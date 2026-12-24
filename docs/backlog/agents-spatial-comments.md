@@ -22,3 +22,9 @@
   today. It works in any world.
 - **The Forge's version:** in the Forge, a comment knows which version of the world it is about.
 - **One system:** this replaces the Forge's own comment system, so there is one way to comment everywhere.
+
+## A full store (2026-12-24)
+
+Found live in the Forge: in a browser whose store for the site is full, a comment can't be saved, and the person learned it
+only after they had said it. The Forge clears its own old copies. In the kit, for every world: the sheet says it as soon as
+the pen is out, "Save for later" leaves the words on the sheet with the reason, and "Send to an agent" needs no saving.
