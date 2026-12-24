@@ -83,13 +83,49 @@ export function places(m: Mark) {
 /** The squared distance from a stroke's middle line, in mm. */
 export function off(m: Pick<Mark, "points">, x: number, z: number) {
   let best = Infinity;
-  for (let i = m.points.length === 1 ? 0 : 1; i < m.points.length; i++) {
-    const [a, b] = m.points[Math.max(0, i - 1)], [u, v] = m.points[i], dx = u - a, dz = v - b, long = dx * dx + dz * dz;
-    const t = long ? Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / long)) : 0;
-    const p = x - a - t * dx, q = z - b - t * dz;
-    best = Math.min(best, p * p + q * q);
-  }
+  for (let i = m.points.length === 1 ? 0 : 1; i < m.points.length; i++) best = Math.min(best, away(m, i, x, z));
   return best;
+}
+/** The same from one part of it: the one that ends at point `i`. */
+function away(m: Pick<Mark, "points">, i: number, x: number, z: number) {
+  const [a, b] = m.points[Math.max(0, i - 1)], [u, v] = m.points[i], dx = u - a, dz = v - b, long = dx * dx + dz * dz;
+  const t = long ? Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / long)) : 0;
+  const p = x - a - t * dx, q = z - b - t * dz;
+  return p * p + q * q;
+}
+
+/**
+ * The strokes that clear, enlarge or shrink, by the squares of the map they reach. A plant looks only at the parts of them
+ * that can reach it: a hundred thin strokes round the whole map cost next to nothing. Any part left out is farther off
+ * than its stroke reaches, so the plants are the very same as when each looks at every stroke.
+ */
+export class Later {
+  private readonly cells = new Map<number, { i: number; e: Mark; parts: number[] }[]>();
+  private static readonly side = 4000;
+  constructor(marks: readonly Mark[]) {
+    marks.forEach((e, i) => {
+      if (e.kind !== "clear" && e.kind !== "grow" && e.kind !== "shrink") return;
+      const at = (v: number) => Math.floor(v / Later.side), r = e.radius;
+      for (let k = e.points.length === 1 ? 0 : 1; k < e.points.length; k++) {
+        const [a, b] = e.points[Math.max(0, k - 1)], [u, v] = e.points[k];
+        for (let x = at(Math.min(a, u) - r); x <= at(Math.max(a, u) + r); x++) for (let z = at(Math.min(b, v) - r); z <= at(Math.max(b, v) + r); z++) {
+          const key = x * 65536 + z, cell = this.cells.get(key), last = cell?.at(-1);
+          if (last?.i === i) last.parts.push(k);
+          else if (cell) cell.push({ i, e, parts: [k] });
+          else this.cells.set(key, [{ i, e, parts: [k] }]);
+        }
+      }
+    });
+  }
+  /** Those after stroke `index` that reach this place, in their order, with how far off their middle line is, squared. */
+  *at(index: number, x: number, z: number) {
+    for (const { i, e, parts } of this.cells.get(Math.floor(x / Later.side) * 65536 + Math.floor(z / Later.side)) ?? []) {
+      if (i <= index) continue;
+      let d2 = Infinity;
+      for (const k of parts) d2 = Math.min(d2, away(e, k, x, z));
+      if (d2 < e.radius * e.radius) yield { i, e, d2 };
+    }
+  }
 }
 
 /** Room a plant takes, in mm, as the plant brush counts it. */
@@ -130,14 +166,10 @@ export class Standing {
  */
 export function grow(
   marks: readonly Mark[], index: number, half: number, standing: Standing,
-  cover: (x: number, z: number, low: boolean) => number, plant: (p: Plant) => void, skip: (low: boolean) => boolean = () => false,
+  cover: (x: number, z: number, low: boolean) => number, plant: (p: Plant) => void, skip: (low: boolean) => boolean = () => false, later = new Later(marks),
 ) {
   const m = marks[index], sow = m.sow!, gap = sow.gap ?? sowDefaults.gap, vary = sow.vary ?? sowDefaults.vary, r = m.radius, fringe = m.fringe ?? 25;
   const without = new Set(sow.without?.map(([x, z]) => x * 1048576 + z));
-  const edits = marks.map((e, i) => ({ e, i })).filter(({ e, i }) => i > index && (e.kind === "clear" || e.kind === "grow" || e.kind === "shrink")).map(({ e, i }) => {
-    const xs = e.points.map((p) => p[0]), zs = e.points.map((p) => p[1]);
-    return { e, i, box: [Math.min(...xs) - e.radius, Math.min(...zs) - e.radius, Math.max(...xs) + e.radius, Math.max(...zs) + e.radius] };
-  });
   for (const low of [0, 1]) {
     const kinds = layer(m, low);
     if (!kinds.length || skip(!!low)) continue;
@@ -168,10 +200,7 @@ export function grow(
       const kind = kinds.find(([, share]) => (pick -= share) < 0)?.[0];
       if (!kind) continue;
       let size = ((m.scale ?? 100) * (100 - vary + Math.round(part(roll(i, j, 6 + 10 * low, sow.seed)) * 2 * vary))) / 100, until = Infinity;
-      for (const { e, i: stroke, box } of edits) {
-        if (x < box[0] || z < box[1] || x > box[2] || z > box[3]) continue;
-        const d2 = off(e, x, z);
-        if (d2 >= e.radius * e.radius) continue;
+      for (const { e, i: stroke, d2 } of later.at(index, x, z)) {
         if (e.kind === "clear") { until = stroke; break; }
         size *= 1 + ease(3 * (1 - Math.sqrt(d2) / e.radius)) * (e.kind === "grow" ? 0.25 : -0.2);
       }

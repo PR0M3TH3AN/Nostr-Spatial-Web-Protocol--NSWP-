@@ -1,8 +1,8 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
 import { Cloud, storageSize, type Going } from "../src/cloud.js";
 import { id, MAX_BYTES, pack, thumbnail, unpack, type Document, type Entry } from "../src/library.js";
-import { Full, Late, notSent, overtaken, saysFull, Signings, unconfirmed, Unsent } from "../src/sending.js";
+import { Full, Late, nextUp, notSent, overtaken, readStayed, Round, saysFull, Signings, stayedHere, unconfirmed, Unsent, versionOf } from "../src/sending.js";
 import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 import { studio } from "../src/voxel/studio.js";
 
@@ -315,6 +315,18 @@ test("an old note never wins over a newer save, and what was kept without a pres
   expect([overtaken(note(), [first.info, later(first, 2), later(first, 3)]), overtaken(note(), [later(first, 4)])]).toEqual([false, true]);
 });
 
+test("a save that stayed here is told while it is only here and the account has a newer one", async () => {
+  const [a, b] = await Promise.all([1, 2].map(async (n) => (await world(n, undefined, n)).info)), sent = { event: "e".repeat(64), address: "a".repeat(64) };
+  const newer = { ...a!, root: "1".repeat(64), date: a!.date + 5000, ...sent }, told = [[a!.world, a!.root], [b!.world, b!.root]] as [string, string][];
+  // b: the account has nothing of that world, so it isn't one that stayed behind another.
+  expect(stayedHere(told, [a!, b!], [a!, b!, newer])).toEqual([a]);
+  // In the account after all, deleted, or its drawing no longer listed here.
+  expect(stayedHere(told, [a!], [{ ...a!, ...sent }, newer])).toEqual([]);
+  expect([stayedHere(told, [a!], []), stayedHere(told, [], [newer])]).toEqual([[], []]);
+  expect(readStayed(JSON.stringify([...told, ["x", 1], null]))).toEqual(told);
+  expect([readStayed(null), readStayed("{"), readStayed("{}")]).toEqual([[], [], []]);
+});
+
 test("a device that keeps nothing says so", async () => {
   const doc = await world(3), closed = new Unsent({ getItem: () => null, setItem: () => { throw Error("full"); }, removeItem: () => {} }, "sending");
   expect([closed.want({ info: doc.info, over: [] }), setup().unsent.want({ info: doc.info, over: [] })]).toEqual([false, true]);
@@ -328,4 +340,49 @@ test("worlds whose newest version never got to the account are found, one each",
   unsent.want({ info: c!, over: [] });
   expect(notSent(here, all, unsent.all())).toEqual([a]);
   expect(notSent(here, all, [])).toEqual([c, a]);
+});
+
+describe("several worlds with one press", () => {
+  const world = (i: number) => i.toString(16).padStart(24, "0"), root = (i: number) => i.toString(16).padStart(64, "0");
+  const rows = Array.from({ length: 20 }, (_, i) => ({ world: world(i + 1), root: root(i >> 1), name: "World " + (i + 1), date: 1000 + i, thumb: "A".repeat(192), seed: 1, count: 1, parent: null }));
+  const noted = () => {
+    const m = new Map<string, string>(), list = new Unsent({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) }, "sending");
+    for (const r of notSent(rows, rows, [])) list.want({ info: r, over: [] });
+    return list;
+  };
+
+  test("sends all twenty, the newest first", () => {
+    const list = noted(), order: string[] = [];
+    for (let next; (next = nextUp(list.all(), new Map()).next); list.drop(next.info.world)) order.push(next.info.name);
+    expect(order).toEqual(rows.map((r) => r.name).reverse());
+  });
+  test("lets the others go on where one has no room, and comes back to it", () => {
+    const list = noted(), full = new Map([[versionOf(rows[19]), 5000], [versionOf(rows[17]), 4000]]);
+    expect(nextUp(list.all(), full, 1).next?.info.name).toBe("World 19");
+    list.drop(world(19));
+    expect(nextUp(list.all(), full, 1).next?.info.name).toBe("World 17");
+    for (let i = 1; i <= 17; i++) list.drop(world(i));
+    expect(nextUp(list.all(), full, 1)).toEqual({ at: 4000 });
+    expect(nextUp(list.all(), full, 4000).next?.info.name).toBe("World 18");
+    expect(nextUp([], full, 1)).toEqual({});
+  });
+  test("says how many got in, and names the others", () => {
+    const round = new Round(rows);
+    for (let i = 20; i > 8; i--) expect(round.heard(world(i), "in")).toBe(true);
+    expect(round.heard(world(99), "in")).toBe(false);
+    expect([round.count, round.over]).toEqual(["12 of 20 worlds are in your account.", false]);
+    round.heard(world(8), "public");
+    for (const i of [7, 6, 5, 4]) round.heard(world(i), "full");
+    round.heard(world(3), "failed");
+    round.heard(world(2), "gone");
+    round.heard(world(1), "in");
+    expect([round.over, round.done]).toEqual([true, false]);
+    expect(round.words).toBe("14 of 19 worlds are in your account. Only public relays have World 8. No room for World 7, World 6, World 5 and 1 more yet, the Forge tries again later. Not saved: World 3.");
+    for (const i of [7, 6, 5, 4]) round.heard(world(i), "in");
+    const other = new Round(rows.slice(0, 2));
+    other.heard(world(1), "stayed");
+    other.heard(world(2), "in");
+    expect([other.done, other.words]).toEqual([true, "1 of 2 worlds is in your account. Another device saved a newer version of World 1. Yours stayed on this device."]);
+    expect([round.done, round.words]).toEqual([true, "18 of 19 worlds are in your account. Only public relays have World 8. Not saved: World 3."]);
+  });
 });

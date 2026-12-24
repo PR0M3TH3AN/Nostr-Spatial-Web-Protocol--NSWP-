@@ -49,11 +49,17 @@
 - **Asked:** 2026-12-24, by the owner: "The comment should not need browsers to be logged in. we have nostr. So it should send a bitportal compatable over
   nostr directly." And: "same goes for bitportal comments".
 
+- **And, the same day, on the Quest:** "we need to be able to have agents edit maps that the player is in and commenting on in real time like
+  a user".
+
+So the card in the headset comes first and the page after it: the choice of the session, one press, and the answer at the spot have to be good on the
+wrist and in the world.
+
 How, set by the orchestrator the same day; BitAgents writes the contract:
 
 1. **In our own worlds:** "Send to an agent" lists the person's sessions with their computer, the last one used first. One press sends the comment, sealed,
    to the helper on that computer, which hands it to the session. No BitAgents page has to be open anywhere. If the computer is off, the comment waits on
-   the relay for up to seven days and arrives once when the computer is back.
+   the relay for up to seven days and arrives once when the computer is back. The card says "Your computer is off. It gets there when it's back on."
 2. **The answer comes back the same way:** "Sent", "Waiting its turn", and later the agent's reply at the spot.
 3. **In BitPortal, over any world:** at a desk or on a phone BitPortal shows the sessions in its own menu and sends on a press there. The world learns no
    session's name.

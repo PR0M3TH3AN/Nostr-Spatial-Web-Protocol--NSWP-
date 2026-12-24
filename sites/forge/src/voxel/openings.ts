@@ -51,13 +51,17 @@ export function fitted(b:Block,wall:Host,length:number,margin:number,linked=fals
   const list=b.openings?.filter(o=>o.wall===wall);
   if(!list?.length)return;
   if(linked)throw Error("Reset the fitted openings before connecting this wall.");
-  const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill}));
+  const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill})),given=[...cuts];
   if(wall===front(b))cuts.push({center:length/2,width:1500,sill:0,head:2200,door:true});
   cuts.sort((a,c)=>a.center-c.center);
   let left=margin;
   for(const [i,c] of cuts.entries()){
-    if(c.center-c.width/2<left || c.center+c.width/2>length-margin)
-      throw Error("Opening "+(i+1)+" on wall "+(typeof wall==="number"?wall+1:wall)+" needs more room between frames or corners.");
+    if(c.center-c.width/2<left || c.center+c.width/2>length-margin) {
+      // By its place in the room's own list, so that it can be found there. The entrance isn't in it.
+      const last=i?cuts[i-1]:undefined,entrance=[c,last].some(k=>k && !given.includes(k)),it=given.includes(c)||!last?c:last;
+      throw Error("Opening "+(b.openings!.indexOf(list[given.indexOf(it)])+1)+" on wall "+(typeof wall==="number"?wall+1:wall)+(entrance && c.center-c.width/2<left ?
+        " is too close to the entrance, which keeps the middle 1.5 m of its wall and 45 cm beside it." : " needs more room between frames or corners."));
+    }
     left=c.center+c.width/2+450;
   }
   return cuts;
