@@ -73773,6 +73773,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       g.fillStyle = fade;
       g.fillRect(x, 1 + 2, M.width, stripBottom - 3);
+      if (o.hollow === `tabs-${side}`) continue;
       const key = o.hot === `tabs-${side}` ? boxAt(L2, `tabs-${side}`, 0) : null;
       if (key) lightAimed(g, box, ink, key, SHEET_LOOK.tabs.tab.corners);
       g.textAlign = side === "left" ? "left" : "right";
@@ -73819,7 +73820,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       n.lines.forEach((line3, i) => textAt(line3, n.x + 2 + SHEET_LOOK.note.pad[3], n.y + SHEET_LOOK.note.pad[0] + i * SHEET_LOOK.note.text * S * scale * LH, font(scale, SHEET_LOOK.note.text), ink(SHEET_LOOK.note.ink), false));
     }
     const P = SHEET_LOOK.foot.pin;
-    if (L2.pin) {
+    if (L2.pin && o.hollow !== "pin") {
       const on4 = !!L2.section?.pinned;
       const hot = o.hot === "pin";
       box(L2.pin.x, L2.pin.y, L2.pin.w, L2.pin.h, P.corners);
@@ -73835,6 +73836,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       iconAt(g, "pin", L2.pin.x + 1 + P.pad[1], L2.pin.y + (L2.pin.h - P.icon) / 2, P.icon, color);
       textAt(L2.pin.lines?.[0] ?? "", L2.pin.x + 1 + P.pad[1] + P.icon + P.gap, L2.pin.y + L2.pin.h / 2, font(scale, P.text), color);
     }
+    if (o.hollow === "close") return;
     const C = SHEET_LOOK.foot.close;
     box(L2.close.x, L2.close.y, L2.close.w, L2.close.h, C.corners);
     g.strokeStyle = ink(C.edge);

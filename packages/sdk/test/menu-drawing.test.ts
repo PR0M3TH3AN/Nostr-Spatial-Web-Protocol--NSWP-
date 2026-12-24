@@ -471,6 +471,22 @@ describe("what a hand points at", () => {
     }
   });
 
+  it("come forward, nothing of its light stays behind on the sheet", () => {
+    const many = view((c) => {
+      for (let i = 0; i < 16; i++) {
+        c.addSection({ id: `t${i}`, label: `A tab ${i}` });
+        c.add({ id: `in${i}`, section: `t${i}`, label: "Something", act });
+      }
+    });
+    const L = laySheet(many, "t8", { measure, width: 780, tabsScroll: 300 });
+    const tab = L.tabs.find((t) => boxAt(L, t.id, 0))!.id;
+    for (const id of [tab, "act:in8", "pin", "close", "tabs-left", "tabs-right"]) {
+      expect(boxAt(L, id, 0), id).not.toBeNull();
+      const left = change((hot) => drawn((g) => drawSheet(g, many, L, { scale: 1, hot, hollow: hot })), id).come;
+      expect(left.filter((x) => x.endsWith(`, ${edge}) ${line}`) || x.endsWith(`, ${fill})`)), id).toEqual([]);
+    }
+  });
+
   it("never in the accent, which says what is open or on: nothing pointed at can be taken for that", () => {
     const [red, green, blue] = [1, 3, 5].map((i) => parseInt(v.theme.accent.slice(i, i + 2), 16));
     const accent = new RegExp(`rgba\\(${red}, ?${green}, ?${blue}`);

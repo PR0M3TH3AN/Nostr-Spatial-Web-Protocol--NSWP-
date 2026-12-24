@@ -680,6 +680,8 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     }
     g.fillStyle = fade;
     g.fillRect(x, 1 + 2, M.width, stripBottom - 3);
+    // Come forward, only the fade stays: what is behind it is still under it.
+    if (o.hollow === `tabs-${side}`) continue;
     const key = o.hot === `tabs-${side}` ? boxAt(L, `tabs-${side}`, 0) : null;
     if (key) lightAimed(g, box, ink, key, LOOK.tabs.tab.corners);
     g.textAlign = side === "left" ? "left" : "right";
@@ -732,7 +734,7 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
   }
   // The foot: keep this tab on the bar, and Close.
   const P = LOOK.foot.pin;
-  if (L.pin) {
+  if (L.pin && o.hollow !== "pin") {
     const on = !!L.section?.pinned;
     const hot = o.hot === "pin";
     box(L.pin.x, L.pin.y, L.pin.w, L.pin.h, P.corners);
@@ -748,6 +750,7 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     iconAt(g, "pin", L.pin.x + 1 + P.pad[1], L.pin.y + (L.pin.h - P.icon) / 2, P.icon, color);
     textAt(L.pin.lines?.[0] ?? "", L.pin.x + 1 + P.pad[1] + P.icon + P.gap, L.pin.y + L.pin.h / 2, font(scale, P.text), color);
   }
+  if (o.hollow === "close") return;
   const C = LOOK.foot.close;
   box(L.close.x, L.close.y, L.close.w, L.close.h, C.corners);
   g.strokeStyle = ink(C.edge);
