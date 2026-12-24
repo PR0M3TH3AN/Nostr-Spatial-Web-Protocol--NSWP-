@@ -198,7 +198,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   let stale = true;
   let field: HTMLTextAreaElement | null = null; // the page's own text box, while the headset's keyboard has it
   let live: { keys: LiveKeys; o: LiveOptions } | null = null;
-  const voice = o.voice ?? createVoice();
+  const voice = o.voice ?? createVoice({ session: o.session });
   let notice = ""; // a line about listening, in place of the title while there is something to say
   const say = (message: string) => {
     notice = message;
