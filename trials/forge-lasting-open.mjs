@@ -4,6 +4,7 @@
 // node --import tsx trials/forge-lasting-open.mjs      (after building Forge; DIST=<folder>, SHOTS=<folder>)
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { chromium } from "playwright-core";
 import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 import { simulateAccount, kept } from "./forge-private.mjs";
@@ -90,11 +91,13 @@ try {
       await t.press("fg-as", "Mine");
       const list = await until(async () => JSON.parse((await store(side))["forge:library"]).rows, (r) => r.some((x) => x.name === "Mine"));
       check(kind + ": Save as makes a world of its own", list.some((r) => r.name === "Mine" && r.world !== w.info.world) && list.some((r) => r.world === w.info.world && r.root === w.info.root), list.map((r) => r.name));
+      const own = list.find((r) => r.name === "Mine"), made = JSON.parse((await store(side))["forge:" + own?.root + ":" + own?.world] ?? "{}").made;
+      check(kind + ": with a table of its own, from no version", made?.world === own?.world && made?.from.length === 0, made);
     } else {
       await t.press("fg-save");
       const list = await until(async () => JSON.parse((await store(side))["forge:library"]).rows, (r) => r.some((x) => x.world === w.info.world && x.root === wanted));
       check(kind + ": Save keeps it in the same world", list.some((r) => r.world === w.info.world && r.root === wanted), list.map((r) => [r.name, r.root.slice(0, 6)]));
-      const text = JSON.parse((await store(side))["forge:" + wanted] ?? "{}");
+      const text = JSON.parse((await store(side))["forge:" + wanted + ":" + w.info.world] ?? "{}");
       check(kind + ": with its names, those of the builder too", text.made?.authors.map((a) => a[3]).join() === (kind === "whole" ? "Here before,Robin,Builder" : "Here before"), text.made?.authors);
       await t.page.reload();
       await t.page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 60000 });
@@ -133,6 +136,23 @@ try {
   if (shots) await t.page.screenshot({ path: join(shots, "lasting-late.png") });
   await t.open("Late");
   check("account: opened again, it has them", (await until(t.root, (r) => r === late.wholeRoot)) === late.wholeRoot, await t.root());
+  // A small save of an account stands in the browser's small store, a big one in the large one: looked for in both.
+  // The account doesn't give out this one just now. Its content is here, of the other worlds: it opens, without anybody's table.
+  const away = await lastingWorld("Away"), event = await inAccount(kept, away, { edits: "none" }), gone = kept.db.get(event);
+  await t.page.reload();
+  await t.page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 60000 });
+  await until(async () => (await Promise.all([0, 1, 2, 3, 4, 5].map((i) => t.label("fg-tile-" + i)))).some((l) => l.includes("Away")), (ok) => ok);
+  kept.db.delete(event);
+  await t.open("Away");
+  check("away: the content opens", (await until(t.root, (r) => r === away.info.root)) === away.info.root);
+  const before = kept.read("fg-h-" + away.info.world)?.data, at = "forge:user:" + gone.pubkey + ":" + away.info.root + ":" + away.info.world, on = async () => JSON.parse((await t.page.evaluate((k) => localStorage.getItem(k), at)) ?? (await store(t.page))[at] ?? "{}").made;
+  await t.press("fg-save");
+  said = await until(t.said, (s) => /can't be reached just now/.test(s));
+  check("away: Save says that the account can't be reached, and writes nothing", /can't be reached just now/.test(said) && kept.read("fg-h-" + away.info.world)?.data === before && !(await on()), said);
+  kept.db.set(event, gone);
+  await t.press("fg-save");
+  const table = await until(on, (m) => !!m);
+  check("away: the account is back: Save goes on, with the world's own table", isDeepStrictEqual(table, away.made), { table, wanted: away.made });
   await ctx.close();
   check("no page errors", !errors.length, errors);
 } catch (e) { bad++; console.log("FAIL", e?.stack ?? e); }
