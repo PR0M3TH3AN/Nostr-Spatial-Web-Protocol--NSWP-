@@ -95,7 +95,7 @@ it("sends one report under BitPulse's limit, and keeps it when it isn't taken", 
   vi.unstubAllGlobals();
   expect(body).toMatchObject({ v: 10, test: "costs", map: "bellwater640", graphics: "bitbrowser" });
   expect(body.costSteps[0]).toEqual([300, 2000, 545, 9, 100, 200000, 1]); expect(body.costPages).toHaveLength(4);
-  const size = JSON.stringify(body).length; console.log("report bytes", size); expect(size).toBeLessThan(4096);
+  const size = JSON.stringify(body).length; expect(size).toBeLessThan(4096);
   expect(JSON.stringify(body)).not.toMatch(/npub|https?:/);
 });
 
