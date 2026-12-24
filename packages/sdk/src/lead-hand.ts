@@ -30,6 +30,8 @@ export interface HandPose {
 export interface LeadHand {
   /** A press by `hand` (its index): it leads from now. */
   pressed(hand: number): void;
+  /** `hand` was given what the lead had, as that one left it: it leads, and the other takes it back by a movement at once. */
+  given(hand: number): void;
   /**
    * Each frame: where each hand is (null for one not tracked or not shown) and the time, in seconds. Returns the hands to
    * aim with, the lead first, then the others in order; untracked hands are left out.
@@ -73,6 +75,9 @@ export function createLeadHand(o: { degrees?: number; metres?: number; withinS?:
     pressed(hand) {
       take(hand, tookAt);
       pressedNow = true;
+    },
+    given(hand) {
+      if (hand !== lead) take(hand, tookAt);
     },
     order(hands, now) {
       const shown = hands.flatMap((p, i) => (p ? [i] : []));
