@@ -47,7 +47,7 @@
 ## Next: straight to the session, over Nostr
 
 - **Asked:** 2026-12-24, by the owner: "The comment should not need browsers to be logged in. we have nostr. So it should send a bitportal compatable over
-  nostr directly."
+  nostr directly." And: "same goes for bitportal comments".
 
 How, set by the orchestrator the same day; BitAgents writes the contract:
 
@@ -55,9 +55,11 @@ How, set by the orchestrator the same day; BitAgents writes the contract:
    to the helper on that computer, which hands it to the session. No BitAgents page has to be open anywhere. If the computer is off, the comment waits on
    the relay.
 2. **The answer comes back the same way:** "Sent", "Waiting its turn", and later the agent's reply at the spot.
-3. **In a stranger's world:** as today, the comment waits in BitAgents for a press there. Such a world can't read the list of sessions, and the helper can
+3. **In BitPortal, over any world:** at a desk or on a phone BitPortal shows the sessions in its own menu and sends on a press there. The world learns no
+   session's name.
+4. **In a stranger's world on its own address, or in a headset:** as today, the comment waits in BitAgents for a press there. Such a world can't read the list of sessions, and the helper can
    tell which site a comment came from without taking the page's word.
-4. **A comment that waits in BitAgents shows on its start page,** not only above an open chat. If the inbox can't be read, one line says so.
+5. **A comment that waits in BitAgents shows on its start page,** not only above an open chat. If the inbox can't be read, one line says so.
 
 ## Still to come
 
