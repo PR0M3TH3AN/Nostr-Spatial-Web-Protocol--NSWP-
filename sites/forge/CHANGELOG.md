@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Forge: a comment can go straight to one of your own sessions.** Built, and shut until it has been tried with a real computer. Where BitLogin offers it, **Send to: …** names the session that gets it, and one press sends. **Another agent** lists the others with their computer. The comment then says what became of it: on its way, waiting its turn, sent, or that your computer is off and gets it when it is back on. It is known after a reload too, and isn't sent twice. In a headset **B** sends only to the session it named. Until it opens, everything is as it was.
 - **Forge can open worlds whose woods are saved as a rule.** Such a world says which plants grow in an area and how thick, and your device grows them, the same ones for everyone. That takes far less room than a list of every plant. Nothing plants them this way yet; that comes in the next update. A Forge page opened before this one says it needs a newer Forge.
 - **Forge: send a comment to an agent.** Every comment has **Send to an agent**. One press lays it ready in BitAgents, with your words, the lines, the spot, the view and the version of the world. It goes to an agent only when you send it from there. If it can't go, the Forge says why, and the comment stays in the list.
 - **Forge: say a comment in one hold.** In a headset, choose **Comments**, point at a spot, hold **A** or **X**, speak, and let go. That is the whole comment. **B** then sends it to an agent. You can draw first and speak after. Where the browser can't turn speech into words, the wrist opens to type.

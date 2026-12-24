@@ -86,10 +86,13 @@ export async function simulateAccount(ctx) {
       case "state":
         // Signed out until a trial says otherwise.
         if (kept.out) return { t: "state", unlocked: false, more: [] };
-        return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: allowed ? ["messages"] : [] };
+        return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: allowed ? ["messages"] : [], ...(kept.agents ? { agents: true } : {}) };
       case "trial-allow":
         allowed = true;
         return { t: "state", unlocked: true, pubkey, name: "Trial", guest:false, more: ["messages"] };
+      case "agents": case "agentsAllow": case "agentsSend": case "agentsComments":
+        // A computer of theirs, made up by the trial: `kept.agents(ask)` answers as BitLogin does (docs/agents-comment.md there).
+        return kept.agents ? kept.agents(d) : { t: "refused", why: "not-allowed" };
       case "find":
         return { t: "found", d: saveAddress(conversationKey, origin, d.slot) };
       case "save":
