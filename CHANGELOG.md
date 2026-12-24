@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Wallet, Files and BitAgents are three tabs side by side in every world's menu**, in that order, after You (`addViewControls`, and an engine's menu; the one list is `packages/sdk/src/ui/apps.ts`). They were rows: two under You, there only where a client could show them, and one under Travel. In a headset whose browser shows windows over the world (BitBrowser), one press on the tab opens it there. Elsewhere the tab is drawn in the menu, where the visitor chose that or their client lends it, or says in one line what its one button does: Wallet and Files now also open in a world with no client round it, in a tab of its own. Signed out, each says to sign in, with the button for it. `agents` joins the visitor's own tabs (NSWP-02): a world never fills it. `windowsShownInVr` is exported from `nswp-sdk/three`. A world has nothing to change.
+
 ## 0.178.0
 
 - **The kit's plugin, cut for kit 0.178.0** (`plugins/bitportal-kit/`, version 0.178.0): changed since kit 0.177.0: add-the-kit-to-an-existing-site, controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

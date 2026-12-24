@@ -28,6 +28,7 @@ export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
 import { isSummons } from "./ui/summon.js";
 import { addViewCover, viewCovers } from "./view-covers.js";
+import { VR_FILES_TAB, VR_WALLET_TAB } from "./ui/apps.js";
 import { createLentTab, LENT } from "./ui/lent-tab.js";
 
 speakMenu(MENU_VERSION);
@@ -137,9 +138,10 @@ const CLIENTS: readonly string[] = [
   ...KIT_QUESTION_TABS,
   // The VR way's Wallet and Files (ui/vr-wallet.ts, `VR_WALLET_TAB`, `VR_FILES_TAB`): the visitor's own, as the
   // client's own Wallet and Files are, and never a world's to send up, from a world or from a page of the client's.
-  // In a headset the world draws its own menu, and they are in it there.
-  "bl-wallet",
-  "bl-files",
+  // In a headset the world draws its own menu, and they are in it there. (BitAgents' tab, `agents`, is among
+  // `MENU_VISITOR_TABS` above: left out from a world, and said by a page of the client's own that fills it.)
+  VR_WALLET_TAB,
+  VR_FILES_TAB,
 ];
 /**
  * BitLogin's question in the VR way (ui/vr-way.ts, `VR_ASKS_TAB`): said first of all a world's tabs, so that a
@@ -152,9 +154,8 @@ const ASKS_FIRST = "bl-asks";
  * under Travel. A world under a client that has the menu leaves them out, and the client's own stand in their place,
  * once, in the client's own order (`STANDARD_ORDER`: the main place, then Home). Said by the world as well, "Go to
  * Cyberspace" stood after the client's Home under the world's name, or twice (BitPortal, 0.124.0).
- * Their agents too (ui/agents-row.ts): a client that has the menu has its own BitAgents, in its own place.
  */
-const VISITORS_ROWS: readonly string[] = ["back", "main", "home", "go-home", "doors", "list", "agents"];
+const VISITORS_ROWS: readonly string[] = ["back", "main", "home", "go-home", "doors", "list"];
 const COLOR = /^#[0-9a-f]{6}$/;
 /** No oftener than eight times a second. */
 const EVERY_MS = 125;

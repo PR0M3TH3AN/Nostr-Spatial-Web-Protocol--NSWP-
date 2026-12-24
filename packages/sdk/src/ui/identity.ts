@@ -848,11 +848,11 @@ type OwnPage = keyof typeof OWN_PAGE_WINDOWS;
  * their sign-in address's, as the signer has it, never one a world gives. Not for a guest: a window of its own can't
  * see this world's guest.
  */
-const ownPageWindow = (signer: WorldSigner, which: OwnPage, presenting?: () => boolean): string | null =>
+export const ownPageWindow = (signer: WorldSigner, which: OwnPage, presenting?: () => boolean): string | null =>
   signer.page && signer.guest !== true && presenting?.() && windowsShownInVr() ? signer.page + OWN_PAGE_WINDOWS[which].at : null;
 
 /** Open one of their own pages so, from the press itself: true where it was the way. */
-function openOwnPage(controls: Controls, signer: WorldSigner, which: OwnPage, presenting?: () => boolean): boolean {
+export function openOwnPage(controls: Controls, signer: WorldSigner, which: OwnPage, presenting?: () => boolean): boolean {
   const page = ownPageWindow(signer, which, presenting);
   if (!page) return false;
   // `noopener`: this world gets no handle on their page, and their page knows it wasn't opened to sign in here. Null
@@ -892,37 +892,6 @@ export function accountAction(controls: Controls, opts: { presenting?: () => boo
 }
 
 /**
- * Their own files, without leaving the world: the file browser of their sign-in address (folders, public and
- * private files, the servers they keep them on), in the panel their client draws over the world. The world sees
- * none of it: it is the sign-in address's page, and a world is handed a file only when the visitor picks one for
- * it (`signer.pickFile`). In a headset whose browser shows a page's window there (BitBrowser), that window instead,
- * over the world. Only where there is one of these, or their tab here (ui/vr-wallet.ts).
- */
-export function filesAction(controls: Controls, opts: { presenting?: () => boolean } = {}): UiAction {
-  const signer = worldSigner();
-  onClientScreen(() => controls.signal("signer"));
-  return {
-    id: "files",
-    section: "you",
-    icon: "folder",
-    label: "Files",
-    short: "Files",
-    // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
-    hidden: () => signer.state !== "unlocked" || (!signer.panel && !signer.vr.includes("files") && !ownPageWindow(signer, "files", opts.presenting)),
-    act: () => {
-      // The browser's own window over the world comes first, where there is one: it has everything their page has.
-      const overWorld = ownPageWindow(signer, "files", opts.presenting);
-      if (!overWorld && signer.vr.includes("files")) return controls.signal("show:bl-files");
-      if (paymentIsOpen(signer)) return;
-      if (openOwnPage(controls, signer, "files", opts.presenting)) return;
-      const host = signer.host ?? "your sign-in address";
-      const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
-      if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
-    },
-  };
-}
-
-/**
  * What they have bought, without leaving the world: the receipts their sign-in address keeps for them, in the
  * panel their client draws over the world. The world sees none of it: a world is told only of its own things
  * (`signer.have`). Only where there is such a panel, or a browser that shows its window over the world in a headset.
@@ -942,34 +911,6 @@ export function libraryAction(controls: Controls, opts: { presenting?: () => boo
       if (openOwnPage(controls, signer, "library", opts.presenting)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("library"), gone: whenScreenGone(true) }), "wallet").shown;
-      if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
-    },
-  };
-}
-
-/**
- * Their wallet, without leaving the world: the sign-in address's own wallet page, in the panel their client draws
- * over the world. In a headset whose browser shows a page's window there (BitBrowser), that window. Elsewhere, where they
- * chose BitLogin inside VR for it, its tab here (ui/vr-wallet.ts). Only where there is one of these.
- */
-export function walletAction(controls: Controls, opts: { presenting?: () => boolean } = {}): UiAction {
-  const signer = worldSigner();
-  onClientScreen(() => controls.signal("signer"));
-  return {
-    id: "wallet",
-    section: "you",
-    icon: "coin",
-    label: "Wallet",
-    short: "Wallet",
-    hidden: () => signer.state !== "unlocked" || (!signer.panel && !signer.vr.includes("wallet") && !ownPageWindow(signer, "wallet", opts.presenting)),
-    act: () => {
-      // The browser's own window over the world comes first, where there is one: it has everything their page has.
-      const overWorld = ownPageWindow(signer, "wallet", opts.presenting);
-      if (!overWorld && signer.vr.includes("wallet")) return controls.signal("show:bl-wallet");
-      if (paymentIsOpen(signer)) return;
-      if (openOwnPage(controls, signer, "wallet", opts.presenting)) return;
-      const host = signer.host ?? "your sign-in address";
-      const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("wallet"), gone: whenScreenGone(true) }), "wallet").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
     },
   };

@@ -44,8 +44,9 @@ import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction, sayInVr } from "./ui/fresh.js";
 import { noteWorld } from "./noted.js";
 import { startWorldLog } from "./world-log.js";
-import { accountAction, addSavesControls, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
+import { accountAction, addSavesControls, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, type Leaving } from "./ui/identity.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
+import { addAgentsTab, addOwnAppTabs } from "./ui/app-tabs.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
@@ -866,29 +867,30 @@ export async function addViewControls(
   // Who they are and how they look are offered only towards a client on a site this page names (`identityHost`): the
   // figure and identity rows hide themselves for any other. The page's own sign-in is offered whatever brought them.
   const leaving: Leaving = async (to) => ({ ...(await d.leaving?.(to)), xrSession: d.renderer.xr.getSession() });
+  const inVr = { presenting: () => d.renderer.xr.isPresenting };
   // Their agents: their own client's to show, over this world where the browser can, else in its room and back (ui/agents-row.ts).
-  if (!controls.has("agents") && portal.airlockFor() !== null) controls.add(agentsAction(controls, leaving));
+  const agentsHere = !controls.has("agents") && portal.airlockFor() !== null;
   if (!controls.has("identity") && portal.airlockFor() !== null) {
     controls.addSection(identitySection());
     // In the You tab's order (docs/backlog/you-menu-overhaul.md): the one next step and the other ways under it, then
     // their things, each with its own icon, then how they look.
-    const xr = { presenting: () => d.renderer.xr.isPresenting };
     controls.add(
-      signerAction(controls, xr),
-      otherSignInAction(controls, xr),
-      keepGuestAction(controls, xr),
-      switchAccountAction(controls, xr),
-      accountAction(controls, xr),
-      filesAction(controls, xr),
-      libraryAction(controls, xr),
-      walletAction(controls, xr),
+      signerAction(controls, inVr),
+      otherSignInAction(controls, inVr),
+      keepGuestAction(controls, inVr),
+      switchAccountAction(controls, inVr),
+      accountAction(controls, inVr),
+      libraryAction(controls, inVr),
       figureAction(controls, leaving),
       identityAction(controls, leaving),
     );
     // BitLogin inside VR, where the visitor chose it (ui/vr-way.ts): its questions, drawn here, flat and in a headset.
     // And its wallet and Files, where the visitor chose them (ui/vr-wallet.ts): the one way, as a place of its own adds them.
-    addVrWayControls(controls, { presenting: () => d.renderer.xr.isPresenting });
+    addVrWayControls(controls, inVr);
+    // Their money and their files, each a tab in every world, and BitAgents beside them (ui/app-tabs.ts).
+    addOwnAppTabs(controls, inVr);
   }
+  if (agentsHere) addAgentsTab(controls, agentsAction(controls, leaving), inVr);
   // Leaving fullscreen with the browser's own key changes what the control should say.
   document.addEventListener("fullscreenchange", () => controls.setTarget(""));
   controls.addSection({
@@ -960,6 +962,7 @@ export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShow
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };
 export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
+export { windowsShownInVr } from "./ui/vr-aside.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";
 export { addGateControls, createPaidGate, GATE_TIMES, type GateOffer, type GateReason, type GateSigner, type GateState, type PaidGate, type PaidGateOptions } from "./front-room.js";

@@ -1209,19 +1209,26 @@ leave by it, as through any door:
 leaving: async (to) => { await crossing.leave(to); return { ...travelling(), moving }; }
 ```
 
-**Their agents** are their own client's to show, never a world's. Under Travel, `addViewControls` adds a **BitAgents** row
-(`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row (an Airlock on a site the page
-names). It takes the first way that works where the visitor is, and a world has nothing to add for any of them:
+**Their money, their files and their agents** are three tabs side by side, in this order in every world: **Wallet**,
+**Files**, **BitAgents** (the one list is packages/sdk/src/ui/apps.ts; what each does, ui/app-tabs.ts). `addViewControls`
+adds them wherever it adds the sign-in row, and an engine's menu has the same three. A world adds nothing for them and is
+told nothing of what is in them. Each takes the first way that works where the visitor is:
 
-1. **"BitAgents"**, in a browser that shows a page's window in the headset (`nswp.can("windows")`, BitBrowser): their
-   client's own `/agents/` page opens over the world, from the press. They stay in VR and in the world. It is opened
-   with `noopener`: the world has no handle on it and can't tell whether it opened.
-2. **No row**, while their client lends this world its BitAgents tab ("A tab the client lends", above): it is in the
-   menu already.
-3. **"BitAgents · opens in your room"**, anywhere else. Pressed, it leaves by the same `leaving`, with `who=agents` on the
-   door back (`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back.
+1. **One press on the tab opens it over the world**, in a headset whose browser shows a page's window there
+   (`windowsShownInVr()`, from `nswp-sdk/three`: `nswp.can("windows")`, BitBrowser). Wallet and Files are the sign-in
+   address's own pages, BitAgents their client's own `/agents/`. They stay in VR and in the world. Each is opened with
+   `noopener`: the world has no handle on it and can't tell whether it opened.
+2. **Drawn in this menu**: Wallet and Files for whoever chose BitLogin inside VR, BitAgents while their client lends this
+   world its tab ("A tab the client lends", above), which then stands in this one's place.
+3. **One line that says what happens, and one button.** "Open your wallet" and "Open your files" use the panel their client
+   draws, else a tab of its own; in a headset that is out of VR for a moment, with **Back into VR**. "Open BitAgents"
+   (`agentsAction`, ui/agents-row.ts) leaves for their room by the same `leaving`, with `who=agents` on the door back
+   (`portal.ask("agents")`), and their client offers the way back.
 
-After 3 they come back where they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they
+Signed out, a tab says to sign in, with the button for it (`signInHere`). A guest account is offered **Secure this account**
+there, beside what it can open already. BitAgents is there only towards a client on a site the page names.
+
+After BitAgents opened in their room they come back where they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they
 stand with `createStay` puts them back on arrival when `stay.cameBack` says so:
 
 ```js
@@ -1229,9 +1236,9 @@ const stay = createStay();
 const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
 ```
 
-Under a client that draws the menu, the world doesn't describe the row upward: the client's own BitAgents stands in its
-place. An engine's menu has the same row (`agentsRow`): it opens the window by itself, and only for the room is the engine
-told `{ type: "agents" }`, to call `NSWP.agents(state)`.
+Under a client that draws the menu, the world doesn't describe these tabs upward: the client's own stand in their place. In
+an engine's menu BitAgents opens the window by itself, and only for the room is the engine told `{ type: "agents" }`, to
+call `NSWP.agents(state)`.
 
 ### What a visitor prefers, in every world
 
@@ -1508,14 +1515,16 @@ at a desk, on a phone and in a headset:
   else `signer.createFromPhone()`).
 - **Signed in:** **Sign out** and **Switch account** (`switchAccountAction`),
   with no main button.
-- **Your things,** each with its own icon: **Account**, **Files**,
-  **Purchases** and **Wallet** (`walletAction`). The sign-in address is named
-  once, in the tab's note, never in every row. In a headset whose browser shows a page's window there
-  (`windowsShownInVr()`, BitBrowser), each opens the sign-in address's own page over the world, from the press, with
-  `noopener`: the visitor stays in VR, with everything that page has, and the world has no handle on it and can't tell
-  whether it opened. A world adds nothing for it. This comes before the menu's own Wallet and Files tabs, which are for
-  whoever chose BitLogin inside VR in any other browser. A guest's rows stay as they were, since such a window can't
-  see this world's guest.
+- **Your things,** each with its own icon: **Account** and **Purchases**.
+  The sign-in address is named once, in the tab's note, never in every row.
+  In a headset whose browser shows a page's window there (`windowsShownInVr()`,
+  BitBrowser), each opens the sign-in address's own page over the world, from
+  the press, with `noopener`: the visitor stays in VR, and the world has no
+  handle on it and can't tell whether it opened. A guest's rows ask for the
+  client's panel, since such a window can't see this world's guest. **Wallet**
+  and **Files** are tabs of their own, after You ("Their money, their files
+  and their agents", above).
+
 **Where the browser shows windows in VR** (`windowsShownInVr()`, BitBrowser:
 browser/spec.md section 4), signing in in a headset is a desk's: You's row
 reads **Sign In**, and opens BitLogin's own sign-in window over the world

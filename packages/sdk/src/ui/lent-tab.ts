@@ -16,6 +16,14 @@ const lentNow = new WeakMap<Controls, string>();
 /** Whether the client has lent these controls its tab `id` now: a row of the world's own menu for the same thing steps aside for it. */
 export const tabLent = (controls: Controls, id: string): boolean => lentNow.get(controlsOf(controls)) === id;
 
+/** For each controls, which of the client's tabs isn't wanted here now, since the menu's own opens all of it. */
+const asideFor = new WeakMap<Controls, (id: string) => boolean>();
+
+/** Leave a lent tab out while `aside` says so (ui/app-tabs.ts): the same thing never stands in the menu twice. */
+export function leaveLentOut(controls: Controls, aside: (id: string) => boolean): void {
+  asideFor.set(controlsOf(controls), aside);
+}
+
 export interface LentTab {
   /** What the client lent now, or null for nothing. */
   take(tab: MenuClientTab | null): void;
@@ -41,7 +49,7 @@ export function createLentTab(controls: Controls, say: (word: Record<string, unk
 
   return {
     take(next) {
-      if (!next) {
+      if (!next || asideFor.get(controlsOf(controls))?.(next.id)) {
         tab = null;
         lentNow.delete(controlsOf(controls));
         putAway();

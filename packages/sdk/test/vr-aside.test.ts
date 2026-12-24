@@ -25,11 +25,13 @@ const PLACES = [
   ["room-controls.ts", "allow"],
   ["room-controls.ts", "buy"],
   ["signer-ask.ts", "allow"],
-  // The You tab (docs/backlog/you-menu-overhaul.md): its things in the client's panel (files; account, purchases and
-  // wallet as "wallet"); signing in from the phone, and a guest kept as an account from it, the pairing ("phone");
+  // The Wallet and Files tabs' own button (ui/app-tabs.ts).
+  ["ui/app-tabs.ts", "files"],
+  ["ui/app-tabs.ts", "wallet"],
+  // The You tab (docs/backlog/you-menu-overhaul.md): its things in the client's panel (account and purchases as
+  // "wallet"); signing in from the phone, and a guest kept as an account from it, the pairing ("phone");
   // a guest kept in BitLogin's window, and You's older Secure for other tabs ("secure"); the other ways, switching
   // account, and the older Sign in where BitBrowser shows windows ("sign-in"). ui/vr-way.ts has none of its own now.
-  ["ui/identity.ts", "files"],
   ["ui/identity.ts", "phone"],
   ["ui/identity.ts", "phone"],
   ["ui/identity.ts", "phone"],
@@ -38,7 +40,6 @@ const PLACES = [
   ["ui/identity.ts", "sign-in"],
   ["ui/identity.ts", "sign-in"],
   ["ui/identity.ts", "sign-in"],
-  ["ui/identity.ts", "wallet"],
   ["ui/identity.ts", "wallet"],
   ["ui/identity.ts", "wallet"],
 ];

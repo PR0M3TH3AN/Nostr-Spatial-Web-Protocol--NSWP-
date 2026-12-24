@@ -20,6 +20,7 @@ import { helpReadsLog } from "./help.js";
 import { createUiChat, type ChatView, type UiChat } from "./chat.js";
 import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
+import { APP_TABS } from "./apps.js";
 import { ICONS, type IconName } from "./icons.js";
 import { sayWorldLook } from "../client-frame.js";
 import { onOwnLookChange, ownLookOn, setOwnLook } from "./own-look.js";
@@ -671,6 +672,8 @@ const STANDARD: UiSection[] = [
   // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
   // nowhere else (ui/identity.ts, protocol/05-looks.md). In a world it is empty, and isn't shown.
   { id: "figure", label: "Your look", icon: "look" },
+  // Their money, their files and their agents, side by side (ui/apps.ts). Filled where they can be reached (ui/app-tabs.ts).
+  ...APP_TABS,
   { id: "room", label: "Room", icon: "room" },
   { id: "people", label: "People", icon: "people" },
   // Who the visitor follows (following.ts). Empty, and not shown, for a guest.
@@ -995,7 +998,11 @@ export function createControls(opts: ControlsOptions): Controls {
   function addSection(s: UiSection): void {
     tellOfTab(s.id);
     const i = sections.findIndex((x) => x.id === s.id);
-    if (i === -1) sections.push({ ...s });
+    if (i === -1) {
+      // A tab the client lends (ui/lent-tab.ts, `LENT`) stands where the menu's own for the same thing does.
+      const own = s.id.startsWith("lent:") ? sections.findIndex((x) => x.id === s.id.slice(5)) : -1;
+      sections.splice(own === -1 ? sections.length : own + 1, 0, { ...s });
+    }
     else sections[i] = { ...sections[i], ...s };
   }
 

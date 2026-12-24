@@ -210,7 +210,7 @@ screen and for signing in, and to replace NSWP-11's "Who draws it" (section 12).
 > its own part of Sound, Help and Moving, and **at most two tabs of its own**. A world's own
 > tab is drawn in the client's style, stands after the visitor's tabs, and carries the
 > world's name. A world never fills, reads or presses the visitor's own tabs (You,
-> Your look, Bag, Wallet, Files, Following, Messages, Display), and is never told
+> Your look, Bag, Wallet, Files, BitAgents, Following, Messages, Display), and is never told
 > what is in them or which is open.
 >
 > **A world's part of a tab is always visibly the world's** (the orchestrator,
@@ -599,7 +599,9 @@ ask of a client's console, in place of what a world owes.
   the client draws it and a world may add to it (the tabs it may fill, and the
   limits). Elsewhere a world's page draws it, as now. The way home in a client's frame
   is the client's.
-- **NSWP-11, "What is in it":** Wallet and Files join the sections; the order becomes
+- **NSWP-11, "What is in it":** Wallet, Files and BitAgents join the sections, side by side
+  and in that order in both menus, after You and Your look (agreed with BitPortal,
+  2026-12-23; the kit's list is `packages/sdk/src/ui/apps.ts`); the order becomes
   the visitor's (section 13's `tabs`), from a default that is the order written there.
 - **NSWP-11, "Settings that travel":** the order of tabs joins them.
 - **NSWP-09:** a world never draws anything that could be taken for the console

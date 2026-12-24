@@ -10032,7 +10032,7 @@ ${roomName}`)));
   var LEAVE_MS = 1e3;
   var MENU_SAVE_MS = 1e4;
   var MENU_MAKING_MS = 6e4;
-  var MENU_VISITOR_TABS = ["you", "figure", "bag", "wallet", "files", "following", "messages", "look"];
+  var MENU_VISITOR_TABS = ["you", "figure", "bag", "wallet", "files", "agents", "following", "messages", "look"];
   var MENU_WORLD_TABS = ["travel", "room", "people", "camera", "panels", "view", "scores", "achievements", "guests", "sound", "help", "moving"];
   var MENU_KEYS = ["summon", "escape", "menu", "bar-next", "bar-prev", "bar-choose", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
   var MENU_CARD_PICTURE = "card:";
@@ -14341,6 +14341,16 @@ ${e.o.says}`;
     return ui;
   }
 
+  // packages/sdk/src/ui/apps.ts
+  var VR_WALLET_TAB = "bl-wallet";
+  var VR_FILES_TAB = "bl-files";
+  var AGENTS_TAB = "agents";
+  var APP_TABS = [
+    { id: VR_WALLET_TAB, label: "Wallet", icon: "coin" },
+    { id: VR_FILES_TAB, label: "Files", icon: "folder" },
+    { id: AGENTS_TAB, label: "BitAgents", icon: "chat" }
+  ];
+
   // packages/sdk/src/ui/icons.ts
   var ICONS = {
     home: "M4 11.5 12 4l8 7.5M6 10v10h12V10M10 20v-5h4v5",
@@ -14482,6 +14492,8 @@ ${e.o.says}`;
     // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
     // nowhere else (ui/identity.ts, protocol/05-looks.md). In a world it is empty, and isn't shown.
     { id: "figure", label: "Your look", icon: "look" },
+    // Their money, their files and their agents, side by side (ui/apps.ts). Filled where they can be reached (ui/app-tabs.ts).
+    ...APP_TABS,
     { id: "room", label: "Room", icon: "room" },
     { id: "people", label: "People", icon: "people" },
     // Who the visitor follows (following.ts). Empty, and not shown, for a guest.
@@ -14701,8 +14713,10 @@ ${e.o.says}`;
     function addSection(s) {
       tellOfTab(s.id);
       const i = sections.findIndex((x) => x.id === s.id);
-      if (i === -1) sections.push({ ...s });
-      else sections[i] = { ...sections[i], ...s };
+      if (i === -1) {
+        const own2 = s.id.startsWith("lent:") ? sections.findIndex((x) => x.id === s.id.slice(5)) : -1;
+        sections.splice(own2 === -1 ? sections.length : own2 + 1, 0, { ...s });
+      } else sections[i] = { ...sections[i], ...s };
     }
     let worldTile = null;
     let menuOf = "kit";
@@ -20275,28 +20289,6 @@ ${e.o.says}`;
       }
     };
   }
-  function filesAction(controls2, opts = {}) {
-    const signer = worldSigner();
-    onClientScreen(() => controls2.signal("signer"));
-    return {
-      id: "files",
-      section: "you",
-      icon: "folder",
-      label: "Files",
-      short: "Files",
-      // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
-      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("files") && !ownPageWindow(signer, "files", opts.presenting),
-      act: () => {
-        const overWorld2 = ownPageWindow(signer, "files", opts.presenting);
-        if (!overWorld2 && signer.vr.includes("files")) return controls2.signal("show:bl-files");
-        if (paymentIsOpen(signer)) return;
-        if (openOwnPage(controls2, signer, "files", opts.presenting)) return;
-        const host = signer.host ?? "your sign-in address";
-        const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
-        if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
-      }
-    };
-  }
   function libraryAction(controls2, opts = {}) {
     const signer = worldSigner();
     onClientScreen(() => controls2.signal("signer"));
@@ -20312,27 +20304,6 @@ ${e.o.says}`;
         if (openOwnPage(controls2, signer, "library", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("library"), gone: whenScreenGone(true) }), "wallet").shown;
-        if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
-      }
-    };
-  }
-  function walletAction(controls2, opts = {}) {
-    const signer = worldSigner();
-    onClientScreen(() => controls2.signal("signer"));
-    return {
-      id: "wallet",
-      section: "you",
-      icon: "coin",
-      label: "Wallet",
-      short: "Wallet",
-      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("wallet") && !ownPageWindow(signer, "wallet", opts.presenting),
-      act: () => {
-        const overWorld2 = ownPageWindow(signer, "wallet", opts.presenting);
-        if (!overWorld2 && signer.vr.includes("wallet")) return controls2.signal("show:bl-wallet");
-        if (paymentIsOpen(signer)) return;
-        if (openOwnPage(controls2, signer, "wallet", opts.presenting)) return;
-        const host = signer.host ?? "your sign-in address";
-        const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("wallet"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
       }
     };
@@ -68782,8 +68753,6 @@ void main() {
   }
 
   // packages/sdk/src/ui/vr-wallet.ts
-  var VR_WALLET_TAB = "bl-wallet";
-  var VR_FILES_TAB = "bl-files";
   var VR_RECEIVE = { everyMs: 3e3, forMs: 10 * 6e4 };
   var satsSaid = (n) => `${n.toLocaleString("en")} ${n === 1 ? "sat" : "sats"}`;
   var sizeSaid = (n) => n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -68823,7 +68792,7 @@ void main() {
         now: []
       };
     },
-    note: () => vrHas("wallet") ? "Your BitLogin wallet, drawn here because you chose BitLogin inside VR in this world. Paying asks you first, in BitLogin's words." : ""
+    note: () => vrAppNote("wallet")
   });
   var mintHost = (mint) => {
     try {
@@ -68968,7 +68937,7 @@ void main() {
   var vrFilesSection = () => ({
     id: VR_FILES_TAB,
     label: "Files",
-    icon: "list",
+    icon: "folder",
     card: () => {
       if (!vrHas("files")) return null;
       const o = vrFilesNow.open;
@@ -68987,7 +68956,7 @@ void main() {
         acts: ["files-back"]
       };
     },
-    note: () => vrHas("files") ? "Your BitLogin files, drawn here because you chose BitLogin inside VR in this world." : ""
+    note: () => vrAppNote("files")
   });
   var TEXT_SHOWN = 1200;
   function vrFilesActions(controls2) {
@@ -69076,6 +69045,11 @@ void main() {
       }
     ];
   }
+  function vrAppNote(app) {
+    if (!vrHas(app)) return "";
+    return app === "wallet" ? "Your BitLogin wallet, drawn here because you chose BitLogin inside VR in this world. Paying asks you first, in BitLogin's words." : "Your BitLogin files, drawn here because you chose BitLogin inside VR in this world.";
+  }
+  var vrAppOnItsList = (app) => !vrHas(app) || (app === "wallet" ? !vrWalletNow.receiving : !vrFilesNow.open);
 
   // packages/sdk/src/ui/vr-way-controls.ts
   function addVrWayControls(controls2, opts = {}) {
@@ -69121,6 +69095,10 @@ void main() {
   var LENT = "lent:";
   var lentNow = /* @__PURE__ */ new WeakMap();
   var tabLent = (controls2, id2) => lentNow.get(controlsOf(controls2)) === id2;
+  var asideFor = /* @__PURE__ */ new WeakMap();
+  function leaveLentOut(controls2, aside) {
+    asideFor.set(controlsOf(controls2), aside);
+  }
   function createLentTab(controls2, say3) {
     let tab = null;
     let section = "";
@@ -69137,7 +69115,7 @@ void main() {
     };
     return {
       take(next) {
-        if (!next) {
+        if (!next || asideFor.get(controlsOf(controls2))?.(next.id)) {
           tab = null;
           lentNow.delete(controlsOf(controls2));
           putAway();
@@ -69202,16 +69180,24 @@ void main() {
   }
 
   // packages/sdk/src/ui/agents-row.ts
-  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents", opening: "BitAgents is opening." };
+  var AGENTS_ROW = {
+    label: "Open BitAgents",
+    short: "BitAgents",
+    room: "BitAgents opens in your room. Its way back brings you here, where you stand.",
+    here: "Opens here, and you stay in this world.",
+    opening: "BitAgents is opening."
+  };
+  var agentsOpenHere = () => windowsShownInVr() && agentsPage() !== null;
+  var agentsNote = () => windowsShownInVr() ? AGENTS_ROW.here : AGENTS_ROW.room;
   var agentsPage = () => identityHost() === null ? null : new URL("/agents/", portal.airlockFor()).href;
   function agentsRowOf(controls2, leave) {
     return {
       id: "agents",
-      section: "travel",
+      section: AGENTS_TAB,
       icon: "chat",
-      label: () => windowsShownInVr() ? AGENTS_ROW.short : AGENTS_ROW.label,
+      label: AGENTS_ROW.label,
       short: AGENTS_ROW.short,
-      hidden: () => identityHost() === null || !windowsShownInVr() && tabLent(controls2, "agents"),
+      hidden: () => identityHost() === null || !windowsShownInVr() && tabLent(controls2, AGENTS_TAB),
       act: () => {
         const page = windowsShownInVr() ? agentsPage() : null;
         if (!page) return leave();
@@ -69219,6 +69205,69 @@ void main() {
         controls2.say(AGENTS_ROW.opening);
       }
     };
+  }
+
+  // packages/sdk/src/ui/app-tabs.ts
+  var OWN_APPS = {
+    wallet: { tab: VR_WALLET_TAB, icon: "coin", open: "Open your wallet", short: "Wallet", yours: "your wallet", opening: "Your wallet is opening in a tab of its own.", guests: "A guest's wallet opens" },
+    files: { tab: VR_FILES_TAB, icon: "folder", open: "Open your files", short: "Files", yours: "your files", opening: "Your files are opening in a tab of their own.", guests: "A guest's files open" }
+  };
+  var pageOfItsOwn = (signer, which) => signer.page && signer.guest !== true ? signer.page + OWN_PAGE_WINDOWS[which].at.replace("?in=menu", "") : null;
+  function ownAppAction(controls2, which, opts = {}) {
+    const app = OWN_APPS[which];
+    const signer = worldSigner();
+    onClientScreen(() => controls2.signal("signer"));
+    return {
+      id: which,
+      section: app.tab,
+      icon: app.icon,
+      label: app.open,
+      short: app.short,
+      // Beside what is drawn here too: their page has all of it. Out of the way of one file opened, or an invoice to pay.
+      hidden: () => signer.state !== "unlocked" || !vrAppOnItsList(which) || !signer.panel && !ownPageWindow(signer, which, opts.presenting) && !pageOfItsOwn(signer, which),
+      act: () => {
+        if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, which, opts.presenting)) return;
+        const open3 = () => {
+          if (signer.panel && askClientForSignIn(which)) return { shown: true, gone: whenScreenGone(true) };
+          const page = pageOfItsOwn(signer, which);
+          if (!page) return { shown: false, gone: Promise.resolve() };
+          window.open(page, "_blank", "noopener");
+          if (!opts.presenting?.()) controls2.say(app.opening);
+          return { shown: true, gone: whenScreenGone(false) };
+        };
+        const { shown: shown5 } = which === "files" ? outOfVr(controls2, open3, "files") : outOfVr(controls2, open3, "wallet");
+        if (!shown5 && !opts.presenting?.()) controls2.say(`${signer.host ?? "Your sign-in address"} couldn't be shown here just now.`);
+      }
+    };
+  }
+  function ownAppNote(which, opts = {}) {
+    const app = OWN_APPS[which];
+    const signer = worldSigner();
+    const host = signer.host ?? "your sign-in address";
+    if (signer.state !== "unlocked") return signer.state === "none" && !signer.unanswered && !signer.asking ? "" : `Sign in to open ${app.yours}, here and in every world.`;
+    if (ownPageWindow(signer, which, opts.presenting)) return "Opens over this world. You stay in VR.";
+    const drawn2 = vrAppNote(which);
+    if (drawn2) return drawn2;
+    if (!signer.panel && !pageOfItsOwn(signer, which)) return signer.guest === true ? `${app.guests} from BitPortal's own menu. Secure this account to open ${app.yours} from any world.` : "";
+    if (opts.presenting?.()) return `Opens ${app.yours} on ${host}, out of VR for a moment. Back into VR brings you back here.`;
+    return signer.panel ? `Opens ${app.yours} over this world.` : `Opens ${app.yours} in a tab of its own, at ${host}.`;
+  }
+  function addAppTab(controls2, tab, note, button, opts) {
+    const { label, icon: icon2 } = APP_TABS.find((t) => t.id === tab);
+    controls2.addSection({ id: tab, label, icon: icon2, note });
+    const signIn2 = signInHere(controls2, tab);
+    controls2.add({ ...signIn2, hidden: () => note() === "" || signIn2.hidden?.() === true }, button);
+    controls2.onSignal((name) => {
+      if (name === `tab:${tab}` && opts.presenting?.() && windowsShownInVr() && worldSigner().guest !== true) controls2.run(button.id);
+    });
+  }
+  function addOwnAppTabs(controls2, opts = {}) {
+    for (const which of ["wallet", "files"]) addAppTab(controls2, OWN_APPS[which].tab, () => ownAppNote(which, opts), ownAppAction(controls2, which, opts), opts);
+  }
+  function addAgentsTab(controls2, row, opts = {}) {
+    leaveLentOut(controls2, (id2) => id2 === AGENTS_TAB && agentsOpenHere());
+    addAppTab(controls2, AGENTS_TAB, () => row.hidden?.() ? "" : agentsNote(), row, opts);
   }
 
   // packages/sdk/src/ui/bar-wheel.ts
@@ -69506,12 +69555,13 @@ void main() {
     ...KIT_QUESTION_TABS,
     // The VR way's Wallet and Files (ui/vr-wallet.ts, `VR_WALLET_TAB`, `VR_FILES_TAB`): the visitor's own, as the
     // client's own Wallet and Files are, and never a world's to send up, from a world or from a page of the client's.
-    // In a headset the world draws its own menu, and they are in it there.
-    "bl-wallet",
-    "bl-files"
+    // In a headset the world draws its own menu, and they are in it there. (BitAgents' tab, `agents`, is among
+    // `MENU_VISITOR_TABS` above: left out from a world, and said by a page of the client's own that fills it.)
+    VR_WALLET_TAB,
+    VR_FILES_TAB
   ];
   var ASKS_FIRST = "bl-asks";
-  var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list", "agents"];
+  var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list"];
   var COLOR2 = /^#[0-9a-f]{6}$/;
   var EVERY_MS2 = 125;
   var rowOf = (item, onBar) => ({
@@ -72308,15 +72358,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const r = sheet.getBoundingClientRect();
       return r.width > 0 ? { left: Math.round(r.left), width: Math.round(r.width), bottom: Math.round(innerHeight - r.bottom) } : null;
     });
-    let asideFor = null;
+    let asideFor2 = null;
     onClientSignIn((up2, failed2) => {
       if (failed2) controls2.say("The sign-in panel didn't come up. Press that again, and a window opens instead.");
       if (up2) {
-        asideFor = open3 ? section : null;
+        asideFor2 = open3 ? section : null;
         if (open3) setOpen2(false);
-      } else if (asideFor !== null) {
-        const back = asideFor;
-        asideFor = null;
+      } else if (asideFor2 !== null) {
+        const back = asideFor2;
+        asideFor2 = null;
         setOpen2(true, back);
       }
     });
@@ -72993,14 +73043,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         keepGuestAction(c, xr),
         switchAccountAction(c, xr),
         accountAction(c, xr),
-        filesAction(c, xr),
         libraryAction(c, xr),
-        walletAction(c, xr),
-        ...whoRows((type) => tell({ type })),
-        // Their agents (ui/agents-row.ts): over this world where the browser can, else the engine leaves with `agents()`.
-        agentsRow(c, () => tell({ type: "agents" }))
+        ...whoRows((type) => tell({ type }))
       );
-      addVrWayControls(c, { presenting: () => vr.presenting });
+      addVrWayControls(c, xr);
+      addOwnAppTabs(c, xr);
+      addAgentsTab(c, agentsRow(c, () => tell({ type: "agents" })), xr);
       onHereAs(() => tell({ type: "who", ...whoNow() }));
     }
     const context = arrival.read().context;
@@ -74407,19 +74455,23 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       "file"
     );
   }
+  function tabPressed(controls2, id2, o) {
+    o.setSection(id2);
+    controls2.signal(`tab:${id2}`);
+  }
   function pressMenu(controls2, d, id2, o) {
     const view2 = controls2.view();
     if (id2.startsWith("bar:")) {
       const key = id2.slice(4);
       if (key.startsWith("tab:")) {
         if (o.section() === key.slice(4)) return "close";
-        o.setSection(key.slice(4));
+        tabPressed(controls2, key.slice(4), o);
       } else if (key.startsWith("act:")) controls2.run(key.slice(4));
       return;
     }
     if (id2 === "close") return "close";
     if (id2 === "says-more") return void controls2.signal("said:more");
-    if (id2.startsWith("tab:")) return o.setSection(id2.slice(4));
+    if (id2.startsWith("tab:")) return tabPressed(controls2, id2.slice(4), o);
     if (id2 === "tabs-left" || id2 === "tabs-right") {
       d.tabsScroll = Math.max(0, d.tabsScroll + (id2 === "tabs-left" ? -240 : 240));
       return;
