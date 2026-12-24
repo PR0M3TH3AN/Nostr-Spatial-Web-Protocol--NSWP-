@@ -299,7 +299,7 @@ export interface Voice {
   toggle(o: { onText(text: string): void; onWords?(text: string): void; say(message: string): void }): void;
   cancel(): void;
   /** The keyboard has opened: whoever has to get ready to listen can begin to. Nothing is recorded or asked. */
-  warm(): void;
+  warm?(): void;
   /** Be told when the state or the sources change. Returns how to stop being told. */
   subscribe(fn: () => void): () => void;
 }

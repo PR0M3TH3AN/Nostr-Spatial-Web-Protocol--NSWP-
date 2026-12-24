@@ -305,7 +305,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     group.position.set(at.x + facing.x * reach, Math.max(under ? 0.42 : 0.5, at.y - (under ? 0.58 : 0.4)), at.z + facing.z * reach);
     group.rotation.set((under ? -42 : -32) * (Math.PI / 180), Math.atan2(-facing.x, -facing.z), 0, "YXZ");
     group.visible = true;
-    voice.warm();
+    voice.warm?.();
   };
   const closeLive = () => {
     if (!live) return;

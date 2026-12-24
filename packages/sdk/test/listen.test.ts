@@ -413,7 +413,7 @@ describe("the Speak key, and the room", () => {
     let found = false;
     s.voice.add({ name: "your computer", stays: "yours", ready: async () => (asks++, found ? { is: "yes" } : { is: "no", why: "" }), start: s.l.listener.start });
     s.voice.add({ name: "somebody's service", stays: "away", ready: () => Promise.reject(new Error("asked unasked")), start: s.l.listener.start });
-    s.voice.warm();
+    s.voice.warm!();
     found = true;
     await pass(1);
     expect([asks, s.mic.open, s.hushes, s.voice.state]).toEqual([1, 0, [], "idle"]);
