@@ -57,7 +57,7 @@ export function chosen(f: Forge): { name: string; row?: string; no?: string } | 
 
 export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio) => void) => unknown, say: (words: string) => void): UiAction {
   return {
-    id: "forge-delete", section: "forge", icon: "close", tone: "warn",
+    id: "forge-delete", section: "forge", icon: "close", tone: "warn", careful: true,
     label: () => "Delete " + (chosen(f)?.name ?? "what is chosen"),
     hidden: () => !chosen(f),
     async act() {

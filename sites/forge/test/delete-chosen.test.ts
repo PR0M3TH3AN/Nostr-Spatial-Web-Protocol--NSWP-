@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { carefulRow } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "../src/forge.js";
 import { chosen, deletePiece, deleteRow } from "../src/delete-chosen.js";
@@ -61,6 +62,8 @@ it("runs that thing's own removal once and says how to get it back", async () =>
   const s = world(), f = forge(s, { selectedBlock: s.blocks[0] }), say = vi.fn();
   const own = vi.fn(async () => { (f.blockout as { state: Studio }).state = layout({ ...s, blocks: s.blocks.slice(1) }); });
   const row = deleteRow(f, [{ id: "fg-build-delete", act: own } as unknown as UiAction], vi.fn(), say);
+  // Never pressed by a near miss in a headset.
+  expect(carefulRow({ label: "Wall", careful: row.careful! })).toBe(true);
   expect((row.label as () => string)()).toBe("Delete wall");
   await row.act();
   expect(own).toHaveBeenCalledTimes(1);
