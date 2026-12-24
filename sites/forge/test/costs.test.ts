@@ -55,6 +55,9 @@ it("counts work, not time, and says where it can't tell", () => {
   expect(typeof boxSaves(parts[2])).toBe("object");
   expect(boxSaves(with_(parts, 2, (p) => { p.steps[2]!.seconds = 4; })[2])).toBe("too few readings");
   expect(boxSaves(run({ hidden: 6.1, wall: 11 }, {}, {})[2])).toBe("the wall took only 4.9 ms");
+  // The smaller picture's answer comes from pages one to three, and a switch out of place on any of them spoils it.
+  for (const page of [0, 1, 2]) expect(costAnswers(with_(parts, page, (p) => { p.steps.at(-1)!.out = true; })).size).toEqual({ says: "none", line: "Smaller picture, fires: no answer, a switch wasn't in place all the time" });
+  expect(costAnswers(with_(parts, 3, (p) => { p.steps[0]!.out = true; })).size.says).toBe("yes");
   // Leaves can't be half of nothing.
   expect(costAnswers(run({}, { plants: 19.5, leaves: 19.7 }, {})).leaves.line).toMatch(/the plants cost too little there$/);
 });

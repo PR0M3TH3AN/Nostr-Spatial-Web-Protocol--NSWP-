@@ -97,7 +97,9 @@ export function costAnswers(parts: readonly CostPart[]) {
   const answers: Record<"size" | "ground" | "plants" | "clearing" | "leaves" | "sums" | "bed" | "hidden" | "box", Answer> & { both?: Answer; sea?: Answer } = {} as never;
   // The picture's size has a test of its own, and its rules hold here too: the last usual picture of page one, and pages two and three.
   const page = (p: CostPart | undefined): SizePart => ({ ...p!, steps: p ? at(p, "fires", "usual").slice(-1) : [] });
-  const saved = first && small && third ? sizeSaves([page(first), page(small), page(third)], "fires") : "it wasn't measured";
+  // A switch that wasn't in place spoils its place here as everywhere, on any of the three pages.
+  const out = [first, small, third].some((p) => p?.steps.some((s) => s.place === "fires" && s.out));
+  const saved = out ? "a switch wasn't in place all the time" : first && small && third ? sizeSaves([page(first), page(small), page(third)], "fires") : "it wasn't measured";
   answers.size = typeof saved === "string" ? no("Smaller picture, fires", saved)
     : { says: saved >= 25 ? "yes" : saved < 10 ? "no" : "later", line: "Smaller picture, fires: " + saved.toFixed(0) + "% · " + (saved >= 25 ? "mostly pixels" : saved < 10 ? "not the pixels" : "partly pixels") };
   answers.ground = plain("Ground's finish, fires", costSaves(first, "fires", "ground"), percent(needs.ground));
