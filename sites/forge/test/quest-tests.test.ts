@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { arrive, carry } from "../src/carried-test.js";
+import { costPages } from "../src/costs.js";
 import { questTests } from "../src/quest-tests.js";
 import { StrokeClock } from "../src/stroke-clock.js";
 import { goesWhere, shareSwitch, sharing } from "../src/share-tests.js";
@@ -235,5 +236,22 @@ it("says before each part of the smaller-picture test what to do, and that the m
     expect(w.forge.startTest).not.toHaveBeenCalled();
     pass(w, 9000, 10_000);
     expect(w.forge.startTest.mock.calls).toEqual([[false, parts]]);
+  }
+});
+
+it("says before each part of what costs what what will be seen, and that the world goes away in the third", () => {
+  const done = costPages.map((page) => ({ drawn: {}, visit: {}, steps: page.stops.flatMap((s) => s.steps.map((what) => ({ place: s.place, what }))) }));
+  for (const [n, map, words] of [
+    [0, "bellwater640", /^Four parts, about eight minutes in all\. .*look wrong on purpose\. .*The test of what costs what starts now\. Opening the menu stops it\.$/],
+    [1, "bellwater640", /This part looks blurrier on purpose\. The test of what costs what, part 2 of 4, starts now\./],
+    [2, "bellwater640", /For about a minute the world goes away and you see only a plain color\. That's part of the test\. The test of what costs what, part 3 of 4, starts now\. Opening the menu stops it\.$/],
+    [3, "palmbay640-2", /The picture will look wrong at times, on purpose\. The test of what costs what, part 4 of 4, starts now\./],
+  ] as const) {
+    carry("costs", undefined, undefined, done.slice(0, n));
+    const w = world(map);
+    pass(w, 1000, 8000);
+    expect(w.said).toEqual([expect.stringMatching(words)]);
+    pass(w, 9000, 10_000);
+    expect(w.forge.startTest.mock.calls).toEqual([[false, undefined, done.slice(0, n)]]);
   }
 });
