@@ -8,8 +8,8 @@
     even version or checkpoint sub sub folders."
 - **Who:** the Forge session for 1, 2, 3 and 5. BitAgents for the receiving end of 2. The NSWP builder for 4 (the keyboard is the
   kit's, so BitPortal and every world get it). BitLogin for the folders in 5, if its Files is where they are kept.
-- **State (2026-12-23):** 1 is live (Forge 5626bc68); taking one wall out of a room is built and comes with the next release. For 5, a
-  cut-off save goes on by itself since the same Forge, and the other causes in the code are known (see there). The rest isn't started.
+- **State (2026-12-23):** 1 is live, one wall out of a room too (Forge f8704bec). For 5, a world can take up to 16 pieces of an account
+  where it was four (the same Forge); how older versions make room comes next, see there. The rest isn't started.
 - **Related:** [agents-spatial-comments](agents-spatial-comments.md), [forge-agents-build-too](forge-agents-build-too.md),
   [vr-chat-paste-and-links](vr-chat-paste-and-links.md), [forge-find-missing-worlds](forge-find-missing-worlds.md),
   [forge-what-my-level-is-made-of](forge-what-my-level-is-made-of.md).
@@ -103,13 +103,14 @@ speed). Until then: list every place in both where one types in VR, and what eac
     says how much is used and by what.
 - **Asked again, 2026-12-23, late evening,** from the headset, when the owner's own island was refused: "this is a problem we need to
   permanently fix". In three steps:
-  1. **The refusal goes** (NSWP 2354, merged the same evening): 16 parts instead of four; the largest world tried takes seven. The world is
+  1. **The refusal goes** (NSWP 2354, live the same evening at 23:17, Forge f8704bec): 16 parts instead of four; the largest world tried takes seven. The world is
      safe on the device at once and goes to the account while one builds on, part by part.
   2. **Older versions make room in the account.** Every version stays for good today, about 300 KB for a world of seven parts, and BitRelay
      gives 2 MB for posts and settings, 10 MB once claimed. The plan: a new save is written over a version the rule lets go, so nothing is
      needed from BitLogin or BitRelay. For each world the 5 newest stay, the last one of each of 5 earlier days, and every one marked
-     "Keep this version". The first time the Forge says how many will go and waits for a press. **The owner is asked for their yes to this
-     rule; until then nothing is built in that deletes anything.**
+     "Keep this version". The first time, in an account that already has saves, the Forge shows how many would go and from which
+     worlds, and **deletes nothing until the person presses.** That press is the yes; new saves follow the rule by themselves after it.
+     Also: say so when BitRelay was full and only public relays took a save, and tell "full for today" from "full".
   3. **The folder of its own,** as above, is the lasting home. There the 20 versions hold.
 - **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
   building, that a world is getting too large for the account.
