@@ -18251,7 +18251,7 @@ ${e.o.says}`;
           const answer = s.relayPublish(event).then(read6).catch(() => mine.words).then((said3) => now.said = said3);
           const soon2 = await Promise.race([answer, pause(HAND_OVER_MS)]);
           if (soon2 !== null) return soon2;
-          void answer.then((said3) => said3 === "ok" && late(said3));
+          void answer.then((said3) => said3 !== mine.words && said3 !== "timeout" && late(said3));
           return mine.words;
         });
         mine.last = turn2;

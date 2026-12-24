@@ -184,6 +184,24 @@ describe("room on BitRelay for a signed-in person's records", () => {
     expect(onLate).toHaveBeenLastCalledWith({ [BITRELAY]: "ok" });
   });
 
+  it("tells a late no too, so that the page can make room, but nothing where nothing was learned", async () => {
+    for (const [said, told] of [
+      [{ ok: false, why: "full" }, "rejected: restricted: your storage on BitRelay is full"],
+      [{ ok: false, why: "limited" }, "rejected: rate-limited: no more records today on BitRelay; more after 00:00 UTC"],
+      [{ ok: false, why: "not-ours" }, null],
+    ] as [RelayPublished, string | null][]) {
+      let answer: (a: RelayPublished) => void = () => {};
+      const t = setup({ answer: () => new Promise((r) => (answer = r)) });
+      const onLate = vi.fn();
+      void t.send([BITRELAY, OTHER], record(), undefined, { onLate });
+      await vi.advanceTimersByTimeAsync(HAND_OVER_MS + 5000);
+      const before = onLate.mock.calls.length;
+      answer(said);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(onLate.mock.calls.slice(before), said.why).toEqual(told ? [[{ [BITRELAY]: told }]] : []);
+    }
+  });
+
   it("hands over one at a time, and one with no answer holds up the next for ten seconds and no longer", async () => {
     const t = setup({ other: "timeout", answer: () => new Promise(() => {}) });
     const first = t.send([BITRELAY, OTHER], record());

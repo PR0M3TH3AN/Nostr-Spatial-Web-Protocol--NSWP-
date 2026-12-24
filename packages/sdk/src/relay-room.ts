@@ -106,7 +106,8 @@ export function publishWithRoom(signer: () => WorldSigner | null | undefined, pu
         const answer = s.relayPublish(event).then(read).catch(() => mine.words).then((said) => (now.said = said));
         const soon = await Promise.race([answer, pause(HAND_OVER_MS)]);
         if (soon !== null) return soon;
-        void answer.then((said) => said === "ok" && late(said));
+        // A late no counts as well: a page makes room at "full". Not where nothing was learned.
+        void answer.then((said) => said !== mine.words && said !== "timeout" && late(said));
         return mine.words;
       });
       mine.last = turn;
