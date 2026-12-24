@@ -61,6 +61,8 @@ A speed test result holds the map's name and version, Forge's build, how the pic
 
 ## Editor and play
 
+**What each controller button does.** Look at your hands in a headset: a word stands beside every button that does something with the tool you hold. **Settings → Button names** keeps the words on or switches them off.
+
 On desktop the **key below Esc** (unshifted backquote) toggles the BitPortal HUD just like the Arch in Edit, Explore and games. Use the toolbar for editing, the wrist in VR and game buttons for actions like the Field journal. **Escape** or **F2** returns from Explore. Escape closes an active dialogue first. **Settings** on the left opens **World Settings**. On the wrist choose **Settings** at the bottom of the tool rail. **Portable items** governs play in this world. Save the world and review its visitor policy before sharing. Explore offers **Bag** when allowed. The editor always stows portable items. The editor reserves A and X for increasing and decreasing brush size. Hold to repeat. At a desk, Shift + wheel adjusts a brush and the wheel alone zooms the overview. Jump is available during play.
 
 Select **Sky** and enable **Sky & clouds** for time, cover, size, stretch, pattern, drift and haze. Preview the sky and fog while editing. Select rain, snow, dust or ash and adjust **Fog density** independently, or choose Fog alone. **Use weather fog** restores the automatic density. On the wrist, tool tiles and their controls share one canvas. Smaller layouts or enlarged type can stack the controls. The Quest system controls its own safety boundary.
