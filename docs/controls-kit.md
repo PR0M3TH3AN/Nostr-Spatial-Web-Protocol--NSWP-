@@ -672,6 +672,9 @@ panels.keyboard.voice.add(clipListener({ name: "my computer", stays: "yours", tr
 - **The room doesn't hear them meanwhile,** and the keyboard says so. It hears them again as they finish, or as the
   keyboard closes, or as anything fails. `createPresence` sees to it for
   every voice on the page, one of your own from `createVoice` too.
+- **The headset taken off** ends the recording as a press on Speak would, and the words still come. At a desk they may look at
+  another page while they speak. The kit's keyboard knows its session; a voice of your own is told it:
+  `createVoice({ session: () => renderer.xr.getSession() })`.
 - **A listener of your own** is a `Listener` (`packages/sdk/src/listen.ts`): it takes 16-bit, one-channel sound at 16,000 a
   second. `clipListener` makes one of anything that turns a clip of up to 9 seconds into words, `""` where there are none. `stays` says where the sound goes:
   `"here"`, `"yours"` or `"away"`, tried in that order (`LISTEN_ORDER`), and one that sends it away only after the visitor's yes.

@@ -37,3 +37,26 @@ export const speakRoomOfPage = (): RoomMic | null => speakRoomHere;
 export function setSpeakRoomOfPage(room: RoomMic | null): void {
   speakRoomHere = room;
 }
+
+/**
+ * The headset taken off, or the page put away, while something listens: `away` is told, and the microphone needn't stay on
+ * for nobody. It comes from the page's and the session's own events, as no frame is drawn then. A page that was hidden
+ * to begin with stays so without a word. `look` asks again: the browser's question for the microphone may have covered the
+ * page, and that is no going away. Without a session only the page is watched.
+ */
+export function watchAway(session: XRSession | null | undefined, away: () => void): { look(): void; stop(): void } {
+  const page = typeof document === "undefined" ? null : document;
+  const hiddenBefore = !!page?.hidden;
+  const look = () => {
+    if (session?.visibilityState === "hidden" || (page?.hidden && !hiddenBefore)) away();
+  };
+  session?.addEventListener?.("visibilitychange", look);
+  page?.addEventListener?.("visibilitychange", look);
+  return {
+    look,
+    stop() {
+      session?.removeEventListener?.("visibilitychange", look);
+      page?.removeEventListener?.("visibilitychange", look);
+    },
+  };
+}

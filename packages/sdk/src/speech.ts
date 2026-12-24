@@ -20,7 +20,7 @@
  * and hands it to the next where one fails. A browser's own recognition opens
  * the microphone itself, so it is used only where no listener is.
  */
-import { speakRoomOfPage } from "./speak-room.js";
+import { speakRoomOfPage, watchAway } from "./speak-room.js";
 import { cleanSpoken, hearWith, LISTEN_MOST_S, LISTEN_ORDER, soundTo16k, type Hearsay, type Listener } from "./listen.js";
 import { onHeadsetListener } from "./listen-headset.js";
 export { cleanSpoken } from "./listen.js";
@@ -311,7 +311,9 @@ const HUSHED = " The room can't hear you now.";
 const SPEAK_TAIL_MS = 200;
 
 export function createVoice(
-  o: { lang?: string; storage?: Pick<Storage, "getItem" | "setItem"> | null; browser?: Promise<VoiceSource | null>; /** For tests: how the microphone is opened. */ mic?: typeof openSpeakMic; /** False: BitBrowser isn't asked. */ headset?: boolean } = {},
+  o: { lang?: string; storage?: Pick<Storage, "getItem" | "setItem"> | null; browser?: Promise<VoiceSource | null>; /** For tests: how the microphone is opened. */ mic?: typeof openSpeakMic; /** False: BitBrowser isn't asked. */ headset?: boolean;
+    /** The headset's session, where there is one: taken off while they speak, it is as if they had pressed again. At a desk they may look at another page meanwhile. */
+    session?: (() => XRSession | null | undefined) | undefined } = {},
 ): Voice {
   const lang = o.lang ?? (typeof navigator === "undefined" ? "en" : navigator.language || "en");
   const sources: VoiceSource[] = [];
@@ -383,6 +385,11 @@ export function createVoice(
     };
   };
 
+  const watchWorn = (away: () => void) => {
+    const session = o.session?.();
+    return session ? watchAway(session, away) : null;
+  };
+
   /** The browser's own recognition, which opens the microphone itself and can't be given a recording. */
   const hearLive = ({ onText, say }: Parameters<Voice["toggle"]>[0]) => {
     const source = pick();
@@ -408,12 +415,14 @@ export function createVoice(
     endRecording = hush.hear;
     say(`Listening, with ${source.name}.${hush.line} Press again when you have finished.`);
     let over = false;
+    const worn = watchWorn(() => state === "listening" && voice.toggle({ onText, say }));
     const mine = source.hear({
       lang,
       onText,
       onEnd(why) {
         if (over) return;
         over = true;
+        worn?.stop();
         hush.hear();
         hearing = null;
         set("idle");
@@ -446,8 +455,11 @@ export function createVoice(
       lost: () => mine === hearsay && state === "listening" && finish("The microphone went away."),
     });
     const hush = hushRoom();
+    // Not before the microphone is there: the browser's question for it may cover the world.
+    const worn = watchWorn(() => mic && finish());
     const close = () => {
       closed = true;
+      worn?.stop();
       clearTimeout(most);
       hush.hear();
       const was = mic;
@@ -522,6 +534,7 @@ export function createVoice(
       (m) => {
         if (closed) return m.close();
         mic = m;
+        worn?.look();
       },
       () => {
         if (hearsay !== mine) return;

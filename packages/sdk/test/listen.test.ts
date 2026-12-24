@@ -268,7 +268,7 @@ describe("BitBrowser's port", () => {
 });
 
 describe("the Speak key, and the room", () => {
-  const set = (o: { refused?: boolean; listener?: ReturnType<typeof stand> } = {}) => {
+  const set = (o: { refused?: boolean; listener?: ReturnType<typeof stand>; session?: XRSession } = {}) => {
     const hushes: boolean[] = [];
     const roomTrack = {} as MediaStreamTrack;
     const room: SpeakRoom = { track: () => roomTrack, hush: (on) => void hushes.push(on) };
@@ -280,6 +280,7 @@ describe("the Speak key, and the room", () => {
       storage: null,
       headset: false,
       browser: Promise.resolve(null),
+      session: () => o.session ?? null,
       mic: async (m) => {
         mic.open++;
         mic.track = m.track;
@@ -354,6 +355,56 @@ describe("the Speak key, and the room", () => {
     await pass(119_000);
     expect(long.voice.state).toBe("working");
     heardAgain(long);
+  });
+
+  it("… and where the headset is taken off, or its page put away: the words still come. At a desk they go on speaking", async () => {
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal("document", page);
+    const worn = Object.assign(new EventTarget(), { visibilityState: "visible" as XRVisibilityState });
+    const change = (what: EventTarget) => what.dispatchEvent(new Event("visibilitychange"));
+    const speak = async (session?: EventTarget) => {
+      const s = set(session ? { session: session as XRSession } : {});
+      s.press();
+      // The browser's question for the microphone covers the world for a moment.
+      worn.visibilityState = "hidden";
+      change(worn);
+      expect(s.voice.state).toBe("listening");
+      worn.visibilityState = "visible";
+      change(worn);
+      await pass(1);
+      s.sound(second(0));
+      change(worn);
+      change(page);
+      expect(s.voice.state).toBe("listening");
+      return s;
+    };
+    const off = await speak(worn);
+    worn.visibilityState = "hidden";
+    change(worn);
+    await pass(1000);
+    expect([off.voice.state, off.l.runs[0]!.finished]).toEqual(["working", true]);
+    heardAgain(off);
+    off.l.runs[0]!.words({ n: 0, text: "hello", settled: true, upTo: 16000 });
+    off.l.runs[0]!.end({ is: "done" });
+    expect([off.typed, off.voice.state]).toEqual([["hello"], "idle"]);
+    worn.visibilityState = "visible";
+    const away = await speak(worn);
+    page.hidden = true;
+    change(page);
+    await pass(1000);
+    expect(away.voice.state).toBe("working");
+    heardAgain(away);
+    // A browser that calls its page hidden all the while in VR ends nothing by that.
+    const always = await speak(worn);
+    always.voice.cancel();
+    page.hidden = false;
+    const desk = await speak();
+    page.hidden = true;
+    change(page);
+    await pass(1000);
+    expect(desk.voice.state).toBe("listening");
+    desk.voice.cancel();
+    vi.unstubAllGlobals();
   });
 
   it("… and where nobody makes words of it: recorded to the end, asked once more, then kept for another press", async () => {
