@@ -1,0 +1,61 @@
+# Creators earn, in one experience
+
+**Asked by the owner, 24 December 2026:** "We need to start making this entire stack a coherent singular experience and machine that
+collects data and improves itself and offers value for real players and creators. Also, go ahead and turn on and test splits for paid
+worlds, skins, materials, items, materials, NPC directors, NPC Skills, game assets like meshs, world or other subscriptions for
+whatever (with pull payments support from bitlogin wallet), tips for worlds, players, creators etc. Creators should be able to create a
+public Home room that they can link all of there worlds from. And all items for sale should show in bitroad."
+
+The orchestrator put four choices to them. The answer: **"Yes to all."**
+
+## Decided
+
+1. **Everything is tried with pretend sats now.** Real sats begin with tips and one small world of the owner's own, where nobody's money
+   is shared. Real splits between several people wait for a lawyer's answer. The first real payment of each kind is made by the owner by hand.
+2. **Splits before renewals by themselves** ([standing-payments](../backlog/standing-payments.md)). Both need the same wallet work, and a
+   subscription to somebody else's world needs a split.
+3. **A creator's public Home room,** apart from their private room.
+4. **What can be sold, in this order:** a world; items and skins; subscriptions, NPC directors and skills; materials and meshes.
+
+Still standing from [selling in its final form](selling-in-its-final-form.md): BitPortal is the seller and makers are payees, 8% on what BitPortal
+lists, a maker may offer a share to the world a thing was sold in, no share of a tip, ecash by default, try first in place of refunds.
+
+## One way to sell, whatever is sold
+
+One signed listing, one Buy button, one receipt, one "Yours", one place where a maker sees sales. A new kind of thing adds only what its
+receipt unlocks. It doesn't bring a second checkout, a second list or a second receipt. BitRoad and BitPortal show the same listings
+([one shop](bitroad-and-bitportal-one-shop.md)).
+
+**Materials and meshes can't be locked:** whoever visits a world that uses them downloads them. What is sold is the right to use them in
+your own worlds, and the page says so before the buyer pays.
+
+## The public Home room
+
+- **One press makes it,** from the person's own room or their worlds. It starts with a door to each world they have announced for everyone.
+  A world that asks to be found only through doors, or that isn't announced, is never put in by itself.
+- **On its walls:** their doors, their things for sale, a tip jar, their name and picture. They move, add and take away. Nothing is public before
+  they have seen it and pressed Publish, and it can be taken down again.
+- **It has an address** to share, and people reach it from the creator's name in any world, in BitRoad and in search.
+- **It is a kind 37302 layout** ([NSWP-07](../../protocol/07-homes.md)) with a name of its own, so the private room's layout is never the one
+  published. In VR as well as on a phone. Later it can be a world built in the Forge.
+
+## The part that improves itself
+
+What breaks and what is slow comes from BitPulse, what people say from the [feedback form](../backlog/feedback-loop-for-everything.md). Agents
+mend what they have verified. A creator gets the same for their own worlds: visits, sales and feedback, as totals, never who.
+
+## Steps
+
+| | What | Who | Done when |
+|---|---|---|---|
+| 1 | The three splits agree: BitLogin's, BitUnlock's and the kit's, on the same examples | BitLogin, BitUnlock, builder | one set of vectors passes in all three |
+| 2 | The wallet pays several people in one go | BitLogin, then BitUnlock's last step | pretend sats arrive with each, also when it is broken off in the middle |
+| 3 | One paid world, start to end | builder, BitUnlock, BitPortal | somebody new buys and walks in; the receipt opens it on a second device and in VR |
+| 4 | One item and one skin, worn in three worlds, and the same in BitRoad | builder, BitRoad, BitPortal | bought in either place, seen in "Yours" in both |
+| 5 | The public Home room, beside 1 to 4 | BitPortal, builder | a creator makes one, somebody else visits it on a Quest |
+| 6 | Tips with a few real sats | BitLogin, builder, the owner | a world, a player and a creator each got one |
+| 7 | The owner's own small world for real sats | BitUnlock, the owner | bought by hand once, and opened |
+| 8 | Subscriptions, directors and skills, then materials and meshes | as above, Tessera, Forge | each through the same listing and receipt |
+
+**BitRoad leads the experience:** it walks the whole way as a buyer and as a maker, keeps the words the same everywhere, and says what doesn't
+fit. The orchestrator keeps the order.
