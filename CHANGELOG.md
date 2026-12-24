@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **What an agent reads of a comment made in a world is written in one place** (`packages/core/src/comment-message.ts`, `protocol/19-spatial-comments.md`). It moved here from BitPortal, so that every program that hands one over uses the same words. Whoever writes it must say how the comment came: read and sent by the person in their own client, or sent from a world.
+
 ## 0.181.2
 
 - **The kit's plugin, cut for kit 0.181.2** (`plugins/bitportal-kit/`, version 0.181.2): nothing in it changed since kit 0.181.1, so there is nothing new to publish.
