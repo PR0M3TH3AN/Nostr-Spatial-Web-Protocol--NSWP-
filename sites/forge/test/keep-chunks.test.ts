@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { keepChunks } from "../keep-chunks.mjs";
+import { CHUNK, keepForGood, KEPT_FOR_GOOD, PREVIEW } from "../kept-for-good.mjs";
 
 let work = "";
 beforeEach(() => { work = mkdtempSync(join(tmpdir(), "forge-chunks-")); });
@@ -40,9 +41,18 @@ it("refuses a folder that is no built Forge, an empty one, and one folder given 
   expect(() => keepChunks(one, one)).toThrow(/one folder/);
 });
 
-// Vercel sends the same header with a 404: a chunk missing once would be missing in that browser for a year.
-it("lets browsers keep previews only, never chunks, without asking", () => {
-  const text = readFileSync(join(import.meta.dirname, "../build.mjs"), "utf8");
-  expect(text).not.toContain('source: "/chunks');
-  expect(text.match(/immutable" \}/g)).toHaveLength(1);
+// Vercel sends a rule's headers with a 404 too: one that covers a whole folder keeps "not found" in a browser for a year.
+it("lets browsers keep the files that are in the build, by name, and none that is missing", () => {
+  const names = Array.from({ length: 60 }, (_, i) => "chunk-" + String(i).padStart(8, "A") + ".js"), picture = "ab".repeat(32) + ".webp";
+  const dir = build("kept", Object.fromEntries([...names, "chunk-AAAAAAA1.js.LEGAL.txt", "plain.js"].map((n) => [n, "x"])));
+  mkdirSync(join(dir, "previews"));
+  writeFileSync(join(dir, "previews", picture), "x");
+  const rules = [...keepForGood(dir, "previews", PREVIEW), ...keepForGood(dir, "chunks", CHUNK), ...keepForGood(dir, "nothing", CHUNK)];
+  const kept = (path: string) => rules.filter((r) => new RegExp("^" + r.source + "$").test(path)).length;
+  expect([...names.map((n) => "/chunks/" + n), "/previews/" + picture].map(kept)).toEqual([...names, picture].map(() => 1));
+  for (const missing of ["/chunks/none-ABCDEFGH.js", "/chunks/chunk-AAAAAAA1.js.LEGAL.txt", "/chunks/plain.js", "/chunks/chunk-AAAAAAA1xjs", "/chunks/chunk-AAAAAAA1.js/more", "/chunks/", "/previews/" + "cd".repeat(32) + ".webp"])
+    expect(kept(missing), missing).toBe(0);
+  expect(rules.every((r) => r.source.length < 1100 && r.headers[0].value === KEPT_FOR_GOOD)).toBe(true);
+  // And the build writes no other rule of that kind.
+  expect(readFileSync(join(import.meta.dirname, "../build.mjs"), "utf8")).not.toContain("immutable\"");
 });

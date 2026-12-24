@@ -6,8 +6,7 @@
 // Vercel: a page still open from the build before asks for chunks by its own names. "The build before" is the folder as
 // it was deployed, with what it had kept itself.
 //
-// Chunks aren't sent with "keep for a year" (build.mjs), though their names hold a hash: Vercel says the same of a 404, so
-// one asked for while it is missing would stay missing in that browser, also after a way back.
+// The kept ones are asked about each time: the build's rules name its own chunks only (kept-for-good.mjs).
 //
 // It never replaces or removes a file. Two files of one name that differ stop it before anything is copied.
 import { constants, copyFileSync, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
