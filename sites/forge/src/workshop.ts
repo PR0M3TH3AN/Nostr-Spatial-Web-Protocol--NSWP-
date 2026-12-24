@@ -17,7 +17,7 @@ import { validateClearance } from "./voxel/architecture.js";
 import { canonical } from "./voxel/canonical.js";
 import { corners } from "./voxel/face-edit.js";
 import { angleFrame, freeWall, shifted, toPlan } from "./voxel/frame.js";
-import { front, wallLength, walls, type Opening } from "./voxel/openings.js";
+import { front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
@@ -75,7 +75,7 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   color: { on: [...solid, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
   cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of a building piece.") },
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
-  door: { on: room, ...pick(faces, "The side with the room's entrance, 1.5 m wide and 2.2 m high. A room always has one, and its size is fixed. For a wider way in, cut a passage into a wall without the entrance: openings with sill 0, w up to 6.") },
+  door: { on: room, ...pick(faces, "The side with the room's entrance, 1.5 m wide and 2.2 m high. A room always has one, and its size is fixed. For a wider way in on that side, set door to another side and cut a passage where it was: openings with sill 0, w up to 6. The room then has both.") },
   gone: { on: room, type: "array", items: { type: ["string", "integer"] }, description: "Sides without a wall: +X, -X, +Z, -Z. An empty list puts all walls back." },
   openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there.", items: object({
     wall: { type: ["string", "integer"], description: "+X, -X, +Z or -Z before turning. On a traced room the number of the side." },
@@ -489,11 +489,12 @@ export class AgentWorkshop {
     let b: Block, joined: boolean;
     try { const { d, name } = stood(); b = d.state.lists.block.get(name) as unknown as Block; joined = [...d.state.lists.joint.keys()].some((n) => n.split("+").includes(name)); } catch { return out; }
     if (b.sketch || joined || b.h < 2350) return out;
-    const free = walls.flatMap((w) => {
-      const most = Math.floor(Math.min(6000, wallLength(b, w) - 2 * Math.max(500, b.thickness + 250)) / 100) / 10;
-      return w === front(b) || b.gone?.includes(w) || b.openings?.some((o) => o.wall === w) || most < 1 ? [] : [`${w} (up to ${most} m wide)`];
-    });
-    return free.length ? [`There is room for a passage in the middle of ${free.join(", ")}.`] : ["Every other wall has an opening already: move one or make the room larger."];
+    const most = (w: Host) => Math.floor(Math.min(6000, wallLength(b, w) - 2 * Math.max(500, b.thickness + 250)) / 100) / 10;
+    const free = walls.filter((w) => w !== front(b) && !b.gone?.includes(w) && !b.openings?.some((o) => o.wall === w) && most(w) >= 1.5), here = front(b);
+    if (!free.length) return ["Every other wall has an opening already: move one or make the room larger."];
+    // Beside the entrance there is hardly ever room. Where the person looks at it, a wide way in stands best in its place.
+    const instead = b.openings?.some((o) => o.wall === here) ? [`For a wide way in on ${here} itself set door to ${free.join(" or ")}: the entrance moves there, and ${here} takes one passage in its middle, up to ${most(here)} m wide.`] : [];
+    return [...instead, `There is room for a passage in the middle of ${free.map((w) => `${w} (up to ${most(w)} m wide)`).join(", ")}.`];
   }
   private async build(tag: string, i: Content): Promise<Answer> {
     const steps = i.steps as Step[];
