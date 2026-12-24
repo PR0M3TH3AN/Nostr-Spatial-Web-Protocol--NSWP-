@@ -64,7 +64,7 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   to: { on: ["wall"], ...spot("[x, z] where it ends.") },
   thickness: { on: ["room", "wall"], ...num("Of the walls, metres.") },
   turn: { on: turned, ...num("Degrees clockwise seen from above. At 0 a sign or a thing faces +Z.") },
-  finish: { on: solid, ...pick(["gray", "orange"], "One of the world's two building materials. `kinds` gives their colours now.") },
+  finish: { on: solid, ...pick(["gray", "orange"], "One of the world's two building materials. `kinds` gives their colors now.") },
   color: { on: [...solid, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
   cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of a building piece.") },
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
@@ -138,7 +138,7 @@ function wrong(v: unknown, s: Schema, at = "The input"): string | undefined {
 
 const mm = (v: unknown) => Math.round((v as number) * 1000) || 0, m = (v: number) => v / 1000, tidy = (v: number) => Math.round(v * 1000) / 1000;
 const degrees = (v: unknown) => ((Math.round(v as number) % 360) + 360) % 360 || 0;
-const paintOf = (v: unknown) => { if (!/^#[0-9a-f]{6}$/i.test(v as string)) throw Error("Write a colour as #rrggbb."); return parseInt((v as string).slice(1), 16); };
+const paintOf = (v: unknown) => { if (!/^#[0-9a-f]{6}$/i.test(v as string)) throw Error("Write a color as #rrggbb."); return parseInt((v as string).slice(1), 16); };
 const hex = (v: number) => "#" + v.toString(16).padStart(6, "0");
 const said = (words: string) => ({ textFromWorld: words });
 const kindOf = (what: What, v: Content) => (what === "block" ? v.type : what) as Kind;
@@ -325,6 +325,8 @@ export class AgentWorkshop {
   private answers = new Map<string, { content: string; answer: Promise<Answer> }>();
   private queue: Promise<unknown> = Promise.resolve();
   private landing = false;
+  /** Counts the worlds opened. A command that still waited then was meant for the one before. */
+  private opened = 0;
   private readonly before: string;
   private readonly person: string;
   mayTouch: MayTouch = () => true;
@@ -334,7 +336,7 @@ export class AgentWorkshop {
     this.shown = page.recipe().studio ?? blank;
     names.start(this.shown, this.before);
     this.now = read(this.shown, names);
-    page.watch((s = blank, other) => { if (other || s !== (this.waiting.at(-1)?.s ?? this.shown)) this.waiting.push({ s, other }); if (this.waiting.length > 128 && !this.landing) this.settle(); });
+    page.watch((s = blank, other) => { if (other) this.opened++; if (other || s !== (this.waiting.at(-1)?.s ?? this.shown)) this.waiting.push({ s, other }); if (this.waiting.length > 128 && !this.landing) this.settle(); });
   }
   /** Lets somebody in. The tag goes with each of their commands. */
   author(who: Author) { return this.names.author(who); }
@@ -351,14 +353,17 @@ export class AgentWorkshop {
     const bad = wrong(input, known.inputSchema);
     if (bad) return no(bad);
     const i = structuredClone(input) as Content, builds = !!known.inputSchema.properties!.id && !i.try;
-    const start = () => (this.queue = this.queue.then(() => this.carryOut(tag, command, i)).catch((e) => ({ ok: false, error: words(e) }))) as Promise<Answer>;
+    const opened = this.opened, start = () => (this.queue = this.queue.then(() => (opened === this.opened ? this.carryOut(tag, command, i) : { ok: false, error: "Another world was opened. Nothing was done.", otherWorld: true })).catch((e) => ({ ok: false, error: words(e) }))) as Promise<Answer>;
     if (!builds) return start();
     // A message can arrive twice, also while the first is still being carried out.
     if (!i.id) return no("id is missing: " + again.description);
     const key = tag + " " + i.id, content = text([command, i]), first = this.answers.get(key);
     if (first && first.content !== content) return no("That id was used for another command. Choose a new id for each.");
     if (!first) {
-      this.answers.set(key, { content, answer: start() });
+      const kept = { content, answer: start() };
+      this.answers.set(key, kept);
+      // The person was busy: nothing was tried, so the same id may come again.
+      void kept.answer.then((a) => { if (a.busy && this.answers.get(key) === kept) this.answers.delete(key); });
       if (this.answers.size > rememberedIds) this.answers.delete(this.answers.keys().next().value!);
       return this.run(tag, command, input);
     }
@@ -372,7 +377,7 @@ export class AgentWorkshop {
     if (command === "look") return this.look(i);
     if (command === "ground") return this.ground(i);
     const busy = i.try ? undefined : this.page.busy();
-    if (busy) return { ok: false, error: busy + " Nothing was done. Send it again later with a new id." };
+    if (busy) return { ok: false, busy: true, error: busy + " Nothing was done. Send it again later." };
     return command === "build" ? this.build(tag, i) : this.takeBack(tag, i);
   }
   private settle() {

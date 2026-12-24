@@ -323,3 +323,21 @@ it("remembers a bounded number of steps, and says when a job's beginning is gone
   expect(await t.back("field")).toMatchObject({ ok: true, removed: 63 * 256 + 1, tooLongAgo: expect.any(String) });
   expect(t.state().plants).toHaveLength(256);
 }, 60_000);
+
+it("lets a command that was refused because the person was busy come again with its id", async () => {
+  const t = made(), one = { id: "one", job: "j", steps: [wall(0)] };
+  t.page.stop = "The person is in the middle of a change.";
+  expect(await t.run("build", one)).toMatchObject({ ok: false, busy: true });
+  t.page.stop = undefined;
+  expect(await t.run("build", one)).toMatchObject({ ok: true });
+  expect(await t.run("build", one)).toMatchObject({ ok: true });
+  expect(t.state().blocks).toHaveLength(1);
+});
+
+it("builds nothing in another world that was opened while the command waited", async () => {
+  const t = made(), waits = t.run("build", { id: "one", job: "j", steps: [wall(0)] });
+  t.open(newRecipe(9));
+  expect(await waits).toMatchObject({ ok: false, otherWorld: true });
+  expect(t.state().blocks).toHaveLength(0);
+  expect(await t.run("build", { id: "two", job: "j", steps: [wall(0)] })).toMatchObject({ ok: true });
+});
