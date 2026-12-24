@@ -153,12 +153,10 @@ You never type an address on the Quest: each step names the menu or button.
 
 ## Questions only you can answer
 
-- [ ] **9. Which Lightning address should receive BitRoad's 8%?** A Lightning address looks like an e-mail address and receives sats. The
-  old one no longer works, so sellers now get the whole price and BitRoad earns nothing. Any address of yours will do; it will
-  be public. Nothing else waits for it.
-- [ ] **10. Seven early orders of 100 sats in one of your stores: your own tests, or real buyers?** They are paid but were never marked as
-  delivered. If they were yours, we close the matter. If they were real people, sending the sats back is yours to do, and the
-  orchestrator gives you the days and what is known of each. No session sends money.
+- [x] **9. Which Lightning address should receive BitRoad's 8%?** Answered on 2026-12-24: the one in your Nostr profile. BitRoad sets it in
+  a small update of its own; from then on sellers get 92% of the price, and the seller's form says so. Not live yet.
+- [x] **10. Seven early orders of 100 sats: your own tests, or real buyers?** Answered on 2026-12-24: most likely your tests. The matter is
+  closed, the records are kept, and nothing is sent back.
 
 ## Not ready yet, nothing to do
 
