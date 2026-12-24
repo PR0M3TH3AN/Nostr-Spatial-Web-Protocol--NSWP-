@@ -4,7 +4,7 @@
  * rooms) names it here instead, since places shift when somebody else adds something.
  */
 import type { Asset } from "./studio-assets.js";
-import { covers, holds, MOST_FROM, namesIn, numberOf, runsOf, stampOf, type Made, type Named } from "./lasting-table.js";
+import { covers, holds, isWorld, MOST_FROM, namesIn, numberOf, runsOf, stampOf, type Made, type Named } from "./lasting-table.js";
 import { checked } from "./library.js";
 import { recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
 import type { Studio } from "./voxel/studio.js";
@@ -84,7 +84,7 @@ export function withEdits(r: Recipe, made: Made, edits: readonly EditRecord[], s
   const world = replay(readWorld(r, namesIn(made), holds(made)), edits, without), { recipe, names } = writeWorld(world);
   const authors: Made["authors"] = made.authors.map(([tag, last, kind, name]) => [tag, Math.max(last, world.done[tag] ?? 0), kind, name]), known = new Set(authors.map((a) => a[0]));
   for (const e of edits) if (!known.has(e.by)) { known.add(e.by); authors.push([e.by, world.done[e.by] ?? 0, e.who?.kind === "agent" ? 1 : 0, Array.from(e.who?.name ?? "").slice(0, 32).join("")]); }
-  return { recipe, made: { v: 1, from: [stamp, ...made.from].slice(0, MOST_FROM), authors, runs: runsOf(names, authors) } };
+  return { recipe, made: { v: 1, world: made.world, from: [stamp, ...made.from].slice(0, MOST_FROM), authors, runs: runsOf(names, authors) } };
 }
 
 const BEFORE: Author = { name: "Here before", kind: "person" };
@@ -102,7 +102,7 @@ export class Lasting {
   private taken = new Map<string, Map<string, number>>();
   /** The version this goes on from. What it holds no edit names: whoever has that one has those. */
   private base: { on: string; r: Recipe; made?: Made };
-  private constructor(r: Recipe, made: Made | undefined, who: Author, stamp: string, private record: boolean) {
+  private constructor(r: Recipe, made: Made | undefined, who: Author, stamp: string, private record: boolean, private world?: string) {
     this.at = r;
     this.from = [stamp, ...(made?.from ?? [])].slice(0, MOST_FROM);
     this.base = { on: stamp, r, made };
@@ -115,11 +115,14 @@ export class Lasting {
       for (const sort of allSorts) this.names.put(r, sort, listOf(r, sort).map(() => this.names.next(before)));
     }
     this.tag = this.names.author(who);
-    this.told = record ? this.world() : { lists: {} as Lists, done: {} };
+    this.told = record ? this.state() : { lists: {} as Lists, done: {} };
   }
-  /** `record`: whether `change` will be asked for the edits, which takes a state to compare with. */
-  static async open(r: Recipe, made: Made | undefined, who: Author, record = false) { return new Lasting(r, made, who, await stampOf(r, made), record); }
-  private world() { return readWorld(this.at, (p) => this.names.of(p)!); }
+  /** `record`: whether `change` will be asked for the edits, which takes a state to compare with. `world`: whose content this is. */
+  static async open(r: Recipe, made: Made | undefined, who: Author, record = false, world = made?.world) {
+    if (made && made.world !== world) throw Error("The names of another world.");
+    return new Lasting(r, made, who, await stampOf(r, made), record, world);
+  }
+  private state() { return readWorld(this.at, (p) => this.names.of(p)!); }
   private follow(r: Recipe, by = this.tag) { if (r !== this.at) { this.names.followAll(this.at, r, by); this.at = r; } }
   /** Edits that are in what is shown: whatever is done from now on comes after them. */
   heard(edits: readonly EditRecord[]) {
@@ -131,21 +134,26 @@ export class Lasting {
   /** This version was kept under this stamp: the next one comes from it, and the next edits are made on it. */
   saved(on: string, r: Recipe, made: Made) {
     this.base = { on, r, made };
+    this.world = made.world;
     this.from = [on, ...made.from].slice(0, MOST_FROM);
   }
-  /** The table for the world as it stands now. Those who made nothing in it aren't named. Nothing changed: the same one as before. */
-  table(r: Recipe): Made {
+  /**
+   * The table for the world as it stands now. Those who made nothing in it aren't named. Nothing changed: the same
+   * one as before. Another `world`, as with Save As: its own table, which comes from no version yet. The numbers stay.
+   */
+  table(r: Recipe, world = this.world): Made {
+    if (!isWorld(world)) throw Error("A table needs the world it is for.");
     this.follow(r);
     const authors: Made["authors"] = [...this.names.authors].flatMap(([tag, { name, kind }]) => (this.names.last(tag) ? [[tag, this.names.last(tag), kind === "agent" ? 1 : 0, Array.from(name).slice(0, 32).join("")] as Made["authors"][number]] : []));
     const runs = runsOf(Object.fromEntries(allSorts.map((s) => [s, listOf(r, s).map((i) => this.names.of(i.piece)!)])) as Named, authors), was = this.base.made;
-    if (was && text([was.authors, was.runs]) === text([authors, runs]) && recipeText(r) === recipeText(this.base.r)) return was;
-    return { v: 1, from: this.from, authors, runs };
+    if (was?.world === world && text([was.authors, was.runs]) === text([authors, runs]) && recipeText(r) === recipeText(this.base.r)) return was;
+    return { v: 1, world, from: world === this.world ? this.from : [], authors, runs };
   }
   /** What was done since the last time, as one edit: by hand, by Undo or Redo. `by`: another author's tag. Nothing where nothing changed. */
   change(r: Recipe, on: string, by = this.tag, at = Math.floor(Date.now() / 1000)): EditRecord | undefined {
     if (!this.record) throw Error("Changes aren't followed here.");
     this.follow(r, by);
-    const now = this.world(), steps = stepsBetween(this.told.lists, now.lists);
+    const now = this.state(), steps = stepsBetween(this.told.lists, now.lists);
     this.told = now;
     if (!steps.length) return;
     const { name, kind } = this.names.authors.get(by)!;

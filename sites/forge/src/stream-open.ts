@@ -1,9 +1,10 @@
 /** Opening a world: its newest version, and every edit since. */
 import { covers, hash, holds, numberOf, stampOf, type Made } from "./lasting-table.js";
+import type { Document, Entry, Library } from "./library.js";
 import { deviceEdits } from "./stream-device.js";
 import { inOrder, type Slot } from "./stream-edits.js";
 import { withEdits } from "./stream-state.js";
-import { Apart, Gap, NewerForm, Unreadable } from "./streamed.js";
+import { Apart, Gap, NewerForm, Unreadable, UNREACHED } from "./streamed.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { EditRecord } from "./workshop-records.js";
 export { Lasting } from "./stream-state.js";
@@ -37,9 +38,30 @@ export async function newest(base: Base, ...sets: readonly EditRecord[][]): Prom
     throw new Apart();
   }
 }
+/**
+ * A version of My Worlds with its own table, or with why it isn't here (`lacks`). This device knows it where the version was
+ * opened or saved here. Content that is here for another world may be shown, but whether this one has a table is then the
+ * account's to say. `seen`: the content, where it was read already. Nothing to show at all: this throws.
+ */
+export async function retrieve(lib: Library, row: Entry, exact: (event: string) => Promise<Document>, seen?: Recipe): Promise<Document> {
+  let wrong: unknown;
+  const here = await lib.get(row).catch((e) => void (wrong = e)), of = (doc: Document | { recipe: Recipe }): Document => ({ ...doc, info: row });
+  if (here && (!row.event || (here.lacks !== UNREACHED && (here.made || here.lacks || lib.has(row))))) return of(here);
+  if (!row.event) { if (seen) return of({ recipe: seen }); throw wrong ?? Error("No local recipe. Refresh your account."); }
+  try {
+    const doc = await exact(row.event);
+    if (doc.info.world !== row.world || doc.info.root !== row.root) throw Error("Wrong account revision.");
+    return of(doc);
+  } catch (e) {
+    const recipe = seen ?? here?.recipe;
+    if (!recipe) throw e;
+    return { ...of({ recipe }), lacks: UNREACHED };
+  }
+}
 const shut = (base: Base, e: NewerForm): Opened => ({ ...base, shut: e.message });
 /** With what this device has. It takes no question to anybody. Whatever is wrong with the edits, the version opens. */
-export async function withOurs(who: string | null, world: string, base: Base): Promise<Opened> {
+export async function withOurs(who: string | null, world: string, base: Base & { lacks?: string }): Promise<Opened> {
+  if (base.lacks) return { ...base, shut: base.lacks };
   try {
     const got = await newest(base, await deviceEdits(who, world, base.made));
     return got ? { ...got, kept: base } : base;

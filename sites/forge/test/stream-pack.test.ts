@@ -8,6 +8,9 @@ import { palmBay } from "../src/palm-bay.js";
 import { rich, walls } from "./rich-world.js";
 import { newRecipe, normalize } from "../src/voxel/recipe.js";
 
+/** The world the tables here are for, where it doesn't matter which. */
+const W = "a".repeat(24);
+
 afterEach(() => { streamed.open = false; });
 const text = (s: string) => new TextEncoder().encode(s), is = (n: number) => String(n).padStart(64, "0"), about = (n: number) => ({ is: is(n), from: n ? [is(n - 1)] : [], holds: { bbbbbbbb: n, aaaaaaaa: 1 } });
 /** Doesn't pack, so that sizes count. */
@@ -92,7 +95,7 @@ test("a part with a key of its own: said by name where it can't be opened", asyn
 test("a world as parts and back: the same world, with its names, and a small change is a small file", { timeout: 60_000 }, async () => {
   streamed.open = true;
   for (const r of [normalize(newRecipe(1)), rich(), walls(), palmBay()]) {
-    const names = await Lasting.open(r, undefined, { name: "Robin", kind: "person" }, true), made = names.table(r), { files, get } = shelf();
+    const names = await Lasting.open(r, undefined, { name: "Robin", kind: "person" }, true, W), made = names.table(r), { files, get } = shelf();
     expect(fromPieces(new Map(piecesOf(r, made).map((p) => [p.name, p.bytes])))).toEqual({ recipe: r, made, edits: [] });
     const first = await writeVersion(r, made, []);
     files.set(first.hash, first.file);
@@ -113,7 +116,7 @@ test("a world as parts and back: the same world, with its names, and a small cha
 test("a version isn't written without all that its edits were built on", async () => {
   streamed.open = true;
   const line = (n: number) => normalize({ ...newRecipe(1), edits: Array.from({ length: n }, (_, i) => ({ id: i + 1, op: "dig" as const, radiusMm: 1500, pointsMm: [[i * 1000, 0, 0]] as [number, number, number][] })) });
-  const names = await Lasting.open(line(0), undefined, { name: "Robin", kind: "person" }, true), bot = names.names.author({ name: "Builder", kind: "agent" }), on = await stampOf(line(0), names.table(line(0)));
+  const names = await Lasting.open(line(0), undefined, { name: "Robin", kind: "person" }, true, W), bot = names.names.author({ name: "Builder", kind: "agent" }), on = await stampOf(line(0), names.table(line(0)));
   const edits = [1, 2, 3].map((n) => names.change(line(n), on)!), built = names.change(line(4), on, bot)!, made = names.table(line(4));
   await writeVersion(line(4), made, [...edits, built]);
   await expect(writeVersion(line(4), made, [edits[0]!, edits[2]!, built])).rejects.toThrow("built on");
@@ -122,8 +125,17 @@ test("a version isn't written without all that its edits were built on", async (
   await writeVersion(line(4), made, [edits[2]!, built]);
 });
 
+test("parts with a table from a newer Forge: said as that, and not as damage", async () => {
+  const r = rich(), made = (await Lasting.open(r, undefined, { name: "x", kind: "person" }, false, W)).table(r);
+  for (const newer of [{ ...made, v: 2 }, { ...made, places: [] }]) {
+    const parts = new Map(piecesOf(r, made).map((p) => [p.name, p.bytes]));
+    parts.set("made", text(JSON.stringify(newer)));
+    expect(() => fromPieces(parts)).toThrow(NewerForm);
+  }
+});
+
 test("this Forge writes none of it", async () => {
-  const r = normalize(newRecipe(1)), made = (await Lasting.open(r, undefined, { name: "x", kind: "person" })).table(r);
+  const r = normalize(newRecipe(1)), made = (await Lasting.open(r, undefined, { name: "x", kind: "person" }, false, W)).table(r);
   expect(streamed.open).toBe(false);
   await expect(writeVersion(r, made, [])).rejects.toThrow("aren't written");
   void NewerForm;

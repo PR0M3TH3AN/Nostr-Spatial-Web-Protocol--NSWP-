@@ -8,10 +8,14 @@ vi.stubGlobal("indexedDB", large.indexedDB);
 vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
 vi.stubGlobal("localStorage", small.store);
 const { Cloud } = await import("../src/cloud.js"), { device } = await import("../src/device.js"), { id, Library, thumbnail } = await import("../src/library.js");
-const { stampOf, worldText } = await import("../src/lasting-table.js"), { packEdits, editsSlot } = await import("../src/stream-edits.js"), { withOurs, withTheirs } = await import("../src/stream-open.js"), { deviceEdits, dropEdits, keepEdit } = await import("../src/stream-device.js");
+const { stampOf, worldText } = await import("../src/lasting-table.js"), { packEdits, editsSlot } = await import("../src/stream-edits.js"), { withOurs, withTheirs, retrieve } = await import("../src/stream-open.js"), { deviceEdits, dropEdits, keepEdit } = await import("../src/stream-device.js");
 const { Lasting } = await import("../src/stream-state.js"), { NewerForm, streamed } = await import("../src/streamed.js"), { newRecipe, normalize, recipeText, stateRoot } = await import("../src/voxel/recipe.js"), { Newer } = await import("../src/sending.js");
-import type { Document } from "../src/library.js";
+import type { Document, Entry } from "../src/library.js";
+import type { Base } from "../src/stream-open.js";
 import type { Recipe } from "../src/voxel/recipe.js";
+
+/** The world the tables here are for, where it doesn't matter which. */
+const W = "a".repeat(24);
 
 beforeEach(() => { large.raw.clear(); small.raw.clear(); streamed.open = false; });
 const key = crypto.getRandomValues(new Uint8Array(32)), pubkey = getPublicKey(key), conversationKey = getConversationKey(key, pubkey), world = "https://forge.bitblocks.network";
@@ -34,10 +38,10 @@ function account() {
 }
 const stroke = (n: number) => ({ id: n, op: "dig" as const, pointsMm: [[n * 1000, 0, 0]] as [number, number, number][], radiusMm: 1500 });
 const strokes = (n: number): Recipe => normalize({ ...newRecipe(5), edits: Array.from({ length: n }, (_, i) => stroke(i + 1)) });
-const docOf = async (recipe: Recipe, made?: Document["made"], of = id()): Promise<Document> => ({ recipe, ...(made ? { made } : {}), info: { world: of, root: await stateRoot(recipe), name: "Little", seed: 5, parent: null, date: ++clock * 1000, thumb: thumbnail([]), count: recipe.edits.length } });
+const docOf = async (recipe: Recipe, made?: Document["made"], of = made?.world ?? id()): Promise<Document> => ({ recipe, ...(made ? { made } : {}), info: { world: of, root: await stateRoot(recipe), name: "Little", seed: 5, parent: null, date: ++clock * 1000, thumb: thumbnail([]), count: recipe.edits.length } });
 /** A version of one stroke, and three edits after it. */
-async function drawn() {
-  const start = strokes(1), names = await Lasting.open(start, undefined, { name: "Robin", kind: "person" }, true), made = names.table(start), on = await stampOf(start, made);
+async function drawn(of = id()) {
+  const start = strokes(1), names = await Lasting.open(start, undefined, { name: "Robin", kind: "person" }, true, of), made = names.table(start), on = await stampOf(start, made);
   const edits = [2, 3, 4].map((n) => names.change(strokes(n), on)!);
   return { doc: await docOf(start, made), edits, on, last: strokes(4), full: names.table(strokes(4)) };
 }
@@ -100,8 +104,8 @@ test("a page that knows no names doesn't write over them on the device", async (
   await device.prepare(lib.prefix);
   await lib.put(doc.info, doc.recipe, true, doc.made);
   await lib.put(doc.info, doc.recipe);
-  expect(await device.body(lib.prefix + doc.info.root)).toBe(worldText(doc.recipe, doc.made));
-  await lib.put({ ...doc.info, world: id() }, strokes(2));
+  expect(await device.body(lib.prefix + doc.info.root + ":" + doc.info.world)).toBe(worldText(doc.recipe, doc.made));
+  expect((await lib.get(doc.info))!.made).toEqual(doc.made);
 });
 
 test("edits in the account: found with one question, put onto the version, and never saved over", async () => {
@@ -285,5 +289,120 @@ test("what the trials put into a page and into the made-up account opens as it s
     if (words) expect(theirs!.shut, edits).toContain(words); else expect(theirs?.shut, edits).toBeUndefined();
     if (edits === "whole") expect(await stateRoot(theirs!.recipe)).toBe(w.wholeRoot);
     expect((await cloud().index()).map((r) => r.world)).toEqual([w.info.world]);
+  }
+});
+
+/** Opens a row as the panel does: this device first, the account where it doesn't know. */
+const opened = async (who: string | null, row: Entry, cloud?: () => InstanceType<typeof Cloud>) => {
+  const lib = new Library(device, who);
+  await device.prepare(lib.prefix);
+  const doc = await retrieve(lib, row, (event) => { if (!cloud) throw Error("Offline"); return cloud().exact(event); });
+  return withOurs(who, row.world, doc);
+};
+/** Saves what was opened, with one stroke more. */
+const again = async (who: string | null, row: Entry, got: Base, n: number) => {
+  const at = await Lasting.open(got.recipe, got.made, { name: "Robin", kind: "person" }), r = strokes(n), made = at.table(r, row.world), doc = await docOf(r, made, row.world);
+  await new Library(device, who).put(doc.info, r, true, made);
+  return doc;
+};
+
+for (const turned of [false, true]) test("two worlds of the same content on one device, each with edits of its own" + (turned ? ", the other one first" : ""), async () => {
+  streamed.open = true;
+  for (const who of [null, pubkey]) {
+    const a = await drawn(), b = await drawn(), both = turned ? [b, a] : [a, b], lib = new Library(device, who);
+    expect(a.doc.info.root).toBe(b.doc.info.root);
+    for (const x of both) await lib.put(x.doc.info, x.doc.recipe, true, x.doc.made);
+    await keepEdit(who, a.doc.info.world, a.edits[0]!);
+    for (const e of b.edits) await keepEdit(who, b.doc.info.world, e);
+    for (const [x, n] of [[a, 2], [b, 4], [a, 2]] as const) {
+      const got = await opened(who, x.doc.info);
+      expect([got.shut, got.kept?.made]).toEqual([undefined, x.doc.made]);
+      expect(got.recipe).toEqual(strokes(n));
+    }
+    // Saved, and an edit from elsewhere that was still made on the version before.
+    for (const x of both) {
+      const saved = await again(who, x.doc.info, await opened(who, x.doc.info), 7), late = await Lasting.open(x.doc.recipe, x.doc.made, { name: "Else", kind: "person" }, true);
+      await keepEdit(who, x.doc.info.world, late.change(strokes(2), x.on)!);
+      const got = await opened(who, saved.info);
+      expect(got.shut).toBeUndefined();
+      expect(got.kept!.made).toEqual(saved.made);
+      expect(got.recipe.edits).toHaveLength(8);
+    }
+  }
+});
+
+test("two worlds of the same content in the account: the one this device hasn't got comes with its own table", async () => {
+  const { cloud, net, asked } = account(), a = await drawn(), b = await drawn(), lib = new Library(device, pubkey);
+  let rows = await cloud().save(a.doc, []);
+  rows = await cloud().save(b.doc, rows);
+  const [ra, rb] = [a, b].map((x) => rows.find((r) => r.world === x.doc.info.world)!);
+  await lib.put(ra, a.doc.recipe, true, a.doc.made);
+  // Not reached: the content is shown, without a table, and nothing is put on or saved over it.
+  net.hide = () => true;
+  const away = await opened(pubkey, rb);
+  expect(away.recipe).toEqual(b.doc.recipe);
+  expect(away.made).toBeUndefined();
+  expect(away.shut).toContain("can't be reached");
+  net.hide = () => false;
+  expect(await opened(pubkey, rb, cloud)).toMatchObject({ recipe: b.doc.recipe, made: b.doc.made });
+  await lib.put(rb, b.doc.recipe, true, b.doc.made);
+  // Now both are here: nobody is asked.
+  const before = asked.length;
+  for (const [row, x] of [[ra, a], [rb, b], [ra, a]] as const) expect((await opened(pubkey, row, cloud)).made).toEqual(x.doc.made);
+  expect(asked).toHaveLength(before);
+});
+
+test("a world without a table: under its hash as ever, and nobody is asked, beside one that has a table too", async () => {
+  const { cloud } = account(), a = await drawn(), plain = await docOf(a.doc.recipe), lib = new Library(device, pubkey), at = lib.prefix + plain.info.root;
+  await lib.put(plain.info, plain.recipe, true);
+  const text = small.raw.get(at) ?? large.raw.get(at);
+  expect(text).toBe(recipeText(plain.recipe));
+  await lib.put(a.doc.info, a.doc.recipe, true, a.doc.made);
+  expect(small.raw.get(at) ?? large.raw.get(at)).toBe(text);
+  const none = () => { throw Error("asked"); };
+  expect(await opened(pubkey, plain.info, none)).toEqual({ recipe: plain.recipe, info: plain.info });
+  expect((await opened(pubkey, a.doc.info, none)).made).toEqual(a.doc.made);
+  const sent = (await cloud().save(plain, []))[0]!;
+  await lib.put(sent);
+  expect((await opened(pubkey, sent, none)).shut).toBeUndefined();
+  expect(await device.roots(lib.prefix)).toEqual([plain.info.root]);
+});
+
+test("two tabs: each opens one of two worlds of the same content, and both save", async () => {
+  streamed.open = true;
+  const a = await drawn(), b = await drawn(), one = new Library(device, null), two = new Library(device, null);
+  await Promise.all([one.put(a.doc.info, a.doc.recipe, true, a.doc.made), two.put(b.doc.info, b.doc.recipe, true, b.doc.made)]);
+  const got = await Promise.all([a, b].map((x) => opened(null, x.doc.info)));
+  expect(got.map((g) => g.made)).toEqual([a.doc.made, b.doc.made]);
+  const saved = await Promise.all([a, b].map((x, i) => again(null, x.doc.info, got[i], 5)));
+  expect(saved[0]!.info.root).toBe(saved[1]!.info.root);
+  for (const s of saved) expect((await opened(null, s.info)).made).toEqual(s.made);
+  // And both in one world: the one that knows less doesn't write over the other.
+  const x = await opened(null, saved[0]!.info), more = await Lasting.open(x.recipe, x.made, { name: "Robin", kind: "person" }), bigger = (more.names.next(more.tag), more.table(x.recipe, a.doc.info.world));
+  await one.put(saved[0]!.info, x.recipe, true, bigger);
+  await two.put(saved[0]!.info, x.recipe, true, saved[0]!.made);
+  expect((await opened(null, saved[0]!.info)).made).toEqual(bigger);
+});
+
+test("a damaged table on this device: the account's is taken, and without the account nothing is saved over it", async () => {
+  const { cloud } = account(), { doc } = await drawn(), row = (await cloud().save(doc, []))[0]!, lib = new Library(device, pubkey), said = vi.spyOn(console, "warn").mockImplementation(() => {});
+  await lib.put(row, doc.recipe, true, doc.made);
+  const at = lib.prefix + row.root + ":" + row.world, store = small.raw.has(at) ? small.raw : large.raw;
+  store.set(at, JSON.stringify({ ...JSON.parse(store.get(at) as string), made: { v: 1, world: row.world } }));
+  expect((await opened(pubkey, row)).shut).toContain("can't be reached");
+  expect((await opened(pubkey, row, cloud)).made).toEqual(doc.made);
+  said.mockRestore();
+});
+
+test("content with a table is content like any other: found by its hash, moved, and forgotten with it", async () => {
+  const { doc } = await drawn();
+  for (const spilled of [false, true]) {
+    large.raw.clear(), small.raw.clear();
+    const lib = new Library(device, null), at = "forge:" + doc.info.root;
+    if (spilled) large.raw.set(at + ":" + W, worldText(doc.recipe, doc.made)); else small.raw.set(at + ":" + W, worldText(doc.recipe, doc.made));
+    expect(await device.roots(lib.prefix)).toEqual([doc.info.root]);
+    expect(await device.body(at)).toBe(worldText(doc.recipe, doc.made));
+    await device.forget(lib.prefix, [doc.info.root]);
+    expect([large.raw.size, small.raw.size]).toEqual([0, 0]);
   }
 });

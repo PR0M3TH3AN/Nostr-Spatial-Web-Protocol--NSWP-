@@ -7,6 +7,8 @@ export const streamed = { open: false };
 export class NewerForm extends Error {
   constructor(words = "This world has newer changes that this Forge can't read yet. Reload to get the newest Forge.") { super(words); }
 }
+/** The account may have a table of this world, and didn't answer. Not wrong: it is said when somebody saves. */
+export const UNREACHED = "Your account can't be reached just now, and it may have more of this world. Save tries again. Save As keeps yours as a world of its own.";
 /** Changes that are damaged, or that this device couldn't give out just now. */
 export class Unreadable extends NewerForm {
   constructor() { super("This world has newer changes that can't be read. They are kept as they are. Save As keeps yours as a world of its own."); }

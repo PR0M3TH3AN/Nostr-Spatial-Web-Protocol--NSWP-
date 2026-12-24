@@ -9,7 +9,7 @@
  *   edits          the edits that went into this version since the one before
  *   at/<cell>/<layer>/<number>   rows [list, author's place, number, piece]
  */
-import { covers, fits, holds, namesIn, numberOf, stampOf, type Made } from "./lasting-table.js";
+import { covers, fits, holds, isNewer, namesIn, numberOf, stampOf, type Made } from "./lasting-table.js";
 import { checked } from "./library.js";
 import { partition } from "./spatial-pages.js";
 import { inOrder, readEdit } from "./stream-edits.js";
@@ -59,6 +59,7 @@ export function fromPieces(parts: ReadonlyMap<string, Uint8Array>): { recipe: Re
     studio = { ...s, blocks: whole("block", s.blocks), lights: whole("light", s.lights), ...some("plants", whole("plant", s.plants)), ...some("marks", whole("mark", s.marks)), ...some("decals", whole("decal", s.decals)), ...some("effects", whole("effect", s.effects)), ...some("models", models) } as typeof s;
   }
   const recipe = checked({ ...base, edits: whole("stroke", base.edits), ...(studio ? { studio } : {}) }), made = fits(raw, recipe);
+  if (isNewer(raw)) throw new NewerForm();
   if (!made) throw Error("Damaged version: the names don't fit.");
   return { recipe, made, edits: parts.has("edits") ? (read(parts.get("edits")) as unknown[]).map(readEdit) : [] };
 }

@@ -28,6 +28,26 @@ function legacy(key: string) {
     return null;
   }
 }
+// A version with a table of names stands under its hash and its world: `forge:…<hash>:<world>` (library.ts). Its content is
+// the content of that hash like any other: whoever asks for the hash alone gets it where nothing else has it.
+const ONE = /^forge:(user:[0-9a-f]{64}:)?[0-9a-f]{64}$/;
+function nearOwn(key: string) {
+  try {
+    if (ONE.test(key)) for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)!.startsWith(key + ":")) return localStorage.getItem(localStorage.key(i)!);
+  } catch {
+    /* Web Storage is off. */
+  }
+  return null;
+}
+async function largeOwn(key: string) {
+  if (!ONE.test(key)) return null;
+  const base = await db();
+  return new Promise<string | null>((resolve, reject) => {
+    const req = base.transaction("revisions").objectStore("revisions").getAll(IDBKeyRange.bound(key + ":", key + ":g"));
+    req.onsuccess = () => resolve(req.result[0] ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
 async function read(key: string) {
   const base = await db();
   return new Promise<string | null>((resolve, reject) => {
@@ -145,7 +165,7 @@ if (typeof localStorage !== "undefined" && large) {
 
 // Drawings kept by Forge builds from before the large store: they move there, a few at a time. Each is written, read again
 // and compared before the small store lets go of it, so it can be read at every moment, also from a second page.
-const OLD = /^forge:(user:[0-9a-f]{64}:)?[0-9a-f]{64}$/, GROUP = 8, GROUP_CHARS = 400_000;
+const OLD = /^forge:(user:[0-9a-f]{64}:)?[0-9a-f]{64}(:[0-9a-f]{24})?$/, GROUP = 8, GROUP_CHARS = 400_000;
 /** What this Forge itself puts into the small store before it turns to the large one. */
 const ROOM = 750_000;
 const oldKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter((k) => OLD.test(k));
@@ -203,8 +223,8 @@ export const device = {
       if (value !== null) return value;
     }
     const old = legacy(key);
-    if (old !== null || typeof indexedDB === "undefined") return old;
-    return read(key);
+    if (old !== null || typeof indexedDB === "undefined") return old ?? nearOwn(key);
+    return (await read(key)) ?? nearOwn(key) ?? largeOwn(key);
   },
   async prepare(prefix: string) {
     if (typeof indexedDB === "undefined") return;
@@ -217,14 +237,14 @@ export const device = {
   },
   /** From the older, small store alone, which a worker can't read. */
   near(key: string) {
-    return legacy(key);
+    return legacy(key) ?? nearOwn(key);
   },
   /** The states of drawings kept under this prefix, by their hash. */
   async roots(prefix: string) {
-    const found = new Set<string>(), hash = /^[0-9a-f]{64}$/;
+    const found = new Set<string>(), hash = /^([0-9a-f]{64})(:[0-9a-f]{24})?$/;
     const take = (key: unknown) => {
-      const root = typeof key === "string" && key.startsWith(prefix) ? key.slice(prefix.length) : "";
-      if (hash.test(root)) found.add(root);
+      const root = typeof key === "string" && key.startsWith(prefix) ? hash.exec(key.slice(prefix.length)) : null;
+      if (root) found.add(root[1]!);
     };
     try {
       for (let i = 0; i < localStorage.length; i++) take(localStorage.key(i));
@@ -259,8 +279,9 @@ export const device = {
   async forget(prefix: string, roots: string[]) {
     const keys = roots.filter((r) => /^[0-9a-f]{64}$/.test(r)).map((r) => prefix + r);
     await turn(async () => {
-      if (typeof indexedDB !== "undefined") await change((store) => { for (const k of keys) store.delete(k); });
-      for (const k of keys) localStorage.removeItem(k);
+      if (typeof indexedDB !== "undefined") await change((store) => { for (const k of keys) { store.delete(k); store.delete(IDBKeyRange.bound(k + ":", k + ":g")); } });
+      const near = new Set(keys);
+      for (const k of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)) if (near.has(k) || (OLD.test(k) && near.has(k.slice(0, -25)))) localStorage.removeItem(k);
     }, true);
   },
   async write(prefix: string, entries: Pair[]) {

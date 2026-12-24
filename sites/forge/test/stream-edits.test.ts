@@ -11,6 +11,9 @@ import { rich, walls } from "./rich-world.js";
 import { allSorts, listOf } from "../src/workshop-names.js";
 import { replay, type EditRecord } from "../src/workshop-records.js";
 
+/** The world the tables here are for, where it doesn't matter which. */
+const W = "a".repeat(24);
+
 const person = { name: "Robin Example", kind: "person" as const }, agent = { name: "Builder", kind: "agent" as const };
 /** The same row of numbers each time. */
 function dice(seed: number) { return (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor((seed / 4294967296) * n); }; }
@@ -44,7 +47,7 @@ function change(r: Recipe, roll: (n: number) => number): Recipe {
 }
 /** A few hundred steps of a person and an agent, with Undo and Redo, each as an edit. */
 async function session(start: Recipe, steps: number, seed: number) {
-  const roll = dice(seed), at = await Lasting.open(start, undefined, person, true), hand = at.tag, bot = at.names.author(agent), made = at.table(start), stamp = await stampOf(start, made);
+  const roll = dice(seed), at = await Lasting.open(start, undefined, person, true, W), hand = at.tag, bot = at.names.author(agent), made = at.table(start), stamp = await stampOf(start, made);
   const undo: Recipe[] = [], redo: Recipe[] = [], edits: EditRecord[] = [], states: Recipe[] = [];
   let now = start, refused = 0;
   while (edits.length < steps) {
@@ -104,7 +107,7 @@ test("one author's work taken back leaves the others'", { timeout: 60_000 }, asy
 });
 
 test("materials of single walls, entrances and new cracks as edits: put on, changed, taken off and undone", async () => {
-  const end = walls(), start = rich(), at = await Lasting.open(start, undefined, person, true), made = at.table(start), stamp = await stampOf(start, made), base = { recipe: start, made };
+  const end = walls(), start = rich(), at = await Lasting.open(start, undefined, person, true, W), made = at.table(start), stamp = await stampOf(start, made), base = { recipe: start, made };
   const step = (from: Recipe, work: (s: any) => void) => { const r = structuredClone(from); work(r.studio); return normalize(r); };
   const other = step(end, (s) => { s.blocks[2].skins[0].turn = 90; s.blocks[2].doorWidth = 3000; }), bare = step(other, (s) => { delete s.blocks[2].skins; delete s.blocks[0].skins; delete s.blocks[2].doorWidth; delete s.blocks[2].doorHeight; delete s.decals; });
   const states = [end, other, bare, other, start], edits = states.map((r) => at.change(r, stamp)!);
@@ -122,14 +125,14 @@ test("materials of single walls, entrances and new cracks as edits: put on, chan
 test("a stroke and a mark come back in their places", async () => {
   const r = rich();
   r.edits = [1, 2, 3].map((id) => ({ id, op: "dig" as const, radiusMm: 1000, pointsMm: [[id * 100, 0, 0]] as [number, number, number][] }));
-  const start = normalize(r), at = await Lasting.open(start, undefined, person, true), without = normalize({ ...structuredClone(start), edits: [start.edits[0], start.edits[2]] });
+  const start = normalize(r), at = await Lasting.open(start, undefined, person, true, W), without = normalize({ ...structuredClone(start), edits: [start.edits[0], start.edits[2]] });
   const cut = at.change(without, "")!, back = at.change(start, "")!;
   expect(cut.steps.map((t) => t.slice(0, 2))).toEqual([["cut", "stroke"]]);
   expect(back.steps).toEqual([["add", "stroke", cut.steps[0][2], start.edits[1], namesIn(at.table(start)).stroke[0]]]);
 });
 
 test("two devices drew on the same version: both see one and the same world, with the work of both", { timeout: 60_000 }, async () => {
-  const start = rich(), first = await Lasting.open(start, undefined, person), made = first.table(start), stamp = await stampOf(start, made), all: EditRecord[][] = [];
+  const start = rich(), first = await Lasting.open(start, undefined, person, false, W), made = first.table(start), stamp = await stampOf(start, made), all: EditRecord[][] = [];
   for (const seed of [11, 12]) {
     const roll = dice(seed), at = await Lasting.open(start, made, person, true), edits: EditRecord[] = [];
     let now = start;
@@ -188,7 +191,7 @@ test("an edit names only what is new to its author, and somebody alone names not
   }
   expect(s.edits.filter((e) => e.knew).length).toBeGreaterThan(3);
   // One that came from elsewhere: named once, by whoever draws next.
-  const start = rich(), at = await Lasting.open(start, undefined, person, true), roll = dice(3), draw = (r: Recipe): Recipe => { for (;;) try { const t = change(r, roll); if (JSON.stringify(t) !== JSON.stringify(r)) return t; } catch { /* refused */ } };
+  const start = rich(), at = await Lasting.open(start, undefined, person, true, W), roll = dice(3), draw = (r: Recipe): Recipe => { for (;;) try { const t = change(r, roll); if (JSON.stringify(t) !== JSON.stringify(r)) return t; } catch { /* refused */ } };
   const one = draw(start), two = draw(one), tag = "aaaaaaaaaaaa";
   at.heard([{ v: 1, n: tag + "-7", by: tag, prev: 0, t: 9, at: 1, on: "", steps: [] }]);
   expect(at.change(one, "")).toMatchObject({ knew: { [tag]: 7 }, t: 10 });
