@@ -1,0 +1,93 @@
+# The Forge: saves in parts, with a history of edits, that several people can build on
+
+- **Asked:** 2026-12-24, by the owner, in the Forge session: "Would it be better to have it the way we do now? Or save each chuck
+  of the world in real time as well as a history of edits? This way users editing a map together can save and edit the same file
+  from nostr/blossom rather than saving local and uploading the other users view and then saving the entire map as one massive
+  chunk. […] Users could always save as a new named version if they wanted to make a new map or save it as a checkpoint version.
+  The host would need to grant the co-editor some kinda read/write to their blossom files within that projects folder. I just want
+  to make sure we architect this saving and streaming and co-working editor flow correctly so it scales and we dont need to change
+  it much once users start actually using it." And: "this idea is more like streaming saves to blossom rather than saving the entire
+  map at one point."
+- **Who:** the Forge session. BitLogin (the folder and its permission), BitRelay (room and limits) and the NSWP builder (the kit's
+  calls) have to agree before anything is built.
+- **State (2026-12-24):** a proposal, not decided and not built.
+- **Related:** [forge-worlds-grow](forge-worlds-grow.md), [forge-smaller-worlds](forge-smaller-worlds.md),
+  [forge-delete-comments-keyboard-saves](forge-delete-comments-keyboard-saves.md), the study
+  [forge-edit-from-inside](../plans/forge-edit-from-inside.md) and [districts and buildings](../plans/forge-districts-and-buildings.md).
+
+## What is there today
+
+| | Today |
+|---|---|
+| The world itself | Already an ordered list of strokes and things, not a finished mesh |
+| A private save | The whole world each time, packed and cut into pieces. At most 1 MiB unpacked |
+| A published world | On large maps: parts, each a file named by its hash, loaded by nearness |
+| Building together | Only the edits travel, live. The host puts them in order |
+| Its limits | Host and three others, 128 edits a session, all start from the same saved version, and it ends when the host leaves |
+| Afterwards | Everybody saves a whole copy of their own |
+
+So the published side already has the parts, and building together already has the edits. Private saves have neither.
+
+## The proposal: one shape for saving, streaming and building together
+
+**Saving streams.** While somebody builds, the parts they changed go up in the background, a few at a time. There is no one moment when the
+whole map is sent. Pressing **Save** then only gives the state of that moment a name.
+
+1. **Parts.** A world is cut into the same parts for private saves and for visitors. Each part is a file named by its hash. A
+   save uploads only the parts that changed.
+2. **A version is a small list** of the parts it is made of. A checkpoint, a named version and "Save as a new world" are each a list
+   more. Parts that are the same are shared, so a checkpoint costs next to nothing.
+3. **Edits since the last version** are kept beside it. They are written down at once on the device, go live to the others, and go
+   to the account in bundles of a few seconds. After a crash or a dead battery the world is the last version plus its edits.
+4. **Folding.** In a pause, or after so many edits, they are folded into new parts and a new list. Then they can go.
+
+**Not every part at every stroke:** one wide stroke touches many parts, and an account may sign 6 saves a minute and 60 an hour. The
+edit is small and goes at once. The parts follow in a pause.
+
+## Building together
+
+- **Nobody gets write access to somebody else's files.** Blossom has no such right: a file belongs to who uploaded it. With a shared
+  right, one mistake or one bad guest could also empty the project.
+- **Instead, the project has a list of its people,** signed by the owner: who may build, who may only suggest, who may look. A key of the
+  project, sealed for each of them, opens its files.
+- **Each person signs their own edits** and keeps them in their own storage. Everybody's Forge takes in the edits of those on the list.
+  So it is always clear who made what, and one person's work can be undone alone.
+- **Somebody leaves the list:** their new edits no longer count, and new parts get a new key. What they have already seen can't be taken back.
+  The words on screen have to say so.
+- **The order matters:** add, then dig gives another ground than dig, then add. One device keeps the order, the host's at first. If it
+  goes, another builder's takes over. Edits in different places never wait for each other.
+- **Built apart, without a network:** what doesn't touch the same thing joins by itself. Two changes to the same wall are shown side by side,
+  and a person chooses. Nothing is ever dropped without a word.
+
+## To be right before many people use it
+
+These are hard to change later:
+
+1. **A lasting number for every thing and stroke,** with who made it. Today co-editing points at places in a list, and those shift when
+   somebody else adds something. Two devices also give two strokes the same number. Building pieces get lasting numbers in world
+   format 23. Strokes, plants, lights and the rest need them too.
+2. **How the world is cut:** the size of a part, and what belongs to a part and what to the whole world.
+3. **The form of an edit:** its author, its number, what it was made on, and a version, so that an older Forge can say that it doesn't know it.
+4. **The folder in Files:** agreed so far, and not built, is one file for each version. It should be parts and lists from the start.
+
+## Order
+
+1. Lasting numbers and authors: a release that reads them, then one that writes them.
+2. Private saves in parts, with checkpoints as lists. Older saves stay readable.
+3. Edits kept in the account, so that nothing is lost between two saves.
+4. Building together on top: the list of people, building on while the host is away, and more people and edits.
+
+## To find out first
+
+- How much a save shrinks, on real worlds: one small edit in Palm Bay as a whole save, and as parts.
+- How many signatures the uploads need. One that covers several files at once would keep a steady stream within what a sign-in allows.
+- How many parts a day of building writes, against BitRelay's limits: 200 records a day, or 1,000 with a claimed account.
+- How long a world with 100, 1,000 and 5,000 edits since its last version takes to open. That says when to fold.
+- Two, four and eight people at once on a Quest.
+
+## Must hold
+
+- The last good version stays whole until the new one is confirmed.
+- Worlds saved today open for good. A world somebody has alone stays as simple as now: they press Save, or nothing at all.
+- A private world's parts are sealed. What stays visible, such as sizes and times, is written down for the person.
+- Publishing stays a press of its own. A co-editor's edit never reaches visitors by itself.
