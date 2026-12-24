@@ -346,6 +346,8 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   const putAway = () => {
     wordsMade?.stop();
     [stage, hand, note, looking, stroke] = ["off", null, "", false, null];
+    // What was there to draw on is let go: the next time may be in another world.
+    reachMade = null;
     draw();
     refresh();
   };
@@ -550,9 +552,10 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     if (on === listening || typeof window === "undefined") return;
     listening = on;
     const way = on ? "addEventListener" : "removeEventListener";
-    for (const by of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) window[way](by, onPointer as EventListener, true);
-    for (const by of ["mousedown", "mouseup", "click", "dblclick", "contextmenu"]) window[way](by, onMouse as EventListener, true);
-    window[way]("keydown", onKey as EventListener, true);
+    const first = { capture: true };
+    for (const by of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) window[way](by, onPointer as EventListener, first);
+    for (const by of ["mousedown", "mouseup", "click", "dblclick", "contextmenu"]) window[way](by, onMouse as EventListener, first);
+    window[way]("keydown", onKey as EventListener, first);
     window[way]("pagehide", onLeave);
   };
 
