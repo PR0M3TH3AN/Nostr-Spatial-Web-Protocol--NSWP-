@@ -744,6 +744,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
       tool === "select" && b.handles.clipping ? "Drag a coral corner to clip · Esc cancels" :
+      tool === "select" && !drawing && b.wallTarget && b.wallTarget.index === b.pick?.index && b.selectedBlock?.type === "room" ?
+        b.selectedBlock.gone?.includes(b.wallTarget.wall) ? "This wall is gone · Undo brings it back, Preview → Properties puts a plain one" :
+        b.wallTarget.cut < 0 ? "Delete takes only this wall · Press it again for the whole room" : "Preview → Properties to edit this wall" :
       tool === "select" && b.selectedBlock?.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Drag gold points to reshape · Mint lifts · Violet rotates" : "Gold moves corners · Blue pulls edges · Mint lifts · Violet rotates") :
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
         "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Preview → Properties to turn group" : "Violet rotates")) :

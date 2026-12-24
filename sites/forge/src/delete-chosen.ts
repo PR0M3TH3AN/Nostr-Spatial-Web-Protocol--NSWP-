@@ -76,6 +76,12 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   return cut ? { name: cut.sill ? "window" : "passage", row: "fg-room-wall-remove" } : { name: brushName(piece), row: "fg-build-delete" };
 }
 
+/** What a press on the wrist's bin takes now, in words beside it: the bin itself has none. */
+export function deleteWords(f: Forge): string | undefined {
+  const it = chosen(f);
+  return it && "Delete: " + (it.row === "fg-room-wall-delete" ? "only this wall" : it.name === "room" ? "the whole room" : "this " + it.name);
+}
+
 export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio) => void) => unknown, say: (words: string) => void): UiAction {
   return {
     id: "forge-delete", section: "forge", icon: "close", tone: "warn", careful: true,
