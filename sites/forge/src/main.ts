@@ -265,9 +265,9 @@ void startWorld({
         try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
         kit.controls.add({
           id: "fg-access-sun-shadows", section: visiting ? "travel" : "world-settings",
-          label: "Sun shadows · This device", on: () => air.shadowsShown(),
+          label: "Sun shadows · This device", on: () => air.shadowsOn(),
           act() {
-            air.shadowsHere = !air.shadowsShown();
+            air.shadowsHere = !air.shadowsOn();
             try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
           },
         });

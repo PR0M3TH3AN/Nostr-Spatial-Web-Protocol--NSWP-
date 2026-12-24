@@ -1,3 +1,4 @@
+import { Atmosphere } from "../src/atmosphere.js";
 import { beforeEach, expect, it, vi, afterEach } from "vitest";
 import { sceneBenchmark, SceneRun } from "../src/scene-benchmark.js";
 import { FrameBudget } from "../src/frame-budget.js";
@@ -38,7 +39,7 @@ function setup(xr=false) {
   const entries:Record<string,Row>={};
   const c={say:vi.fn(),add(...rows:Row[]){for(const r of rows)entries[r.id]=r;}};
   const recipe={};
-  const f={ready:true,recipe:()=>recipe,group:{visible:true},blockout:{planting:{lowPoly:false}},previewMode:{mode:"game",lighting:"off"},
+  const f={ready:true,recipe:()=>recipe,group:{visible:true},blockout:{planting:{lowPoly:false},atmosphere:{shadowsHere:undefined as boolean|undefined,holdStart:Atmosphere.prototype.holdStart}},previewMode:{mode:"game",lighting:"off"},
     inXR:xr,playing:true,bakedGround:true,root:"fedcba9876543210",performanceSample:{test:"lantern-tarn"},
     frameBudget:new FrameBudget(),stream:{pressure:new StreamPressure()},testClock:new TestClock(),
     settling:false,widenDetail(){this.settling=true;},
@@ -202,13 +203,26 @@ it("sends the result of a public map as visitors see it, and says why not for an
   Object.assign(f,{performanceSample:undefined});
   expect(await test()).toMatchObject({sent:0,why:expect.stringMatching(/^Only Forge's own public maps/)});
 });
+it("draws the sun's shadows as this device starts, and gives the person's choice back",async()=>{
+  const {f,entries}=setup(true), air=f.blockout.atmosphere, press=()=>entries["fg-access-test-map"].act();
+  air.shadowsHere=true;
+  press();
+  expect(air.shadowsHere).toBeUndefined();
+  press();
+  expect(air.shadowsHere).toBe(true);
+  // Pressed in the middle, the switch ends the run, and what they pressed stays.
+  press();
+  air.shadowsHere=false;
+  f.sceneFrame!(performance.now(),1,1,1);
+  expect([f.sceneFrame,air.shadowsHere]).toEqual([undefined,false]);
+});
 it("stops on a map change or an interruption without a network submission",()=>{
   vi.stubGlobal("document",new EventTarget());
   const send=vi.fn();
   vi.stubGlobal("fetch",send);
   const c={say:vi.fn(),add:vi.fn()};
   let r={};
-  const f={ready:true,recipe:()=>r,group:{visible:true},blockout:{planting:{}},previewMode:{mode:"game"},
+  const f={ready:true,recipe:()=>r,group:{visible:true},blockout:{planting:{},atmosphere:{holdStart:Atmosphere.prototype.holdStart}},previewMode:{mode:"game"},
     frameBudget:new FrameBudget(),testClock:new TestClock(),sceneFrame:undefined as undefined|((ms:number)=>void)};
   sceneBenchmark({controls:c} as never,f as never,false);
   const start=c.add.mock.calls[0][0].act;

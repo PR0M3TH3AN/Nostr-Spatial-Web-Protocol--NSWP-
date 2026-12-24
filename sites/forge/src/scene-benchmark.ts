@@ -99,7 +99,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       lighting==="off" || play ? "" : lighting,baked?"baked":"live",simple?"simple trees":"detailed trees"].filter(Boolean).join(" · ");
     lastRecipe=new WeakRef(recipe);
     // Full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
-    const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail());
+    const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail()), shade=f.blockout.atmosphere.holdStart();
     const rate=()=>xr?validHz(session?.frameRate):null, source=f.performanceSample, sample=source?.test;
     const drawn=new DrawnRun(xr?xrManager:undefined,f.tileSmoothing);
     // Only a visitor's own view of a map compares: in Play, lit as the game is, with every tree and the baked ground.
@@ -124,6 +124,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       f.sceneFrame=undefined;
       f.testClock.gpu.stop();
       hold.release();
+      shade.release();
       void asked?.then(async back=>{
         if (!back || xrManager?.getSession()!==session) return;
         try { await back(); } catch { c.say("Check the headset refresh setting."); }
@@ -163,7 +164,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     f.sceneFrame=(now,calls,triangles,work)=>{
       if (f.transitioning || !f.group.visible || f.recipe()!==recipe || f.benchmarkFrame ||
           xr!==f.inXR || play!==f.playing || preview!==f.previewMode.mode || lighting!==f.previewMode.lighting ||
-          baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly || (measuring && rate()!==hz)) return cancel();
+          baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly || !shade.same() || (measuring && rate()!==hz)) return cancel();
       try {
         const row=run.frame(now,calls,triangles,work,gpu,f.settling || asking);
         if (!measuring && run.measuring) {
