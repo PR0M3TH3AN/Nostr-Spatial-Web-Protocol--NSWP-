@@ -35,4 +35,9 @@
    - `trials/typing-in-vr.mjs` types one sentence with hands that sway and dip, and counts the letters that go wrong.
 2. **The new keys, on the menu's sheet:** the menu's field with a cursor, a row for numbers, arrows, more signs, a wide Speak key.
 3. **Where it stands:** the menu comes forward with its keys, in every world, the Forge and BitPortal's pages.
-4. **Speak.** What the kit asks of whatever listens is written down for BitBrowser and BitAgents.
+4. **Speak.** The kit holds the microphone and the recording; a listener only turns sound into words. The room doesn't hear
+   the person meanwhile, and the sheet says so; it hears them again the moment they stop, however that comes about, with a
+   trial for each way. The sound is the voice chat's own where there is one. The order of listeners is one line of code.
+   What the kit asks of whatever listens is written down for BitBrowser and BitAgents.
+5. **A client's listener for a world in its frame:** the world's kit sends the sound up, and words come back down. Most people meet
+   a world that way.
