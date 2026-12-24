@@ -45,6 +45,22 @@ whole map is sent. Pressing **Save** then only gives the state of that moment a 
 **Not every part at every stroke:** one wide stroke touches many parts, and an account may sign 6 saves a minute and 60 an hour. The
 edit is small and goes at once. The parts follow in a pause.
 
+### Measured on 24 December
+
+Two 640 m maps, cut with the parts that published worlds use today, packed, without sealing. A whole save of Palm Bay is 56,128 bytes, and
+one of Bellwater is 12,782. What one edit would send:
+
+| Edit | Palm Bay | with lasting numbers | Bellwater | with lasting numbers |
+|---|---|---|---|---|
+| One dig | 902 bytes, 2 parts | 904 bytes | 4,212 bytes, 2 parts | 4,213 bytes |
+| One plant more | 212 bytes, 1 part | 217 bytes | 1,095 bytes, 1 part | 1,096 bytes |
+| An early plant deleted | **75,633 bytes, 25 of 39 parts** | **3,153 bytes, 1 part** | 3,189 bytes, 2 parts | 1,073 bytes, 1 part |
+
+- So a streamed save of a small edit is far smaller than a whole one, and grows with the edit and not with the world.
+- Without lasting numbers one deleted plant sends 25 of the 39 parts again, and more bytes than a whole save. They have to come first.
+- All parts together take more room than one whole save: 78,704 bytes against 56,128 in Palm Bay. That is made up from the second version on, since
+  unchanged parts are shared. The list of parts comes on top of these figures.
+
 ## Building together
 
 - **Nobody gets write access to somebody else's files.** Blossom has no such right: a file belongs to who uploaded it. With a shared
@@ -80,7 +96,6 @@ These are hard to change later:
 
 ## To find out first
 
-- How much a save shrinks, on real worlds: one small edit in Palm Bay as a whole save, and as parts.
 - How many signatures the uploads need. One that covers several files at once would keep a steady stream within what a sign-in allows.
 - How many parts a day of building writes, against BitRelay's limits: 200 records a day, or 1,000 with a claimed account.
 - How long a world with 100, 1,000 and 5,000 edits since its last version takes to open. That says when to fold.
