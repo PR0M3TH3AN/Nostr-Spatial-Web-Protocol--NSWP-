@@ -1811,7 +1811,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   const mine = () => (history && selected?.event && who && older ? keptName(older, selected.event) : undefined);
   add({ id: "fg-keep-now", kind: "line", icon: "check", hidden: () => none() || !mine(), act() {}, label: () => "Kept as “" + mine() + "”" });
-  add({ id: "fg-keep", kind: "field", holds: () => mine() ?? "", icon: "save", label: () => (mine() ? "Another name" : "Keep this version"), hidden: () => none() || mine() === undefined,
+  add({ id: "fg-keep", kind: "field", holds: () => mine() ?? "", icon: "save", label: () => (mine() ? "Change the name" : "Keep this version"), hidden: () => none() || mine() === undefined,
     act(name) {
       const words = title(name ?? "");
       if (!words) return c.say("Type a name for this version.");
