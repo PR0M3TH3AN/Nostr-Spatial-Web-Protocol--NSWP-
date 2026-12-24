@@ -41,6 +41,8 @@ export const kept = {
   bitrelay: new Map(),
   /** The slots BitRelay has, and which save stands in each. */
   slots: () => new Map([...kept.bitrelay.values()].map((e) => [openSave(e, options).slot, e.id])),
+  addressOf: (slot) => saveAddress(conversationKey, origin, slot),
+  opened: (id) => openSave(db.get(id), options)?.data,
   slotOf: (id) => openSave(db.get(id), options)?.slot,
   read: (slot) => [...db.values()].filter((e) => e.kind === SAVE_KIND).map((e) => openSave(e, options)).filter((r) => r?.slot === slot).sort((a, b) => b.at - a.at)[0],
   /** The comments that wait for this person in BitAgents, read as it reads them: strictly, and only what they wrote themselves. */
@@ -124,7 +126,7 @@ export async function simulateAccount(ctx) {
     }),
   );
   await ctx.routeWebSocket(/^wss?:/, (ws) =>
-    ws.onMessage((raw) => {
+    ws.onMessage(async (raw) => {
       const [t, id, ...filters] = JSON.parse(String(raw));
       const send = (...data) => ws.send(JSON.stringify(data));
       if (t === "EVENT" && [SAVE_KIND, WRAP_KIND].includes(id.kind)) {
@@ -145,6 +147,10 @@ export async function simulateAccount(ctx) {
         return send("OK", id.id, true, "");
       }
       if (t !== "REQ") return;
+      // `kept.late`: how long the relays take over this question, in ms. Infinity: they never answer it.
+      const late = kept.late?.(filters) ?? 0;
+      if (late === Infinity) return;
+      if (late) await new Promise((r) => setTimeout(r, late));
       for (const e of kept.room && new URL(ws.url()).host === BITRELAY ? kept.bitrelay.values() : db.values())
         if (
           filters.some(
