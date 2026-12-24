@@ -78,17 +78,6 @@ speed). Until then: list every place in both where one types in VR, and what eac
   Unchanged pieces are kept once and shown in each version, so ten versions don't cost ten times the room.
 - **A checkpoint** is a version with a name, made by one press, and never cleared away by itself.
 - Worlds saved before open unchanged. Moving old saves into folders is offered, not done unasked.
-- **The owner's own island was refused (23 December, from the headset):** "this is a problem we need to permanently fix". Since Forge
-  f8704bec a world may take 16 pieces, saves while one builds, and goes on by itself. That Forge also reads up to 48 pieces, so the one after
-  it may write them; a world of the full file size in which nothing packs takes 35.
-- **Next, so that it lasts: older versions make room.** Each version's pieces stay in the account for good today, about 300 KB for a world in
-  7 pieces, and BitRelay gives 2 MB, or 10 MB claimed.
-  - First, a new save is written over the pieces of a version the rule lets go. BitRelay then counts only the new one. Later each world
-    gets its folder in the person's files.
-  - The rule: the 5 newest saves of each world stay, and the last one of each of 5 earlier days. In an account that already has saves,
-    the Forge first shows how many old versions would go and from which worlds, and **deletes nothing until the person presses.** After
-    that it follows the rule by itself. With it comes "Keep this version", with a name.
-  - Also: say so when BitRelay was full and only public relays took a save, and tell "full for today" from "full".
 - **What the code says (read 2026-12-23, Forge bc9d3595; `sites/forge/src/cloud.ts`):**
   - **A fixed size limit.** An account save is cut into parts of 30,500 characters, four at most: about 91 KB of packed world. Anything
     larger is refused every time, with "Large world. Use Save to Files for this revision."
@@ -114,13 +103,14 @@ speed). Until then: list every place in both where one types in VR, and what eac
     says how much is used and by what.
 - **Asked again, 2026-12-23, late evening,** from the headset, when the owner's own island was refused: "this is a problem we need to
   permanently fix". In three steps:
-  1. **The refusal goes** (NSWP 2354, merged the same evening): 16 parts instead of four; the largest world tried takes seven. The world is
+  1. **The refusal goes** (NSWP 2354, live the same evening at 23:17, Forge f8704bec): 16 parts instead of four; the largest world tried takes seven. The world is
      safe on the device at once and goes to the account while one builds on, part by part.
   2. **Older versions make room in the account.** Every version stays for good today, about 300 KB for a world of seven parts, and BitRelay
      gives 2 MB for posts and settings, 10 MB once claimed. The plan: a new save is written over a version the rule lets go, so nothing is
      needed from BitLogin or BitRelay. For each world the 5 newest stay, the last one of each of 5 earlier days, and every one marked
-     "Keep this version". The first time the Forge says how many will go and waits for a press. **The owner is asked for their yes to this
-     rule; until then nothing is built in that deletes anything.**
+     "Keep this version". The first time, in an account that already has saves, the Forge shows how many would go and from which
+     worlds, and **deletes nothing until the person presses.** That press is the yes; new saves follow the rule by themselves after it.
+     Also: say so when BitRelay was full and only public relays took a save, and tell "full for today" from "full".
   3. **The folder of its own,** as above, is the lasting home. There the 20 versions hold.
 - **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
   building, that a world is getting too large for the account.

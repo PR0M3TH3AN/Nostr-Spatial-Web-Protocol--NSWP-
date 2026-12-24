@@ -50,10 +50,6 @@ What follows describes the version before this.
   from before and after that minute are not compared with each other. Every result names its build.
 - **Changed once more the same night** (04:17 UTC on the 24th; Forge f8704bec, commit a3bf9a7a): the nearest whole trees are drawn first. The same
   holds: no comparing across that minute.
-- **A test that doesn't open** (the owner, 23 December 2026: "I could not get the performance test maps to load in forge for someone
-  reason."): a press on a test, or on "Back to Forge", can bring up the browser's own "Leave site?". Nobody may see that question in a
-  headset, and unanswered it keeps the page where it is. Shown on a desktop with Forge 5626bc68, for both test maps, from a large unsaved
-  world. Forge f8704bec still has it. The mend comes next: nothing is asked, and if a test can't open, the reason stands beside the tests.
 - **Drawing order, 2 minutes** (written 2026-12-22, not live yet): two places on Bellwater, each drawn in three orders, there and
   back. The panel says which order is worth using, with every reading. BitBrowser only, because it needs the graphics time.
   Its result goes to BitPulse by itself since the change after NSWP 2209.
@@ -86,3 +82,6 @@ result without leaving VR, and finds it in BitPulse without having sent it.
   been so since 15 December, and tests have run since.
 - **To do (the Forge):** leave on purpose, after the drawing is kept; a trial that fails on any such question; a reason that stays on the
   panel where a test can't open; and a try with a large, unsaved world.
+- **Shown the same night, on a desktop** (Forge 5626bc68, a made-up account, a large unsaved world): the question comes for both maps, and
+  while a large save is running. Unanswered, the page stays and My Worlds goes on saying "Opening performance test…". The large world
+  itself doesn't stop a test. Forge f8704bec still has the fault; the mend is next.
