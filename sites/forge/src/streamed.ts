@@ -11,6 +11,10 @@ export class NewerForm extends Error {
 export class Unreadable extends NewerForm {
   constructor() { super("This world has newer changes that can't be read. They are kept as they are. Save As keeps yours as a world of its own."); }
 }
+/** An edit in the middle isn't here, and those after it may stand on it. Nothing may be saved over them. */
+export class Gap extends NewerForm {
+  constructor() { super("This world has newer changes, and some of them are missing here. They are kept as they are. Save As keeps yours as a world of its own."); }
+}
 /** Changes this Forge can read, but not put onto this version: they were made on another one. Nothing may be saved over them. */
 export class Apart extends NewerForm {
   constructor() { super("This world has newer changes, made on a version that isn't here. They are kept as they are. Save As keeps yours as a world of its own."); }

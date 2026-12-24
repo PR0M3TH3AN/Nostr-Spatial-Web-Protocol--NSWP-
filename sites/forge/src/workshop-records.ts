@@ -20,10 +20,12 @@ export type What = (typeof whats)[number];
 export type RecordStep = ["add", What, string, Content, string?] | ["set", What, string, Content, Content] | ["cut", What, string, Content];
 /**
  * `n`: from the same count as the pieces' names. `by`: the author's tag, `who`: what a version doesn't know of them yet.
+ * `prev`: the number of the same author's edit before it, 0 for their first. Pieces are counted along, so a missing edit
+ * couldn't be told from a gap in the numbers. A saved edit has one.
  * `t`: one more than any edit its page knew of, so that what was built on something always comes after it, whatever the
  * clocks say; a saved edit has one. `at`: seconds, to be shown. `on`: the version this began from (`stampOf`), or "".
  */
-export type EditRecord = { v: 1; n: string; by: string; who?: Author; t?: number; at: number; on: string; job?: string; steps: RecordStep[] };
+export type EditRecord = { v: 1; n: string; by: string; who?: Author; prev?: number; t?: number; at: number; on: string; job?: string; steps: RecordStep[] };
 
 export type Lists = Record<What, Map<string, Content>>;
 type Hold = { effect: number; as: "studioBody" | "studioFace"; thing: string };

@@ -934,7 +934,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       else f.inspectEntrance();
       if (!kit.editingBlocked?.()) kit.closeEditor?.();
       say(why && !copy ? why : copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape"));
-      if (made && active && who && !why && isNewest(active)) void lookAfter(active, kept ?? { recipe, made }, { recipe, made });
+      // The account may have what is missing here.
+      if (made && active && who && isNewest(active)) void lookAfter(active, kept ?? { recipe, made }, { recipe, made });
     });
   }
   const isNewest = (row: Entry) => rows.find((r) => r.world === row.world)?.root === row.root;

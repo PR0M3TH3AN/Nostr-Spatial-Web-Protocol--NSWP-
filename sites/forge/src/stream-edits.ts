@@ -42,7 +42,8 @@ export function readEdit(input: unknown): EditRecord {
   const e = input as EditRecord;
   if (!plain(e) || e.v !== 1) throw new NewerForm();
   const { tag, n } = numberOf(String(e.n));
-  if (!isTag(tag) || !good(n) || n < 1 || e.by !== tag || !good(e.t) || !good(e.at) || typeof e.on !== "string" || !Array.isArray(e.steps)) throw new Unreadable();
+  if (!good(e.prev)) throw new NewerForm();
+  if (!isTag(tag) || !good(n) || n < 1 || e.prev >= n || e.by !== tag || !good(e.t) || !good(e.at) || typeof e.on !== "string" || !Array.isArray(e.steps)) throw new Unreadable();
   for (const s of e.steps) {
     if (!Array.isArray(s) || !["add", "set", "cut"].includes(s[0]) || !whats.includes(s[1])) throw new NewerForm();
     if (typeof s[2] !== "string" || !plain(s[3]) || (s[0] === "set" && !plain(s[4])) || (s[0] === "add" && s[4] !== undefined && typeof s[4] !== "string")) throw new Unreadable();

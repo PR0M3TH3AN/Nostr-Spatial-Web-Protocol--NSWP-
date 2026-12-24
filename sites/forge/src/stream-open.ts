@@ -3,7 +3,7 @@ import { covers, hash, holds, numberOf, stampOf, type Made } from "./lasting-tab
 import { deviceEdits } from "./stream-device.js";
 import { inOrder, type Slot } from "./stream-edits.js";
 import { withEdits } from "./stream-state.js";
-import { Apart, NewerForm, Unreadable } from "./streamed.js";
+import { Apart, Gap, NewerForm, Unreadable } from "./streamed.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { EditRecord } from "./workshop-records.js";
 export { Lasting } from "./stream-state.js";
@@ -12,12 +12,17 @@ export type Base = { recipe: Recipe; made?: Made };
 /** `kept`: the version itself, where edits were put onto it. `shut`: why nothing may be saved over this world. */
 export type Opened = Base & { kept?: Base; shut?: string };
 
-/** The edits that aren't in this version yet. Ones made on a version this one doesn't come from can't be put onto it. */
+/**
+ * The edits that aren't in this version yet. Ones made on a version this one doesn't come from can't be put onto it, nor
+ * ones whose author made another before them that isn't here. Give it all there are: one place may have what another lacks.
+ */
 export async function missing(edits: readonly EditRecord[], { recipe, made }: Base): Promise<{ edits: EditRecord[]; stamp: string }> {
   const has = holds(made), left = edits.filter((e) => !covers(has, { [e.by]: numberOf(e.n).n }));
   if (!left.length) return { edits: [], stamp: "" };
   const stamp = await stampOf(recipe, made), known = new Set([stamp, ...(made?.from ?? [])]);
   if (!made || left.some((e) => !hash(e.on) || !known.has(e.on))) throw new Apart();
+  const here = new Set(left.map((e) => e.n));
+  if (left.some((e) => !covers(has, { [e.by]: e.prev! }) && !here.has(e.by + "-" + e.prev))) throw new Gap();
   return { edits: left, stamp };
 }
 /** The version with every edit since, each once. Nothing where there is none. */

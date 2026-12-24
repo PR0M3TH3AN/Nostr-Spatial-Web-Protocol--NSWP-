@@ -880,7 +880,9 @@ export class Cloud {
       throw new Newer("Another device saved changes. Refresh, then open them or use Save As.");
     const [address, beside] = await Promise.all([this.address(slot(world)), this.address(editsSlot(world))]);
     const [current, edits] = await this.tops(address, beside);
-    if (edits && !covers(holds(doc.made), readSlotHead((await this.opened(edits, editsSlot(world))).data).upTo)) throw new Newer("This world has newer changes in your account. Open it again, or Save As a copy.");
+    /** Whether these edits are all in what is saved here. Else nothing goes over them. */
+    const allIn = async (e: NostrEvent) => { if (!covers(holds(doc.made), readSlotHead((await this.opened(e, editsSlot(world))).data).upTo)) throw new Newer("This world has newer changes in your account. Open it again, or Save As a copy."); };
+    if (edits) await allIn(edits);
     let currentEvent: string | undefined, whole: string | undefined;
     if (current) {
       const tip = JSON.parse((await this.opened(current, slot(world))).data) as Tip;
@@ -971,7 +973,9 @@ export class Cloud {
     const tip = fresh.find((r) => r.world === world);
     if (tip && tip.event !== conflict?.event && tip.root !== root) throw new Newer("World changed while saving. Refresh or Save As.");
     const [last, lastEdits] = await this.tops(address, beside);
-    if (last?.id !== current?.id || lastEdits?.id !== edits?.id) throw new Newer("Another device saved during upload. Refresh or Save As.");
+    if (last?.id !== current?.id) throw new Newer("Another device saved during upload. Refresh or Save As.");
+    // A slow relay may give the edits one time and not the other. Only ones that weren't looked at yet say anything.
+    if (lastEdits && lastEdits.id !== edits?.id) await allIn(lastEdits);
     const data = await packIndex(withoutGone(merge(all, fresh, [row]), this.older), this.marks);
     if (!listOnly) await this.put(slot(world), JSON.stringify({ event, root, world }));
     await this.put(indexSlot, data);

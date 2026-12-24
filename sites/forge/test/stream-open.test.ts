@@ -18,18 +18,19 @@ const key = crypto.getRandomValues(new Uint8Array(32)), pubkey = getPublicKey(ke
 let clock = 1800000000;
 /** An account whose relays keep the newest at each address. */
 function account() {
-  const db = new Map<string, NostrEvent>(), asked: Filter[] = [], signed: string[] = [];
+  const db = new Map<string, NostrEvent>(), asked: Filter[] = [], signed: string[] = [], calls: string[] = [], net = { hide: (_: string) => false };
   const seal = (slot: string, data: string) => finalizeEvent(sealSave({ conversationKey, world, slot, data, now: ++clock })!, key);
-  const signer = { state: "unlocked" as const, pubkey, guest: false, device: false, sign: async () => null, find: async (slot: string) => saveAddress(conversationKey, world, slot),
-    open: async (e: NostrEvent) => openSave(e, { conversationKey, world, pubkey }), save: async (slot: string, data: string) => (signed.push(slot), seal(slot, data)) };
+  const signer = { state: "unlocked" as const, pubkey, guest: false, device: false, sign: async () => null, find: async (slot: string) => (calls.push("find " + slot.replace(/[0-9a-f]{24}/, "…")), saveAddress(conversationKey, world, slot)),
+    open: async (e: NostrEvent) => { const o = openSave(e, { conversationKey, world, pubkey }); calls.push("open " + o?.slot.replace(/[0-9a-f]{24}/, "…")); return o; },
+    save: async (slot: string, data: string) => (calls.push("save " + slot.replace(/[0-9a-f]{24}/, "…")), signed.push(slot), seal(slot, data)) };
   const query = async (urls: string[], filter: Filter | Filter[]) => {
     const f = Array.isArray(filter) ? filter[0]! : filter;
     asked.push(f);
-    return { relays: Object.fromEntries(urls.map((u) => [u, "eose"])), events: [...db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!))) };
+    return { relays: Object.fromEntries(urls.map((u) => [u, "eose"])), events: [...db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !net.hide(openSave(e, { conversationKey, world, pubkey })!.slot)) };
   };
   const publish = async (urls: string[], e: NostrEvent) => { db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }; };
   const cloud = () => { const c = new Cloud(signer, query, publish); c.waits = [0, 1, 1, 1]; return c; };
-  return { cloud, asked, signed, put: (slot: string, data: string) => publish(["x"], seal(slot, data)) };
+  return { cloud, asked, signed, calls, net, put: (slot: string, data: string) => publish(["x"], seal(slot, data)) };
 }
 const stroke = (n: number) => ({ id: n, op: "dig" as const, pointsMm: [[n * 1000, 0, 0]] as [number, number, number][], radiusMm: 1500 });
 const strokes = (n: number): Recipe => normalize({ ...newRecipe(5), edits: Array.from({ length: n }, (_, i) => stroke(i + 1)) });
@@ -128,6 +129,44 @@ test("edits in the account: found with one question, put onto the version, and n
   expect(await withTheirs(pubkey, w, { recipe: last, made: full }, { recipe: last, made: full }, () => cloud().edits(w))).toBeUndefined();
 });
 
+test("a missing edit shuts the world, until the account brings it", async () => {
+  const { cloud, put } = account(), { doc, edits, on, last } = await drawn(), w = doc.info.world, base = { recipe: doc.recipe, made: doc.made! }, words = "some of them are missing here";
+  streamed.open = true;
+  for (const e of [edits[0]!, edits[2]!]) await keepEdit(pubkey, w, e);
+  expect(await withOurs(pubkey, w, base)).toEqual({ ...base, shut: expect.stringContaining(words) });
+  expect(await deviceEdits(pubkey, w)).toHaveLength(2);
+  const look = () => withTheirs(pubkey, w, base, base, () => cloud().edits(w));
+  // In the account the same one is missing, or it has the one and not the last.
+  await put(editsSlot(w), await packEdits(on, [edits[0]!, edits[2]!]));
+  expect((await look())!.shut).toContain(words);
+  await put(editsSlot(w), await packEdits(on, edits.slice(0, 2)));
+  expect(await look()).toMatchObject({ recipe: last, kept: base });
+  expect((await look())!.shut).toBeUndefined();
+});
+
+test("the edits are found the first time and not the second: nobody saved, and the save goes on", async () => {
+  const { cloud, put, net, signed } = account(), { doc, edits, on, last, full } = await drawn(), w = doc.info.world, rows = await cloud().save(doc, []), slot = editsSlot(w);
+  await put(slot, await packEdits(on, edits));
+  const whole = await docOf(last, full, w), from = signed.length;
+  whole.info.parent = doc.info.root;
+  net.hide = (s) => s === slot && signed.length > from;
+  const all = await cloud().save(whole, rows);
+  expect(all[0]!.root).toBe(whole.info.root);
+  // Not found the first time, and then it is: with edits this version hasn't got, or with none it hasn't.
+  net.hide = () => false;
+  const next = await Lasting.open(last, full, { name: "Robin", kind: "person" }, true), to = await stampOf(last, full), more = next.change(strokes(5), to)!;
+  await put(slot, await packEdits(to, [more]));
+  const behind = await docOf(normalize({ ...last, edits: [...last.edits, { ...stroke(5), radiusMm: 2000 }] }), full, w), ahead = await docOf(strokes(5), next.table(strokes(5)), w);
+  behind.info.parent = ahead.info.parent = whole.info.root;
+  behind.made = (await Lasting.open(last, full, { name: "Robin", kind: "person" })).table(behind.recipe);
+  // Every look asks several relays: hidden until the pieces of the version are written.
+  const until = () => { const n = signed.length; net.hide = (s) => s === slot && signed.length === n; };
+  until();
+  await expect(cloud().save(behind, all)).rejects.toThrow("newer changes in your account");
+  until();
+  expect((await cloud().save(ahead, all))[0]!.root).toBe(ahead.info.root);
+});
+
 test("two devices write to one slot: each keeps what the other left, and an unknown form is never written over", async () => {
   const { cloud, put, signed } = account(), { doc, edits, on, last, full } = await drawn(), w = doc.info.world, base = { recipe: doc.recipe, made: doc.made! };
   await expect(cloud().keepEdits(w, on, doc.made!, edits)).rejects.toThrow("aren't written");
@@ -148,6 +187,52 @@ test("two devices write to one slot: each keeps what the other left, and an unkn
   signed.length = 0;
   await expect(cloud().keepEdits(w, on, doc.made!, edits)).rejects.toBeInstanceOf(NewerForm);
   expect(signed).toEqual([]);
+});
+
+test("a save made without seeing the edits loses none of them", async () => {
+  const { cloud, put, net } = account(), { doc, edits, on, last } = await drawn(), w = doc.info.world, rows = await cloud().save(doc, []), slot = editsSlot(w);
+  await put(slot, await packEdits(on, edits));
+  // No look of this save finds the slot, and it is drawn on what was there before.
+  net.hide = (s) => s === slot;
+  const mine = await Lasting.open(doc.recipe, doc.made, { name: "Robin", kind: "person" }), recipe = normalize({ ...doc.recipe, edits: [stroke(1), { ...stroke(2), radiusMm: 2500 }] }), next = await docOf(recipe, mine.table(recipe), w);
+  next.info.parent = doc.info.root;
+  const all = await cloud().save(next, rows);
+  expect(all[0]!.root).toBe(next.info.root);
+  // Opened from the account by anybody: the version, and the edits of before it was made, together.
+  net.hide = () => false;
+  const back = await cloud().exact(all[0]!.event!), base = { recipe: back.recipe, made: back.made! };
+  expect(back.made!.from).toContain(on);
+  const got = (await withTheirs(pubkey, w, base, base, () => cloud().edits(w)))!;
+  expect(got.shut).toBeUndefined();
+  const drew = got.recipe.edits.map((e) => JSON.stringify([e.pointsMm, e.radiusMm])).sort();
+  expect(drew).toEqual([...last.edits, recipe.edits[1]!].map((e) => JSON.stringify([e.pointsMm, e.radiusMm])).sort());
+  // And the next save from what this device had is refused, now that they are seen.
+  const again = await docOf(strokes(3), base.made, w);
+  again.info.parent = next.info.root;
+  await expect(cloud().save(again, all)).rejects.toBeInstanceOf(Newer);
+});
+
+test("a world without names asks for one more address, and nothing else", async () => {
+  const { cloud, asked, calls } = account(), one = await docOf(strokes(1)), rows = await cloud().save(one, []);
+  // As the account code before this one did it, commit abbc7a24: run there with the same two saves.
+  const list = ["find forge-library-v1", "find forge-older-v1", "find forge-kept-v1"], opened = "open forge-library-v1", piece = ["find fg-v-…", "save fg-v-…", "open fg-v-…"], end = ["save fg-h-…", "open fg-h-…", "find forge-library-v1", "save forge-library-v1", opened, ...list, opened];
+  const first = [...list, "find fg-h-…", ...piece, ...list, "find fg-h-…", ...end], later = [...list, opened, "find fg-h-…", "open fg-h-…", ...piece, ...list, opened, "find fg-h-…", ...end];
+  const same = async (before: string[]) => {
+    expect(calls.filter((c) => c === "find fg-e-…")).toHaveLength(1);
+    expect(calls.filter((c) => c !== "find fg-e-…")).toEqual(before);
+    // Never a question of its own: always the one for the world's own save.
+    const [head, edits] = [`fg-h-${one.info.world}`, editsSlot(one.info.world)].map((s) => saveAddress(conversationKey, world, s)), about = asked.filter((f) => f["#d"]?.includes(edits!));
+    expect(about.length).toBeGreaterThan(0);
+    expect(about.every((f) => f["#d"]!.includes(head!))).toBe(true);
+    calls.length = asked.length = 0;
+  };
+  await same(first);
+  const two = await docOf(strokes(2), undefined, one.info.world);
+  two.info.parent = one.info.root;
+  const all = await cloud().save(two, rows);
+  await same(later);
+  await cloud().exact(all[0]!.event!);
+  expect(calls).toEqual(["open fg-v-…"]);
 });
 
 test("a slot of a form this Forge doesn't know shuts the world, and no save goes over it", async () => {

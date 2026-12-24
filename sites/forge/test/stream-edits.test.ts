@@ -3,7 +3,7 @@ import { holds, namesIn, numberOf, stampOf, type Made } from "../src/lasting-tab
 import { inOrder, packEdits, readEdits, readSlotHead } from "../src/stream-edits.js";
 import { missing, newest } from "../src/stream-open.js";
 import { Lasting, readWorld, writeWorld } from "../src/stream-state.js";
-import { Apart, NewerForm } from "../src/streamed.js";
+import { Apart, Gap, NewerForm } from "../src/streamed.js";
 import { palmBay } from "../src/palm-bay.js";
 import { checked } from "../src/library.js";
 import { normalize, stateRoot, type Recipe } from "../src/voxel/recipe.js";
@@ -132,12 +132,31 @@ test("what this Forge can't read is said, and never put onto a world", async () 
   for (const wrong of [{ ...o, v: 2 }, { ...o, edits: "AAAA" }, { ...o, on: "x" }, { ...o, upTo: { zz: 1 } }, { ...o, upTo: { ...o.upTo, [s.hand]: 99999 } }, null])
     await expect(readEdits(JSON.stringify(wrong)), JSON.stringify(wrong)?.slice(0, 80)).rejects.toBeInstanceOf(NewerForm);
   await expect(readEdits("{")).rejects.toThrow("This world has newer changes that this Forge can't read yet. Reload to get the newest Forge.");
+  // One that doesn't say what came before it.
+  await expect(readEdits(await packEdits(s.stamp, s.edits.map(({ prev, ...e }, i) => (i === 5 ? e : { ...e, prev }))))).rejects.toBeInstanceOf(NewerForm);
   const odd = structuredClone(s.edits);
   (odd[3].steps[0] as any)[1] = "cloud";
   await expect(readEdits(await packEdits(s.stamp, odd))).rejects.toBeInstanceOf(NewerForm);
   // Made on a version that isn't here, or on one that has lost its names.
   await expect(newest(base, s.edits.map((e) => ({ ...e, on: "0".repeat(64) })))).rejects.toBeInstanceOf(Apart);
   await expect(missing(s.edits, { recipe: s.start })).rejects.toBeInstanceOf(Apart);
+});
+
+test("an edit that is missing in the middle is seen, and one that another place has isn't missing", async () => {
+  const s = await session(rich(), 30, 5), base = { recipe: s.start, made: s.made }, mine = s.edits.filter((e) => e.by === s.hand);
+  expect(mine[0].prev).toBe(0);
+  for (const [i, e] of mine.entries()) if (i) expect(e.prev).toBe(numberOf(mine[i - 1].n).n);
+  // Each but the last of its author: nothing after that one says it was there.
+  const last = new Set([s.hand, s.bot].map((t) => s.edits.filter((e) => e.by === t).at(-1)!.n));
+  for (const e of s.edits.filter((e) => !last.has(e.n))) await expect(missing(s.edits.filter((o) => o !== e), base), e.n).rejects.toBeInstanceOf(Gap);
+  // This device has the first three, the account the first two and those after the third.
+  const [a, b, c, d, f] = mine, others = s.edits.filter((e) => e.by === s.bot || !mine.slice(0, 5).includes(e));
+  const got = await missing(inOrder([a, b, c], [a, b, d, f, ...others]), base);
+  expect(got.edits).toEqual(s.edits);
+  await expect(missing(inOrder([a, b], [a, b, d, f, ...others]), base)).rejects.toThrow("some of them are missing here");
+  // The one before stands in the version already.
+  const half = (await newest(base, s.edits.slice(0, 12)))!;
+  expect((await missing(s.edits.slice(12), half)).edits).toHaveLength(18);
 });
 
 test("a version that has them all needs none of them", async () => {
@@ -149,7 +168,7 @@ test("a version that has them all needs none of them", async () => {
 });
 
 test("what was built on something comes after it, whatever the clocks say", () => {
-  const e = (by: string, n: number, t: number) => ({ v: 1 as const, n: by + "-" + n, by, t, at: 100 - t, on: "", steps: [] }), a = "aaaaaaaa", b = "bbbbbbbb";
+  const e = (by: string, n: number, t: number) => ({ v: 1 as const, n: by + "-" + n, by, prev: n - 1, t, at: 100 - t, on: "", steps: [] }), a = "aaaaaaaa", b = "bbbbbbbb";
   const got = inOrder([e(a, 1, 1), e(a, 3, 5), e(a, 2, 3)], [e(b, 1, 1), e(b, 2, 4)], [e(a, 2, 3)]);
   expect(got.map((x) => x.n)).toEqual([a + "-1", b + "-1", a + "-2", b + "-2", a + "-3"]);
 });

@@ -97,6 +97,7 @@ export class Lasting {
   private from: string[];
   private told: World;
   private t = 0;
+  private last = new Map<string, number>();
   private constructor(r: Recipe, made: Made | undefined, who: Author, stamp: string, private record: boolean) {
     this.at = r;
     this.from = [stamp, ...(made?.from ?? [])].slice(0, MOST_FROM);
@@ -131,7 +132,9 @@ export class Lasting {
     this.told = now;
     if (!steps.length) return;
     const { name, kind } = this.names.authors.get(by)!;
-    return { v: 1, n: this.names.next(by), by, who: { name, kind }, t: ++this.t, at, on, steps };
+    const n = this.names.next(by), prev = this.last.get(by) ?? 0;
+    this.last.set(by, numberOf(n).n);
+    return { v: 1, n, by, who: { name, kind }, prev, t: ++this.t, at, on, steps };
   }
 }
 export { numberOf, type AnySort };
