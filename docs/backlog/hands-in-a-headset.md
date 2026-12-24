@@ -49,8 +49,9 @@ Today the headset's menu and its Menu button are painted over everything,
 hands included (read from the code, in the kit and in the Godot add-on; not
 looked at in a headset). The rule, in the owner's words above: hands and
 controllers are drawn after the menu and over it, wherever they are held.
-The menu is still drawn over the room. It is written into
-`docs/plans/headset-menu.md` with a check that can fail. A small kit PR,
+The menu is still drawn over the room. (Since kit 0.178.0, with one
+exception: [a said line over the wearing wrist](said-line-over-the-wrist.md).)
+It is written into `docs/plans/headset-menu.md` with a check that can fail. A small kit PR,
 needing nothing else settled.
 
 A thing held in the hand stays as it is drawn today, and is the owner's to

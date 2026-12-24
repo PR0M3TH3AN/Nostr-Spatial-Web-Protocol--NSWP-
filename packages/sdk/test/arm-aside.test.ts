@@ -5,6 +5,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { armPlace, type ArmKept } from "../src/arm-up.js";
 import { createConsole } from "../src/console.js";
 import { buildHeldHand } from "../src/held-hands.js";
+import { drawnLast, HANDS_ORDER } from "../src/input.js";
+import { SAID_LINE } from "../src/said-line.js";
 import { createControls } from "../src/ui/model.js";
 
 /**
@@ -42,7 +44,14 @@ async function worn(side: "left" | "right", keys: number, arm: Arm) {
   rig.add(camera, ...grips);
   scene.add(rig);
   const session = { inputSources: [] };
-  const renderer = { xr: { isPresenting: true, getControllerGrip: (i: number) => grips[i], getSession: () => session } } as unknown as THREE.WebGLRenderer;
+  // Where a tracked hand's joints hang, as input.ts draws them: one of each hand.
+  const joints = [new THREE.Group(), new THREE.Group()] as const;
+  for (const j of joints) {
+    j.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.01), new THREE.MeshBasicMaterial()));
+    drawnLast(j);
+    rig.add(j);
+  }
+  const renderer = { xr: { isPresenting: true, getControllerGrip: (i: number) => grips[i], getHand: (i: number) => joints[i], getSession: () => session } } as unknown as THREE.WebGLRenderer;
   const controls = createControls({ title: "The Gallery" });
   controls.addSection({ id: "travel", label: "Travel", icon: "door" });
   controls.add({ id: "grove", section: "travel", icon: "door", label: "The Grove", act: () => {} });
@@ -56,8 +65,13 @@ async function worn(side: "left" | "right", keys: number, arm: Arm) {
   const own = grips[side === "left" ? 0 : 1];
   ["left", "right"].forEach((handedness, i) => grips[i]!.dispatchEvent({ type: "connected", data: { handedness } } as never));
   grips[side === "left" ? 1 : 0].position.set(0.25 * other, 0.9, -0.2);
-  const held = buildHeldHand((await load(`controller-${side}.glb`)) as never, (await load(`hand-${side}.glb`)) as never, side, () => {});
+  const held = buildHeldHand((await load(`controller-${side}.glb`)) as never, (await load(`hand-${side}.glb`)) as never, side, drawnLast);
+  // In its pose, as input.ts draws it every frame: out of it, its wrist points away from the forearm.
+  held.pose(undefined);
   own.add(held.group);
+  const pressing = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.1), new THREE.MeshBasicMaterial());
+  drawnLast(pressing);
+  grips[side === "left" ? 1 : 0].add(pressing);
   const pose = (to: Arm, seconds = 1) => {
     gripOf(to, side).decompose(own.position, own.quaternion, new THREE.Vector3());
     for (let t = 0; t < seconds; t += 0.02) {
@@ -92,8 +106,8 @@ async function worn(side: "left" | "right", keys: number, arm: Arm) {
     }
     return found.map((f) => [0.15, 0.5, 0.85].map((k) => f[Math.floor(f.length * k)]!));
   };
-  /** Whether the hand or its controller is drawn over a point, from the eyes: both are drawn over the menu, near or far. */
-  const parts: THREE.Triangle[] = [];
+  /** Whether the hand or its controller is over a point, from the eyes, and drawn after what is there (`drawnAt`), near or far. */
+  const parts: { t: THREE.Triangle; of: THREE.Mesh }[] = [];
   held.group.updateMatrixWorld(true);
   held.group.traverse((o) => {
     const m = o as THREE.SkinnedMesh;
@@ -102,12 +116,12 @@ async function worn(side: "left" | "right", keys: number, arm: Arm) {
     if (m.isSkinnedMesh) m.skeleton.update();
     const at = Array.from({ length: m.geometry.getAttribute("position").count }, (_, i) => m.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(m.matrixWorld));
     const index = m.geometry.index;
-    for (let i = 0; i < index.count; i += 3) parts.push(new THREE.Triangle(at[index.getX(i)], at[index.getX(i + 1)], at[index.getX(i + 2)]));
+    for (let i = 0; i < index.count; i += 3) parts.push({ t: new THREE.Triangle(at[index.getX(i)], at[index.getX(i + 1)], at[index.getX(i + 2)]), of: m });
   });
   const spot = new THREE.Vector3();
-  const hidden = (p: THREE.Vector3) => {
+  const hidden = (p: THREE.Vector3, drawnAt = bar.renderOrder) => {
     const ray = new THREE.Ray(EYES.clone(), p.clone().sub(EYES).normalize());
-    return parts.some((t) => ray.intersectTriangle(t.a, t.b, t.c, false, spot) !== null);
+    return parts.some(({ t, of }) => of.renderOrder > drawnAt && ray.intersectTriangle(t.a, t.b, t.c, false, spot) !== null);
   };
   const measure = () => {
     const [arch, world] = ["nswp-arch", "nswp-world-tile"] as const;
@@ -129,9 +143,21 @@ async function worn(side: "left" | "right", keys: number, arm: Arm) {
     const up = middle("nswp-world-tile").sub(middle("nswp-arch")).normalize();
     const w = mesh.geometry.boundingBox ?? (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox!);
     const along = [0.27, 0.38, 0.5, 0.62, 0.73].map((u) => mesh.localToWorld(new THREE.Vector3(w.min.x + (w.max.x - w.min.x) * u, w.max.y - 0.012, 0)));
-    return { at: along[2]!.clone().sub(middle("nswp-arch")).dot(up), hidden: along.filter(hidden).length };
+    return { at: along[2]!.clone().sub(middle("nswp-arch")).dot(up), hidden: along.filter((p) => hidden(p, mesh.renderOrder)).length, covered: along.filter((p) => hidden(p, -1)).length };
   };
-  return { con, pose, measure, middle, line };
+  /** The place in the order of drawing of everything drawn under `of`, lowest and highest (the menu's own shown or not). */
+  const orders = (...of: THREE.Object3D[]) => {
+    const all: number[] = [];
+    for (const o of of) o.traverse((x) => void (((x as THREE.Mesh).isMesh || (x as THREE.LineSegments).isLineSegments) && x.name !== "nswp-said" && (x.visible || of[0] === con.group) && all.push(x.renderOrder)));
+    return [Math.min(...all), Math.max(...all)] as const;
+  };
+  const drawn = () => ({
+    menu: orders(con.group),
+    line: con.group.getObjectByName("nswp-said")!.renderOrder,
+    wearing: orders(held.group, joints[side === "left" ? 0 : 1]),
+    pressing: orders(pressing, joints[side === "left" ? 1 : 0]),
+  });
+  return { con, controls, pose, measure, middle, line, drawn, leave: () => con.update(0.02, camera, false) };
 }
 const ALL = { mount: "wrist", arch: 100, world: 100, eyes: "open,world", keys: 100, seen: true };
 
@@ -176,10 +202,57 @@ describe("the open menu on the side of the hand that presses", () => {
       for (const arm of [PALM_UP(0.1), PALM_DOWN]) {
         const got = (await worn(side, 6, arm)).line("You are in the room", "Everybody here hears you.");
         expect(got.hidden, `${side} ${arm}`).toBe(0);
+        // With the palm up the wrist is really there, between them and the eyes: it is the order that keeps them clear.
+        if (arm !== PALM_DOWN) expect(got.covered, `${side} ${arm}`).toBeGreaterThan(0);
         // Where it was before the menu slid: the menu's own middle there is 10.3 cm up the arm, the arch 8 cm.
         expect(got.at, `${side} ${arm}`).toBeGreaterThan(0);
         expect(got.at, `${side} ${arm}`).toBeLessThan(0.04);
       }
+  });
+
+  it("only the said line is over the wrist that wears the menu; the menu is under both hands, and the other hand is over all", async () => {
+    const LAST = [HANDS_ORDER, HANDS_ORDER + 1];
+    for (const side of ["left", "right"] as const) {
+      const w = await worn(side, 4, PALM_UP(0.1));
+      const usual = w.drawn();
+      expect([usual.wearing, usual.pressing], side).toEqual([LAST, [HANDS_ORDER, HANDS_ORDER]]);
+      w.line("You are in the room", "Everybody here hears you.");
+      const said = w.drawn();
+      expect(said.menu, side).toEqual(usual.menu);
+      expect(said.wearing[0], `${side}: over the menu`).toBeGreaterThan(said.menu[1]);
+      expect(said.line, `${side}: over the wrist`).toBeGreaterThan(said.wearing[1]);
+      expect(said.pressing, `${side}: over the line`).toEqual([HANDS_ORDER, HANDS_ORDER]);
+      expect(said.pressing[0]).toBeGreaterThan(said.line);
+      // The menu put away, the line is low in front of the eyes, under both hands. Open again: over the wrist.
+      w.con.press("open");
+      w.pose(PALM_UP(0.1), 0.1);
+      expect(w.drawn().wearing, `${side}: put away`).toEqual(LAST);
+      w.con.press("open");
+      w.pose(PALM_UP(0.1), 0.1);
+      expect(w.drawn().wearing[1], `${side}: open again`).toBeLessThan(said.line);
+      // The headset left with a line up.
+      w.leave();
+      expect(w.drawn().wearing, `${side}: left`).toEqual(LAST);
+    }
+  });
+
+  it("the hand is last again once the line is gone, and with the switch off it always is", async () => {
+    const now = vi.spyOn(performance, "now");
+    const w = await worn("left", 4, PALM_UP(0.1));
+    w.line("You are in the room");
+    expect(w.drawn().wearing[0]).toBeLessThan(HANDS_ORDER);
+    now.mockReturnValue(performance.now() + 60_000);
+    w.pose(PALM_UP(0.1), 0.1);
+    now.mockRestore();
+    expect(w.drawn().wearing[0]).toBe(HANDS_ORDER);
+    const kept = SAID_LINE.overWrist;
+    (SAID_LINE as { overWrist: boolean }).overWrist = false;
+    try {
+      expect(w.line("You are in the room").hidden).toBeGreaterThan(0);
+      expect(w.drawn().wearing[0]).toBe(HANDS_ORDER);
+    } finally {
+      (SAID_LINE as { overWrist: boolean }).overWrist = kept;
+    }
   });
 
   it("doesn't slide while it is open: not as the bar grows, nor as the arm turns and comes back", async () => {

@@ -175,6 +175,10 @@ menu is not drawn above the hands in VR."
   hands.
 - **That holds wherever the hand is,** nearer than the menu or reached past
   it. Nothing of the menu is ever drawn over a hand or a controller.
+- **One exception, since kit 0.178.0:** what the kit says while the menu
+  is open on an arm lies over the wrist that wears it, and under the other
+  hand (`docs/backlog/said-line-over-the-wrist.md`). The menu, its bar and
+  its buttons stay under both.
 - **The trial's check is widened** to the new menu: each hand at nine
   places over the sheet, three over the bar, one over the chat's panel,
   and one reached past the sheet.

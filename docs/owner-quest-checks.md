@@ -115,6 +115,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
+- **131. The words over your wrist** (two minutes; once the next kit release is live): in the Gallery, open the menu on your arm and
+  press **Refresh World**. The question lies over the wrist that wears the menu. Easy to read, and on the arm? See 131 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2768,6 +2770,27 @@ made-up headset only.
   over each other is the first thing to make cheaper.
 
 **Say:** whether it was sent, and at which place it felt worst.
+
+## 131. The words over your wrist (two minutes; once the next kit release is live)
+
+**What this is about.** With the menu open on your arm, short messages lie along that arm. Your hand was drawn over them, so the words
+nearest to the wrist were dim. Now they lie over the wrist that wears the menu. Your other hand, the menu and its buttons are as you
+wanted them on 24 November ("lets draw the hands last"): this is one exception to it, decided for you on 23 December, and yours to
+take back. It has been seen only in flat pictures, and those can't show what two eyes make of it.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Gallery and hold both controllers.
+
+1. Turn your left palm up before your chest and press the arch on your wrist. The menu opens on your arm.
+2. Find the **Help** tab and press **Refresh World**. If a question comes up along your arm, don't press again: it goes away by itself.
+   - **Right:** every word of it can be read, also the ones over your wrist.
+3. Look at the place where the words cross your wrist, with both eyes, and move the arm a little.
+   - **Right:** the words lie on the arm, like a label on a sleeve.
+   - **Wrong:** they seem to cut through the hand, float, or make you squint.
+4. Move your right hand over the words. It should cover them, as before.
+5. The same with the menu on your right arm.
+
+**Say:** is it easy to read with both eyes, and does it feel as if it lies on the arm or as if it cuts through the hand?
+A no is one small change back.
 
 ## 133. The Forge: settings for one water (three minutes; live since 2026-12-23, Forge 74b72c60)
 

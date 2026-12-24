@@ -243,7 +243,10 @@ try {
     return { hand, covered, first, row };
   }, [withMenu.toString("base64"), without.toString("base64"), lit]);
   /** The view with the menu and with it taken out, compared. */
+  // Not while the kit says something: that one line lies over the wrist that wears the menu (trials/said-over-wrist.mjs).
+  const nothingSaid = () => until(async () => !(await page.evaluate(() => window.__nswpTest.console.group.getObjectByName("nswp-said")?.visible)), 15000);
   const look = async (name, keepAs) => {
+    await nothingSaid();
     await menuShown(true);
     await page.waitForTimeout(220);
     await paint();

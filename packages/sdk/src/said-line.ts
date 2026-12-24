@@ -45,6 +45,11 @@ export const SAID_LINE = {
   settle: 0.35,
   /** Drawn after the menu (30) and before the hands (40). */
   order: 35,
+  /**
+   * On an arm, over the wrist that wears the menu and under the other hand (said-over-wrist.ts). The one exception to
+   * "the hands are drawn last". False: under both hands again, as before kit 0.178.0.
+   */
+  overWrist: true as boolean,
 } as const;
 
 /**
