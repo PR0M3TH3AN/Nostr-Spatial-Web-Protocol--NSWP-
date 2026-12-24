@@ -111,8 +111,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
-- **147. Typing is part of the menu** (four minutes; once the next kit release is live): in the Forge, menu, **Wavlake**, press the
-  search field, type a song and press Search. See 147 below.
+- **148. Typing is part of the menu** (four minutes; once the next kit release is live): in the Forge, menu, **Wavlake**, press the
+  search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
@@ -2932,7 +2932,7 @@ It has been tried with your account in a browser on a computer, and in a made-up
 
 **Say:** whether pointing and drawing felt exact, and whether anything took one press too many.
 
-## 147. Typing is part of the menu (four minutes; once the next kit release is live)
+## 148. Typing is part of the menu (four minutes; once the next kit release is live)
 
 You wrote on 23 December: "bitportal needs an integrated keyboard withreliable voice dictation built right into kit. this one in world
 space sucks", and "it should look like and intigrate with the bitportal menus." Not tried on a Quest.

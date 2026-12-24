@@ -10,12 +10,13 @@
  *
  * While it is out, a press is the pen's and nothing of the world's. Opening the menu gives the presses back, and
  * closing it goes on. A comment is written down in this browser as it is drawn (comment-book.ts), and until it is
- * sent or thrown away it shows as a pin, in this browser alone. With the tool away and no pins there is nothing in the
+ * sent or thrown away it shows as a pin, in this browser alone. Where the browser can't keep it, the sheet says so
+ * before anything is written, "Save for later" leaves the words on it, and sending needs no saving. With the tool away and no pins there is nothing in the
  * scene, no work in any frame, and no listener on the page.
  */
 import * as THREE from "three";
 import { COMMENT_LIMITS, type CommentMark, type Mm, type SpatialComment } from "@nswp/core";
-import { COMMENT_BOOK, createCommentBook, newCommentId, type CommentBook } from "./comment-book.js";
+import { COMMENT_BOOK, createCommentBook, newCommentId, type CommentBook, type CommentKept } from "./comment-book.js";
 import { COMMENT_COLOURS, commentPinHead, commentWidth, createCommentInk, type CommentInk } from "./comment-ink.js";
 import { createCommentReach, type CommentReach } from "./comment-reach.js";
 import { createCommentBoard, createCommentCard, type CommentBoard, type CommentButton, type CommentCard, type CommentSheetView } from "./comment-sheet.js";
@@ -58,6 +59,10 @@ export const COMMENT_TOOL_WORDS = {
   full: `${COMMENT_BOOK.most} comments wait here. Send or throw away one first.`,
   saved: "Saved in this browser. Its pin stays where you made it.",
   notKept: "This browser won't keep it. It is here until you leave.",
+  noRoom: "This browser's store is full. You can send, but not save.",
+  noStore: "This browser saves nothing here. You can still send.",
+  noRoomSave: "Not saved: this browser's store is full. Send it from here.",
+  noStoreSave: "Not saved: this browser keeps nothing here. Send it from here.",
   thrown: "Thrown away.",
   allThatFits: `That is all that fits: ${COMMENT_LIMITS.text} characters.`,
   sending: "Laying it ready…",
@@ -114,6 +119,10 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   let looking = false;
   let note = "";
   let sending = false;
+  /** Why this browser wouldn't keep the one in hand, or the next one; null where it does. */
+  let refused: "no-room" | "not-kept" | null = null;
+  /** The comment "Save for later" has already said that of: a second press puts it away as it is, for this visit. */
+  let toldOf = "";
   let menuUp = false;
   let session: XRSession | null = null;
   let gone = false;
@@ -142,17 +151,21 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     return bookNow;
   };
   let settling: ReturnType<typeof setTimeout> | null = null;
-  const keep = (): "kept" | "full" | "not-kept" => {
+  const heard = (how: CommentKept): CommentKept => {
+    refused = how === "no-room" || how === "not-kept" ? how : null;
+    return how;
+  };
+  const keep = (): CommentKept => {
     if (settling) clearTimeout(settling);
     settling = null;
-    return hand ? book().put(hand) : "kept";
+    return hand ? heard(book().put(hand)) : "kept";
   };
   /** The one in hand, changed: another comment from now, as far as whoever has the last one can tell. */
   const change = (to: Partial<SpatialComment>, soon = false) => {
     if (!hand) return;
     const was = hand.id;
     hand = { ...hand, ...to, id: newCommentId() };
-    book().put(hand, was);
+    heard(book().put(hand, was));
     if (soon) return;
     draw();
   };
@@ -295,6 +308,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   const open = (c: SpatialComment) => {
     if (hand) keep();
     [hand, stage, note, looking] = [c, "words", "", false];
+    heard(book().room());
     draw();
     refresh();
   };
@@ -363,8 +377,15 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   const save = () => {
     settleWords();
     const how = keep();
+    // Not kept: the words stay on the sheet, with why. Pressed again, it is put away for this visit.
+    if (hand && how !== "kept" && (how === "full" || toldOf !== hand.id)) {
+      toldOf = hand.id;
+      wordsMade?.stop();
+      [stage, looking, note] = ["words", false, how === "full" ? W.full : how === "no-room" ? W.noRoomSave : W.noStoreSave];
+      return refresh();
+    }
     putAway();
-    controls.say(how === "kept" ? W.saved : how === "full" ? W.full : W.notKept);
+    controls.say(how === "kept" ? W.saved : W.notKept);
   };
   const wentAcross = (id: string, sent: CommentSent) => {
     if (sent.ok) {
@@ -400,11 +421,12 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   // ---- The card and the board: one description of both.
   const view = (): CommentSheetView => {
     const inVr = presenting();
+    const cantSave = refused === "no-room" ? W.noRoom : refused ? W.noStore : "";
     if (stage === "draw") {
       const drawn = !!hand?.marks.length;
       return {
         title: looking && !inVr ? W.look : inVr ? W.pointVr : W.point,
-        note,
+        note: note || cantSave,
         buttons: [
           ...COMMENT_COLOURS.map((c): CommentButton => ({ id: `ink:${c.hex}`, label: c.name, swatch: c.hex, on: c.hex === (hand?.color ?? colour) })),
           { id: "air", label: air ? "Pen: in the air" : "Pen: on things", icon: "size", on: air },
@@ -420,7 +442,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     return {
       title: W.comment,
       words: { value: hand?.text ?? "", most: COMMENT_LIMITS.text, empty: W.ask },
-      note: note || (says ? "" : W.needsWords),
+      note: note || cantSave || (says ? "" : W.needsWords),
       buttons: [
         ...(w.canSpeak ? [{ id: "say", label: w.speaking === "listening" ? "Stop" : w.speaking === "asking" ? "Go ahead" : w.speaking === "kept" ? "Try again" : "Say it", icon: "mic", on: w.speaking === "listening", off: w.speaking === "working" || sending } satisfies CommentButton] : []),
         ...(inVr ? [{ id: "type", label: "Type it", icon: "note", off: sending } satisfies CommentButton] : []),
@@ -751,7 +773,10 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
       if (list.length >= COMMENT_BOOK.most) {
         open(list[0]!);
         note = W.full;
-      } else [stage, note, looking] = ["draw", "", false];
+      } else {
+        [stage, note, looking] = ["draw", "", false];
+        heard(book().room());
+      }
     }
     refresh();
     controls.signal("closeMenu");

@@ -69,7 +69,14 @@ How, set by the orchestrator the same day; BitAgents writes the contract:
 
 ## Still to come
 
-- The words stay on the card when they can't be saved, and can be sent without saving first.
+- Straight to a session of the person's choice: see above. The card's main button reads "Send to: <session>", the one used last. Which worlds are
+  ours is BitLogin's to say, by the address the browser gives; the kit keeps no list.
 - BitAgents shows the drawing close up; today it is small on a dark ground.
 - The kit's Speak key in the card, once it exists ([one-vr-keyboard](one-vr-keyboard.md)).
 - A Godot world's row.
+
+## A full store (2026-12-24)
+
+Found live in the Forge: in a browser whose store for the site is full, a comment can't be saved, and the person learned it
+only after they had said it. The Forge clears its own old copies. In the kit, for every world: the sheet says it as soon as
+the pen is out, "Save for later" leaves the words on the sheet with the reason, and "Send to an agent" needs no saving.

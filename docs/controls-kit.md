@@ -1333,6 +1333,8 @@ closes the menu, and then the pen has the presses:
 Then the words, said or typed, and **Send to an agent**, **Save for later** or **Throw away**. Sending only lays it ready in
 their BitAgents ([NSWP-19](../protocol/19-spatial-comments.md)); a guest can where their client's page is above the world.
 What isn't sent stays in this browser, for this world, at most 20: pins that only they see, and "Comments not sent" in the menu.
+Where the browser's store for the site is full, or it keeps nothing, the sheet says so as soon as the pen is out. **Save for later** then leaves
+the words on the sheet (a second press puts the comment away until they leave), and **Send to an agent** works as ever.
 
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 
