@@ -34,12 +34,15 @@ So the published side already has the parts, and building together already has t
 **Saving streams.** While somebody builds, the parts they changed go up in the background, a few at a time. There is no one moment when the
 whole map is sent. Pressing **Save** then only gives the state of that moment a name.
 
-1. **Parts.** A world is cut into the same parts for private saves and for visitors. Each part is a file named by its hash. A
-   save uploads only the parts that changed.
-2. **A version is a small list** of the parts it is made of. A checkpoint, a named version and "Save as a new world" are each a list
-   more. Parts that are the same are shared, so a checkpoint costs next to nothing.
+1. **Parts.** A world is cut into the same parts for private saves and for visitors. A save uploads only the parts that changed.
+   - **Published worlds** keep one file for each part, since visitors load them by nearness.
+   - **Private saves** put all changed parts of one save into **one file**, with the version's list in front. A person has a number of
+     uploads a day (100 with the BitLogin allowance, 20 without), so 40 files for a first save would be too many.
+2. **A version is a small list** of the parts it is made of: which file, where it starts, how long. A part from an earlier save is named in
+   the earlier file. A checkpoint, a named version and "Save as a new world" are each a list more. Parts that are the same are shared, so a
+   checkpoint costs next to nothing.
 3. **Edits since the last version** are kept beside it. They are written down at once on the device, go live to the others, and go
-   to the account in bundles of a few seconds. After a crash or a dead battery the world is the last version plus its edits.
+   to the account in bundles every few minutes. After a crash or a dead battery the world is the last version plus its edits.
 4. **Folding.** In a pause, or after so many edits, they are folded into new parts and a new list. Then they can go.
 
 **Not every part at every stroke:** one wide stroke touches many parts, and an account may sign 6 saves a minute and 60 an hour. The
@@ -60,6 +63,33 @@ one of Bellwater is 12,782. What one edit would send:
 - Without lasting numbers one deleted plant sends 25 of the 39 parts again, and more bytes than a whole save. They have to come first.
 - All parts together take more room than one whole save: 78,704 bytes against 56,128 in Palm Bay. That is made up from the second version on, since
   unchanged parts are shared. The list of parts comes on top of these figures.
+
+### A made-up day of building
+
+96 saves of 12 edits each on Palm Bay (plants added and taken out, digs, rooms), each save one file with its list, 28 bytes added for
+sealing each part. A model of the bytes, nothing was uploaded.
+
+| Builder works | 96 whole saves | 96 streamed saves | A later save | Files the newest version needs |
+|---|---|---|---|---|
+| in one place for an hour, then the next | 5,728 KB | 535 KB | 5 KB on average, 22 KB at most | 17, together 209 KB |
+| anywhere on the map | 5,703 KB | 514 KB | 5 KB on average, 27 KB at most | 36, together 289 KB |
+
+Old files keep parts that no longer count, so the newest version has to fetch more than its own 90 KB. Moving the last few parts out of files that are
+hardly used, whenever a save goes anyway, brings that to 12 or 13 files and 146 to 179 KB, for 1 to 4 % more upload.
+
+### What BitRelay says
+
+Read by its session from its code, not tried. It needs no change for this.
+
+- The edits since the last version are one sealed record that is written over each time, 128 KB at most.
+- With the allowance: edits at most every 2 minutes, a save in parts at most every 5 to 10. Without it: every 10 and every 30. The device keeps every
+  edit at once, so only a lost device costs those minutes.
+- The live edits between builders can't go through BitRelay. They need the kit's room or the Forge's own way.
+- An unchanged part is never sealed again: that would make a new file of it. The list says which key opens which part.
+- A file goes only when no version of **any** of the account's worlds names it, since "Save as a new world" shares files.
+- The file goes up first. The record that names it as the newest follows once the file is confirmed.
+- A co-editor's edits lie in their own storage, and they can delete them. So the owner's next save takes them in.
+- Who writes when, and how much, stays visible to others.
 
 ## Building together
 
@@ -97,7 +127,6 @@ These are hard to change later:
 ## To find out first
 
 - How many signatures the uploads need. One that covers several files at once would keep a steady stream within what a sign-in allows.
-- How many parts a day of building writes, against BitRelay's limits: 200 records a day, or 1,000 with a claimed account.
 - How long a world with 100, 1,000 and 5,000 edits since its last version takes to open. That says when to fold.
 - Two, four and eight people at once on a Quest.
 
