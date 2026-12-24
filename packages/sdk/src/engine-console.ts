@@ -189,7 +189,7 @@ function composeSheet(m: NonNullable<typeof sheetMade>): boolean {
   }
   for (const side of ["tabs-left", "tabs-right"]) {
     const b = boxAt(L, side, d.rowsScroll);
-    if (b) rows.push({ id: side, ...at(b), lit: null });
+    if (b) rows.push({ id: side, ...at(b), lit: lit([LOOK.tabs.tab.corners, LOOK.tabs.tab.corners, LOOK.tabs.tab.corners, LOOK.tabs.tab.corners]) });
   }
   const T = LOOK.tile.corners;
   for (const r of L.rows) {

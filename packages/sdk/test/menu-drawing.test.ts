@@ -455,6 +455,22 @@ describe("what a hand points at", () => {
     expect(swatch.some((x) => x.endsWith(`, ${fill})`))).toBe(false);
   });
 
+  it("the strip of tabs' two arrows as well", () => {
+    const many = view((c) => {
+      for (let i = 0; i < 16; i++) {
+        c.addSection({ id: `t${i}`, label: `A tab ${i}` });
+        c.add({ id: `in${i}`, section: `t${i}`, label: "Something", act });
+      }
+    });
+    const L = laySheet(many, "t8", { measure, width: 780, tabsScroll: 300 });
+    expect(L.more).toEqual({ left: true, right: true });
+    for (const id of ["tabs-left", "tabs-right"]) {
+      const { come } = change((hot) => drawn((g) => drawSheet(g, many, L, { scale: 1, hot })), id);
+      expect(come.some((x) => x.startsWith("line") && x.endsWith(`, ${edge}) ${line}`)), id).toBe(true);
+      expect(come.some((x) => x.startsWith("fill") && x.endsWith(`, ${fill})`)), id).toBe(true);
+    }
+  });
+
   it("never in the accent, which says what is open or on: nothing pointed at can be taken for that", () => {
     const [red, green, blue] = [1, 3, 5].map((i) => parseInt(v.theme.accent.slice(i, i + 2), 16));
     const accent = new RegExp(`rgba\\(${red}, ?${green}, ?${blue}`);

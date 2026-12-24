@@ -228,6 +228,12 @@ try {
   await close("lit-row-that-is-off");
   lit.on = await point(await rowOf("Written chat"));
   await close("lit-row-that-is-on");
+  // The arrow beside the tabs, where there are more of them than fit.
+  const arrow = (await point("tabs-right")) ?? (await point("tabs-left"));
+  if (arrow) {
+    lit.arrow = arrow;
+    await close("lit-arrow-beside-the-tabs");
+  }
   lit.close = await point("Close");
   await close("lit-close");
   check("each thing pointed at for its picture is a button", Object.values(lit).every((s) => s?.says === "button"), lit);

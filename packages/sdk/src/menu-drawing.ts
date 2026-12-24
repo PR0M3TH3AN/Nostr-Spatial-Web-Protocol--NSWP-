@@ -680,6 +680,8 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     }
     g.fillStyle = fade;
     g.fillRect(x, 1 + 2, M.width, stripBottom - 3);
+    const key = o.hot === `tabs-${side}` ? boxAt(L, `tabs-${side}`, 0) : null;
+    if (key) lightAimed(g, box, ink, key, LOOK.tabs.tab.corners);
     g.textAlign = side === "left" ? "left" : "right";
     textAt(side === "left" ? "‹" : "›", side === "left" ? x + M.inset : x + M.width - M.inset, (1 + 2 + stripBottom) / 2, font(scale, LOOK.text.icon), o.hot === `tabs-${side}` ? ink(1) : acc(1));
     g.textAlign = "left";

@@ -73773,6 +73773,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       g.fillStyle = fade;
       g.fillRect(x, 1 + 2, M.width, stripBottom - 3);
+      const key = o.hot === `tabs-${side}` ? boxAt(L2, `tabs-${side}`, 0) : null;
+      if (key) lightAimed(g, box, ink, key, SHEET_LOOK.tabs.tab.corners);
       g.textAlign = side === "left" ? "left" : "right";
       textAt(side === "left" ? "\u2039" : "\u203A", side === "left" ? x + M.inset : x + M.width - M.inset, (1 + 2 + stripBottom) / 2, font(scale, SHEET_LOOK.text.icon), o.hot === `tabs-${side}` ? ink(1) : acc(1));
       g.textAlign = "left";
@@ -74624,7 +74626,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     for (const side of ["tabs-left", "tabs-right"]) {
       const b = boxAt(L2, side, d.rowsScroll);
-      if (b) rows.push({ id: side, ...at(b), lit: null });
+      if (b) rows.push({ id: side, ...at(b), lit: lit([SHEET_LOOK.tabs.tab.corners, SHEET_LOOK.tabs.tab.corners, SHEET_LOOK.tabs.tab.corners, SHEET_LOOK.tabs.tab.corners]) });
     }
     const T2 = SHEET_LOOK.tile.corners;
     for (const r of L2.rows) {
