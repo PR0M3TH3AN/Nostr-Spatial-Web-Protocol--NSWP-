@@ -22,6 +22,9 @@ const check = (name, ok, got) => {
 mkdirSync(SHOTS, { recursive: true });
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 
+/** What was counted, in order; how long the arrival took comes when the kit knows it, so it is asked for by itself. */
+const counted = (sent, arrival) => sent.filter((b) => b.count && b.count.startsWith("world-") === arrival).map((b) => [b.count, b.a, b.b].filter(Boolean).join(" "));
+
 const open = async (site, o) => {
   const origin = `https://${site}.bitblocks.network`;
   const dist = join(NSWP, "sites", site, "dist");
@@ -59,7 +62,7 @@ const open = async (site, o) => {
     await page.waitForTimeout(1200);
   };
   await load();
-  return { ctx, page, sent, errors, load, names: () => sent.filter((b) => b.count).map((b) => [b.count, b.a, b.b].filter(Boolean).join(" ")) };
+  return { ctx, page, sent, errors, load, names: () => counted(sent, false), arrivals: () => counted(sent, true) };
 };
 /** The board as it stands on the screen: its corners and its three buttons, by the camera that draws it. */
 const board = (page) => page.evaluate(async () => {
@@ -127,6 +130,10 @@ try {
     check(`${site}, ${view}: nothing has gone yet`, v.sent.length === 0, v.sent);
     await press(v.page, "ok", touch);
     check(`${site}, ${view}: OK takes the board away, and the start is counted`, (await board(v.page)) === null && v.names().join() === `level-start ${site} ${view === "phone" ? "phone" : "desktop"}`, { board: await board(v.page), sent: v.sent });
+    const device = view === "phone" ? "phone" : "desktop";
+    check(`${site}, ${view}: the first picture is counted once, with the start`, v.arrivals().filter((n) => n.startsWith("world-drawn ")).length === 1 && !!v.arrivals()[0]?.endsWith(` ${device}`), v.arrivals());
+    await v.page.waitForTimeout(11000);
+    check(`${site}, ${view}: then how busy the page was, once, and no headset`, v.arrivals().filter((n) => n.startsWith("world-busy ")).length === 1 && v.arrivals().length === 2, v.arrivals());
     if (site === "tour") {
       await walkTour(v.page);
       const want = ["looking", "moving", "doors", "before-you-go", "home"].map((a) => `level-area tour.${a}`);

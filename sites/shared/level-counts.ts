@@ -1,7 +1,7 @@
 /**
  * Daily counts of our own levels (the Tour, the Arcade): whether people start, how far they get, whether they finish,
- * and how smoothly it ran in a headset. Each is a name and at most two words from fixed lists, added to a day's total.
- * Nothing says who, where they stood, or that two counts belong together.
+ * how smoothly it ran in a headset, and how long the arrival took (the kit's `onArrivalTimed`). Each is a name and at
+ * most two words from fixed lists, added to a day's total. Nothing says who, where they stood, or that two counts belong together.
  *
  * BitPulse's own script (`usage-client.js` beside each world's main.ts) does the sending, and refuses any name or word
  * that isn't on its list. It sends nothing on another address, with Do Not Track or Global Privacy Control on, once
@@ -9,6 +9,7 @@
  * arrival, once, with the rest one press away; the switch is a row in the menu's View tab.
  */
 import * as THREE from "three";
+import { onArrivalTimed } from "nswp-sdk/three";
 import type { WorldKit } from "./world.js";
 
 type Usage = { enabled(): boolean; setEnabled(on: boolean): void };
@@ -16,6 +17,9 @@ export interface UsageClient {
   install(o: { app: "worlds"; surface: string; eligible(): boolean }): Usage;
   count(name: string, a: string, b?: string): void;
   played(ms: number): string | undefined;
+  /** A time from the page's start to a first picture, and long tasks added up, each as a step; nothing for what is no time. */
+  arrived(ms: number): string | undefined;
+  busy(ms: number): string | undefined;
   words: string;
   /** The same in a sentence or two, for a small notice with the whole text one press away. */
   shortWords: string;
@@ -44,6 +48,9 @@ export const deviceWord = (agent: string): string =>
   : /BitBrowser|Wolvic|OculusBrowser|Quest|\bVR\b/i.test(agent) ? "unknown"
   : /Android|iPhone|iPad|\bMobile\b/i.test(agent) ? "phone"
   : "desktop";
+
+/** For how long an arrival took, BitBrowser has a word of its own: "quest-3s" is the Quest's own browser there. */
+export const arrivalDevice = (agent: string): string => (/BitBrowser|Wolvic/i.test(agent) ? "bitbrowser" : deviceWord(agent));
 
 export const shareWord = (part: number): string => (part > 0.95 ? "over-95" : part >= 0.8 ? "80-95" : part >= 0.5 ? "50-80" : "under-50");
 
@@ -173,6 +180,12 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
         kit.controls.add();
         kit.controls.say(usage.enabled() ? "Daily counts on" : "Daily counts off");
       },
+    });
+
+    // Both worlds are whole before their first picture (`build` waits for nothing), so none asks for `arrivalWaits`.
+    onArrivalTimed((figure, ms) => {
+      const step = figure === "busy" ? client.busy(ms) : client.arrived(ms);
+      if (step) client.count(`world-${figure}`, step, arrivalDevice(navigator.userAgent));
     });
 
     /** Stands until it is answered, or this visit is over. In view for ten seconds, its words have been shown. */

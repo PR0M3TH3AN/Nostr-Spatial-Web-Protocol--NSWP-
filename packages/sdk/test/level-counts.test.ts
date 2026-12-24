@@ -7,11 +7,15 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { boardPlace, boardPress, countLevel, deviceWord, shareWord, Smoothness } from "../../../sites/shared/level-counts.js";
+import { arrivalDevice, boardPlace, boardPress, countLevel, deviceWord, shareWord, Smoothness } from "../../../sites/shared/level-counts.js";
+
+/** The kit's own part (arrival-time.ts, tested there): it gives each figure once, those known already at once. */
+const arrival = vi.hoisted(() => ({ known: [] as [string, number][], hear: (_figure: string, _ms: number) => {} }));
+vi.mock("nswp-sdk/three", () => ({ onArrivalTimed(run: typeof arrival.hear) { for (const [figure, ms] of arrival.known) run(figure, ms); arrival.hear = run; return () => {}; } }));
 
 const script = (site: string) => readFileSync(fileURLToPath(new URL(`../../../sites/${site}/src/usage-client.js`, import.meta.url)), "utf8");
 
-function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dnt?: boolean; webdriver?: boolean; unseen?: boolean } = {}) {
+function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dnt?: boolean; webdriver?: boolean; unseen?: boolean; agent?: string } = {}) {
   let clock = 0;
   const sent: Record<string, string>[] = [];
   const kept = new Map<string, string>([...(o.told ? [["bitpulse.usage.words", "3"]] : []), ...(o.unseen ? [["nswp:unseen", "1"]] : [])] as [string, string][]);
@@ -22,7 +26,7 @@ function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dn
   const globals = {
     window, document, innerWidth: 1600, innerHeight: 900,
     location: { origin: o.origin ?? `https://${site}.bitblocks.network`, ancestorOrigins: [] },
-    navigator: { userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/150", doNotTrack: o.dnt ? "1" : null, webdriver: !!o.webdriver },
+    navigator: { userAgent: o.agent ?? "Mozilla/5.0 (X11; Linux x86_64) Chrome/150", doNotTrack: o.dnt ? "1" : null, webdriver: !!o.webdriver },
     localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) },
     performance: { now: () => clock },
     fetch: (_url: string, init: { body: string }) => (sent.push(JSON.parse(init.body)), Promise.resolve()),
@@ -52,7 +56,11 @@ function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dn
     look(seconds: number) { for (let i = 0; i < seconds * 10; i++) { clock += 100; for (const c of [...scene.children]) (c as THREE.Mesh).onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never); } },
   };
 }
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  arrival.known = [];
+  arrival.hear = () => {};
+});
 
 describe("a visitor told before", () => {
   it("walks the Tour: each part once, the finish with its time, and the door", () => {
@@ -85,6 +93,29 @@ describe("a visitor told before", () => {
     v.wait(1);
     expect(v.row()!.on()).toBe(false);
     expect(v.sent).toEqual([]);
+  });
+});
+
+describe("how long the arrival took", () => {
+  const BITBROWSER = "Mozilla/5.0 (Linux; Android 10; K) Chrome/150.0.0.0 Mobile VR BitBrowser/1.5";
+  it.each(["tour", "arcade"] as const)("counts each figure the kit gives in %s, as a step, with BitBrowser by its name", (site) => {
+    arrival.known = [["drawn", 1200]];
+    const v = visit(site, { told: true, agent: BITBROWSER });
+    arrival.hear("headset", 2100);
+    arrival.hear("busy", 0);
+    expect(v.names()).toEqual(["world-drawn 700ms-1.5s bitbrowser", "world-headset 1.5-3s bitbrowser", "world-busy none bitbrowser"]);
+  });
+  it("waits for the words like every other count, and sends nothing for a figure that isn't one or isn't given", () => {
+    arrival.known = [["drawn", 9000]];
+    const v = visit("tour");
+    v.wait(1);
+    arrival.hear("busy", NaN);
+    expect(v.sent).toEqual([]);
+    v.panel()!.onPress(0.2, 0.9);
+    expect(v.names()).toEqual(["world-drawn over-8s desktop", "level-start tour desktop"]);
+  });
+  it("names the Quest's own browser as one, and BitBrowser before the headset it says", () => {
+    expect([arrivalDevice("X11; Linux x86_64; Quest 3S) OculusBrowser/40"), arrivalDevice("Android 14; Quest 3S) VR BitBrowser/1.5"), arrivalDevice("Android 15 Mobile")]).toEqual(["quest-3s", "bitbrowser", "phone"]);
   });
 });
 
