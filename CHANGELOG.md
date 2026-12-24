@@ -8,6 +8,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
   memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. The heights of all other pieces are worked out
   about twice as fast, without keeping anything. The ground is the same to the last bit.
+- **Forge: smoothing a hill leaves the cave below it alone.** From above, Smooth used to reach down and fill or squeeze a cave a few metres under the
+  ground. Where one lies within its reach the brush now ends above the cave's ceiling, also in the middle of a stroke, and says so when it gets much
+  smaller. With too little ground over the cave it changes nothing and says why. Everywhere else, and in every world saved before, it is as it was.
+- **Forge: a button says that it changes what is there** (`sites/forge/src/comment-pen.ts`, `dialogue-tools.ts`, `ranger-tools.ts`, `worlds.ts`). In the headset a field opens with what it holds, so that one wrong word can be corrected. A spoken comment's button said "Type it anew" and is now "Change the words"; "New line", "New reply", "New greeting" and a kept version's "Another name" now begin with "Change the". Clear on the keyboard starts over.
 
 ## 0.182.0
 
