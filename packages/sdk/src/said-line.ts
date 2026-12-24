@@ -17,6 +17,8 @@
  * strip's More does (the orchestrator, 2026-12-15: "VR is the point: the headset should be able to read the rest too").
  * And More gives way to a door or a button behind it, which is what they came for (`SAID_MORE`, menu-aim.ts): just
  * arrived, a near door's middle is behind this line, and a press meant for it read out the rest (BitPortal, 2026-12-24).
+ * A line of more than three rows with nothing behind More gets a More of its own: cut short, the end of what it said about
+ * money was lost.
  *
  * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
  */
@@ -34,7 +36,7 @@ export const SAID_LINE = {
   /** How wide, in metres, and in the canvas's own pixels (the menu's words come out a little larger than the sheet's). */
   wide: 0.36,
   px: 360,
-  /** The most rows a long line wraps to; past that it ends in "…". */
+  /** The most rows a long line wraps to; past that it ends in "… More", which shows the rest. */
   rows: 3,
   /** The most rows the whole of a line takes once its More is pressed (the room's notice is six). */
   opened: 8,
@@ -128,6 +130,8 @@ export function createSaidLine(controls: Controls): SaidLine {
   /** The rest of the words, behind More, and whether More has been pressed. */
   let more = "";
   let opened = false;
+  /** The words alone take more rows than a line has: they have a More too, which shows them whole. */
+  let long = false;
   /** How much of the plane's height the painted box takes, from its top: 0 to 1. */
   let painted = 1;
   /** Where the word More can be pressed, in parts of the plane from its top left. */
@@ -155,25 +159,29 @@ export function createSaidLine(controls: Controls): SaidLine {
     c.clearRect(0, 0, SAID_LINE.px, canvas.height / SHARP);
     c.font = `500 ${TEXT}px ${LOOK.text.family}`;
     const room = SAID_LINE.px - 2 * PAD[1] - 4;
-    const rows: string[] = [];
-    let line = "";
-    // A line with the rest behind More ends in "More", in the accent: the word to press.
-    const asks = !!more && !opened;
-    const most = opened ? SAID_LINE.opened : SAID_LINE.rows;
-    for (const word of `${words}${asks ? " More" : ""}`.replace(/\s+/g, " ").trim().split(" ")) {
-      const next = line ? `${line} ${word}` : word;
-      if (!line || c.measureText(next).width <= room) line = next;
-      else {
-        rows.push(line);
-        line = word;
+    const wrap = (text: string): string[] => {
+      const rows: string[] = [];
+      let line = "";
+      for (const word of text.replace(/\s+/g, " ").trim().split(" ")) {
+        const next = line ? `${line} ${word}` : word;
+        if (!line || c.measureText(next).width <= room) line = next;
+        else {
+          rows.push(line);
+          line = word;
+        }
       }
-    }
-    if (line) rows.push(line);
+      if (line) rows.push(line);
+      return rows;
+    };
+    const most = opened ? SAID_LINE.opened : SAID_LINE.rows;
+    long = !opened && wrap(words).length > most;
+    // A line with the rest behind More ends in "More", in the accent: the word to press.
+    const asks = (!!more || long) && !opened;
+    const rows = wrap(`${words}${asks ? " More" : ""}`);
     if (rows.length > most) {
       rows.length = most;
-      let last = rows[most - 1]!;
-      // Cut short, it still ends in the word to press.
       const end = asks ? "… More" : "…";
+      let last = rows[most - 1]!;
       while (last && c.measureText(`${last}${end}`).width > room)
         last = last.slice(0, -1);
       rows[most - 1] = `${last.trimEnd()}${end}`;
@@ -235,7 +243,7 @@ export function createSaidLine(controls: Controls): SaidLine {
   });
   // More pressed, here or on the menu's own strip (`said:more`): the rest in place, for as long as the whole needs.
   controls.onSignal((name) => {
-    if (name !== "said:more" || !more || opened || !words) return;
+    if (name !== "said:more" || !(more || long) || opened || !words) return;
     opened = true;
     words = sayWhole(words, more);
     until = now() + sayStays(words) / 1000;
@@ -249,17 +257,17 @@ export function createSaidLine(controls: Controls): SaidLine {
       return words;
     },
     get pressable() {
-      return !!more && !opened && !!words && object.visible;
+      return (!!more || long) && !opened && !!words && object.visible;
     },
     hit(raycaster) {
-      if (!(more && !opened && words && object.visible)) return false;
+      if (!((more || long) && !opened && words && object.visible)) return false;
       hits.length = 0;
       THREE.Mesh.prototype.raycast.call(object, raycaster, hits);
       const on = hits.find(({ uv }) => !!uv && uv.x >= moreAt.x && uv.x <= moreAt.x + moreAt.w && 1 - uv.y >= moreAt.y && 1 - uv.y <= moreAt.y + moreAt.h);
       if (on) noteHit(raycaster, on);
       return !!on;
     },
-    board: () => (more && !opened && words && object.visible ? { surface: object, width: 1, height: 1, boxes: [{ id: SAID_MORE, ...moreAt, careful: true }], areas: [moreAt], menu: false } : null),
+    board: () => ((more || long) && !opened && words && object.visible ? { surface: object, width: 1, height: 1, boxes: [{ id: SAID_MORE, ...moreAt, careful: true }], areas: [moreAt], menu: false } : null),
     update(dt, head, facing, parent, presenting, beside) {
       if (!presenting || !words) {
         object.visible = false;

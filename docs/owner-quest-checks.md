@@ -118,6 +118,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
+- **132. "More" at the end of a long message** (one minute; once kit 0.178.0 is live): with the menu open, press **Only load
+  files from hosts I use** in **People**. Point at **More** and press: the whole text shows, and goes away by itself. See 132 below.
 - **74. BitBrowser with no questions** (five minutes; build bitbrowser-noask3, not yet tried in a headset): see 74 below.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
 - **77. The menu on your arm, and the same HUD everywhere** (five minutes; live since kit 0.149.0): what you asked for on
@@ -2756,6 +2758,21 @@ The six steps are in point 5e of [the short list](owner-checklist.md). They have
 - **Known:** in the hangar, lines such as "Could not regroup" show only while the menu on your wrist is open. A mend is being tested.
 
 **Say:** which of the six wasn't right.
+
+## 132. "More" at the end of a long message (one minute; once the next kit release is live)
+
+**What this is about.** In a headset a message has room for three rows. A longer one was cut there, and the rest was lost. Now it ends
+in **More**, which shows the rest. It has not been seen in a real headset yet.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Gallery and open the menu on your arm.
+
+1. Find the **People** tab and press **Only load files from hosts I use**. A message comes up along your arm and ends in **More**.
+2. Point at the word **More** and press the trigger.
+   - **Right:** the whole message shows in the same place, a few rows longer, and **More** is gone.
+3. Do nothing. After some seconds the message goes away by itself.
+4. Press **Only load files from hosts I use** once more, so that it is set as you had it.
+
+**Say:** could you hit **More** easily, did the whole text show, and did it stay long enough to read?
 
 ## 130. The Forge: the speed test with a river mouth and a lake (three minutes, in BitBrowser; live since 2026-12-23, Forge 02f9c112)
 

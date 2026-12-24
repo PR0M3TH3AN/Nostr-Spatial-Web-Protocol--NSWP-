@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Euler, Group, Quaternion, Vector3, Raycaster } from "three";
+import { Euler, Group, type PlaneGeometry, Quaternion, Vector3, Raycaster } from "three";
 import { createControls } from "../src/ui/model.js";
 import { boardPoint } from "../src/menu-aim.js";
 import { createSaidLine, SAID_LINE } from "../src/said-line.js";
@@ -67,6 +67,45 @@ it("lies along a menu on the arm, below its lower edge, and stands upright under
     line.update(.02, head, look, menu, true, { at, up: false, lies: null });
     line.object.updateWorldMatrix(true, false);
     expect(new Vector3(0, 1, 0).applyQuaternion(line.object.getWorldQuaternion(new Quaternion())).y).toBeCloseTo(1);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("a line longer than three rows ends in a More of its own, which shows it whole; one that fits has none", () => {
+  const controls = createControls({ title: "Grove" });
+  const rows: string[] = [];
+  const context = new Proxy({ measureText: (s: string) => ({ width: s.length * 7.2 }), clearRect: () => void (rows.length = 0), fillText: (t: string) => void rows.push(t) }, {
+    get: (target, key) => Reflect.get(target, key) ?? (() => {}),
+  });
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
+  try {
+    const line = createSaidLine(controls);
+    const menu = new Group();
+    menu.add(line.object);
+    const head = new Vector3(0, 1.6, 0), look = new Vector3(0, 0, -1);
+    const shown = () => rows.join(" ").replace(/\s+/g, " ");
+    const long = "What you paid stays counted and is finished under Purchases on BitLogin's own page. This costs 2,500 sats, and in VR a purchase can be up to 1,000 sats. Raise your limit there, or finish it there.";
+    controls.say(long);
+    line.update(.02, head, look, menu, true, null);
+    expect(shown()).toMatch(/… More$/);
+    expect(line.pressable).toBe(true);
+    // Pressed on that word, as a More with something behind it is, and nowhere else.
+    const { x, y, w, h } = line.board()!.boxes[0]!;
+    line.object.updateWorldMatrix(true, false);
+    const at = (u: number, v: number) => {
+      const { width, height } = (line.object.geometry as PlaneGeometry).parameters;
+      const to = line.object.localToWorld(new Vector3((u - .5) * width, (.5 - v) * height, 0));
+      return line.hit(new Raycaster(head, to.sub(head).normalize()));
+    };
+    expect(at(x + w / 2, y + h / 2)).toBe(true);
+    expect(at(.5, .03)).toBe(false);
+    controls.signal("said:more");
+    expect(shown()).toBe(long);
+    expect(line.pressable).toBe(false);
+    expect(line.board()).toBe(null);
+    controls.say("Refresh now? This leaves VR and loads the world again. Press again to go on, or do nothing to stay.");
+    line.update(.02, head, look, menu, true, null);
+    expect(shown()).toMatch(/or do nothing to stay\.$/);
+    expect(line.pressable).toBe(false);
   } finally { vi.unstubAllGlobals(); }
 });
 
