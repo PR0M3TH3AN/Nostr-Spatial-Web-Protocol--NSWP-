@@ -61085,6 +61085,23 @@ void main() {
     pinchesTaken.delete(source);
   }
 
+  // packages/sdk/src/speak-room.ts
+  function createRoomMic() {
+    let track = null;
+    let hushed = false;
+    return {
+      track: () => track,
+      take(next) {
+        track = next;
+        if (track) track.enabled = !hushed;
+      },
+      hush(on4) {
+        hushed = on4;
+        if (track) track.enabled = !on4;
+      }
+    };
+  }
+
   // packages/sdk/src/alloy.ts
   var SKY_GLSL = `
 vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
@@ -66835,7 +66852,7 @@ void main() {
     let roomName = null;
     let roomOpen = false;
     let sendTimer;
-    let micTrack = null;
+    const roomMic = createRoomMic();
     let offsetApplied = false;
     let arriving = null;
     let clock = 0;
@@ -67950,7 +67967,8 @@ void main() {
         const a = avatars.get(m.pubkey);
         if (a) attachAudio(a, stream);
       });
-      if (micTrack) await s.setMicrophone(micTrack);
+      const mic = roomMic.track();
+      if (mic) await s.setMicrophone(mic);
       if (version !== joinVersion) return;
       sendTimer = setInterval(() => {
         if (session2 !== s) return;
@@ -67980,7 +67998,7 @@ void main() {
         return !!roomName && !roomOpen;
       },
       get micOn() {
-        return !!micTrack;
+        return !!roomMic.track();
       },
       get screenOn() {
         return !!screenTrack;
@@ -68019,9 +68037,10 @@ void main() {
       },
       join,
       leave,
+      speaking: roomMic,
       async setMicrophone(track) {
-        if (!track && micTrack) micTrack.stop();
-        micTrack = track;
+        if (!track) roomMic.track()?.stop();
+        roomMic.take(track);
         await session2?.setMicrophone(track);
         changed();
       },

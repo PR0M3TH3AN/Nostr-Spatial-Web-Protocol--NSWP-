@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Speaking to the keyboard: said once, and not to the room** (`packages/sdk/src/listen.ts`, `packages/sdk/src/speech.ts`). The kit records and keeps the sound until its words are there: where one listener fails, the next gets the same recording, and where all do, pressing Speak tries again. Words come at each pause. While someone speaks to the keyboard the room doesn't hear them, the keyboard says so, and the room hears them again as they finish. A page of your own sets `panels.keyboard.voice.room = presence.speaking`. BitBrowser can be a listener, from its release that has it.
+
 ## 0.179.0
 
 - **The kit's plugin, cut for kit 0.179.0** (`plugins/bitportal-kit/`, version 0.179.0): nothing in it changed since kit 0.178.0, so there is nothing new to publish.

@@ -14,7 +14,15 @@
  * Their own computer is preferred whenever it is there. Whatever was said
  * comes back as plain words on one line: speaking types, and never presses
  * Enter.
+ *
+ * What can be handed a recording is a listener (listen.ts): BitBrowser on the
+ * headset, a Bridge. There the kit records, keeps it until the words are there,
+ * and hands it to the next where one fails. A browser's own recognition opens
+ * the microphone itself, so it is used only where no listener is.
  */
+import { cleanSpoken, hearWith, LISTEN_MOST_S, LISTEN_ORDER, soundTo16k, type Hearsay, type Listener } from "./listen.js";
+import { onHeadsetListener } from "./listen-headset.js";
+export { cleanSpoken } from "./listen.js";
 
 /** Samples as a microphone gives them, turned into 16-bit at the rate a recogniser wants. Each new sample is the average of the old ones it covers. */
 export function toPcm16(samples: Float32Array, fromRate: number, toRate = 16000): Int16Array {
@@ -34,16 +42,6 @@ export function toPcm16(samples: Float32Array, fromRate: number, toRate = 16000)
     out[i] = Math.round(v * 32767);
   }
   return out;
-}
-
-/** Words as they may be typed: one line, nothing hidden. */
-export function cleanSpoken(text: string): string {
-  return text
-    .normalize("NFC")
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 2000);
 }
 
 export interface Hearing {
@@ -105,6 +103,47 @@ export async function recordVoice(maxSeconds = 90): Promise<{ stop(): Promise<In
     },
     cancel: end,
   };
+}
+
+/**
+ * The microphone, open: 16,000 samples a second as they come. `track` is one that is open already (a room's), and is
+ * copied, so that the room's can be hushed without silencing this. `lost` is told where the microphone goes away.
+ */
+export async function openSpeakMic(o: { track: MediaStreamTrack | null; onSound(sound: Int16Array): void; lost(): void }): Promise<{ close(): void }> {
+  const stream = o.track ? new MediaStream([o.track.clone()]) : await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const end = () => stream.getTracks().forEach((t) => t.stop());
+  try {
+    // A copy keeps whether its first was hushed: this one is heard.
+    for (const t of stream.getTracks()) t.enabled = true;
+    const ctx = new AudioContext();
+    const source = ctx.createMediaStreamSource(stream);
+    // As in `recordVoice`: the old way to read samples, which needs no file of its own.
+    const reader = ctx.createScriptProcessor(4096, 1, 1);
+    const quiet = ctx.createGain();
+    quiet.gain.value = 0;
+    const to16k = soundTo16k(ctx.sampleRate);
+    let closed = false;
+    reader.onaudioprocess = (e) => !closed && o.onSound(to16k(e.inputBuffer.getChannelData(0)));
+    stream.getTracks()[0]?.addEventListener("ended", () => !closed && o.lost());
+    source.connect(reader);
+    reader.connect(quiet);
+    quiet.connect(ctx.destination);
+    void ctx.resume?.();
+    return {
+      close() {
+        if (closed) return;
+        closed = true;
+        reader.onaudioprocess = null;
+        source.disconnect();
+        reader.disconnect();
+        end();
+        void ctx.close();
+      },
+    };
+  } catch (e) {
+    end();
+    throw e;
+  }
 }
 
 /** The visitor's own computer, through a connection that will turn sound into words. */
@@ -228,34 +267,58 @@ export async function browserVoice(lang: string, scope: unknown = globalThis): P
   };
 }
 
-export type VoiceState = "idle" | "asking" | "listening" | "working";
+/** "kept": nothing could make words of it, and the recording waits for another try. */
+export type VoiceState = "idle" | "asking" | "listening" | "working" | "kept";
+
+/** The room a visitor is in, as Speak needs it: they are not heard there while they speak to the keyboard. */
+export interface SpeakRoom {
+  /** The microphone the room hears them through now, or null where it is off. */
+  track(): MediaStreamTrack | null;
+  /** True while they speak to the keyboard. False puts it back as it was. */
+  hush(on: boolean): void;
+}
 
 export interface Voice {
   /** Offer another way to turn speech into words. Returns how to take it back. */
-  add(source: VoiceSource): () => void;
+  add(source: VoiceSource | Listener): () => void;
   /** The one that would be used now: the visitor's own devices first. Null when there is none. */
-  readonly source: VoiceSource | null;
+  readonly source: { readonly name: string; readonly private: boolean } | null;
   readonly state: VoiceState;
+  /** The room they are in, to be hushed while they speak to the keyboard, and its microphone used. */
+  room: SpeakRoom | null;
+  /** The world's own few names ("Bellwater"), for listeners that can be told what to expect. */
+  names: readonly string[];
   /**
-   * The one button: start listening, or finish. `onText` gets the words;
-   * `say` gets a line to show the visitor about what is happening. The first
-   * time a source that sends sound away would be used, it asks, and a second
-   * press goes ahead.
+   * The one button: start listening, or finish. `onText` gets the words, a
+   * stretch at a time as each is settled; `onWords` the ones that may still
+   * change. `say` gets a line to show the visitor about what is happening. The
+   * first time a source that sends sound away would be used, it asks, and a
+   * second press goes ahead.
    */
-  toggle(o: { onText(text: string): void; say(message: string): void }): void;
+  toggle(o: { onText(text: string): void; onWords?(text: string): void; say(message: string): void }): void;
   cancel(): void;
   /** Be told when the state or the sources change. Returns how to stop being told. */
   subscribe(fn: () => void): () => void;
 }
 
 const AGREED = "nswp:speech-may-leave";
+const isListener = (s: VoiceSource | Listener): s is Listener => "start" in s;
+const HUSHED = " The room can't hear you now.";
+/** Said last, so that a word's end isn't cut off: one more piece from the microphone, or this long. */
+const SPEAK_TAIL_MS = 200;
 
-export function createVoice(o: { lang?: string; storage?: Pick<Storage, "getItem" | "setItem"> | null; browser?: Promise<VoiceSource | null> } = {}): Voice {
+export function createVoice(
+  o: { lang?: string; storage?: Pick<Storage, "getItem" | "setItem"> | null; browser?: Promise<VoiceSource | null>; /** For tests: how the microphone is opened. */ mic?: typeof openSpeakMic; /** False: BitBrowser isn't asked. */ headset?: boolean } = {},
+): Voice {
   const lang = o.lang ?? (typeof navigator === "undefined" ? "en" : navigator.language || "en");
   const sources: VoiceSource[] = [];
+  const listeners: Listener[] = [];
   const heard = new Set<() => void>();
   let state: VoiceState = "idle";
   let hearing: Hearing | null = null;
+  let hearsay: Hearsay | null = null;
+  /** Ends the recording: the room hears them again, at once. Nothing where none is going on. */
+  let endRecording: (now?: boolean) => void = () => {};
   let askedAt = 0;
   let storage: Pick<Storage, "getItem" | "setItem"> | null = null;
   try {
@@ -268,69 +331,237 @@ export function createVoice(o: { lang?: string; storage?: Pick<Storage, "getItem
     state = next;
     tell();
   };
+  const agreed = () => {
+    try {
+      return storage?.getItem(AGREED) === "yes";
+    } catch {
+      return false;
+    }
+  };
+  /** The listeners that may be used unasked. One that sends sound away is asked about first, as a source is. */
+  const mayHear = () => listeners.filter((l) => l.stays !== "away" || agreed());
   const pick = () => sources.find((s) => s.private) ?? sources[0] ?? null;
-  const add = (source: VoiceSource) => {
-    sources.push(source);
+  const add = (source: VoiceSource | Listener) => {
+    const list: (VoiceSource | Listener)[] = isListener(source) ? listeners : sources;
+    list.push(source);
     tell();
     return () => {
-      const at = sources.indexOf(source);
-      if (at >= 0) sources.splice(at, 1);
+      const at = list.indexOf(source);
+      if (at >= 0) list.splice(at, 1);
       tell();
     };
   };
   void (o.browser ?? browserVoice(lang)).then((b) => b && add(b));
+  if (o.headset !== false) {
+    let gone: (() => void) | null = null;
+    onHeadsetListener((l) => {
+      gone?.();
+      gone = l && add(l);
+    });
+  }
 
-  return {
+  /** The room doesn't hear them from now on, until the returned function is called; calling it again does nothing. */
+  const hushRoom = (): { line: string; hear(): void } => {
+    const room = voice.room;
+    if (!room) return { line: "", hear() {} };
+    const line = room.track() ? HUSHED : "";
+    room.hush(true);
+    let done = false;
+    return {
+      line,
+      hear() {
+        if (done) return;
+        done = true;
+        room.hush(false);
+      },
+    };
+  };
+
+  /** The browser's own recognition, which opens the microphone itself and can't be given a recording. */
+  const hearLive = ({ onText, say }: Parameters<Voice["toggle"]>[0]) => {
+    const source = pick();
+    if (!source) {
+      set("idle");
+      return say("Nothing here can turn speech into text.");
+    }
+    if (!source.private && !agreed()) {
+      // Said once, before a word is heard. A second press within a little while is the yes.
+      if (!(state === "asking" && Date.now() - askedAt < 20_000)) {
+        askedAt = Date.now();
+        set("asking");
+        return say("Your browser turns speech into text itself, and may send your voice to its maker to do it. Press again to go ahead.");
+      }
+      try {
+        storage?.setItem(AGREED, "yes");
+      } catch {
+        /* asked again next time */
+      }
+    }
+    set("listening");
+    const hush = hushRoom();
+    endRecording = hush.hear;
+    say(`Listening, with ${source.name}.${hush.line} Press again when you have finished.`);
+    let over = false;
+    const mine = source.hear({
+      lang,
+      onText,
+      onEnd(why) {
+        if (over) return;
+        over = true;
+        hush.hear();
+        hearing = null;
+        set("idle");
+        say(why ?? "");
+      },
+    });
+    if (!over) hearing = mine;
+  };
+
+  /** Recorded here, and kept until its words are there. */
+  const record = (to: Parameters<Voice["toggle"]>[0]) => {
+    const { say } = to;
+    set("listening");
+    const track = voice.room?.track() ?? null;
+    let mic: { close(): void } | null = null;
+    let closed = false;
+    let begun = false;
+    /** Every listener failed while they were still speaking: asked once more when they have finished. */
+    let owed = false;
+    let tail: (() => void) | null = null;
+    // Copied before the room is hushed, and opened before anything is asked: the first word counts.
+    const opening = (o.mic ?? openSpeakMic)({
+      track,
+      onSound(sound) {
+        mine.give(sound);
+        tail?.();
+      },
+      lost: () => mine === hearsay && state === "listening" && finish("The microphone went away."),
+    });
+    const hush = hushRoom();
+    const close = () => {
+      closed = true;
+      clearTimeout(most);
+      hush.hear();
+      const was = mic;
+      mic = null;
+      was?.close();
+    };
+    /** They have finished: the room hears them at once, and the last piece of the microphone's is waited for. */
+    const finish = (line = "Working out what you said…") => {
+      if (state !== "listening") return;
+      clearTimeout(most);
+      hush.hear();
+      set("working");
+      say(line);
+      let done = false;
+      const settle = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(wait);
+        tail = null;
+        close();
+        mine.finish();
+        if (owed) mine.again();
+        owed = false;
+      };
+      const wait = setTimeout(settle, SPEAK_TAIL_MS);
+      tail = settle;
+    };
+    const most = setTimeout(() => finish("That is two minutes, the most at once. Working out what you said…"), LISTEN_MOST_S * 1000);
+    const forget = () => {
+      if (hearsay !== mine) return;
+      hearsay = null;
+      endRecording = () => {};
+    };
+    const mine: Hearsay = hearWith({
+      listeners: mayHear,
+      lang,
+      names: voice.names,
+      onListener(l) {
+        begun = true;
+        if (state === "listening") say(`Listening, with ${l.name}.${hush.line} Press again when you have finished.`);
+      },
+      onText: to.onText,
+      ...(to.onWords ? { onUnsettled: to.onWords } : {}),
+      onDone(some) {
+        close();
+        forget();
+        set("idle");
+        say(some ? "" : "Nothing was heard.");
+      },
+      onFailed(why) {
+        if (!begun) {
+          // None of them could listen at all, in this language perhaps: the browser's own, from here on.
+          close();
+          mine.cancel();
+          forget();
+          set("idle");
+          return pick() ? hearLive(to) : say(why ?? "Nothing here can turn speech into text just now.");
+        }
+        if (state === "listening") {
+          owed = true;
+          return say(`Still recording: the words come when you have finished.${hush.line} Press again then.`);
+        }
+        close();
+        set("kept");
+        say(`${why ? `${why} ` : ""}The words didn't come. What you said is kept: press Speak to try again.`);
+      },
+    });
+    hearsay = mine;
+    endRecording = (now) => (now ? close() : finish());
+    say(`Listening.${hush.line} Press again when you have finished.`);
+    opening.then(
+      (m) => {
+        if (closed) return m.close();
+        mic = m;
+      },
+      () => {
+        if (hearsay !== mine) return;
+        close();
+        mine.cancel();
+        forget();
+        set("idle");
+        say(MIC_REFUSED);
+      },
+    );
+  };
+
+  const voice: Voice = {
     add,
+    room: null,
+    names: [],
     get source() {
-      return pick();
+      const l = LISTEN_ORDER.flatMap((s) => listeners.filter((x) => x.stays === s))[0];
+      return l && (l.stays !== "away" || !pick()) ? { name: l.name, private: l.stays !== "away" } : pick();
     },
     get state() {
       return state;
     },
-    toggle({ onText, say }) {
+    toggle(to) {
       if (state === "listening") {
+        if (hearsay) return endRecording();
         set("working");
-        say("Working out what you said…");
+        endRecording();
+        to.say("Working out what you said…");
         return hearing?.stop();
       }
       if (state === "working") return;
-      const source = pick();
-      if (!source) return say("Nothing here can turn speech into text.");
-      if (!source.private) {
-        let agreed = false;
-        try {
-          agreed = storage?.getItem(AGREED) === "yes";
-        } catch {
-          /* ask */
-        }
-        // Said once, before a word is heard. A second press within a little while is the yes.
-        if (!agreed && !(state === "asking" && Date.now() - askedAt < 20_000)) {
-          askedAt = Date.now();
-          set("asking");
-          return say("Your browser turns speech into text itself, and may send your voice to its maker to do it. Press again to go ahead.");
-        }
-        try {
-          storage?.setItem(AGREED, "yes");
-        } catch {
-          /* asked again next time */
-        }
+      if (state === "kept" && hearsay) {
+        set("working");
+        to.say("Working out what you said…");
+        return hearsay.again();
       }
-      set("listening");
-      say(`Listening, with ${source.name}. Press again when you have finished.`);
-      hearing = source.hear({
-        lang,
-        onText,
-        onEnd(why) {
-          hearing = null;
-          set("idle");
-          say(why ?? "");
-        },
-      });
+      if (mayHear().length) record(to);
+      else hearLive(to);
     },
     cancel() {
       const was = hearing;
       hearing = null;
+      hearsay?.cancel();
+      const end = endRecording;
+      endRecording = () => {};
+      hearsay = null;
+      end(true);
       was?.cancel();
       if (state !== "idle") set("idle");
     },
@@ -339,4 +570,5 @@ export function createVoice(o: { lang?: string; storage?: Pick<Storage, "getItem
       return () => heard.delete(fn);
     },
   };
+  return voice;
 }

@@ -2633,6 +2633,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       cfg.localImpact(l.object,new THREE.Vector3(...l.at));
   } }));
   presence.setTransit(wormhole && !!context);
+  // Speaking to the keyboard isn't speaking to the room: it doesn't hear them until they have finished (speech.ts).
+  if (panels) {
+    panels.keyboard.voice.room = presence.speaking;
+    panels.keyboard.voice.names = [cfg.title, "BitPortal"];
+  }
   // What the world asked to be told while it was built (`kit.heard`), now that there is a presence to tell it.
   for (const h of heardLater.splice(0)) if (!h.gone) h.stop = presence.heard(h.name, h.fn);
   // A trial's: say a value, and keep what is heard of a name to read back.

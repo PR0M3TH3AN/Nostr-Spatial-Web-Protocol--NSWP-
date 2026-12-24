@@ -627,6 +627,32 @@ other page of the kit's in a frame between the two lines.
 press again to finish, and the words are typed. The drawn keyboard has a
 **Speak** key wherever something can do the work.
 
+```js
+panels.keyboard.voice.toggle({ onText: (words) => field.value += words, say: (line) => status.textContent = line });
+panels.keyboard.voice.add(clipListener({ name: "my computer", stays: "yours", transcribe: (pcm, lang) => sendSomewhereOfTheirs(pcm, lang) }));
+```
+
+- **Who turns the sound into words is the whole question.** A visitor's own
+  computer is preferred when one is connected
+  ([`browser/bridge.md`](../browser/bridge.md)). Otherwise the browser's own
+  recognition is used where it exists, on the device where the browser can.
+- **Where the browser would send the sound away, the visitor is told first,**
+  once, and a second press goes ahead.
+- **Speaking never presses Enter.** Words come back as one line.
+- **Nothing is said twice.** The kit records, and a listener only turns the sound into words, a stretch at each pause. Where one
+  fails, the next gets the same sound from the end of the last settled words; where all do, the recording is kept in the page's
+  memory, and pressing Speak tries again. It is gone once the words are there or the keyboard is closed.
+- **The room doesn't hear them meanwhile,** and the keyboard says so. It hears them again as they finish, or as the
+  keyboard closes, or as anything fails. Our worlds' page sets `panels.keyboard.voice.room = presence.speaking`: do the same in a page of
+  your own.
+- **A listener of your own** is a `Listener` (`packages/sdk/src/listen.ts`): it takes 16-bit, one-channel sound at 16,000 a
+  second. `clipListener` makes one of anything that turns a clip of up to 9 seconds into words. `stays` says where the sound goes:
+  `"here"`, `"yours"` or `"away"`, tried in that order (`LISTEN_ORDER`), and one that sends it away only after the visitor's yes.
+- **BitBrowser** can be such a listener on the headset, from the release that has it: the kit takes it up by itself, in a page that
+  isn't in a frame.
+- A browser's own recognition can't be handed a recording, so it is used where no listener can hear.
+- Not every browser has it. Where nothing can listen there is no Speak key.
+
 ### Pasting
 
 The drawn keyboard has a **Paste** key wherever the browser lets a page ask
@@ -638,20 +664,6 @@ never seen by the page, and says so in place of its title (`PASTE_SAID`).
 Where there is none, it says what every row that reads what was copied says
 (`copiedRefused`): in a world shown inside another page, why, and to open the
 world by its own address. An empty clipboard says so too.
-
-```js
-panels.keyboard.voice.toggle({ onText: (words) => field.value += words, say: (line) => status.textContent = line });
-panels.keyboard.voice.add(computerVoice("my computer", (pcm, lang) => sendSomewhereOfTheirs(pcm, lang)));
-```
-
-- **Who turns the sound into words is the whole question.** A visitor's own
-  computer is preferred when one is connected
-  ([`browser/bridge.md`](../browser/bridge.md)). Otherwise the browser's own
-  recognition is used where it exists, on the device where the browser can.
-- **Where the browser would send the sound away, the visitor is told first,**
-  once, and a second press goes ahead.
-- **Speaking never presses Enter.** Words come back as one line.
-- Not every browser has it. Where nothing can listen there is no Speak key.
 
 ### A keyboard in the headset
 
