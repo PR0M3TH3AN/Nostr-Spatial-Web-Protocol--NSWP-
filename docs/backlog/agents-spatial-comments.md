@@ -53,7 +53,7 @@ How, set by the orchestrator the same day; BitAgents writes the contract:
 
 1. **In our own worlds:** "Send to an agent" lists the person's sessions with their computer, the last one used first. One press sends the comment, sealed,
    to the helper on that computer, which hands it to the session. No BitAgents page has to be open anywhere. If the computer is off, the comment waits on
-   the relay.
+   the relay for up to seven days and arrives once when the computer is back.
 2. **The answer comes back the same way:** "Sent", "Waiting its turn", and later the agent's reply at the spot.
 3. **In BitPortal, over any world:** at a desk or on a phone BitPortal shows the sessions in its own menu and sends on a press there. The world learns no
    session's name.

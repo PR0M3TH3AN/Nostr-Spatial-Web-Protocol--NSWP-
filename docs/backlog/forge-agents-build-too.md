@@ -144,6 +144,9 @@ Set on 24 December 2026, after the owner's question. The Forge's plan, agreed by
 - **The person's open Forge page is the workshop.** The agent sends commands over a relay; the page checks them, builds, and answers what changed. No browser is
   driven, and the person can walk around meanwhile. Today's room for several builders isn't used: it can't run while somebody walks.
 - The agent can look, try a change without building it, build, change and remove. It can't save, publish or delete a world.
+- **A version is kept first.** The owner, 2026-12-24: "how will an agent edit a map in only in my browser? Should we have the comment trigger a save so the
+  agent can edit that version of the file?" A map that is only in this browser works too, as the open page does the building. The press that lets the agent in
+  first keeps a version by itself, "Before Claude built here": on the device always, in the account when there is room. A plain comment saves nothing.
 - One press on the comment lets it in: "Send to an agent · it may build here". Then "Claude is building", with Pause, Send away, and an Undo of its whole job.
 - In order: the commands in the page; building while walking, measured on a Quest; the invitation and the seat; the helper's MCP; the press on the comment.
 - [Saves in parts](forge-shared-saves.md) later make the numbers and authors last beyond one visit, and could let an agent build while the page is closed.
