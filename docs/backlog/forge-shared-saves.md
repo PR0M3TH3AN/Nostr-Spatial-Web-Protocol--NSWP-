@@ -10,8 +10,10 @@
   map at one point."
 - **Who:** the Forge session. BitLogin (the folder and its permission), BitRelay (room and limits) and the NSWP builder (the kit's
   calls) have to agree before anything is built.
-- **State (2026-12-24):** the owner wants it right after the building pieces, ahead of the dark woods ("Yes, saves first"). The form below is a
-  proposal until BitLogin, BitRelay and the kit agree. Nothing is built.
+- **And, the same day, to the orchestrator:** "and when will the streaming save system be in place?  That too is an important aspect of getting this design
+  loop working". And: "yeah i see it as one design loop just with different tools to solve different legs of the loop."
+- **State (2026-12-24):** begun. The form is agreed with BitLogin and BitRelay. It no longer waits behind the building pieces: it is built beside the agents'
+  building in VR ([forge-agents-build-too](forge-agents-build-too.md)), which already writes the same record for each edit. Nothing of it can be used yet.
 - **Related:** [forge-worlds-grow](forge-worlds-grow.md), [forge-smaller-worlds](forge-smaller-worlds.md),
   [forge-delete-comments-keyboard-saves](forge-delete-comments-keyboard-saves.md), the study
   [forge-edit-from-inside](../plans/forge-edit-from-inside.md) and [districts and buildings](../plans/forge-districts-and-buildings.md).
@@ -165,10 +167,15 @@ These are hard to change later:
 
 ## Order
 
-1. Lasting numbers and authors: a release that reads them, then one that writes them.
-2. Private saves in parts, with checkpoints as lists. Older saves stay readable.
-3. Edits kept in the account, so that nothing is lost between two saves.
-4. Building together on top: the list of people, building on while the host is away, and more people and edits.
+Set by the orchestrator on 24 December, after the owner's question above:
+
+1. **The reader:** a release that reads lasting numbers, authors, lists of parts and edits. It writes none of them yet.
+2. **On the device first:** every edit and every changed part kept as it happens, versions as lists, the history, and taking back one job. It needs no other
+   app, and it already gives small, quick saves that a crash doesn't lose. Older saves stay readable.
+3. **Into the account,** once BitLogin's folder for a site is there. That comes right after comments sent straight to an agent.
+4. **An agent on any computer** reads a world the person let it into, and works while the headset is off. Its work is shown as its own, and the person's Forge
+   takes it in or not. It never gets a right to write into the person's files. The question for this needs the owner's yes to its words.
+5. **Building together** on top: the list of people, building on while the host is away, and more people and edits.
 
 ## To find out first
 

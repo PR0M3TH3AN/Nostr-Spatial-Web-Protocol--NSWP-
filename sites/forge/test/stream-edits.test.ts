@@ -7,7 +7,7 @@ import { Apart, Gap, NewerForm } from "../src/streamed.js";
 import { palmBay } from "../src/palm-bay.js";
 import { checked } from "../src/library.js";
 import { normalize, stateRoot, type Recipe } from "../src/voxel/recipe.js";
-import { rich } from "./rich-world.js";
+import { rich, walls } from "./rich-world.js";
 import { allSorts, listOf } from "../src/workshop-names.js";
 import { replay, type EditRecord } from "../src/workshop-records.js";
 
@@ -66,7 +66,7 @@ async function session(start: Recipe, steps: number, seed: number) {
 }
 const root = stateRoot;
 
-for (const [name, start, steps] of [["a small world", rich, 400], ["Palm Bay", palmBay, 200]] as const)
+for (const [name, start, steps] of [["a small world", rich, 400], ["walls of their own", walls, 200], ["Palm Bay", palmBay, 200]] as const)
   test("the edits put onto the start of " + name + " give the same world, every time", { timeout: 120_000 }, async () => {
     for (const seed of [1, 2]) {
       const s = await session(normalize(start()), name === "Palm Bay" ? steps / 2 : steps, seed), base = { recipe: s.start, made: s.made };
@@ -101,6 +101,22 @@ test("one author's work taken back leaves the others'", { timeout: 60_000 }, asy
   let same = 0;
   for (const sort of allSorts) for (const [n, v] of all.lists[sort]) if (!touched.has(sort + n)) { expect(left.lists[sort].get(n), n).toEqual(v); same++; }
   expect(same).toBeGreaterThan(10);
+});
+
+test("materials of single walls, entrances and new cracks as edits: put on, changed, taken off and undone", async () => {
+  const end = walls(), start = rich(), at = await Lasting.open(start, undefined, person, true), made = at.table(start), stamp = await stampOf(start, made), base = { recipe: start, made };
+  const step = (from: Recipe, work: (s: any) => void) => { const r = structuredClone(from); work(r.studio); return normalize(r); };
+  const other = step(end, (s) => { s.blocks[2].skins[0].turn = 90; s.blocks[2].doorWidth = 3000; }), bare = step(other, (s) => { delete s.blocks[2].skins; delete s.blocks[0].skins; delete s.blocks[2].doorWidth; delete s.blocks[2].doorHeight; delete s.decals; });
+  const states = [end, other, bare, other, start], edits = states.map((r) => at.change(r, stamp)!);
+  expect(states.map((r) => r.format)).toEqual([22, 22, start.format, 22, start.format]);
+  const slot = (await readEdits(await packEdits(stamp, edits))).edits;
+  expect(slot).toEqual(edits);
+  for (const [i, r] of states.entries()) {
+    const got = (await newest(base, slot.slice(0, i + 1)))!;
+    expect(got.recipe, String(i)).toEqual(r);
+    // The rooms are the same ones all along.
+    expect(namesIn(got.made).block).toEqual(namesIn(made).block);
+  }
 });
 
 test("a stroke and a mark come back in their places", async () => {

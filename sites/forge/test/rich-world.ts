@@ -27,3 +27,11 @@ export function rich(): Recipe {
     } as Recipe["studio"],
   });
 }
+/** The same with what format 22 brought: materials on single walls, an entrance with a size of its own, a new crack. */
+export function walls(): Recipe {
+  const r = rich(), s = structuredClone(r.studio!), own = { x: 130, y: -70, turn: 30, scale: 150 };
+  Object.assign(s.blocks[0]!, { skins: [{ on: "floor", finish: "orange" }] });
+  Object.assign(s.blocks[2]!, { doorWidth: 2400, doorHeight: 2500, skins: [{ on: "-Z", side: "out", finish: "gray", cladding: "stone", tint: 0, ...own }, { on: "-X", side: "in", finish: "orange", cladding: "boards" }] });
+  s.decals = [{ kind: "Split", x: -9500, y: 7000, z: 5000, size: 1500, angle: 0, normal: [0, 0, 1000] }];
+  return normalize({ ...r, studio: s });
+}

@@ -5,6 +5,7 @@ import { fits, holds, keepsNames, MADE_FORMAT, madeOf, namesIn, newer, runsOf, s
 import { fileOf, fromFile, fromPrivate, id, Library, privateFile, thumbnail, type Document } from "../src/library.js";
 import { Lasting, readWorld, writeWorld } from "../src/stream-state.js";
 import { palmBay } from "../src/palm-bay.js";
+import { walls } from "./rich-world.js";
 import { FORMAT, newRecipe, normalize, recipeText, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 import { studio } from "../src/voxel/studio.js";
 import { allSorts, listOf } from "../src/workshop-names.js";
@@ -62,7 +63,7 @@ test("two tabs and a reload never give one name twice", async () => {
 });
 
 test("without a table a world is saved byte for byte as before, and its hash is the same with one", async () => {
-  for (const r of [little(), palmBay()]) {
+  for (const r of [little(), palmBay(), walls()]) {
     const made = (await Lasting.open(r, undefined, me)).table(r), text = worldText(r, made);
     expect(worldText(r)).toBe(recipeText(r));
     expect(await stampOf(r)).toBe(await stateRoot(r));
@@ -74,6 +75,17 @@ test("without a table a world is saved byte for byte as before, and its hash is 
     expect(words(privateFile(doc))).toBe(words(fileOf(doc)));
   }
   expect(FORMAT).toBe(23);
+});
+
+test("a wall with a material of its own and a table: 23 where the names are kept, 22 for everybody else", async () => {
+  const r = walls(), made = (await Lasting.open(r, undefined, me)).table(r), doc = await docOf(r, made), format = (b: Uint8Array | string) => { const v = JSON.parse(typeof b === "string" ? b : words(b)); return (v.recipe ?? v).format; };
+  expect([r.format, format(recipeText(r)), format(fileOf(doc))]).toEqual([22, 22, 22]);
+  expect([format(worldText(r, made)), format(privateFile(doc))]).toEqual([23, 23]);
+  expect(await fromPrivate(privateFile(doc))).toEqual(doc);
+  const lib = new Library(memory().store, null);
+  lib.put(doc.info, r, true, made);
+  expect(await lib.get(doc.info)).toMatchObject({ recipe: r, made });
+  expect(r.studio!.blocks[2]).toMatchObject({ doorWidth: 2400, doorHeight: 2500, skins: [{ on: "-Z", cladding: "stone", turn: 30 }, { on: "-X", side: "in" }] });
 });
 
 test("a table that doesn't fit: the world opens all the same, with one line to the console", async () => {
@@ -143,7 +155,7 @@ test("which version is newer is said without a clock", () => {
 });
 
 test("a whole world by names and back is the same world", async () => {
-  for (const r of [little(), palmBay()]) {
+  for (const r of [little(), palmBay(), walls()]) {
     const made = (await Lasting.open(r, undefined, me)).table(r), got = writeWorld(readWorld(r, namesIn(made), holds(made)));
     expect(await stateRoot(got.recipe)).toBe(await stateRoot(r));
     expect(got.names).toEqual(namesIn(made));

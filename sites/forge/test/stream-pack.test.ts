@@ -5,7 +5,7 @@ import { fromPieces, piecesOf, readVersion, writeVersion } from "../src/stream-p
 import { Lasting } from "../src/stream-state.js";
 import { NewerForm, streamed } from "../src/streamed.js";
 import { palmBay } from "../src/palm-bay.js";
-import { rich } from "./rich-world.js";
+import { rich, walls } from "./rich-world.js";
 import { newRecipe, normalize } from "../src/voxel/recipe.js";
 
 afterEach(() => { streamed.open = false; });
@@ -91,7 +91,7 @@ test("a part with a key of its own: said by name where it can't be opened", asyn
 
 test("a world as parts and back: the same world, with its names, and a small change is a small file", { timeout: 60_000 }, async () => {
   streamed.open = true;
-  for (const r of [normalize(newRecipe(1)), rich(), palmBay()]) {
+  for (const r of [normalize(newRecipe(1)), rich(), walls(), palmBay()]) {
     const names = await Lasting.open(r, undefined, { name: "Robin", kind: "person" }, true), made = names.table(r), { files, get } = shelf();
     expect(fromPieces(new Map(piecesOf(r, made).map((p) => [p.name, p.bytes])))).toEqual({ recipe: r, made, edits: [] });
     const first = await writeVersion(r, made, []);
