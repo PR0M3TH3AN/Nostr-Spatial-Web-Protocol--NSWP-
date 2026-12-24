@@ -10,6 +10,8 @@
   send a comment.
 - **Asked again:** 2026-12-23, by the owner: "i want to send spacial comments from forge or any bitportal world directly to an agents
   chat like this one."
+- **Asked again:** 2026-12-24, by the owner: "The comment should not need browsers to be logged in. we have nostr. So it should send a
+  bitportal compatable over nostr directly." See "Straight over Nostr" below.
 - **State (2026-12-24):** live in the kit's worlds (kit 0.181.0) and in BitAgents. See "What works today" below.
 - **Related:** [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md),
   [agents-in-world-workspace](agents-in-world-workspace.md),
@@ -32,6 +34,19 @@
 - **Sending one:** to the visitor's own BitAgents, where it waits with "Send here" for the chat they choose. Nothing reaches an agent without
   that second press. The agent gets the place, the marks, the world and its version, and the words.
 - **Tried with a real account in a browser on a computer,** from the Gallery to BitAgents and back out. Not tried on a Quest.
+
+## Straight over Nostr (asked 2026-12-24, nothing built)
+
+- **"Send to an agent" lists the owner's sessions itself,** in every world. One press sends the comment, sealed, to the helper on that session's
+  computer. No BitAgents page has to be open or signed in.
+- **BitAgents writes the contract.** What the Forge asked it for:
+  - The list shows at once from the last answer, with its age. Nobody waits for a computer that is off. The session used last stands on top.
+  - The comment shows how far it got: sent, received by the helper, with the session, or not possible and why. A reload keeps that.
+  - A second press or a second relay never makes two messages.
+- **Proposed by the Forge:** the list, the sending and the answers live in the kit, so that every world has them.
+- **To settle first: what a page may read.** The helpers' messages and the owner's private messages reach the account in the same kind of sealed
+  wrap. A world must get to read the helpers' ones only.
+- **The invitation to build** ([forge-agents-build-too](forge-agents-build-too.md)) travels in the same message.
 
 ## Faults found on the first day
 
