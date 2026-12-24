@@ -12,7 +12,7 @@ const root = join(import.meta.dirname, "../../..");
 const load = (p: string) => JSON.parse(readFileSync(join(root, p), "utf8"));
 
 const ajv = new Ajv2020({ strict: false, allErrors: true });
-for (const s of ["agents-interaction", "agents-answer", "agents-download", "entry-assertion", "pass", "device-grant", "grant", "world-grant", "world-event", "manifest", "portal", "arrival", "look", "list", "performance"]) {
+for (const s of ["agents-interaction", "agents-answer", "agents-download", "entry-assertion", "pass", "device-grant", "grant", "world-grant", "world-event", "manifest", "portal", "arrival", "look", "list", "performance", "spatial-comment"]) {
   ajv.addSchema(load(`schemas/${s}.schema.json`), `${s}.schema.json`);
 }
 const validate = (schema: string, data: unknown) => ajv.validate(`${schema}.schema.json`, data);
@@ -49,6 +49,12 @@ describe("JSON Schemas agree with the vectors", () => {
     }
     const byName = Object.fromEntries(load("vectors/manifests.json").manifests.map((v: { name: string }) => [v.name, v]));
     for (const n of ["bad_publisher_key", "wrong_schema", "insecure_entry"]) expect(validate("manifest", byName[n].manifest), n).toBe(false);
+  });
+
+  it("spatial comments", () => {
+    const { reading } = load("vectors/spatial-comments.json");
+    for (const v of reading) if (v.expect) expect(validate("spatial-comment", v.comment), v.name).toBe(true);
+    for (const n of ["too_far", "half_a_millimetre", "no_marks", "too_many_points", "too_many_marks", "another_mode", "milliseconds", "not_a_secure_site", "more_than_an_origin", "too_few_numbers", "a_bad_address", "another_version", "another_type"]) expect(validate("spatial-comment", reading.find((v: { name: string }) => v.name === n).comment), n).toBe(false);
   });
 
   it("performances", () => {

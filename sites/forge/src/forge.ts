@@ -17,8 +17,10 @@ import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {handsOff,heardPad,noteWorld,startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
+import { firstShaders } from "./first-shaders.js";
 import { regionCover, regionTiles } from "./release.js";
 import { unpackPlants, type RegionCover, type WorkerCover } from "./region-cover.js";
+import type { CostPart } from "./costs.js";
 import type { SizePart } from "./size-test.js";
 import type { BlossomTiles, Stage } from "./blossom-tiles.js";
 import { EditorPreview } from "./editor-preview.js";
@@ -321,6 +323,8 @@ export class Forge {
   /** Open the desktop inspector, optionally on one palette or as the current tool's properties. */
   openInspector?:(palette?:Palette,forTool?:boolean)=>void;
   reviewWorld: () => string | null = () => null;
+  /** The name of the world that is open, and the versions its list knows. */
+  reviewAbout: () => { name: string | null; versions: { root: string; date: number }[] } = () => ({ name: null, versions: [] });
   readonly elevation:ElevationEditor;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
@@ -355,6 +359,11 @@ export class Forge {
     return grip?.visible ? grip : undefined;
   }
   get inXR() { return !!this.renderer?.xr.isPresenting; }
+  /** Which program draws a material, for "What costs what". Nothing where it wasn't drawn since it last changed: then the old one says nothing. */
+  programOf(m: THREE.Material) {
+    const kept = this.renderer?.properties.get(m) as { currentProgram?: { cacheKey?: string }; __version?: number } | undefined;
+    return kept?.__version === m.version ? kept.currentProgram?.cacheKey : undefined;
+  }
   /** Whether the browser offers the cheap way to smooth edges, for a speed test's report. */
   get tileSmoothing() { return !!this.renderer?.extensions.has("WEBGL_multisampled_render_to_texture"); }
   refreshActions() { this.kit.controls.add(); }
@@ -387,7 +396,7 @@ export class Forge {
   readonly volumes:Volumes;
   prefix = "forge:";
   get ready() {
-    return this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.pending && !this.stroke && this.building === null && !this.switching;
+    return this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.pending && !this.stroke && this.building === null && !this.switching;
   }
   snapshot() {
     if(this.stream)throw Error("Open Worlds and save a full copy first.");
@@ -424,6 +433,7 @@ export class Forge {
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     const r = checked(recipe);
+    this.pen.leaving();
     const keys = r.boundsMm[3]>=160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
     this.switching = true;
     const before = this.prefix;
@@ -587,7 +597,7 @@ export class Forge {
   sceneFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
   /** Begins this test map's nine views, or its drawing orders, with no other press. False while it can't yet. */
   /** `size`: the smaller-picture test, with the parts measured before this page. */
-  startTest?: (order: boolean, size?: SizePart[]) => boolean;
+  startTest?: (order: boolean, size?: SizePart[], costs?: CostPart[]) => boolean;
   /** What a test chosen under My Worlds still waits for, in words. Undefined once it has begun, by itself or by a press. */
   testWaits?: string;
   benchmarkFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
@@ -1293,7 +1303,33 @@ export class Forge {
 
   get terrainUnavailable() { return this.jobs.failed; }
 
+  /** The first world is on its way in, or in place and waiting for its shaders. */
+  private opening = false;
+  /** The first world. It shows once it is whole and its shaders are made. Later ones take the place of what is on show. */
   async build(save = true, adaptive = false): Promise<boolean> {
+    const shown = this.group.visible;
+    let whole = false;
+    this.opening = true;
+    this.group.visible = false;
+    try {
+      whole = await this.first(save, adaptive);
+      if (!whole) return false;
+      const { renderer, camera } = this;
+      if (renderer && camera) {
+        const stage = this.preparing = new RegionStage(this.kit.scene, renderer, true);
+        await firstShaders(renderer, this.group, camera, this.kit.scene,
+          () => this.blockout.atmosphere.before(renderer, this.view.active), () => stage.flush());
+        if (this.preparing === stage) this.preparing = undefined;
+      }
+      return true;
+    } finally {
+      this.opening = false;
+      this.group.visible = shown;
+      // What was noted while it waited said that it isn't ready.
+      if (whole) this.note();
+    }
+  }
+  private first(save: boolean, adaptive: boolean): Promise<boolean> {
     const r = this.recipe();
     if (r.boundsMm[3]>=160000 || (adaptive && this.published)) {
       this.focus=nextFocus(this.kit.head.x,this.kit.head.z);
@@ -3559,7 +3595,7 @@ export class Forge {
     const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused, offer = this.displays.offer();
     return this.handButtons.table({
       blocked: this.switching || !!this.kit.crossingActive?.() || !!this.kit.editingBlocked?.(palette),
-      playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, tool: toolWord(this),
+      playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, send: this.pen.enabled && this.pen.sendable, tool: toolWord(this),
       brush: this.ready && this.resizable(), undo: this.ready && this.editing && this.canUndo, vertical: this.playing && this.customMotion,
       use: offer ? shortWord(offer.word) : "", useOn: offer?.on ?? "", keepsA: this.displays.inputs.vr === "A",
     });
@@ -3625,6 +3661,9 @@ export class Forge {
       const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i], down = this.pressing(src);
       const held = !!down?.[0]?.pressed;
+      // Writing a comment, A or X is held to say it.
+      const lower = !!down?.[4]?.pressed, talk = lower && this.repeatSize[i] === 0 && lines[src?.handedness as "left" | "right"]?.lower?.does === "speak";
+      if (!lower && this.pen.speaking?.hand === i) this.pen.letGo();
       // A grows, X shrinks. Latch during play, grabs and menus until release.
       if (!src || !down?.[4]?.pressed) this.repeatSize[i] = 0;
       else if (!this.ready || !this.resizable()) this.repeatSize[i] = Infinity;
@@ -3668,7 +3707,7 @@ export class Forge {
         this.triggerWas[i] = held;
         continue;
       }
-      const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || (!aimed && !overPalette && (this.editing || this.view.landing))));
+      const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || talk || (!aimed && !overPalette && (this.editing || this.view.landing))));
       const at: THREE.Vector3 | null =
         !src || !c.visible || !wantsAim || (!this.editing && !this.view.landing)
           ? null
@@ -3678,6 +3717,10 @@ export class Forge {
       if (at && (this.hand === i || held || !aimed)) aimed = at;
       const pressed = held && !this.triggerWas[i];
       this.triggerWas[i] = held;
+      if (talk && this.camera && this.pen.speak(at, i, this.camera)) {
+        this.kit.controls.signal("show:forge");
+        return;
+      }
       if (this.hand === i) {
         if (!held) void this.end();
         else if (at) this.extend(at);
