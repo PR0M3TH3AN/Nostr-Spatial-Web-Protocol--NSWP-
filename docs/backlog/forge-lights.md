@@ -111,6 +111,9 @@ between things (global illumination). A builder can switch it off and keep the s
    - The measure: the darkest twentieth of the picture, 18 to 32 of 255 in the games by day. Pictures before and after at the edge, 10 and
      30 metres in, and in a clearing, by day, at dusk and in the rain, where shade gets too dark first. The cost on this laptop, then a look on the Quest.
    - A builder sets the strength with the slider for the shade of trees that is there already.
+   - **State (2026-12-24):** built on `claude/forge-darker-woods` (`sites/forge/src/wood-shade.ts`), not live yet. In Palm Bay's densest
+     wood at noon, without the sun's shadows, the darkest twentieth went from 33 to 24 of 255 and the middle from 69 to 48. With the
+     shadows on it was dark enough already and stays as it was, because the darker of the two counts. Not tried on a Quest.
 
 1. **The light kit.**
    - Spotlights a builder can place, with angle, soft edge, reach and colour.
