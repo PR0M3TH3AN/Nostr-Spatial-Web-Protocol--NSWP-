@@ -1,6 +1,7 @@
 import type { WorldKit } from "../../shared/world.js";
 import { onHeadsetListener } from "../../../packages/sdk/src/listen-headset.js";
 import type { Listener } from "../../../packages/sdk/src/listen.js";
+import { watchAway } from "../../../packages/sdk/src/speak-room.js";
 import type { SpeakTrial } from "../../shared/speak-trial.js";
 
 /**
@@ -14,10 +15,11 @@ export function offerSpeechTrial(kit: WorldKit, load: () => Promise<Pick<typeof 
 
   // The headset taken off, or the page put away: no frames come then, so this isn't left to them. Not while the browser is
   // still asking for the microphone, as its question may cover the page: looked at again once the reading begins.
-  const awayIfHidden = () => {
-    if (trial?.state === "reading" && (document.hidden || xr?.getSession()?.visibilityState === "hidden")) trial.away();
+  let worn: ReturnType<typeof watchAway> | undefined;
+  const watch = () => {
+    worn?.stop();
+    worn = open ? watchAway(xr?.getSession(), () => { if (trial?.state === "reading") trial.away(); }) : undefined;
   };
-  const watch = () => xr?.getSession()?.addEventListener("visibilitychange", awayIfHidden);
 
   // One frame of the world at a time, and only while the trial is open: a headset's own frames while in VR, the page's outside.
   const follow = () => {
@@ -36,6 +38,7 @@ export function offerSpeechTrial(kit: WorldKit, load: () => Promise<Pick<typeof 
   };
   const close = () => {
     open = false;
+    watch();
     turn++;
     trial?.forget();
     trial = undefined;
@@ -49,11 +52,12 @@ export function offerSpeechTrial(kit: WorldKit, load: () => Promise<Pick<typeof 
     c.add();
     try {
       const { createSpeakTrial } = await load();
-      trial = createSpeakTrial({ listeners: () => (headset ? [headset] : []), onChange: () => { c.add(); awayIfHidden(); } });
+      trial = createSpeakTrial({ listeners: () => (headset ? [headset] : []), onChange: () => { c.add(); worn?.look(); } });
       const mine = trial.rows("view");
       rows = mine.map((r) => r.id);
       open = true;
       c.add(...mine);
+      watch();
       follow();
     } catch {
       c.say("The speech trial couldn't be opened. Try again.");
@@ -65,17 +69,17 @@ export function offerSpeechTrial(kit: WorldKit, load: () => Promise<Pick<typeof 
   c.onSignal?.((name) => {
     if (name === "menuClose" || name === "menuTab") trial?.away();
   });
-  document.addEventListener("visibilitychange", awayIfHidden);
-  watch();
   xr?.addEventListener("sessionstart", () => {
+    if (!open) return;
     watch();
-    if (open) follow();
+    follow();
   });
   xr?.addEventListener("sessionend", () => {
     if (!open) return;
     // The frames it was measured against were the headset's.
     trial?.away();
     trial?.stop();
+    watch();
     follow();
   });
   c.add({
