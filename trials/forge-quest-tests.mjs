@@ -21,7 +21,8 @@ const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok && typeo
 // The engine itself, for the station a visitor walks up to.
 const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("the engine was not found in app.js"); return out; };
 // Two counted seconds a step in place of ten and six.
-const hurried = (js) => { const all = js.match(/\?6:10\b/g) ?? []; if (all.length !== 1) throw Error("the steps' seconds were found " + all.length + " times in app.js"); return js.replace(/\?6:10\b/, "?2:2"); };
+const seconds = /(\.includes\([\w$]+\)\?)6:10\b/; let hurriedOnce = false;
+const hurried = (js) => js.replace(seconds, (_, start) => { hurriedOnce = true; return start + "2:2"; });
 try {
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1200 }, serviceWorkers: "block" });
   // The smaller-picture test stands in BitBrowser's menu only. This one says it is BitBrowser, and that it can do nothing more.
@@ -35,7 +36,7 @@ try {
     if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") { sends++; to = url.pathname; body = route.request().postData(); return route.fulfill({ status: takes ? 204 : 400, headers: { "access-control-allow-origin": WORLD } }); } return route.abort(); }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: size && url.pathname === "/app.js" ? (costs ? hurried : (js) => js)(opened(readFileSync(on, "utf8"))) : readFileSync(on) });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: size && url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : costs && extname(on) === ".js" ? hurried(readFileSync(on, "utf8")) : readFileSync(on) });
   });
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -154,6 +155,7 @@ try {
       check("part " + part + ": it runs its " + count + " steps", steps.length - from === count && !/ stopped/.test(stopped), steps.slice(from).join(" · ") + " " + stopped);
       if (/ stopped/.test(stopped)) { console.log(wrong.join("\n")); await close(); await browser.close(); process.exit(1); }
     }
+    check("the steps were cut short", hurriedOnce);
     const told = await ends(seen, 60000); await pic("costs-result"); console.log("     it says:", JSON.stringify(told, null, 1));
     const file = page.waitForEvent("download", { timeout: 10000 }).catch(() => null); await ev(() => window.__nswpTest.controls.run("forge-route-save"));
     const got = await file, all = got && JSON.parse(readFileSync(await got.path(), "utf8"));
