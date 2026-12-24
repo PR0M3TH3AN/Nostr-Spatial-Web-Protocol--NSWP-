@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatAt, layChat, type Measure } from "../src/menu-drawing.js";
+import { chatAt, chatPresses, layChat, type Measure } from "../src/menu-drawing.js";
 import { createUiLetters, type LettersOptions } from "../src/ui/letters.js";
 import { createControls } from "../src/ui/model.js";
 
@@ -80,6 +80,7 @@ describe("a conversation's suggested next message", () => {
     const L = layChat(c.view(), "letters", { measure, height: 600 });
     expect(L.suggested).toBe(true);
     expect(L.send.id).toBe("chat-suggestion");
+    expect(chatPresses(L).find((b) => b.id === "chat-suggestion")!.careful).toBe(true);
     expect(L.send.lines).toEqual(["Send it"]);
     // As much as fits on the box's line, cut where it must be.
     const shown = L.write.lines![0]!;

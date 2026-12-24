@@ -95,15 +95,17 @@ describe("a press just beside a row of the menu, in a headset", () => {
       expect(carefulRow({ id, label }), `${id}: ${label}`).toBe(false);
   });
 
-  it("a world's own row goes by what it says of itself, then by a warning tone, then by its words", () => {
-    expect(carefulRow({ id: "files-shared", label: "Delete them" })).toBe(true);
-    expect(carefulRow({ id: "person-of-the-day", label: "Send a rose" })).toBe(true);
-    expect(carefulRow({ id: "ride", label: "One more ride · 5 sats" })).toBe(true);
-    expect(carefulRow({ id: "ride", label: "One more ride", tone: "warn" })).toBe(true);
-    expect(carefulRow({ id: "ride", label: "One more ride" })).toBe(false);
-    expect(carefulRow({ id: "ride", label: "Start it", careful: true })).toBe(true);
+  it("a world's own row takes only a press on itself, until it says it is harmless", () => {
+    for (const row of [{ id: "ride", label: "One more ride" }, { id: "map", label: "Show the map" }, { id: "files-shared", label: "What we share" }, { label: "Settings" }]) {
+      expect(carefulRow(row), row.label).toBe(true);
+      expect(carefulRow({ ...row, careful: false }), row.label).toBe(false);
+    }
+    // A bar is moved along: harmless by what it is.
+    expect(carefulRow({ id: "wind", label: "Wind", kind: "slider" })).toBe(false);
+    expect(carefulRow({ id: "wind", label: "Wind", kind: "slider", tone: "warn" })).toBe(true);
     // And that holds for a row of the kit's as well, given again by a world.
     expect(carefulRow({ id: "vr", label: "Leave VR", careful: false })).toBe(false);
+    expect(carefulRow({ id: "juke-next", label: "Next song", careful: true })).toBe(true);
   });
 });
 

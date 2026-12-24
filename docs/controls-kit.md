@@ -79,15 +79,24 @@ something it stays with the hand that has it, until the other presses or is clea
 a second (`LEAD_HAND`), as the body holds it, so walking or turning with a stick moves neither. A hanging hand sways
 about 3 degrees, and never takes it. A panel of your own joins in through `own: () => [palette]`:
 an object with `pick`, `aim` and `press` as the kit's have them, and a `boards()` that says which plane it is on and where its
-buttons are (`PressBoard`; `menu: true` where the way to it should show). **Which rows a press just beside them sets off.** Of its own rows the kit knows it by their ids, never by their words, in any
-language: only those that open, show or change something here that the same press puts back. Every other one (it pays, signs,
-sends, allows, hands something over, lets others see or hear, blocks, takes away, or goes somewhere) takes only a press on
-itself. Of a row of your own the kit can only guess, by a warning tone, by its first word ("Leave", "Delete", "Pay", "Send",
-"Allow", "Go to") and by a price in sats. So say `careful: true` on each that does more than open or show something, and
-`careful: false` on one the guess gets wrong. On a sheet you draw yourself (`WorldSheet`, `ConsolePanel`), give every button
-its `label`, and `careful` or `off: true` where they hold: with neither a label nor `careful`, it takes only a press on
-itself. `off` is a button that does nothing now. A crossing card's buttons take only a press on themselves, unless you say
-`careful: false` ("Back"). In the chat, so do its Send and the links people wrote.
+buttons are (`PressBoard`; `menu: true` where the way to it should show). **Which rows a press just beside them sets off.** A held-out hand sways, so a press up to 1.5° beside a row counts as that
+row's. The kit does that only where it does no harm: for its tabs, its Close, bars that are moved along, and those of its own rows that open, show
+or change something the same press puts back. Every other one (it pays, signs, sends, allows, hands something over, lets
+others see or hear, blocks, takes away, or goes somewhere) takes only a press on itself. The kit goes by what a row is, never
+by its words.
+
+**A row of your own takes only a press on itself until you say it is harmless,** with `careful: false`:
+
+```js
+controls.add(
+  { id: "map", section: "play", label: "Show the map", careful: false, act: showMap }, // a press just beside it counts too
+  { id: "ride", section: "play", label: "One more ride · 5 sats", act: ride },         // only a press on it
+);
+```
+
+The same goes for a button on a sheet you draw yourself (`WorldSheet`, `ConsolePanel`; give each its `label`, and `off: true`
+where it does nothing now) and for a crossing card's buttons (`careful: false` on "Back"). In the chat, a suggested answer's
+"Send it" and the links people wrote take only a press on themselves. Before kit 0.180.0 the kit guessed by a row's first word.
 
 **A board that people read, in a headset.** The first time somebody is in a
 headset, one line tells them where the menu is, and everything else the kit

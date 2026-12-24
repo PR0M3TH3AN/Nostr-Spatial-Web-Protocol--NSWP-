@@ -36,7 +36,7 @@ export interface PressBoard {
 /**
  * The kit's own rows a press just beside them may set off: each only opens, shows or changes something here, for the
  * visitor alone, that the same press or the one beside it puts back. What is filled in: "#" a number, "&" a key's hex, "*"
- * anything; as narrow as it can be, so no row of a world's own is taken for one.
+ * anything; as narrow as it can be, so a world's own row is not taken for one.
  */
 const PRESS_BESIDE = `
   achievements-* bag-again bag-look bag-more bag-nohold bag-taking door-back door-detail:# files-# files-back files-refresh wallet-back
@@ -47,7 +47,7 @@ const PRESS_BESIDE = `
   your-look-*-* your-look-*-emoji-# your-look-*-type your-look-back your-look-done your-look-finish-* your-look-part-*
   your-look-part-hat your-look-top-* panel-hide panel-library panel-note
   sound-all sound-delay sound-echo sound-effects sound-hear sound-hum sound-music sound-nudge sound-piece sound-shared sound-voices
-  sound-words song-* juke-back juke-bar juke-forward juke-next juke-play juke-previous juke-repeat juke-shuffle
+  sound-words song-* juke-back juke-bar juke-forward juke-next juke-place juke-play juke-previous juke-repeat juke-shuffle
   wavlake-after wavlake-all wavlake-back wavlake-next wavlake-playing wavlake-release-# wavlake-search wavlake-track-#`;
 /**
  * And those only a press on the row itself sets off, whatever they say: they pay, sign, send, allow, hand something over,
@@ -57,7 +57,7 @@ const PRESS_EXACT = `
   bitlogin-asks-* bitlogin-asks-yes bitlogin-asks-no bitlogin-own-page vr-way *-tip *-tip-* gate-buy gate-buy-* bag-buy your-look-hat-buy
   wallet-receive wallet-send wallet-take following-let following-key following-toggle following-write person-follow person-write
   messages-let messages-setup scores-post-* achievements-show feed *-ask-* camera-picture camera-selfie camera-clip camera-save
-  room-mic room-screen room-invite room-join sound-share juke-add juke-place juke-remove wavlake-whole panel-file
+  room-mic room-screen room-invite room-join sound-share juke-add juke-remove wavlake-whole panel-file
   person-block person-mute person-mute-items person-music person-simple person-watch unblock-* guests-allow-* guests-block-* guests-copied
   bag-items bag-items-on bag-shows-bought bag-files-makers files-own-hosts people-models people-pictures room-chat-show room-arrive-unseen
   bag-*-* bag-kept-*-* bag-try-* bag-offer-*-* bag-tint-* bag-add bag-away bag-hold bag-keep bag-off bag-remove bag-take bag-wear
@@ -88,18 +88,14 @@ function exactById(id: string): boolean | null {
 }
 
 /**
- * Words that say a row of a world's own is one nobody should press by a near miss: how it begins, or a price in it. It is
- * a guess, in English: a world says `careful` of its own rows.
- */
-const CAREFUL_WORDS = /^\W*(leave|exit|quit|travel|go to|go home|delete|remove|erase|clear|discard|empty|reset|forget|block|unblock|sign out|log out|pay|buy|send|withdraw|allow|approve|accept|agree|confirm|yes|stop|end|cancel|unpublish|publish)\b|\d\s*sats?\b/i;
-/**
  * Whether only a press on the row itself is one. What the row says of itself (`UiAction.careful`) comes first, then its
- * warning tone, then which row of the kit's it is, never by its words: those are translated, and begin with people's
- * names. A row the kit doesn't know goes by its words.
+ * warning tone, then which row of the kit's it is, never its words: those are translated, and begin with people's names.
+ * A row the kit doesn't know, a world's own, takes only a press on itself until it says `careful: false`; a bar that is
+ * moved along is harmless by its kind.
  */
-export function carefulRow(item: { id?: string; label: string; short?: string; tone?: string; careful?: boolean } | null | undefined): boolean {
+export function carefulRow(item: { id?: string; label?: string; kind?: string; tone?: string; careful?: boolean } | null | undefined): boolean {
   if (!item) return false;
   if (item.careful !== undefined) return item.careful;
   if (item.tone === "warn") return true;
-  return (item.id ? exactById(item.id) : null) ?? (CAREFUL_WORDS.test(item.label) || CAREFUL_WORDS.test(item.short ?? ""));
+  return (item.id ? exactById(item.id) : null) ?? item.kind !== "slider";
 }

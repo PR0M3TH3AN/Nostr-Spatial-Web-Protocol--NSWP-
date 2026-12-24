@@ -358,11 +358,11 @@ describe("links in the headset's room chat (docs/backlog/vr-chat-paste-and-links
     expect(chatAt(L, first.x - 3, first.y + first.h / 2)).toBeNull();
   });
 
-  it("in a headset, its Send and a link take only a press on themselves; the box to write in one beside it too", () => {
+  it("in a headset, a link takes only a press on itself; Send and the box beside it, which only open the keyboard, one beside them too", () => {
     const L = layChat(room(true, { who: "Ana", text: "https://grove.bitblocks.network/" }), "room", { measure, height: 600 });
     const at = (b: { x: number; y: number }) => chatPresses(L).find((p) => p.x === b.x && p.y === b.y)!;
-    expect(at(L.send).careful).toBe(true);
     expect(at(L.links[0]!.box).careful).toBe(true);
+    expect(at(L.send).careful).toBeUndefined();
     expect(at(L.write).careful).toBeUndefined();
     expect(at(L.close).careful).toBeUndefined();
   });
