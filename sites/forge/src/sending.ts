@@ -167,6 +167,56 @@ export function overtaken(s: Sending, rows: Entry[]): boolean {
   const last = Math.max(s.info.date, s.then?.info.date ?? 0, ...its.filter((r) => from.has(r.root)).map((r) => r.date));
   return its.some((r) => r.date > last && !own.has(r.root));
 }
+const listOf = (names: string[]) => names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "");
+/** Several worlds sent with one press: which got in, and what to say about it. */
+export class Round {
+  private readonly open = new Map<string, string>();
+  private readonly public: string[] = [];
+  private readonly noRoom = new Map<string, string>();
+  private readonly failed: string[] = [];
+  private readonly stayed: string[] = [];
+  private inside = 0;
+  of: number;
+  constructor(rows: Pick<Entry, "world" | "name">[]) {
+    for (const r of rows) this.open.set(r.world, r.name);
+    this.of = this.open.size;
+  }
+  /**
+   * `how`: in the account; there, but on public relays alone; no relay has room for it just now; not at all; it stayed on
+   * this device, as another one saved a newer version (My Worlds tells of it); or no longer wanted, as it was deleted. Whether this world belongs to it.
+   */
+  heard(world: string, how: "in" | "public" | "full" | "failed" | "stayed" | "gone"): boolean {
+    const name = this.open.get(world) ?? this.noRoom.get(world);
+    if (name === undefined) return false;
+    this.open.delete(world);
+    this.noRoom.delete(world);
+    if (how === "full") this.noRoom.set(world, name);
+    else if (how === "failed") this.failed.push(name);
+    else if (how === "stayed") this.stayed.push(name);
+    else if (how === "gone") this.of--;
+    else this.inside++, how === "public" && this.public.push(name);
+    return true;
+  }
+  /** Every world had its turn. One without room is tried again later. */
+  get over() { return !this.open.size; }
+  get done() { return this.over && !this.noRoom.size; }
+  get count() { return this.inside + " of " + this.of + (this.of === 1 ? " world " : " worlds ") + (this.inside === 1 ? "is" : "are") + " in your account."; }
+  get words() {
+    return this.count + (this.public.length ? " Only public relays have " + listOf(this.public) + "." : "") +
+      (this.noRoom.size ? " No room for " + listOf([...this.noRoom.values()]) + " yet, the Forge tries again later." : "") +
+      (this.stayed.length ? " Another device saved a newer version of " + listOf(this.stayed) + ". Yours stayed on this device." : "") + (this.failed.length ? " Not saved: " + listOf(this.failed) + "." : "");
+  }
+}
+/** One version of one world. Copies of a world begin with the same drawing, so its hash alone isn't enough. */
+export const versionOf = (r: Pick<Entry, "world" | "root">) => r.world + ":" + r.root;
+/**
+ * Which one goes next: the one that has waited longest, but not one the account had no room for a moment ago. `noRoom`: until
+ * when, by `versionOf`. Another one may still fit. Without `next`, `at` is when the first of them may try again.
+ */
+export function nextUp(all: Sending[], noRoom: ReadonlyMap<string, number>, now = Date.now()): { next?: Sending; at?: number } {
+  const next = all.filter((s) => (noRoom.get(versionOf(s.info)) ?? 0) <= now).at(-1);
+  return next ? { next } : all.length ? { at: Math.min(...all.map((s) => noRoom.get(versionOf(s.info))!)) } : {};
+}
 /** The worlds whose newest version is on this device only and isn't on its way, newest first. `here`: what this device lists, `all`: with the account's. */
 export function notSent(here: Entry[], all: Entry[], going: Sending[]): Entry[] {
   const newest = new Map<string, Entry>(), mine = new Set(here.map((r) => r.world + r.root)), sent = new Set(going.map((s) => s.info.world));
