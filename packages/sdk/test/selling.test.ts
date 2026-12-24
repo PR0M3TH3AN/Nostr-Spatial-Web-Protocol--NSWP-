@@ -139,7 +139,19 @@ describe("a paid thing, to a visitor", () => {
 
     it("says nothing was charged only for a certain no", async () => {
       const s = selling(async () => ({ is: "declined" }));
-      expect(await s.selling.buy(HAT)).toEqual({ ok: false, said: "Not bought: nothing was charged for A hat." });
+      expect(await s.selling.buy(HAT)).toEqual({ ok: false, said: "Not bought: nothing was charged for A hat just now." });
+    });
+
+    it("speaks only of this Buy: what was paid toward it on an earlier visit, this page doesn't know", async () => {
+      // Part of it paid, then the page loaded again: a new page, that was told nothing of it.
+      const before = selling(async () => ({ is: "unconfirmed", order: "order_1" }));
+      await before.selling.buy(HAT);
+      before.leave();
+      const after = selling(async () => ({ is: "declined" }));
+      after.selling.answer(HAT);
+      await settle();
+      expect(after.selling.answer(HAT)).not.toHaveProperty("unfinished");
+      expect((await after.selling.buy(HAT)).said).toMatch(/just now\.$/);
     });
 
     it("says how to find out where nothing certain came back: a question that ran out, a fault, or a stand-in's plain no", async () => {

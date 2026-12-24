@@ -15,7 +15,8 @@ fault, a question that ran out, and a purchase paid in part too. Nobody met it: 
 
 1. The kit reads `unconfirmed`, and it reaches `buy()` as its own answer (`signer.buyAnswer`).
 2. Paid with no receipt: "Paid, but the receipt isn't here yet. Don't pay again", and the kit looks for it by itself.
-3. "Nothing was charged" only for a certain no, given before any payment.
+3. "Nothing was charged" only for a certain no, given before any payment, and only of that one press ("just now", 2026-12-24):
+   part may have been paid on an earlier visit, which the page isn't told.
 4. BitLogin's own words are shown where it gives any.
 5. No words promise that pressing Buy again charges nothing more until that is so in every case.
 
