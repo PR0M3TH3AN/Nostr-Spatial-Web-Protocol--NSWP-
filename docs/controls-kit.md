@@ -70,7 +70,14 @@ menus.hide();
 ```
 
 `world` is asked only for a hand that is on nothing of the kit's. Return `{ what, hit }` where the line and dot should show
-(`pointsTo` says when), `{ what }` where not, or null for nothing. A panel of your own joins in through `own: () => [palette]`:
+(`pointsTo` says when), `{ what }` where not, or null for nothing. Say `what: "floor"` for the floor: a hand that hangs points
+there, so it is the least of all. Both hands may be asked in one frame: light what the hand that has it is on
+(`MenuSeen.hand`), after `update`.
+
+**One hand points and the other hangs:** the one on something to press has the line, whichever hand that is. With both on
+something it stays with the hand that has it, until the other presses or is clearly moved there: 8 degrees or 10 cm within half
+a second (`MENU_AIM.takes`), as the body holds it, so walking or turning with a stick moves neither. A hanging hand sways
+about 3 degrees, and never takes it. A panel of your own joins in through `own: () => [palette]`:
 an object with `pick`, `aim` and `press` as the kit's have them, and a `boards()` that says which plane it is on and where its
 buttons are (`PressBoard`; `menu: true` where the way to it should show). A row that leaves, deletes or pays under a label the kit can't
 know by its first word ("Leave", "Delete", "Pay", "Buy", "Send") says `careful: true`.
@@ -118,7 +125,8 @@ which hand to aim with first: the one that last pressed (`lead.pressed(i)` on
 within half a second (`LEAD_HAND`; a hand held still never takes it). Each
 frame, `lead.order(poses, seconds)` gives the hands lead first; light the
 first target found (a menu row, a panel, a door, the floor) and nothing from
-the other hand. Our worlds' page does (`state.aimLit` says what, for trials:
+the other hand. "Nothing" includes the floor: a hanging hand points there, and sways enough to lead. `createMenuAim` (above)
+sees to all of that by itself, and only takes this order for two hands on the floor. Our worlds' page does (`state.aimLit` says what, for trials:
 `trials/two-hands-aim.mjs`); the template's takes it with the release after.
 
 ## Adding to it

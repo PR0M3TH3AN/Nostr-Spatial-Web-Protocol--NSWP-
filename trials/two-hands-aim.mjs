@@ -217,6 +217,21 @@ try {
   if (doors.length >= 2) {
     await pair("a door", doors[0], doors[1], (lit) => lit?.door !== null && !lit?.menu && !lit?.panel, { heldOnly: true });
     await page.screenshot({ path: join(SHOTS, "two-hands-door.png") });
+
+    // One hand at a door, and the other hanging: at the floor ahead, swaying three degrees to either side, as hands do.
+    await aimAt("left", [doors[1][0] - 1, 0, -7.5]);
+    await page.waitForTimeout(800);
+    await aimAt("right", doors[1]);
+    await page.waitForTimeout(700);
+    const hung = [];
+    for (let i = 0; i < 60; i++) {
+      await aimAt("left", [doors[1][0] - 1 + 0.12 * Math.sin(i / 2), 0, -7.5 + 0.12 * Math.cos(i / 3)]);
+      await page.waitForTimeout(60);
+      const { lit } = await look();
+      hung.push({ door: lit?.door ?? null, hand: lit?.hand ?? null, lead: lit?.lead ?? null });
+    }
+    const stays = hung.filter((s) => s.door !== null && s.hand === hung[0].hand).length;
+    check("a door: it stays lit while the other hand hangs and sways", stays === hung.length, { stays, of: hung.length, leads: [...new Set(hung.map((s) => s.lead))], first: hung.find((s) => s.door === null) });
   }
 
   check("nothing went wrong on the page", errors.length === 0, errors);

@@ -33,6 +33,17 @@ more widely than reported (the card, the door's offer tiles and the reticle as w
 - `trials/two-hands-aim.mjs`, the Gallery in a made-up Quest 3: hands apart at two menu tabs, two keyboard keys and two
   doors; before a press the hand moved last is lit; the left presses and the left's is lit, only that; then the right.
 
+## The other hand hangs (2026-12-23)
+
+Found by BitPortal, asked of the kit by the orchestrator: with one hand at a board and the other hanging, the pointer went
+out. A hanging hand sways about 3 degrees, more than `LEAD_HAND`'s 2, so it leads; it points at the floor, and there the
+search ended. In the kit's own test with made-up movements the line was gone all the time on a hung panel, a world's sign
+and the crossing's card. Only the kit's menu on the arm or in front was safe: with it up a page doesn't count the floor.
+
+`createMenuAim` now decides by itself (`MENU_AIM.takes`, `MENU_AIM.keepsS`): the hand on something to press has it, the
+floor is the least of all, and with both on something it changes over by a press or a clear movement, measured as the body
+holds the hands. `createLeadHand` is as it was, for a page that points without it.
+
 ## Still to do
 
 - BitPortal: its room (`src/walk/main.ts`, `pointed = thing ?? pointed`), `/go/`'s chamber and `/computers/` have the

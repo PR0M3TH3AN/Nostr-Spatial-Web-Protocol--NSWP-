@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, the pointer stays with the hand that points while the other one hangs.** A hanging hand sways, and points at the floor; with the menu closed that took the pointer from the other hand, on a hung panel, a world's sign or door, a page's own panel and the crossing's card. Now the hand on something to press has it. With both on something, it changes over only by a press or a clear movement (`MENU_AIM.takes`), never as one walks or turns. A page with `createMenuAim` has nothing to change. Found by BitPortal.
+
 ## 0.178.0
 
 - **The kit's plugin, cut for kit 0.178.0** (`plugins/bitportal-kit/`, version 0.178.0): changed since kit 0.177.0: add-the-kit-to-an-existing-site, controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
