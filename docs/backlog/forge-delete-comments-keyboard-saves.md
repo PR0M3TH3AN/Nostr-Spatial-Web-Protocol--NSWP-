@@ -47,6 +47,10 @@ chosen room or wall no such button was found.
   - Sending again is safe only once BitAgents' helper remembers comment ids. Until then the Forge says "not confirmed" and the person
     decides.
   - It waits for a small permission in BitLogin ("Your agents") and in the kit's signer.
+- **Moved up, 2026-12-23, late evening,** after the owner asked how far it is. Nothing is built yet. A first step that needs no new
+  permission is being checked: **Send to an agent** opens BitAgents with the comment laid ready (words, spot, lines, picture, version);
+  the person looks at it and presses Send there. The answer is read in the thread at first, and at the spot once the Forge can ask by
+  itself. The Forge's half comes after the large saves.
 
 ## 3. A note in one press
 
