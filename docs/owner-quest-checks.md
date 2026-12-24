@@ -2840,3 +2840,14 @@ refused as too large: "this is a problem we need to permanently fix". Not tried 
   is the next step. The Forge will first show how many would go and from which worlds, and deletes nothing until you press.
 
 **Say:** what stood there if a save didn't end with "Saved to your account", and whether it's clear which wall is chosen.
+
+## 144. The Forge: older versions make room (three minutes; live since 2026-12-24, Forge 0e7d1bb2)
+
+The steps are in point 5l of [the short list](owner-checklist.md). It is the lasting mend for "this is a problem we need to permanently
+fix" (23 December). Not tried on a Quest.
+
+- **Right:** it says how many versions would go and from which worlds, and nothing goes until you press. "Not now" is a fine answer.
+- **After the press:** your worlds open as before, and the next saves take the place of older ones by themselves.
+- **In the same Forge:** a world you have been in opens again without downloading its ground a second time.
+
+**Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.

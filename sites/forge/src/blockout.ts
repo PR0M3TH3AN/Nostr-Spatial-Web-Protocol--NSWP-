@@ -137,7 +137,8 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         if(coatOn||fgPack.x>=0.){${normalGLSL}
         ${applyNormal}}`);
   };
-  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
+  coat?.maps.use(mat);
+  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid") + (coat?.maps.cut ? "-cut" : "");
   return mat;
 }
 
