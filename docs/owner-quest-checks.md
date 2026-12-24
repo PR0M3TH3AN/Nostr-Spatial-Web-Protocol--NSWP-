@@ -111,6 +111,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
+- **149. The Forge: the bunker, with its own materials** (two minutes; live since 2026-12-24, Forge 5fb8172a): walk through the first
+  bunker, and say whether the picture stands still as its walls come into view. See 149 below.
 - **148. Typing is part of the menu** (four minutes; once the next kit release is live): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -2947,3 +2949,13 @@ space sucks", and "it should look like and intigrate with the bitportal menus." 
 
 **Say:** whether the keys are the right size and at the right distance, whether a letter ever came out wrong, and whether Speak got
 your words right.
+
+## 149. The Forge: the bunker, with its own materials (two minutes; live since 2026-12-24, Forge 5fb8172a)
+
+One wall can now have a material of its own, with splits, hairline cracks and settling marks, and a way in can be wider. The Forge
+opens such worlds now; the tools to make them come one release later. The first of them needs two new drawing programs, and a headset
+may stop for a moment while it makes them. A made-up headset can't show that.
+
+1. In the headset, open `forge.bitblocks.network/?example=bunker` and walk in.
+2. Does the picture stand still for a moment as the first cracked or stained wall comes into view? About how long?
+3. Look at the concrete, steel and wood from close up, and into the darkest corner. What looks wrong?
