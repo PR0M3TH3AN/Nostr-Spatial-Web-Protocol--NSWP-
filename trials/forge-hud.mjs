@@ -95,6 +95,9 @@ async function profile(mode) {
     await page.goto(origin + path);
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"]);
     if (mode === "mobile") await page.getByRole("button", { name: "Continue on mobile" }).tap();
+    // On a computer each browser greets an account once, and the workspace waits behind that.
+    if (privateTrial && mode === "desk" && !await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("forge:welcome:"))))
+      await page.getByRole("button", { name: "Start creating" }).click();
   };
   const hud = page.locator("nswp-hud");
   const tools = page.getByLabel("Forge workspace");

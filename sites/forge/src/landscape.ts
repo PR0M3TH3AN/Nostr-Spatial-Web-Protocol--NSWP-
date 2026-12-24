@@ -33,6 +33,7 @@ const hash = (x: number, z: number, s: number) => {
 // Visit only the tiles reached by each capsule. In overlapping segments
 // apply the closest sample once, independent of pointer sampling rate.
 import {Roads} from "./roads.js";
+import {grow,Standing} from "./sown.js";
 // 32 m cores and a three metre halo for water (three smoothing passes,
 // a neighbour and six cells of foam). Only core samples can emit faces.
 const span=128, border=12;
@@ -134,7 +135,7 @@ export class Landscape {
   transferCover(){
     this.compiledPages=this.cover.size;
     this.cover.clear();
-    this.candidates.clear();this.order=undefined;
+    this.candidates.clear();this.order=undefined;this.sownBy.clear();
     const buffers=new Set<Transferable>([this.atlas.buffer]);
     if(this.roads.data)buffers.add(this.roads.data.buffer as ArrayBuffer);
     for(const page of this.channels.values())for(const data of Object.values(page)){
@@ -151,6 +152,8 @@ export class Landscape {
   private cover=new Map<number,CoverPage>();
   readonly channels=new Map<number,ChannelPage>();
   private candidates=new Set<number>();
+  /** Which stroke each plant of a sown wood came from. */
+  private readonly sownBy=new Map<Plant,number>();
   private order?:{canopy:number[];understory:number[]};
   private waterKey="";
   private openSea?:ChannelPage;
@@ -258,14 +261,14 @@ export class Landscape {
     this.order=undefined;
     this.roads.update(s.marks);
     s.marks?.forEach((m,i)=>{
-      if(m.kind==="forest"||m.kind==="clear"||m.kind==="grow"||m.kind==="shrink")
+      if(!m.sow&&(m.kind==="forest"||m.kind==="clear"||m.kind==="grow"||m.kind==="shrink"))
         this.visit(m,m.radius,key=>this.page(key).stamp(m,this.candidates,this.columns,i));
     });
     const manual=new Map((s.plants??[]).map((p,i)=>[p,i+512]));
     return this.scatter(s,s.plants??[],allow,undefined,true).map(p=>{
       const at=index(p.x,p.z,this.side),x=at%this.side,z=Math.floor(at/this.side);
       const page=this.cover.get(this.key(x,z));
-      return {p,source:manual.get(p)??page?.origins?.[page.at(x,z)]};
+      return {p,source:manual.get(p)??this.sownBy.get(p)??page?.origins?.[page.at(x,z)]};
     });
   }
   // Only a sculpt recut can use this path. Paint, roads and forest seeds
@@ -312,7 +315,7 @@ export class Landscape {
     this.cover.clear();this.candidates.clear();this.order=undefined;
     this.roads.update(s.marks);
     for(const m of s.marks??[]){
-      if(m.facing||m.kind==="road"||m.kind==="unroad"||m.kind==="region"||waterTools.some(k=>k===m.kind))continue;
+      if(m.sow||m.facing||m.kind==="road"||m.kind==="unroad"||m.kind==="region"||waterTools.some(k=>k===m.kind))continue;
       this.visit(m,m.radius,key=>this.page(key).stamp(m,this.candidates,this.columns));
     }
     for(const [key,p] of this.channels)this.stampWater(key,p);
@@ -442,10 +445,23 @@ export class Landscape {
     const large=this.half===320000;
     const treesMax=large?largeLimits.trees:MAX_TREES, grassMax=large?largeLimits.grass:MAX_GRASS;
     const canopyCount=new Uint16Array(25), grassCount=new Uint16Array(25);
+    // What roads and buildings leave of a wood, 0 to 1.
+    const open=(x:number,z:number,low:boolean,cover=1)=>{
+      if(this.roads.data){
+        cover*=this.roads.verge(x,z);
+        if(!low)cover*=Math.min(this.roads.verge(x-500,z),this.roads.verge(x+500,z),
+          this.roads.verge(x,z-500),this.roads.verge(x,z+500));
+      }
+      for(const pad of pads){
+        const w=padWeight(pad,x,z);
+        if(w && (!ground||Math.abs(ground(x,z)-pad.y)<2000))cover*=1-w;
+      }
+      return cover;
+    };
     const add = (p: Plant) => {
       const grass=small(p), counts=grass?grassCount:canopyCount;
       const zone=regionIndex(p.x,p.z);
-      if(counts[zone]>=(grass?MAX_GRASS:MAX_TREES)||this.roads.has(p.x,p.z)||!allow(p))return;
+      if(counts[zone]>=(grass?MAX_GRASS:MAX_TREES)||this.roads.has(p.x,p.z)||!allow(p))return false;
       counts[zone]++;
       plants.push(p);
       if (!small(p)) {
@@ -458,9 +474,24 @@ export class Landscape {
             else crowns.set(key,[p]);
           }
       }
+      return true;
     };
     const pinned=new Set(manual.filter(p=>p.form).map(p=>p.x*1048576+p.z));
     for (const p of manual) add(p);
+    // Woods saved as a rule stand on their own: one may be sown under another. The older forests below keep off their trees.
+    this.sownBy.clear();
+    if(s.marks?.some(m=>m.sow)){
+      const standing=new Standing();
+      for(const p of plants)standing.add(p);
+      s.marks.forEach((m,i)=>{
+        if(!m.sow)return;
+        grow(s.marks!,i,this.half,standing,(x,z,low)=>open(x,z,low),p=>{
+          const full=small(p)?plants.length-trees.length>=grassMax:trees.length>=treesMax;
+          if(full||pinned.has(p.x*1048576+p.z)||!add(p))return;
+          this.sownBy.set(p,i);
+        },low=>low&&skyline);
+      });
+    }
     // Distribute the limited near-tree templates across a broad painted
     // area instead of consuming the entire budget in its first rows.
     const rank=(k:number)=>{
@@ -493,16 +524,7 @@ export class Landscape {
           if (!depth||pinned.has(x*1048576+z)) continue;
           // Thin generated trees before understory. Keep manual specimens
           // independent of the scatter density and all surviving scales stable.
-          let cover=page.density![at]/255;
-          if(this.roads.data){
-            cover*=this.roads.verge(x,z);
-            if(!understory)cover*=Math.min(this.roads.verge(x-500,z),this.roads.verge(x+500,z),
-              this.roads.verge(x,z-500),this.roads.verge(x,z+500));
-          }
-          for(const pad of pads){
-            const w=padWeight(pad,x,z);
-            if(w && (!ground||Math.abs(ground(x,z)-pad.y)<2000))cover*=1-w;
-          }
+          const cover=open(x,z,understory,page.density![at]/255);
           if(cover<1 && hash(x,z,understory?92:91)>=(understory?Math.sqrt(cover):cover))continue;
           const painted=page.sizes![at], real=painted>=REAL;
           const factor = ((painted%REAL) * page.adjust![at]) / 100;
