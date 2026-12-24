@@ -39,6 +39,25 @@ the person having to look for the answer:
 **A kind of thing goes on sale only when all five are answered for it,** and somebody new has bought one on a phone and in VR without help.
 Not enough sats, a payment that waits, a second press, a closed page and a second device are part of the design, not left for later.
 
+### Checkout in VR, and the wallet in the same tab
+
+**The owner, the same day:** "Our in, tab bitlogin wallet is going to be really important. Checkout in VR should be as easy if not more easy than
+real life."
+
+In a shop you take a thing, hold out your card, and it's yours. So in VR, for somebody signed in with sats:
+
+- **Two presses:** Buy on the thing, then Pay with the whole price in sight. The thing is in the hand, or the door is open, as soon as the sale is certain.
+- **Nothing else:** no leaving VR, no typing, no code to scan, no second window, nothing drawn far from the thing.
+- **At any time** the wallet opens in the same tab, flat and in VR, with the balance and what was bought last.
+- **Too few sats** is solved there as well: the missing sum is filled in, and the person comes back to the same thing.
+- **Safe without getting in the way:** the price is what the seller signed, the person's limit holds, nobody pays twice, and the phone says
+  what was bought. Whoever chose "Step out to BitLogin each time" gets that, with one press out and one back.
+
+**Today** the kit draws paying in VR from what BitLogin hands it, where the person chose "Use BitLogin inside VR". Still missing: a price shared between several people is refused
+in VR, too few sats ends with "Add sats, then ask again", and no real purchase in a headset is on record. The first is part of step 2 below.
+
+**Measured on a Quest:** presses, and seconds from Buy to holding the thing. The goal is two presses and under five seconds at one mint.
+
 ## One way to sell, whatever is sold
 
 One signed listing, one Buy button, one receipt, one "Yours", one place where a maker sees sales. A new kind of thing adds only what its
