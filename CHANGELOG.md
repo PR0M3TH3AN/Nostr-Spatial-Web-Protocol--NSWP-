@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Godot crossing and a game's own display keep their look on a page with strict rules for styles** (`style-src 'self'`). Such a page refuses a `<style>` element, and both stood there without one. All of the kit's own pieces now go one way (`packages/sdk/src/shadow-css.ts`), and a test holds that.
 - **"Comment to an agent" shows its card on pages with strict rules for styles too.** On BitPortal's own pages, on a computer or phone, the card stood unseen behind the room while the pen took the presses. A world whose rules allow inline styles had no fault.
 - **A double click on Done no longer throws a comment away.** "Throw away" comes up where "Done" stood; for half a second after such a change, what sends or throws away takes no press.
 
