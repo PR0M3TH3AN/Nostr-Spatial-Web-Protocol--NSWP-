@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **A world's own row can no longer be taken for one of the kit's harmless ones by its name.** The kit's list held wide patterns, so a row called `song-buy-3` could count as harmless without saying so. Those rows of the kit now say `careful: false` themselves, and a test keeps the list narrow. Say `careful: true` on a row of yours that pays, signs or sends.
+- **In a headset, a client may begin a door's check while the visitor stands at that door** (`protocol/08-lists.md`, "Looking is private"). The world's site sees their network address then, before a press. NSWP-08 names the conditions: a moment's stand, a door whose picture shows unasked, no cookies and no referrer, and visitors are told.
 
 ## 0.180.0
 
