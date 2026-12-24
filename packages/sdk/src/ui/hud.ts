@@ -49,7 +49,7 @@ import { escapeDoes, escapeHeld, fullPlace, type FullPlace, fullscreenButton, le
 import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
-import { saysLift } from "./says-place.js";
+import { SAYS_LIFT_CARD, saysLift } from "./says-place.js";
 /** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
 export { SAYS_LIFT_MOST } from "./says-place.js";
 
@@ -2853,6 +2853,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (name.startsWith("show:") && !host.hidden) setOpen(true, name.slice(5));
     // A button of the world's own for the console (`controls.openMenu`): this page's own, where it draws it.
     if (name === "openMenu" && !host.hidden && !open) setOpen(true);
+    // Something that needs the view clear, pressed in the menu (comment-tool.ts): the menu is put away.
+    if (name === "closeMenu" && open) setOpen(false);
     if (name === "toggle:chat" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "room"), "room");
     if (name === "toggle:feed" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "feed"), "feed");
     if (name === "open:letters" && !host.hidden) setChatOpen(true, "letters");
@@ -2980,20 +2982,23 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     says.classList.toggle("right", right);
     if (says.parentElement === sheet || typeof innerWidth !== "number") return;
     const r = says.getBoundingClientRect();
-    const covers = viewCovers(["buttons"]);
-    const lift = right
-      ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12)
-      : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12);
+    const over = (kind: "buttons" | "card", most?: number) => {
+      const covers = viewCovers([kind]);
+      return right
+        ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12, most)
+        : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12, most);
+    };
+    const lift = Math.max(over("buttons") ?? 0, over("card", SAYS_LIFT_CARD) ?? 0) || null;
     const place = lift === null ? "" : `${lift}`;
     if (place !== saysPlace) {
       saysPlace = place;
       says.style.bottom = place ? `${place}px` : "";
     }
     // Both on the right: the chat's foot just above the lines said, while there are any.
-    const over = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
-    if (over !== chatPlace) {
-      chatPlace = over;
-      chat.style.bottom = over ? `${over}px` : "";
+    const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
+    if (chatOver !== chatPlace) {
+      chatPlace = chatOver;
+      chat.style.bottom = chatOver ? `${chatOver}px` : "";
     }
   }
   const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;

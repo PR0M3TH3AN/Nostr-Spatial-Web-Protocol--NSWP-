@@ -15,7 +15,7 @@
  *    never kept for the next.
  *  - At the countdown's end it resolves `{ button: "timeout" }` and does nothing else: the move is the caller's.
  */
-import { carefulRow, type PressBox } from "./press-boxes.js";
+import type { PressBox } from "./press-boxes.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 import type { Measure } from "./menu-drawing.js";
@@ -52,6 +52,11 @@ export interface CardButton {
   id: string;
   label: string;
   enabled?: boolean;
+  /**
+   * In a headset only a press on the button itself is one: a card's buttons decide where somebody goes and what they
+   * agree to. `false` for a harmless one ("Back"): a press just beside it is its press too.
+   */
+  careful?: boolean;
 }
 
 export interface CrossingCard {
@@ -89,7 +94,7 @@ export interface CardRead {
   lines: CardLine[];
   switches: { id: string; label: string; on: boolean; enabled: boolean }[];
   choices: { id: string; label: string; chosen: string; options: { id: string; label: string; enabled: boolean }[] }[];
-  buttons: { id: string; label: string; enabled: boolean; lead: boolean }[];
+  buttons: { id: string; label: string; enabled: boolean; lead: boolean; careful: boolean }[];
   pages: { id: string; label: string }[];
   /** The page open, or null for the card itself. */
   page: string | null;
@@ -123,7 +128,7 @@ const cleanLines = (lines: readonly CardLine[] | undefined): CardLine[] => (line
 
 /** A card as the kit draws it: its own copy, the buttons cut to three, each choice's chosen one of its options. */
 export function cleanCard(c: CrossingCard): CrossingCard {
-  const buttons = (c.buttons ?? []).slice(0, CARD.buttons).map((b) => ({ id: String(b.id), label: String(b.label), ...(b.enabled === false ? { enabled: false } : {}) }));
+  const buttons = (c.buttons ?? []).slice(0, CARD.buttons).map((b) => ({ id: String(b.id), label: String(b.label), ...(b.enabled === false ? { enabled: false } : {}), ...(b.careful === false ? { careful: false } : {}) }));
   const choices = (c.choices ?? []).map((ch) => {
     const options = ch.options.map((o) => ({ id: String(o.id), label: String(o.label), ...(o.enabled === false ? { enabled: false } : {}) }));
     const chosen = options.some((o) => o.id === ch.chosen) ? ch.chosen : (options.find((o) => o.enabled !== false)?.id ?? options[0]?.id ?? "");
@@ -368,7 +373,7 @@ export function createCardModel(): CardModel {
         lines: cleanLines(card.lines),
         switches: (card.switches ?? []).map((s) => ({ id: s.id, label: s.label, on: s.on, enabled: s.enabled !== false })),
         choices: (card.choices ?? []).map((c) => ({ id: c.id, label: c.label, chosen: c.chosen, options: c.options.map((o) => ({ id: o.id, label: o.label, enabled: o.enabled !== false })) })),
-        buttons: card.buttons.map((b) => ({ id: b.id, label: b.label, enabled: b.enabled !== false, lead: card!.lead === b.id })),
+        buttons: card.buttons.map((b) => ({ id: b.id, label: b.label, enabled: b.enabled !== false, lead: card!.lead === b.id, careful: b.careful !== false })),
         pages: (card.pages ?? []).map((p) => ({ id: p.id, label: p.label })),
         page,
         pageLines: page ? cleanLines(card.pages?.find((p) => p.id === page)?.lines) : [],
@@ -397,6 +402,7 @@ export interface CardBox {
   on?: boolean;
   enabled?: boolean;
   lead?: boolean;
+  careful?: boolean;
   scrolls: boolean;
 }
 
@@ -545,7 +551,7 @@ export function layCard(m: Pick<CardModel, "card" | "page" | "stopLabel">, count
     const ordered = card.lead ? [...card.buttons.filter((b) => b.id === card.lead), ...card.buttons.filter((b) => b.id !== card.lead)] : card.buttons;
     const w = (inner - (ordered.length - 1) * CARD.gap) / ordered.length;
     ordered.forEach((b, i) => {
-      foot.push({ id: `button:${b.id}`, kind: "button", x: P + i * (w + CARD.gap), y: fy, w, h: CARD.button, lines: wrapWhole(measure, b.label, cardFont("button"), w - 16), enabled: b.enabled !== false, lead: card.lead === b.id, scrolls: false });
+      foot.push({ id: `button:${b.id}`, kind: "button", x: P + i * (w + CARD.gap), y: fy, w, h: CARD.button, lines: wrapWhole(measure, b.label, cardFont("button"), w - 16), enabled: b.enabled !== false, lead: card.lead === b.id, careful: b.careful, scrolls: false });
     });
     fy += CARD.button + CARD.gap;
   }
@@ -565,7 +571,7 @@ export function cardPresses(L: CardLayout, scroll: number): PressBox[] {
     const y = b.scrolls ? Math.max(by, L.view.y) : by;
     const h = (b.scrolls ? Math.min(by + b.h, L.view.y + L.view.h) : by + b.h) - y;
     if (h <= 0) continue;
-    const careful = b.kind === "stop" || (b.kind === "button" && carefulRow({ label: b.lines.join(" "), ...(b.warn ? { tone: "warn" } : {}) }));
+    const careful = b.kind === "stop" || (b.kind === "button" && b.careful !== false);
     out.push({ id: b.id, x: b.x, y, w: b.w, h, ...(careful ? { careful } : {}), ...(b.enabled === false ? { off: true } : {}) });
   }
   return out;

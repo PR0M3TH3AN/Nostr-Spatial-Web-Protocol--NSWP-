@@ -17,6 +17,21 @@ export class PackedMaps {
     fgMaps: { value: null as T.DataArrayTexture | null },
     fgPack: { value: new T.Vector4(-1, 1, 0, 0) },
   };
+  // `discard` costs the chip its quick depth pass even where it never runs. Only an Opacity picture needs it.
+  cut = false;
+  private readonly users: T.Material[] = [];
+  use(m: T.Material) {
+    this.users.push(m);
+  }
+  private setCut(on: boolean) {
+    if (on === this.cut) return;
+    this.cut = on;
+    for (const m of this.users) {
+      const { FG_OPACITY: _, ...rest } = m.defines ?? {};
+      m.defines = on ? { ...rest, FG_OPACITY: 1 } : rest;
+      m.needsUpdate = true;
+    }
+  }
   set(p?: Pack) {
     const key = JSON.stringify(p ?? null);
     if (key === this.key) return;
@@ -25,6 +40,7 @@ export class PackedMaps {
     u.fgMaps.value = null;
     this.key = key;
     u.fgPack.value.x = -1;
+    this.setCut(!!p?.maps.Opacity);
     if (!p) return;
     const tex = new Uint8Array(12288),
       maps = p.maps;
@@ -69,7 +85,9 @@ export const sampleMaps = `
    vec4 nMap=textureGrad(fgMaps,vec3(fgUV,1.),fgDX,fgDY);
    vec4 mask=textureGrad(fgMaps,vec3(fgUV,2.),fgDX,fgDY);
    float paint=fgPack.z;
+   #ifdef FG_OPACITY
    if(mix(1.,c.a,paint)<.5)discard;
+   #endif
    diffuseColor.rgb=mix(diffuseColor.rgb,pow(c.rgb,vec3(2.2)),mask.a*paint)*mix(1.,mask.g,paint);
    totalEmissiveRadiance+=diffuseColor.rgb*mask.b*paint;
    finishLight.x=mix(finishLight.x,nMap.a,fgPack.w*paint);

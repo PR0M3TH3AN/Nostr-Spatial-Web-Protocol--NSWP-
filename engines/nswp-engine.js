@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.179.0";
+  var KIT_VERSION = "0.181.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -8086,14 +8086,19 @@ ${roomName}`)));
     return [...out].slice(0, chars).join("").trim();
   }
   var oneLine = (text2, chars) => cleanMessage(text2, chars).replace(/\n+/g, " ");
+  var wrapTagsAllowed = (tags) => tags.length <= 4 && tags.filter((t) => t[0] === "expiration").length <= 1 && tags.every((t) => {
+    if (t[0] === "expiration")
+      return t.length === 2 && /^[1-9]\d{9,10}$/.test(t[1]);
+    return (t[0] === "L" && t.length === 2 || t[0] === "l" && t.length === 3) && t.slice(1).every((v2) => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(v2));
+  });
   function wrapSeal(seal, to, o) {
-    if (!isHex64(to) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal))
+    if (!isHex64(to) || !wrapTagsAllowed(o.tags ?? []) || !seal || seal.kind !== SEAL_KIND || seal.tags.length !== 0 || !verifyEvent(seal))
       return null;
     const once = o.secretKey ?? randomBytes(32);
     const back = Math.floor((o.random ?? Math.random()) * MESSAGE_LIMITS.backdateSec);
     try {
       const content = nip44Encrypt(JSON.stringify(seal), getConversationKey(once, to), o.nonce);
-      return finalizeEvent({ kind: WRAP_KIND, created_at: Math.floor(o.now) - back, tags: [["p", to]], content }, once, o.auxRand);
+      return finalizeEvent({ kind: WRAP_KIND, created_at: Math.floor(o.now) - back, tags: [["p", to], ...(o.tags ?? []).map((t) => [...t])], content }, once, o.auxRand);
     } catch {
       return null;
     }
@@ -10761,6 +10766,11 @@ postMessage({ t: "started" });
       return false;
     return JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(want2.tags);
   }
+
+  // packages/core/dist/spatial-comment.js
+  var COMMENTS_ADDRESS = "41629a7d5301b67fb2c271c242c1ed6f883451c77a5825898b5bab1ea158bb34";
+  var DAY = 24 * 3600;
+  var isCommentMessage = (m) => m.to.includes(COMMENTS_ADDRESS);
 
   // packages/core/dist/ui-skin.js
   var UI_SKIN = {
@@ -15019,7 +15029,7 @@ ${e.o.says}`;
     const keep7 = (patch) => controls2.setTheme(patch, true);
     controls2.add(
       ...UI_PRESETS.map(
-        (p) => ({ id: `look-${p.id}`, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep7({ accent: p.accent }) })
+        (p) => ({ id: `look-${p.id}`, careful: false, section: "look", kind: "swatch", color: p.accent, label: p.label, on: () => theme.accent === p.accent, act: () => keep7({ accent: p.accent }) })
       ),
       { id: "look-size", section: "look", icon: "size", label: () => theme.scale > 1 ? "Text: larger" : "Text: normal", on: () => theme.scale > 1, act: () => keep7({ scale: theme.scale > 1 ? 1 : 1.25 }) },
       { id: "look-motion", section: "look", icon: "motion", label: () => theme.motion ? "Motion: on" : "Motion: off", on: () => theme.motion, act: () => keep7({ motion: !theme.motion }) },
@@ -21464,18 +21474,26 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/mouse-free.ts
+  var toolFreesMouse = false;
+  var toolFreeWatchers = /* @__PURE__ */ new Set();
   var clientFreesMouse = () => {
     const word = clientMouse();
-    return word.free && clientBelieved(word.origin);
+    return toolFreesMouse || word.free && clientBelieved(word.origin);
   };
   function onClientFreesMouse(fn) {
     let was = clientFreesMouse();
-    return onClientMouseWord(() => {
+    const looked = () => {
       const now = clientFreesMouse();
       if (now === was) return;
       was = now;
       fn(now);
-    });
+    };
+    toolFreeWatchers.add(looked);
+    const stopClient = onClientMouseWord(looked);
+    return () => {
+      toolFreeWatchers.delete(looked);
+      stopClient();
+    };
   }
 
   // packages/sdk/src/stroll.ts
@@ -22945,6 +22963,7 @@ ${e.o.says}`;
       songs.forEach(
         (s, i) => controls2.add({
           id: listed[i],
+          careful: false,
           section: "sound",
           icon: "note",
           on: () => sounds2.jukebox.playing && sounds2.jukebox.current?.id === s.id,
@@ -64639,7 +64658,7 @@ void main() {
   function viewCovers(kinds) {
     const out = [];
     for (const [source, kind] of sources) {
-      if (kinds && !kinds.includes(kind)) continue;
+      if (kinds ? !kinds.includes(kind) : kind === "card") continue;
       let boxes = [];
       try {
         boxes = source();
@@ -69644,7 +69663,7 @@ void main() {
     };
     const buttonsOnView = () => {
       const px = (n) => Math.min(MENU_LIMITS.covers, Math.max(0, Math.round(n)));
-      const boxes = viewCovers(["buttons"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
+      const boxes = viewCovers(["buttons", "card"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
       return boxes.length ? { buttons: boxes } : {};
     };
     let toldNoSignOut = false;
@@ -69887,6 +69906,7 @@ void main() {
     };
     const stopOpening = controls2.onSignal((name) => {
       if (name === "openMenu" && has) tell2("menu");
+      if (name === "closeMenu" && has && open3) tell2("summon");
     });
     const swallow = (e) => {
       if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();
@@ -70327,14 +70347,15 @@ void main() {
 
   // packages/sdk/src/ui/says-place.ts
   var SAYS_LIFT_MOST = 0.5;
-  function saysLift(buttons, view2, from) {
+  var SAYS_LIFT_CARD = 0.8;
+  function saysLift(buttons, view2, from, most = SAYS_LIFT_MOST) {
     if (!buttons.length || !(view2.h > 0)) return null;
     const left = Math.min(...buttons.map((b) => b.x));
     const top = Math.min(...buttons.map((b) => b.y));
     const wide = Math.min(view2.w * 0.8, 360);
     if (left - from - 8 >= wide) return null;
     const lift = Math.ceil(view2.h - top + 8);
-    if (!Number.isFinite(lift) || lift <= 0 || lift > view2.h * SAYS_LIFT_MOST) return null;
+    if (!Number.isFinite(lift) || lift <= 0 || lift > view2.h * most) return null;
     return lift;
   }
 
@@ -72603,6 +72624,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const stopAsking = controls2.onSignal((name) => {
       if (name.startsWith("show:") && !host.hidden) setOpen2(true, name.slice(5));
       if (name === "openMenu" && !host.hidden && !open3) setOpen2(true);
+      if (name === "closeMenu" && open3) setOpen2(false);
       if (name === "toggle:chat" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "room"), "room");
       if (name === "toggle:feed" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "feed"), "feed");
       if (name === "open:letters" && !host.hidden) setChatOpen(true, "letters");
@@ -72706,17 +72728,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       says.classList.toggle("right", right);
       if (says.parentElement === sheet || typeof innerWidth !== "number") return;
       const r = says.getBoundingClientRect();
-      const covers = viewCovers(["buttons"]);
-      const lift = right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12);
+      const over = (kind, most) => {
+        const covers = viewCovers([kind]);
+        return right ? saysLift(covers.map((c) => ({ ...c, x: innerWidth - c.x - c.w })), { w: innerWidth, h: innerHeight }, innerWidth - r.right || 12, most) : saysLift(covers, { w: innerWidth, h: innerHeight }, r.left || 12, most);
+      };
+      const lift = Math.max(over("buttons") ?? 0, over("card", SAYS_LIFT_CARD) ?? 0) || null;
       const place = lift === null ? "" : `${lift}`;
       if (place !== saysPlace) {
         saysPlace = place;
         says.style.bottom = place ? `${place}px` : "";
       }
-      const over = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
-      if (over !== chatPlace) {
-        chatPlace = over;
-        chat.style.bottom = over ? `${over}px` : "";
+      const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
+      if (chatOver !== chatPlace) {
+        chatPlace = chatOver;
+        chat.style.bottom = chatOver ? `${chatOver}px` : "";
       }
     }
     const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
@@ -73303,7 +73328,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     if (doors.has(id2) || doors.size >= 24) return;
     doors.set(id2, words(d.label, 80) || "A door");
-    controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id2) ?? "A door", short: "Door", act: () => tell({ type: "door", id: id2 }) });
+    controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id2) ?? "A door", short: "Door", careful: true, act: () => tell({ type: "door", id: id2 }) });
   }
 
   // packages/sdk/src/menu-drawing.ts
@@ -76789,7 +76814,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         tried.add(wrap.id);
         const message = await hand.open(wrap).catch(() => null);
         if (hand.pubkey() !== me) return;
-        if (!message || read6.has(message.id)) continue;
+        if (!message || read6.has(message.id) || isCommentMessage(message)) continue;
         read6.set(message.id, message);
         if (!first && message.from !== me) for (const fn of newcomers) fn(message);
       }
@@ -77369,6 +77394,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (state === "refused" || state === "off") add({ id: "sessions-again", icon: "turn", label: "Try your sessions relay again", short: "Again", act: () => s.start() });
       const row = (one) => ({
         id: `sessions-${one.key.slice(0, 16)}`,
+        careful: false,
         icon: "chat",
         // No on/off state: drawn as a switch, a row said "Off", which read as the session being off (2026-12-11). The
         // thread that is up says so in its words.
