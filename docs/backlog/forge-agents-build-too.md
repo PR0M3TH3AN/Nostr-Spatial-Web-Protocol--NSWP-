@@ -138,14 +138,15 @@ In [forge-asset-store](forge-asset-store.md), widened the same day to everything
 
 ## First slice: "make a house here", seen while it happens
 
-Set by the orchestrator on 24 December 2026, after the owner's question. The Forge and BitAgents write a one-page plan first.
+Set on 24 December 2026, after the owner's question. The Forge's plan, agreed by the orchestrator:
 
-- **Saves in parts aren't needed first.** Building together already sends only the edits, live. An agent takes a seat there as a guest builder.
-- A small program on the person's computer joins the open map under a key of its own. No browser is driven.
-- It reads the map, asks what stands at a place, and places, changes and removes walls, floors, rooms and things through the same checked edits.
-- The owner lets it in with one press, can pause it or send it away, and undoes its whole job with one press.
-- **To be checked for it:** handing over the map on joining, 128 edits a session, 3,200 bytes an edit, and the seat ending when the host leaves.
-- [Saves in parts](forge-shared-saves.md) later add the history and let the work go on after the host has left.
+- **Saves in parts aren't needed first.**
+- **The person's open Forge page is the workshop.** The agent sends commands over a relay; the page checks them, builds, and answers what changed. No browser is
+  driven, and the person can walk around meanwhile. Today's room for several builders isn't used: it can't run while somebody walks.
+- The agent can look, try a change without building it, build, change and remove. It can't save, publish or delete a world.
+- One press on the comment lets it in: "Send to an agent · it may build here". Then "Claude is building", with Pause, Send away, and an Undo of its whole job.
+- In order: the commands in the page; building while walking, measured on a Quest; the invitation and the seat; the helper's MCP; the press on the comment.
+- [Saves in parts](forge-shared-saves.md) later make the numbers and authors last beyond one visit, and could let an agent build while the page is closed.
 
 ## Order
 

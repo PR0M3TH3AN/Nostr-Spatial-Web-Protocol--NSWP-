@@ -44,15 +44,20 @@
 - **From a world on its own address, such as the Forge:** the world said "Waiting in BitAgents", but the comment never showed there. BitAgents didn't
   sign in to BitRelay to fetch it. Mended in BitPortal (its PR 776), live with kit 0.181.2.
 
-## Next: choose the session where the comment is made
+## Next: straight to the session, over Nostr
 
-Decided by the orchestrator on 24 December 2026. The owner is free to change it.
+- **Asked:** 2026-12-24, by the owner: "The comment should not need browsers to be logged in. we have nostr. So it should send a bitportal compatable over
+  nostr directly."
 
-1. **A waiting comment shows on BitAgents' start page,** not only above an open chat. If the inbox can't be read, one line says so.
-2. **At a desk or on a phone, in any world:** "Send to an agent" opens BitAgents' own small panel over the world, with the sessions by name, the last one
-   used first. One press on a session sends the comment. The world itself never learns a session's name.
-3. **In a headset, in our own worlds:** the same list on the wrist, in the tab BitPortal lends them. In a stranger's world the comment waits in
-   BitAgents, as today.
+How, set by the orchestrator the same day; BitAgents writes the contract:
+
+1. **In our own worlds:** "Send to an agent" lists the person's sessions with their computer, the last one used first. One press sends the comment, sealed,
+   to the helper on that computer, which hands it to the session. No BitAgents page has to be open anywhere. If the computer is off, the comment waits on
+   the relay.
+2. **The answer comes back the same way:** "Sent", "Waiting its turn", and later the agent's reply at the spot.
+3. **In a stranger's world:** as today, the comment waits in BitAgents for a press there. Such a world can't read the list of sessions, and the helper can
+   tell which site a comment came from without taking the page's word.
+4. **A comment that waits in BitAgents shows on its start page,** not only above an open chat. If the inbox can't be read, one line says so.
 
 ## Still to come
 
