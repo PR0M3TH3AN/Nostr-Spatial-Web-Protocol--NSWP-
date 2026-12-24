@@ -773,6 +773,15 @@ describe("straight to a session of theirs", () => {
   };
   const button = (t: CommentTool, id: string) => t.sheet?.buttons.find((b) => b.id === id);
 
+  it("never straight to a session where the world says so: laid ready, and nothing asked of the line", async () => {
+    const l = lineOf(list([1, "Worlds", 5]));
+    const t = await ready(l, { toSession: false });
+    expect(button(t, "send")?.label).not.toMatch(/^Send to: /);
+    t.press("send");
+    await settled();
+    expect([l.looks, l.asks.length, l.sent.length, sends.length]).toEqual([0, 0, 0, 1]);
+  });
+
   it("the button names the one used last, one press sends, and the pin goes once the session has it", async () => {
     const l = lineOf(list([1, "Worlds", 5], [2, "Forge", 9]));
     const t = await ready(l);

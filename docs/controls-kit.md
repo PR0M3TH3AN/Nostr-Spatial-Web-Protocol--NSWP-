@@ -1365,6 +1365,8 @@ await addViewControls(controls, { renderer, rig, camera, comments: false });    
 await addViewControls(controls, { renderer, rig, camera, comments: {
   place: () => level.id,                                                                   // several places on one page
   world: () => ({ id: level.id, name: level.name, revision: level.version }),              // what a comment says of it
+  siteName: "the Forge",                                                                   // "Allow … on your phone": "this site" unless said
+  toSession: false,                                                                        // never straight to a session from here
 } });
 ```
 
