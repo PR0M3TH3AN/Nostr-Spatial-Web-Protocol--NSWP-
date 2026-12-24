@@ -45,6 +45,9 @@ What follows describes the version before this.
   "marked as a test" means.
 - **Empty room, 2 minutes,** since Forge ec0fc1ac (2026-12-22): one cube on a page of its own, with a load that grows in steps, to
   compare two browsers without the Forge's own work. It sends nothing ([check 121](../owner-quest-checks.md)).
+- **A new drawing order since the evening of 23 December 2026** (02:50 UTC on the 24th; Forge 5626bc68, commit 58dc1337): buildings, rocks and fences are drawn before the
+  ground. On the laptop that made three of four Bellwater views 2 to 4 ms cheaper. So results of any speed test, and of "Drawing order",
+  from before and after that minute are not compared with each other. Every result names its build.
 - **Drawing order, 2 minutes** (written 2026-12-22, not live yet): two places on Bellwater, each drawn in three orders, there and
   back. The panel says which order is worth using, with every reading. BitBrowser only, because it needs the graphics time.
   Its result goes to BitPulse by itself since the change after NSWP 2209.

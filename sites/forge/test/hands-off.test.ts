@@ -2,28 +2,30 @@ import { readFileSync } from "node:fs";
 import { Group, Quaternion, Vector3 } from "three";
 import { expect, it, vi } from "vitest";
 import { Forge } from "../src/forge.js";
+import { HandButtons } from "../src/hand-buttons.js";
 
 /** Forge's own headset frame with one right controller, on a map being sculpted. */
-function headset() {
+function headset(handedness = "right", more: object = {}) {
   const session = { visibilityState: "visible" as XRVisibilityState };
   const buttons = Array.from({ length: 6 }, () => ({ pressed: false, touched: false, value: 0 }));
-  const right = { handedness: "right", gamepad: { axes: [0, 0, 0, 0], buttons } };
+  const right = { handedness, gamepad: { axes: [0, 0, 0, 0], buttons } };
   const hand = Object.assign(new Group(), { visible: true });
   const xr = { isPresenting: true, getSession: () => session, getController: () => hand, getControllerGrip: () => hand };
   const f = { hand: undefined as number | undefined, begin: vi.fn((_at: unknown, i: number) => { f.hand = i; }), end: vi.fn(() => { f.hand = undefined; }),
     extend: vi.fn(), cancel: vi.fn(() => { f.hand = undefined; }), undo: vi.fn(), resize: vi.fn(), showBrush: vi.fn() };
   const own = {
     ...f, hands: [right, null], renderer: { xr }, offeredPalette: true, grabbing: false, ready: true, switching: false, playing: false, editing: true, mode: "add",
-    kit: { head: new Vector3(), controls: { theme: { motion: 1 } } }, view: { active: false, reset() {}, stopArrival() {} }, wrist: {}, blockout: {}, pen: { enabled: false },
+    kit: { head: new Vector3(), controls: { theme: { motion: 1 } } }, view: { active: false, reset() {}, stopArrival() {} }, wrist: {}, blockout: {}, pen: { enabled: false }, elevation: {}, spherical: true, canUndo: true,
+    displays: { offer: () => undefined, inputs: {} }, handButtons: new HandButtons({} as never),
     aimOrigin: new Vector3(), aimRotation: new Quaternion(), aimDirection: new Vector3(), grips: [new Vector3(), new Vector3()], thumb: new Vector3(),
-    repeatSize: [0, 0], triggerWas: [false, false], upper: [false, false], hit: () => new Vector3(),
+    repeatSize: [0, 0], triggerWas: [false, false], upper: [false, false], hit: () => new Vector3(), ...more,
   };
   const forge = Object.create(Forge.prototype) as Forge;
   for (const [k, value] of Object.entries(own)) Object.defineProperty(forge, k, { value, writable: true, configurable: true });
   // `begin`, `end` and `cancel` say which hand draws, as Forge's own do.
   Object.defineProperty(forge, "hand", { get: () => f.hand });
   const press = (i: number, on: boolean) => { buttons[i].pressed = on; };
-  return { f, press, frame: () => forge.headsetFrame(), seen: (state: XRVisibilityState) => { session.visibilityState = state; } };
+  return { f, press, frame: () => forge.headsetFrame(), lines: () => forge["buttonsNow"](), seen: (state: XRVisibilityState) => { session.visibilityState = state; } };
 }
 
 it("draws with the trigger while the world is in front, and ends the stroke when the headset's keyboard comes up", () => {
@@ -64,6 +66,27 @@ it("hears no button while the headset's keyboard is open, and not the key still 
   h.press(5, true);
   h.frame();
   expect([h.f.begin, h.f.undo].map((f) => f.mock.calls.length)).toEqual([1, 1]);
+});
+
+it("does on a press what the name beside the button says", () => {
+  const pressed = (h: ReturnType<typeof headset>, i: number) => { h.frame(); h.press(i, true); h.frame(); h.press(i, false); h.frame(); };
+  for (const [side, word, by] of [["right", "Bigger", 0.25], ["left", "Smaller", -0.25]] as const) {
+    const h = headset(side);
+    pressed(h, 4); pressed(h, 5);
+    expect(h.lines()[side].lower?.word).toBe(word);
+    expect(h.f.resize.mock.calls).toEqual([[by]]);
+    expect([h.lines()[side].upper?.word, h.f.undo.mock.calls.length]).toEqual(["Undo", 1]);
+  }
+  // Writing a comment, the right hand's B finishes it and the left one's Y still takes a line back.
+  for (const [side, word] of [["right", "Finish"], ["left", "Undo"]] as const) {
+    const finish = vi.fn(), h = headset(side, { pen: { enabled: true, finish } });
+    pressed(h, 5);
+    expect([h.lines()[side].upper?.word, finish.mock.calls.length, h.f.undo.mock.calls.length]).toEqual([word, side === "right" ? 1 : 0, side === "right" ? 0 : 1]);
+  }
+  // No name, no press: nothing to take back, and no brush in hand.
+  const none = headset("right", { canUndo: false, mode: "off", blockout: { tool: "select" } });
+  pressed(none, 4); pressed(none, 5);
+  expect([none.lines().right.lower, none.lines().right.upper ?? null, none.f.resize.mock.calls.length, none.f.undo.mock.calls.length]).toEqual([null, null, 0, 0]);
 });
 
 it("reads no controller past the kit's rule", () => {

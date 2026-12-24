@@ -23,7 +23,8 @@ You never type an address on the Quest: each step names the menu or button.
 
   After it, one at a time: BitAgents over any world, then windows that fit your room, then Files and Wallet built in.
 - [ ] **2b. New in our worlds, live since 2026-12-23 (kit 0.178.0)** (Quest checks 139, 138 and 140, eight minutes). Best in the Gallery and
-  the Grove. Your own room and Cyberspace get the pointer with BitPortal's next release.
+  the Grove. Your own room and Cyberspace get the line and dot with
+  BitPortal's next release, and the rest of it right after.
   1. **The pointer:** open the menu and point just beside it. A faint line and a dot should show the way, and the button you point at
      should light up. Can you find every button without hunting? The menu must stay where it is.
   2. **In BitBrowser, in VR:** open the menu, then **Travel**, then **BitAgents**. It should open over the world you are in.
@@ -112,6 +113,12 @@ You never type an address on the Quest: each step names the menu or button.
   2. Press the Forge's button on your wrist, then **My Worlds**, and open **Bellwater · Edit 640 m**. Press the button again, then
      **Settings**, and switch on **Sun shadows · This device**. (The Bellwater under Performance tests has no Settings.)
   3. Walk from the wood to the fires and look around. Are the shadows dark enough, and does it still run smoothly?
+- [ ] **5j. The Forge: Delete, and words at your hands** (Quest check 141, four minutes; live since 2026-12-23, Forge 5626bc68).
+  1. Open a world of your own in the Forge in VR and look at your hands. A word stands beside each button that does something now. Pick
+     another tool: the words change with it.
+  2. Put up a wall. Choose **Select**, point at the wall and pull the trigger. Press the red bin beside **Undo** on your wrist. The wall
+     goes. **Undo** brings it back.
+  3. The words can be switched off, or left on all the time: **Settings → Button names · This device**.
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
@@ -144,27 +151,6 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **10. Seven early orders of 100 sats in one of your stores: your own tests, or real buyers?** They are paid but were never marked as
   delivered. If they were yours, we close the matter. If they were real people, sending the sats back is yours to do, and the
   orchestrator gives you the days and what is known of each. No session sends money.
-
-- [ ] **11. May BitUnlock add one small table to its live database?** It gets one row a night about a check that runs by itself: when it
-  began, when it finished, and four counts. No names, orders or amounts, and nothing that's there changes. The orchestrator is for it;
-  BitUnlock's own rule asks for your word before its live database changes. With a no, the check runs on as now, only without a record.
-  It isn't needed before 24 December.
-- [ ] **12. Coming back to a terminal from the headset: without a press at the computer?** When you use a terminal from the headset and
-  the page goes away, for example because the headset slept, your computer keeps the program running for 30 minutes. To come back,
-  somebody has to press yes at the computer again.
-  - **A, which the orchestrator is for:** you come straight back, in the same browser and signed in as you, for those 30 minutes only.
-    Closing the terminal or signing out ends it at once. The risk: somebody holding your unlocked headset in that time gets back in too.
-  - **B:** it stays as it is, and you walk to the computer each time.
-
-  It can wait; nothing stops without your answer.
-- [ ] **15. May somebody whose browser says "don't count me" switch counting on by their own press?** Your Brave says that to every
-  site, so nothing you do in our apps from Brave shows up in BitPulse, and the switch can't be turned on. You decided on 22
-  December that such a signal stops everything, so only your word changes it.
-  - **A, which the orchestrator is for:** a person can press the switch themself, for that site in that browser, until they turn it off.
-    Daily totals only. Speed and fault reports stay stopped. Whoever doesn't press stays uncounted, and nothing asks them to press.
-  - **B:** it stays as it is, and BitPulse's page for BitAgents says that visits with such a browser are missing.
-
-  It can wait; nothing stops without your answer.
 
 ## Not ready yet, nothing to do
 
@@ -203,6 +189,16 @@ Still yours: money and prices; your main keys and passwords; terms, licences and
 only you can see or try.
 
 ## Answered
+
+2026-12-23, in the evening: "Yes to all three."
+
+- [x] **Counting:** somebody whose browser says "don't count me" may switch daily totals on by their own press, for that site in that
+  browser. Nothing asks them to. Speed and fault reports stay stopped for them. Not built yet.
+- [x] **Terminals:** when the page went away, for example because the headset slept, you come straight back for 30 minutes, in the same browser and signed
+  in as you. A terminal opened in a world is still asked about at the computer each time. Not built yet.
+- [x] **BitUnlock's small table** for its nightly check: one row a night, times and four counts. It comes after BitUnlock's two releases of
+  24 December.
+- [x] BitRelay's corrected text before somebody claims more free storage: yes, in BitRelay's own chat. Live since 2026-12-24, 00:44 UTC.
 
 2026-12-23, in the afternoon:
 

@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.179.0
+
+- **The kit's plugin, cut for kit 0.179.0** (`plugins/bitportal-kit/`, version 0.179.0): nothing in it changed since kit 0.178.0, so there is nothing new to publish.
+- **In a headset, what you point at lights up clearly, in white.** A tab, a row, a key, a tile, Close or an arrow beside the tabs gets a white line round it and a light over it, like the pointer's own dot. It used to get a faint touch of the menu's colour, which also says what is open or on. That colour now means only that. The same in Godot worlds. On a desk and a phone nothing changes.
+- **In a headset, a near miss never presses "Allow", "Stop" or "Delete" on a sheet a page draws itself.** The kit gives a press just beside a button to that button, but not one that leaves, deletes, pays or allows. On a page's own sheet it couldn't tell which those are. Now the button's `label` says so, or its own `careful`; one with neither is careful. A button can also be `off`: there, and not pressable now (`WorldButton`). "Go home" and "Go to …" are careful in every menu.
+- **In a headset, the pointer stays with the hand that points while the other one hangs.** A hanging hand sways, and points at the floor; with the menu closed that took the pointer from the other hand, on a hung panel, a world's sign or door, a page's own panel and the crossing's card. Now the hand on something to press has it. A page with `createMenuAim` has nothing to change.
+- **The lead hand changes over only by a press or a clear movement** (`createLeadHand`, `LEAD_HAND`): 10 degrees or 8 cm within half a second, and at most once a second. It was 2 degrees or 2 cm, less than an arm held up sways by itself, so with both hands on buttons the line went to and fro. Walking and turning with a stick no longer count as moving a hand. A press still takes it at once, and a hand no longer shown gives it up at once. Every page that calls `createLeadHand()` gets this without a change: our worlds, the template, BitPortal and COMBATRIG's hangar. COMBATRIG's own test names the old 2 degrees and 2 cm, and needs the new ones when it takes this kit. The fault and the figures are BitPortal's.
+
 ## 0.178.0
 
 - **The kit's plugin, cut for kit 0.178.0** (`plugins/bitportal-kit/`, version 0.178.0): changed since kit 0.177.0: add-the-kit-to-an-existing-site, controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

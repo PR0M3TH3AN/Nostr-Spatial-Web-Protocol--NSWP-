@@ -132,12 +132,12 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         const hover = hot === id && enabled;
         if (on || hover || fill)
           rect(x, y, w, h, 7, on ? "#f0f0f0" : hover ? "#474747" : "#343434", hover ? (on ? "#999" : "#fff") : undefined);
-        const color = !enabled ? "#808080" : on ? dark : ink;
+        const color = !enabled ? "#808080" : symbol === "Delete" ? "#ff9d8f" : on ? dark : ink;
         if (vertical && symbol) {
           icon(toolPaths[symbol], x + w / 2, y + 13, 20, color);
           text(label, x + w / 2, y + h - 10, 13.5, color, on ? 700 : 510, w - 4, true);
         } else if (symbol) {
-          const only = symbol === "Undo" || symbol === "Redo";
+          const only = symbol === "Undo" || symbol === "Redo" || symbol === "Delete";
           font(15, on ? 670 : 510);
           const tw = only ? 0 : Math.min(w - 40, g.measureText(label).width);
           // Reserve the full icon box, gap and both side insets before centering.
@@ -155,16 +155,17 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         Worlds: 98,
         Undo: 39,
         Redo: 39,
+        Delete: 39,
         View: 110,
         Tilt: 72,
-        Walk: 80,
+        Walk: 74,
         Fit: 66,
-        XYZ: 80,
-        Comments: 128,
-        Team: 86,
+        XYZ: 72,
+        Comments: 120,
+        Team: 80,
         HUD: 80,
-        Preview: 105,
-        Explore: 107,
+        Preview: 98,
+        Explore: 100,
       };
       for (const [name, keys] of topGroups) {
         if (name === "Workspace") left = width - 19 - keys.reduce((n, key) => n + (lengths[key] ? lengths[key]! + 2 : 0), 0);
@@ -285,7 +286,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       };
       const ordinary = section.items.filter((i) => !i.id.startsWith("arm-"));
       const skip =
-        /^(forge-(undo|redo|view|walk|fit|reference|bigger|smaller)|fg-(explore|release|free|align|trace|quick-.+|wrist-home))$/;
+        /^(forge-(undo|redo|delete|view|walk|fit|reference|bigger|smaller)|fg-(explore|release|free|align|trace|quick-.+|wrist-home))$/;
       const basic =
         /^(fg-(build-(wall|room|floor|path|select)|lighting-(light|select)|smooth|erode|sign|zones|spawn)|forge-(add|dig))$/;
       for (const i of ordinary) {

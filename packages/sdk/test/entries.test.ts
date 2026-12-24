@@ -67,7 +67,7 @@ describe("the kit's entries", () => {
     const index = readFileSync(join(sdk, "src", "index.ts"), "utf8");
     expect(index).toMatch(/export \{ createLeadHand, LEAD_HAND, type HandPose, type LeadHand \} from "\.\/lead-hand\.js";/);
     const { createLeadHand, LEAD_HAND } = await import("../src/lead-hand.js");
-    expect([typeof createLeadHand, LEAD_HAND.degrees, LEAD_HAND.metres]).toEqual(["function", 2, 0.02]);
+    expect([typeof createLeadHand, LEAD_HAND.degrees, LEAD_HAND.metres]).toEqual(["function", 10, 0.08]);
   });
 
   it("hands on from nswp-sdk/three the kit's way out of VR for a moment, for a world's own presses", () => {

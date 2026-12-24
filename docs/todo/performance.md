@@ -56,7 +56,13 @@ One correction to every slow-link figure before the harness PR: the trial's serv
 
 ## On hold
 
-- [ ] **On hold: multiview, both eyes in one draw.** A headset draws 2.4–4.2× a desk's calls: Grove 38 against 14, Cathedral 64 against 26, Cyberspace 270 against 119. It needs three.js's `WebGPURenderer` and every custom material moved to nodes: 29 `ShaderMaterial` uses and 4 `onBeforeCompile` patches. Waits for the orchestrator, after the kit items above merge. First step: a measured spike on the Grove.
+- [ ] **On hold: multiview, both eyes in one draw.** Looked at again on 2026-12-23, from source and documentation; nothing built or measured. No trial for now:
+  - **It saves processor time, not graphics time.** [Meta](https://developers.meta.com/horizon/documentation/web/web-multiview/) says the chip still does each eye's work in full. Our heaviest worlds are held up by graphics.
+  - **Our renderer can't do it.** three.js's `WebGLRenderer` has none in 0.187.0 or 0.188.0, and its maintainers [have no plans to add it](https://github.com/mrdoob/three.js/issues/20368). `WebGPURenderer` has it, with two open faults ([32151](https://github.com/mrdoob/three.js/issues/32151), [32538](https://github.com/mrdoob/three.js/issues/32538)).
+  - **BitBrowser's engine doesn't offer it yet.**
+  - **It would cost a lot.** By a rough search, about 30 places in the kit's own materials and 31 in the Forge's would be written again as nodes, the hands and parts of the menu among them. `portal-threshold.ts` and `wormhole.ts` work eye by eye and need another way.
+  - **Look again when** a headset test shows a world held up by page work, with graphics well inside a frame; or BitBrowser gets WebXR Layers for another reason; or we move to `WebGPURenderer` anyway.
+  - **Until then,** fewer draws save the same kind of time. A headset draws 2.4–4.2× a desk's calls: Grove 38 against 14, Cathedral 64 against 26, Cyberspace 270 against 119.
 - [ ] **On hold: BitPortal's room parses the scripts a second time.** It needs one document instead of two. Waits for the owner, through the orchestrator.
 - [ ] **On hold: `immutable` on BitPortal's /chunks/.** Waits for the owner, through the orchestrator.
 - [ ] **On hold: BitLogin's PIN uses argon2 with 64 MiB.** Left alone on purpose: lowering it weakens the PIN. Waits for the owner, if ever.

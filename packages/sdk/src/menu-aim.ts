@@ -9,6 +9,9 @@
  *   those are pressed on themselves.
  * - **Near an open menu** (`MENU_AIM.near` round its edge): a faint line, and the dot on the edge nearest to where the
  *   hand points, so it always shows which way to go. With no menu, keyboard or card open there is none of this.
+ * - **With both hands up,** the one on something to press has it, whichever that is: a hand that hangs, and points at the
+ *   floor, never keeps the other from being asked. With both on something, it stays with the hand that has it until the
+ *   other presses, or is clearly moved there (`LEAD_HAND`): a hand's own sway is no such move, and nor is walking.
  *
  * Every menu of the kit says where its pressable things are (`boards()`), and nothing else here knows any of them, so a
  * new one is a new `boards()` and no page changes. A page does this each frame in a headset, and the same `pick` where a
@@ -19,6 +22,7 @@
  *   const on = menus.pick(raycaster); if (on) menus.press(on);      // on `select`, before anything of the world's
  */
 import * as THREE from "three";
+import { createLeadHand, LEAD_HAND, type HandPose } from "./lead-hand.js";
 import type { PressBoard, PressBox } from "./press-boxes.js";
 import { createPressPointer, lastHit, type PressPointer, type RayHit } from "./press-pointer.js";
 
@@ -32,6 +36,8 @@ export const MENU_AIM = {
   /** The tick as a hand arrives on a button: how strong, and for how many milliseconds; and the least time between two. */
   tick: [0.18, 12],
   apartMs: 50,
+  /** How long a hand keeps the line on an empty place between two buttons, with the other on one. */
+  keepsS: 0.4,
 } as const;
 
 /** Scratch, so nothing is made anew each frame. */
@@ -178,7 +184,8 @@ export interface MenuAimFrame {
   /**
    * What this hand is on in the world, asked only where it is on nothing of the kit's; null for nothing. With `hit`, the
    * line and dot show there (`pointsTo` is the kit's rule for when); without, the hand is only taken as the one that
-   * points.
+   * points. `what: "floor"` is the least of all: that is where a hand points that hangs, so anything else comes before it.
+   * Both hands may be asked in one frame, so act on the answer of the one that has it (`MenuSeen.hand`) afterwards.
    */
   world?(hand: number): { hit?: RayHit | null; what: string } | null;
   /** Whether the line and dot may show from this hand now: false for one with a guide or a mark of its own. */
@@ -186,7 +193,7 @@ export interface MenuAimFrame {
 }
 
 export interface MenuSeen {
-  /** The hand whose target is lit, or null. */
+  /** The hand that has it: whose target is lit, or null. */
   hand: number | null;
   /** What of the kit's it is on. */
   on: MenuOn | null;
@@ -201,13 +208,24 @@ export interface MenuAim {
   /** What this ray is on of the kit's, or the button just beside it. The ray is left as it was. */
   pick(raycaster: THREE.Raycaster): MenuOn | null;
   press(on: MenuOn): void;
-  /** Each frame in a headset: lights what is pointed at, ticks, and draws the line and dot. `hands`: the lead first. */
+  /** Each frame in a headset: lights what is pointed at, ticks, and draws the line and dot. `hands`: the lead first, which has it where both are on the floor or on nothing. */
   update(dt: number, camera: THREE.Camera, hands: readonly AimingHand[], frame: MenuAimFrame): MenuSeen;
   /** Everything of the kit's that can be pressed now, the front one first. */
   boards(): PressBoard[];
   /** Out of the headset: nothing is drawn. */
   hide(): void;
   dispose(): void;
+}
+
+/** What one hand is on this frame, and how much that is worth: 3 a thing to press, 2 a menu's empty place or a thing without a mark, 1 the floor, 0 nothing. */
+interface HandFound {
+  hand: AimingHand;
+  worth: 0 | 1 | 2 | 3;
+  on: MenuOn | null;
+  what: string | null;
+  says: "button" | "empty" | null;
+  from: THREE.Vector3;
+  hit: RayHit;
 }
 
 export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
@@ -220,6 +238,20 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const met: RayHit = { point: new THREE.Vector3(), facing: new THREE.Vector3() };
   let felt = "";
   let sinceTick = Infinity;
+  let clock = 0;
+  /** Who leads, as the body holds the hands, so that a stick's walking and turning move neither. */
+  let lead = createLeadHand();
+  let leads: number | null = null;
+  /** Since when the same hand leads, and another has the line, only because the lead is on nothing. */
+  let lentAt = 0;
+  /** The hand that has the line, and when it was last on something to press. */
+  let holder: number | null = null;
+  let holderOnAt = -Infinity;
+  const body = new THREE.Matrix4();
+  const at = new THREE.Vector3();
+  const toward = new THREE.Vector3();
+  const wasDown = new Set<number>();
+  const places: HandFound[] = [];
 
   const boards = (): PressBoard[] => {
     const card = o.crossing?.boards() ?? [];
@@ -268,8 +300,74 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     }
     return on && { ...on, button: false };
   };
-  const keep = (hit: RayHit | null) => {
-    if (hit) met.point.copy(hit.point), met.facing.copy(hit.facing);
+  /** What this hand is on, of the kit's or the world's, and what the line would say there. */
+  const look = (hand: AimingHand, frame: MenuAimFrame, slot: number): HandFound => {
+    const f = (places[slot] ??= { hand, worth: 0, on: null, what: null, says: null, from: new THREE.Vector3(), hit: { point: new THREE.Vector3(), facing: new THREE.Vector3() } });
+    Object.assign(f, { hand, worth: 0, on: null, what: null, says: null });
+    const keep = (hit: RayHit | null) => {
+      if (hit) f.hit.point.copy(hit.point), f.hit.facing.copy(hit.facing);
+    };
+    const raycaster = frame.ray(hand.hand);
+    f.on = pick(raycaster);
+    const hit = f.on ? lastHit(raycaster) : null;
+    // The ray is copied before the world is asked: a page may turn it to look about.
+    f.from.copy(raycaster.ray.origin);
+    if (f.on) {
+      keep(hit);
+      f.worth = f.on.button ? 3 : 2;
+      if (frame.shows?.(hand.hand, f.on) !== false) f.says = f.on.button ? "button" : "empty";
+      return f;
+    }
+    const seen = frame.world?.(hand.hand) ?? null;
+    if (!seen) return f;
+    f.what = seen.what;
+    f.worth = seen.hit ? 3 : seen.what === "floor" ? 1 : 2;
+    if (seen.hit && frame.shows?.(hand.hand, null) !== false) {
+      keep(seen.hit);
+      f.says = "button";
+    }
+    return f;
+  };
+  /** The hand that has it this frame. The one that leads is asked first, and the other only where that is on nothing to press. */
+  const whose = (hands: readonly AimingHand[], frame: MenuAimFrame, camera: THREE.Camera): HandFound | null => {
+    if (camera.parent) body.copy(camera.parent.matrixWorld).invert();
+    else body.identity();
+    const poses: (HandPose | null)[] = [];
+    // At first the page's own first leads.
+    if (lead.lead === null && hands[0]) lead.pressed(hands[0].hand);
+    for (const h of hands) {
+      const { origin, direction } = frame.ray(h.hand).ray;
+      at.copy(origin).applyMatrix4(body);
+      toward.copy(direction).transformDirection(body);
+      poses[h.hand] = { at: [at.x, at.y, at.z], toward: [toward.x, toward.y, toward.z] };
+      if (h.down && !wasDown.has(h.hand)) lead.pressed((holder = h.hand));
+      if (h.down) wasDown.add(h.hand);
+      else wasDown.delete(h.hand);
+    }
+    const order = lead.order(poses, clock);
+    if (order[0] !== leads) [leads, lentAt] = [order[0] ?? null, clock];
+    // While its trigger is held, only the other's press takes it: not that arm moving.
+    if (holder !== null && wasDown.has(holder) && order.includes(holder)) order.sort((a, b) => Number(b === holder) - Number(a === holder));
+    let best: HandFound | null = null;
+    let last: HandFound | null = null;
+    let slot = 0;
+    for (const i of order) {
+      const h = hands.find((x) => x.hand === i);
+      if (!h) continue;
+      const f = (last = look(h, frame, slot++));
+      // Between two buttons of a menu for a moment, or with its trigger held, the one that has it keeps it.
+      const stays = best?.on && best.worth === 2 && best.hand.hand === holder && (best.hand.down || clock - holderOnAt < MENU_AIM.keepsS);
+      if (!best || (f.worth > best.worth && !stays)) best = f;
+      if (best.worth === 3) break;
+    }
+    // Asked last, the other hand left the menu thinking of its own place: this one's is said again.
+    if (best?.on && last !== best) pick(frame.ray(best.hand.hand));
+    holder = best && best.worth >= 2 ? best.hand.hand : null;
+    if (best?.worth === 3) holderOnAt = clock;
+    // Lent for as long as a lead rests, it is this hand's own: the other, hanging, gets it back only by a move or a press.
+    if (holder === null || holder === leads) lentAt = clock;
+    else if (clock - lentAt >= LEAD_HAND.restS) lead.pressed(holder);
+    return best?.worth ? best : null;
   };
 
   return {
@@ -280,33 +378,17 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     },
     boards,
     update(dt, camera, hands, frame) {
-      let hand: number | null = null;
-      let on: MenuOn | null = null;
-      let what: string | null = null;
-      let says: MenuSeen["says"] = null;
-      let down = false;
+      clock += dt;
+      const found = whose(hands, frame, camera);
+      const on = found?.on ?? null;
+      const what = found?.what ?? null;
+      const hand = found?.hand.hand ?? null;
+      let says: MenuSeen["says"] = found?.says ?? null;
+      let down = found?.hand.down ?? false;
       let clear = 1;
-      // The lead has the say; the other only where the lead is on nothing.
-      for (const h of hands) {
-        const raycaster = frame.ray(h.hand);
-        on = pick(raycaster);
-        const hit = on ? lastHit(raycaster) : null;
-        // The ray is copied before the world is asked: a page may turn it to look about.
-        from.copy(raycaster.ray.origin);
-        if (on) {
-          keep(hit);
-          if (frame.shows?.(h.hand, on) !== false) says = on.button ? "button" : "empty";
-        } else {
-          const seen = frame.world?.(h.hand) ?? null;
-          if (!seen) continue;
-          what = seen.what;
-          if (seen.hit && frame.shows?.(h.hand, null) !== false) {
-            keep(seen.hit);
-            says = "button";
-          }
-        }
-        [hand, down] = [h.hand, h.down];
-        break;
+      if (found) {
+        from.copy(found.from);
+        if (says) met.point.copy(found.hit.point), met.facing.copy(found.hit.facing);
       }
       along.set(0, 0, 0);
       if (!says && !on) {
@@ -355,6 +437,9 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     },
     hide() {
       felt = "";
+      holder = leads = null;
+      lead = createLeadHand();
+      wasDown.clear();
       pointer.hide();
     },
     dispose: () => pointer.dispose(),

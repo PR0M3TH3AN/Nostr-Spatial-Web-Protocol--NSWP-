@@ -30,10 +30,16 @@ client. BitPortal's own pages use the same packages, so no app has an older or s
 
 - **One sign-in, one yes.** Whoever is signed in and has allowed BitAgents just presses Send.
   - Today the yes is given to BitPortal, and it covers *all* private messages. An app shouldn't need that.
-  - **Asked of BitLogin:** a permission of its own, "Your agents", which opens and seals only BitAgents' messages, and
-    given once for all our own apps. Other people's apps ask once each.
+  - **BitLogin can build "Your agents"** (agreed 2026-12-23, not started). An app gets no general "decrypt". It can write to
+    and read from the person's own computers, and nothing else. BitLogin opens each message itself and hands over only
+    BitAgents' kind.
+  - Files go up by BitLogin's narrower "upload only": one file's hash, a short life, the person's own servers.
+  - One yes for all our own apps, by a short list of exact addresses, is the owner's to decide. Other people's apps ask once
+    each. The kit's signer has to carry the permission too.
+  - BitPortal's present yes stays valid, and adding a computer stays there.
 - **One list of computers.** It is sealed in the person's account under BitPortal's name. It gets a neutral one that every
-  app reads. Both names are written for a time: **nobody pairs again.**
+  app reads and none may write: an app that could add a computer could have the person's words sent to it. Both names are
+  written for a time: **nobody pairs again.**
 - **The same thread everywhere.** An app never keeps a copy of a thread; it asks the computer.
 - **The same words** for sent, confirmed, not sent and waiting. They come from the core.
 
@@ -46,8 +52,21 @@ client. BitPortal's own pages use the same packages, so no app has an older or s
 3. The Forge keeps the thread and the message's id with the comment. The answer that follows that message shows at the same
    spot, and "Open the thread" goes to the whole of it.
 
-To settle with the Forge: whether a spot is said the way its drawings say it today, so that every world can use it. To check
-in the helper: that an answer can always be matched to the message it answers, also when several wait.
+Agreed with the Forge on 2026-12-23:
+
+- **One form for every world,** `spatial-comment` version 1, written in the protocol page. The Forge's own `forge-review`
+  stays as it is. The form has the words (they may be empty beside a sound note), references to the sealed sound and
+  picture, lines and pins, the view, the world (address, name, which app wrote it), its version if it has one, the unit,
+  which way is up and what the zero point is, and, if known, the object pointed at.
+- **The ids are private.** The Forge keeps them in a list of its own, sealed in the account, by comment id. They are never in
+  the comment's record, which can be sent to a reviewer, nor in a published world.
+- **Sending twice is safe:** the helper remembers comment ids. That needs a change in the helper; until then the Forge says
+  "not confirmed" and the person decides.
+- **"Waiting for you"** shows at the spot when an agent asks something back, and "why" comes as a code with words.
+- **A change made for a comment:** the agent names the comment's id to the Forge's own tools, which note the version before
+  and after. Those tools aren't built. Until then the answer shows with the version it was asked about.
+
+To check in the helper: that an answer can always be matched to the message it answers, also when several wait.
 
 ## Order
 
@@ -58,5 +77,5 @@ in the helper: that an answer can always be matched to the message it answers, a
 4. The panel as a package; first in the Forge, then BitRelay.
 5. A page for other people's apps, with an example of a few lines.
 
-This comes after the same words and threads in every place, and beside BitAgents in the person's own worlds: they touch
-different files.
+This comes after the same words and threads in every place, BitAgents in the person's own worlds, answering Claude and
+stopping a turn (the orchestrator, 2026-12-23).
