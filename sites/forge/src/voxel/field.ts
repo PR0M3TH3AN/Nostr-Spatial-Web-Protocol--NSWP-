@@ -426,6 +426,23 @@ export function applyProfile(s: Stroke, col: Column, f: number, y: number, wear?
   return next;
 }
 
+/** The ball on a wall or a ceiling: as on a floor, with the way its surface faces in place of up. */
+function smoothAlong(s: Stroke, along: NonNullable<Stroke["along"]>, f: number, x: number, y: number, z: number): number {
+  let best = s.radiusMm**2, i = -1, part = 0;
+  for (let n = 0; n < s.pointsMm.length; n++) {
+    const [a,b,c] = s.pointsMm[Math.max(0,n-1)]!, [u,v,w] = s.pointsMm[n]!, dx = u-a, dy = v-b, dz = w-c;
+    const t = Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy+(z-c)*dz)/(dx*dx+dy*dy+dz*dz||1)));
+    const dist = (x-a-t*dx)**2+(y-b-t*dy)**2+(z-c-t*dz)**2;
+    if (dist < best) { best = dist; i = n; part = t; }
+  }
+  if (i < 0) return f;
+  const j = Math.max(0,i-1), [a,b,c] = s.pointsMm[j]!, [u,v,w] = s.pointsMm[i]!, d = along[j]!, e = along[i]!;
+  const p = d[0]+(e[0]-d[0])*part, q = d[1]+(e[1]-d[1])*part, r = d[2]+(e[2]-d[2])*part;
+  const out = ((x-a-(u-a)*part)*p+(y-b-(v-b)*part)*q+(z-c-(w-c)*part)*r)/Math.sqrt(p*p+q*q+r*r);
+  const t = 1-Math.sqrt(best)/s.radiusMm;
+  return clamp16(Math.round(f+(out-f)*t*t*(3-2*t)*s.strength!/3));
+}
+
 // A pass is evaluated once over the swept brush, independent of how long a
 // hand lingered. Anchor channels and bedding in recipe space across passes.
 // Legacy erosion only cuts. Baked transport can also deposit on the working layer.
@@ -437,6 +454,7 @@ function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number
   // Each target is a local average of the original surface sampled by the author.
   // Pin those targets into the gesture. Replaying overlapping passes never
   // recursively resamples the previous fields or reads outside a chunk halo.
+  if(s.along)return smoothAlong(s,s.along,f,x,y,z);
   if(s.op==="smooth"){
     let best=s.radiusMm**2,target=0;
     for(let i=0;i<s.pointsMm.length;i++){
@@ -1060,8 +1078,9 @@ export function fieldReader(r: Recipe, base?: Sample) {
       const height = hillsHeight(r, x, z);
       let top = height;
       const nearby = column(x, z);
+      // Sideways smoothing (`along`) adds ground anywhere in its ball, also above its points.
       if (nearby) for (const { s, b } of nearby) {
-        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4]+laterLift(r,s,x,z) - (s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
+        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4]+laterLift(r,s,x,z) - (s.along ? 0 : s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
       }
       const grades:{y:number;weight:number}[]=[];
       for(const pad of pads){
