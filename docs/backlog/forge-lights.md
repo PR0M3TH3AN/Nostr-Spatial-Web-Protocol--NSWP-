@@ -19,6 +19,10 @@
 - **Decided:** 2026-12-23, by the owner, asked whether the stronger sun should go to all worlds or only new ones: "All worlds. Nothing
   in world design matters yet". So every world with a time of day gets it, saved ones too. Each also has **Deep light** or **Soft
   light, as before** as a choice (the BitPortal Orchestrator's addition). Shadows that go along come on once their cost is known.
+- **Asked again:** 2026-12-24, by the owner: "And when can we see the new shadow maps from the dynamic lighting in our terrain and
+  trees and that sort of thing? And also, can we use that information for masking the translucency of the leaves? Because right now I
+  don't think the translucency is either on or it's on so much everywhere that I can't tell that it's on. So shadows should kind of
+  turn that effect off on the backside of leaves and other translucent materials." See "Leaves in the shade shouldn't glow".
 - **State (2026-12-23):** live: light through leaves and the deep light with its choice (Forge bc9d3595, world format 19), and the
   shadow that goes along, with the darker shade (Forge 7d515215, 23:45 UTC). Bellwater on the laptop, at the Quest's eye size and on
   power-saver, graphics time at the fires: 21.9 ms before, 21.9 with the new shadows, 19.3 with them off, as a headset starts. Not
@@ -64,6 +68,22 @@ between things (global illumination). A builder can switch it off and keep the s
    **A darker foot under small plants**, before god rays (the BitPortal Orchestrator, 23 December): ferns and grass cast no shadow and look
    set on top of the ground. Darken the ground a little where a plant stands, baked into the plant or the ground, not another shadow.
    It helps in the headset too, where the sun's shadows are off.
+
+   **Leaves in the shade shouldn't glow** (the owner, 24 December), in one piece with "Dark deep in a wood" below, before the god rays.
+   Read from the code, not yet compared in pictures:
+   - The sun's shadow already switches the glow off, on whole trees and on their flat pictures. But only where that shadow is drawn:
+     within 47 metres, while walking, with the shadows on. **On a headset they start off, so every leaf there glows as if it stood in
+     full sun.** The same goes for trees farther away on a computer, and for the view from above.
+   - Part of the glow (the 0.3 in `leaf-light.ts`) doesn't depend on where you look from. It lights every leaf turned away from the sun,
+     which evens out the light and hides the effect.
+   - **To do, for every device:** the number each plant is to get for how much open sky it has also dims the glow: none deep in a wood or low
+     in a crown, all of it at the edge and the top. It needs no shadow map and no more texture reads. Where the sun's shadow is drawn, the
+     darker of the two counts.
+   - **To do:** less of the even part, more of the part that shows when you look toward the sun, so the difference can be seen.
+   - The leaf light works on leaves only, told by their green. Red leaves, blossoms, cloth and thin curtains get none. A later step gives a
+     material its own "light passes through" setting, with the same rule for shade.
+   - Judge it by pictures of the same tree toward the sun and away from it, in the open and deep in a wood, with the shadows on and off,
+     and by the frame time before and after.
 
    **God rays** (the owner, 23 December: "can we also add god rays?"), right after the shadows: beams of sunlight between trees and
    through gaps in the leaves.
