@@ -471,3 +471,4 @@ urgent (a live fault), it goes first.
 | [several-files-at-once](several-files-at-once.md) | Several files, or a whole folder, in one message to an agent (asked 2026-12-23) | BitAgents; BitBrowser | written, waiting for checks |
 | [one-vr-keyboard](one-vr-keyboard.md) | One keyboard for VR in the kit, under the page you write in, with a Speak key that works everywhere (asked 2026-12-23, twice) | NSWP builder; BitBrowser; BitAgents; Forge | being built, for kit 0.182.0 |
 | [forge-building-designer](forge-building-designer.md) | The Forge: buildings from brushes and kits, with textures on single walls, details that attach, and sizes from one hallway to a city (asked 2026-12-23) | Forge | begun 2026-12-23, five parts side by side |
+| [forge-wide-doors-left](forge-wide-doors-left.md) | The Forge: large doors that can still be seen from far away, and a ground check across the whole width of the stairs (found 2026-12-24) | Forge | asked |
