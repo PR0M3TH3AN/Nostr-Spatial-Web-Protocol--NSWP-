@@ -46,6 +46,7 @@ import { noteWorld } from "./noted.js";
 import { startWorldLog } from "./world-log.js";
 import { accountAction, addSavesControls, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
+import { addCommentTool, type CommentToolWorld } from "./comment-tool.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
@@ -626,6 +627,8 @@ export async function addViewControls(
     monitor?: PerformanceMonitor | false;
     /** A session carried through a door was turned to face the room, by this many degrees (`faceAsMeant`). */
     onFaced?: (degrees: number) => void;
+    /** "Comment to an agent" (comment-tool.ts): in every world unless this is false. Or what the world says of itself in one. */
+    comments?: false | CommentToolWorld;
   },
 ): Promise<boolean> {
   // The latest, always: a visitor is told when the world has been updated since they opened it, and is given it
@@ -664,6 +667,8 @@ export async function addViewControls(
   watchDocentView(d.renderer, d.camera);
   d.renderer.xr.addEventListener("sessionstart", () => d.hud?.setHidden(true));
   d.renderer.xr.addEventListener("sessionend", () => d.hud?.setHidden(false));
+  // Point at a spot or draw, say a few words, and lay them ready for one's own agents (comment-tool.ts).
+  const comments = d.comments === false || controls.has("comment") ? null : addCommentTool(controls, { ...d.comments, renderer: d.renderer, rig: d.rig, camera: d.camera, scene: () => sceneOf(d.rig) });
   let offer: HeadsetOffer | null = null;
   const answered = () => {
     if (!offer) return;
@@ -706,6 +711,7 @@ export async function addViewControls(
     }
     // While the headset's own keyboard or menu is in front, no press reaches the world: heard before three hears it.
     keepHandsOff(session);
+    comments?.watch(session);
     meter?.watch(session);
     // The sources the session says it added while three takes it over, three hears too: only the others are said again.
     const heard = new Set<XRInputSource>();
@@ -959,6 +965,7 @@ export { heldUntilWarm, holdUntilWarm, warmPrograms, WARM, type Warmed } from ".
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };
+export { addCommentTool, type CommentTool, type CommentToolOptions, type CommentToolWorld } from "./comment-tool.js";
 export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";

@@ -311,6 +311,8 @@ export interface WorldConfig {
   manualMusic?: boolean;
   /** Disable public and private room presence, including joins carried through doors. */
   roomPresence?: boolean;
+  /** False for a world with comments of its own: no "Comment to an agent" from the kit (comment-tool.ts). */
+  comments?: false;
   /**
    * What this place sounds like as a room: `acoustics` from its world.json, such as
    * `{ "reverb": { "decay": 4.5, "wet": 0.35 } }` for a stone hall (core `cleanAcoustics`). Its cues, its music and the
@@ -3217,6 +3219,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     hud,
     onState: (x) => (state.xr = x),
     onFaced: (degrees) => void (facedBy = degrees),
+    ...(cfg.comments === false ? { comments: false as const } : {}),
     ...(backToHeadset ? { arrived: { title: cfg.title } } : {}),
     onOffer: (showing) => {
       offered = showing;

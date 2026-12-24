@@ -645,6 +645,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   // as the menu's key would.
   const stopOpening = controls.onSignal((name) => {
     if (name === "openMenu" && has) tell("menu");
+    // Something pressed in it that needs the view clear (comment-tool.ts): the summons puts it away while it is up.
+    if (name === "closeMenu" && has && open) tell("summon");
   });
   const swallow = (e: KeyboardEvent) => {
     if (has && isSummons(e, plainPress)) e.stopImmediatePropagation();

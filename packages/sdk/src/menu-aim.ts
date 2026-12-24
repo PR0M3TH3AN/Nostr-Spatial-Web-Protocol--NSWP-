@@ -228,6 +228,12 @@ interface HandFound {
   hit: RayHit;
 }
 
+/** The tool that has the hands for now, by its own aim (comment-tool.ts): every other aim on the page rests meanwhile. */
+let handsHeldBy: MenuAim | null = null;
+export function holdHands(aim: MenuAim | null): void {
+  handsHeldBy = aim;
+}
+
 export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const pointer = createPressPointer(parent);
   const meant = new THREE.Vector3();
@@ -370,15 +376,17 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     return best?.worth ? best : null;
   };
 
-  return {
+  const made: MenuAim = {
     pointer,
     pick,
     press(on) {
       (on.of === "card" ? o.crossing : on.of === "menu" ? o.console : on.of === "own" ? on.own : o.panels)?.press(on.id);
     },
     boards,
-    update(dt, camera, hands, frame) {
+    update(dt, camera, given, frame) {
       clock += dt;
+      // A tool has the hands: nothing of this one's is lit or pointed at, since a press isn't its to take.
+      const hands = handsHeldBy && handsHeldBy !== made ? [] : given;
       const found = whose(hands, frame, camera);
       const on = found?.on ?? null;
       const what = found?.what ?? null;
@@ -444,4 +452,5 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     },
     dispose: () => pointer.dispose(),
   };
+  return made;
 }

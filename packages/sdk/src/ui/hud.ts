@@ -2853,6 +2853,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (name.startsWith("show:") && !host.hidden) setOpen(true, name.slice(5));
     // A button of the world's own for the console (`controls.openMenu`): this page's own, where it draws it.
     if (name === "openMenu" && !host.hidden && !open) setOpen(true);
+    // Something that needs the view clear, pressed in the menu (comment-tool.ts): the menu is put away.
+    if (name === "closeMenu" && open) setOpen(false);
     if (name === "toggle:chat" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "room"), "room");
     if (name === "toggle:feed" && !host.hidden) setChatOpen(!(chatState === "open" && dockTab === "feed"), "feed");
     if (name === "open:letters" && !host.hidden) setChatOpen(true, "letters");

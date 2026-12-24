@@ -1,0 +1,777 @@
+/**
+ * "Comment to an agent", in every world of the kit (`addViewControls` adds it): point at a spot or draw on what is
+ * there, say or type a few words, and lay it ready for one's own agents (spatial-comment.ts). It never goes to an
+ * agent by itself: it waits in BitAgents until the visitor sends it from there.
+ *
+ * - **At a desk and by touch:** a press on the place is a pin, a press held and moved is a line. Dragging with the
+ *   other mouse button looks round, and so does "Look round".
+ * - **In a headset:** the trigger, with either hand. On what is there; in the air, from the hand's own tip.
+ * - Where there is nothing to draw on, it is in the air at arm's length: a world needs nothing for this.
+ *
+ * While it is out, a press is the pen's and nothing of the world's. Opening the menu gives the presses back, and
+ * closing it goes on. A comment is written down in this browser as it is drawn (comment-book.ts), and until it is
+ * sent or thrown away it shows as a pin, to its maker alone. With the tool away and no pins there is nothing in the
+ * scene, no work in any frame, and no listener on the page.
+ */
+import * as THREE from "three";
+import { COMMENT_LIMITS, type CommentMark, type Mm, type SpatialComment } from "@nswp/core";
+import { COMMENT_BOOK, createCommentBook, newCommentId, type CommentBook } from "./comment-book.js";
+import { COMMENT_COLOURS, commentPinHead, commentWidth, createCommentInk, type CommentInk } from "./comment-ink.js";
+import { createCommentReach, type CommentReach } from "./comment-reach.js";
+import { createCommentBoard, createCommentCard, type CommentBoard, type CommentButton, type CommentCard, type CommentSheetView } from "./comment-sheet.js";
+import { createCommentWords, type CommentWords } from "./comment-words.js";
+import { runningBuild } from "./fresh.js";
+import { createMenuAim, holdHands, MENU_AIM, type MenuAim } from "./menu-aim.js";
+import { freeMouseForTool } from "./mouse-free.js";
+import type { RayHit } from "./press-pointer.js";
+import { askWorldSigner } from "./signer-ask.js";
+import { sendCommentToAgents, type CommentSent } from "./spatial-comment.js";
+import { worldSigner } from "./ui/identity.js";
+import type { Controls } from "./ui/model.js";
+
+export const COMMENT_TOOL = {
+  /** Where a pin or a line hangs with nothing to draw on, in metres from the eyes or the hand. */
+  arm: 0.7,
+  /** How far in front of a hand's ray it draws in the air, in metres. */
+  tip: 0.03,
+  /** The least between two points of a line, in metres, and in widths of the line. */
+  step: 0.008,
+  stepWidths: 1.5,
+  /** A line on a surface that leaps further than this, in metres or as a share of how far off it is, is lifted and set down again. */
+  leap: 0.3,
+  leapOf: 0.2,
+  /** How long typed words rest before they are written down, in ms. */
+  settle: 400,
+} as const;
+
+export const COMMENT_TOOL_WORDS = {
+  row: "Comment to an agent",
+  waiting: (n: number) => `Comments not sent · ${n}`,
+  point: "Point at a spot, or hold and draw",
+  pointVr: "Trigger on a spot, or hold it and draw",
+  look: "Drag to look round. Press Draw to go on.",
+  comment: "Your comment",
+  ask: "What should the agent know?",
+  needsWords: "Say or type a few words, then send it.",
+  most: "That is all one comment holds. Press Done.",
+  full: `${COMMENT_BOOK.most} comments wait here. Send or throw away one first.`,
+  saved: "Saved in this browser. Its pin stays where you made it.",
+  notKept: "This browser won't keep it. It is here until you leave.",
+  thrown: "Thrown away.",
+  allThatFits: `That is all that fits: ${COMMENT_LIMITS.text} characters.`,
+  sending: "Laying it ready…",
+  failed: "It couldn't be sent. Try again.",
+} as const;
+
+/** What a world may say of itself, where the kit can't know. */
+export interface CommentToolWorld {
+  /** Which place this is, on a page with more than one: comments are kept for each apart. The page's path unless said. */
+  place?: () => string;
+  /** What a comment says of the world, over what the kit knows (its title, its address, the build it is). */
+  world?: () => Partial<SpatialComment["world"]>;
+}
+
+export interface CommentToolOptions extends CommentToolWorld {
+  renderer: THREE.WebGLRenderer;
+  rig: THREE.Object3D;
+  camera: THREE.Camera;
+  /** The scene, asked for as it is needed. */
+  scene: () => THREE.Object3D;
+  /** For tests: what the kit has for these otherwise. */
+  send?: (comment: SpatialComment, later: (sent: CommentSent) => void) => Promise<CommentSent>;
+  store?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
+  site?: string;
+  words?: () => CommentWords;
+}
+
+export interface CommentTool {
+  /** Out, as its row does. */
+  start(): void;
+  /** Hear a headset session's triggers: said before three takes the session, so that the pen is asked first. */
+  watch(session: XRSession): void;
+  /** What a press on the card or the board does, by its button. */
+  press(id: string): void;
+  readonly state: { stage: "off" | "draw" | "words"; hand: SpatialComment | null; waiting: readonly SpatialComment[]; note: string };
+  dispose(): void;
+}
+
+const commentMm = (p: THREE.Vector3): Mm => {
+  const to = (n: number) => Math.round(Math.min(COMMENT_LIMITS.mm, Math.max(-COMMENT_LIMITS.mm, n * 1000))) + 0;
+  return [to(p.x), to(p.y), to(p.z)];
+};
+/** Whether it says anything: a line does by itself, a spot only with words. */
+const commentSays = (c: SpatialComment): boolean => !!c.text.trim() || c.marks.some((m) => m.pointsMm.length > 1);
+
+export function addCommentTool(controls: Controls, o: CommentToolOptions): CommentTool {
+  const { renderer, camera } = o;
+  const canvas = renderer.domElement;
+  const W = COMMENT_TOOL_WORDS;
+  let stage: "off" | "draw" | "words" = "off";
+  let hand: SpatialComment | null = null;
+  let colour = COMMENT_COLOURS[0]!.hex;
+  let air = false;
+  let looking = false;
+  let note = "";
+  let sending = false;
+  let menuUp = false;
+  let session: XRSession | null = null;
+  let gone = false;
+
+  const presenting = () => renderer.xr.isPresenting;
+  /** The pen has the presses now. */
+  const taking = () => stage !== "off" && !menuUp && !gone;
+
+  // ---- What waits here.
+  const store = (): CommentToolOptions["store"] => {
+    if (o.store !== undefined) return o.store;
+    try {
+      return localStorage;
+    } catch {
+      return null;
+    }
+  };
+  let bookOf = "";
+  let bookNow: CommentBook | null = null;
+  const book = (): CommentBook => {
+    const place = o.place?.() ?? (typeof location === "undefined" ? "/" : location.pathname);
+    if (!bookNow || place !== bookOf) {
+      bookOf = place;
+      bookNow = createCommentBook(place, store() ?? null);
+    }
+    return bookNow;
+  };
+  let settling: ReturnType<typeof setTimeout> | null = null;
+  const keep = (): "kept" | "full" | "not-kept" => {
+    if (settling) clearTimeout(settling);
+    settling = null;
+    return hand ? book().put(hand) : "kept";
+  };
+  /** The one in hand, changed: another comment from now, as far as whoever has the last one can tell. */
+  const change = (to: Partial<SpatialComment>, soon = false) => {
+    if (!hand) return;
+    const was = hand.id;
+    hand = { ...hand, ...to, id: newCommentId() };
+    book().put(hand, was);
+    if (soon) return;
+    draw();
+  };
+
+  // ---- In the scene.
+  let ink: CommentInk | null = null;
+  const draw = () => {
+    const { list } = book();
+    if (!ink && !list.length && !hand) return;
+    ink ??= createCommentInk();
+    ink.show(list, hand);
+    const scene = o.scene();
+    if (!ink.mesh.visible) ink.mesh.removeFromParent();
+    else if (ink.mesh.parent !== scene) scene.add(ink.mesh);
+  };
+  const raycaster = new THREE.Raycaster();
+  raycaster.camera = camera as THREE.PerspectiveCamera;
+  let reachMade: CommentReach | null = null;
+  const reach = () => (reachMade ??= createCommentReach(o.scene(), (x) => x === o.rig || x === camera || x === ink?.mesh || x === board?.group || x === pen));
+  const seenFrom = (): SpatialComment["view"] => {
+    const at = new THREE.Vector3();
+    const turn = new THREE.Quaternion();
+    camera.matrixWorld.decompose(at, turn, new THREE.Vector3());
+    return { positionMm: commentMm(at), xyzw: turn.normalize().toArray() as [number, number, number, number], projection: camera.projectionMatrix.toArray(), scale: 1, xr: presenting() };
+  };
+  const newComment = (mark: CommentMark): SpatialComment => {
+    const { title, address } = controls.view();
+    const revision = runningBuild();
+    const said = { name: title, address, revision: revision ?? "", ...o.world?.() };
+    const token = (v: string | undefined) => (v && v.length <= COMMENT_LIMITS.token && /^[\x21-\x7e]+$/.test(v) ? v : null);
+    const [id, at, build] = [token(said.id), token(said.address), token(said.revision)];
+    const site = o.site ?? location.origin;
+    return {
+      type: "spatial-comment",
+      version: 1,
+      id: newCommentId(),
+      created: Math.floor(Date.now() / 1000),
+      site,
+      world: { name: [...said.name.trim()].slice(0, COMMENT_LIMITS.name).join("") || new URL(site).host, ...(id ? { id } : {}), ...(at ? { address: at } : {}), ...(build ? { revision: build } : {}) },
+      frame: "world-mm-y-up",
+      anchorMm: mark.pointsMm[0]!,
+      view: seenFrom(),
+      marks: [mark],
+      color: colour,
+      weight: 1,
+      text: "",
+    };
+  };
+
+  // ---- The pen.
+  let stroke: { by: unknown; mark: CommentMark; plane: THREE.Plane | null; last: THREE.Vector3 } | null = null;
+  const point = new THREE.Vector3();
+  const tipOf = (ray: THREE.Ray, into: THREE.Vector3) => into.copy(ray.origin).addScaledVector(ray.direction, COMMENT_TOOL.tip);
+  const setDown = (by: unknown, mode: CommentMark["mode"], at: THREE.Vector3, plane: THREE.Plane | null): boolean => {
+    if ((hand?.marks.length ?? 0) >= COMMENT_LIMITS.marks) {
+      note = W.most;
+      refresh();
+      return false;
+    }
+    const mark: CommentMark = { mode, pointsMm: [commentMm(at)] };
+    // Written down as the line is finished: until then it is the one that waits, under the same id.
+    hand = hand ? { ...hand, marks: [...hand.marks, mark] } : newComment(mark);
+    stroke = { by, mark, plane, last: at.clone() };
+    draw();
+    return true;
+  };
+  /** The pen comes down, with the raycaster along it. */
+  const penDown = (by: unknown): void => {
+    if (stroke) return;
+    note = "";
+    if (!hand && book().list.length >= COMMENT_BOOK.most) {
+      note = W.full;
+      return refresh();
+    }
+    const { ray } = raycaster;
+    if (air && presenting()) return void (setDown(by, "tip", tipOf(ray, point), null) && refresh());
+    const hit = air ? null : reach().cast(raycaster);
+    if (hit) return void (setDown(by, "surface", hit.point, null) && refresh());
+    // Nothing there: a sheet of air at arm's length, facing them, for the whole of the line.
+    point.copy(ray.origin).addScaledVector(ray.direction, COMMENT_TOOL.arm);
+    const facing = camera.getWorldDirection(new THREE.Vector3());
+    if (setDown(by, "plane", point, new THREE.Plane().setFromNormalAndCoplanarPoint(facing, point))) refresh();
+  };
+  const penMove = (): void => {
+    if (!stroke || !hand) return;
+    const { ray } = raycaster;
+    const { mark, plane, last, by } = stroke;
+    if (plane) {
+      if (!ray.intersectPlane(plane, point) || point.distanceTo(ray.origin) > COMMENT_TOOL.arm * 6) return;
+    } else if (mark.mode === "tip") tipOf(ray, point);
+    else {
+      const hit = reach().look(raycaster);
+      if (!hit) return; // nothing there, or not the moment to look: the pen is lifted, and the line goes on where it lands
+      point.copy(hit.point);
+    }
+    const gap = point.distanceTo(last);
+    if (gap < Math.max(COMMENT_TOOL.step, commentWidth(hand) * COMMENT_TOOL.stepWidths)) return;
+    // Over an edge to something far behind it: never a line through the air between the two.
+    const leapt = mark.mode === "surface" && gap > Math.max(COMMENT_TOOL.leap, COMMENT_TOOL.leapOf * point.distanceTo(ray.origin));
+    if (leapt || mark.pointsMm.length >= COMMENT_LIMITS.points) {
+      const from = leapt ? point.clone() : last.clone();
+      penUp();
+      setDown(by, mark.mode, from, plane);
+      return;
+    }
+    mark.pointsMm.push(commentMm(point));
+    last.copy(point);
+    ink!.add(point);
+  };
+  const penUp = (): void => {
+    if (!stroke) return;
+    stroke = null;
+    change({});
+    refresh();
+  };
+
+  // ---- A pin that waits, pressed with the tool away: its comment, out again.
+  const head = new THREE.Sphere();
+  const pinAt = (): SpatialComment | null => {
+    const { ray } = raycaster;
+    let near = Infinity;
+    let found: SpatialComment | null = null;
+    for (const c of book().list) {
+      if (!ray.intersectSphere(commentPinHead(c, head), point)) continue;
+      const far = point.distanceTo(ray.origin);
+      if (far < near) [near, found] = [far, c];
+    }
+    if (!found || controls.view().playing) return null;
+    const before = reach().cast(raycaster);
+    return before && before.point.distanceTo(ray.origin) < near ? null : found;
+  };
+  const open = (c: SpatialComment) => {
+    if (hand) keep();
+    [hand, stage, note, looking] = [c, "words", "", false];
+    draw();
+    refresh();
+  };
+
+  // ---- Its words.
+  let wordsMade: CommentWords | null = null;
+  const words = (): CommentWords => {
+    if (!wordsMade) {
+      wordsMade = o.words?.() ?? createCommentWords({ scene: o.scene() as THREE.Scene, camera, accent: () => controls.theme.accent, session: () => session });
+      wordsMade.onChange(() => stage === "words" && refresh());
+    }
+    return wordsMade;
+  };
+  const setWords = (text: string) => {
+    if (!hand || text === hand.text) return;
+    const fits = [...text].slice(0, COMMENT_LIMITS.text).join("");
+    if (fits !== text) note = W.allThatFits;
+    // The one that waits has the old words until these have rested a moment.
+    hand = { ...hand, text: fits };
+    if (settling) clearTimeout(settling);
+    settling = setTimeout(() => change({}, true), COMMENT_TOOL.settle);
+  };
+  const settleWords = () => {
+    if (!settling) return;
+    clearTimeout(settling);
+    settling = null;
+    change({}, true);
+  };
+  const typeWords = () => {
+    settleWords();
+    const c = hand;
+    if (!c) return;
+    note = "";
+    void words()
+      .type({ title: W.ask, value: c.text, maxLength: COMMENT_LIMITS.text })
+      .then((text) => {
+        if (text !== null && hand === c) setWords(text.trim());
+        settleWords();
+        refresh();
+      });
+    refresh();
+  };
+  const speakWords = () =>
+    words().speak(
+      (text) => {
+        if (hand && stage === "words") setWords(`${hand.text} ${text}`.trim());
+        settleWords();
+        refresh();
+      },
+      (line) => {
+        if (stage !== "words") return;
+        if (line || note !== W.allThatFits) note = line;
+        refresh();
+      },
+    );
+
+  // ---- Away with it.
+  const putAway = () => {
+    wordsMade?.stop();
+    [stage, hand, note, looking, stroke] = ["off", null, "", false, null];
+    draw();
+    refresh();
+  };
+  const save = () => {
+    settleWords();
+    const how = keep();
+    putAway();
+    controls.say(how === "kept" ? W.saved : how === "full" ? W.full : W.notKept);
+  };
+  const wentAcross = (id: string, sent: CommentSent) => {
+    if (sent.ok) {
+      book().remove(id);
+      if (hand?.id === id) putAway();
+      else draw();
+      controls.say(sent.said);
+      refresh();
+    } else if (hand?.id === id && stage === "words") {
+      note = sent.said;
+      refresh();
+    } else controls.say(sent.said);
+  };
+  const send =
+    o.send ??
+    ((comment: SpatialComment, later: (sent: CommentSent) => void) =>
+      sendCommentToAgents({ signer: worldSigner(), comment, ask: (then) => askWorldSigner(controls, { presenting })("messages", "send messages for you", then), later }));
+  const sendIt = async () => {
+    settleWords();
+    if (!hand || sending || !commentSays(hand)) return;
+    wordsMade?.stop();
+    keep();
+    const { id } = hand;
+    sending = true;
+    note = W.sending;
+    refresh();
+    // From the press itself: asking for messages may open a window.
+    const sent = await send(hand, (later) => wentAcross(id, later)).catch((): CommentSent => ({ ok: false, said: W.failed }));
+    sending = false;
+    wentAcross(id, sent);
+  };
+
+  // ---- The card and the board: one description of both.
+  const view = (): CommentSheetView => {
+    const inVr = presenting();
+    if (stage === "draw") {
+      const drawn = !!hand?.marks.length;
+      return {
+        title: looking && !inVr ? W.look : inVr ? W.pointVr : W.point,
+        note,
+        buttons: [
+          ...COMMENT_COLOURS.map((c): CommentButton => ({ id: `ink:${c.hex}`, label: c.name, swatch: c.hex, on: c.hex === (hand?.color ?? colour) })),
+          { id: "air", label: air ? "Pen: in the air" : "Pen: on things", icon: "size", on: air },
+          ...(inVr ? [] : [{ id: "look", label: looking ? "Draw" : "Look round", icon: "turn", on: looking } satisfies CommentButton]),
+          { id: "undo", label: "Undo", icon: "rewind", off: !drawn },
+          { id: "away", label: drawn ? "Throw away" : "Cancel", icon: "exit", careful: true },
+          { id: "done", label: "Done", icon: "check", main: true, off: !drawn },
+        ],
+      };
+    }
+    const w = words();
+    const says = !!hand && commentSays(hand);
+    return {
+      title: W.comment,
+      words: { value: hand?.text ?? "", most: COMMENT_LIMITS.text, empty: W.ask },
+      note: note || (says ? "" : W.needsWords),
+      buttons: [
+        ...(w.canSpeak ? [{ id: "say", label: w.speaking === "listening" ? "Stop" : w.speaking === "asking" ? "Go ahead" : "Say it", icon: "mic", on: w.speaking === "listening", off: w.speaking === "working" || sending } satisfies CommentButton] : []),
+        ...(inVr ? [{ id: "type", label: "Type it", icon: "note", off: sending } satisfies CommentButton] : []),
+        { id: "send", label: "Send to an agent", icon: "chat", main: true, careful: true, off: !says || sending },
+        { id: "save", label: "Save for later", icon: "save" },
+        { id: "more", label: "Draw more", icon: "look", off: sending },
+        { id: "away", label: "Throw away", icon: "exit", careful: true, off: sending },
+      ],
+    };
+  };
+  const press = (id: string): void => {
+    if (stage === "off") return;
+    if (id.startsWith("ink:")) {
+      colour = id.slice(4);
+      if (hand) change({ color: colour });
+    } else if (id === "air") air = !air;
+    else if (id === "look") looking = !looking;
+    else if (id === "undo" && hand && !stroke) {
+      note = "";
+      if (hand.marks.length > 1) change({ marks: hand.marks.slice(0, -1) });
+      else {
+        book().remove(hand.id);
+        hand = null;
+        draw();
+      }
+    } else if (id === "done" && hand) {
+      [stage, note, looking] = ["words", "", false];
+      if (presenting() && !hand.text) return typeWords();
+    } else if (id === "more") {
+      settleWords();
+      wordsMade?.stop();
+      [stage, note] = ["draw", ""];
+    } else if (id === "say") return speakWords();
+    else if (id === "type") return typeWords();
+    else if (id === "send") return void sendIt();
+    else if (id === "save") return save();
+    else if (id === "away") {
+      if (settling) clearTimeout(settling);
+      settling = null;
+      const had = hand;
+      if (had) book().remove(had.id);
+      putAway();
+      if (had) controls.say(W.thrown);
+      return;
+    }
+    refresh();
+  };
+  let card: CommentCard | null = null;
+  let board: CommentBoard | null = null;
+  const refresh = () => {
+    const now = taking();
+    const inVr = presenting();
+    freeMouseForTool(stage !== "off" && !inVr && !gone);
+    listen(!gone && (stage !== "off" || book().list.length > 0));
+    if (now && !inVr) {
+      card ??= createCommentCard({ onPress: press, onWords: (text) => (setWords(text), refresh()) });
+      card.show(view(), controls.theme);
+    } else card?.hide();
+    if (now && inVr && !wordsMade?.keys) {
+      board ??= createCommentBoard(o.scene(), press);
+      board.show(view(), controls.theme);
+    } else board?.hide();
+    if (now && inVr) run();
+    else rest();
+  };
+
+  // ---- On the page: heard before the world, and only while there is something to hear for.
+  let mine: number | null = null;
+  const alongPointer = (e: MouseEvent) => {
+    const r = canvas.getBoundingClientRect();
+    raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), camera);
+  };
+  const stopped = (e: Event) => {
+    e.stopImmediatePropagation();
+    if (e.cancelable) e.preventDefault();
+  };
+  const drawing = () => taking() && stage === "draw" && !looking && !presenting();
+  /** The press now down is the tool's: what a browser says of it as a mouse is too. */
+  let swallow = false;
+  const onPointer = (e: PointerEvent) => {
+    if (e.type === "pointerdown") {
+      if (mine !== null && drawing() && e.target === canvas) return stopped(e); // a second finger
+      swallow = false;
+      if (e.target !== canvas || e.button !== 0 || presenting() || menuUp || document.pointerLockElement) return;
+      if (drawing()) {
+        alongPointer(e);
+        penDown("page");
+      } else {
+        if (stage === "draw" || !book().list.length) return;
+        alongPointer(e);
+        const pin = pinAt();
+        if (!pin || pin.id === hand?.id) return;
+        settleWords();
+        open(pin);
+      }
+      mine = e.pointerId;
+      swallow = true;
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* a press already over */
+      }
+      return stopped(e);
+    }
+    if (e.pointerId !== mine) return;
+    if (stroke?.by === "page") {
+      if (e.type === "pointermove") {
+        // Every place it has been since the last frame, so that a quick line is round and not cornered.
+        for (const at of e.getCoalescedEvents?.() ?? []) alongPointer(at), penMove();
+        alongPointer(e);
+        penMove();
+      } else penUp();
+    }
+    if (e.type !== "pointermove") mine = null;
+    stopped(e);
+  };
+  const onMouse = (e: MouseEvent) => {
+    if (e.target !== canvas) return;
+    if (e.type === "contextmenu" ? drawing() : swallow) stopped(e);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!taking() || presenting()) return;
+    if (e.key === "Escape") {
+      stopped(e);
+      return hand ? save() : putAway();
+    }
+    if (stage === "draw" && e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+      stopped(e);
+      press("undo");
+    }
+  };
+  const onLeave = () => {
+    penUp();
+    settleWords();
+  };
+  let listening = false;
+  const listen = (on: boolean) => {
+    if (on === listening || typeof window === "undefined") return;
+    listening = on;
+    const way = on ? "addEventListener" : "removeEventListener";
+    for (const by of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) window[way](by, onPointer as EventListener, true);
+    for (const by of ["mousedown", "mouseup", "click", "dblclick", "contextmenu"]) window[way](by, onMouse as EventListener, true);
+    window[way]("keydown", onKey as EventListener, true);
+    window[way]("pagehide", onLeave);
+  };
+
+  // ---- In a headset: the session's own triggers, and one step a frame, only while the tool is out.
+  const downBy = new Map<XRInputSource, "board" | "pen" | "none">();
+  const pose = new THREE.Matrix4();
+  const alongHand = (source: XRInputSource, frame: XRFrame | undefined): boolean => {
+    const space = renderer.xr.getReferenceSpace();
+    const at = space && source.targetRaySpace ? frame?.getPose(source.targetRaySpace, space) : null;
+    if (!at) return false;
+    pose.fromArray(at.transform.matrix).premultiply((camera.parent ?? o.rig).matrixWorld);
+    raycaster.ray.origin.setFromMatrixPosition(pose);
+    raycaster.ray.direction.set(0, 0, -1).transformDirection(pose);
+    return true;
+  };
+  const pulse = (source: XRInputSource | undefined, strong: number, ms: number) =>
+    void (source?.gamepad?.hapticActuators?.[0] as unknown as { pulse?(strong: number, ms: number): unknown } | undefined)?.pulse?.(strong, ms);
+  let menus: MenuAim | null = null;
+  const aim = (): MenuAim =>
+    (menus ??= createMenuAim(o.scene(), {
+      own: () => (board?.up ? [board] : []),
+      panels: {
+        keyboard: { pick: (r) => wordsMade?.keys?.pick(r) ?? null },
+        pick: (r) => wordsMade?.keys?.pick(r) ?? null,
+        aim: (hit) => wordsMade?.keys?.aim(hit),
+        press: (hit) => wordsMade?.keys?.press(hit),
+        boards: () => wordsMade?.keys?.boards() ?? [],
+      },
+      tick: (i) => pulse(session?.inputSources[i], ...(MENU_AIM.tick as [number, number])),
+    }));
+  // The pen's tip, in its colour, on the hand that draws.
+  let pen: THREE.Mesh | null = null;
+  const rays = [0, 1, 2, 3].map(() => new THREE.Ray());
+  const met: (RayHit | null)[] = [];
+  let penHand = -1;
+  let ticking = false;
+  let before = 0;
+  const step = (t: number, frame: XRFrame) => {
+    ticking = false;
+    if (!session || !taking() || !presenting()) return;
+    const dt = Math.min(0.1, Math.max(0, (t - before) / 1000));
+    before = t;
+    const hands: { hand: number; side: XRHandedness; down: boolean }[] = [];
+    let i = -1;
+    for (const source of session.inputSources) {
+      i++;
+      if (i >= rays.length || source.targetRayMode !== "tracked-pointer" || !alongHand(source, frame)) continue;
+      rays[i]!.copy(raycaster.ray);
+      hands.push({ hand: i, side: source.handedness, down: downBy.has(source) });
+      if (stroke?.by === source) penMove();
+    }
+    const along = (n: number) => {
+      raycaster.ray.copy(rays[n]!);
+      return raycaster;
+    };
+    if (!hands.some((h) => h.hand === penHand)) penHand = (hands.find((h) => h.side === "right") ?? hands[0])?.hand ?? -1;
+    const drawingNow = stage === "draw";
+    const seen = aim().update(dt, camera, stroke ? [] : [...hands].sort((a, b) => Number(b.hand === penHand) - Number(a.hand === penHand)), {
+      ray: along,
+      world: (n) => {
+        if (!drawingNow || air) return null;
+        const hit = reach().look(along(n));
+        if (hit !== undefined) met[n] = hit;
+        return met[n] ? { hit: met[n]!, what: "mark" } : null;
+      },
+    });
+    if (seen.what === "mark" && seen.hand !== null) penHand = seen.hand;
+    board?.follow(camera);
+    wordsMade?.keys?.update(t / 1000);
+    if (drawingNow && penHand >= 0) {
+      if (!pen) {
+        pen = new THREE.Mesh(new THREE.SphereGeometry(0.004, 10, 8), new THREE.MeshBasicMaterial({ fog: false, toneMapped: false }));
+        pen.name = "nswp-comment-pen";
+        pen.raycast = () => {};
+        o.scene().add(pen);
+      }
+      (pen.material as THREE.MeshBasicMaterial).color.set(hand?.color ?? colour);
+      tipOf(rays[penHand]!, pen.position);
+      pen.visible = true;
+    } else if (pen) pen.visible = false;
+    again();
+  };
+  const again = () => {
+    if (ticking || !session) return;
+    ticking = true;
+    session.requestAnimationFrame(step);
+  };
+  /** The hands are the tool's, and nothing else on the page is lit for them. */
+  const run = () => {
+    holdHands(aim());
+    again();
+  };
+  const rest = () => {
+    if (!menus) return;
+    holdHands(null);
+    menus.hide();
+    if (pen) pen.visible = false;
+  };
+  const watch = (now: XRSession) => {
+    session = now;
+    ticking = false;
+    downBy.clear();
+    now.addEventListener("selectstart", (e) => {
+      const source = e.inputSource;
+      if (taking() && presenting()) {
+        stopped(e);
+        downBy.set(source, "none");
+        if (!alongHand(source, e.frame)) return;
+        if (aim().pick(raycaster)) return void downBy.set(source, "board");
+        if (stage !== "draw" || stroke) return;
+        penHand = [...now.inputSources].indexOf(source);
+        downBy.set(source, "pen");
+        penDown(source);
+        pulse(source, 0.3, 15);
+      } else if (stage === "off" && !menuUp && presenting() && book().list.length && alongHand(source, e.frame)) {
+        const pin = pinAt();
+        if (!pin) return;
+        stopped(e);
+        downBy.set(source, "none");
+        pulse(source, 0.5, 30);
+        open(pin);
+      }
+    });
+    // A press is the tool's to its end, whatever has come up meanwhile; one that began before it, the world's.
+    now.addEventListener("select", (e) => {
+      const how = downBy.get(e.inputSource);
+      if (!how) return;
+      stopped(e);
+      if (how !== "board" || !taking() || !alongHand(e.inputSource, e.frame)) return;
+      const on = aim().pick(raycaster);
+      if (!on) return;
+      if (on.button) pulse(e.inputSource, 0.5, 30);
+      aim().press(on);
+      refresh();
+    });
+    now.addEventListener("selectend", (e) => {
+      if (!downBy.delete(e.inputSource)) return;
+      stopped(e);
+      if (stroke?.by === e.inputSource) penUp();
+    });
+    now.addEventListener("end", () => {
+      if (session !== now) return;
+      onLeave();
+      session = null;
+      ticking = false;
+      downBy.clear();
+      wordsMade?.stop();
+    });
+  };
+  const onSession = () => refresh();
+  renderer.xr.addEventListener("sessionstart", onSession);
+  renderer.xr.addEventListener("sessionend", onSession);
+
+  const stopSignals = controls.onSignal((name) => {
+    if (name !== "menuOpen" && name !== "menuClose") return;
+    menuUp = name === "menuOpen";
+    if (stage === "off") return;
+    if (menuUp) penUp();
+    refresh();
+  });
+
+  const start = () => {
+    if (stage === "off") {
+      const { list } = book();
+      if (list.length >= COMMENT_BOOK.most) {
+        open(list[0]!);
+        note = W.full;
+      } else [stage, note, looking] = ["draw", "", false];
+    }
+    refresh();
+    controls.signal("closeMenu");
+  };
+  controls.add(
+    { id: "comment", section: "travel", icon: "note", label: W.row, short: "Comment", act: start },
+    {
+      id: "comments-waiting",
+      section: "travel",
+      icon: "pin",
+      label: () => W.waiting(book().list.length),
+      short: "Comments",
+      hidden: () => book().list.length === 0,
+      act: () => {
+        const { list } = book();
+        const next = list[(list.findIndex((c) => c.id === hand?.id) + 1) % list.length];
+        settleWords();
+        if (next) open(next);
+        controls.signal("closeMenu");
+      },
+    },
+  );
+  // Those that waited since last time, as their pins.
+  if (book().list.length) {
+    draw();
+    refresh();
+  }
+
+  return {
+    start,
+    watch,
+    press,
+    get state() {
+      return { stage, hand, waiting: book().list, note };
+    },
+    dispose() {
+      onLeave();
+      gone = true;
+      stage = "off";
+      refresh();
+      stopSignals();
+      renderer.xr.removeEventListener("sessionstart", onSession);
+      renderer.xr.removeEventListener("sessionend", onSession);
+      controls.remove("comment");
+      controls.remove("comments-waiting");
+      ink?.dispose();
+      card?.dispose();
+      board?.dispose();
+      menus?.dispose();
+      wordsMade?.dispose();
+      pen?.removeFromParent();
+    },
+  };
+}
