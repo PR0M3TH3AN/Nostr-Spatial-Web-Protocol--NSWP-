@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configure } from "../src/index.js";
-import { agentsAction, AGENTS_ROW } from "../src/ui/agents-row.js";
+import { agentsAction, agentsNote, AGENTS_ROW } from "../src/ui/agents-row.js";
 import { createLentTab } from "../src/ui/lent-tab.js";
 import { createControls } from "../src/ui/model.js";
 
@@ -28,10 +28,10 @@ describe("the BitAgents row: opens in your room", () => {
   });
   const shown = (row: { hidden?: () => boolean }) => !row.hidden?.();
 
-  it("says where it leads, in the owner's words, under Travel", () => {
+  it("is the one button of the BitAgents tab, whose line says where it leads, in the owner's words", () => {
     const row = agentsAction(createControls({ title: "A world" }));
-    expect([row.id, row.section, said(row), row.short]).toEqual(["agents", "travel", "BitAgents · opens in your room", "BitAgents"]);
-    expect(AGENTS_ROW.label).toBe("BitAgents · opens in your room");
+    expect([row.id, row.section, said(row), row.short]).toEqual(["agents", "agents", "Open BitAgents", "BitAgents"]);
+    expect(agentsNote()).toBe("BitAgents opens in your room. Its way back brings you here, where you stand.");
     expect(shown(row)).toBe(true);
   });
 
@@ -60,7 +60,7 @@ describe("the BitAgents row: opens in your room", () => {
     const say = vi.spyOn(controls, "say");
     const leaving = vi.fn(() => ({}));
     const row = agentsAction(controls, leaving);
-    expect(said(row)).toBe("BitAgents");
+    expect([said(row), agentsNote()]).toEqual([AGENTS_ROW.label, "Opens here, and you stay in this world."]);
     void row.act();
     // Before anything is waited for: a browser lets a window open only from the press.
     expect(vi.mocked(window.open).mock.calls).toEqual([["https://portal.example/agents/", "_blank", "noopener"]]);
@@ -116,7 +116,7 @@ describe("the BitAgents row in an engine's world", () => {
     const { agentsRow } = await import("../src/engine-menu.js");
     const tell = vi.fn();
     const row = agentsRow(createControls({ title: "A world" }), tell);
-    expect([row.id, row.section, said(row)]).toEqual(["agents", "travel", AGENTS_ROW.label]);
+    expect([row.id, row.section, said(row)]).toEqual(["agents", "agents", AGENTS_ROW.label]);
     expect(row.hidden?.()).toBe(false);
     void row.act();
     expect(tell).toHaveBeenCalledTimes(1);
@@ -131,7 +131,7 @@ describe("the BitAgents row in an engine's world", () => {
     const { agentsRow } = await import("../src/engine-menu.js");
     const tell = vi.fn();
     const row = agentsRow(createControls({ title: "A world" }), tell);
-    expect(said(row)).toBe("BitAgents");
+    expect([said(row), agentsNote()]).toEqual([AGENTS_ROW.label, "Opens here, and you stay in this world."]);
     void row.act();
     expect(vi.mocked(window.open).mock.calls).toEqual([["https://portal.example/agents/", "_blank", "noopener"]]);
     expect(tell).not.toHaveBeenCalled();

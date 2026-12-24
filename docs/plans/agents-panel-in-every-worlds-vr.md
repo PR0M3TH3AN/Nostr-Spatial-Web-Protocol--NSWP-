@@ -141,6 +141,10 @@ how i want to work." And minutes later: "it should work anywhere". The row now t
 2. **A lent tab** (way 4): the row steps aside for it.
 3. **Anywhere else:** the room and back (way 3), and the row says so.
 
+From the kit release after 0.178.0 the row is the one button of a tab of its own, BitAgents, beside Wallet and Files
+(packages/sdk/src/ui/app-tabs.ts). In BitBrowser, pressing the tab in a headset opens the window. The tab's line says which way
+it is, so the button reads "Open BitAgents" everywhere.
+
 ## Way 3, as built
 
 **In every world** (the kit's menu, under Travel, a Three.js world's and an engine's alike): a row **"Agents · opens in your room"** (`agentsAction`, packages/sdk/src/ui/agents-row.ts; `agentsRow` in an engine's menu). It's shown only towards a client on a site the page names (`namedHere`), like the sign-in row. Under a client that draws the menu (BitPortal's frame at a desk) the world doesn't describe it upward: the client's own Agents stands in its place.

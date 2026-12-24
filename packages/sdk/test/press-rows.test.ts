@@ -20,6 +20,7 @@ const NAMED_ELSEWHERE: Record<string, [places: number, ids: string[]]> = {
   "offer.ts": [3, ["offer-*-show", "offer-*-not-now"]],
   "room-controls.ts": [2, ["person-*", "unblock-*"]],
   "sound.ts": [1, ["sound-effects", "sound-music", "sound-voices"]],
+  "ui/app-tabs.ts": [1, ["wallet", "files"]],
   "ui/vr-wallet.ts": [1, ["files-*"]],
   "ui/vr-way.ts": [2, ["bitlogin-asks-*"]],
   "wavlake.ts": [1, ["wavlake-track-*"]],

@@ -31,6 +31,10 @@ This page is the rule the other pages follow. Where one of them says less, this 
 | **Wallet** | live, bitlogin.network | the checkout | no row of its own: reached through "Your account" under You. BitPortal's panel can open the wallet page itself, but nothing in the menu asks for it | as Files | opens a tab; the built-in panel is written; it follows Files, once a payment is shown to survive a closed panel |
 | **BitAgents** | live, portal.bitblocks.network/agents | nothing yet; comments from the Forge are asked for | a tab in every world | only the room and Cyberspace; our own worlds come next | a built-in panel, one press away, over a world too |
 
+**With the kit release after 0.178.0**, the kit's own menu has Wallet, Files and BitAgents as three tabs side by side, in every
+world and in a headset too. In BitBrowser one press on the tab opens the app over the world. Elsewhere the tab draws it, or
+says what its one button does. The columns for BitPortal's menu above change once that release is live.
+
 ## In a headset, in somebody else's world
 
 A browser without a panel of its own lets only the world draw in VR. So the world can read what it draws and press it. For Files and

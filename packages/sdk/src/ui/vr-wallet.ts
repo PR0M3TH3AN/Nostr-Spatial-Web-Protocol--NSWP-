@@ -14,15 +14,13 @@
  * Every amount is BitLogin's own reading. Nothing here holds a key, a token or a file for longer than it is shown.
  */
 import { qrModules, type VrFile, type VrWallet } from "@nswp/core";
+import { VR_FILES_TAB, VR_WALLET_TAB } from "./apps.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 import { worldSigner } from "./identity.js";
 import { vrHas } from "./vr-way.js";
 import { setKeptElsewhere } from "../save-file.js";
 import { PAY_UNHEARD, type PayAnswer } from "../pay-answer.js";
 
-// Twelve letters at most, as a client's menu takes a tab's id (core menu.ts, `TAB_NAME`): "bl" for BitLogin.
-export const VR_WALLET_TAB = "bl-wallet";
-export const VR_FILES_TAB = "bl-files";
 /** How often a claim is asked while an invoice waits to be paid, and for how long. */
 export const VR_RECEIVE = { everyMs: 3000, forMs: 10 * 60_000 } as const;
 
@@ -76,7 +74,7 @@ export const vrWalletSection = (): UiSection => ({
       now: [],
     };
   },
-  note: () => (vrHas("wallet") ? "Your BitLogin wallet, drawn here because you chose BitLogin inside VR in this world. Paying asks you first, in BitLogin's words." : ""),
+  note: () => vrAppNote("wallet"),
 });
 
 const mintHost = (mint: string): string => {
@@ -239,7 +237,7 @@ const vrFilesNow: FilesState = { files: null, loading: false, open: null };
 export const vrFilesSection = (): UiSection => ({
   id: VR_FILES_TAB,
   label: "Files",
-  icon: "list",
+  icon: "folder",
   card: (): UiCard | null => {
     if (!vrHas("files")) return null;
     const o = vrFilesNow.open;
@@ -258,7 +256,7 @@ export const vrFilesSection = (): UiSection => ({
       acts: ["files-back"],
     };
   },
-  note: () => (vrHas("files") ? "Your BitLogin files, drawn here because you chose BitLogin inside VR in this world." : ""),
+  note: () => vrAppNote("files"),
 });
 
 /** The most of a text file shown on its card. */
@@ -352,3 +350,14 @@ export function vrFilesActions(controls: Controls): UiAction[] {
     },
   ];
 }
+
+/** What the tab says where its app is drawn here, or nothing where it isn't: ui/app-tabs.ts says the rest. */
+export function vrAppNote(app: "wallet" | "files"): string {
+  if (!vrHas(app)) return "";
+  return app === "wallet"
+    ? "Your BitLogin wallet, drawn here because you chose BitLogin inside VR in this world. Paying asks you first, in BitLogin's words."
+    : "Your BitLogin files, drawn here because you chose BitLogin inside VR in this world.";
+}
+
+/** Whether the tab shows its app's first page, and not one file opened or an invoice waiting to be paid. */
+export const vrAppOnItsList = (app: "wallet" | "files"): boolean => !vrHas(app) || (app === "wallet" ? !vrWalletNow.receiving : !vrFilesNow.open);

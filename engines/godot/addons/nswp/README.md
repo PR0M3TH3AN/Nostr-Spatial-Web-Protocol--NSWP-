@@ -172,7 +172,8 @@ func _ready() -> void:
   for your world to keep in step.
 - **Their look.** "Change how you look" is beside it and works the same way:
   `Nswp.change_look()`. They come back wearing it (`Nswp.arrival.look`).
-- **Their agents.** The menu's BitAgents row, under Travel, opens their own
+- **Their money, their files and their agents.** The menu has a tab for each,
+  Wallet, Files and BitAgents, side by side. The BitAgents tab opens their own
   client's BitAgents over your world where the browser can (BitBrowser), with
   nothing for your world to do. Elsewhere it leaves for their client's room
   with that panel open, and back through the door, at the place they arrive

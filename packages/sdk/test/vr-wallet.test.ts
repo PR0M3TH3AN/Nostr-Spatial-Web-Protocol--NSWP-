@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { VR_FILES_TAB, VR_WALLET_TAB } from "../src/ui/apps.js";
 import { PAY_UNHEARD, type PayAnswer } from "../src/pay-answer.js";
 
 /**
@@ -68,8 +69,8 @@ describe("the wallet, drawn in the menu", () => {
   it("shows what it holds, as BitLogin read it, with Receive, Pay and Take", async () => {
     const m = menu();
     await flush();
-    expect(m.tab(w.VR_WALLET_TAB)!.card).toMatchObject({ title: "1,200 sats", tag: "BitLogin wallet", sub: "1,200 sats at mint.example" });
-    expect(m.ids(w.VR_WALLET_TAB)).toEqual(["wallet-receive", "wallet-send", "wallet-take", "wallet-refresh"]);
+    expect(m.tab(VR_WALLET_TAB)!.card).toMatchObject({ title: "1,200 sats", tag: "BitLogin wallet", sub: "1,200 sats at mint.example" });
+    expect(m.ids(VR_WALLET_TAB)).toEqual(["wallet-receive", "wallet-send", "wallet-take", "wallet-refresh"]);
   });
 
   it("receives: an invoice to scan, waiting for the payment, claimed, then back with what arrived", async () => {
@@ -78,13 +79,13 @@ describe("the wallet, drawn in the menu", () => {
     m.controls.run("wallet-receive", "100");
     await flush();
     expect(fake.walletReceive).toHaveBeenCalledWith(100);
-    expect(m.tab(w.VR_WALLET_TAB)!.card).toMatchObject({ title: "Receive 100 sats", acts: ["wallet-copy-invoice", "wallet-back"] });
-    expect(m.tab(w.VR_WALLET_TAB)!.items.find((i) => i.id === "wallet-copy-invoice")).toMatchObject({ kind: "copy", copy: "lnbc1u1pexample" });
+    expect(m.tab(VR_WALLET_TAB)!.card).toMatchObject({ title: "Receive 100 sats", acts: ["wallet-copy-invoice", "wallet-back"] });
+    expect(m.tab(VR_WALLET_TAB)!.items.find((i) => i.id === "wallet-copy-invoice")).toMatchObject({ kind: "copy", copy: "lnbc1u1pexample" });
     await vi.advanceTimersByTimeAsync(w.VR_RECEIVE.everyMs);
-    expect(m.tab(w.VR_WALLET_TAB)!.card?.title).toBe("Receive 100 sats");
+    expect(m.tab(VR_WALLET_TAB)!.card?.title).toBe("Receive 100 sats");
     await vi.advanceTimersByTimeAsync(w.VR_RECEIVE.everyMs);
     expect(m.said).toContain("100 sats arrived in your wallet.");
-    expect(m.tab(w.VR_WALLET_TAB)!.card?.title).toBe("1,300 sats");
+    expect(m.tab(VR_WALLET_TAB)!.card?.title).toBe("1,300 sats");
   });
 
   it("asks for a number before it makes an invoice, and pays and takes through the signer", async () => {
@@ -121,8 +122,8 @@ describe("the wallet, drawn in the menu", () => {
   it("isn't there where the visitor didn't choose it", () => {
     fake.vr = [];
     const m = menu();
-    expect(m.tab(w.VR_WALLET_TAB)).toBeUndefined();
-    expect(m.tab(w.VR_FILES_TAB)).toBeUndefined();
+    expect(m.tab(VR_WALLET_TAB)).toBeUndefined();
+    expect(m.tab(VR_FILES_TAB)).toBeUndefined();
   });
 });
 
@@ -130,13 +131,13 @@ describe("Files, drawn in the menu", () => {
   it("lists them; one opened is on the card, words as words; Back returns", async () => {
     const m = menu();
     await flush();
-    expect(m.tab(w.VR_FILES_TAB)!.items.filter((i) => i.id.startsWith("files-") && i.id !== "files-refresh").map((i) => i.label)).toEqual(["notes.txt · 11 bytes · Notes", "song.ogg · 4 KB"]);
+    expect(m.tab(VR_FILES_TAB)!.items.filter((i) => i.id.startsWith("files-") && i.id !== "files-refresh").map((i) => i.label)).toEqual(["notes.txt · 11 bytes · Notes", "song.ogg · 4 KB"]);
     m.controls.run("files-0");
     await flush();
-    expect(m.tab(w.VR_FILES_TAB)!.card).toMatchObject({ title: "notes.txt", text: "hello world", sub: "text/plain · 11 bytes · Notes · private", acts: ["files-back"] });
+    expect(m.tab(VR_FILES_TAB)!.card).toMatchObject({ title: "notes.txt", text: "hello world", sub: "text/plain · 11 bytes · Notes · private", acts: ["files-back"] });
     m.controls.run("files-back");
     await flush();
-    expect(m.tab(w.VR_FILES_TAB)!.card?.title).toBe("2 files");
+    expect(m.tab(VR_FILES_TAB)!.card?.title).toBe("2 files");
     m.controls.run("files-1");
     await flush();
     expect(m.said).toContain("song.ogg can't be shown in VR. Its name and size are on the card.");

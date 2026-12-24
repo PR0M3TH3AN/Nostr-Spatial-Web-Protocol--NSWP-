@@ -76,6 +76,12 @@ export function pickFile(controls: Controls, item: { id: string; accept?: readon
   );
 }
 
+/** A tab pressed: it is the one up, and it is told (`tab:<id>`), from the press itself: ui/app-tabs.ts opens a window there. */
+function tabPressed(controls: Controls, id: string, o: PressOptions): void {
+  o.setSection(id);
+  controls.signal(`tab:${id}`);
+}
+
 /** Do what pressing the thing with this id does. Says "close" where the press puts the menu away. */
 export function pressMenu(controls: Controls, d: MenuDrawing, id: string, o: PressOptions): "close" | void {
   const view = controls.view();
@@ -84,14 +90,14 @@ export function pressMenu(controls: Controls, d: MenuDrawing, id: string, o: Pre
     if (key.startsWith("tab:")) {
       // A tab kept on the bar: the menu on that tab, or put away where it is already up on it.
       if (o.section() === key.slice(4)) return "close";
-      o.setSection(key.slice(4));
+      tabPressed(controls, key.slice(4), o);
     } else if (key.startsWith("act:")) controls.run(key.slice(4));
     return;
   }
   if (id === "close") return "close";
   // A said line's More: the rest in place, in the strip and on the headset's said line alike.
   if (id === "says-more") return void controls.signal("said:more");
-  if (id.startsWith("tab:")) return o.setSection(id.slice(4));
+  if (id.startsWith("tab:")) return tabPressed(controls, id.slice(4), o);
   if (id === "tabs-left" || id === "tabs-right") {
     d.tabsScroll = Math.max(0, d.tabsScroll + (id === "tabs-left" ? -240 : 240));
     return;

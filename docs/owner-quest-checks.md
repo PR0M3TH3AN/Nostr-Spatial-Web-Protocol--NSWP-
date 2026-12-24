@@ -2624,6 +2624,9 @@ You asked why BitAgents only works in your room. In BitBrowser it now opens in e
 
 - **Right:** you never leave VR or the Grove, you are signed in there, and afterwards you stand where you stood.
 - **If nothing opens:** the row has said "BitAgents is opening.", but it can't know whether it did. Tell me.
+- **If it asks you to sign in:** that page can't show the sign-in yet, and the keyboard's microphone key does nothing there.
+  For everything BitAgents has, press Menu on the left controller, then Agents.
+- **From the kit release after 0.178.0** BitAgents is a tab of its own, beside Wallet and Files, and pressing the tab opens it.
 
 **Say:** whether it opened, whether you were signed in, and whether it hangs in a good place to read and type.
 
@@ -2690,6 +2693,8 @@ doesn't show. You need to be signed in.
    still there behind it.
 3. Close the window. You stand where you stood, with your hands back.
 4. The same with **Wallet**, then **Purchases** and **Account**.
+
+From the kit release after 0.178.0, **Wallet** and **Files** are tabs of their own, after You, and pressing the tab opens it.
 
 **Tell me:** did each one open, and is anything in it hard to read or to press? The page still looks like BitLogin's
 site, with its header: the version made for BitBrowser comes later. A small window to your real room may show for a

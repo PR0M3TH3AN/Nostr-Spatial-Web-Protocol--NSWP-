@@ -98,11 +98,12 @@ leaves for their own client and comes back wearing it. Draw
 their look your own way if your world has a style, but never edit it or send
 one back ([NSWP-05](../protocol/05-looks.md), "Changing a look").
 
-**So are their agents.** The menu's BitAgents row, under Travel, opens their
-own client's BitAgents over your world where the browser can show it
-(BitBrowser). Elsewhere it says "BitAgents · opens in your room", leaves for
-their own client's room with its panel open, and brings them back where they
-stood. A page that keeps where they stand with `createStay` reads
+**So are their money, their files and their agents.** The menu has a tab for
+each, Wallet, Files and BitAgents, with nothing for you to add. Where the
+browser can show them over your world (BitBrowser), one press opens them
+there. Elsewhere each tab says what its button does: Wallet and Files open on
+the sign-in address's own page, and BitAgents in their own client's room,
+which brings them back where they stood. A page that keeps where they stand with `createStay` reads
 `stay.cameBack` on arrival (docs/controls-kit.md, "Their agents").
 
 The protocol itself names no sign-in. Another client may use another signer.

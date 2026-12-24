@@ -48,7 +48,8 @@ import { reportSettings } from "./settings.js";
 import { enginePresence } from "./engine-presence.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { agentsRowOf } from "./ui/agents-row.js";
-import { accountAction, addSavesControls, filesAction, libraryAction, keepGuestAction, otherSignInAction, switchAccountAction, walletAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, signInFacts, worldGate, worldPeople, worldSaves, worldSigner } from "./ui/identity.js";
+import { addAgentsTab, addOwnAppTabs } from "./ui/app-tabs.js";
+import { accountAction, addSavesControls, libraryAction, keepGuestAction, otherSignInAction, switchAccountAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, signInFacts, worldGate, worldPeople, worldSaves, worldSigner } from "./ui/identity.js";
 // Loaded with the script, so that the page's `here` says this world speaks the menu's words (menu-above.ts): where
 // its client above has the menu, this script draws none, and describes what the engine added upward.
 import { portAbove, type MenuAbove } from "./menu-above.js";
@@ -328,7 +329,7 @@ export function roomChanged(state: string): void {
  * `identity`). The page's own sign-in rows are offered whatever brought them.
  */
 /**
- * The BitAgents row (ui/agents-row.ts), the same as a page's own. Where the browser shows a window in the headset it opens
+ * The one button of the BitAgents tab (ui/agents-row.ts), the same as a page's own. Where the browser shows a window in the headset it opens
  * there and the engine hears nothing; else the engine is told, and leaves with `agents()` as it leaves with `sign_in()`.
  */
 export const agentsRow = (controls: Controls, tell: () => void): UiAction => agentsRowOf(controls, tell);
@@ -442,15 +443,15 @@ export function menu(options?: string): string {
       keepGuestAction(c, xr),
       switchAccountAction(c, xr),
       accountAction(c, xr),
-      filesAction(c, xr),
       libraryAction(c, xr),
-      walletAction(c, xr),
       ...whoRows((type) => tell({ type })),
-      // Their agents (ui/agents-row.ts): over this world where the browser can, else the engine leaves with `agents()`.
-      agentsRow(c, () => tell({ type: "agents" })),
     );
     // BitLogin inside VR, where the visitor chose it (ui/vr-way.ts): its questions, drawn in the engine's menu too.
-    addVrWayControls(c, { presenting: () => vr.presenting });
+    addVrWayControls(c, xr);
+    // Their money, their files and their agents, each a tab in every world (ui/app-tabs.ts). BitAgents opens over this
+    // world where the browser can, else the engine leaves with `agents()`.
+    addOwnAppTabs(c, xr);
+    addAgentsTab(c, agentsRow(c, () => tell({ type: "agents" })), xr);
     // Who they are here has changed: the engine is told, so it can write a name over them or take it away.
     onHereAs(() => tell({ type: "who", ...whoNow() }));
   }

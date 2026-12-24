@@ -12,15 +12,20 @@
 //   drawn    every row is drawn: in the flat menu, and on the headset's sheet;
 //   on screen  at a desk and on a phone, every row in sight without scrolling.
 //
+// And the three tabs after it, Wallet, Files and BitAgents (packages/sdk/src/ui/app-tabs.ts): a picture of each, that they
+// stand side by side in that order, each with its line and its one button, and signed out the way to sign in. The view
+// "bitbrowser" is the headset with a browser that shows windows over the world (`nswp.can("windows")`): there one press on
+// each tab opens its page, and nobody leaves VR. What is opened is written down, never opened.
+//
 // What is real: this checkout's build of the Gallery (sites/gallery/dist: `node scripts/build-sites.mjs gallery`), its
 // own menu in the browser and in the headset, real presses. What is a stand-in: BitLogin's hidden signer, answering as
 // a guest, as an account ("Ada", a made-up key: nothing is signed) or signed out; and the visitor's client, a page
 // that frames the world (served on the world's own host, at /__client/: a frame of another host isn't drawn in a
 // headless headset's pictures) and says it shows BitLogin's panel over it (NSWP-02, "A client that keeps
-// the screen"), as BitPortal's shell does: so the rows that open that panel (Account, Files, Purchases) are shown. Nothing is fetched from elsewhere;
+// the screen"), as BitPortal's shell does: so the rows that open that panel (Account, Purchases) are shown. Nothing is fetched from elsewhere;
 // relays are answered "nothing".
 //
-//   npm run trial -- trials/you-tab.mjs [desk|phone|headset] [guest|signed|out]
+//   npm run trial -- trials/you-tab.mjs [desk|phone|headset|bitbrowser] [guest|signed|out]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
@@ -60,7 +65,7 @@ say({ t: "state", ...now });
 </script>`;
 
 const args = process.argv.slice(2);
-const views = args.filter((a) => ["desk", "phone", "headset"].includes(a));
+const views = args.filter((a) => ["desk", "phone", "headset", "bitbrowser"].includes(a));
 const states = args.filter((a) => a in STATES);
 if (!existsSync(join(DIST, "index.html"))) {
   console.error("you-tab: build the Gallery first: node scripts/build-sites.mjs gallery");
@@ -71,13 +76,16 @@ const report = [];
 const faults = [];
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
-  for (const view of views.length ? views : ["desk", "phone", "headset"]) {
-    for (const state of states.length ? states : Object.keys(STATES)) {
+  for (const view of views.length ? views : ["desk", "phone", "headset", "bitbrowser"]) {
+    const headset = view === "headset" || view === "bitbrowser";
+    for (const state of states.length ? states : view === "bitbrowser" ? ["signed"] : Object.keys(STATES)) {
       const name = `${view}-${state}`;
-      const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(view === "phone" ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : view === "headset" ? { viewport: { width: 2200, height: 1400 } } : { viewport: { width: 1100, height: 700 } }) });
+      const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(view === "phone" ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : headset ? { viewport: { width: 2200, height: 1400 } } : { viewport: { width: 1100, height: 700 } }) });
       const row = { view, state };
       try {
-        if (view === "headset") await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+        // Every window the world would open, written down and not opened.
+        await ctx.addInitScript((shows) => { window.__opened = []; window.open = (address) => (window.__opened.push(String(address)), null); if (shows) window.nswp = { can: (name) => name === "windows" }; }, view === "bitbrowser");
+        if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
         await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }));
         await ctx.route("**/*", (route) => {
           const url = new URL(route.request().url());
@@ -101,7 +109,7 @@ try {
         // The signer's answer read: a guest's or an account's rows, or a signed-out visitor's.
         await until(async () => (await youRows()).length > 0, 15000);
         await page.waitForTimeout(1500);
-        if (view !== "headset") {
+        if (!headset) {
           await ev(() => window.__nswpTest.hud.setOpen(true, "you"));
           await page.waitForTimeout(900);
           // Every row on screen without scrolling: how far the rows run past their box, in pixels.
@@ -125,7 +133,7 @@ try {
         row.rows = await youRows();
         row.card = await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.card?.title ?? null);
         const labels = row.rows.map((r) => r.label);
-        const want = { guest: { card: "Guest", rows: ["Sign in with your phone", "Other ways to sign in", "Keep this guest as your account", "Account", "Files", "Purchases", "Wallet"], primary: "Sign in with your phone" }, signed: { card: "Ada", rows: ["Sign out", "Switch account", "Account", "Files", "Purchases", "Wallet"], primary: null }, out: { card: "Not signed in", rows: ["Sign in with your phone", "Other ways to sign in"], primary: "Sign in with your phone" } }[state];
+        const want = { guest: { card: "Guest", rows: ["Sign in with your phone", "Other ways to sign in", "Keep this guest as your account", "Account", "Purchases"], primary: "Sign in with your phone" }, signed: { card: "Ada", rows: ["Sign out", "Switch account", "Account", "Purchases"], primary: null }, out: { card: "Not signed in", rows: ["Sign in with your phone", "Other ways to sign in"], primary: "Sign in with your phone" } }[state];
         const wrong = [];
         if (row.card !== want.card) wrong.push(`card "${row.card}", not "${want.card}"`);
         for (const w of want.rows) if (!labels.includes(w)) wrong.push(`no "${w}"`);
@@ -141,7 +149,29 @@ try {
         if (wrong.length) faults.push(`${name}: ${wrong.join("; ")}`);
         row.picture = join(OUT, `${name}.png`);
         // In the headset, the menu where it floats before the eyes, cut from a large view so its words can be read.
-        await page.screenshot({ path: row.picture, ...(view === "headset" ? { clip: { x: 760, y: 680, width: 680, height: 440 } } : {}) });
+        await page.screenshot({ path: row.picture, ...(headset ? { clip: { x: 760, y: 680, width: 680, height: 440 } } : {}) });
+        // Their money, their files and their agents, one tab after another.
+        const inOrder = (await ev(() => window.__nswpTest.controls.view().sections.map((s) => s.id))).join(" ");
+        const appFaults = inOrder.includes("bl-wallet bl-files agents") ? [] : [`not side by side: ${inOrder}`];
+        row.apps = {};
+        for (const [label, id, button] of [["Wallet", "bl-wallet", "Open your wallet"], ["Files", "bl-files", "Open your files"], ["BitAgents", "agents", "Open BitAgents"]]) {
+          await ev(() => void (window.__opened.length = 0));
+          if (!headset) await ev((id) => window.__nswpTest.hud.setOpen(true, id), id);
+          else if (!(await ev((label) => window.__nswpTest.console.pressLabelled(label), label))) appFaults.push(`${label} can't be pressed`);
+          await page.waitForTimeout(1200);
+          const tab = await ev((id) => { const s = window.__nswpTest.controls.view().sections.find((x) => x.id === id); return s ? { note: s.note, rows: s.items.map((i) => i.label) } : null; }, id);
+          const opened = await ev(() => [...window.__opened]);
+          const picture = join(OUT, `${name}-${label.toLowerCase()}.png`);
+          await page.screenshot({ path: picture, ...(headset ? { clip: { x: 760, y: 680, width: 680, height: 440 } } : {}) });
+          row.apps[label] = { ...tab, opened, picture };
+          const signIn = (tab?.rows ?? []).some((r) => /^(Sign in|Secure this account)/i.test(r));
+          if (!tab?.note) appFaults.push(`${label} says nothing`);
+          if ((tab?.rows ?? []).includes(button) !== (state !== "out" || id === "agents")) appFaults.push(`${label}: rows ${tab?.rows.join(", ")}`);
+          if (signIn !== (state !== "signed")) appFaults.push(`${label}: ${signIn ? "asks someone signed in to sign in" : "no way to sign in"}`);
+          if (opened.length !== (view === "bitbrowser" ? 1 : 0)) appFaults.push(`${label}: the tab opened ${opened.length} windows`);
+        }
+        if (view === "bitbrowser" && !(await ev(() => window.__nswpTest.state.xr === "presenting"))) appFaults.push("a tab left VR");
+        if (appFaults.length) faults.push(`${name}: ${appFaults.join("; ")}`);
         if (errors.length) faults.push(`${name}: page errors: ${errors.join(" | ")}`);
       } catch (e) {
         row.error = String(e?.message ?? e).slice(0, 300);

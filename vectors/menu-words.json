@@ -52,6 +52,7 @@
       "bag",
       "wallet",
       "files",
+      "agents",
       "following",
       "messages",
       "look"
@@ -605,6 +606,15 @@
               {
                 "id": "files-x",
                 "label": "Row files-x"
+              }
+            ]
+          },
+          {
+            "id": "agents",
+            "rows": [
+              {
+                "id": "agents-x",
+                "label": "Row agents-x"
               }
             ]
           },

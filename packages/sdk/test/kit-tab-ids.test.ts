@@ -42,7 +42,7 @@ const askedByTheClient = async (): Promise<readonly string[]> => (await import("
 describe("every tab the kit makes", () => {
   it("is found here, the VR way's among them", () => {
     const ids = new Set(found.map((f) => f.id));
-    for (const id of ["you", "room", "sound", "camera", "panels", "bl-asks", "bl-wallet", "bl-files"]) expect(ids, id).toContain(id);
+    for (const id of ["you", "room", "sound", "camera", "panels", "bl-asks", "bl-wallet", "bl-files", "agents"]) expect(ids, id).toContain(id);
     expect(ids.size).toBeGreaterThan(15);
   });
 
@@ -80,7 +80,7 @@ describe("the VR way's tabs, in a client's menu", () => {
   const menu = async (ownTabs: number) => {
     const { createControls } = await import("../src/ui/model.js");
     const { addVrWayControls } = await import("../src/ui/vr-way-controls.js");
-    const ids = { asks: (await import("../src/ui/vr-way.js")).VR_ASKS_TAB, ...(await import("../src/ui/vr-wallet.js")) };
+    const ids = { asks: (await import("../src/ui/vr-way.js")).VR_ASKS_TAB, ...(await import("../src/ui/apps.js")) };
     const { describeWorld } = await import("../src/menu-above.js");
     const controls = createControls({ title: "A world" });
     // A world's own tabs, before the VR way's, each with a row so it is said.

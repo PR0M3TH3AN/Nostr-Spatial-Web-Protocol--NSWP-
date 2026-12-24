@@ -898,7 +898,7 @@ which are the client's rows there and come first in the client's order),
 tab is drawn in the client's style, stands after the visitor's tabs, and
 carries the world's name. The tabs every place has are named by the
 client, not the world. A world never fills, reads or presses the visitor's
-own tabs (`you`, `figure`, `bag`, `wallet`, `files`, `following`,
+own tabs (`you`, `figure`, `bag`, `wallet`, `files`, `agents`, `following`,
 `messages`, `look`), and is never told what is in them or which is open.
 
 **A page of the client's own** is the one exception, and it is the
@@ -1210,7 +1210,7 @@ page. So a client lends a tab only to a world it trusts as the visitor's
 own. BitPortal lends BitAgents only to a world announced by a key the visitor
 has listed as theirs, while they are in a headset in it. A world opened
 any other way, straight in BitBrowser with no BitPortal around it, or by
-a key that isn't theirs, is lent nothing: its menu's BitAgents row takes the
+a key that isn't theirs, is lent nothing: its menu's BitAgents tab takes the
 visitor to their own room instead (`who=agents`, above).
 
 ### The fault log
