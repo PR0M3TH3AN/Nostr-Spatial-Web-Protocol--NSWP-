@@ -422,7 +422,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
       words: { value: hand?.text ?? "", most: COMMENT_LIMITS.text, empty: W.ask },
       note: note || (says ? "" : W.needsWords),
       buttons: [
-        ...(w.canSpeak ? [{ id: "say", label: w.speaking === "listening" ? "Stop" : w.speaking === "asking" ? "Go ahead" : "Say it", icon: "mic", on: w.speaking === "listening", off: w.speaking === "working" || sending } satisfies CommentButton] : []),
+        ...(w.canSpeak ? [{ id: "say", label: w.speaking === "listening" ? "Stop" : w.speaking === "asking" ? "Go ahead" : w.speaking === "kept" ? "Try again" : "Say it", icon: "mic", on: w.speaking === "listening", off: w.speaking === "working" || sending } satisfies CommentButton] : []),
         ...(inVr ? [{ id: "type", label: "Type it", icon: "note", off: sending } satisfies CommentButton] : []),
         { id: "send", label: "Send to an agent", icon: "chat", main: true, careful: true, off: !says || sending },
         { id: "save", label: "Save for later", icon: "save" },

@@ -521,7 +521,7 @@ export class CommentPen {
     const selected = () => !!this.selected;
     const draft = () => !!this.book?.draft && !selected();
     const message = () => this.phase === "message";
-    const idle = () => message() && !this.nativeClose && this.voice?.state === "idle";
+    const idle = () => message() && !this.nativeClose && (this.voice?.state === "idle" || this.voice?.state === "kept");
     const hasVoice = () => !!this.voice?.source;
     row(
       "finish",
