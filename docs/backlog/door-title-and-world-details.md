@@ -26,3 +26,6 @@
   (`trials/world-details-panel.mjs`). Next: wiring it into worlds (sites/shared/world.ts and the template's boot.ts):
   the door card's "More about this world" row and the pressable door title (Astra asked about world.ts, 2026-12-16);
   then Buy, Save and Rate inside it.
+- **State (2026-12-24):** the panel is in the kit, and no door opens it yet: the wiring was left lying since 2026-12-16. The owner asked for the paid
+  world's page again. Next for the builder: the door's title and "More about this world" on the door card open it, at a desk, on a phone and in VR;
+  how a paid world's page looks comes from [the mockup](buying-and-tipping-mockup.md).

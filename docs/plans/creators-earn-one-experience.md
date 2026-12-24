@@ -74,6 +74,8 @@ your own worlds, and the page says so before the buyer pays.
 - **On its walls:** their doors, their things for sale, a tip jar, their name and picture. They move, add and take away. Nothing is public before
   they have seen it and pressed Publish, and it can be taken down again.
 - **It has an address** to share, and people reach it from the creator's name in any world, in BitRoad and in search.
+- **Its address is home.bitblocks.network** (the owner, 2026-12-24: "Yes that's fine for a starter home"), apart from the page where people's sign-in and
+  private room are kept.
 - **It is a kind 37302 layout** ([NSWP-07](../../protocol/07-homes.md)) with a name of its own, so the private room's layout is never the one
   published. In VR as well as on a phone. Later it can be a world built in the Forge.
 
