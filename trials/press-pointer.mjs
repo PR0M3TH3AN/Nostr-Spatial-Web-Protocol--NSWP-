@@ -208,6 +208,29 @@ try {
   await release("right");
   const nowOn = await page.evaluate(() => window.__nswpTest.console.section);
   check("a press just beside a tab is that tab's, and it was lit", over.says === "button" && nowOn !== other.now, { over, other, nowOn });
+  // What is pointed at, lit (`LOOK.aimed`), for the pictures: the tab that is open, a row, the same on the Room tab, a
+  // row there that is on, and Close. Nothing is pressed but the Room tab.
+  const point = async (label) => {
+    const at = await page.evaluate((label) => window.__nswpTest.console.sheet.whereIs(label), label);
+    return at ? pointed(at) : null;
+  };
+  const rowOf = (words) => page.evaluate((words) => window.__nswpTest.console.describe().buttons.find((b) => (words ? b.includes(words) : true)) ?? "", words);
+  const lit = {};
+  lit.open = await point(other.label);
+  await close("lit-open-tab");
+  lit.row = await point(await rowOf(""));
+  await close("lit-row");
+  await point(tab.label);
+  await trigger("right");
+  await release("right");
+  await page.waitForTimeout(400);
+  lit.off = await point(await rowOf("microphone"));
+  await close("lit-row-that-is-off");
+  lit.on = await point(await rowOf("Written chat"));
+  await close("lit-row-that-is-on");
+  lit.close = await point("Close");
+  await close("lit-close");
+  check("each thing pointed at for its picture is a button", Object.values(lit).every((s) => s?.says === "button"), lit);
   // Up and to the right, 69 degrees off it. Straight up and ahead is only 8 degrees off so near a menu.
   const off = await pointed([9, 9, 4.55]);
   check("with the menu open, pointing well away from it shows nothing", off.on === null && off.dot === 0, off);

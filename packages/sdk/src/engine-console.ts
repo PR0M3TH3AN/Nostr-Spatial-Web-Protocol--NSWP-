@@ -179,8 +179,8 @@ function composeSheet(m: NonNullable<typeof sheetMade>): boolean {
   const barX = withBar && B ? (L.width - B.width) / 2 : 0;
   const barY = L.height + gap;
   if (withBar) g.drawImage(d.bar, Math.round(barX * k), Math.round(barY * k));
-  // How a thing is lit when pointed at: as the flat menu lights what is under the mouse, in the accent.
-  const lit = (corners: readonly number[]) => ({ fill: view.theme.accent, fillAlpha: LOOK.row.hoverFill, stroke: view.theme.accent, strokeAlpha: LOOK.row.hoverEdge, line: 1.5 * k, corners: corners.map((c) => c * k) });
+  // How a thing is lit when pointed at: as in the kit's own worlds, in the colour of the words (`LOOK.aimed`).
+  const lit = (corners: readonly number[]) => ({ fill: view.theme.ink, fillAlpha: LOOK.aimed.fill, stroke: view.theme.ink, strokeAlpha: LOOK.aimed.edge, line: LOOK.aimed.line * k, corners: corners.map((c) => c * k) });
   const at = (b: Pick<MenuBox, "x" | "y" | "w" | "h">, dx = 0, dy = 0) => ({ x: (b.x + dx) * k, y: (b.y + dy) * k, w: b.w * k, h: b.h * k });
   const rows: typeof m.rows = [];
   for (const t of L.tabs) {

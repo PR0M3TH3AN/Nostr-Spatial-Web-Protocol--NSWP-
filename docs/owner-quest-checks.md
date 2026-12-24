@@ -2536,7 +2536,7 @@ wrist as at a watch, or turn that hand palm up, and press the arch: the menu ope
 1. Point your right hand beside the open menu, about a hand's breadth off its edge.
    - Expect: a faint line from the controller, and a white dot on the nearest edge of the menu. Farther away: nothing.
 2. **Move slowly on to the menu, and across its buttons.**
-   - Expect: the dot is plain on an empty place. On a button it is larger and see-through, and you can read the word under it. The button lights up, and you feel one light tick on each.
+   - Expect: the dot is plain on an empty place. On a button it is larger and see-through, and you can read the word under it. The button lights up, and you feel one light tick on each. (In kit 0.178.0 that light is faint. From the next kit on it is a white line round the button.)
 3. **Aim just beside a button, so that it still lights up, and press.**
    - Expect: that button is pressed.
 4. **Put the menu away and point around the room.**

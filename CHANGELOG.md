@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, what you point at lights up clearly, in white.** A tab, a row, a key, a tile or Close gets a white line round it and a light over it, like the pointer's own dot. It used to get a faint touch of the menu's colour, which also says what is open or on. That colour now means only that. The same in Godot worlds. On a desk and a phone nothing changes.
+
 ## 0.178.0
 
 - **The kit's plugin, cut for kit 0.178.0** (`plugins/bitportal-kit/`, version 0.178.0): changed since kit 0.177.0: add-the-kit-to-an-existing-site, controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
