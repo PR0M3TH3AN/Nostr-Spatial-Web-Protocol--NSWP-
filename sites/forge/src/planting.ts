@@ -696,7 +696,9 @@ export class Planting {
       const solid=!grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
       const geometry=far ? cardGeometry(far.card,solid) : solid;
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
-      mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
+      const batch = mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
+      // A whole tree's leaves cover what is behind them. At most a few dozen trees are whole at a time.
+      batch.nearFirst = p.trunk>0 && detail===2 && !far;
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1));
       mesh.castShadow = !grass;
       if(far){
