@@ -772,13 +772,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         if(!n&&!mix.some((v,j)=>j!==i&&v))return f.refuse("Keep at least one species in the forest.");
         mix[i]=n;c.add();
       });
-  add({id:"fg-plant-replant",label:"Apply mix to last forest",hidden:()=>noForest()||!b.state.marks?.some(m=>m.kind==="forest"),
+  add({id:"fg-plant-replant",label:"Apply mix to last forest",hidden:()=>noForest()||!lastForest(),
     act:()=>change(s=>{
-      const mark=[...s.marks!].reverse().find(m=>m.kind==="forest")!;
+      const mark=lastForest(s)!;
       mark.fringe=b.forestFringe;
       if(b.forestMix)mark.mix=[...b.forestMix];else delete mark.mix;
     })});
-  const lastForest=(s=b.state)=>s.marks?.filter(m=>m.kind==="forest").at(-1);
+  const lastForest=(s=b.state)=>s.marks?.filter(m=>m.kind==="forest"&&!m.sow).at(-1);
   add({id:"fg-plant-real",label:"Real-sized trees in last forest",hidden:()=>noForest()||!lastForest()||!!lastForest()!.real,
     act:()=>change(s=>{lastForest(s)!.real=true;})});
   plantTools(f,add,environment.slider,change);

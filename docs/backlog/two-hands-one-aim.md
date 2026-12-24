@@ -56,6 +56,8 @@ That alone left some hops (BitPortal's second trial, the same day): the lead was
 had been lent to lost it at its own first empty place. Now the hand that has the line is asked first. A lead that was clearly
 moved has it where it arrives (`MENU_AIM.arrives`), not in passing: swung over the menu's edge and back, it had it, lost it
 and had it again. While the other holds its trigger, only a press takes it.
+The hand that had the line, swung off the menu and back, has it again: the other leads from when it was given the line
+(`given`), so coming back is a clear movement (BitPortal's third trial).
 
 ## Still to do
 
