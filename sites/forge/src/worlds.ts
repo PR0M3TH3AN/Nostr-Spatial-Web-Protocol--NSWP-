@@ -70,6 +70,8 @@ import { seaControls } from "./elevation-tools.js";
 import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
 import { needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.js";
 import type { Draft } from "./drafts.js";
+import { madeOf, type Made } from "./lasting-table.js";
+import { Lasting, withOurs, withTheirs, type Base, type Opened } from "./stream-open.js";
 import { draftSearch } from "./draft-search.js";
 
 import { browser } from "./browse.js";
@@ -109,6 +111,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // being asked, and whether they said not now.
   let older: Older | undefined, going: Entry[] = [], earlier = 0, makingRoom = false, notNow = false;
   const binned = () => deleted(rows, marks);
+  /** The names of the pieces in the open world, where it came with any; and worlds with newer changes that can't be shown here, and why. */
+  let lasting: { world: string; names: Lasting } | undefined;
+  /** What was shown on opening, where edits were put onto the version: they are kept already, and need no draft. */
+  let together: string | null = null;
+  const shut = new Map<string, string>(), isShut = () => !!active && shut.has(active.world);
   // One that never left this device has no limit.
   const inAccount = (m: Mark) => { const own = rows.filter((r) => r.world === m.world); return !own.length || own.some((r) => r.event); };
   const daysWords = (m: Mark) => {
@@ -514,12 +521,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (f.team?.blocked) throw Error("Wait for the host to confirm changes.");
     const { root, recipe, thumb } = f.snapshot();
     const copy = name !== undefined;
+    // Nothing is saved over newer changes: what was drawn here becomes a world of its own.
+    const apart = isShut() && root !== active!.root;
     const label = copy
       ? title(name)
-      : active?.name || (level && level.root === root ? level.name + " copy" : "Landscape " + recipe.seed);
+      : apart ? title(Array.from(active!.name).slice(0, 29).join("") + " copy") : active?.name || (level && level.root === root ? level.name + " copy" : "Landscape " + recipe.seed);
     if (!label) throw Error("Enter a name for your copy.");
+    const made = namesOf(recipe);
     return {
       recipe,
+      ...(made ? { made } : {}),
       info: {
         root,
         name: label,
@@ -527,14 +538,23 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         thumb,
         seed: recipe.seed,
         count: f.strokes,
-        world: (!copy && active?.world) || id(),
-        parent: copy ? root : active?.event ? active.root : (active?.parent ?? null),
+        world: (!copy && !apart && active?.world) || id(),
+        parent: copy ? root : apart ? active!.root : active?.event ? active.root : (active?.parent ?? null),
       },
     };
   }
+  /** The table for what is saved now, in a world that came with one. The names never keep a world from being saved. */
+  function namesOf(recipe: Recipe) {
+    try {
+      return lasting && (active?.world ?? lasting.world) === lasting.world ? lasting.names.table(recipe) : undefined;
+    } catch (e) {
+      console.warn("Forge: this world is saved without its names.", e);
+    }
+  }
   async function keep(doc: Document) {
     const lib = library();
-    await lib.put(doc.info, doc.recipe,true);
+    await lib.put(doc.info, doc.recipe,true,doc.made);
+    if (doc.made && lasting) lasting.world = doc.info.world;
     check(lib.who);
     images.forget(doc.info.root);
     f.prefix = lib.prefix;
@@ -545,6 +565,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if(f.stream)return fullCopy(name);
     return run("Saving on this device…", async () => {
       check(who);
+      if (name === undefined && isShut()) throw Error(shut.get(active!.world));
       const doc = snapshot(name ?? (f.team?.active && !f.team.hosting ? "Co-op copy" : undefined));
       const owner = who;
       const over = doc.info.world === active?.world ? unconfirmed(living(rows, marks), active) : [];
@@ -829,7 +850,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const doc = snapshot();
       await lib.recoverDraft(root);
       if (!current()) return false;
-      await lib.put(doc.info, doc.recipe, true);
+      await lib.put(doc.info, doc.recipe, true, doc.made);
       if (lib.who) unsent(lib.who).draft(doc.info.world, doc.info.root);
       if (!current() || !await lib.get(doc.info) || !lib.list().some(r => r.root === root) ||
           device.getItem(prefix + "last") !== root) return false;
@@ -846,11 +867,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function preserveDraft(owner: string | null, root: string | null) {
     check(owner);
     if (!f.ready || root !== f.root) throw Error("Landscape changed. Open again when ready.");
-    if (!f.stream && (f.strokes || f.recipe().studio) && root !== active?.root && !rows.some((r) => r.root === root)) {
+    if (!f.stream && (f.strokes || f.recipe().studio) && root !== active?.root && root !== together && !rows.some((r) => r.root === root)) {
       const draft = snapshot();
       // A guest drawing must not be silently promoted to an account save.
       const lib = new Library(device, f.prefix === "forge:" ? null : owner);
-      await lib.put(draft.info, draft.recipe);
+      await lib.put(draft.info, draft.recipe, false, draft.made);
       if (lib.who) unsent(lib.who).draft(draft.info.world, draft.info.root);
       check(owner);
       if(!f.ready||root!==f.root)throw Error("Landscape changed. Open again when ready.");
@@ -859,12 +880,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
   type Visit = {atlas:WorldAtlas;at:Address;seed:number;terrain:string};
   let visit:Visit|undefined;
-  function load(get: () => Promise<{ recipe: Recipe; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640", example:string|undefined=sample) {
+  function load(get: () => Promise<{ recipe: Recipe; made?: Made; kept?: Base; shut?: string; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640", example:string|undefined=sample) {
     return run("Opening landscape…", async () => {
       const owner = who, session = accountSession,
         root = f.root;
       if (!f.ready) throw Error("Finish sculpting first.");
-      const { recipe, info, stream, head, visit:nextVisit } = await get();
+      const { recipe, made, kept, shut: why, info, stream, head, visit:nextVisit } = await get();
+      const names = made && info && !stream ? await Lasting.open(recipe, made, { name: "You", kind: "person" }) : undefined;
       const current = () => owner === account(signer) && ((!head && !nextVisit) || session === accountSession);
       if (!current()) throw Error("Account changed.");
       await preserveDraft(owner, root);
@@ -882,6 +904,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       browse.close();
       f.closeWorlds?.();
       active = info && !copy && !stream ? info : undefined;
+      lasting = names && { world: info!.world, names };
+      together = kept && !copy ? f.root : null;
+      if (active) if (why) shut.set(active.world, why); else shut.delete(active.world);
       neighbour.clear();
       visit=nextVisit;
       loadedRoot=f.root;
@@ -897,7 +922,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       try {
         if (info && copy) await keep(snapshot(title(Array.from(info.name).slice(0, 29).join("") + " copy")));
         else if (info) {
-          await library().put(info, recipe);
+          await library().put(info, kept?.recipe ?? recipe, false, kept ? kept.made : made);
           images.forget(info.root);
         }
       } finally {
@@ -908,8 +933,22 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (play) f.arrivePublished();
       else f.inspectEntrance();
       if (!kit.editingBlocked?.()) kit.closeEditor?.();
-      say(copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape"));
+      say(why && !copy ? why : copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape"));
+      if (made && active && who && !why && isNewest(active)) void lookAfter(active, kept ?? { recipe, made }, { recipe, made });
     });
+  }
+  const isNewest = (row: Entry) => rows.find((r) => r.world === row.world)?.root === row.root;
+  /** A version with the edits this device has for it. An older one is shown as it was. */
+  const complete = async (row: Entry, doc: Base): Promise<Opened> => (isNewest(row) ? withOurs(who, row.world, doc) : doc);
+  /** Whether the account has edits from another device. The world is open already, and nobody waits for the answer. */
+  async function lookAfter(row: Entry, base: Base, shown: Base) {
+    const owner = who!, root = f.root, still = () => owner === who && active?.world === row.world;
+    const got = await withTheirs(owner, row.world, base, shown, () => new Cloud(signer).edits(row.world)).catch(() => undefined);
+    // No answer: a save asks again before it writes anything.
+    if (!got || !still()) return;
+    if (!got.shut && f.root === root && f.ready && !busy) return load(async () => ({ ...got, info: row }));
+    shut.set(row.world, got.shut ?? "This world has newer changes from another device. Open it again to see them. Save As keeps yours as a world of its own.");
+    say(shut.get(row.world)!);
   }
   async function fullCopy(name?:string){
     const stream=f.stream;
@@ -958,7 +997,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!row.event) throw Error("No local recipe. Refresh your account.");
     const doc = await new Cloud(signer).exact(row.event);
     if (key(doc.info) !== key(row)) throw Error("Wrong account revision.");
-    return { recipe: doc.recipe, info: row };
+    return { recipe: doc.recipe, ...(doc.made ? { made: doc.made } : {}), info: row };
   }
   function skybox() {
     const row = selected!;
@@ -978,7 +1017,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   function open(copy = false) {
     const row = selected!;
-    return load(() => retrieve(row), copy || rows.find((r) => r.world === row.world)?.root !== row.root);
+    return load(async () => { const doc = await retrieve(row); return { ...await complete(row, doc), info: doc.info }; }, copy || !isNewest(row));
   }
   let loadedRoot:string|null=null;
   async function stageNext(from:Visit,step:Address,signal:AbortSignal,focus:{x:number;z:number}){
@@ -1749,7 +1788,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (needsNewer(kept)) throw Error(newerWords(1));
       const recipe = checked(kept);
       if ((await stateRoot(recipe)) !== root) throw Error("Draft does not match its hash.");
-      return { recipe, info: living(rows, marks).find((r) => r.root === root) };
+      const info = living(rows, marks).find((r) => r.root === root), made = madeOf(kept, recipe), doc = { recipe, ...(made ? { made } : {}) };
+      return info ? { ...await complete(info, doc), info } : doc;
     });
   }
   function hasDraft() {

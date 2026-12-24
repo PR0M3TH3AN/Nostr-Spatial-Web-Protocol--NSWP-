@@ -241,6 +241,20 @@ export const device = {
     }
     return [...found];
   },
+  /** Everything whose key begins like this, in the order of the keys. From the large store alone. Never for `forge:`. */
+  async under(from: string): Promise<[string, string][]> {
+    if (typeof indexedDB === "undefined") return [];
+    // Closed to this page: then nothing was ever written there either.
+    const base = await db().catch(() => null);
+    if (!base) return [];
+    const store = base.transaction("revisions").objectStore("revisions"), range = IDBKeyRange.bound(from, from + "\uffff");
+    const all = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+    const [keys, values] = await Promise.all([all(store.getAllKeys(range)), all(store.getAll(range))]);
+    return keys.map((k, i) => [String(k), String(values[i])]);
+  },
+  /** Written together or not at all, and on the disk when this ends. */
+  keep: (entries: [string, string][]) => change((store) => { for (const [k, v] of entries) store.put(v, k); }, "strict"),
+  drop: (keys: string[]) => change((store) => { for (const k of keys) store.delete(k); }),
   /** Takes these states off the device for good. */
   async forget(prefix: string, roots: string[]) {
     const keys = roots.filter((r) => /^[0-9a-f]{64}$/.test(r)).map((r) => prefix + r);

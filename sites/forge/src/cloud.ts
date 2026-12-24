@@ -27,6 +27,10 @@ import {
   type NostrEvent,
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
+import { covers, holds, numberOf, type Made } from "./lasting-table.js";
+import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
+import { streamed } from "./streamed.js";
+import type { EditRecord } from "./workshop-records.js";
 import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Today, Newer } from "./sending.js";
 import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
@@ -35,7 +39,9 @@ import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
 import {
   id,
   fileOf,
-  fromFile,
+  fromPrivate,
+  PRIVATE_BYTES,
+  privateFile,
   indexSlot,
   merge,
   pack,
@@ -855,9 +861,10 @@ export class Cloud {
     const { event: _, address: __, ...info } = doc.info as Entry;
     let state: Sending = { info, over: [...new Set([...over, ...(same?.over ?? [])])].slice(0, 64), ids: same?.ids ?? [], ...(same?.base ? { sum: same.sum, base: same.base, reused: same.reused } : {}) };
     const note = (more: Partial<Sending> = {}) => this.unsent?.put((state = { ...state, ...more }));
-    const packed = await pack(fileOf(doc));
-    const parts: string[] = [];
-    for (let i = 0, { chars } = this.most; i < packed.length; i += chars) parts.push(packed.slice(i, i + chars));
+    const cut = (all: string) => { const { chars } = this.most; return Array.from({ length: Math.ceil(all.length / chars) }, (_, i) => all.slice(i * chars, (i + 1) * chars)); };
+    let packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
+    // The names never keep a world from being saved.
+    if (doc.made && parts.length > this.most.parts) parts = cut(packed = await pack(fileOf(doc)));
     if (!parts.length || parts.length > this.most.parts) throw Error("Too large for your account. Save to Files keeps it.");
     note();
     this.told((this.going = { done: 0, of: parts.length }));
@@ -871,8 +878,9 @@ export class Cloud {
       !cached.some((r) => r.event === conflict.event)
     )
       throw new Newer("Another device saved changes. Refresh, then open them or use Save As.");
-    const address = await this.address(slot(world));
-    const current = (await this.read({ "#d": [address], limit: 4 }))[0];
+    const [address, beside] = await Promise.all([this.address(slot(world)), this.address(editsSlot(world))]);
+    const [current, edits] = await this.tops(address, beside);
+    if (edits && !covers(holds(doc.made), readSlotHead((await this.opened(edits, editsSlot(world))).data).upTo)) throw new Newer("This world has newer changes in your account. Open it again, or Save As a copy.");
     let currentEvent: string | undefined, whole: string | undefined;
     if (current) {
       const tip = JSON.parse((await this.opened(current, slot(world))).data) as Tip;
@@ -962,8 +970,8 @@ export class Cloud {
     const fresh = await this.index();
     const tip = fresh.find((r) => r.world === world);
     if (tip && tip.event !== conflict?.event && tip.root !== root) throw new Newer("World changed while saving. Refresh or Save As.");
-    const last = (await this.read({ "#d": [address], limit: 4 }))[0];
-    if (last?.id !== current?.id) throw new Newer("Another device saved during upload. Refresh or Save As.");
+    const [last, lastEdits] = await this.tops(address, beside);
+    if (last?.id !== current?.id || lastEdits?.id !== edits?.id) throw new Newer("Another device saved during upload. Refresh or Save As.");
     const data = await packIndex(withoutGone(merge(all, fresh, [row]), this.older), this.marks);
     if (!listOnly) await this.put(slot(world), JSON.stringify({ event, root, world }));
     await this.put(indexSlot, data);
@@ -1007,7 +1015,30 @@ export class Cloud {
       packed += (await this.opened(part, name + "-" + (i + 1))).data;
     }
 
-    return fromFile(await unpack(packed));
+    return fromPrivate(await unpack(packed, PRIVATE_BYTES));
+  }
+  /** What stands at two of the account's addresses, with one question. */
+  private async tops(a: string, b: string): Promise<(NostrEvent | undefined)[]> {
+    const got = await this.read({ "#d": [a, b], limit: 8 }), at = (d: string) => got.find((e) => getTagValue(e, "d") === d);
+    // A look ends with the first that is found: the more important one is then asked for alone.
+    return [at(a) ?? (got.length ? (await this.read({ "#d": [a], limit: 4 }))[0] : undefined), at(b)];
+  }
+  /** The edits after a world's newest version. None: nothing. In a form this Forge doesn't know: `NewerForm`. */
+  async edits(world: string): Promise<Slot | undefined> {
+    const d = await this.address(editsSlot(world)), e = (await this.read({ "#d": [d], limit: 4 }))[0];
+    return e && readEdits((await this.opened(e, editsSlot(world))).data);
+  }
+  /**
+   * Writes the edits after a version (`on`, with its names `made`), together with those another device left there. Give it
+   * all this device has: if two write at the same moment one is written over, and brings its own again the next time.
+   * What doesn't fit has to go into a version first. Off in this Forge: see streamed.ts.
+   */
+  async keepEdits(world: string, on: string, made: Made, edits: readonly EditRecord[]) {
+    if (!streamed.open) throw Error("Edits aren't written by this Forge.");
+    const had = await this.edits(world), has = holds(made);
+    if (had && had.on !== on && !covers(has, had.upTo)) throw new Newer("Another device saved a newer version. Open it first.");
+    const left = inOrder(had?.on === on ? had.edits : [], [...edits]).filter((e) => !covers(has, { [e.by]: numberOf(e.n).n }));
+    await this.put(editsSlot(world), await packEdits(on, left));
   }
   async latest(address: string) {
     if (!isHex64(address)) throw Error("Invalid address.");
