@@ -14,8 +14,13 @@ import { spatialComment, type About } from "./comment-send.js";
 import type { Comment } from "./comments.js";
 import { id, validId } from "./library.js";
 
+const SITE = "the Forge";
+
 /** Closed until both halves have been tried together. Shut, a comment is laid ready in BitAgents, as ever. */
 export const straight = { agentCard: false };
+
+/** What the kit's own card is told in a published world visited here: it opens with this panel, and not before. */
+export const visitedCard = (): { siteName: string; line?: () => null } => ({ siteName: SITE, ...(straight.agentCard ? {} : { line: () => null }) });
 
 /** The sessions on one page of the list. */
 export const PAGE = 6;
@@ -92,7 +97,7 @@ export class Straight {
       if (made.state === "ready") {
         this.phoneSaid = false;
         const line = this.note?.line;
-        if (line === SAYS.onPhone("the Forge") || line === SAYS.unread || (line === SAYS.noComputer && !made.noComputer)) this.note = undefined;
+        if (line === SAYS.onPhone(SITE) || line === SAYS.unread || (line === SAYS.noComputer && !made.noComputer)) this.note = undefined;
       }
       if (news) void this.follow(), void made.look();
       this.host.refresh();
@@ -258,7 +263,7 @@ export class Straight {
     const found = await this.choice.look(true);
     this.sending = false;
     if (found !== "unread") this.phoneSaid = found === "ask";
-    this.tell(c.id, found === "ask" ? SAYS.onPhone("the Forge") : found === "unread" ? SAYS.unread : this.bare());
+    this.tell(c.id, found === "ask" ? SAYS.onPhone(SITE) : found === "unread" ? SAYS.unread : this.bare());
   }
   private async askThem(c: Comment) {
     const yes = await this.way.allow(this.controls, () => this.choice.allow());

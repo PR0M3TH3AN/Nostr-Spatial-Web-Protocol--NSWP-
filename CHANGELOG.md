@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a comment can go straight to one of your own sessions.** Built, and shut until it has been tried with a real computer. Where BitLogin offers it, **Send to: …** names the session that gets it, and one press sends. **Another agent** lists the others with their computer. The comment then says what became of it: on its way, waiting its turn, sent, or that your computer is off and gets it when it is back on. It is known after a reload too, and isn't sent twice. In a headset **B** sends only to the session it named. Until it opens, everything is as it was.
 - **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
   of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
   memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out

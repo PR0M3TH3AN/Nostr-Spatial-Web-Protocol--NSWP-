@@ -5,7 +5,7 @@ import { readSpatialComment, type CommentSessions, type CommentStanding, type Sp
 import { COMMENT_CHOICE_SAYS as SAYS } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import { CommentPen } from "../src/comment-pen.js";
-import { straight, type StraightWay } from "../src/comment-straight.js";
+import { straight, visitedCard, type StraightWay } from "../src/comment-straight.js";
 import type { Forge } from "../src/forge.js";
 import { memory } from "./device-memory.js";
 
@@ -273,4 +273,10 @@ it("another account sees nothing of it, and no two rows have one id", async () =
   l.who = "cd".repeat(32); l.asked.length = 0;
   await panel(l, { store: t.store, prefix: "forge:user:" + l.who + ":" });
   expect(l.asked).toEqual([]);
+});
+
+it("the kit's own card in a published world opens with this panel, and not before", () => {
+  expect(visitedCard()).toEqual({ siteName: "the Forge" });
+  straight.agentCard = false;
+  expect(visitedCard().line?.()).toBeNull();
 });
