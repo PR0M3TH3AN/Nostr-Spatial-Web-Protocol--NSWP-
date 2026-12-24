@@ -28,7 +28,8 @@ import { rotate, translate } from "./voxel/frame.js";
 import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
-import { removeBrush, resize } from "./voxel/joints.js";
+import { resize } from "./voxel/joints.js";
+import { brushName, deletePiece, deleteRow } from "./delete-chosen.js";
 import {largeLimits} from "./regional-budget.js";
 import { sliderStep, withStepRows } from "./slider-steps.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
@@ -185,15 +186,16 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }
     add({
       id: "fg-" + tab + "-delete",
-      label: isLight ? "Remove selected light" : "Remove selected brush",
+      label: isLight ? "Delete light" : () => "Delete " + brushName(b.selectedBlock),
       icon: "close",
       tone: "warn",
       hidden,
       act: () =>
         change((s) => {
           if (isLight) s.lights.splice(b.pick!.index, 1);
-          else removeBrush(s, b.pick!.index);
+          else deletePiece(s, b.pick!.index);
           b.pick = null;
+          b.wallTarget = undefined;
         }),
     });
   }
@@ -1160,6 +1162,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     if (kit.editingBlocked?.() && c.menuOf === "world") c.signal("show:forge");
   };
   const rows = [...actions, ...basics];
+  rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
   c.add(...withStepRows(f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")), () => f.inXR),
     ...f.wrist.shortcuts(rows, () => c.theme.scale > 1));

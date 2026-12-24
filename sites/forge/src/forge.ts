@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
@@ -3388,6 +3389,12 @@ export class Forge {
         this.blockout.free = !this.blockout.free;
         this.kit.controls.add();
         this.kit.controls.say(this.blockout.free ? "Free placement" : "Snap to grid");
+        return;
+      }
+      // Backspace too: a Mac's own key for this. Never while a stroke is being drawn, and never twice for one press.
+      if ((e.code === "Delete" || e.code === "Backspace") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.inXR && chosen(this)) {
+        e.preventDefault();
+        this.kit.controls.run("forge-delete");
         return;
       }
       if (e.code === "Escape" && !e.repeat && (this.editing || this.view.landing)) {
