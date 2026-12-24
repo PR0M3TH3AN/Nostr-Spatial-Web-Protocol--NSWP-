@@ -79,7 +79,7 @@ Set by the owner on 22 December 2026. It replaces the order of 21 December, whic
 
 0. **Performance first.** Sculpting that keeps up on the largest map, simpler distant ground, and matched runs on Quest 3S and laptop.
 1. **The light kit.** Spotlights, projected and masked light, lights pinned to objects and characters, and light groups. See [the lights](../backlog/forge-lights.md). During this step one [PBR material](../backlog/forge-pbr-materials.md) is measured under several lights on Quest 3S. PBR then joins the layer editor, beside today's materials.
-2. **The building designer.** One editable building from brushes and kits. See [the building plan](forge-districts-and-buildings.md).
+2. **The building designer.** One editable building from brushes and kits. See [the building plan](forge-districts-and-buildings.md) and [what comes first in it](../backlog/forge-building-designer.md).
 3. **Water.** Floating that follows the waves, a real shoreline measured on Quest 3S, then better waves, lasting foam, rivers and light in water. See [the water](../backlog/forge-water.md).
 4. **Shadow types and window rays.**
 5. **Global illumination in normal play**, with moving shadows. See [the lighting plan](forge-lighting-probes.md).
