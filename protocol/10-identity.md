@@ -1030,8 +1030,10 @@ buying.**
     pay as if anew, and may ask `have` again by itself. A `bought` whose
     receipt doesn't check out is read the same way.
   - `refused` with `why: "declined"`: the person said no, before any
-    payment. Only then may a world say that nothing was charged. A No to a
-    question the world drew itself ("The VR way") is as certain.
+    payment. Only then may a world say that nothing was charged, and only
+    of this one ask: part of the price may have been paid before, and a
+    world isn't told that. A No to a question the world drew itself ("The
+    VR way") is as certain.
   - `refused` with `why: "unclear"`: they said yes, and how it ended isn't
     known. Read as no answer, below, whatever `words` it carries.
   - `refused` with `words`: the world shows the words, and adds nothing
