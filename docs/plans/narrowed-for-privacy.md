@@ -62,6 +62,8 @@ against the source by hand; the rest come from a read of the code and protocol.
    41-45; spec §5.7).
    - A visitor sees no live check or preview until a door is opened.
    - a6de93b5, 2026-11-18.
+   - Opened a little on 2026-12-24: in a headset, a door's check may begin as the visitor stands at that door, under the
+     conditions NSWP-08 now names.
 5. **A world's door pictures are copied when it is built, never fetched live** (kit `sites/shared/world.ts` 751-753,
    `scripts/build-sites.mjs` 255-258; T: `scripts/doors.mjs` 15-17, `boot.ts` 288-291, README 96-104).
    - A door shows nothing new until the owner rebuilds, and a door never fetched shows a field of light.

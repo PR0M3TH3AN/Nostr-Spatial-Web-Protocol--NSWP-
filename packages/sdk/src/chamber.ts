@@ -41,7 +41,7 @@ import { wormhole } from "./wormhole.js";
 import { hypot } from "@nswp/core";
 import { noteHit } from "./press-pointer.js";
 import type { PressBoard } from "./press-boxes.js";
-import { kitBoard } from "./kit-boards.js";
+import { kitBoard, kitFront } from "./kit-boards.js";
 
 const R = 1.8; // from the middle to the wall
 /**
@@ -790,7 +790,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
     return sign;
   };
 
-  return {
+  const made: Crossing = {
     frameMode,
     warm(renderer) { tunnel?.warm(renderer); },
     preview(decision, surface) {
@@ -1061,6 +1061,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       return cardMesh.localToWorld(local).toArray().map((n) => Math.round(n * 1000) / 1000) as [number, number, number];
     },
     dispose() {
+      unfront();
       generation++;
       dropSign();
       tunnel?.dispose();
@@ -1082,4 +1083,6 @@ export function createCrossing(o: CrossingOptions): Crossing {
       backLine = null;
     },
   };
+  const unfront = kitFront(made);
+  return made;
 }
