@@ -16,6 +16,9 @@
 - **And, the same day:** "this all needs to be added to the backlog", and "we also need to support claude build (the new 3d
   build artifact in claude) so that claude can import meshes into forge as items or meshes we can edit together in studio
   or the level". And: "if we can support GLB that would be good too".
+- **And, on 2026-12-24,** after drawing a ring on the ground in the Forge and writing "Can you make a house here?" beside it: "and how can
+  the agent edit and update that map? would the new save streaming be required first for that? I want to co-edit with agents while in
+  game. (not agent browser use)"
 - **Who:** the Forge session. The chat and the comments' shared half: BitAgents. The skill: the Tessera session, with the
   Forge checking the facts. The shop: BitRoad and the NSWP builder ([forge-asset-store](forge-asset-store.md)).
 - **State (2026-12-22):** asked, nothing built. Everything under "Proposed" is the Forge session's and waits for the owner.
@@ -145,6 +148,23 @@ In [forge-asset-store](forge-asset-store.md), widened the same day to everything
 
 **It works when** an agent that has read only the skill builds a small furnished house from one sentence, while the owner
 watches in a headset, points at a wall, says what to change and sees it change.
+
+## First slice: "make a house here" (proposed 2026-12-24)
+
+Streamed saves aren't needed first. Shared editing as it is doesn't fit an agent either: it needs a browser's WebRTC, the same map on both
+sides, works only in Overview, and takes back brush strokes only. So the agent doesn't take a guest's seat in the room. **It sends commands to
+the person's open Forge page, and the page checks, builds and answers.** No browser is driven, and no map has to be handed over.
+
+- **The comment is the start.** "Send to an agent · it may build here" carries an invitation for one seat, sealed for the chosen session.
+- **The agent can** look (what is here, how high, what is free), try a change without building it, place, change and remove. It can't save,
+  publish or delete a world: those commands don't exist.
+- **The person sees** "Claude is building" where it works, can pause it or send it away, and takes back its whole job with one press. A piece
+  they changed afterwards stays.
+- **While walking and in a headset,** not only in Overview.
+- **Pull requests:** 1. the commands in the page, with a number and an author for every piece. 2. Building while walking. 3. The invitation, the
+  sealed messages and the seat. 4. The helper's local MCP (BitAgents). 5. The comment's second press.
+- **Later:** lasting numbers and authors take the place of the visit's own, and with streamed saves
+  ([forge-shared-saves](forge-shared-saves.md)) the page no longer has to be open.
 
 ## Must not
 
