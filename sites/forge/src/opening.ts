@@ -34,6 +34,7 @@ export async function opening(location: URL): Promise<Opening> {
     const file = dive ? "/woodland.json" : q.get("recipe");
     const seed = q.get("seed");
     if (root === null) {
+      if (q.get("example") === "bunker") return { recipe: (await import("./bunker.js")).bunker(), from: "recipe" };
       if (file !== null) {
         const url = new URL(file, location);
         if (url.origin !== location.origin) throw Error("Different site");

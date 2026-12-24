@@ -17,5 +17,12 @@ export const waveSettings: { open: boolean } = { open: true };
  * them: that is build 8a6d9c05 of 2026-12-23, which reads worlds up to format 17.
  */
 export const waterJoins: { open: boolean } = { open: true };
+/**
+ * The rows that give one wall, floor or ceiling a material of its own (format 22). Closed until a Forge that reads that
+ * format has been live for one release.
+ */
+export const wallMaterials: { open: boolean } = { open: false };
+/** Tools that give a room's entrance a size of its own (format 22). There is no row for it yet; one waits for this, too. */
+export const entranceSizes: { open: boolean } = { open: false };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;
 export const comingNext = "The new plants and the rolling sea are only in Palm Bay for now. They come to your own worlds with the next update.";
