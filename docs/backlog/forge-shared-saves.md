@@ -45,8 +45,8 @@ whole map is sent. Pressing **Save** then only gives the state of that moment a 
    to the account in bundles every few minutes. After a crash or a dead battery the world is the last version plus its edits.
 4. **Folding.** In a pause, or after so many edits, they are folded into new parts and a new list. Then they can go.
 
-**Not every part at every stroke:** one wide stroke touches many parts, and an account may sign 6 saves a minute and 60 an hour. The
-edit is small and goes at once. The parts follow in a pause.
+**Not every part at every stroke:** one wide stroke touches many parts, and uploads are counted by the day. The edit is small and is kept at
+once. The parts follow in a pause.
 
 ### Measured on 24 December
 
@@ -76,6 +76,51 @@ sealing each part. A model of the bytes, nothing was uploaded.
 
 Old files keep parts that no longer count, so the newest version has to fetch more than its own 90 KB. Moving the last few parts out of files that are
 hardly used, whenever a save goes anyway, brings that to 12 or 13 files and 146 to 179 KB, for 1 to 4 % more upload.
+
+### In the form agreed with BitLogin
+
+One file for each save, at most 10 files for a version, and a whole file again when that would be more or over half of the bytes are unused. Palm Bay,
+12 edits a save, measured on this laptop in its low-power profile:
+
+| | In one place for an hour | Anywhere on the map |
+|---|---|---|
+| First save | 80 KB | 80 KB |
+| The 20 small ones after it | 4.5 KB on average, 7.6 KB at most | 2.9 KB on average, 5.9 KB at most |
+| Files the newest version needs then | 3, together 91 KB | 9, together 109 KB |
+| After 48 saves | 7 files, 104 KB, never a whole one again | 10 files, 115 KB, whole again 3 times |
+| Unpacking all of it, against one whole save | 4 ms against 2 ms | 7 ms against 4 ms |
+
+So opening costs a few milliseconds more on the device. The downloads weren't measured: up to 10 files in place of one, side by side.
+
+**The edits of ten minutes in one slot of 32,768 bytes,** made-up edits:
+
+| Ten minutes of | As text | Strokes written as steps |
+|---|---|---|
+| 300 single plants | 4,902 | |
+| 60 plant strokes of 20 plants each | 11,540 | |
+| 60 strokes of 32 points | 20,558 | 11,779 |
+| 120 strokes of 32 points | 40,674 | 23,499 |
+| 60 strokes of 96 points, the longest there are | 58,700 | 34,439 |
+| 120 strokes of 96 points | 116,774 | 68,935 |
+
+Enough for most building, not for quick sculpting. So strokes are written as steps, and at three quarters full the next save goes early.
+
+### Rules for the form
+
+Agreed on 24 December between the Forge, BitLogin and the orchestrator, except the last two, which are the Forge's proposal:
+
+1. **The edits since the last version are the newest state of somebody's work.** Opening always takes the version plus the edits, on every device. A
+   Forge that can't read them says that newer edits exist, and saves nothing over them. A test opens a version with newer edits beside it.
+2. **The reader goes live one release before the writer.** The list and the edits each carry a form number. A Forge that doesn't know the number says so
+   and doesn't save.
+3. **A save names the files it still needs** (`uses`) and the version it was made from (`base`). If a newer version is there by then, nothing is
+   saved, and the person is asked or it becomes a world of its own. BitLogin decides what may be deleted. The Forge never deletes a file for it.
+4. **The list says which key its parts are sealed with,** from the first version on. Absent means the person's own.
+5. **A whole copy of a world can always be had from the Forge itself.** Files shows a world and its versions, and offers "Open in the Forge".
+6. **The Forge shows that it saves by itself, and when it last did.**
+7. **Edits are numbered, and a version says up to which one it holds.** Otherwise a save that broke off between the file and the slot would put the same
+   edits in twice.
+8. **A save repeated because its answer was lost is not "newer".** The same file again is answered as done, before `base` is looked at.
 
 ### What BitRelay says
 
