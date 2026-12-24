@@ -202,6 +202,6 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
 export function handed(answer: object): Transferable[] {
   const a = answer as Partial<Landed>;
   const c = a.cover, out = new Set<Transferable>(c?.plan.transferCover() ?? []), add = (v?: ArrayBufferView) => { if (v) out.add(v.buffer as ArrayBuffer); };
-  for (const v of [a.rows, a.contacts?.data, c?.heights, c?.clear, c?.canopy, c?.roots?.rows, c?.packedPlants?.rows, c?.water?.index, c?.probes?.at, c?.probes?.top, c?.probes?.decided, ...(c?.water?.attributes.map((x) => x.data) ?? [])]) add(v as ArrayBufferView | undefined);
+  for (const v of [a.rows, a.contacts?.data, c?.heights, c?.clear, c?.canopy, c?.roots?.rows, c?.roots?.wood?.data, c?.packedPlants?.rows, c?.water?.index, c?.probes?.at, c?.probes?.top, c?.probes?.decided, ...(c?.water?.attributes.map((x) => x.data) ?? [])]) add(v as ArrayBufferView | undefined);
   return [...out];
 }

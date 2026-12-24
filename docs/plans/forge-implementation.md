@@ -27,7 +27,7 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 - [x] Charge profile edits by column, retain the full volume guard for caves and cap the discount at 20×. Checkpoint dense histories even when the 65,536-reference index fills. Test editing and undoing a 400 m curved stroke at 1:236 with a 21.75 m brush.
 - [x] Support desktop 1:1 zoom. Run `--editor-lod` and `--editor-lod --populated` in the Forge browser trial to verify mouse pan, orbit, near detail and Fit on both 640 m maps.
 - [x] Expose Wave height and Wavelength directly under Water. Add an optional Infinite ocean switch that creates a water level when needed. One eight-triangle surround shares the existing water shader. The finite map still owns collision and swimming.
-- [x] Under Water → Paint pond, enable Trace shoreline and release a freehand loop to round and fill it as one stroke. Use Last lake level to adjust the most recent enclosed pond. Test local levels, Undo, Redo, reopening, concave shores and interior pages on all three map sizes.
+- [x] Under Water → Pond, draw the outline and release the freehand loop to round and fill it as one stroke. Use Last lake level to adjust the most recent enclosed pond. Test local levels, Undo, Redo, reopening, concave shores and interior pages on all three map sizes.
 - [ ] Inspect banks after repeated sculpting across tile edges on Quest 3S. Check the distant ocean seam in both eyes and profile the extra water coverage.
 
 Run `npm run trial -- trials/forge.mjs --stroke-study` after building Forge. Set

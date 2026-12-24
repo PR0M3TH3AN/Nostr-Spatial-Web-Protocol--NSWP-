@@ -9,6 +9,7 @@ import { detailAt, type Detail } from "./detail.js";
 import {oak} from "./oak.js";
 import type {Growth} from "./growth.js";
 import {prepareRoots,rootStride,type PreparedRoots} from "./prepared-roots.js";
+import { WoodShade, woodPars, woodVertex } from "./wood-shade.js";
 import {windGLSL,type Wind} from "./wind.js";
 import * as T from "three";
 import { LeafPictures } from "./leaf-pictures.js";
@@ -221,6 +222,8 @@ interface Instance {
   distance: number;
   detail: Detail;
   trunk: number;
+  /** How much sky is open at its foot, and how tall the wood around it stands. */
+  open: number; wood: number;
   top: number;
   hidden?:boolean;
   previous?: Detail;
@@ -501,18 +504,21 @@ export class Planting {
     }
     this.lifted.clear();
   }
-  constructor(private group: T.Group,wind:Wind, initialEye?:T.Vector3) {
+  constructor(private group: T.Group,wind:Wind, initialEye?:T.Vector3, private readonly shadeInWoods=new WoodShade()) {
     if(initialEye) {this.head.copy(initialEye); this.viewed=true;}
     this.material.onBeforeCompile=shader=>{
       shader.uniforms.forgeEye={value:this.head};
       shader.uniforms.forgeCoverFade=this.coverFade;
       shader.uniforms.forgeFadeClock=this.fadeClock;
       shader.uniforms.forgeWind=wind.vector;
+      shader.uniforms.woodPower=this.shadeInWoods.uniforms.woodPower;
       shader.uniforms.forgeWindClock=wind.clock;
-      shader.vertexShader=windGLSL+"uniform vec3 forgeEye; uniform float forgeCoverFade; attribute vec2 forgeFlex; attribute float forgeFade; uniform float forgeFadeClock; varying float vForgeFade;\n"+shader.vertexShader.replace(
+      shader.vertexShader=windGLSL+"uniform vec3 forgeEye; uniform float forgeCoverFade; attribute vec2 forgeFlex; attribute vec3 forgeFade; uniform float forgeFadeClock; varying float vForgeFade,vForgeOpen;\n"+woodVertex+shader.vertexShader.replace(
         "#include <begin_vertex>",`#include <begin_vertex>
         if(instanceMatrix[3].y < -999.){gl_Position=vec4(2.,2.,2.,1.);return;}
-        vForgeFade=forgeFade==0.?0.:sign(forgeFade)*clamp(1.-(forgeFadeClock-abs(forgeFade))/.32,.00001,1.);
+        vForgeFade=forgeFade.x==0.?0.:sign(forgeFade.x)*clamp(1.-(forgeFadeClock-abs(forgeFade.x))/.32,.00001,1.);
+        // How open the sky is here: less at the foot of a plant in a wood, all of it at the top of the crowns.
+        vForgeOpen=forgeOpen(forgeFade.y,forgeFade.z,transformed.y*length(instanceMatrix[1].xyz));
         if(forgeCoverFade>0. && forgeFlex.y<0.)
           vForgeFade=max(vForgeFade,smoothstep(16.,22.,distance(instanceMatrix[3].xyz,forgeEye)));
         float radius=length(instanceMatrix[0].xyz);
@@ -528,7 +534,7 @@ export class Planting {
         }
         `);
       // Complementary coverage, opaque depth writes and no sorted alpha pass.
-      shader.fragmentShader="varying float vForgeFade;\n"+shader.fragmentShader.replace("#include <lights_fragment_begin>",leafLighting).replace(
+      shader.fragmentShader="varying float vForgeFade;\n"+woodPars+shader.fragmentShader.replace("#include <lights_fragment_begin>",leafLighting).replace(
         "#include <clipping_planes_fragment>",`#include <clipping_planes_fragment>
         if(vForgeFade!=0.){
           float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
@@ -544,8 +550,9 @@ export class Planting {
     checked?:Uint8Array,
     prepared?:PreparedRoots,
     maxHeightM=24,
+    widthM=0,
   ) {
-    const work=this.stagePlants(prepared??prepareRoots(plants??[],ground,checked??clear,paint,maxHeightM),paint,false);
+    const work=this.stagePlants(prepared??prepareRoots(plants??[],ground,checked??clear,paint,maxHeightM,widthM),paint,false);
     let step=work.next();
     while(!step.done)step=work.next();
     step.value();
@@ -567,7 +574,7 @@ export class Planting {
       if(slot && slot%192===0)yield;
       const instance=(pool[slot]??={
         kind,key,matrix:new T.Matrix4(),tint:new T.Color(),size:1,
-        trunk:0,top:0,since:0,distance:0,detail:0,
+        trunk:0,top:0,open:1,wood:0,since:0,distance:0,detail:0,
       });
       const c=rows[i+5],s=rows[i+6];
       instance.matrix.set(c,0,s,rows[i+1],0,rows[i+4],0,rows[i+2],-s,0,c,rows[i+3],0,0,0,1);
@@ -582,6 +589,8 @@ export class Planting {
       instance.hidden=false;
       instance.trunk=rows[i+9];
       instance.top=rows[i+10];
+      instance.open=rows[i+11];
+      instance.wood=rows[i+12];
       if(instance.trunk)trunks.push(instance);
       instances.push(instance);
     }
@@ -590,6 +599,7 @@ export class Planting {
     if(cover)yield* this.indexCover(instances,coverCells);
     return ()=>{
       this.restore();
+      this.shadeInWoods.set(roots.wood);
       this.fading.clear();
       if(staged){this.spare=this.pool;this.pool=pool;}
       this.instances=instances;
@@ -701,7 +711,7 @@ export class Planting {
       const batch = mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
       // A whole tree's leaves cover what is behind them. At most a few dozen trees are whole at a time.
       batch.nearFirst = p.trunk>0 && detail===2 && !far;
-      mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1));
+      mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(3*mesh.instanceMatrix.count),3));
       mesh.castShadow = !grass;
       if(far){
         // The sun still sees the solid shape. A card turned to the visitor would throw a shadow that turns with them.
@@ -719,7 +729,7 @@ export class Planting {
       this.group.add(mesh);
       this.batches.set(key, mesh);
     }
-    mesh.geometry.getAttribute("forgeFade").setX(mesh.count,fade);
+    mesh.geometry.getAttribute("forgeFade").setXYZ(mesh.count,fade,p.open,p.wood);
     mesh.setMatrixAt(mesh.count, p.matrix);
     mesh.setColorAt(mesh.count++, p.tint);
   }

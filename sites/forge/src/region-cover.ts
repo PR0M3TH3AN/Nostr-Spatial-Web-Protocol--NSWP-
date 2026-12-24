@@ -155,5 +155,5 @@ export function prepareCover(recipe:Recipe,learned=false):RegionCover{
     addCanopy(canopy,side,width,p.x/1000,p.z/1000,radius);
   }
   const probes=learned?{at:Float64Array.from(heights.keys()),top:Float64Array.from(heights.values()),tried:packPlants(tried),decided:Uint8Array.from(decided),whole}:undefined;
-  return {probes,plan,plants,canopy,roots:prepareRoots(plants,roots,clear,s.paint??original,recipe.boundsMm[4]/1000),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
+  return {probes,plan,plants,canopy,roots:prepareRoots(plants,roots,clear,s.paint??original,recipe.boundsMm[4]/1000,width),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
 }

@@ -43,7 +43,8 @@ it("rounds and closes a freehand trace, with one level, undo and redo",()=>{
   expect(m.enclosed).toBe(true);
   expect(m.points).toHaveLength(9);
   expect(m.points[0]).toEqual(m.points.at(-1));
-  expect(m.points.every(q=>q[2]===3935)).toBe(true);
+  // The lowest ground the pointer met, not the first: the water must not stand above a bank.
+  expect(m.points.every(q=>q[2]===2935)).toBe(true);
   const forward=difference(before.studio!,s);
   const next=applyEdit(before,forward);
   const restored=applyEdit(next,difference(s,before.studio!));

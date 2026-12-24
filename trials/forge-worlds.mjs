@@ -40,7 +40,8 @@ async function open(viewport, at = "/") {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(12000);
-  await page.goto(origin + at);
+  // A busy computer may take its time to open a page. What the trial checks comes after that, with the times it had.
+  await page.goto(origin + at, { timeout: 40000 });
   await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 40000 });
   await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).click();
   await page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click();
