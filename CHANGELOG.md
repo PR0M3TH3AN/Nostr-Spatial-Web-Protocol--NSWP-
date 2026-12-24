@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **In a headset, with both hands at a menu, the line stays with one hand.** It hopped between them while both arms only swayed over a button's edge. A hand now keeps it for 1.5 seconds on an empty place of the menu (`MENU_AIM.keepsS`, 0.4 before); a press or a clear movement of the other hand still takes it at once.
+- **In a headset, with both hands at a menu, the line stays with one hand.** It hopped between them while both arms only swayed over a button's edge. A hand now keeps it for 1.5 seconds on an empty place of the menu (`MENU_AIM.keepsS`, 0.4 before), whichever hand led before; a press or a clear movement of the other hand still takes it at once.
 
 ## 0.181.0
 

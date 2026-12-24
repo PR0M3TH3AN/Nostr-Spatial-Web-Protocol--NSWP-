@@ -52,6 +52,10 @@ Found by BitPortal's trial: with both hands at a menu, each swaying three degree
 1.5 s (`MENU_AIM.keepsS`); a press or a clear movement of the other hand still takes it at once. The price: a hand left
 resting on an empty place of a menu keeps the line about a second longer.
 
+That alone left some hops (BitPortal's second trial, the same day): the lead was asked first each frame, so a hand the line
+had been lent to lost it at its own first empty place. Now the hand that has the line is asked first. A lead that was clearly
+moved has it at once, or as soon as it is on something; while the other holds its trigger, only a press takes it.
+
 ## Still to do
 
 - BitPortal: its room (`src/walk/main.ts`, `pointed = thing ?? pointed`), `/go/`'s chamber and `/computers/` have the

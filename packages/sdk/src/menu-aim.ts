@@ -260,6 +260,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   /** The hand that has the line, and when it was last on something to press. */
   let holder: number | null = null;
   let holderOnAt = -Infinity;
+  /** The lead was clearly moved, or pressed, and hasn't had the line since: it was on nothing yet. */
+  let claims = false;
   const body = new THREE.Matrix4();
   const at = new THREE.Vector3();
   const toward = new THREE.Vector3();
@@ -370,7 +372,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     }
     return f;
   };
-  /** The hand that has it this frame. The one that leads is asked first, and the other only where that is on nothing to press. */
+  /** The hand that has it this frame. The one that has it already is asked first, and the other only where that is on nothing to press. */
   const whose = (hands: readonly AimingHand[], frame: MenuAimFrame, camera: THREE.Camera): HandFound | null => {
     if (camera.parent) body.copy(camera.parent.matrixWorld).invert();
     else body.identity();
@@ -387,9 +389,17 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       else wasDown.delete(h.hand);
     }
     const order = lead.order(poses, clock);
-    if (order[0] !== leads) [leads, lentAt] = [order[0] ?? null, clock];
-    // While its trigger is held, only the other's press takes it: not that arm moving.
-    if (holder !== null && wasDown.has(holder) && order.includes(holder)) order.sort((a, b) => Number(b === holder) - Number(a === holder));
+    const held = holder !== null && wasDown.has(holder) && order.includes(holder);
+    if (order[0] !== leads) {
+      [leads, lentAt] = [order[0] ?? null, clock];
+      // Clearly moved, it has it at once. While the other's trigger is held only a press takes it: not this arm moving.
+      claims = leads !== holder && !held;
+      if (claims) [holder, holderOnAt] = [leads, clock];
+    }
+    // The one that has it is asked first, be it the lead or the one it was lent to: a lead that only sways never takes it
+    // back. But one on its way up from the floor has it as it gets there.
+    const first = claims ? leads : holder;
+    if (first !== null && order.includes(first)) order.sort((a, b) => Number(b === first) - Number(a === first));
     let best: HandFound | null = null;
     let last: HandFound | null = null;
     let slot = 0;
@@ -405,6 +415,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     // Asked last, the other hand left the menu thinking of its own place: this one's is said again.
     if (best?.on && last !== best) pick(frame.ray(best.hand.hand));
     holder = best && best.worth >= 2 ? best.hand.hand : null;
+    if (holder === leads) claims = false;
     if (best?.worth === 3) holderOnAt = clock;
     // Lent for as long as a lead rests, it is this hand's own: the other, hanging, gets it back only by a move or a press.
     if (holder === null || holder === leads) lentAt = clock;
@@ -489,6 +500,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       felt = "";
       holder = leads = null;
       lead = createLeadHand();
+      claims = false;
       wasDown.clear();
       pointer.hide();
     },

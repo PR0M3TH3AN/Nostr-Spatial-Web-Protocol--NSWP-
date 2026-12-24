@@ -399,7 +399,7 @@ describe("the line and dot say what they are on", () => {
     expect(r.ticks).toHaveLength(2);
   });
 
-  it("lights the lead's, and the other's only where the lead is on nothing; the world is asked only off the menus", () => {
+  it("lights the lead's, and the other's where the lead is on nothing, which then keeps it; the world is asked only off the menus", () => {
     const r = room();
     up["the menu, its bar and its tabs"]!(r);
     r.frames();
@@ -410,7 +410,9 @@ describe("the line and dot say what they are on", () => {
     const asked: number[] = [];
     expect(d.go([away, two], { world: (hand) => (asked.push(hand), null) })).toMatchObject({ hand: 1, on: { id: "sheet:act:row1" } });
     expect(new Set(asked)).toEqual(new Set([0]));
-    expect(d.go([away, two], { world: () => ({ what: "door", hit: { point: new THREE.Vector3(0, 1, -2), facing: new THREE.Vector3(0, 0, 1) } }) })).toMatchObject({ hand: 0, on: null, what: "door", says: "button" });
+    const door = { world: () => ({ what: "door", hit: { point: new THREE.Vector3(0, 1, -2), facing: new THREE.Vector3(0, 0, 1) } }) };
+    expect(d.go([away, two], door)).toMatchObject({ hand: 1, on: { id: "sheet:act:row1" } });
+    expect(d.go([away, away], door)).toMatchObject({ on: null, what: "door", says: "button" });
   });
 
   it("takes in a panel of the page's own, lit, pressed and pointed the way to like the kit's", () => {
@@ -574,11 +576,14 @@ describe("one hand points, and the other hangs", () => {
 
   /** A board of the page's own a metre off, with one button on it, and each hand turned to a height on it (0 to 100 from the top). */
   const small = () => {
-    const r = room();
+    // No menus of the kit's in it: a hundred of these are made in one test.
+    const [scene, camera] = [new THREE.Scene(), new THREE.PerspectiveCamera(90, 1, 0.05, 100)];
+    camera.position.set(0, 1.6, 0);
+    scene.add(camera);
     const surface = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
     surface.position.set(0, 1.6, -1);
-    r.scene.add(surface);
-    r.scene.updateMatrixWorld(true);
+    scene.add(surface);
+    scene.updateMatrixWorld(true);
     const button = { id: "open", x: 10, y: 40, w: 30, h: 20 };
     const own = {
       pick: (k: THREE.Raycaster) => {
@@ -591,11 +596,11 @@ describe("one hand points, and the other hangs", () => {
       press: act,
       boards: () => [{ surface, width: 100, height: 100, boxes: [button], menu: true }],
     };
-    const aim = createMenuAim(r.scene, { own: () => [own] });
+    const aim = createMenuAim(scene, { own: () => [own] });
     const from = [new THREE.Vector3(-0.2, 1.6, 0), new THREE.Vector3(0.2, 1.6, 0)];
     return (heights: [number, number], down: number | null = null, dt = 1 / 72) => {
       const rays = heights.map((y, i) => rayTo(new THREE.Vector3(-0.25, 1.6 + 0.5 - y / 100, -1), from[i]));
-      return aim.update(dt, r.camera, [0, 1].map((hand) => ({ hand, down: hand === down })), { ray: (hand) => rays[hand]!, world: () => ({ what: "floor" }) }).hand;
+      return aim.update(dt, camera, [0, 1].map((hand) => ({ hand, down: hand === down })), { ray: (hand) => rays[hand]!, world: () => ({ what: "floor" }) }).hand;
     };
   };
 
@@ -615,6 +620,58 @@ describe("one hand points, and the other hangs", () => {
         expect({ hz, left, right, had }).toEqual({ hz, left, right, had: [1] });
         expect(at(heights(20), 0, 1 / hz)).toBe(0);
       }
+  });
+
+  /** Placings of the two hands over the button and off it, the right pressed first and then both at rest for a while: who has it then. */
+  const placings = (ways: readonly (readonly [hz: number, rest: number])[], go: (at: ReturnType<typeof small>, left: number, right: number, hz: number, has: number | null) => void) => {
+    for (const [hz, rest] of ways)
+      for (let left = 32; left <= 68; left += 6)
+        for (let right = 32; right <= 68; right += 3) {
+          const at = small();
+          at([left, right], 1, 1 / hz);
+          let has: number | null = null;
+          for (let t = 0; t < rest; t += 1 / hz) has = at([left, right], null, 1 / hz);
+          go(at, left, right, hz, has);
+        }
+  };
+
+  it("whichever hand has it, the lead or the one it was lent to, keeps it while both sway", () => {
+    const hopped: object[] = [];
+    // Seven frames a second is a busy machine's made-up headset; a Quest's 72 for fewer seconds, as there are ten times as many.
+    placings([[7, 0.3], [10, 0.7], [10, 2], [72, 0.3]], (at, left, right, hz, has) => {
+      let [was, changes] = [has, 0];
+      for (let t = 0; t < (hz > 7 ? 4 : 20); t += 1 / hz) {
+        const hand = at([left + 5.2 * Math.sin(5 * t), right + 5.2 * Math.sin(4 * t)], null, 1 / hz);
+        if (hand !== was) changes++;
+        was = hand;
+      }
+      if (changes) hopped.push({ hz, left, right, changes });
+    });
+    expect(hopped).toEqual([]);
+  });
+
+  it("a hand swung over the menu's edge and back takes the line at once, and at most twice does it change", () => {
+    const more: object[] = [];
+    placings([[7, 1.5], [72, 1.5], [72, 3]], (at, left, right, hz, has) => {
+      let [was, changes] = [has, 0];
+      for (let t = 0; t < 1.5; t += 1 / hz) {
+        const swung = 25 * Math.sin((Math.min(1, Math.max(0, t - 0.3) / 0.8) * Math.PI)) * DEG;
+        const hand = at([50 - 100 * Math.tan(swung + Math.atan((50 - left) / 100)), right], null, 1 / hz);
+        if (hand !== was) changes++;
+        was = hand;
+      }
+      if (changes > 2) more.push({ hz, left, right, changes });
+    });
+    expect(more).toEqual([]);
+  });
+
+  it("while one holds its trigger the other's arm takes nothing, however it is moved; its press does", () => {
+    const at = small();
+    at([50, 50], 1);
+    const had = new Set<number | null>();
+    for (let t = 0; t < 3; t += 1 / 72) had.add(at([50 + 30 * Math.sin(6 * t), 50 + 20 * Math.min(1, t)], 1));
+    expect([...had]).toEqual([1]);
+    expect(at([50, 70], 0)).toBe(0);
   });
 
   it("a hand that comes to rest on an empty place gives the line to the other, on a button, after `keepsS`", () => {
