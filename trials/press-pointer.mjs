@@ -343,6 +343,31 @@ try {
   const door = await pointed(doors[0]);
   check("on a door in reach: the dot is on it", door.on === "door" && door.dot === 1, { door, doors });
   await shot("door");
+  // Just arrived: the line the kit says hangs in front of a near door, its word More on the way to the door's middle.
+  const behindMore = async (x, z) => {
+    await page.evaluate(([x, z]) => window.__nswpTest.teleport(x, z), [x, z]);
+    await page.waitForTimeout(900);
+    await page.evaluate(() => window.__nswpTest.controls.say("You are in the room.", "Others here can see you, and your microphone is off."));
+    await page.waitForTimeout(400);
+    const more = await page.evaluate(() => {
+      const b = window.__nswpTest.console.boards().find((k) => k.boxes[0]?.id === "said-more");
+      if (!b) return null;
+      const { min, max } = b.surface.geometry.boundingBox ?? (b.surface.geometry.computeBoundingBox(), b.surface.geometry.boundingBox);
+      const k = b.boxes[0];
+      return b.surface.localToWorld(b.surface.position.clone().set(min.x + (k.x + k.w / 2) * (max.x - min.x), max.y - (k.y + k.h / 2) * (max.y - min.y), 0)).toArray();
+    });
+    return { more, seen: more && (await pointed(more)) };
+  };
+  const nearDoor = await behindMore(doors[0][0], doors[0][2] + 1.5);
+  check("through the word More at a near door: the hand is on the door", nearDoor.seen?.on === "door" && nearDoor.seen.dot === 1, nearDoor);
+  await shot("door-behind-more");
+  const open = await behindMore(0, -2);
+  check("with only the floor behind it: the hand is on More", open.seen?.on === "panel" && open.seen.says === "button", open);
+  await shot("more");
+  await trigger("right");
+  await release("right");
+  const rest = await page.evaluate(() => window.__nswpTest.console.saying ?? null);
+  check("and a press there shows the rest of the words", /your microphone is off/.test(rest ?? ""), rest);
   await page.evaluate(() => window.__nswpTest.teleport(0, -2));
   await page.waitForTimeout(900);
   const farDoor = await pointed(doors[0]);

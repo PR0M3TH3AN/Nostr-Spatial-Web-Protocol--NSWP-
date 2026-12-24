@@ -103,6 +103,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
 - **145. The guide's answers light up under your hand** (one minute; once the next kit release is live): in the Tour, talk to
   the guide and point at the answers. See 145 below.
+- **146. A door opens right after you arrive** (one minute; once the next kit release is live): arrive in the Tour, go straight to
+  a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -2875,3 +2877,17 @@ it after that, with BitPortal's own next release. Tried only on a computer so fa
    - **Right:** that one is said. A press just beside an answer says nothing: an answer can't be taken back.
 
 **Say:** whether you still had to look for a button anywhere, and where.
+
+## 146. A door opens right after you arrive (one minute; once the next kit release is live)
+
+For some seconds after you arrive, a line says "You are in the room." and ends in **More**. It hung in front of a near door, and a press
+meant for the door opened the rest of that line instead. Found in the made-up headset on 24 December, not tried on a Quest.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Tour, and enter VR.
+
+1. Straight after arriving, go close to a door and pull the trigger on its middle, while the line is still up.
+   - **Right:** the door takes you, at the first press.
+2. Arrive somewhere again, look at open ground, point at the word **More** and pull the trigger.
+   - **Right:** the rest of the words comes up in place.
+
+**Say:** whether More was easy to hit, and whether anything else in front of you ever took a press meant for a door.

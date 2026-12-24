@@ -5,7 +5,7 @@ import { resetSettings } from "../src/settings.js";
 import { barInOrder, createControls } from "../src/ui/model.js";
 import { portBelow, WORLDS } from "../src/ui/port-below.js";
 import { addViewCover, viewCovers } from "../src/view-covers.js";
-import { SAYS_LIFT_MOST, saysLift } from "../src/ui/says-place.js";
+import { SAYS_LIFT_CARD, SAYS_LIFT_MOST, saysLift } from "../src/ui/says-place.js";
 
 /**
  * The dart blaster under a client's menu on an upright phone (docs/backlog/one-dart-gun-everywhere.md, "Not so under a
@@ -147,6 +147,9 @@ describe("how high a menu's lines may go to clear the buttons, in every page", (
     expect(saysLift([box({ x: 300, y: 844 / 2 + 8, width: 76, height: 300 })], VIEW, 12)).toBe(Math.ceil(844 / 2));
     expect(saysLift([box({ x: 300, y: 844 / 2 - 10, width: 76, height: 300 })], VIEW, 12)).toBeNull();
     expect(saysLift([box({ x: 0, y: 0, width: 390, height: 844 })], VIEW, 12)).toBeNull();
+    // A card of the page's own may lift them further (view-covers.ts, `card`), and still not out of the view.
+    expect(saysLift([box({ x: 10, y: 300, width: 370, height: 420 })], VIEW, 12, SAYS_LIFT_CARD)).toBe(844 - 300 + 8);
+    expect(saysLift([box({ x: 0, y: 0, width: 390, height: 844 })], VIEW, 12, SAYS_LIFT_CARD)).toBeNull();
     expect(saysLift([box({ x: 0, y: -5000, width: 390, height: 9000 })], VIEW, 12)).toBeNull();
   });
 });
