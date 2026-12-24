@@ -61,6 +61,8 @@ A speed test result holds the map's name and version, Forge's build, how the pic
 
 ## Editor and play
 
+**What each controller button does.** Look at your hands in a headset: a word stands beside every button that does something with the tool you hold. **Settings → Button names** keeps the words on or switches them off.
+
 On desktop the **key below Esc** (unshifted backquote) toggles the BitPortal HUD just like the Arch in Edit, Explore and games. Use the toolbar for editing, the wrist in VR and game buttons for actions like the Field journal. **Escape** or **F2** returns from Explore. Escape closes an active dialogue first. **Settings** on the left opens **World Settings**. On the wrist choose **Settings** at the bottom of the tool rail. **Portable items** governs play in this world. Save the world and review its visitor policy before sharing. Explore offers **Bag** when allowed. The editor always stows portable items. The editor reserves A and X for increasing and decreasing brush size. Hold to repeat. At a desk, Shift + wheel adjusts a brush and the wheel alone zooms the overview. Jump is available during play.
 
 Select **Sky** and enable **Sky & clouds** for time, cover, size, stretch, pattern, drift and haze. Preview the sky and fog while editing. Select rain, snow, dust or ash and adjust **Fog density** independently, or choose Fog alone. **Use weather fog** restores the automatic density. On the wrist, tool tiles and their controls share one canvas. Smaller layouts or enlarged type can stack the controls. The Quest system controls its own safety boundary.
@@ -239,7 +241,7 @@ A worker samples a 1 m terrain grid and combines it with buildings, roofs and si
 
 1. Open **Forge → My Worlds**. Desktop and phone also have a **Worlds** shortcut. In a headset use the Forge tile beside the arch in the wrist menu.
 2. Sign in to your existing BitLogin account on both devices. Use the same Forge origin on both. A guest or device-only pairing can keep local drafts. Securing a guest creates an account.
-3. Choose **Save as** and type a project name. For later edits use **Save to account**. Wait for **Account save confirmed** before changing devices.
+3. Choose **Save as** and type a project name. For later edits use **Save to account**. Wait for **Account save confirmed** before changing devices. When a relay is slow it says **Still sending it to your account** and goes on by itself, also after the page was closed: open the Forge again on the same browser, signed in.
 4. On the other device open **My Worlds**, press **Refresh My Worlds** and select a thumbnail. Choose **Open world** to continue. **Version history** restores an earlier state as a separate local copy. Use **Save to account** to take that copy with you.
 
 Edits autosave on this browser. Browser storage is plaintext and scoped by account for signed-in edits. A shared browser profile is not a private vault. Local-only changes need an explicit save to sync. Another device's changes can prevent saving. Refresh and open the latest version or choose **Save as** to preserve a separate branch. Simultaneous editing has no distributed lock or automatic merge.

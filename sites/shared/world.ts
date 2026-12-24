@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
 import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
-import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, type MenuSeen, type RayHit } from "nswp-sdk/three";
+import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
@@ -76,6 +76,8 @@ export interface WorldKit {
   /** When this frame began (`performance.now()`): before hands, panels, doors and people, not when the world's turn comes. */
   readonly frameAt?: number;
   editorRayBlocked?(slot: number): boolean;
+  /** How this visitor moves in a headset: which stick walks, and in steps or not. */
+  readonly comfort?: Comfort;
   editorCovered?(): boolean;
   closeDialogue?(): boolean;
   gameArm?(): THREE.Group | undefined;
@@ -1108,6 +1110,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
     },
+    get comfort() { return input?.comfort; },
     editorPaletteOpen: () => paletteOpen(),
     editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
     ...(cfg.site==="forge" && cfg.roomPresence===false ? {

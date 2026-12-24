@@ -261,6 +261,7 @@ void startWorld({
             try { localStorage.setItem(preference, trees.lowPoly ? "1" : "0"); } catch { /* session only */ }
           },
         });
+        kit.controls.add({ ...forge.handButtons.row(), section: visiting ? "travel" : "world-settings" });
         const air = forge.blockout.atmosphere, shade = "forge.sunShadows";
         try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
         kit.controls.add({
@@ -501,6 +502,7 @@ void startWorld({
         refreshTools?.();
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         if (!visiting) forge.headsetFrame(dt);
+        forge.buttonNames(dt);
         forge.follow(kit.head, dt);
         forge.updateDetail(kit.head,dt);
         forge.updateEffects(dt);
