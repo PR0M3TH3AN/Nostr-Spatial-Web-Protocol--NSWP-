@@ -96,10 +96,13 @@ during which the laptop stopped for heat don't count. The crowded map has 450 st
   ground 264; preparing the stroke 173.
 - **The plants:** working them out again takes only 47 to 73 ms. About 330 ms are some 5,300 single questions for the ground's height, each
   through all older strokes.
-- **The plants' questions: done.** The helpers answer them, and the page only stands the plants on the answers. Longest single picture after a large
-  stroke, middle of three on this laptop (power-saver), before → after: crowded map 441 → 135 ms; the same map with
-  few strokes 114 → 94 and 124 → 86. On Lantern Tarn, twelve strokes each, nothing certain: 247 → 228. How long the whole stroke takes to finish is as before.
-  One helper reads the shore and the plants; sharing that among all three gave no shorter time, so it was left out.
+- **The plants' questions: done**, and with them those of the signs and of the 1.8 m figure, which asked next. The helpers answer them, and the page
+  only stands everything on the answers. Longest single picture after a large stroke, middle values on this laptop (power-saver), before → after: crowded map
+  438 → 135 ms (six strokes each), Lantern Tarn 237 → 122 (24 each). On the crowded map's twin with few strokes nothing changes. How soon the ground is
+  finished is not certainly better, and behind the hand it is the same. Sharing the shore's and the plants' questions among all three helpers gave no
+  shorter time, so that was left out.
+- **Who still asks on the page:** the brush's aim, 84 to 196 ms once after each stroke on Lantern Tarn, nearly all of it the river beds of the whole map,
+  worked out again though the stroke reached few of them. Keep the pages of the bed that a stroke doesn't reach: own step.
 - **Next, in this order:** the hillsides on high
   ground: keep something for the pieces a new broad stroke doesn't reach (that mends the small brush there), and make the hillsides themselves
   quicker (the large brush needs that); then a quicker answer where many strokes lie over each other (`top` in `field.ts`, which the shore uses too). Pieces worked out ahead: not now, the first stroke isn't slower than the ones after it.
