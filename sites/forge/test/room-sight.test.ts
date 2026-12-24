@@ -7,15 +7,19 @@ import { architecture } from "../src/voxel/architecture.js";
 import { toPlan } from "../src/voxel/frame.js";
 import { seam, sockets, type Joint } from "../src/voxel/joints.js";
 import { layout, studio, type Block } from "../src/voxel/studio.js";
-import { holes, RoomSight, type Rect } from "../src/room-sight.js";
+import { holes, RoomSight, type Leaf, type Rect } from "../src/room-sight.js";
+import { Motion } from "../src/timeline.js";
+import { site, type Site } from "../src/fx-data.js";
+import { bunker, rooms as bunkerRooms, signals } from "../src/bunker.js";
 
 const T = 200;
 const room = (x: number, z: number, w: number, d: number, more: Partial<Block> = {}): Block =>
   ({ type: "room", x, y: 1000, z, w, d, h: 3000, thickness: T, finish: "gray", roof: true, ...more });
 const same = new Matrix4();
-const sight = (blocks: Block[], joints?: Joint[]) => {
+const sight = (blocks: Block[], joints?: Joint[], doors?: Leaf[]) => {
   const s = new RoomSight(), checked = layout({ ...studio(), blocks, joints });
-  s.build(checked.blocks, checked.joints);
+  s.build(checked.blocks, checked.joints, undefined, doors);
+  s.shut.fill(1);
   return s;
 };
 /** One eye, 90° wide and high. In m, looking at a point. */
@@ -150,6 +154,103 @@ describe("by hand", () => {
   });
 });
 
+describe("closed doors", () => {
+  // Two rooms with a passage of 1.5 m between them, from z 1.75 to 3.25. The shared wall runs from x 5.8 to 6.2.
+  const two = [room(0, 0, 6000, 5000, { door: "-X" }), room(6000, 0, 6000, 5000)], joints: Joint[] = [[0, 1]];
+  const leaf = (more: Partial<Leaf> = {}): Leaf => ({ x: 5900, y: 2150, z: 2500, w: 1700, h: 2300, d: 100, yaw: 90, ...more });
+  const west = eye([3, EYE, 2.5], [9, EYE, 2.5]), east = eye([9, EYE, 2.5], [3, EYE, 2.5]);
+  const both = (doors: Leaf[], blocks = two) => { const s = sight(blocks, joints, doors); return [seen(s, west), seen(s, east)]; };
+
+  test("a closed door hides the room behind it, from both sides", () => {
+    const s = sight(two, joints, [leaf()]);
+    expect(seen(s, west)).toEqual([1, 0]);
+    expect(s.stats).toMatchObject({ all: "", shut: 1 });
+    // The door stands in the first room's half of the wall, so from the other side that half's edges show, and no more.
+    expect(seen(s, east)).toEqual([1, 1]);
+    expect([s.sees(5.9, 2.2, 2.5, 0.1), s.sees(5, 2, 2.5, 0.3), s.sees(3, 2, 2.5, 0.3)]).toEqual([true, false, false]);
+    s.look(west, same);
+    expect([s.sees(5.9, 2.2, 2.5, 0.1), s.sees(6.6, 2, 2.5, 0.3)]).toEqual([true, false]);
+    s.shut.fill(0);
+    expect([seen(s, west), seen(s, east), s.stats.shut]).toEqual([[1, 1], [1, 1], 0]);
+  });
+
+  test("a third room is out of sight behind the edges of a closed door", () => {
+    const row = [room(-6000, 0, 6000, 5000, { door: "-X" }), ...two.map((b) => ({ ...b }))], s = sight(row, [[0, 1], [1, 2]], [leaf()]);
+    expect(seen(s, eye([11, EYE, 2.5], [0, EYE, 2.5]))).toEqual([0, 1, 1]);
+    s.shut.fill(0);
+    expect(seen(s, eye([11, EYE, 2.5], [0, EYE, 2.5]))).toEqual([1, 1, 1]);
+  });
+
+  test("any gap leaves it open: too narrow, too low, too high up, beside, away from the wall, a little turned", () => {
+    const open = [[1, 1], [1, 1]];
+    for (const more of [{ w: 1490 }, { h: 2100, y: 2050 }, { y: 2350 }, { z: 2620 }, { x: 5700 }, { x: 5740, d: 100 }, { yaw: 0 }, { yaw: 60 }, { d: 10 }])
+      expect(both([leaf(more)]), JSON.stringify(more)).toEqual(open);
+    // Flat against the wall, with its edges over the wall's: shut. The same with its edges level with the hole's: a crack.
+    expect(both([leaf({ x: 5750 })])[0]).toEqual([1, 0]);
+    expect(both([leaf({ x: 5750, w: 1500 })])).toEqual(open);
+    // Within the wall, level edges are fine, and so is a turn of a degree when it stays covered.
+    expect(both([leaf({ w: 1500 })])[0]).toEqual([1, 0]);
+    expect(both([leaf({ yaw: 91 })])[0]).toEqual([1, 0]);
+    expect(both([leaf({ yaw: 270 })])[0]).toEqual([1, 0]);
+  });
+
+  test("a door with a window in it is no closed door", () => {
+    // It can only be made of pieces: four leaves round a hole. No single one covers the passage. Neither do two halves.
+    const round = [leaf({ y: 1500, h: 1000 }), leaf({ y: 2950, h: 700 }), leaf({ z: 1900, w: 500 }), leaf({ z: 3100, w: 500 })];
+    expect(both(round)).toEqual([[1, 1], [1, 1]]);
+    expect(both([leaf({ z: 2075, w: 850 }), leaf({ z: 2925, w: 850 })])).toEqual([[1, 1], [1, 1]]);
+    // A window beside a closed door still shows the next room.
+    const cut = (wall: "+X" | "-X", window: boolean) => [{ wall, offset: 0, width: 1200, sill: 0, height: 2200 }, ...(window ? [{ wall, offset: 1500, width: 500, sill: 900, height: 900 }] : [])];
+    const beside = (window: boolean) => [{ ...two[0]!, openings: cut("+X", window) }, { ...two[1]!, openings: cut("-X", window) }];
+    for (const window of [false, true]) expect(seen(sight(beside(window), undefined, [leaf()]), west)).toEqual([1, Number(window)]);
+  });
+
+  test("in the doorway, and close to the door, it counts as open", () => {
+    const s = sight(two, joints, [leaf()]);
+    // In the passage between the door and the other room, right against the door, and 25 cm off: near enough to look into it.
+    for (const x of [6.1, 5.96, 5.84, 5.7]) expect(seen(s, eye([x, EYE, 2.5], [x < 5.9 ? 9 : 3, EYE, 2.5])), "x " + x).toEqual([1, 1]);
+    expect(seen(s, eye([5.5, EYE, 2.5], [9, EYE, 2.5]))).toEqual([1, 0]);
+    // Two eyes 64 mm apart, all along the door and at every distance: never less than either eye alone.
+    let shut = 0;
+    for (let z = 0.4; z < 4.6; z += 0.1) for (const x of [5.3, 5.5, 5.6, 5.65, 5.7]) {
+      const two = pair([x, EYE, z], [9, EYE, 2.5]), one = two.cameras.map((c) => seen(s, c as PerspectiveCamera)[1]!), at = seen(s, two)[1]!;
+      expect(at).toBeGreaterThanOrEqual(Math.max(...one));
+      shut += 1 - at;
+    }
+    expect(shut).toBeGreaterThan(50);
+  });
+
+  test("it opens in the frame it starts to move, and shuts when it is back", () => {
+    const g: Site = { ...site("Gate"), x: 5900, y: 2150, z: 2500, w: 1700, h: 2300, d: 100, yaw: 90, track: { ...site("Gate").track!, dx: 0, dy: 0, dz: 1700, duration: 1000, delay: 0 } };
+    const m = new Motion(g, new Vector3(5.9, 2.15, 2.5)), away = new Vector3(0, 0, 0), s = sight(two, joints, [leaf()]);
+    const frame = (dt: number, on: boolean) => { m.gate(dt, on, true, away); s.shut[0] = Number(m.resting); return seen(s, west)[1]; };
+    expect(frame(0.014, false)).toBe(0);
+    expect(frame(0.001, true)).toBe(1);
+    expect(m.target.z).toBeLessThan(2.5001); // moved by less than a tenth of a millimetre
+    for (let i = 0; i < 100; i++) expect(frame(0.014, true)).toBe(1);
+    expect(m.state).toBe("");
+    let back = 0;
+    while (m.time > 0) { const now = frame(0.014, false); if (m.time > 0) { back++; expect(now).toBe(1); } }
+    expect(back).toBeGreaterThan(60);
+    expect(frame(0.014, false)).toBe(0);
+  });
+
+  test("the bunker: its closed doors hide what is behind them", () => {
+    const st = bunker().studio!, at = (name: string) => bunkerRooms.indexOf(name as (typeof bunkerRooms)[number]);
+    const gates = st.effects!.filter((e) => e.kind === "Gate"), s = new RoomSight();
+    s.build(st.blocks, st.joints, st.stairs, gates);
+    const look = (a: number[], b: number[], open: number) => { gates.forEach((g, i) => { s.shut[i] = Number(g.channel !== open); }); return seen(s, eye(a, b, 50)); };
+    const corridor = [0, 1.6, -8.5], stairs = [0, -1.4, -22.5], flooded = [7, -1.4, -22.5], lobby = [15, 1.6, -13.5];
+    // Straight at the lab's door, clear of the window beside it.
+    expect([look(corridor, [6, 1.6, -8.5], 0)[at("lab")], look(corridor, [6, 1.6, -8.5], signals.labDoor)[at("lab")]]).toEqual([0, 1]);
+    const down = look(stairs, flooded, 0), through = look(stairs, flooded, signals.lowerDoor);
+    for (const name of ["flooded", "pumps", "vault", "escape stairs"]) expect([name, down[at(name)], through[at(name)]]).toEqual([name, 0, 1]);
+    // The wall that holds back the hill outside.
+    const yard = st.blocks.findIndex((b) => b.type === "wall" && b.x === 16500);
+    expect([look(lobby, [23, 1.6, -13.5], 0)[yard], look(lobby, [23, 1.6, -13.5], signals.escapeDoor)[yard]]).toEqual([0, 1]);
+  });
+});
+
 // The test that matters: straight lines against the very boxes that are drawn. Whatever a line from an eye meets has to be
 // drawn, and so has every room it went through on its way.
 function seeded(seed: number) {
@@ -231,15 +332,36 @@ function meets(q: { box: number[]; c: number; s: number; fx: number; fz: number 
   return lo < hi ? [lo, hi] : [Infinity, 0];
 }
 
-test("whatever a straight line from either eye reaches is in the set", () => {
-  let narrowed = 0, lines = 0, through = 0, left = 0, rooms = 0;
+/** Doors in the middles of walls, where the holes are: most of them fit, others are too small, beside, turned or off the wall. */
+function doorsFor(r: Rand, blocks: Block[]): Leaf[] {
+  const out: Leaf[] = [];
+  for (const b of blocks) if (b.type === "room") for (const side of sides) {
+    if (r() < 0.45) continue;
+    const alongX = side[1] === "Z", plus = side[0] === "+", t = b.thickness, d = pick(r, [40, 60, 100, 200]);
+    const into = r() < 0.75 ? t / 2 : r() < 0.6 ? t + d / 2 : Math.floor(r() * 600) - 100; // in the wall, flat against it, or anywhere near
+    const far = alongX ? (plus ? b.z + b.d - into : b.z + into) : plus ? b.x + b.w - into : b.x + into;
+    const middle = (alongX ? b.x + b.w / 2 : b.z + b.d / 2) + (r() < 0.8 ? 0 : Math.floor((r() - 0.5) * 900));
+    const at = toPlan(b.frame, alongX ? middle : far, alongX ? far : middle), h = r() < 0.7 ? 2300 : pick(r, [1200, 2200, 3000]);
+    const yaw = (alongX ? 0 : 90) - (b.frame?.angle ?? 0) / 100 + (r() < 0.75 ? 0 : (r() - 0.5) * 12) + 180 * Math.floor(r() * 2);
+    out.push({ x: at.x, y: b.y + h / 2 + (r() < 0.9 ? 0 : 30), z: at.z, w: r() < 0.7 ? 1700 : pick(r, [1200, 1500, 900, 2600]), h, d, yaw });
+  }
+  return out;
+}
+
+test.each([["without doors", false], ["with closed doors", true]] as const)("whatever a straight line from either eye reaches is in the set, %s", (_, closed) => {
+  let narrowed = 0, lines = 0, through = 0, left = 0, rooms = 0, shut = 0, onDoor = 0, more = 0;
   const missed: string[] = [];
   for (let seed = 1; seed <= 260; seed++) {
     const r = seeded(seed), made = building(r);
     let checked;
     try { checked = layout({ ...studio(), blocks: made.blocks, joints: made.joints }, 160000); } catch { continue; }
     const { blocks, joints = [] } = checked, s = new RoomSight();
-    s.build(blocks, joints);
+    const doors = closed ? doorsFor(r, blocks) : [];
+    s.build(blocks, joints, undefined, doors);
+    // Some stand open, and an open one stops no line. Lines meet the closed ones as they are drawn, straight from the numbers.
+    s.shut.forEach((_, i) => { s.shut[i] = Number(r() < 0.8); });
+    const leaves = doors.flatMap((q, i) => (s.shut[i] ? [{ c: Math.cos(q.yaw * Math.PI / 180), s: -Math.sin(q.yaw * Math.PI / 180), fx: q.x / 1000, fz: q.z / 1000,
+      box: [q.x - q.w / 2, q.y - q.h / 2, q.z - q.d / 2, q.x + q.w / 2, q.y + q.h / 2, q.z + q.d / 2].map((v) => v / 1000) }] : []));
     // Half of them with the short cuts for crowded buildings, which small ones would never need.
     if (seed % 2) Object.assign(s.limits, { times: 1, outside: seed % 4 === 1 ? 0 : 1 });
     const all = solids(blocks, joints);
@@ -252,6 +374,12 @@ test("whatever a straight line from either eye reaches is in the set", () => {
       const camera = pair(at, [at[0]! + Math.cos(turn) * Math.cos(tilt), at[1]! + Math.sin(tilt), at[2]! + Math.sin(turn) * Math.cos(tilt)]);
       if (!s.look(camera, same)) continue;
       narrowed++;
+      shut += Number(s.stats.shut > 0);
+      if (s.stats.shut) {
+        const now = [...s.seen], was = [...s.shut];
+        s.shut.fill(0); s.look(camera, same); more += Number([...s.seen].some((v, i) => v > now[i]!));
+        s.shut.set(was); s.look(camera, same);
+      }
       left += s.stats.rooms - [...s.seen].filter((x, i) => x && blocks[i]!.type === "room").length; rooms += s.stats.rooms;
       for (const c of camera.cameras) {
         const e = new Vector3().setFromMatrixPosition(c.matrixWorld).toArray();
@@ -259,7 +387,7 @@ test("whatever a straight line from either eye reaches is in the set", () => {
           let d = new Vector3(r() * 2 - 1, r() * 2 - 1, 0.5).unproject(c).sub(new Vector3(...e)).normalize().toArray();
           // Every other line grazes an edge of something, within 2 mm: that is where a mistake would show.
           if (k % 2) {
-            const q = pick(r, all), b = [0, 1, 2].map((i) => q.box[r() < 0.5 ? i : i + 3]! + (r() - 0.5) * 0.004), i = Math.floor(r() * 3);
+            const q = leaves.length && k % 4 === 1 ? pick(r, leaves) : pick(r, all), b = [0, 1, 2].map((i) => q.box[r() < 0.5 ? i : i + 3]! + (r() - 0.5) * 0.004), i = Math.floor(r() * 3);
             b[i] = q.box[i]! + r() * (q.box[i + 3]! - q.box[i]!);
             const p = new Vector3(q.fx + q.c * (b[0]! - q.fx) - q.s * (b[2]! - q.fz), b[1], q.fz + q.s * (b[0]! - q.fx) + q.c * (b[2]! - q.fz));
             const on = p.clone().project(c);
@@ -267,6 +395,12 @@ test("whatever a straight line from either eye reaches is in the set", () => {
           }
           let best = Infinity, block = -1;
           for (const q of all) { const [lo] = meets(q, e, d); if (lo! < best) { best = lo!; block = q.block; } }
+          let door = false;
+          for (const q of leaves) { const [lo] = meets(q, e, d); if (lo! < best) { best = lo!; block = -1; door = true; } }
+          if (door) {
+            onDoor++;
+            if (!s.sees(e[0]! + d[0]! * best, e[1]! + d[1]! * best, e[2]! + d[2]! * best, 0)) missed.push(`seed ${seed} view ${view}: a door at ${best.toFixed(3)} m`);
+          }
           lines++;
           if (block >= 0 && !s.seen[block]) missed.push(`seed ${seed} view ${view}: piece ${block} at ${best.toFixed(3)} m`);
           if (block >= 0 && !s.sees(e[0]! + d[0]! * best, e[1]! + d[1]! * best, e[2]! + d[2]! * best, 0)) missed.push(`seed ${seed} view ${view}: point on ${block} at ${best.toFixed(3)} m`);
@@ -278,11 +412,13 @@ test("whatever a straight line from either eye reaches is in the set", () => {
       }
     }
   }
-  process.stderr.write(JSON.stringify({ narrowed, lines, through, left, rooms, missed: missed.length }) + "\n");
+  process.stderr.write(JSON.stringify({ narrowed, lines, through, left, rooms, shut, more, onDoor, missed: missed.length }) + "\n");
   expect(missed.slice(0, 5)).toEqual([]);
   expect(narrowed).toBeGreaterThan(1000);
   // And it is worth something: a good part of the rooms is left out.
   expect(left / rooms).toBeGreaterThan(0.2);
+  // Doors shut a way in many of these views, and in a good part of them that alone hides a room.
+  if (closed) { expect(shut).toBeGreaterThan(300); expect(more).toBeGreaterThan(100); expect(onDoor).toBeGreaterThan(5000); }
 }, 120_000);
 
 describe("in the picture", () => {

@@ -48,6 +48,8 @@ export class Workshop {
   stroke?: Site;
   preview?: number;
   private motions: Motion[] = [];
+  /** Every door. A new list whenever the effects are built again, never the same one changed. */
+  doors: Motion[] = [];
   private readonly gateIds = new WeakMap<Motion, number>();
   private crates: T.Object3D[] = [];
   private batches: FixtureBatch[] = [];
@@ -383,6 +385,7 @@ export class Workshop {
       }
     });
     this.motions = [];
+    this.doors = [];
     this.gusts = [];
     this.fixtures.clear();
     this.crates.length = 0;
@@ -445,7 +448,10 @@ export class Workshop {
         mesh.scale.set(s.w, s.h, s.d).multiplyScalar(0.001);
         mesh.rotation.y = gust ? 0 : (s.yaw * Math.PI) / 180;
         const m = new Motion(s, mesh.position, mesh.rotation);
-        if (s.kind === "Gate") this.gateIds.set(m, id);
+        if (s.kind === "Gate") {
+          this.gateIds.set(m, id);
+          this.doors.push(m);
+        }
         if (s.kind !== "Crate") this.motions.push(m);
         if (gust) {
           this.gusts.push(m);

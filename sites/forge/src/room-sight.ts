@@ -10,12 +10,19 @@ import { roofHeight, type Block } from "./voxel/studio.js";
 // only pass from box to box through a hole, so the view is followed from hole to hole and narrowed at each one.
 //
 // Every shortcut errs towards drawing: a traced room, or one at another angle, counts as the open air, and from the open air
-// everything in the view is seen. Doors and lifts that move are never in the way.
+// everything in the view is seen.
+//
+// A door shuts a hole only while it rests in its closed place, and only where every line through the hole would meet the door
+// itself or something solid beside it. That is worked out once for each door and hole. A door that moves, or leaves a gap, and
+// anything else that moves (lifts, panes, Studio things) is never in the way.
 
 /** A box as [x, y, z, x, y, z], low corner first. In mm, in the plan of its building. */
 type Box = [number, number, number, number, number, number];
 /** [u, v, u, v] on a face. */
 export type Rect = [number, number, number, number];
+
+/** A door at rest: a plain box without a hole in it. Its middle and sizes in mm, turned by degrees as in the recipe. */
+export type Leaf = { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number };
 
 /** What is left of an area once these are taken out of it, as rectangles that don't overlap. */
 export function holes([a, b, c, d]: Rect, taken: Rect[]): Rect[] {
@@ -60,6 +67,10 @@ type Shape = {
 };
 /** `rects` is what stays open of it when the neighbours' walls and floors are counted too. */
 type Gap = { axis: number; plus: boolean; at: number; space: Box; rects: Rect[] };
+/** A door that shuts a hole. `past`: it stands beyond the hole, so what lies between them is still seen. `box` holds both, and
+ *  nothing in `behind` can be seen from the door's side of the hole. */
+type Lid = { door: number; past: boolean; b: Block; box: Box; behind: Box; blocks: number[] };
+type Way = { to: number; data: number[]; lids: Lid[] };
 
 const HOLE = 15, // four corners and the way through
   VIEW = 13, // most planes of one view
@@ -69,18 +80,22 @@ const HOLE = 15, // four corners and the way through
   /** Room for the head beyond the two eyes, in m, and beyond the edges of the picture. */
   MARGIN = 0.04, TURN = 4 * (Math.PI / 180),
   /** Frames that a room is still drawn after it went out of sight, so that a turning head doesn't swap boxes all the time. */
-  LINGER = 45;
+  LINGER = 45,
+  /** This near to a closed door, in m, it counts as open: the picture starts 5 cm from the eye, or 8 in a corner, and cuts into it. */
+  CLOSE = 0.15;
 
 export class RoomSight {
   /** Off until it has been looked at in a headset. `__forge.sight(true)` turns it on for a trial. */
   on = false;
   /** For a trial. `all` says why everything is drawn, and is empty while rooms are left out. */
-  readonly stats = { all: "off", seen: 0, rooms: 0, drawn: 0, pieces: 0, piecesAll: 0, ways: 0, views: 0 };
+  readonly stats = { all: "off", seen: 0, rooms: 0, drawn: 0, pieces: 0, piecesAll: 0, ways: 0, views: 0, shut: 0 };
   /** A room looked into more often than `times`, or out of doors more often than `outside`, is seen once more with the whole view. */
   readonly limits = { times: 4, outside: 12 };
   /** By the block's place in the recipe: can it be seen now, and is it drawn. */
   seen = new Uint8Array(0);
   drawn = new Uint8Array(0);
+  /** By the door's place in the list given to steps(): 1 only while it rests in its closed place. Set before each look. */
+  shut = new Uint8Array(0);
   private left = new Uint8Array(0);
   private isRoom = new Uint8Array(0);
   /** Traced shapes are one mesh together, and always drawn. */
@@ -96,8 +111,16 @@ export class RoomSight {
   private wayFrom = new Int32Array(0);
   private wayTo = new Int32Array(0); // -1 is the open air
   private way = new Float64Array(0);
+  // Doors that can shut a way, those before the hole first. Their boxes stand behind the cells' in `hull` and `turn`.
+  private lidFrom = new Int32Array(0);
+  private lidDoor = new Int32Array(0);
+  private lidPast = new Uint8Array(0);
+  private lidBlockFrom = new Int32Array(0);
+  private lidBlock = new Int32Array(0);
   private touchFrom = new Int32Array(0);
   private touch = new Int32Array(0);
+  private hideFrom = new Int32Array(0);
+  private hide = new Int32Array(0);
   // Boxes at an angle: middle, halves, cos, sin. First one for each block, then what of a block reaches into a room.
   private solids = new Float64Array(0);
   private reach = new Float64Array(0);
@@ -123,11 +146,11 @@ export class RoomSight {
   private readonly axes = new Float64Array(9);
   private readonly wideness = new Float64Array(4);
 
-  build(blocks: Block[], joints?: Joint[], stairs?: Stair[]) {
-    for (const _ of this.steps(blocks, joints, stairs)) { /* all at once */ }
+  build(blocks: Block[], joints?: Joint[], stairs?: Stair[], doors?: readonly Leaf[]) {
+    for (const _ of this.steps(blocks, joints, stairs, doors)) { /* all at once */ }
   }
   /** Once, when the building changes. In steps, so that a large one can be spread over some frames. Nothing changes before the end. */
-  *steps(blocks: Block[], joints?: Joint[], stairs?: Stair[]): Generator<void, void> {
+  *steps(blocks: Block[], joints?: Joint[], stairs?: Stair[], doors: readonly Leaf[] = []): Generator<void, void> {
     const plans = stairPlans(blocks, stairs), openings = stairHoles(blocks, stairs, plans), flights: Part[][] = [];
     // A stair is drawn with its lower room. Its rails stand in the upper one.
     ends(blocks, stairs).forEach(([low], n) => (flights[low] ??= []).push(...plans[n]!.parts));
@@ -159,33 +182,41 @@ export class RoomSight {
       }
       yield;
     }
-    const ways: { to: number; data: number[] }[][] = rooms.map(() => []);
-    const touches: { block: number; box: number[] }[][] = rooms.map(() => []);
+    const ways: Way[][] = rooms.map(() => []);
+    const touches: { block: number; box: number[]; lids: Lid[] }[][] = rooms.map(() => []);
     for (const [c, i] of rooms.entries()) {
-      const a = shapes[i]!;
+      const a = shapes[i]!, solid = [i, ...close[c]!].flatMap((j) => (shapes[j]!.frame === a.frame ? shapes[j]!.solid : []));
+      const way = (to: number, g: Gap, r: Rect, plus: boolean): Way => ({ to, data: hole(a.b, g, r, plus), lids: lids(a.b, g, r, plus, solid, doors, shapes) });
+      // The doors on this room's side of each hole of its own: what lies behind one can't be seen from in here.
+      const own = new Map<Gap, Lid[]>(a.gaps.map((g) => [g, []]));
       for (const g of a.gaps) for (const rect of g.rects) {
         const u = (g.axis + 1) % 3, v = (g.axis + 2) % 3, covered: Rect[] = [];
         for (const j of close[c]!) {
           const o = shapes[j]!, other = cellOf.get(j);
           if (other === undefined) continue;
-          if (o.frame !== a.frame) { ways[other]!.push({ to: c, data: hole(a.b, g, rect, !g.plus) }); continue; }
+          if (o.frame !== a.frame) { ways[other]!.push(way(c, g, rect, !g.plus)); own.get(g)!.push(...ways[other]!.at(-1)!.lids.filter((l) => l.past)); continue; }
           const h = o.hull!;
           if (g.plus ? h[g.axis]! > g.at || h[g.axis + 3]! <= g.at : h[g.axis]! >= g.at || h[g.axis + 3]! < g.at) continue;
           const r: Rect = [Math.max(rect[0], h[u]!), Math.max(rect[1], h[v]!), Math.min(rect[2], h[u + 3]!), Math.min(rect[3], h[v + 3]!)];
           if (r[0] >= r[2] || r[1] >= r[3]) continue;
           covered.push(r);
-          ways[other]!.push({ to: c, data: hole(a.b, g, r, !g.plus) });
+          ways[other]!.push(way(c, g, r, !g.plus));
+          own.get(g)!.push(...ways[other]!.at(-1)!.lids.filter((l) => l.past));
         }
-        for (const r of holes(rect, covered)) ways[c]!.push({ to: -1, data: hole(a.b, g, r, g.plus) });
+        for (const r of holes(rect, covered)) {
+          ways[c]!.push(way(-1, g, r, g.plus));
+          own.get(g)!.push(...ways[c]!.at(-1)!.lids.filter((l) => !l.past));
+        }
       }
       // What of other pieces stands in this room's air or in its holes: a wall set down in it, a neighbour's window frame.
       for (const j of close[c]!) {
         const o = shapes[j]!;
-        if (o.frame !== a.frame) { touches[c]!.push({ block: j, box: middle(a.b, a.hull!) }); continue; }
-        for (const space of [a.inner!, ...a.gaps.map((g) => g.space)]) {
+        if (o.frame !== a.frame) { touches[c]!.push({ block: j, box: middle(a.b, a.hull!), lids: [] }); continue; }
+        for (const g of [undefined, ...a.gaps]) {
+          const space = g ? g.space : a.inner!;
           let part: Box | undefined;
           for (const p of o.parts) { const m = meet(space, p); if (m) part = join(part, m); }
-          if (part) touches[c]!.push({ block: j, box: middle(a.b, part) });
+          if (part) touches[c]!.push({ block: j, box: middle(a.b, part), lids: g ? own.get(g)!.filter((l) => part!.every((n, k) => (k < 3 ? n >= l.behind[k]! : n <= l.behind[k]!))) : [] });
         }
       }
       yield;
@@ -195,15 +226,22 @@ export class RoomSight {
     this.isRoom = Uint8Array.from(blocks, (b) => Number(b.type === "room"));
     this.traced = Uint8Array.from(blocks, (b) => Number(!!b.sketch));
     this.solids = Float64Array.from(shapes.flatMap((s) => (s ? middle(s.b, s.all) : [0, 0, 0, 0, 0, 0, 1, 0])));
+    const flat = ways.flat(), covers = flat.map((w) => w.lids), all = covers.flat();
     this.cells = rooms.length;
     this.cellBlock = Int32Array.from(rooms);
-    this.turn = Float64Array.from(rooms.flatMap((i) => turning(blocks[i]!)));
-    this.hull = Float64Array.from(rooms.flatMap((i) => shapes[i]!.hull!.map((v) => v / 1000)));
+    this.turn = Float64Array.from([...rooms.map((i) => blocks[i]!), ...all.map((l) => l.b)].flatMap(turning));
+    this.hull = Float64Array.from([...rooms.map((i) => shapes[i]!.hull!), ...all.map((l) => l.box)].flat(), (v) => v / 1000);
+    this.shut = new Uint8Array(doors.length);
+    this.lidFrom = starts(covers); this.lidDoor = Int32Array.from(all, (l) => l.door); this.lidPast = Uint8Array.from(all, (l) => Number(l.past));
+    const inside = all.map((l) => l.blocks);
+    this.lidBlockFrom = starts(inside); this.lidBlock = Int32Array.from(inside.flat());
     const air = rooms.map((i) => [shapes[i]!.inner!, ...shapes[i]!.gaps.map((g) => g.space)]);
     this.airFrom = starts(air); this.air = Float64Array.from(air.flat(2), (v) => v / 1000);
-    this.wayFrom = starts(ways); this.wayTo = Int32Array.from(ways.flat(), (w) => w.to);
-    this.way = Float64Array.from(ways.flatMap((l) => l.flatMap((w) => w.data)));
+    this.wayFrom = starts(ways); this.wayTo = Int32Array.from(flat, (w) => w.to);
+    this.way = Float64Array.from(flat.flatMap((w) => w.data));
     this.touchFrom = starts(touches); this.touch = Int32Array.from(touches.flat(), (t) => t.block);
+    const row = new Map(all.map((l, i) => [l, i])), hidden = touches.flat().map((t) => t.lids);
+    this.hideFrom = starts(hidden); this.hide = Int32Array.from(hidden.flat(), (l) => row.get(l)!);
     this.reach = Float64Array.from(touches.flatMap((l) => l.flatMap((t) => t.box)));
     this.times = new Uint8Array(this.cells); this.onPath = new Uint8Array(this.cells); this.wide = new Uint8Array(this.cells);
     this.queue = new Int32Array(this.cells);
@@ -250,7 +288,7 @@ export class RoomSight {
     const e = this.eyes, last = 3 * (count - 1);
     this.cx = (e[0]! + e[last]!) / 2; this.cy = (e[1]! + e[last + 1]!) / 2; this.cz = (e[2]! + e[last + 2]!) / 2;
     this.r = Math.hypot(e[0]! - this.cx, e[1]! - this.cy, e[2]! - this.cz) + MARGIN;
-    this.views = this.looks = this.ways = this.outsides = this.queued = 0;
+    this.views = this.looks = this.ways = this.outsides = this.queued = this.stats.shut = 0;
     this.full = false;
     this.seen.set(this.traced); this.times.fill(0); this.onPath.fill(0); this.wide.fill(0);
     this.first();
@@ -328,19 +366,44 @@ export class RoomSight {
     this.note(c, view);
     this.seen[this.cellBlock[c]!] = 1;
     for (let i = this.touchFrom[c]!; i < this.touchFrom[c + 1]!; i++)
-      if (!this.seen[this.touch[i]!] && this.boxIn(this.reach, 8 * i, view)) this.seen[this.touch[i]!] = 1;
+      if (!this.seen[this.touch[i]!] && this.boxIn(this.reach, 8 * i, view) && !this.hidden(i)) this.seen[this.touch[i]!] = 1;
     // A straight line enters a box only once.
     this.onPath[c] = 1;
     for (let i = this.wayFrom[c]!; i < this.wayFrom[c + 1]! && !this.full; i++) {
       const to = this.wayTo[i]!;
       if (to >= 0 ? this.onPath[to] || this.wide[to] : this.outsides > this.limits.outside) continue;
+      const lid = this.lid(i);
+      if (lid >= 0) this.stats.shut++;
+      if (lid >= 0 && !this.lidPast[lid]) continue;
       if (++this.ways > WAYS) { this.full = true; break; }
       const next = this.through(i, view, to < 0);
       if (next < 0) continue;
-      if (to >= 0) this.visit(to, next);
+      if (lid >= 0) this.recess(lid, next);
+      else if (to >= 0) this.visit(to, next);
       else this.open(++this.outsides > this.limits.outside ? 0 : next);
     }
     this.onPath[c] = 0;
+  }
+  /** The closed door that shuts this way, or -1. None while an eye is so near that the picture may cut into the door. */
+  private lid(way: number) {
+    for (let l = this.lidFrom[way]!; l < this.lidFrom[way + 1]!; l++) if (this.closed(l)) return l;
+    return -1;
+  }
+  private closed(l: number) {
+    if (!this.shut[this.lidDoor[l]!]) return false;
+    const h = this.hull, c = this.cells + l, i = 6 * c, x = this.localX(c, this.cx, this.cz), z = this.localZ(c, this.cx, this.cz), y = this.cy;
+    const dx = Math.max(0, h[i]! - x, x - h[i + 3]!), dy = Math.max(0, h[i + 1]! - y, y - h[i + 4]!), dz = Math.max(0, h[i + 2]! - z, z - h[i + 5]!);
+    return dx * dx + dy * dy + dz * dz > (this.r + CLOSE) ** 2;
+  }
+  /** A neighbour's floor or wall that only shows in a doorway of this room, behind its closed door. */
+  private hidden(touch: number) {
+    for (let i = this.hideFrom[touch]!; i < this.hideFrom[touch + 1]!; i++) if (this.closed(this.hide[i]!)) return true;
+    return false;
+  }
+  /** Through a hole with a closed door behind it, only what stands between the two is seen: the door and the sides of the hole. */
+  private recess(lid: number, view: number) {
+    this.note(this.cells + lid, view);
+    for (let i = this.lidBlockFrom[lid]!; i < this.lidBlockFrom[lid + 1]!; i++) this.seen[this.lidBlock[i]!] = 1;
   }
   /** Out of doors nothing is worked out any further: what stands in the view is seen. */
   private open(view: number) {
@@ -451,6 +514,7 @@ function starts(lists: unknown[][]) {
   lists.forEach((l, i) => { out[i + 1] = out[i]! + l.length; });
   return out;
 }
+const framed = (b: Block) => (b.frame ? [b.frame.angle, b.frame.x, b.frame.z].join() : "");
 /** cos, sin and the pivot, in m, as in toPlan. */
 function turning(b: Block) {
   const a = radians(b.frame);
@@ -479,11 +543,58 @@ function hole(b: Block, g: Gap, r: Rect, plus: boolean) {
   out.push(...(g.axis === 0 ? [sign * c!, 0, sign * s!] : g.axis === 1 ? [0, sign, 0] : [-sign * s!, 0, sign * c!]));
   return out;
 }
+/** The doors that shut this hole, as seen by somebody who looks through it the way `plus` says. */
+function lids(b: Block, g: Gap, r: Rect, plus: boolean, solid: Box[], doors: readonly Leaf[], shapes: (Shape | undefined)[]): Lid[] {
+  const out: Lid[] = [];
+  for (const past of [false, true]) for (const [door, leaf] of doors.entries()) {
+    const found = shuts(leaf, b, g, r, past === plus ? 1 : -1, solid);
+    if (!found) continue;
+    const { box, behind } = found, round = box.map((v, k) => v + (k < 3 ? -2 : 2)) as Box, map = plan(b, round), frame = framed(b);
+    const blocks = !past ? [] : shapes.flatMap((s, j) => (s && (s.frame === frame ? s.parts.some((p) => meet(round, p)) : near(map, s.world)) ? [j] : []));
+    out.push({ door, past, b, box, behind, blocks });
+  }
+  return out;
+}
+/**
+ * Whether every line that passes this hole meets the door on that side of it. The door has to cover the whole hole, and all four
+ * sides of the way from the hole to the door have to be solid. Then the box round both, and what lies behind the door's face, else nothing.
+ */
+function shuts(leaf: Leaf, b: Block, g: Gap, r: Rect, side: 1 | -1, solid: Box[]): { box: Box; behind: Box } | undefined {
+  const { axis, at } = g, u = (axis + 1) % 3, v = (axis + 2) % 3, p = toPlan(b.frame, leaf.x, leaf.z, true);
+  const angle = leaf.yaw + (b.frame?.angle ?? 0) / 100, quarter = Math.round(angle / 90), off = Math.abs(angle - 90 * quarter) * (Math.PI / 180);
+  const cos = Math.cos(off), sin = Math.sin(off), thin = Math.min(leaf.w, leaf.d) / 2, long = Math.max(leaf.w, leaf.d) / 2;
+  if (thin < 10) return;
+  // A door that isn't quite square to the wall counts with the largest upright box inside it, half as thick.
+  const t = sin < 1e-9 ? thin : thin / 2, l = sin < 1e-9 ? long : Math.min((long - t * sin) / cos, (thin - t * cos) / sin);
+  const alongX = leaf.w > leaf.d === (quarter % 2 === 0);
+  const size = (a: number, c: number): Box => {
+    const [w, d] = alongX ? [a, c] : [c, a];
+    return [p.x - w, leaf.y - leaf.h / 2, p.z - d, p.x + w, leaf.y + leaf.h / 2, p.z + d];
+  };
+  const box = size(l, t);
+  if (box[u]! > r[0] || box[v]! > r[1] || box[u + 3]! < r[2] || box[v + 3]! < r[3]) return;
+  const from = Math.max(0, side > 0 ? box[axis]! - at : at - box[axis + 3]!), to = side > 0 ? box[axis + 3]! - at : at - box[axis]!;
+  if (to <= 0) return;
+  const lined = (k: number, lo: number, deep: number) => {
+    const o = k === u ? v : u, [a, c] = k === u ? [r[1], r[3]] : [r[0], r[2]];
+    return !deep || !holes([a, Math.min(at, at + side * deep), c, Math.max(at, at + side * deep)],
+      solid.filter((q) => q[k]! <= lo && q[k + 3]! >= lo + 1).map((q): Rect => [q[o]!, q[axis]!, q[o + 3]!, q[axis + 3]!])).length;
+  };
+  // Where the door only just reaches the side, that side has to go on along the whole door, or a crack would show.
+  for (const [k, edge, sign] of [[u, r[0], -1], [u, r[2], 1], [v, r[1], -1], [v, r[3], 1]] as const) {
+    const lo = sign < 0 ? edge - 1 : edge, over = sign < 0 ? edge - box[k]! : box[k + 3]! - edge;
+    if (!(over >= 5 ? lined(k, lo, from) : lined(k, lo, to))) return;
+  }
+  const behind = [...box] as Box;
+  behind[axis] = Math.min(at, at + side * to); behind[axis + 3] = Math.max(at, at + side * to);
+  behind[u] = r[0]; behind[v] = r[1]; behind[u + 3] = r[2]; behind[v + 3] = r[3];
+  return { box: join(size(long * cos + thin * sin, thin * cos + long * sin), behind), behind };
+}
 function shape(b: Block, list: Part[], flight: Part[] = []): Shape {
   const parts = [...list, ...flight].map(boxOf), solid = list.filter((p) => !p.detail).map(boxOf);
   if (b.roof) parts.push([b.x, b.y + b.h, b.z, b.x + b.w, b.y + b.h + roofHeight(b), b.z + b.d]);
   const all = parts.reduce<Box | undefined>(join, undefined)!;
-  const out: Shape = { b, frame: b.frame ? [b.frame.angle, b.frame.x, b.frame.z].join() : "", parts, solid, all, world: plan(b, all), gaps: [] };
+  const out: Shape = { b, frame: framed(b), parts, solid, all, world: plan(b, all), gaps: [] };
   if (b.type !== "room") return out;
   const t = b.thickness, base = Math.max(t, b.base ?? t), cap = b.lid ?? (b.roof ? 180 : 0);
   const hull: Box = [b.x, b.y - base, b.z, b.x + b.w, b.y + b.h + cap, b.z + b.d];

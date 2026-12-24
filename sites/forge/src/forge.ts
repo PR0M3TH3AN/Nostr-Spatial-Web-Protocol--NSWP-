@@ -3125,7 +3125,7 @@ export class Forge {
         const sky=this.blockout.atmosphere;
         // Only the visitor's own picture leaves rooms out, never a reflection, a thumbnail or the editor's table.
         const own=renderer.xr.isPresenting ? camera===renderer.xr.getCamera() : !renderer.getRenderTarget();
-        const sight=this.blockout.look(camera, own && this.playing && !this.view.active && !this.bench?.active && !preview);
+        const sight=this.blockout.look(camera, own && this.playing && !this.view.active && !this.bench?.active && !preview, this.fx.doors);
         const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity, sight);
         this.roomDraws.begin(this.group, sight, !sky.terrainShadowsCached());
         this.terrainBatches.begin(this.group,this.tiles && sky.terrainShadowsCached() ? frustum : undefined);

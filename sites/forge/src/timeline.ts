@@ -205,6 +205,10 @@ export class Motion {
     }
     if (this.rotation) this.rotation.y = this.site.kind === "Gust" ? (this.turn * Math.PI) / 180 : this.yaw;
   }
+  /** At rest where the recipe puts it, which is closed for a door. False from the first moment of its way until it is back. */
+  get resting() {
+    return this.time === 0 && this.turn === 0 && this.target.equals(this.origin);
+  }
   clear(x: number, y: number, z: number, h: number) {
     const p = this.target,
       s = this.site;

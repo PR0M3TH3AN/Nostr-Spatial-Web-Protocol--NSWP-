@@ -26,6 +26,7 @@ import type { Land } from "./coast.js";
 import { viewCentre } from "./editor-eye.js";
 import { RoomSight } from "./room-sight.js";
 import { Leading, drawnFirst } from "./room-draws.js";
+import type { Motion } from "./timeline.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
 import { settle } from "./voxel/skins.js";
@@ -70,6 +71,7 @@ function overlaps(b: THREE.Box3, x: number, z: number) {
 
 const up = new THREE.Vector3(0, 1, 0);
 const noSkins = [0, 0, 0, 0, 0, 0];
+const noDoors: readonly Motion[] = [];
 const boxOf = (p: Part) =>
   new THREE.Box3(
     new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(0.001),
@@ -1044,13 +1046,14 @@ export class Blockout {
   private sightAt=-1;
   private unsplit=true;
   /** Before the picture is drawn, once for both eyes. Nothing when every room has to be drawn. Always followed by looked(). */
-  look(camera:THREE.Camera, walking:boolean) {
+  look(camera:THREE.Camera, walking:boolean, doors:readonly Motion[]=noDoors) {
     const s=this.sight;
     if(!s.on || !walking || this.roofs.cutaway || this.groundCutaway || this.masked.length){
       s.stats.all=s.on?"editing":"off";
       return;
     }
-    if(this.sightAt!==this.structureRevision && !this.prepareSight(camera))return;
+    if((this.sightAt!==this.structureRevision || this.sightDoors!==doors) && !this.prepareSight(camera,doors))return;
+    for(let i=0;i<doors.length;i++)s.shut[i]=doors[i].resting?1:0;
     s.stats.pieces=s.stats.piecesAll=this.boxes.count;
     if(!s.look(camera,this.sightInverse.copy(this.model.matrixWorld).invert()))return;
     if(s.settle() || this.unsplit){
@@ -1067,9 +1070,10 @@ export class Blockout {
     for(const l of this.roofs.leading)l.use=-1;
   }
   private readonly sightInverse=new THREE.Matrix4();
-  private sightSteps?:{at:number;next:Generator<void,void>};
+  private sightDoors:readonly Motion[]=noDoors;
+  private sightSteps?:{at:number;doors:readonly Motion[];next:Generator<void,void>};
   /** Works out a new building's holes, 1.5 ms in each frame, from when somebody stands in it. Until then all of it is drawn. */
-  private prepareSight(camera:THREE.Camera) {
+  private prepareSight(camera:THREE.Camera, doors:readonly Motion[]) {
     const s=this.sight,at=this.structureRevision;
     viewCentre(camera,this.tmp);
     this.model.worldToLocal(this.tmp);
@@ -1077,11 +1081,13 @@ export class Blockout {
     for(const r of this.ranges)if(r.bounds.distanceToPoint(this.tmp)<.1){inside=true;break;}
     s.stats.all=inside?"getting ready":"outside";
     if(!inside)return false;
-    if(this.sightSteps?.at!==at)this.sightSteps={at,next:s.steps(this.state.blocks,this.state.joints,this.state.stairs)};
+    if(this.sightSteps?.at!==at || this.sightSteps.doors!==doors)this.sightSteps={at,doors,next:s.steps(this.state.blocks,this.state.joints,this.state.stairs,
+      doors.map(({origin:o,site:{w,h,d,yaw}})=>({x:Math.round(o.x*1000),y:Math.round(o.y*1000),z:Math.round(o.z*1000),w,h,d,yaw})))};
     const end=performance.now()+1.5;
     while(performance.now()<end)if(this.sightSteps.next.next().done){
       this.sightSteps=undefined;
       this.sightAt=at;
+      this.sightDoors=doors;
       this.unsplit=true;
       return true;
     }
