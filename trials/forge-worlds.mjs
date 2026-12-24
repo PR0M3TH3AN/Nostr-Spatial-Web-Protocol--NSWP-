@@ -165,6 +165,71 @@ try {
   await e.button("Open world").click();
   await e.page.waitForFunction((r) => window.__nswpTest.state.forge.root === r, second, { timeout: 30000 });
   console.log("a large world is saved while building goes on, what was changed meanwhile follows, and another browser opens it");
+
+  // Deleted for good. From here on the relays keep the newest save of each address only, as real ones do.
+  kept.replaces = true;
+  /** The pieces that aren't emptied. */
+  const standing = () => [...kept.db.values()].filter((e) => e.kind === 37304 && e.content.length > 400 && kept.slotOf(e.id)?.startsWith("fg-v-")).map((e) => e.id).sort();
+  const ready = (page) => page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 40000 });
+  /** The yes never stands where the press before it was, whichever world it is about, and that place is the way out. */
+  async function places(g, name) {
+    for (const n of [0, 1]) {
+      const opener = g.button("Delete for good…").nth(n), yes = g.button(/^Delete (Old mill|Meadow) for good$/), signed = kept.db.size;
+      await opener.scrollIntoViewIfNeeded();
+      const was = await opener.boundingBox();
+      await opener.click();
+      await yes.waitFor();
+      const at = await yes.boundingBox(), out = await g.button("Keep it").last().boundingBox();
+      assert.ok(at.y >= was.y + was.height || at.y + at.height <= was.y, name + ": the yes stands where the question was opened");
+      assert.ok(Math.abs(out.y - was.y) < 3, name + ": the way out isn't where the question was opened: " + was.y + ", " + out.y);
+      await g.shot("for-good-" + name + "-" + n);
+      await g.page.mouse.click(was.x + was.width / 2, was.y + was.height / 2);
+      await yes.waitFor({ state: "detached" });
+      assert.equal(kept.db.size, signed);
+    }
+  }
+  const g = await open({ width: 1180, height: 900 }), full = standing();
+  for (const world of ["Old mill", "Meadow"]) {
+    await g.button(new RegExp("^" + world + " ·")).click();
+    await g.button("Delete world…").click();
+    await g.button("Delete world").click();
+    await g.says("Deleted " + world + " · Deleted worlds can bring it back for 30 days");
+  }
+  await g.button("Deleted worlds · 2").click();
+  await places(g, "computer");
+  const h = await open({ width: 390, height: 844 });
+  await h.button("Deleted worlds · 2").click();
+  await places(h, "phone");
+  assert.deepEqual(standing(), full);
+  // Closed in the middle: the next visit goes on by itself.
+  kept.slow = 500;
+  await g.button("Delete for good…").first().click();
+  await g.says(/^Delete Meadow for good\? Its 2 versions leave your account on all your devices and free about .* That can't be undone/);
+  await g.button("Delete Meadow for good").click();
+  await g.says(/^Deleting Meadow for good: 1 of 2 versions\./);
+  await g.shot("for-good-going");
+  await g.page.reload();
+  await ready(g.page);
+  assert.ok(standing().length < full.length);
+  kept.slow = 0;
+  await g.page.waitForFunction(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note?.includes("Meadow is deleted for good"), null, { timeout: 90000 });
+  const left = standing();
+  // A phone that had the old list open: bringing it back is refused there, and the other deleted world still comes back.
+  await h.button(/^Meadow · deleted/).click();
+  await h.says("This world was deleted for good.");
+  await h.button(/^Old mill · deleted/).click();
+  await h.says("Old mill is back in My Worlds");
+  const k = await open({ width: 1180, height: 900 });
+  await k.button(/^Old mill ·/).waitFor();
+  assert.equal(await k.button(/^Meadow ·/).count() + await k.button(/^Deleted worlds/).count(), 0);
+  for (const world of ["Harbour", "Lighthouse", "Old mill"]) {
+    await k.button(new RegExp("^" + world + " ·")).click();
+    await k.button("Open world").click();
+    await k.page.waitForFunction((w) => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note.startsWith("Opened " + w), world);
+    await k.page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click();
+  }
+  assert.deepEqual(standing(), left);
+  console.log("a world is deleted for good after its own question, goes on after a break, stays away, and the others open");
   assert.deepEqual(errors, []);
   console.log("forge worlds: all checks passed");
 } finally {

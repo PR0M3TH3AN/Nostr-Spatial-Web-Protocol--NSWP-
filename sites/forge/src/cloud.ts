@@ -738,7 +738,8 @@ export class Cloud {
       const last = left[0] ?? tip;
       await this.put(slot(world), JSON.stringify({ event: last.event, root: last.root, world, gone: tip.gone, ...(left.length ? { rows: await packIndex(left) } : {}) }));
     }
-    await this.writeOlder((o) => { const at = o.ended.find((e) => e.world === world)?.at; return { ...o, ended: withEnded(o, world, end.tip && !left.length && at ? { at, done: true } : undefined) }; });
+    // There is room again: no earlier day goes for the next save.
+    await this.writeOlder((o) => { const at = o.ended.find((e) => e.world === world)?.at; return { ...o, full: going.length ? 0 : o.full, ended: withEnded(o, world, end.tip && !left.length && at ? { at, done: true } : undefined) }; });
     return true;
   }
   /** Every piece of a version let go becomes nearly nothing. Never one whose slots hold something else by now, or that is wanted. */
