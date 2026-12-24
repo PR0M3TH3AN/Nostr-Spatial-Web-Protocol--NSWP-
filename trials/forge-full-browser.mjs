@@ -244,6 +244,8 @@ try {
   const quietly = sent();
   await f.page.waitForTimeout(6000);
   check("nothing of it is sent without a press, and the old note is gone", sent() === quietly && !(await shelf()).length && !(await look(four.side)).small[prefix + "sending"], { before: quietly, now: sent(), shelf: (await shelf()).length });
+  await f.page.getByRole("button", { name: "Worlds", exact: true }).first().click();
+  await f.page.waitForTimeout(600);
   await f.picture("full-4-behind");
   await f.press("fg-behind-save");
   got = await until(shelf, (all) => all.length > 0, 60000);
@@ -261,6 +263,8 @@ try {
   const calm = sent();
   await f.page.waitForTimeout(3000);
   check("nothing of it is sent", sent() === calm && (await shelf()).length === 1);
+  await f.page.getByRole("button", { name: "Worlds", exact: true }).first().click();
+  await f.page.waitForTimeout(600);
   await f.picture("full-5-stayed");
   await f.press("fg-stayed-open");
   got = await until(() => f.label("fg-behind-line"), Boolean, 30000);
