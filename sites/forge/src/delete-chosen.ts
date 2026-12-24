@@ -6,6 +6,7 @@ import { corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
 import { removeBrush } from "./voxel/joints.js";
 import { chosenCut, hosts, readGone, type Host } from "./voxel/openings.js";
+import { dropSkins } from "./voxel/skins.js";
 import { contains, knots, nearest } from "./voxel/sketch.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
@@ -45,6 +46,7 @@ function unhang(s: Studio, hung: (p: Place) => boolean) {
 export function deleteWall(s: Studio, index: number, wall: Host) {
   const before = s.blocks[index], room: Block = { ...before, gone: [...(before.gone ?? []), wall], openings: before.openings?.filter((o) => o.wall !== wall) };
   if (!room.openings?.length) delete room.openings;
+  dropSkins(room, wall);
   room.gone = readGone(room);
   s.blocks[index] = room;
   unhang(s, (p) => hangsOn(before, p, wall));

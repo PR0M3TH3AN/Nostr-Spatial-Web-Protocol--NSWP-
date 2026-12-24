@@ -14,6 +14,8 @@ export type Solid = {
   top: number;
   support: boolean;
   levels?: number[];
+  /** The wall of a room it is a part of. */
+  wall?: number;
 };
 export const stairCount = (rise: number) => Math.ceil(rise / 200);
 export const MAX_KNOTS = 24;
@@ -179,7 +181,7 @@ export function smooth(points: Point[]) {
   }
   return points;
 }
-function sides(line: Point[], width: number, closed: boolean) {
+export function sides(line: Point[], width: number, closed: boolean) {
   const n = line.length;
   const normals = line.map((a, i): Point => {
     const b = line[(i + 1) % n],
@@ -240,7 +242,7 @@ export function fitTrail(b: Block, height: Ground) {
   else delete b.sketch.grades;
 }
 // The outside of an edge is determined by the winding, including inside a recess.
-function winding(pts: Point[]) {
+export function winding(pts: Point[]) {
   return Math.sign(pts.reduce((area, p, i) => area + cross([0, 0], p, pts[(i + 1) % pts.length]), 0));
 }
 function edgeFrame(pts: Point[], i: number, sign: number) {
@@ -289,6 +291,7 @@ function shell(b: Block, pts: Point[]) {
       : pts;
   const out: Solid[] = [{ rim, bottom: y - Math.max(t, b.base ?? 0), top: y, support: true, role: "foundation" }];
   for (let i = 0; i < pts.length; i++) {
+    const first = out.length;
     const { length, at } = edgeFrame(pts, i, sign);
     const door = i === b.sketch!.entrance;
     const steps = () => {
@@ -368,6 +371,7 @@ function shell(b: Block, pts: Point[]) {
       out.push({ rim: [prevL, d, e, prevR], bottom: y, top: y + h, support: false });
       steps();
     }
+    if (b.skins) for (let k = first; k < out.length; k++) if (!out[k].role) out[k].wall = i;
     if (b.trim) {
       const band = b.profile === "hull" ? 180 : 95;
       box(0, half, length, 95, h - band, h, "band");

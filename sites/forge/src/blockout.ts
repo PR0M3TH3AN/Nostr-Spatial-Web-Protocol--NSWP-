@@ -27,6 +27,8 @@ import { viewCentre } from "./editor-eye.js";
 import { RoomSight } from "./room-sight.js";
 import { Leading, drawnFirst } from "./room-draws.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
+import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
+import { settle } from "./voxel/skins.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import {plantHeight,design,specimenLimit} from "./growth.js";
@@ -65,6 +67,7 @@ function overlaps(b: THREE.Box3, x: number, z: number) {
 }
 
 const up = new THREE.Vector3(0, 1, 0);
+const noSkins = [0, 0, 0, 0, 0, 0];
 const boxOf = (p: Part) =>
   new THREE.Box3(
     new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(0.001),
@@ -72,7 +75,7 @@ const boxOf = (p: Part) =>
   );
 
 /** Recipe-space grid. Box faces and the terrain share a metre. Fade subpixel lines by footprint in each eye. */
-function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"]) {
+function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"],skins?:SkinTable) {
   const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
   mat.onBeforeCompile = (shader) => {
@@ -80,8 +83,9 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
     if(building) shader.uniforms.forgeTile={value:surfaceTile()};
+    if(skins) Object.assign(shader.uniforms,skins.uniforms);
     shader.vertexShader =
-      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") +
+      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") + (skins ? skinPars(instanced) : "") +
       "varying vec3 coord;\nvarying vec3 axis;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
@@ -90,7 +94,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
           // Measure in the brush plane so an oblique wall still has metre marks.
           coord.xz=planCenter+position.xz*vec2(length(instanceMatrix[0].xz),length(instanceMatrix[2].xz));
           coord.y=instanceMatrix[3].y+position.y*instanceMatrix[1].y;
-        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;"),
+        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins ? skinVertex(instanced) : ""),
       );
     shader.fragmentShader =
       (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
@@ -126,7 +130,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
       );
     if(coat) shader.fragmentShader=shader.fragmentShader
       .replace("#include <alphamap_fragment>",`
-        int coatSlot=surfaceKind>=8.?8:7;
+        ${building?slotGLSL:"int coatSlot=7;"}
         float coatWeight=1.;
         float coatShade=1.;
         float stackWeight=1.;
@@ -185,8 +189,10 @@ export class Blockout {
   captureObjects(){return [this.boxes,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
+  /** Materials of single walls, floors and ceilings. */
+  readonly skins=new SkinTable();
   get materialAtlas(){return this.cladding.atlas;}
-  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true,this.cladding));
+  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true,this.cladding,undefined,this.skins));
   private readonly preview = new SketchLayer(true);
   readonly alignment=new Alignment();
   tracing=false;
@@ -782,7 +788,7 @@ export class Blockout {
   private target = new THREE.Vector3();
   private readonly ground = gridMaterial(false,this.guides,false,undefined,this.cladding.shade);
   private readonly wornGrid = weathered(gridMaterial(false,this.guides), true,this.cladding);
-  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding), MAX_BLOCKS * MAX_PARTS);
+  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding,undefined,this.skins), MAX_BLOCKS * MAX_PARTS);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
   private readonly lightGuides = new LightGuides();
@@ -911,11 +917,12 @@ export class Blockout {
     const paint=s.paint??original;
     return {...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
   }
+  private keyOf(s:Studio,palette:Paint){return JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange,...skinColors(s)]);}
   *stageStructures(s:Studio){
     // Traced sketches own live geometry and stay on the synchronous path.
     if(s.blocks.some(b=>b.sketch))return;
     const palette=this.palette(s);
-    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
+    const key=this.keyOf(s,palette);
     if(key===this.structureKey)return;
     const install=yield* this.buildStructures(s,palette,true);
     return {key,install};
@@ -948,7 +955,7 @@ export class Blockout {
       }
       this.scene.background = s.atmosphere ? this.water.sky : new THREE.Color(s.sky);
     }
-    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
+    const key=this.keyOf(s,palette);
     const changed=this.structureKey!==key;
     if(changed) {
       this.plantingDirty=true;
@@ -984,9 +991,29 @@ export class Blockout {
   private owners = new Uint16Array(0);
   // Share the existing instanced draw. A distant enclosed room keeps its
   // original roof and a single shell, while physics keeps every opening.
-  private shells=new Map<number,{bounds:THREE.Box3;far:boolean; rooms:{index:number;lead:number;proxy:THREE.Matrix4;original:THREE.Matrix4}[]}>();
+  private shells=new Map<number,{bounds:THREE.Box3;far:boolean; rooms:{index:number;lead:number;proxy:THREE.Matrix4;original:THREE.Matrix4;skins?:{far:number[];near:number[]}}[]}>();
   get distantRooms(){let n=0;for(const c of this.shells.values())if(c.far)n+=c.rooms.length;return n;}
   private trim: {start:number; end:number; bounds:THREE.Box3; visible:boolean}[] = [];
+  // Everything that moves with a box from slot to slot.
+  private lanes:THREE.BufferAttribute[]=[];
+  private skinUp?:THREE.InstancedBufferAttribute;
+  private skinDown?:THREE.InstancedBufferAttribute;
+  private setSkin(slot:number,six:number[]){
+    this.skinUp!.setXYZ(slot,six[0]!,six[1]!,six[2]!);
+    this.skinDown!.setXYZ(slot,six[3]!,six[4]!,six[5]!);
+  }
+  /** Ceilings with a material of their own, by part. They go with the roofs. */
+  private panels:{part:number;index:number;matrix:THREE.Matrix4}[]=[];
+  private readonly nothing=new THREE.Matrix4().makeScale(0,0,0);
+  private hangPanels(){
+    if(!this.panels.length)return;
+    for(const p of this.panels){
+      const slot=this.slots[p.part];
+      this.boxes.setMatrixAt(slot,this.roofs.cutaway||this.masked.includes(p.index)?this.nothing:p.matrix);
+      this.boxes.instanceMatrix.addUpdateRange(slot*16,16);
+    }
+    this.boxes.instanceMatrix.needsUpdate=true;
+  }
   private swapSlots(a:number,b:number) {
     if (a===b) return;
     const left=this.owners[a], right=this.owners[b];
@@ -994,7 +1021,7 @@ export class Blockout {
     this.slots[right]=a;
     this.owners[a]=right;
     this.owners[b]=left;
-    for (const attr of [this.boxes.instanceMatrix,this.boxes.instanceColor!,this.finishKind,this.planCenter]) {
+    for (const attr of this.lanes) {
       const data=attr.array, width=attr.itemSize;
       for(let i=0;i<width;i++){
         const temp=data[a*width+i];
@@ -1116,12 +1143,13 @@ export class Blockout {
         if(!this.masked.includes(room.index))this.boxes.setMatrixAt(slot,matrix);
         this.tmp.setFromMatrixPosition(matrix).applyMatrix4(this.ranges[room.index].inverse);
         this.planCenter.setXY(slot,this.tmp.x,this.tmp.z);
+        if(room.skins)this.setSkin(slot,far?room.skins.far:room.skins.near);
         first=Math.min(first,slot);
       }
     }
     if(first<Infinity)this.unsplit=true;
     if (first<this.boxes.count) {
-      for (const attr of [this.boxes.instanceMatrix,this.boxes.instanceColor!,this.finishKind,this.planCenter]) {
+      for (const attr of this.lanes) {
         // Keep outstanding drag/mask ranges until the renderer consumes them.
         attr.addUpdateRange(first*attr.itemSize,(this.boxes.count-first)*attr.itemSize);
         attr.needsUpdate=true;
@@ -1138,7 +1166,9 @@ export class Blockout {
     const finishKind=staged?new THREE.InstancedBufferAttribute(new Uint8Array(capacity),1):this.finishKind;
     const colliders:typeof this.colliders=[],ranges:typeof this.ranges=[],trim:typeof this.trim=[];
     const shells:typeof this.shells=new Map();
-    if(!staged)this.sketches.reset();
+    const rows=s.blocks.some(b=>b.skins)?new SkinRows(s.paint):undefined,faces:number[]=[],panels:typeof this.panels=[];
+    const six=[0,0,0,0,0,0];
+    if(!staged){this.sketches.reset();this.sketches.rows=rows;}
     const ports = sockets(s.blocks, s.joints);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
     let i = 0;
@@ -1154,6 +1184,7 @@ export class Blockout {
         continue;
       }
       let hasTrim=false;
+      const dressed=rows&&b.skins?new RoomSkins(b,rows):undefined;
       for (const piece of architecture(b, ports[index])) {
         const box = boxOf(piece);
         const ceiling = !!b.roof && piece.y === b.y + b.h;
@@ -1161,10 +1192,18 @@ export class Blockout {
         const optional=piece.detail && !piece.glow;
         hasTrim ||= !!optional;
         colliders.push({ box, index, floor: !!piece.support, ramp:piece.ramp, upper:piece.upper, detail: piece.detail, ceiling, optional });
-        if (ceiling || (piece.upper && this.groundCutaway)) matrix.makeScale(0,0,0);
+        const hung=ceiling&&hasCeiling(b)?ceilingPanel(b):undefined;
+        if(hung){
+          const box=boxOf(hung);
+          matrix.makeScale(hung.w/1000,hung.h/1000,hung.d/1000).setPosition(box.getCenter(this.tmp));
+          panels.push({part:i,index,matrix:matrix.clone().premultiply(plan)});
+        }
+        else if (ceiling || (piece.upper && this.groundCutaway)) matrix.makeScale(0,0,0);
         else matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
         boxes.setMatrixAt(i, matrix.premultiply(plan));
-        planCenter.setXY(i,(piece.x+piece.w/2)/1000,(piece.z+piece.d/2)/1000);
+        const placed=hung??piece;
+        planCenter.setXY(i,(placed.x+placed.w/2)/1000,(placed.z+placed.d/2)/1000);
+        if(rows)faces.push(...(dressed?.box(piece,six)??noSkins));
         finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
         color.setHex(piece.accent ? accent : primary);
         if (b.profile && piece.accent && !piece.glow) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
@@ -1188,7 +1227,7 @@ export class Blockout {
           if(!shells.has(id))shells.set(id,{bounds:new THREE.Box3(),far:false,rooms:[]});
           const cell=shells.get(id)!;
           cell.bounds.union(bounds);
-          cell.rooms.push({index,lead,original,proxy});
+          cell.rooms.push({index,lead,original,proxy,...(rows?{skins:{near:faces.slice(lead*6,lead*6+6),far:dressed?dressed.shell([]):noSkins}}:{})});
         }
       }
       if(staged)yield;
@@ -1200,6 +1239,7 @@ export class Blockout {
       this.colliders=colliders;
       this.ranges=ranges;
       this.nearbyBlocks=this.indexBlocks();
+      this.panels=panels;
       if(staged){
         this.sketches.reset();
         this.boxes.instanceMatrix.array.set(boxes.instanceMatrix.array.subarray(0,i*16));
@@ -1217,13 +1257,24 @@ export class Blockout {
       });
       this.roofs.finish();
       this.sketches.finish();
+      this.skins.install(rows);
+      if(rows&&!this.skinUp){
+        // Only a world with such a wall keeps these: 16 bytes a box. Four numbers where three are read keep them aligned.
+        const lane=()=>new THREE.InstancedBufferAttribute(new Uint16Array(MAX_BLOCKS*MAX_PARTS*4),4);
+        this.boxes.geometry.setAttribute("skinUp",this.skinUp=lane());
+        this.boxes.geometry.setAttribute("skinDown",this.skinDown=lane());
+      }
+      if(rows)for(let j=0;j<i;j++){for(let k=0;k<6;k++)six[k]=faces[j*6+k];this.setSkin(j,six);}
       if (this.slots.length<i) {
         this.slots=new Uint16Array(i);
         this.owners=new Uint16Array(i);
       }
       for(let j=0;j<i;j++)this.slots[j]=this.owners[j]=j;
       this.boxes.count = i;
-      for (const attr of [this.finishKind, this.planCenter]) {
+      const own=rows?[this.skinUp!,this.skinDown!]:[];
+      if(this.boxes.instanceColor)this.lanes=[this.boxes.instanceMatrix,this.boxes.instanceColor,this.finishKind,this.planCenter,...own];
+      this.hangPanels();
+      for (const attr of [this.finishKind, this.planCenter, ...own]) {
         attr.clearUpdateRanges();
         if (i) attr.addUpdateRange(0,i * attr.itemSize);
         attr.needsUpdate = true;
@@ -1459,6 +1510,7 @@ export class Blockout {
     this.sketches.cutaway(hide);
     this.preview.cutaway(hide);
     for (const mesh of this.roofs.meshes) mesh.visible = !hide && mesh.count > 0;
+    this.hangPanels();
   }
   // Intersect only the small analytic brush boxes. During a drag use the plane through its first point.
   private readonly contact=new THREE.Vector3();
@@ -1832,7 +1884,7 @@ export class Blockout {
             this.lastKnot=[x,z];
             const p=toPlan(selected.frame,x,z,true), line=knots(selected);
             line[this.handles.active]=[Math.round(p.x),Math.round(p.z)];
-            b=reshape(selected,line);
+            b=settle(selected,reshape(selected,line));
             if (this.follow && this.terrain) fitTrail(b,this.terrain);
           }
         } else if (this.handles.active === "move") {
@@ -1980,6 +2032,7 @@ export class Blockout {
         this.maskPart(i,hide,plan);
       }
     }
+    this.hangPanels();
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
