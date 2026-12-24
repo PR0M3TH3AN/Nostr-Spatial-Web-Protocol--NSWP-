@@ -33,7 +33,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
-import { Late, Signings, unconfirmed, Unsent, type Wanted } from "./sending.js";
+import { Late, Signings, unconfirmed, Unsent, type Wanted, Full } from "./sending.js";
 import {
   checked,
   Library,
@@ -513,7 +513,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         const at = e.after && new Date(e.after).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
         if (e.after) later = (e.after - Date.now()) / 1000;
         tries++;
-        sendingNow = safeHere(root) + (at ? "BitLogin takes more saves at " + at + ". The rest goes on by itself." : "Still sending " + next.info.name + " to your account.");
+        sendingNow = safeHere(root) + (e instanceof Full ? "Your account has no more room, and Save to Files keeps a second copy. It tries again at " + at + "." : at ? "BitLogin takes more saves at " + at + ". The rest goes on by itself." : "Still sending " + next.info.name + " to your account.");
       } else {
         list.drop(world);
         inHand.delete(root);

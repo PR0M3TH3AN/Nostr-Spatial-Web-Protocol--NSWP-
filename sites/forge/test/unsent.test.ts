@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
 import { Cloud, storageSize, type Going } from "../src/cloud.js";
 import { id, MAX_BYTES, pack, thumbnail, unpack, type Document, type Entry } from "../src/library.js";
-import { Late, Signings, unconfirmed, Unsent } from "../src/sending.js";
+import { Full, Late, saysFull, Signings, unconfirmed, Unsent } from "../src/sending.js";
 import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 import { studio } from "../src/voxel/studio.js";
 
@@ -14,7 +14,7 @@ afterEach(() => vi.useRealTimers());
 /** An account whose relay can lose or hide some of what it is sent; the browser's storage lives on from page to page. */
 function setup() {
   const db = new Map<string, NostrEvent>(), kept = new Map<string, string>(), signed: string[] = [];
-  const net = { db, signed, sent: 0, lose: (_: string) => false, hide: (_: string) => false, refuse: () => false };
+  const net = { db, signed, sent: 0, lose: (_: string) => false, hide: (_: string) => false, refuse: () => false, answer: "error: slow" };
   const say = (urls: string[], s: string) => ({ relays: Object.fromEntries(urls.map((u) => [u, s])) });
   const slotOf = (e: NostrEvent) => openSave(e, { conversationKey, world: origin, pubkey })!.slot;
   const signer = {
@@ -34,7 +34,7 @@ function setup() {
   };
   const publish = async (urls: string[], e: NostrEvent) => {
     net.sent++;
-    if (net.lose(slotOf(e))) return say(urls, "error: slow");
+    if (net.lose(slotOf(e))) return say(urls, net.answer);
     db.set(getTagValue(e, "d")!, e);
     return say(urls, "ok");
   };
@@ -271,4 +271,18 @@ test("a world of the full file size can be unpacked where nothing in it packs", 
   expect(packed.length).toBeGreaterThan(MAX_BYTES);
   expect(Math.ceil(packed.length / 30500)).toBeLessThanOrEqual(48);
   expect(Buffer.compare(await unpack(packed), text)).toBe(0);
+});
+
+test("no room in the account: it says so at once and asks again in an hour, and one relay with room is enough", async () => {
+  const { net, page, unsent } = setup(), doc = await world(4000);
+  net.answer = "restricted: your 5 MB on BitRelay is full. Delete old records at https://relay.test/account";
+  net.lose = () => true;
+  const got = await page().save(doc, []).then(() => null, (e: unknown) => e as Late);
+  expect(got).toBeInstanceOf(Full);
+  expect(got!.after! - Date.now()).toBeGreaterThan(3500_000);
+  expect(unsent.of(doc.info.world)).toBeTruthy();
+  net.lose = () => false;
+  expect((await page().save(doc, []))[0]!.root).toBe(doc.info.root);
+  expect(["restricted: storage-full", "restricted: the relay is full; we're adding room", "blocked: quota exceeded"].every(saysFull)).toBe(true);
+  expect(["ok", "error: slow", "rate-limited: too many notes", "restricted: sign in first", "error: not sent"].some(saysFull)).toBe(false);
 });

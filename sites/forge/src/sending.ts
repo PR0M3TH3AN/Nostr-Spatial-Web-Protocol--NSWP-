@@ -25,6 +25,14 @@ export class Late extends Error {
     super(words);
   }
 }
+/** No relay took it, and at least one said the account has no more room: asking again soon wouldn't help. */
+export class Full extends Late {
+  constructor() {
+    super("The relays that keep your account have no more room.", Date.now() + HOUR);
+  }
+}
+/** A relay's answer that says so, as BitRelay ("restricted: your 5 MB on BitRelay is full…") and others word it. */
+export const saysFull = (answer: string) => /^(restricted|blocked|error|invalid): .*(\bfull\b|quota|out of (space|storage)|storage limit)/i.test(answer);
 
 const HOUR = 3600_000;
 /** When this browser last had saves signed, for an hour: BitLogin counts them, and doesn't say how many are left. */

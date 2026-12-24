@@ -26,7 +26,7 @@ import {
   type NostrEvent,
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
-import { Late, Signings, type Sending, type Unsent } from "./sending.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysFull } from "./sending.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
 import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
@@ -369,10 +369,16 @@ export class Cloud {
     if (piece) signedHere.set(mine, { event: e, data });
     // Relays can say they took it before they show it. Ask again, and send the same one again. Never sign a second.
     let took = false;
+    const heard: string[] = [], publish: typeof publishEvent = async (...a) => {
+      const got = await this.publish(...a);
+      heard.push(...Object.values(got.relays));
+      return got;
+    };
     for (const [n, wait] of this.waits.entries()) {
       if (wait) await this.rest(wait);
       this.check();
-      if (!took || n > 2) took = (await sendWell(e, { own: this.own, usual: DEFAULT_RELAYS, publish: this.publish, query: this.query })).took > 0 || took;
+      if (!took || n > 2) took = (await sendWell(e, { own: this.own, usual: DEFAULT_RELAYS, publish, query: this.query })).took > 0 || took;
+      if (!took && heard.some(saysFull)) throw new Full();
       if (!took) continue;
       const back = await this.read({ "#d": [d], limit: 4 }).then((all) => all[0], () => undefined);
       this.check();
