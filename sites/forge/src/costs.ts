@@ -20,6 +20,9 @@ const boxes: readonly Switch[] = ["wall", "solid", "cut"];
 /** Seconds counted in a step. */
 export const costS = (what: Switch) => (boxes.includes(what) ? 6 : 10);
 
+/** How many seconds of a page show nothing but one color to both eyes, each step with the second it settles. Somebody who isn't told takes the headset off. */
+export const goneS = (page: CostPage) => page.stops.flatMap((s) => s.steps).filter((what) => what === "hidden" || boxes.includes(what)).reduce((n, what) => n + costS(what) + 1, 0);
+
 /** `out`: the switch wasn't in place all the time, so the step says nothing. */
 export type CostStep = SizeStep & { what: Switch; out?: true };
 export type CostPart = Omit<SizePart, "steps"> & { shadows: boolean; steps: CostStep[] };

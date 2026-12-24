@@ -1,8 +1,9 @@
 import { expect, it, vi } from "vitest";
 import * as T from "three";
-import { boxSaves, costAnswers, costLines, costPages, costS, costsBefore, costsChanged, costSaves, costSent, costUneven, costVerdict, type CostPart, type Switch } from "../src/costs.js";
+import { boxSaves, costAnswers, costLines, costPages, costS, costsBefore, costsChanged, costSaves, costSent, costUneven, costVerdict, goneS, type CostPart, type Switch } from "../src/costs.js";
 import { change, CostSwitches, halfSums } from "../src/cost-switches.js";
 import { costReport, pairedOf } from "../src/speed-report.js";
+import type { Ran } from "../src/ran.js";
 import { TerrainMesh } from "../src/visibility.js";
 
 vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "b".repeat(32) }));
@@ -90,16 +91,23 @@ it("multiplies each second's time by that second's clock", () => {
 });
 
 it("sends one report under BitPulse's limit, and keeps it when it isn't taken", () => {
-  const parts = plain(), ran = { device: "quest_3s", deviceFrom: "browser", browser: "bitbrowser", day: "2026-12-24" } as never;
+  // Whole, as every real report has it: BitPulse refuses one with a field missing.
+  const parts = plain(), ran: Ran = { browser: "bitbrowser", browserVersion: "1.5", engineVersion: 150, browserBuild: "2026-12-21-engine", device: "quest_3s", deviceFrom: "browser", os: null, kit: "0.180.0", day: "2026-12-24" };
   const load = { seconds: 210, gpuPct: [98, 100], cpuPct: [60, 90], gpuMHz: [492, 545], gpuMs: [2000, 2600], ramUsedMiB: 1800, ramFreeMiB: 2400, heat: "moderate", slowed: false, battery: 80, charging: true, stale: 900, dropped: 20 } as never;
   const readout = { kind: "forge-readout", version: 1, test: "bellwater640", mapName: "bellwater640", build: "b", map: "cab96b0b", session: "xr", eyes: 2, hz: 72, hzSource: "session", level: 0, reach: 80, warmupS: 1, seconds: 10, rows: [] } as never;
   vi.stubGlobal("location", new URL("https://forge.bitblocks.network/?example=palmbay640"));
   const body = costReport(readout, { drawn: parts[3]!.drawn, graphics: "bitbrowser", chips: [], visit, load } as never, parts, { ran })!;
   vi.unstubAllGlobals();
   expect(body).toMatchObject({ v: 10, test: "costs", map: "bellwater640", graphics: "bitbrowser" });
+  expect(body.ran).toEqual(ran); expect(Object.keys(body.ran)).toHaveLength(9);
   expect(body.costSteps[0]).toEqual([300, 2000, 545, 9, 100, 200000, 1]); expect(body.costPages).toHaveLength(4);
   const size = JSON.stringify(body).length; expect(size).toBeLessThan(4096);
   expect(JSON.stringify(body)).not.toMatch(/npub|https?:/);
+});
+
+it("knows on which part nothing but a color is seen, and for how long", () => {
+  // The empty view for 10 seconds, six walls for 6, and a second to settle before each.
+  expect(costPages.map(goneS)).toEqual([0, 0, 53, 0]);
 });
 
 it("hands over only whole pages in their order, and sends 35 short steps", () => {

@@ -5,7 +5,7 @@ import { HeadsetLoad } from "./headset-load.js";
 import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
 import { brushes, SculptGuide, StrokeFigures, told as toldOf } from "./sculpt-guide.js";
 import { feels, sculptReport, type Felt, type SculptReport } from "./sculpt-report.js";
-import { costPages, costsBefore } from "./costs.js";
+import { costPages, costsBefore, goneS } from "./costs.js";
 import { drawFull, partsBefore, sizes } from "./size-test.js";
 import { asksNotToBeTracked, goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { sessionOf } from "./test-readout.js";
@@ -150,7 +150,8 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
   const called = (test: Walk) => names[test] + (long(test) && part > 1 ? ", part " + part + " of " + pages + "," : "");
   /** What to do, before it starts. */
   const ask = (test: Walk) => test === "costs" ? (part === 1 ? "Four parts, about eight minutes in all. Parts of the picture go missing or look wrong on purpose. Don't open Agents until all are done. Look straight ahead and hold your head still in each view. "
-    : "Look straight ahead and hold your head still again. " + (costPages[part - 1]!.size < 1 ? "This part looks blurrier on purpose. " : "The picture will look wrong at times, on purpose. ")) : test !== "size" ? "Look straight ahead and touch nothing. " :
+    : "Look straight ahead and hold your head still again. " + (costPages[part - 1]!.size < 1 ? "This part looks blurrier on purpose. "
+      : goneS(costPages[part - 1]!) ? "For about a minute the world goes away and you see only a plain color. That's part of the test. " : "The picture will look wrong at times, on purpose. ")) : test !== "size" ? "Look straight ahead and touch nothing. " :
     part === 1 ? "Three parts, about 40 seconds each. Don't open Agents until all three are done. The middle one looks blurrier on purpose. Look straight ahead and hold your head still in each view. "
       : "Look straight ahead and hold your head still again. " + (part === 2 ? "This part looks blurrier on purpose. " : "The picture is sharp again. ");
   if (next && next !== "sculpting" && here === (next === "costs" ? costPages[part - 1]!.map : on[next])) {
