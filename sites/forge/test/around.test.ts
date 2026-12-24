@@ -2,8 +2,11 @@ import { expect, it, vi } from "vitest";
 import * as T from "three";
 import { HELD, handsOff, tooNear } from "../src/around.js";
 import { Figure } from "../src/builder.js";
+import { checkArrival } from "../src/entities.js";
+import { waterHeight, Landscape } from "../src/landscape.js";
+import { adjustedStudio, fieldReader } from "../src/voxel/field.js";
 import { FLOOR, GONE, land, SOLID, wayAgain, wayOut, type Landed } from "../src/landing-job.js";
-import { house, LONGEST_MS, WatchHouse, type Place } from "../src/watch-house.js";
+import { BEFORE, house, LONGEST_MS, PLACE, views, WatchHouse, type Place } from "../src/watch-house.js";
 import { palmBay } from "../src/palm-bay.js";
 import { stressWorld640 } from "../src/stress640.js";
 import { newRecipe, normalize, recipeText, stateRoot } from "../src/voxel/recipe.js";
@@ -108,9 +111,9 @@ it("shows one shape after the other, and never comes nearer than a metre and a h
 
 /** The test in a made-up world, stopped after so many pictures. */
 async function watch(stopAt: number, says?: (command: string) => object | undefined) {
-  const w = made(), before = structuredClone(w.state()), gone = vi.fn();
+  const w = made(normalize({ ...newRecipe(7), terrain: { heightMm: 0 } } as never)), before = structuredClone(w.state()), gone = vi.fn();
   let now = 0, over = false;
-  const place: Place = { open: async () => true, come: () => ({ run: async (command, input) => (says?.(command) as never) ?? w.run(command, input), figures: new Map(), hurry() {}, gone }), at: () => ({ x: 0, z: 0 }), hz: () => 60 };
+  const place: Place = { open: async () => undefined, come: () => ({ run: async (command, input) => (says?.(command) as never) ?? w.run(command, input), figures: new Map(), hurry() {}, gone }), at: [0, -8], hz: () => 60 };
   const t = new WatchHouse(place), run = t.run().then(() => { over = true; });
   let most = 0;
   for (let i = 0; !over && i < 20_000; i++) {
@@ -138,7 +141,8 @@ it("puts everything back wherever it is stopped", async () => {
     const { t, w, before, gone } = await watch(at);
     expect(t.phase, "stopped at " + at).toBe("done");
     expect(w.state(), "stopped at " + at).toEqual(before);
-    expect(gone).toHaveBeenCalledOnce();
+    // Stopped before the world is open, nobody has come to build.
+    expect(gone).toHaveBeenCalledTimes(at ? 1 : 0);
   }
 });
 it("is a house the editor takes, piece by piece", async () => {
@@ -146,3 +150,24 @@ it("is a house the editor takes, piece by piece", async () => {
   for (const steps of house(0, 0, 0.1)) expect(await w.build("h", steps)).toMatchObject({ ok: true });
   expect(await w.back("h")).toMatchObject({ ok: true, stays: [] });
 });
+
+it("in Bellwater the house has a free, flat place, and they stand 14 m in front of it, facing it", async () => {
+  const w = made(normalize(stressWorld640())), r = w.page.recipe(), half = r.boundsMm[3], { top } = fieldReader(r), plan = new Landscape(half / 125);
+  plan.refreshChannels(adjustedStudio(r)!);
+  w.page.water = (x, z) => waterHeight(plan, x * 1000, z * 1000) / 1000;
+  const [x, z] = PLACE, g = await w.run("ground", { x, z, w: 16, d: 16 }), all = [...views(PLACE)], first = all[0]!;
+  expect([g.free, g.paintedNear, (g.highest as number) - (g.lowest as number) < 1.5]).toEqual([true, undefined, true]);
+  expect([first.x, first.z, first.yaw]).toEqual([x * 1000, (z + BEFORE) * 1000, 0]);
+  const check = checkArrival(first, { height: top, water: (u, v) => waterHeight(plan, u, v), clear: () => true }, half, r.boundsMm[1], r.boundsMm[4]);
+  expect([check.message, check.ok]).toEqual(["8/8 clear", true]);
+  expect(await w.run("ground", { x, z: z + BEFORE, w: 4, d: 4 })).toMatchObject({ free: true });
+  for (const p of all) {
+    const far = Math.hypot(p.x / 1000 - x, p.z / 1000 - z), a = (p.yaw * Math.PI) / 180;
+    expect(far).toBeGreaterThan(9.99);
+    expect(far).toBeLessThan(20.01);
+    // Somebody who looks along their yaw looks at the place.
+    expect(p.x / 1000 - Math.sin(a) * far).toBeCloseTo(x, 1);
+    expect(p.z / 1000 - Math.cos(a) * far).toBeCloseTo(z, 1);
+  }
+  for (const steps of house(x, z, Math.round((g.highest as number) * 100 + 6) / 100)) expect(await w.build("h", steps)).toMatchObject({ ok: true });
+}, 60_000);

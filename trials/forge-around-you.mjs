@@ -8,7 +8,7 @@ import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 import { chromium } from "playwright-core";
 import { GRAPHICS, siteRules, SEALED, SHOTS } from "./lib.mjs";
-import { house } from "../sites/forge/src/watch-house.ts";
+import { BEFORE, house, PLACE } from "../sites/forge/src/watch-house.ts";
 import { normalize as recipe, recipeText } from "../sites/forge/src/voxel/recipe.ts";
 import { studio } from "../sites/forge/src/voxel/studio.ts";
 import { stressWorld640 } from "../sites/forge/src/stress640.ts";
@@ -27,12 +27,15 @@ const browser = await chromium.launch({ channel: "chrome", headless: true, args:
 
 /** A page of its own with this world, on foot at (0, 14). */
 async function enter(where, vr, file) {
+  const posts = [];
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   if (vr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (["data:", "blob:"].includes(url.protocol)) return route.continue();
+    // Nothing reaches the collector. It is answered here as one that doesn't know this result yet.
+    if (url.hostname === "collect.relay.bitblocks.network") { posts.push({ to: url.pathname, body: route.request().postData() }); return route.fulfill({ status: 400, headers: { "Access-Control-Allow-Origin": "*" }, body: "" }); }
     if (url.origin !== WORLD) return route.abort();
     if (Object.hasOwn(files, url.pathname)) return route.fulfill({ status: 200, contentType: "application/json", body: recipeText(files[url.pathname]()) });
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
@@ -65,7 +68,7 @@ async function enter(where, vr, file) {
   };
   const end = async (e) => { if (e) { bad++; console.log("STOPPED", where, String(e).slice(0, 600)); await pic("stopped").catch(() => {}); } await ctx.close(); };
   const clean = () => { check(say("no shader failed"), !shaders.length, shaders); check(say("no page errors"), !errors.length, errors); };
-  return { page, ev, say, until, pic, row, go, end, clean };
+  return { page, ev, say, until, pic, row, go, end, clean, posts };
 }
 
 async function round(where) {
@@ -127,25 +130,48 @@ async function round(where) {
   } catch (e) { failed = e; } finally { await end(failed); }
 }
 
-/** The menu's own test, started by its row. It opens Bellwater by itself. */
+/** The menu's own test in the headset: its first panel, the arrival in Bellwater, the turns, the result and what would be sent. */
 async function menu() {
-  const { ev, say, until, pic, row, go, end, clean, page } = await enter("menu", false, "/flat.json");
+  const { ev, say, until, pic, row, go, end, clean, page, posts } = await enter("menu", true, "/flat.json");
   let failed;
   try {
     await go();
+    const root = () => ev(() => window.__nswpTest.state.forge.root), where = () => ev(() => window.__nswpTest.where()), flat = await root(), stood = await where();
     check(say("its row names the world"), /Bellwater/.test(await row("fg-test-house")), await row("fg-test-house"));
     await ev(() => window.__nswpTest.controls.run("fg-test-house"));
-    check(say("the test begins"), await until(async () => /Nothing is built/.test(await row("fg-house-now")), 60000), await row("fg-house-now"));
+    await page.waitForTimeout(2500);
+    const first = [await row("fg-house-what"), await row("fg-house-where"), await row("fg-house-goes")];
+    console.log("     first panel:\n     " + first.join("\n     "));
+    check(say("the first panel tells what comes"), /about three minutes/.test(first[0]) && /14 metres in front of the place/.test(first[1]) && /by itself/.test(first[2]) && !!(await row("fg-house-start")));
+    const still = await where();
+    check(say("nothing opened and nobody moved before Start"), await root() === flat && Math.hypot(still[0] - stood[0], still[1] - stood[1]) < 0.1, [stood, still]);
+    await pic("1-first-panel");
+    await ev(() => window.__nswpTest.controls.run("fg-house-start"));
+    check(say("the test begins"), await until(async () => /Nothing is built/.test(await row("fg-house-now")), 90000), await row("fg-house-now"));
     check(say("Bellwater is open"), await ev(() => window.__forge.recipe().boundsMm[3] === 320000 && window.__forge.recipe().studio.blocks.length > 200));
+    const at = await where(), look = await ev(() => { const e = window.__forge.it().camera.matrixWorld.elements; return [-e[8], -e[10]]; }), to = [PLACE[0] - at[0], PLACE[1] - at[1]], far = Math.hypot(...to);
+    check(say("they stand 14 m in front of the place"), Math.abs(far - BEFORE) < 0.5, { at, place: PLACE, metres: +far.toFixed(2) });
+    check(say("and face it"), (look[0] * to[0] + look[1] * to[1]) / far / Math.hypot(...look) > 0.99, look);
+    const arrived = await root();
+    await page.waitForTimeout(4000);
+    await pic("2-arrival");
     check(say("a house goes up"), await until(async () => /A house goes up/.test(await row("fg-house-now")), 40000));
-    await page.waitForTimeout(9000);
-    await pic("4-test");
+    await page.waitForTimeout(11000);
+    await pic("3-house");
     check(say("it ends by itself"), await until(async () => !!(await row("fg-house-again")), 170000));
+    const after = await where();
+    check(say("the world is as it was, they stay, and nothing is left to undo or keep"), await root() === arrived && Math.hypot(after[0] - at[0], after[1] - at[1]) < 0.5 && await ev(() => { const f = window.__forge.it(); return !f.changes.length && !f.cursor && !f.unkept; }), await ev(() => { const f = window.__forge.it(); return [f.changes.length, f.cursor, f.unkept]; }));
     const lines = [await row("fg-house-result-0"), await row("fg-house-result-1"), await row("fg-house-result-2"), await row("fg-house-result-3")];
     console.log("     " + lines.filter(Boolean).join("\n     "));
     check(say("with a result and nothing gone wrong"), /pictures a second/.test(lines[1]) && !lines[3], lines[3]);
     check(say("the panel tells the longest pieces of building work"), /^Longest pieces of building work in ms: .*in place/.test(lines[2]), lines[2]);
-    await pic("5-result");
+    await until(() => posts.length, 10000);
+    const sent = JSON.parse(posts[0]?.body ?? "null");
+    console.log("     what would be sent, to " + posts[0]?.to + " (" + (posts[0]?.body?.length ?? 0) + " bytes):\n     " + posts[0]?.body);
+    check(say("one result would be sent, marked as ours, without a place"), posts.length === 1 && posts[0].to === "/v1/automatic" && sent.v === 11 && sent.synthetic === true && sent.without.frames > 0 && sent.with.frames > 0 && sent.pieces.some((p) => p.part === "in place") && !/"[xyz]"/.test(posts[0].body), posts.length);
+    check(say("not taken, the panel says so"), await until(async () => /BitPulse doesn't take this result yet/.test(await row("fg-house-status")), 5000), await row("fg-house-status"));
+    await page.waitForTimeout(1500);
+    await pic("4-result");
     clean();
   } catch (e) { failed = e; } finally { await end(failed); }
 }

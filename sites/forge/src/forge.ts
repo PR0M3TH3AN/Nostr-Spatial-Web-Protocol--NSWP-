@@ -165,6 +165,8 @@ type Crossing = {
   answers:MeshAnswer[]; meshes:(THREE.Mesh|null)[]; edge:THREE.Group;
   dx:number; dz:number; stream?:BlossomTiles; consumed:boolean; shore?:ShoreGround;
 };
+/** Where the next opened world sets somebody down in place of its entrance: the ground to make first (m), and the arrival itself. False: the entrance after all. */
+export type Arrival = { x: number; z: number; land(): boolean };
 export class Forge {
   bench?: import("./studio-bench.js").Workbench;
   closeStudio() {
@@ -538,7 +540,7 @@ export class Forge {
   houseTest?: () => void;
   /** They open Lantern Tarn or Bellwater in place of this map, and the way back. All keep the current edit first. */
   openLantern?:()=>Promise<boolean>;
-  openBellwater?:()=>Promise<boolean>;
+  openBellwater?:(arrival:Arrival)=>Promise<boolean>;
   leaveTest?:()=>void;
   /** Bellwater's speed test, from this map. */
   speedTest?:()=>void;
@@ -2060,7 +2062,7 @@ export class Forge {
       write:async(root,text)=>{
         const at=this.displayed;
         try{
-          if(this.landing?.keeps!==false){await device.write(this.prefix,[[this.prefix+root,text],[this.prefix+"last",root]]);at.saved=true;}
+          if(this.landing?.keeps!==false){await device.write(this.prefix,[[this.prefix+root,text],[this.prefix+"last",root]]);at.saved=true;if(this.displayed===at)this.unkept=false;}
         }catch{
           this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
         }
@@ -2104,6 +2106,8 @@ export class Forge {
       if(moved)b.terrainRevision++;
       const history=branch?r.edits:before.history;
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,root:a.hash,revision:before.revision+1,saved:false};
+      // What a test builds is nobody's to keep.
+      if(this.landing?.keeps!==false)this.unkept=true;
       this.historyLength=history.length;
       if(branch){
         this.changes.splice(this.cursor);
@@ -2356,7 +2360,7 @@ export class Forge {
     // updateAdaptive follows the cursor independently once the edit lands.
     const retainGrid=strokeFrom!==undefined && wide && this.view.active && !this.stream && this.tiles && this.focus &&
       previous.edits.slice(strokeFrom).every(s=>s.profile) && r.edits.slice(strokeFrom).every(s=>s.profile);
-    const focus=crossing?crossing.focus:retainGrid?this.focus!:startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" && !remapping ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
+    const focus=crossing?crossing.focus:retainGrid?this.focus!:startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" && !remapping ? nextFocus(this.arriving?.x??(this.published?this.kit.head.x:0),this.arriving?.z??(this.published?this.kit.head.z:0))
       : this.detailFocus(this.localEye,this.focus);
     let prepared: PreparedStroke | undefined, frame = this.displayed.frame;
     if (strokeFrom !== undefined) {
@@ -3205,7 +3209,33 @@ export class Forge {
     this.kit.controls.say("Check the main entrance. " + this.arrival?.message);
   }
 
+  arriving?: Arrival;
+  /** Sets them down at the first of these places that passes the check every arrival passes. Nothing: none does. */
+  arriveAt(places: Iterable<Spawn>): Spawn | undefined {
+    const height = Math.max(this.lastHead?.y ?? 1.6, 1.8), { soil, terrain } = this.blockout;
+    if (!this.ready || this.team?.active) return;
+    // By the exact ground: far from where they stand now the drawn one is coarse.
+    this.blockout.soil = terrain ?? soil;
+    try {
+      for (const spawn of places) {
+        const check = this.checkEntrance(spawn, height);
+        if (check.ok) { this.land(spawn, check); return spawn; }
+      }
+    } finally { this.blockout.soil = soil; }
+    return;
+  }
+  /** A test's own steps leave Undo and Redo, if the world is again as it was: call it before the test, and what it gives back after. */
+  undoMark() {
+    const { root, cursor, strokes } = this, changes = [...this.changes];
+    return () => {
+      if (this.root !== root || this.strokes !== strokes) return;
+      this.changes.splice(0, Infinity, ...changes);
+      this.cursor = cursor;
+      this.kit.controls.add();
+    };
+  }
   arrivePublished(alreadyPlaced = false) {
+    if (!alreadyPlaced && this.arriving?.land()) return;
     const spawn = entrance(this.blockout.state.entities);
     const height = Math.max(this.lastHead?.y ?? 1.6, 1.8);
     const saved = this.checkEntrance(spawn, height);

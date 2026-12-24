@@ -1263,9 +1263,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     },false,false,undefined,"lantern-tarn");
     return f.recipe()!==was;
   };
-  f.openBellwater = async () => {
+  f.openBellwater = async (arrival) => {
     const was=f.recipe();
-    await load(async()=>({recipe:(await import("./stress640.js")).stressWorld640()}),false,false,undefined,"bellwater640");
+    f.arriving=arrival;
+    try{await load(async()=>({recipe:(await import("./stress640.js")).stressWorld640()}),false,true,undefined,"bellwater640");}finally{f.arriving=undefined;}
     return f.recipe()!==was;
   };
   // A test's page, or back from one. Whatever is being drawn is kept on this device before the page changes.
