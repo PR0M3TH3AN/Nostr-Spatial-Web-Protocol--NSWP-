@@ -48,6 +48,14 @@ export const saysToday = (answer: string) => /^(restricted|blocked|error|rate-li
 export const saysFull = (answer: string) =>
   !saysToday(answer) && /^(restricted|blocked|error|invalid): .*(\bfull\b|quota|out of (space|storage)|storage limit)/i.test(words(answer));
 
+/** The account is full there, not the relay: "restricted: your 2 MB on BitRelay is full…" Only then does it help that an older version goes. */
+export const saysMine = (answer: string) => saysFull(answer) && /\byour\b/i.test(words(answer));
+/**
+ * "auth-required: sign in as the author to use your BitLogin allowance": the free room that needs no signing in is used
+ * up. It says the same when the day's saves are.
+ */
+export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\b/i.test(words(answer));
+
 const HOUR = 3600_000, DAY = 24 * HOUR;
 /** When this browser last had saves signed, for an hour: BitLogin counts them, and doesn't say how many are left. */
 export class Signings {
