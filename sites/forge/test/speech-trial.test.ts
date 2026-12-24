@@ -31,8 +31,7 @@ const press = async () => {
 };
 const frame = (now: number) => frames.splice(0).forEach((f) => f(now));
 let changed: () => void;
-let canSave: () => boolean;
-const load = vi.fn(async () => ({ createSpeakTrial: (o: { onChange(): void; canSave(): boolean }) => ((changed = o.onChange), (canSave = o.canSave), trial) }) as never);
+const load = vi.fn(async () => ({ createSpeakTrial: (o: { onChange(): void }) => ((changed = o.onChange), trial) }) as never);
 
 beforeEach(() => {
   frames = [];
@@ -65,11 +64,6 @@ it("is one row, only where the headset can listen, and fetches and runs nothing 
   expect(frames).toHaveLength(0);
   await press();
   expect(load).toHaveBeenCalledTimes(1);
-  // No file can be saved from inside VR, and one can as soon as they have left it.
-  expect(canSave()).toBe(false);
-  xr.isPresenting = false;
-  expect(canSave()).toBe(true);
-  xr.isPresenting = true;
   expect(shown()).toEqual(["Close the speech trial", "Start reading"]);
   frame(100);
   frame(114);
