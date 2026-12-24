@@ -235,7 +235,9 @@ export function installBenchmark(
       };
       if (priced) {
         if (!emulatedXR() && await graphicsTime(2) === null) throw Error("This browser can't time graphics. Use BitBrowser");
-        const page = costPages[priced.length]!, list: CostPart["steps"] = [], session = sessionOf(true), frame = () => new Promise<void>((r) => { const s = xr?.getSession(); s ? s.requestAnimationFrame(() => r()) : r(); });
+        const page = costPages[priced.length]!, list: CostPart["steps"] = [], ranIn = sessionOf(true),
+          // Two calls apart lies a whole picture, whoever is called first. A headset taken off draws none: then the guard ends it.
+          frame = () => Promise.race([wait(2000).then(guard), new Promise<void>((r) => { session.requestAnimationFrame(() => session.requestAnimationFrame(() => r())); })]);
         switches = new CostSwitches((m) => forge.programOf(m), kit.scene, () => forge.blockout.seaM ?? -1000);
         for (const { place, steps } of page.stops) {
           const [, x, z, yaw] = route.find(([n]) => n === place)!;
@@ -269,7 +271,7 @@ export function installBenchmark(
         await drawn!.end();
         guard();
         const { more } = drawn!.finish([]), overlap = drawn!.overlap;
-        const part: CostPart = { build, map: forge.root ?? "", session, level, reach: hold.reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, shadows: forge.blockout.atmosphere.shadowsOn(), steps: list };
+        const part: CostPart = { build, map: forge.root ?? "", session: ranIn, level, reach: hold.reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, shadows: forge.blockout.atmosphere.shadowsOn(), steps: list };
         const changed = costsChanged(priced, part), parts = [...priced, part];
         view = "";
         if (changed) throw Error("Between the parts " + changed);
@@ -278,7 +280,7 @@ export function installBenchmark(
           status = "Part " + parts.length + " of " + costPages.length + " is done. The next one opens by itself" + (costPages[parts.length]!.size < 1 ? " and looks blurrier on purpose." : ".");
           return;
         }
-        const ran = { build: short(build), map: short(parts[0]!.map), session, eyes: xr?.getCamera?.()?.cameras?.length || 2, ...knownRate(reported, gaps, session), level };
+        const ran = { build: short(build), map: short(parts[0]!.map), session: ranIn, eyes: xr?.getCamera?.()?.cameras?.length || 2, ...knownRate(reported, gaps, ranIn), level };
         lines = {
           verdict: (emulatedXR() ? "Not a real headset, so this says nothing about one. " : "") + costVerdict(parts), worst: "", views: [], orders: costLines(parts),
           identity: identityLine(ran), drawn: drawnLine(more), chip: "", paced: "", visit: visitLine({ ...more, visit: parts[0]!.visit }),
