@@ -182,6 +182,8 @@ These are hard to change later:
   others work into their worlds. So the person who made them cant detelet and destroy their map out of spite or somthing". And: "like in AfterEffects
   where we collect and package all assets into a project folder lol". How that is meant to work is in the next section.
 - The last good version stays whole until the new one is confirmed.
+- **Joined maps of several districts are covered too.** Today they are kept in one browser alone, also for somebody who is signed in, so clearing its site
+  data ends them (seen as a gap on 2026-12-24). They get a copy in the account and belong to "Collect everything into this world".
 - Worlds saved today open for good. A world somebody has alone stays as simple as now: they press Save, or nothing at all.
 - A private world's parts are sealed. What stays visible, such as sizes and times, is written down for the person.
 - Publishing stays a press of its own. A co-editor's edit never reaches visitors by itself.
