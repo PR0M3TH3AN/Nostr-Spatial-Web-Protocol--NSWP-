@@ -4615,6 +4615,26 @@ async function worldTrials() {
     await ev(()=>window.__nswpTest.panels.keyboard.cancel());
     await frames(8);
     check("The palette is back after them",(await consoleState()).open,await consoleState());
+    // A row of the palette that is typed into: the palette comes forward with its keys, its field holding what it holds now.
+    await ray("Materials");
+    const fieldRow = await ev(()=>{
+      const rows=()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.filter(i=>i.kind==="field");
+      if(!rows().length)window.__nswpTest.controls.run("fg-mat-channel-color");
+      return rows()[0] ? {label:rows()[0].label,holds:rows()[0].holds ?? null} : null;
+    });
+    await frames(6);
+    if(fieldRow)await ev((label)=>window.__nswpTest.console.pressLabelled(label),fieldRow.label);
+    await frames(45);
+    const written = await ev(()=>{
+      const {panels:{keyboard:k},console:con}=window.__nswpTest;
+      return {open:k.open,inMenu:k.inMenu,value:k.info().value,scale:con.group.scale.x,under:k.boards()[0]?.surface.name};
+    });
+    check("A field of the palette is typed into on the palette itself, large, with what it holds now",
+      !!fieldRow && written.open && written.inMenu && written.scale===1 && !!fieldRow.holds && written.value===fieldRow.holds,{fieldRow,written});
+    await shot("typing-in-the-palette");
+    await ev(()=>window.__nswpTest.panels.keyboard.cancel());
+    await frames(45);
+    check("Written, the palette is on the wrist again",(await consoleState()).mount==="wrist" && (await consoleState()).scale<1,await consoleState());
     await ray("Done");
     check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
     // Reach the monitor through the actual wrist inspector. Count a completed
