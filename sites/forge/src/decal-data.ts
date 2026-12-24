@@ -1,4 +1,9 @@
-export const designs = ["Crack", "Splatter", "Damp", "Scuff", "Impact", "Lath", "Pothole", "Hazard", "Ash"] as const;
+export const designs = ["Crack", "Splatter", "Damp", "Scuff", "Impact", "Lath", "Pothole", "Hazard", "Ash", "Split", "Hairline", "Settling"] as const;
+/**
+ * The kinds a tool offers. Split, Hairline and Settling are read and drawn, but a Forge from before 24 December 2026 refuses a world that
+ * has one, so no menu gives them yet: take the slice away, one release after a Forge that reads them is live.
+ */
+export const offered = designs.slice(0, 9);
 export type Decal = {
   kind: (typeof designs)[number];
   x: number;

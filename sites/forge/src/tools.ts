@@ -5,7 +5,7 @@ import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
 import {Workbench} from "./studio-bench.js";
 import {effectTools} from "./fx-tools.js";
-import {designs} from "./decal-data.js";
+import {offered} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
@@ -1056,7 +1056,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
   add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
   add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,
-    act(){stamp.kind=cycle(designs,stamp.kind);stamp.erase=false;c.add();}});
+    act(){stamp.kind=cycle(offered,stamp.kind);stamp.erase=false;c.add();}});
   for (const [key,label,max,step] of [["size","Decal width",49,100],["angle","Turn decal",359,1]] as const){
     const min=key==="size"?100:0;
     add({id:"fg-decal-"+key,hidden:noDecal,label,kind:"slider",

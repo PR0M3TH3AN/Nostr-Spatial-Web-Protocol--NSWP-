@@ -4,7 +4,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
 import { original } from "./catalog.js";
-import { designs } from "./decal-data.js";
+import { offered, type Decal } from "./decal-data.js";
 import { readStamp } from "./appearance-tools.js";
 import { encodeMap } from "./packed-maps.js";
 import type { Asset, Pose } from "./studio-assets.js";
@@ -711,7 +711,7 @@ export function effectTools(
   row(
     "residue",
     () => "Leave · " + recipe().stain,
-    () => update({ stain: cycle(["None", ...designs] as const, recipe().stain) }),
+    () => update({ stain: cycle(["None", ...offered] as const, recipe().stain) }),
     emitter,
   );
   row(
@@ -1050,19 +1050,19 @@ export function effectTools(
     () => track().reverse,
   );
   group = "Impact";
-  let design: (typeof designs)[number] = "Crack";
+  let design: Decal["kind"] = "Crack";
   row(
     "art",
     () => "Decal slot · " + design,
     () => {
-      design = cycle(designs, design);
+      design = cycle(offered, design);
       c.add();
     },
   );
   row(
     "design",
     () => "Draw as · " + (fx.palette.marks?.[design] ?? design),
-    () => tune({ marks: { ...fx.palette.marks, [design]: cycle(designs, fx.palette.marks?.[design] ?? design) } }),
+    () => tune({ marks: { ...fx.palette.marks, [design]: cycle(offered, fx.palette.marks?.[design] ?? design) } }),
   );
   row(
     "slot",
@@ -1102,7 +1102,7 @@ export function effectTools(
   row(
     "scar",
     () => "Mark · " + response().mark,
-    () => updateHit({ mark: cycle([...designs, "None"], response().mark) }),
+    () => updateHit({ mark: cycle([...offered, "None"], response().mark) }),
   );
   row(
     "tone",
