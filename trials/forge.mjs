@@ -4627,10 +4627,13 @@ async function worldTrials() {
     await frames(45);
     const written = await ev(()=>{
       const {panels:{keyboard:k},console:con}=window.__nswpTest;
-      return {open:k.open,inMenu:k.inMenu,value:k.info().value,scale:con.group.scale.x,under:k.boards()[0]?.surface.name};
+      return {open:k.open,inMenu:k.inMenu,value:k.info().value,layer:k.info().layer,scale:con.group.scale.x,under:k.boards()[0]?.surface.name,
+        keys:["f","7","#","q"].map(c=>!!k.pointOf(`kb:${c}`))};
     });
     check("A field of the palette is typed into on the palette itself, large, with what it holds now",
       !!fieldRow && written.open && written.inMenu && written.scale===1 && !!fieldRow.holds && written.value===fieldRow.holds,{fieldRow,written});
+    check("A color opens on the keys for one: its letters, its numbers and #, and no others",
+      written.layer==="color" && written.keys.join()==="true,true,true,false",written);
     await shot("typing-in-the-palette");
     await ev(()=>window.__nswpTest.panels.keyboard.cancel());
     await frames(45);
