@@ -11,10 +11,14 @@ import { boxAt, sliderTrack, type Measure, type MenuDrawing } from "./menu-drawi
 import type { Controls } from "./ui/model.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 import { worldSigner } from "./ui/identity.js";
+import type { AskOptions } from "./keyboard.js";
 import { vrHas } from "./ui/vr-way.js";
 
 /** Ask for words on a keyboard in the headset (the kit's, keyboard.ts): null where there is none, or they gave up. */
-export type AskWords = (o: { title: string; maxLength?: number; multiline?: boolean }) => Promise<string | null>;
+export type AskWords = (o: AskOptions) => Promise<string | null>;
+
+/** What the key that ends the writing says: the row's own word for it where it has one, else "Done". */
+export const rowDoes = (item: { label: string; does?: string }): string => item.does || (/^(Search|Send|Save|Add|Find|Post|Follow|Join|Ask|Set|Go)\b/.exec(item.label)?.[1] ?? "Done");
 
 export interface PressOptions {
   /** Where on the sheet the press landed, in the flat menu's pixels: where a press along a song's bar lands. */
@@ -107,8 +111,9 @@ export function pressMenu(controls: Controls, d: MenuDrawing, id: string, o: Pre
     );
   } else if (item?.kind === "field" && o.ask) {
     // A row to type in: the keyboard asks for the words, and they go where the flat menu's box sends them.
-    void o.ask({ title: `${item.label}: what you type goes to ${view.title}.`, maxLength: MENU_LIMITS.field }).then((text) => {
-      if (text?.trim()) controls.run(item.id, text);
+    void o.ask({ id, does: rowDoes(item), ...(item.holds ? { value: item.holds } : {}), ...(item.fits ? { fits: item.fits } : {}), ...(item.about ? { about: item.about } : {}), title: `${item.label}: what you type goes to ${view.title}.`, maxLength: MENU_LIMITS.field }).then((text) => {
+      // A field that held something, cleared: its row is told so, with nothing in it.
+      if (text?.trim() || (text !== null && item.holds)) controls.run(item.id, text);
     });
   } else if (item?.kind === "slider" && item.slider) {
     // A song's bar: pressed along, it is moved to there.

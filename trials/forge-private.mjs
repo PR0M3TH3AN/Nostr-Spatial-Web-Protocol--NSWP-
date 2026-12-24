@@ -11,6 +11,7 @@ import {
   saveAddress,
   sealMessage,
   sealSave,
+  joinCommentParts,
   verifyEvent,
   SAVE_KIND,
   WRAP_KIND,
@@ -37,7 +38,13 @@ for (const key of [user, agent]) {
 // The same disposable account, for a trial that needs to look at, or damage, what it keeps.
 export const kept = {
   db,
+  bitrelay: new Map(),
+  /** The slots BitRelay has, and which save stands in each. */
+  slots: () => new Map([...kept.bitrelay.values()].map((e) => [openSave(e, options).slot, e.id])),
+  slotOf: (id) => openSave(db.get(id), options)?.slot,
   read: (slot) => [...db.values()].filter((e) => e.kind === SAVE_KIND).map((e) => openSave(e, options)).filter((r) => r?.slot === slot).sort((a, b) => b.at - a.at)[0],
+  /** The comments that wait for this person in BitAgents, read as it reads them: strictly, and only what they wrote themselves. */
+  comments: () => joinCommentParts([...wraps.values()].map((e) => openWrap(e, user)).filter(Boolean), { from: pubkey }),
   write: (slot, data) => {
     const e = finalizeEvent(sealSave({ ...options, slot, data, now: ++at }), user);
     keep(e);
@@ -49,6 +56,15 @@ function keep(e) {
   const d = (x) => x.tags.find(([k]) => k === "d")?.[1];
   if (kept.replaces) for (const old of [...db.values()]) if (old.kind === SAVE_KIND && e.kind === SAVE_KIND && d(old) === d(e)) db.delete(old.id);
   db.set(e.id, e);
+}
+const BITRELAY = "relay.bitblocks.network";
+/** With `kept.room` BitRelay has a copy of its own, and so many bytes for this account. Nothing, or why it says no. */
+function atBitRelay(e) {
+  const slot = e.tags.find(([k]) => k === "d")[1], size = (x) => (x ? JSON.stringify(x).length : 0), old = kept.bitrelay.get(slot);
+  if (old && old.created_at > e.created_at) return;
+  const used = [...kept.bitrelay.values()].reduce((n, x) => n + size(x), 0) - size(old) + size(e);
+  if (used > kept.room && size(e) > size(old)) return "restricted: your 2 MB on BitRelay is full. Delete old records at https://" + BITRELAY + "/account, or sign in with BitLogin there for 10 MB free";
+  kept.bitrelay.set(slot, e);
 }
 export const invitePath = "/?edit=woodland-dive#forge-inbox=" + createInvite(agent);
 export const firstHeadset = process.argv.includes("--runner");
@@ -66,6 +82,8 @@ export async function simulateAccount(ctx) {
     if (new URL(frame.url()).origin !== login) return { t: "refused" };
     switch (d.t) {
       case "state":
+        // Signed out until a trial says otherwise.
+        if (kept.out) return { t: "state", unlocked: false, more: [] };
         return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: allowed ? ["messages"] : [] };
       case "trial-allow":
         allowed = true;
@@ -117,17 +135,22 @@ export async function simulateAccount(ctx) {
         assert.equal(Buffer.from(id.content, "base64")[0], 2, "not NIP-44 v2");
         assert.doesNotMatch(JSON.stringify({ ...id, content: "", pubkey: "", sig: "" }), /pond|grove|forge-review|fg-r-|forge-inbox|recipe-mm/);
         // A relay that doesn't take this one, when a trial asks for it.
-        if (id.kind === SAVE_KIND && kept.lose?.(openSave(id, options)?.slot)) return send("OK", id.id, false, "error: try later");
-        if (id.kind === SAVE_KIND) keep(id);
+        const no = id.kind === SAVE_KIND && kept.lose?.(openSave(id, options)?.slot, id);
+        if (no) return send("OK", id.id, false, typeof no === "string" ? no : "error: try later");
+        if (id.kind === SAVE_KIND && kept.room && new URL(ws.url()).host === BITRELAY) {
+          const no = atBitRelay(id);
+          if (no) return send("OK", id.id, false, no);
+        } else if (id.kind === SAVE_KIND) keep(id);
         else wraps.set(id.id, id);
         return send("OK", id.id, true, "");
       }
       if (t !== "REQ") return;
-      for (const e of db.values())
+      for (const e of kept.room && new URL(ws.url()).host === BITRELAY ? kept.bitrelay.values() : db.values())
         if (
           filters.some(
             (f) =>
               f.kinds?.includes(e.kind) &&
+              (!f.ids || f.ids.includes(e.id)) &&
               (!f.authors || f.authors.includes(e.pubkey)) &&
               (!f["#d"] || e.tags.some(([k, v]) => k === "d" && f["#d"].includes(v))),
           )

@@ -403,7 +403,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   const fromCopy = async () => {
     let text = "";
     const keyboard = opts.presenting?.() ? (opts.keyboard?.() ?? null) : null;
-    if (keyboard) text = (await keyboard.ask({ title: "The item's address: naddr1… Paste it, or type it.", maxLength: 420 }).catch(() => null)) ?? "";
+    if (keyboard) text = (await keyboard.ask({ title: "The item's address: naddr1… Paste it, or type it.", fits: "plain", maxLength: 420 }).catch(() => null)) ?? "";
     else {
       try {
         text = await (opts.copied ? opts.copied() : navigator.clipboard.readText());

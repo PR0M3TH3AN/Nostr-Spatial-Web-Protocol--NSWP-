@@ -275,7 +275,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     id: "fg-kit-share", label: "Copy kit code", kind: "copy", copy: () => shared, hidden: () => !expanded || !shared, act() {},
   });
   add({
-    id: "fg-kit-import", hidden: () => !expanded, label: "Preview kit code", kind: "field",
+    id: "fg-kit-import", hidden: () => !expanded, label: "Preview kit code", kind: "field", fits: "plain",
     async act(value) {
       try { preview(await decodeKit(value?.trim() ?? "")); }
       catch (error) { f.refuse((error as Error).message); }

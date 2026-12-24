@@ -72,7 +72,7 @@ export function inputRows(f: Forge, hud: boolean, hidden: () => boolean): UiActi
       },
       act() { expanded = !expanded; f.refreshActions(); },
     }, {
-      id: id + "name", section, hidden: details, kind: "field",
+      id: id + "name", section, hidden: details, kind: "field", holds: () => current()?.name ?? "",
       label: () => current() ? "Rename · " + current()?.name : "Name and touch label",
       act(value) {
         if (!value?.trim()) return;

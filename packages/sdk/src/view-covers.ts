@@ -18,9 +18,10 @@ export interface ViewBox {
 
 /**
  * What a cover is: a `bar` (the kit's own bar, a client's menu over the world), `buttons` (an item's thumb buttons, the
- * touch pad), or a page's own thing. Buttons keep above the bars; what is held keeps clear of all of them.
+ * touch pad), or a page's own thing. Buttons keep above the bars; what is held keeps clear of all of them. A `card`
+ * (a comment's, comment-sheet.ts) is up for a moment and lies over what is held: only the lines said keep clear of it.
  */
-export type ViewCoverKind = "bar" | "buttons" | "page";
+export type ViewCoverKind = "bar" | "buttons" | "page" | "card";
 
 const sources = new Map<() => readonly ViewBox[], ViewCoverKind>();
 
@@ -51,11 +52,11 @@ export function keepAboveBars(apply: (foot: number) => void): () => void {
   return () => void (every && clearInterval(every));
 }
 
-/** Everything over the view just now, from every part that said itself, or only those of `kinds`. A part that throws says nothing. */
+/** Everything over the view just now but a `card`, from every part that said itself, or only those of `kinds`. A part that throws says nothing. */
 export function viewCovers(kinds?: readonly ViewCoverKind[]): HeldCover[] {
   const out: HeldCover[] = [];
   for (const [source, kind] of sources) {
-    if (kinds && !kinds.includes(kind)) continue;
+    if (kinds ? !kinds.includes(kind) : kind === "card") continue;
     let boxes: readonly ViewBox[] = [];
     try {
       boxes = source();

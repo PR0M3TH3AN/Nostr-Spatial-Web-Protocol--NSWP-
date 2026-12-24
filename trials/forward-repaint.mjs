@@ -125,15 +125,15 @@ try {
     await page.waitForTimeout(500);
   }
   const before = await piece();
-  await ev(() => (window.__pieceWas = window.__nswpTest.console.group.getObjectByName("forward")?.material?.map?.image ?? null));
+  await ev(() => (window.__pieceWas = window.__nswpTest.console.group.getObjectByName("forward")?.material?.map?.image?.toDataURL() ?? null));
   check("pointed at, the row comes forward", before.shown && before.forward === "sheet:act:people-pictures", before);
   if (row) await trigger("right");
   await page.waitForTimeout(1200);
   const after = await piece();
   const model = await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "people")?.items.find((i) => i.id === "people-pictures")?.label);
-  const cutAgain = await ev(() => { const now = window.__nswpTest.console.group.getObjectByName("forward")?.material?.map?.image ?? null; return !!now && now !== window.__pieceWas; });
+  const cutAgain = await ev(() => { const now = window.__nswpTest.console.group.getObjectByName("forward")?.material?.map?.image?.toDataURL() ?? null; return !!now && now !== window.__pieceWas; });
   check("pressed, its words change", rowLabel === "Profile pictures: on" && model === "Profile pictures: off", { rowLabel, model });
-  check("and the piece still forward is cut again from the menu drawn anew, the ray still on it", after.shown && after.forward === "sheet:act:people-pictures" && cutAgain, { after, cutAgain });
+  check("and the piece still forward is drawn again with its new words, the ray still on it", after.shown && after.forward === "sheet:act:people-pictures" && cutAgain, { after, cutAgain });
   await page.screenshot({ path: join(SHOTS, "forward-repaint.png") });
   check("no page errors", errors.length === 0, errors);
   await ctx.close();

@@ -9,13 +9,16 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
   const root = await page.evaluate(() => window.__nswpTest.state.forge.root);
   const book = () =>
     page.evaluate(() => {
-      const key = Object.keys(localStorage).find((k) => k.includes(":comments:v1:"));
-      return key && JSON.parse(localStorage.getItem(key));
+      // By world, one key for each (sites/forge/src/comment-book.ts).
+      const read = (which) => Object.keys(localStorage).filter((k) => which.test(k)).map((k) => JSON.parse(localStorage.getItem(k)))
+        .sort((a, b) => b.created - a.created);
+      const saved = read(/:comments:v2:[^:]+:[0-9a-f]{24}$/), draft = read(/:comments:v2:[^:]+:draft:/)[0] ?? null;
+      return saved.length || draft ? { saved, draft } : undefined;
     });
   const button = (id) => inspector.locator('[data-id="fg-comment-' + id + '"]');
   const open = async () => {
     await tools.getByRole("button", { name: "Comments", exact: true }).click();
-    await inspector.getByText(/unencrypted/).waitFor();
+    await inspector.getByText(/stay on this device/).waitFor();
   };
   const close = async () => inspector.getByRole("button", { name: "Close", exact: true }).click();
   if (mode === "xr") {
@@ -50,28 +53,26 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
     assert.ok(line.pointsMm.length > 1);
     const rightB = v => page.evaluate(v => window.__xr.controllers.right.updateButtonValue("b-button", v), v);
     await rightB(1);
-    await page.waitForFunction(() => window.__nswpTest.console.section === "forge" && window.__nswpTest.console.describe().buttons.includes("Change stroke color"));
+    await page.waitForFunction(() => window.__nswpTest.console.section === "forge" && window.__nswpTest.console.describe().buttons.includes("Color · Amber"));
     await rightB(0);
     const press = async label => assert.ok(await page.evaluate(l => window.__nswpTest.console.pressLabelled(l), label), label);
-    await press("Change stroke color");
-    await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Keep Aqua · Next"));
-    await press("Keep Aqua · Next");
-    await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Dictate message"));
+    await press("Color · Amber");
+    await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Color · Aqua"));
     assert.equal(await page.evaluate(() => window.__dictation.starts), 0);
-    await press("Dictate message");
+    await press("Speak");
     await page.waitForFunction(() => window.__dictation.starts === 1);
-    await press("Stop and review");
-    await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Save comment on device"));
+    await press("Done");
+    await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Save comment"));
     assert.equal((await book()).saved.length, 0);
     assert.equal((await book()).draft.ink, "Aqua");
     assert.ok(!(await page.evaluate(() => window.__nswpTest.panels.keyboard.info().open)));
     if (!privateTrial) {
-      await press("Replace message");
+      await press("Type it anew");
       await page.waitForFunction(() => window.__nswpTest.panels.keyboard.info().open);
       for (const key of ["g", "r", "o", "v", "e", "enter"])
         await page.evaluate(k => window.__nswpTest.panels.keyboard.press("kb:" + k), key);
       await page.waitForFunction(() => !window.__nswpTest.panels.keyboard.info().open &&
-        window.__nswpTest.console.describe().buttons.includes("Save comment on device"));
+        window.__nswpTest.console.describe().buttons.includes("Save comment"));
       assert.equal((await book()).saved.length, 0);
       await page.evaluate(() => { window.nswp = {can: name => name === "windows"}; window.__nswpTest.controls.add(); });
       const [popup] = await Promise.all([page.waitForEvent("popup"), run("fg-comment-step-native")]);
@@ -81,10 +82,10 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
       assert.equal(await field.inputValue(), "Grove");
       await field.fill("Light the grove from the left.");
       await popup.getByRole("button", {name:"Use draft"}).click();
-      await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Save comment on device"));
+      await page.waitForFunction(() => window.__nswpTest.console.describe().buttons.includes("Save comment"));
       assert.equal((await book()).saved.length, 0);
     }
-    await press("Save comment on device");
+    await press("Save comment");
     await page.waitForTimeout(200);
     assert.equal((await book()).saved[0].view.xr, true);
     assert.match((await book()).saved[0].text, privateTrial ? /grove/ : /from the left/);
@@ -135,7 +136,7 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
       assert.equal(await page.evaluate(() => window.__dictation.starts), 0);
       await button("mic").click();
     }
-    await inspector.getByText("Stop and review").click();
+    await button("mic").click();
     assert.equal(await button("save").inputValue(), "Welcome to the grove.");
     assert.equal((await book()).saved.length, 0);
     await button("save").fill("Face the porch toward the pond.");

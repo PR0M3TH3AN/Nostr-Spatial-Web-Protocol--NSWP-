@@ -8,7 +8,7 @@ import { sha256Hex } from "./voxel/canonical.js";
 import { unpackSpatial, decodeTiles, assemble, readRelease, RELEASE, SPATIAL, TREE, LAYERED, treeLeaves, TILED, split, type Pending, type Pin, type Release } from "./release-codec.js";
 
 // No permanent extra thread on Quest. The worker exists only while (de)compressing a selected game.
-function job<T>(input: unknown, fallback: () => Promise<T>, transfer: Transferable[] = []): Promise<T> {
+function job<T>(input: unknown, fallback: () => Promise<T>, transfer: Transferable[] = [], later?: Promise<unknown>): Promise<T> {
   if (typeof Worker === "undefined") return fallback();
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./release-worker.js", document.baseURI), { type: "module" });
@@ -29,6 +29,8 @@ function job<T>(input: unknown, fallback: () => Promise<T>, transfer: Transferab
     };
     try {
       worker.postMessage(input, transfer);
+      // Sent once it is there. A worker that has ended by then hears nothing.
+      void later?.then((more) => worker.postMessage(more)).catch(() => fail("Cannot transfer game files."));
     } catch {
       fail("Cannot transfer game files.");
     }
@@ -52,11 +54,13 @@ export async function regionTiles(recipe:Document["recipe"],focus:Focus,changed:
 import { restoreBed } from "./voxel/field.js";
 import { Landscape } from "./landscape.js";
 import type { WorkerCover } from "./region-cover.js";
-export async function regionCover(recipe: Document["recipe"],packPlants=false):Promise<WorkerCover|undefined>{
+import type { ShoreGround } from "./voxel/shore-ground.js";
+/** With `shore`, the ground of the shore that is being read, the whole shore comes with it. */
+export async function regionCover(recipe: Document["recipe"],packPlants=false,shore?:Promise<ShoreGround|undefined>):Promise<WorkerCover|undefined>{
   const s=recipe.studio;
   if(typeof Worker==="undefined"||!s||s.motion?.ground===false||s.blocks.some(b=>b.sketch)||
     !s.marks?.some(m=>m.kind==="forest")&&!s.plants?.length)return;
-  const prepared=await job<WorkerCover>({cover:recipe,packPlants},()=>Promise.reject(Error("Worker unavailable.")));
+  const prepared=await job<WorkerCover>({cover:recipe,packPlants,shore:!!shore},()=>Promise.reject(Error("Worker unavailable.")),[],shore?.then(shoreGround=>({shoreGround})));
   Landscape.restore(prepared.plan);
   restoreBed(recipe,prepared.bed);
   return prepared;

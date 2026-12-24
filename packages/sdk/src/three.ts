@@ -30,6 +30,7 @@ export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-
 export { createGrabMark, GRAB_MARK, type GrabMark } from "./grab-mark.js";
 export { createPressPointer, lastHit, noteHit, pointsTo, PRESS_POINTER, type PointedAt, type PointingFacts, type PressPointer, type RayHit } from "./press-pointer.js";
 export { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type Aimable, type AimedMenus, type AimingHand, type MenuAim, type MenuAimFrame, type MenuOn, type MenuSeen } from "./menu-aim.js";
+export { SAID_MORE } from "./said-line.js";
 export { carefulRow, type PressBoard, type PressBox } from "./press-boxes.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
@@ -46,6 +47,7 @@ import { noteWorld } from "./noted.js";
 import { startWorldLog } from "./world-log.js";
 import { accountAction, addSavesControls, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
+import { addCommentTool, type CommentToolWorld } from "./comment-tool.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
@@ -626,6 +628,8 @@ export async function addViewControls(
     monitor?: PerformanceMonitor | false;
     /** A session carried through a door was turned to face the room, by this many degrees (`faceAsMeant`). */
     onFaced?: (degrees: number) => void;
+    /** "Comment to an agent" (comment-tool.ts): in every world unless this is false. Or what the world says of itself in one. */
+    comments?: false | CommentToolWorld;
   },
 ): Promise<boolean> {
   // The latest, always: a visitor is told when the world has been updated since they opened it, and is given it
@@ -664,6 +668,8 @@ export async function addViewControls(
   watchDocentView(d.renderer, d.camera);
   d.renderer.xr.addEventListener("sessionstart", () => d.hud?.setHidden(true));
   d.renderer.xr.addEventListener("sessionend", () => d.hud?.setHidden(false));
+  // Point at a spot or draw, say a few words, and lay them ready for one's own agents (comment-tool.ts).
+  const comments = d.comments === false || controls.has("comment") ? null : addCommentTool(controls, { ...d.comments, renderer: d.renderer, rig: d.rig, camera: d.camera, scene: () => sceneOf(d.rig) });
   let offer: HeadsetOffer | null = null;
   const answered = () => {
     if (!offer) return;
@@ -706,6 +712,7 @@ export async function addViewControls(
     }
     // While the headset's own keyboard or menu is in front, no press reaches the world: heard before three hears it.
     keepHandsOff(session);
+    comments?.watch(session);
     meter?.watch(session);
     // The sources the session says it added while three takes it over, three hears too: only the others are said again.
     const heard = new Set<XRInputSource>();
@@ -924,7 +931,7 @@ export { createFrameGuard, FRAME_GUARD_SAYS, WORLD_PART_STOPPED, type FrameGuard
 export { worldPlay, WORLD_BODIES_MOST, type WorldBody, type WorldLanded, type WorldPlay } from "./world-play.js";
 export { handsOff, heardPad, keepHandsOff } from "./hands-off.js";
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
-export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
+export { addPanelControls, createPanels, type Panel, type PanelButton, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";
 export { markReloaded } from "./reloaded.js";
 export { createStay, markComingBack, STAY_BACK_SEC, wasRefreshed, type Stay, type Stood } from "./stay.js";
@@ -959,6 +966,7 @@ export { heldUntilWarm, holdUntilWarm, warmPrograms, WARM, type Warmed } from ".
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };
+export { addCommentTool, type CommentTool, type CommentToolOptions, type CommentToolWorld } from "./comment-tool.js";
 export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";
@@ -966,6 +974,8 @@ export { addGateControls, createPaidGate, GATE_TIMES, type GateOffer, type GateR
 export { createSaves, OTHER_SAVES, SAVE_NEWS, type OtherSave, type Saved, type SaveResult, type Saves, type SavesOptions } from "./saves.js";
 export { foundRelays, publishBacked, queryBacked, relayBackup } from "./relay-book.js";
 export { publishWithRoom } from "./relay-room.js";
+// A comment made in this world, laid ready in the visitor's BitAgents at their press (protocol/19-spatial-comments.md).
+export { COMMENT_SAID, sendCommentToAgents, type CommentSent, type CommentToSend } from "./spatial-comment.js";
 export { createScores, type ScoreHand, type Scores, type ScoresOptions } from "./scores.js";
 export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.js";
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions, type Worn } from "./items.js";
@@ -1007,7 +1017,8 @@ export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceF
 export { createFps, heldKey, lookAfter, strideOf, takingMouse, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";
 export { addSoundControls, createSounds, CUES, type Cue, type Jukebox, type Song, type SoundLevels, type Sounds, type SoundsOptions, type SoundTheme } from "./sound.js";
 export { addWavlakeControls, cleanRelease, cleanTrack, createWavlake, releaseTracks, searchWavlake, WAVLAKE, WAVLAKE_PREVIEW_SAID, wavlakeMatch, wavlakeSong, type WavlakeCatalog, type WavlakeControlsOptions, type WavlakeFound, type WavlakeOptions, type WavlakeRelease, type WavlakeTrack } from "./wavlake.js";
-export { browserVoice, computerVoice, createVoice, recordVoice, toPcm16, type Hearing, type Voice, type VoiceSource, type VoiceState } from "./speech.js";
+export { browserVoice, computerVoice, createVoice, recordVoice, toPcm16, type Hearing, type SpeakRoom, type Voice, type VoiceSource, type VoiceState } from "./speech.js";
+export { clipListener, type HeardEnd, type HeardFailure, type HeardWords, type Listener, type Listening } from "./listen.js";
 export { createKeyboard, PASTE_SAID, type AskOptions, type Keyboard, type KeyboardOptions } from "./keyboard.js";
 // Out of VR for a moment, for BitLogin's own screens, and back in one press (ui/vr-aside.ts): for a world's own
 // presses that need one, as the kit's own do. `addViewControls` hosts it; with no host it just opens.

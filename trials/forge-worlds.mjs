@@ -40,7 +40,8 @@ async function open(viewport, at = "/") {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(12000);
-  await page.goto(origin + at);
+  // A busy computer may take its time to open a page. What the trial checks comes after that, with the times it had.
+  await page.goto(origin + at, { timeout: 40000 });
   await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 40000 });
   await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).click();
   await page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click();
@@ -69,7 +70,7 @@ try {
   await a.button("Keep it").click();
   await a.button("Delete world…").click();
   await a.button("Delete world").click();
-  await a.says("Deleted Old mill · Deleted worlds can bring it back");
+  await a.says("Deleted Old mill · Deleted worlds can bring it back for 30 days");
   assert.equal(await a.button(/^Old mill ·/).count(), 0);
   await a.shot("deleted");
   console.log("a world is deleted after one question, and can be kept at that question");
@@ -80,6 +81,7 @@ try {
   assert.equal(await b.button(/^Old mill ·/).count(), 0);
   await b.button("Deleted worlds · 1").click();
   await b.shot("bin-phone");
+  await b.button(/^Old mill · deleted .* · 30 days left$/).waitFor();
   await b.button(/^Old mill · deleted/).click();
   await b.says("Old mill is back in My Worlds");
   await b.button(/^Old mill ·/).waitFor();
