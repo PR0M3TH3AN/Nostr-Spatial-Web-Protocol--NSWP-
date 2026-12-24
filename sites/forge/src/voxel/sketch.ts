@@ -1,4 +1,4 @@
-import { fitted } from "./openings.js";
+import { doorFits, entrance, fitted, stairWidth, standardDoor, wideDoor, widestDoor } from "./openings.js";
 import { roomStyle } from "../catalog.js";
 import { toPlan } from "./frame.js";
 import type { Block, Brush, Finish } from "./studio.js";
@@ -14,6 +14,8 @@ export type Solid = {
   top: number;
   support: boolean;
   levels?: number[];
+  /** The wall of a room it is a part of. */
+  wall?: number;
 };
 export const stairCount = (rise: number) => Math.ceil(rise / 200);
 export const MAX_KNOTS = 24;
@@ -107,7 +109,7 @@ export function pathDoor(room: Block, blocks: Block[]) {
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i],
           b = pts[(i + 1) % pts.length];
-        if (distance(a, b) < 1500 + 2 * room.thickness) continue;
+        if (distance(a, b) < entrance(room).width + 2 * room.thickness || !doorFits(room, i)) continue;
         const mid = worldPoint(room, lerp(a, b, 0.5));
         if (distance([x, z], mid) > 400) continue;
         if (edge !== undefined && edge !== i) return;
@@ -179,7 +181,7 @@ export function smooth(points: Point[]) {
   }
   return points;
 }
-function sides(line: Point[], width: number, closed: boolean) {
+export function sides(line: Point[], width: number, closed: boolean) {
   const n = line.length;
   const normals = line.map((a, i): Point => {
     const b = line[(i + 1) % n],
@@ -240,7 +242,7 @@ export function fitTrail(b: Block, height: Ground) {
   else delete b.sketch.grades;
 }
 // The outside of an edge is determined by the winding, including inside a recess.
-function winding(pts: Point[]) {
+export function winding(pts: Point[]) {
   return Math.sign(pts.reduce((area, p, i) => area + cross([0, 0], p, pts[(i + 1) % pts.length]), 0));
 }
 function edgeFrame(pts: Point[], i: number, sign: number) {
@@ -289,13 +291,15 @@ function shell(b: Block, pts: Point[]) {
       : pts;
   const out: Solid[] = [{ rim, bottom: y - Math.max(t, b.base ?? 0), top: y, support: true, role: "foundation" }];
   for (let i = 0; i < pts.length; i++) {
+    const first = out.length;
     const { length, at } = edgeFrame(pts, i, sign);
     const door = i === b.sketch!.entrance;
     const steps = () => {
       if (!door || !b.steps) return;
-      const count = stairCount(b.steps);
+      const count = stairCount(b.steps),
+        wide = stairWidth(b);
       for (let j = 0; j < count; j++)
-        box(length / 2 - 900, half + j * 320, 1800, 320, -b.steps, -Math.round(((j + 1) * b.steps) / (count + 1)), "step");
+        box(length / 2 - wide / 2, half + j * 320, wide, 320, -b.steps, -Math.round(((j + 1) * b.steps) / (count + 1)), "step");
     };
     const box = (u: number, v: number, w: number, depth: number, bottom: number, top: number, role: Solid["role"]) => {
       out.push({
@@ -317,15 +321,19 @@ function shell(b: Block, pts: Point[]) {
     const spare = Math.max(t, distance(a, pts[i]), distance(d, pts[(i + 1) % pts.length]));
     const span = length - 2 * spare;
     const window = !door && b.windows && span >= 850;
+    const own = entrance(b);
+    // Sharp corners leave less of the wall than its length says.
+    if (door && own.width > Math.max(standardDoor.width, length - 2 * (spare + 250)))
+      throw wideDoor(Math.max(standardDoor.width, Math.floor(length - 2 * (spare + 250))));
     const manual=fitted(b,i,length,spare+250);
     if (!manual && !door && !window) out.push({ rim: [a, d, e, c], bottom: y, top: y + h, support: false });
     else {
       // Frame a long frontage with a pair of windows. Leave space at
       // both mitres and between frames, and never squeeze the doorway.
-      const openings:{center:number;width:number;door:boolean;sill?:number;head?:number}[] = [{ center: length / 2, width: door ? 1500 : Math.min(style.window, span - 200), door }];
-      if (door && b.windows && span > 4900) {
-        const width = Math.min(style.window, (span - 1500) / 2 - 1000);
-        const offset = 750 + (span - 1500) / 4;
+      const openings:{center:number;width:number;door:boolean;sill?:number;head?:number}[] = [{ center: length / 2, width: door ? own.width : Math.min(style.window, span - 200), door }];
+      if (door && b.windows && span > own.width + 3400) {
+        const width = Math.min(style.window, (span - own.width) / 2 - 1000);
+        const offset = own.width / 2 + (span - own.width) / 4;
         openings.unshift({ center: length / 2 - offset, width, door: false });
         openings.push({ center: length / 2 + offset, width, door: false });
       }
@@ -340,7 +348,7 @@ function shell(b: Block, pts: Point[]) {
           m = at(right, -sign * half),
           n = at(right, sign * half);
         const sill = bay.sill ?? (passage ? 0 : style.sill),
-          head = bay.head ?? (passage ? 2200 : style.head);
+          head = bay.head ?? (passage ? own.height : style.head);
         out.push(
           { rim: [prevL, l, r, prevR], bottom: y, top: y + h, support: false },
           { rim: [l, m, n, r], bottom: y + head, top: y + h, support: false },
@@ -368,6 +376,7 @@ function shell(b: Block, pts: Point[]) {
       out.push({ rim: [prevL, d, e, prevR], bottom: y, top: y + h, support: false });
       steps();
     }
+    if (b.skins) for (let k = first; k < out.length; k++) if (!out[k].role) out[k].wall = i;
     if (b.trim) {
       const band = b.profile === "hull" ? 180 : 95;
       box(0, half, length, 95, h - band, h, "band");
@@ -451,7 +460,8 @@ export function validateSketch(b: Block, halfExtent=32000, tall=false): Sketch {
       end = line[(i + 1) % line.length],
       len = distance(a, end);
     if (len < 100) throw Error("Leave more space between points.");
-    if (i === s.entrance && len < 1500 + 2 * b.thickness) throw Error("Choose a longer wall for the door.");
+    if (i === s.entrance && !doorFits(b, i)) throw wideDoor(widestDoor(b, i));
+    if (i === s.entrance && len < entrance(b).width + 2 * b.thickness) throw Error("Choose a longer wall for the door.");
     if (closed || i > 0) {
       const prev = line[(i + line.length - 1) % line.length];
       if (distance(prev, nearest(a, end, prev)) < 1 || distance(end, nearest(prev, a, end)) < 1)

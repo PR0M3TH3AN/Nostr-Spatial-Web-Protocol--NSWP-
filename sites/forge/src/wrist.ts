@@ -32,6 +32,7 @@ const pages: Page[] = [
   { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-(?!wall-))/ },
   { panel: "build", key: "openings", label: "Walls & openings", rows: /^fg-room-wall-/ },
+  { panel: "build", key: "skins", label: "Wall material", rows: /^fg-skin-/ },
   { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(coat-.+|cladding|repaint|pin-tint)$/ },
   { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
   { panel: "terrain", key: "plants", label: "Plants & forests", rows: /^fg-(plant-|size-terrain|range-plant)/ },

@@ -216,6 +216,7 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
       kind: "field",
       hidden: () => !current() || !actors.get(talking)?.ready || (!asked && talking === "companion"),
       label: () => "Talk to " + talking + " · Local",
+      does: "Send",
       act: (text) => talk(talking, text),
     },
     {

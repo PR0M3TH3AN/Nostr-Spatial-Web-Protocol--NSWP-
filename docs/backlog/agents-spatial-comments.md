@@ -49,11 +49,17 @@
 - **Asked:** 2026-12-24, by the owner: "The comment should not need browsers to be logged in. we have nostr. So it should send a bitportal compatable over
   nostr directly." And: "same goes for bitportal comments".
 
+- **And, the same day, on the Quest:** "we need to be able to have agents edit maps that the player is in and commenting on in real time like
+  a user".
+
+So the card in the headset comes first and the page after it: the choice of the session, one press, and the answer at the spot have to be good on the
+wrist and in the world.
+
 How, set by the orchestrator the same day; BitAgents writes the contract:
 
 1. **In our own worlds:** "Send to an agent" lists the person's sessions with their computer, the last one used first. One press sends the comment, sealed,
    to the helper on that computer, which hands it to the session. No BitAgents page has to be open anywhere. If the computer is off, the comment waits on
-   the relay for up to seven days and arrives once when the computer is back.
+   the relay for up to seven days and arrives once when the computer is back. The card says "Your computer is off. It gets there when it's back on."
 2. **The answer comes back the same way:** "Sent", "Waiting its turn", and later the agent's reply at the spot.
 3. **In BitPortal, over any world:** at a desk or on a phone BitPortal shows the sessions in its own menu and sends on a press there. The world learns no
    session's name.
@@ -63,7 +69,14 @@ How, set by the orchestrator the same day; BitAgents writes the contract:
 
 ## Still to come
 
-- The words stay on the card when they can't be saved, and can be sent without saving first.
+- Straight to a session of the person's choice: see above. The card's main button reads "Send to: <session>", the one used last. Which worlds are
+  ours is BitLogin's to say, by the address the browser gives; the kit keeps no list.
 - BitAgents shows the drawing close up; today it is small on a dark ground.
 - The kit's Speak key in the card, once it exists ([one-vr-keyboard](one-vr-keyboard.md)).
 - A Godot world's row.
+
+## A full store (2026-12-24)
+
+Found live in the Forge: in a browser whose store for the site is full, a comment can't be saved, and the person learned it
+only after they had said it. The Forge clears its own old copies. In the kit, for every world: the sheet says it as soon as
+the pen is out, "Save for later" leaves the words on the sheet with the reason, and "Send to an agent" needs no saving.

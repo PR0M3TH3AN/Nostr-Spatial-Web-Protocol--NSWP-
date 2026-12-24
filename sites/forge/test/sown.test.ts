@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { Landscape, small } from "../src/landscape.js";
+import { Later, off } from "../src/sown.js";
 import { FORMAT, normalize } from "../src/voxel/recipe.js";
 import { layout, studio, type Mark, type Plant } from "../src/voxel/studio.js";
 
@@ -90,4 +91,19 @@ it("a wood over the whole of the largest map stays within its limits", () => {
   expect(JSON.stringify(s.marks).length).toBeLessThan(400);
   // Two of them would hold up a page for seconds: refused before anything grows.
   expect(() => layout({ ...studio(), marks: [0, 1].map(() => s.marks![0]) }, 320000)).toThrow(/Too much planted/);
+});
+
+it("a plant looks only at the later strokes that reach it, and finds the same as if it looked at all", () => {
+  let n = 7;
+  const random = (most: number) => ((n = Math.imul(n, 1103515245) + 12345) >>> 8) % most, place = (): [number, number, number] => [random(60000) - 30000, random(60000) - 30000, 0];
+  const marks = Array.from({ length: 60 }, (_, i): Mark => ({ kind: (["clear", "grow", "shrink", "forest"] as const)[i % 4]!, radius: 250 + random(9000), points: Array.from({ length: 1 + random(5) }, place) }));
+  const later = new Later(marks);
+  let found = 0;
+  for (let k = 0; k < 2000; k++) {
+    const [x, z] = place(), index = random(60);
+    const all = marks.flatMap((e, i) => (i > index && e.kind !== "forest" && off(e, x, z) < e.radius ** 2 ? [[i, off(e, x, z)]] : []));
+    expect([...later.at(index, x, z)].map(({ i, d2 }) => [i, d2])).toEqual(all);
+    found += all.length;
+  }
+  expect(found).toBeGreaterThan(1000);
 });

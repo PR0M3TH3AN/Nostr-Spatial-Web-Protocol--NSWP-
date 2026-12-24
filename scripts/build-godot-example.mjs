@@ -56,7 +56,7 @@ cpSync(join(project, "addons", "nswp", "web"), dist, { recursive: true, filter: 
 // The example is also a public world, The Foundry (engines/godot/world.json; sites/sites.json, "elsewhere"). What
 // makes an export a world is beside the page, and has nothing to do with Godot: the file that says which key may
 // announce it, and what its host is to send with each file.
-const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampBuild, stampPage, cleanAccess, cleanRoot, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
+const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampBuild, stampPage, keptForGood, KEPT_FOR_GOOD, cleanAccess, cleanRoot, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
 /** The clients that may show it in a frame, as every world here (scripts/build-sites.mjs): its Airlock's and sites.json's `trustedClients`. */
 const framers = [...new Set([new URL(config.airlock).origin, ...(config.trustedClients ?? []).map((a) => new URL(a).origin)])];
@@ -166,15 +166,11 @@ writeFileSync(
         ...(carries ? [{ source: "/item-box\\.html", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Content-Security-Policy", value: itemBoxCsp(framers) }] }] : []),
         // Always the latest (protocol/09-what-a-world-owes.md): a browser asks before it uses a copy it kept. The
         // engine is forty megabytes, and a browser that has the latest is told so in a few bytes.
-        { source: "/((?!previews/|\\.well-known/nswp\\.json).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },
-        // A picture is named by its hash, so it never changes; and any site may show it in a doorway.
-        {
-          source: "/previews/(.*)",
-          headers: [
-            { key: "Access-Control-Allow-Origin", value: "*" },
-            { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
-          ],
-        },
+        { source: "/((?!\\.well-known/nswp\\.json).*)", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+        // Any site may show its pictures in a doorway. Each is named by its hash and never changes, so a browser may keep
+        // it for good: said file by file, or a missing one's "not found" would be kept too (core kept-files.ts).
+        { source: "/previews/(.*)", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
+        ...keptForGood("previews", existsSync(join(dist, "previews")) ? readdirSync(join(dist, "previews")) : []).map((source) => ({ source, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] })),
         {
           source: "/.well-known/nswp.json",
           headers: [

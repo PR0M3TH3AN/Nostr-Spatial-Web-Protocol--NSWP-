@@ -26,7 +26,7 @@ import { Terminal } from "@xterm/headless";
 import { openBridgeLink, type BridgeLink, type BridgeStatus } from "./bridge-link.js";
 import type { Panel, PanelLook, PanelPlace, Panels } from "./panels.js";
 import type { V3 } from "./panel-store.js";
-import { computerVoice } from "./speech.js";
+import { clipListener } from "./listen.js";
 import { addProgram } from "./programs-running.js";
 import { forApplication, keyBytes, pasteBytes } from "./term-keys.js";
 import type { EventTemplate, NostrEvent } from "@nswp/core";
@@ -450,7 +450,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
         unlisten?.();
         unlisten = null;
         const through = link;
-        if (next.at === "open" && next.speech && through) unlisten = voice.add(computerVoice(where, (pcm, lang) => through.transcribe(pcm, lang)));
+        if (next.at === "open" && next.speech && through) unlisten = voice.add(clipListener({ name: where, stays: "yours", transcribe: (pcm, lang) => through.transcribe(pcm, lang) }));
         if (next.at !== "open") voice.cancel();
         o.onStatus?.(next);
         redraw();

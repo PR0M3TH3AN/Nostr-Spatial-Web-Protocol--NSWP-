@@ -135,7 +135,8 @@ export async function simulateAccount(ctx) {
         assert.equal(Buffer.from(id.content, "base64")[0], 2, "not NIP-44 v2");
         assert.doesNotMatch(JSON.stringify({ ...id, content: "", pubkey: "", sig: "" }), /pond|grove|forge-review|fg-r-|forge-inbox|recipe-mm/);
         // A relay that doesn't take this one, when a trial asks for it.
-        if (id.kind === SAVE_KIND && kept.lose?.(openSave(id, options)?.slot)) return send("OK", id.id, false, "error: try later");
+        const no = id.kind === SAVE_KIND && kept.lose?.(openSave(id, options)?.slot, id);
+        if (no) return send("OK", id.id, false, typeof no === "string" ? no : "error: try later");
         if (id.kind === SAVE_KIND && kept.room && new URL(ws.url()).host === BITRELAY) {
           const no = atBitRelay(id);
           if (no) return send("OK", id.id, false, no);

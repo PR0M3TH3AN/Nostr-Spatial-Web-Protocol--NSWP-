@@ -66,13 +66,14 @@ export function createCommentCard(o: { onPress(id: string): void; onWords(text: 
 :host([hidden]) { display: none; }
 * { box-sizing: border-box; }
 /* The menu's own glass, corners and lit top edge (hud.ts, .glass and .sheet). */
-section { position: relative; overflow: hidden; pointer-events: auto; width: min(100%, ${L.sheet.narrow}px); display: grid; gap: 8px; padding: ${L.rows.pad}px; background: var(--glass); border: 1px solid var(--edge); border-radius: ${L.sheet.corners.map((n) => `${n}px`).join(" ")};
+section { position: relative; overflow: hidden; pointer-events: auto; -webkit-user-select: none; user-select: none; width: min(100%, ${L.sheet.narrow}px); display: grid; gap: 8px; padding: ${L.rows.pad}px; background: var(--glass); border: 1px solid var(--edge); border-radius: ${L.sheet.corners.map((n) => `${n}px`).join(" ")};
   -webkit-backdrop-filter: blur(12px) saturate(1.25); backdrop-filter: blur(12px) saturate(1.25); }
 section::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: ${L.sheet.top.line}px; pointer-events: none; background: linear-gradient(90deg, transparent, var(--on), transparent); box-shadow: 0 0 ${L.sheet.top.glow}px var(--on); }
 h2 { margin: 0; font: inherit; font-weight: 650; }
 p { margin: 0; color: var(--soft); }
 p:empty { display: none; }
-textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: max(16px, 1em); color: inherit; background: var(--box); border: 1px solid var(--line); border-radius: ${L.field.boxCorners}px; padding: 8px 10px; }
+/* A press that slides over the card marks none of its words, only those they write. */
+textarea { -webkit-user-select: text; user-select: text; width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: max(16px, 1em); color: inherit; background: var(--box); border: 1px solid var(--line); border-radius: ${L.field.boxCorners}px; padding: 8px 10px; }
 div { display: flex; flex-wrap: wrap; gap: ${L.rows.gap}px; }
 button { flex: 1 1 auto; min-height: 44px; padding: 6px 12px; font: inherit; color: inherit; background: var(--fill); border: 1px solid var(--line); border-radius: ${L.row.corners}px; cursor: pointer; touch-action: manipulation;
   display: inline-flex; gap: 7px; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }

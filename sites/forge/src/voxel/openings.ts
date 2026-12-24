@@ -15,6 +15,34 @@ export function wallLength(b:Block,wall:Host){
   return Math.hypot(c[0]-a[0],c[1]-a[1]);
 }
 
+/** The passage between two joined rooms, and the entrance of a room that names no size of its own. In mm. */
+export const standardDoor={width:1500,height:2200} as const;
+type Doorway=Pick<Block,"doorWidth"|"doorHeight">;
+/** How large a room's own entrance is. */
+export const entrance=(b:Doorway)=>({width:b.doorWidth??standardDoor.width,height:b.doorHeight??standardDoor.height});
+/** The stairs before it reach 15 cm further on both sides. */
+export const stairWidth=(b:Doorway)=>entrance(b).width+300;
+/** The widest entrance a wall holds, with the same frame at both ends as every opening. The standard one may do without that frame, as ever. */
+export function widestDoor(b:Block,wall:Host){
+  const free=Math.floor(wallLength(b,wall)-2*b.thickness);
+  return Math.min(6000,Math.max(free-500,Math.min(standardDoor.width,free)));
+}
+export const doorFits=(b:Block,wall:Host)=>b.doorWidth===undefined||b.doorWidth<=widestDoor(b,wall);
+export const wideDoor=(most:number)=>Error(most<1000?"doorWidth needs a longer wall: it takes at least 1000 mm.":"doorWidth can be 1000 to "+most+" mm on this wall.");
+
+/** Reads the entrance's own size (world format 22). The standard one is left out, so it is written as it always was. */
+export function readEntrance(b:Block):Doorway{
+  const {doorWidth:w,doorHeight:h}=b;
+  if(w===undefined&&h===undefined)return {};
+  if(b.type!=="room")throw Error("doorWidth and doorHeight need a room.");
+  const tallest=(b.loft?.rise??b.h)-250;
+  if(w!==undefined&&(!Number.isSafeInteger(w)||w<1000||w>6000))throw Error("doorWidth can be 1000 to 6000 mm.");
+  if(h!==undefined&&(!Number.isSafeInteger(h)||h<2100||h>tallest))throw Error("doorHeight can be 2100 to "+tallest+" mm here. 25 cm stay under the wall's top.");
+  // A traced wall is measured with its trace.
+  if(!b.sketch&&!doorFits(b,front(b)))throw wideDoor(widestDoor(b,front(b)));
+  return {...(w!==undefined&&w!==standardDoor.width?{doorWidth:w}:{}),...(h!==undefined&&h!==standardDoor.height?{doorHeight:h}:{})};
+}
+
 /** The walls taken out of a room, in the order they stand around it, or nothing. At least one stays: a room without any is a floor. */
 export function readGone(b:Block):Host[]|undefined{
   const list=b.gone;
@@ -51,13 +79,24 @@ export function fitted(b:Block,wall:Host,length:number,margin:number,linked=fals
   const list=b.openings?.filter(o=>o.wall===wall);
   if(!list?.length)return;
   if(linked)throw Error("Reset the fitted openings before connecting this wall.");
-  const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill}));
-  if(wall===front(b))cuts.push({center:length/2,width:1500,sill:0,head:2200,door:true});
+  const name=typeof wall==="number"?wall+1:wall,own=entrance(b),middle="the middle "+own.width/1000+" m of its wall";
+  const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill})),given=[...cuts];
+  if(wall===front(b)){
+    // A short traced wall holds its entrance without the frame at both ends, and then nothing beside it.
+    // So below, the entrance always fits by itself: what fails first there is in the list, or has one of the list before it.
+    if(length/2-own.width/2<margin || length/2+own.width/2>length-margin)
+      throw Error("The entrance on wall "+name+" keeps "+middle+", and that leaves no room for an opening beside it.");
+    cuts.push({center:length/2,width:own.width,sill:0,head:own.height,door:true});
+  }
   cuts.sort((a,c)=>a.center-c.center);
   let left=margin;
   for(const [i,c] of cuts.entries()){
-    if(c.center-c.width/2<left || c.center+c.width/2>length-margin)
-      throw Error("Opening "+(i+1)+" on wall "+(typeof wall==="number"?wall+1:wall)+" needs more room between frames or corners.");
+    if(c.center-c.width/2<left || c.center+c.width/2>length-margin) {
+      // By its place in the room's own list, so that it can be found there. The entrance isn't in it.
+      const last=i?cuts[i-1]:undefined,door=[c,last].some(k=>k && !given.includes(k)),it=given.includes(c)||!last?c:last;
+      throw Error("Opening "+(b.openings!.indexOf(list[given.indexOf(it)])+1)+" on wall "+name+(door && c.center-c.width/2<left ?
+        " is too close to the entrance, which keeps "+middle+" and 45 cm beside it." : " needs more room between frames or corners."));
+    }
     left=c.center+c.width/2+450;
   }
   return cuts;
@@ -67,12 +106,12 @@ export function fitted(b:Block,wall:Host,length:number,margin:number,linked=fals
 // clearance across all four kits. Keep the other manual bays untouched.
 export function placeOpening(b:Block,wall:Host,passage:boolean){
   const length=wallLength(b,wall),margin=Math.max(500,b.thickness+250);
-  const intervals=(fitted(b,wall,length,margin)??(front(b)===wall?[{center:length/2,width:1500}]:[]));
+  const intervals=(fitted(b,wall,length,margin)??(front(b)===wall?[{center:length/2,width:entrance(b).width}]:[]));
   let start=margin;
   const opts:{offset:number;width:number}[]=[];
   for(const cut of [...intervals,{center:length-margin,width:0}]){
     const end=cut.center-cut.width/2-(cut.width?450:0);
-    const width=Math.min(passage?1500:1200,Math.floor((end-start)/50)*50);
+    const width=Math.min(passage?standardDoor.width:1200,Math.floor((end-start)/50)*50);
     if(width>=(passage?1000:500)){
       const offset=Math.round((start+end-length)/2);
       if(length/2+offset-width/2>=start && length/2+offset+width/2<=end)opts.push({offset,width});
@@ -81,7 +120,7 @@ export function placeOpening(b:Block,wall:Host,passage:boolean){
   }
   const gap=opts.sort((a,c)=>c.width-a.width || Math.abs(a.offset)-Math.abs(c.offset))[0];
   if(!gap)throw Error("No free bay here. Choose a longer wall or move an opening.");
-  (b.openings??=[]).push({wall,...gap,sill:passage?0:900,height:passage?2200:1200});
+  (b.openings??=[]).push({wall,...gap,sill:passage?0:900,height:passage?standardDoor.height:1200});
 }
 
 /** The opening of a wall that is chosen: the first where none was named, none where the wall itself is meant (-1). */
