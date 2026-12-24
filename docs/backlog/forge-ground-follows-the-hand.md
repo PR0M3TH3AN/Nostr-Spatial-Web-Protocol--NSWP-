@@ -72,6 +72,25 @@ sculpting test level."
 Done also means: a stroke in a world with hundreds of strokes, an ocean and painted forests feels like one in the sculpting
 test, with the same ground and the same plants as today.
 
+### What was found and mended first (24 December 2026)
+
+Laptop, power-saver, a made-up headset, milliseconds from letting go to finished ground, the middle of three strokes; strokes
+during which the laptop stopped for heat don't count. The crowded map has 450 strokes, 350 of them over each other.
+
+| | Before | After |
+|---|---:|---:|
+| Large brush (25 m), few strokes on the map | 407 | 395 |
+| Large brush, crowded | 2,794 | 1,874 |
+| Large brush, crowded map, in a wood with a river | 1,401 | 869 |
+| Large brush, Lantern Tarn | 596 | 591 |
+
+- **The finest pieces** keep what the older strokes made of them, so a new stroke only adds itself (`BrushCache`).
+- **Hillsides seen from the map** went through every older stroke for every point, some of them twice. That is arranged
+  better and takes about half the time, with nothing kept (`profile-height.ts`, `path-contact.ts`).
+- **What is left of the 1,874:** the plants, about 0.4 to 0.5 s in one piece, because all of them are worked out again; the
+  shore's reading of the ground, about 0.2 s; and about 0.15 s because the helpers don't get equal shares.
+- **Next:** only the plants the stroke can reach, then pieces worked out ahead.
+
 ## Done looks like
 
 - On the owner's Quest 3S, a short stroke and a long one both feel "instant" in the Quest tests' sculpting run, and the lag
