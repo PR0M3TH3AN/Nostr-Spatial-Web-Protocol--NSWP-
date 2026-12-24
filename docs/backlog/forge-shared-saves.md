@@ -179,8 +179,8 @@ These are hard to change later:
 ## Must hold
 
 - **What others built stays in the owner's world.** The owner, 2026-12-24, to the orchestrator: "the owner of the map should be able to import
-  others work into their worlds. So the person who made them cant detelet and destroy their map out of spite or somthing". How that is meant
-  to work is in the next section.
+  others work into their worlds. So the person who made them cant detelet and destroy their map out of spite or somthing". And: "like in AfterEffects
+  where we collect and package all assets into a project folder lol". How that is meant to work is in the next section.
 - The last good version stays whole until the new one is confirmed.
 - Worlds saved today open for good. A world somebody has alone stays as simple as now: they press Save, or nothing at all.
 - A private world's parts are sealed. What stays visible, such as sizes and times, is written down for the person.
@@ -188,7 +188,7 @@ These are hard to change later:
 
 ## Nobody can destroy the owner's world by leaving
 
-The orchestrator's reading of the owner's rule above, with the Forge's additions. Not the owner's words, and not built.
+The orchestrator's reading of the owner's words above, with the Forge's additions. Not the owner's words, and not built.
 
 1. **Taking in is the normal case and needs no press.** When the owner's Forge accepts a co-editor's edit, the edit and everything it needs (ground,
    pieces, pictures, sounds) goes into the owner's own next version, in the owner's own storage. From then on it changes nothing in the world
@@ -204,8 +204,25 @@ The orchestrator's reading of the owner's rule above, with the Forge's additions
 5. **The co-editor is told before they start:** "What you build here stays in this world, even if you leave or delete your own copy." The owner sees
    these words before building together goes live.
 
+### "Collect everything into this world"
+
+One plain press for the owner, besides the taking in that happens by itself:
+
+1. It goes through all the world uses: pieces, ground textures, pictures, sounds, models, and other people's files by address.
+2. It copies what isn't the owner's into the world's own folder, and checks each copy by its hash.
+3. Then it says "Everything this world needs is in your files", or lists by name what couldn't be fetched, and who has it.
+
+- **At each named save** the same check runs quietly. A line shows only when something still lies with somebody else.
+- **The whole folder can be had as one download.** That is the whole copy that rule 5 of the form asks for, and it opens again without a network.
+- **A file named by its hash keeps its name** when it is copied, so the world itself doesn't change. The owner's copy is only one more place to
+  find it. The published world has to name that place too, or visitors would still depend on the other person's.
+- **What isn't a file stays a link** and is named as one: a door to another world, a live feed.
+- **Bought or licensed things** are copied only as far as their maker allows, and otherwise named.
+- **It counts as uploads and takes room.** The press says beforehand how many files and how much. A large first collecting may take more than one go within the
+  day's share. It goes on where it stopped, and until it is done it never says that everything is there.
+
 **Counted as taken in** is only what is confirmed in the owner's storage. If that is full, the Forge says that these changes aren't safe yet.
 
 **The test:** a co-editor builds, the owner takes it in, the co-editor deletes everything of theirs, and the world opens whole on a fresh device of the
 owner's. A second one: the co-editor deletes everything in the shared world, and the owner has it back in one step, with the work of a third
-person untouched.
+person untouched. A third: after collecting, every address but the owner's own is cut off, and the world opens whole.
