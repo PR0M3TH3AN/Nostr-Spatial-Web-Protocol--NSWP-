@@ -13,7 +13,7 @@
  *
  * A relay is told who a message is for, and nothing of who sent it or what it says.
  */
-import { DEFAULT_RELAYS, isHex64, looksLikeWrap, MESSAGE_RELAYS_KIND, publishEvent, queryRelays, readMessageRelays, readRelayList, RELAY_LIST_KIND, WRAP_KIND, wrapSeal, writtenWith, type Message, type NostrEvent, type SealedMessage } from "@nswp/core";
+import { DEFAULT_RELAYS, isCommentMessage, isHex64, looksLikeWrap, MESSAGE_RELAYS_KIND, publishEvent, queryRelays, readMessageRelays, readRelayList, RELAY_LIST_KIND, WRAP_KIND, wrapSeal, writtenWith, type Message, type NostrEvent, type SealedMessage } from "@nswp/core";
 import { askOwn, askSoon, askWell, foundRelays, learnFrom, relayBackup, sendWell } from "./relay-book.js";
 import { refusedWords } from "./refused.js";
 
@@ -211,7 +211,8 @@ export function createMessages(opts: MessagesOptions): Messages {
       tried.add(wrap.id);
       const message = await hand.open(wrap).catch(() => null);
       if (hand.pubkey() !== me) return;
-      if (!message || read.has(message.id)) continue;
+      // A comment on its way to an agent (spatial-comment.ts) is no conversation, and isn't shown as one.
+      if (!message || read.has(message.id) || isCommentMessage(message)) continue;
       read.set(message.id, message);
       // Word of it, once the first look is done: what was already there isn't news.
       if (!first && message.from !== me) for (const fn of newcomers) fn(message);
