@@ -9,7 +9,7 @@
 import { heardPad } from "./hands-off.js";
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import { letPinchGo, takePinch } from "./pinch-taken.js";
-import { createRoomMic } from "./speak-room.js";
+import { createRoomMic, setSpeakRoomOfPage } from "./speak-room.js";
 import * as THREE from "three";
 import { hypot, bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, isTryingItem, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
@@ -985,6 +985,7 @@ export function createPresence(d: PresenceOptions): Presence {
   let roomOpen = false;
   let sendTimer: ReturnType<typeof setInterval> | undefined;
   const roomMic = createRoomMic();
+  setSpeakRoomOfPage(roomMic);
   let offsetApplied = false;
   /** Their arrival, while it can still be put right: until when, and where they stood when they joined. */
   let arriving: { until: number; still: ArrivalStill; met: Set<string>; from: THREE.Vector3; places: readonly EntryPlace[]; canStand?: (x: number, z: number) => boolean; moving?: () => boolean; jump?: (fn: () => void) => void } | null = null;

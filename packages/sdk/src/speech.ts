@@ -20,6 +20,7 @@
  * and hands it to the next where one fails. A browser's own recognition opens
  * the microphone itself, so it is used only where no listener is.
  */
+import { speakRoomOfPage } from "./speak-room.js";
 import { cleanSpoken, hearWith, LISTEN_MOST_S, LISTEN_ORDER, soundTo16k, type Hearsay, type Listener } from "./listen.js";
 import { onHeadsetListener } from "./listen-headset.js";
 export { cleanSpoken } from "./listen.js";
@@ -284,7 +285,7 @@ export interface Voice {
   /** The one that would be used now: the visitor's own devices first. Null when there is none. */
   readonly source: { readonly name: string; readonly private: boolean } | null;
   readonly state: VoiceState;
-  /** The room they are in, to be hushed while they speak to the keyboard, and its microphone used. */
+  /** The room they are in, to be hushed while they speak here, and its microphone used: the page's own unless another is said. */
   room: SpeakRoom | null;
   /** The world's own few names ("Bellwater"), for listeners that can be told what to expect. */
   names: readonly string[];
@@ -321,6 +322,8 @@ export function createVoice(
   let hearsay: Hearsay | null = null;
   /** Ends the recording: the room hears them again, at once. Nothing where none is going on. */
   let endRecording: (now?: boolean) => void = () => {};
+  /** Pressed again for a recording that was kept: its words go to where they are now. */
+  let takeUp: (to: Parameters<Voice["toggle"]>[0]) => void = () => {};
   let askedAt = 0;
   let storage: Pick<Storage, "getItem" | "setItem"> | null = null;
   try {
@@ -362,9 +365,10 @@ export function createVoice(
     });
   }
 
+  const theirRoom = (): SpeakRoom | null => voice.room ?? speakRoomOfPage();
   /** The room doesn't hear them from now on, until the returned function is called; calling it again does nothing. */
   const hushRoom = (): { line: string; hear(): void } => {
-    const room = voice.room;
+    const room = theirRoom();
     if (!room) return { line: "", hear() {} };
     const line = room.track() ? HUSHED : "";
     room.hush(true);
@@ -420,10 +424,12 @@ export function createVoice(
   };
 
   /** Recorded here, and kept until its words are there. */
-  const record = (to: Parameters<Voice["toggle"]>[0]) => {
-    const { say } = to;
+  const record = (first: Parameters<Voice["toggle"]>[0]) => {
+    let to = first;
+    const say = (line: string) => to.say(line);
+    takeUp = (next) => void (to = next);
     set("listening");
-    const track = voice.room?.track() ?? null;
+    const track = theirRoom()?.track() ?? null;
     let mic: { close(): void } | null = null;
     let closed = false;
     let begun = false;
@@ -483,8 +489,8 @@ export function createVoice(
         begun = true;
         if (state === "listening") say(`Listening, with ${l.name}.${hush.line} Press again when you have finished.`);
       },
-      onText: to.onText,
-      ...(to.onWords ? { onUnsettled: to.onWords } : {}),
+      onText: (text) => to.onText(text),
+      onUnsettled: (text) => to.onWords?.(text),
       onDone(some) {
         close();
         forget();
@@ -549,6 +555,7 @@ export function createVoice(
       }
       if (state === "working") return;
       if (state === "kept" && hearsay) {
+        takeUp(to);
         set("working");
         to.say("Working out what you said…");
         return hearsay.again();

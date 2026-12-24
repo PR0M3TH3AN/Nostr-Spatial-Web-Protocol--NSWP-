@@ -61088,18 +61088,22 @@ void main() {
   // packages/sdk/src/speak-room.ts
   function createRoomMic() {
     let track = null;
-    let hushed = false;
+    let hushedBy = 0;
     return {
       track: () => track,
       take(next) {
         track = next;
-        if (track) track.enabled = !hushed;
+        if (track) track.enabled = !hushedBy;
       },
       hush(on4) {
-        hushed = on4;
-        if (track) track.enabled = !on4;
+        hushedBy = Math.max(0, hushedBy + (on4 ? 1 : -1));
+        if (track) track.enabled = !hushedBy;
       }
     };
+  }
+  var speakRoomHere = null;
+  function setSpeakRoomOfPage(room3) {
+    speakRoomHere = room3;
   }
 
   // packages/sdk/src/alloy.ts
@@ -66853,6 +66857,7 @@ void main() {
     let roomOpen = false;
     let sendTimer;
     const roomMic = createRoomMic();
+    setSpeakRoomOfPage(roomMic);
     let offsetApplied = false;
     let arriving = null;
     let clock = 0;

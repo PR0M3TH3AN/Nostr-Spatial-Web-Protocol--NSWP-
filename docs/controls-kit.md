@@ -643,8 +643,8 @@ panels.keyboard.voice.add(clipListener({ name: "my computer", stays: "yours", tr
   fails, the next gets the same sound from the end of the last settled words; where all do, the recording is kept in the page's
   memory, and pressing Speak tries again. It is gone once the words are there or the keyboard is closed.
 - **The room doesn't hear them meanwhile,** and the keyboard says so. It hears them again as they finish, or as the
-  keyboard closes, or as anything fails. Our worlds' page sets `panels.keyboard.voice.room = presence.speaking`: do the same in a page of
-  your own.
+  keyboard closes, or as anything fails. `createPresence` sees to it for
+  every voice on the page, one of your own from `createVoice` too.
 - **A listener of your own** is a `Listener` (`packages/sdk/src/listen.ts`): it takes 16-bit, one-channel sound at 16,000 a
   second. `clipListener` makes one of anything that turns a clip of up to 9 seconds into words, `""` where there are none. `stays` says where the sound goes:
   `"here"`, `"yours"` or `"away"`, tried in that order (`LISTEN_ORDER`), and one that sends it away only after the visitor's yes.

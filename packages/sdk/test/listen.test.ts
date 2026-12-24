@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clipEnd, clipListener, hearWith, HEARD_RATE, LISTEN_WAITS, soundTo16k, type HeardEnd, type HeardWords, type Listener } from "../src/listen.js";
 import { headsetListener } from "../src/listen-headset.js";
-import { createRoomMic } from "../src/speak-room.js";
+import { createRoomMic, setSpeakRoomOfPage } from "../src/speak-room.js";
 import { createVoice, type SpeakRoom } from "../src/speech.js";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -417,6 +417,48 @@ describe("the Speak key, and the room", () => {
     found = true;
     await pass(1);
     expect([asks, s.mic.open, s.hushes, s.voice.state]).toEqual([1, 0, [], "idle"]);
+  });
+
+  it("every voice on the page hushes the page's room, with nothing set, and the room hears them once all have finished", async () => {
+    const room = createRoomMic();
+    const track = { enabled: true } as MediaStreamTrack;
+    room.take(track);
+    setSpeakRoomOfPage(room);
+    try {
+      const one = () => {
+        const v = createVoice({ storage: null, headset: false, browser: Promise.resolve(null), mic: async () => ({ close() {} }) });
+        v.add(stand("this headset", "here").listener);
+        const said: string[] = [];
+        v.toggle({ onText() {}, say: (m) => said.push(m) });
+        return { v, said };
+      };
+      const [a, b] = [one(), one()];
+      await pass(1);
+      expect([track.enabled, a.said.at(-1)]).toEqual([false, "Listening, with this headset. The room can't hear you now. Press again when you have finished."]);
+      a.v.cancel();
+      expect(track.enabled).toBe(false);
+      b.v.cancel();
+      expect(track.enabled).toBe(true);
+    } finally {
+      setSpeakRoomOfPage(null);
+    }
+  });
+
+  it("what was kept goes to where they press again, not to where they were", async () => {
+    const s = set();
+    s.press();
+    await pass(1);
+    s.sound(second(0));
+    s.press();
+    await pass(1000);
+    s.l.runs[0]!.end({ is: "failed", why: "broken" });
+    expect(s.voice.state).toBe("kept");
+    const [typed, said] = [[] as string[], [] as string[]];
+    s.voice.toggle({ onText: (t) => typed.push(t), say: (m) => said.push(m) });
+    await pass(1);
+    s.l.runs[1]!.words({ n: 0, text: "over here", settled: true, upTo: 16000 });
+    s.l.runs[1]!.end({ is: "done" });
+    expect([typed, s.typed, said]).toEqual([["over here"], [], ["Working out what you said…", ""]]);
   });
 
   it("the browser's own recognition hushes the room too", async () => {
