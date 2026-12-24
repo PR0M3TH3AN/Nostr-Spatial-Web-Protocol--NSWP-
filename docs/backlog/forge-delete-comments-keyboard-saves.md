@@ -141,6 +141,11 @@ speed). Until then: list every place in both where one types in VR, and what eac
        save counts against the 2 MB. The kit's saves don't sign in, and BitLogin has no such signature for a world's saves. Both are to be
        built (see [bitrelay-default-relay](bitrelay-default-relay.md), "Signing in to a relay that asks"). Then the Forge can say "Claim
        10 MB on BitLogin's account page, it's free" and open the page (`bitlogin.network/connect/`).
+     - **To do together with the kit that sends saves through BitLogin** (`publishWithRoom`, PR 2372), not after it: BitLogin only passes on what it
+       signed in the last ten minutes. A piece kept signed over a longer pause is refused with "auth-required … allowance", and the next,
+       fresh one is taken. Today that pair means "the account is full", so an earlier day would go although there is room. Sign such a
+       piece anew and send it once more; only a refusal of a fresh one counts. A test for it: a save that pauses for an hour, 10 MB free,
+       nothing goes. BitLogin also stops at 800 of the day's 1,000 records, maybe in the middle of a save: that is "today", never "full".
      - **What BitRelay says late counts too** (built 2026-12-24, not live yet): once another relay has a piece, BitRelay is waited for only half
        a second more. Its "full" after that went unread, and the save could say it was in the account. A save now waits up to 4 seconds
        at its end for what BitRelay still has to say.
