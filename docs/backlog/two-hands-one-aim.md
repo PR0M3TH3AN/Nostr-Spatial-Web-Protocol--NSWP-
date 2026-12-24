@@ -45,6 +45,13 @@ Two mends. `createMenuAim` asks the other hand wherever the lead is on nothing t
 once a second. Both carried alike, as a stick's walking and turning do, is no movement of a hand.
 The figures are BitPortal's, measured with two swaying arms; the kit's test plays the same movements.
 
+## Both hands at a menu (2026-12-24)
+
+Found by BitPortal's trial: with both hands at a menu, each swaying three degrees, the line changed hands 32 times in
+20 seconds. A hand kept it for 0.4 s on an empty place, and an arm's sway over a button's edge takes up to 0.8 s. Now
+1.5 s (`MENU_AIM.keepsS`); a press or a clear movement of the other hand still takes it at once. The price: a hand left
+resting on an empty place of a menu keeps the line about a second longer.
+
 ## Still to do
 
 - BitPortal: its room (`src/walk/main.ts`, `pointed = thing ?? pointed`), `/go/`'s chamber and `/computers/` have the

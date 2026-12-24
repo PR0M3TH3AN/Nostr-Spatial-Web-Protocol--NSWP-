@@ -572,6 +572,63 @@ describe("one hand points, and the other hangs", () => {
         expect(watch(r, at, { sways, ...o })).toEqual({ gone: 0, changes: 0 });
       });
 
+  /** A board of the page's own a metre off, with one button on it, and each hand turned to a height on it (0 to 100 from the top). */
+  const small = () => {
+    const r = room();
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+    surface.position.set(0, 1.6, -1);
+    r.scene.add(surface);
+    r.scene.updateMatrixWorld(true);
+    const button = { id: "open", x: 10, y: 40, w: 30, h: 20 };
+    const own = {
+      pick: (k: THREE.Raycaster) => {
+        const uv = k.intersectObject(surface, false)[0]?.uv;
+        if (!uv) return null;
+        const [x, y] = [uv.x * 100, (1 - uv.y) * 100];
+        return x >= button.x && x <= button.x + button.w && y >= button.y && y <= button.y + button.h ? button.id : "pane";
+      },
+      aim: act,
+      press: act,
+      boards: () => [{ surface, width: 100, height: 100, boxes: [button], menu: true }],
+    };
+    const aim = createMenuAim(r.scene, { own: () => [own] });
+    const from = [new THREE.Vector3(-0.2, 1.6, 0), new THREE.Vector3(0.2, 1.6, 0)];
+    return (heights: [number, number], down: number | null = null, dt = 1 / 72) => {
+      const rays = heights.map((y, i) => rayTo(new THREE.Vector3(-0.25, 1.6 + 0.5 - y / 100, -1), from[i]));
+      return aim.update(dt, r.camera, [0, 1].map((hand) => ({ hand, down: hand === down })), { ray: (hand) => rays[hand]!, world: () => ({ what: "floor" }) }).hand;
+    };
+  };
+
+  it("both hands swaying on and off a menu's button: the line stays with the one that has it, and a press takes it at once", () => {
+    // The left's and the right's sway, in radians a second: a quick one, and an arm's slow one, 2.2 s there and back.
+    for (const [hz, l, k] of [[7, 5, 4], [72, 5, 4], [72, 2.4, 2.8]] as const)
+      for (const [left, right] of [[50, 40], [40, 40], [45, 60], [60, 40], [50, 60]] as const) {
+        const at = small();
+        // Three degrees each way, a metre off: over the button's edge and back.
+        const heights = (t: number): [number, number] => [left + 5.2 * Math.sin(l * t), right + 5.2 * Math.sin(k * t)];
+        at(heights(0), 1, 1 / hz);
+        const had: (number | null)[] = [];
+        for (let t = 0; t < 20; t += 1 / hz) {
+          const hand = at(heights(t), null, 1 / hz);
+          if (had.at(-1) !== hand) had.push(hand);
+        }
+        expect({ hz, left, right, had }).toEqual({ hz, left, right, had: [1] });
+        expect(at(heights(20), 0, 1 / hz)).toBe(0);
+      }
+  });
+
+  it("a hand that comes to rest on an empty place gives the line to the other, on a button, after `keepsS`", () => {
+    const at = small();
+    at([50, 50], 1);
+    for (let t = 0; t < 1; t += 1 / 72) at([50, 50]);
+    const given = (() => {
+      for (let n = 1; n < 400; n++) if (at([50, 66]) === 0) return n / 72;
+      return Infinity;
+    })();
+    expect(given).toBeGreaterThan(MENU_AIM.keepsS - 0.05);
+    expect(given).toBeLessThan(MENU_AIM.keepsS + 0.1);
+  });
+
   /** Two signs, one for each hand, and what the page says of them: the world's own things, with the menu closed. */
   const twoSigns = () => {
     const r = room();

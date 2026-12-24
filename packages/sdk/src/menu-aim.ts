@@ -39,8 +39,12 @@ export const MENU_AIM = {
   /** The tick as a hand arrives on a button: how strong, and for how many milliseconds; and the least time between two. */
   tick: [0.18, 12],
   apartMs: 50,
-  /** How long a hand keeps the line on an empty place between two buttons, with the other on one. */
-  keepsS: 0.4,
+  /**
+   * How long a hand keeps the line on an empty place of a menu, with the other on a button: longer than an arm's sway off
+   * a button and back, or the line hops from hand to hand while both only sway (at 0.4 s, 32 times in 20 s; BitPortal,
+   * 2026-12-24). The other's press or clear movement takes it at once.
+   */
+  keepsS: 1.5,
 } as const;
 
 /** Scratch, so nothing is made anew each frame. */
