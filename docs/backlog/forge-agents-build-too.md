@@ -16,6 +16,8 @@
 - **And, the same day:** "this all needs to be added to the backlog", and "we also need to support claude build (the new 3d
   build artifact in claude) so that claude can import meshes into forge as items or meshes we can edit together in studio
   or the level". And: "if we can support GLB that would be good too".
+- **Asked again:** 2026-12-24, by the owner, after drawing a ring in the Forge with the words "Can you make a house here?": "and how can the agent edit
+  and update that map? would the new save streaming be required first for that? I want to co-edit with agents while in game. (not agent browser use)"
 - **Who:** the Forge session. The chat and the comments' shared half: BitAgents. The skill: the Tessera session, with the
   Forge checking the facts. The shop: BitRoad and the NSWP builder ([forge-asset-store](forge-asset-store.md)).
 - **State (2026-12-22):** asked, nothing built. Everything under "Proposed" is the Forge session's and waits for the owner.
@@ -133,6 +135,17 @@ headset can do is asked for at the start, so better hardware gets more without t
 ### 8. The marketplace
 
 In [forge-asset-store](forge-asset-store.md), widened the same day to everything the owner named.
+
+## First slice: "make a house here", seen while it happens
+
+Set by the orchestrator on 24 December 2026, after the owner's question. The Forge and BitAgents write a one-page plan first.
+
+- **Saves in parts aren't needed first.** Building together already sends only the edits, live. An agent takes a seat there as a guest builder.
+- A small program on the person's computer joins the open map under a key of its own. No browser is driven.
+- It reads the map, asks what stands at a place, and places, changes and removes walls, floors, rooms and things through the same checked edits.
+- The owner lets it in with one press, can pause it or send it away, and undoes its whole job with one press.
+- **To be checked for it:** handing over the map on joining, 128 edits a session, 3,200 bytes an edit, and the seat ending when the host leaves.
+- [Saves in parts](forge-shared-saves.md) later add the history and let the work go on after the host has left.
 
 ## Order
 

@@ -10,6 +10,8 @@
   send a comment.
 - **Asked again:** 2026-12-23, by the owner: "i want to send spacial comments from forge or any bitportal world directly to an agents
   chat like this one."
+- **Asked:** 2026-12-24, by the owner, about a comment sent from the Forge: "where did this comment go in bitportal agents? Should i not be able
+  to select the session i want to send it to?"
 - **State (2026-12-24):** live in the kit's worlds (kit 0.181.0) and in BitAgents. See "What works today" below.
 - **Related:** [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md),
   [agents-in-world-workspace](agents-in-world-workspace.md),
@@ -38,6 +40,19 @@
 - **BitPortal's own room and Cyberspace, on a computer or phone:** the card couldn't be seen. Mended for kit 0.181.1.
 - **The Forge 4709f68d:** "Send to an agent" is missing outside the headset, and a comment can't be saved in a browser whose small storage is full. The
   Forge mends both in one release.
+
+- **From a world on its own address, such as the Forge:** the world said "Waiting in BitAgents", but the comment never showed there. BitAgents didn't
+  sign in to BitRelay to fetch it. Mended in BitPortal (its PR 776), live with kit 0.181.2.
+
+## Next: choose the session where the comment is made
+
+Decided by the orchestrator on 24 December 2026. The owner is free to change it.
+
+1. **A waiting comment shows on BitAgents' start page,** not only above an open chat. If the inbox can't be read, one line says so.
+2. **At a desk or on a phone, in any world:** "Send to an agent" opens BitAgents' own small panel over the world, with the sessions by name, the last one
+   used first. One press on a session sends the comment. The world itself never learns a session's name.
+3. **In a headset, in our own worlds:** the same list on the wrist, in the tab BitPortal lends them. In a stranger's world the comment waits in
+   BitAgents, as today.
 
 ## Still to come
 
