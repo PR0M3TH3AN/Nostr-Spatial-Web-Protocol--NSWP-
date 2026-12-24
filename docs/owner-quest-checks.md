@@ -2853,6 +2853,11 @@ fix" (23 December). Not tried on a Quest.
 - **In the same Forge:** a world you have been in opens again without downloading its ground a second time.
 - **Since Forge 37bdea70:** worlds open with much shorter stops of the picture (measured on a laptop only). Open **My Worlds → Performance
   tests → Trees, land and sea · Palm Bay 640 m**. Does the sea look right from the first moment, foam and waves too?
+- **Since Forge 87d6087f:** a world shows only once its colors and light are ready (measured on a laptop only). Open **My Worlds →
+  Performance tests → Speed test** or **Smaller picture**, which open Bellwater. Does it stand still when it first shows? Is there ever
+  a moment with sky but no ground?
+- **Also since 87d6087f:** aim just beside a tool, a tab or a setting in the Forge's menu and press: it should count. Do the same beside
+  **Save** or **Delete**: that should do nothing. Only a press right on those counts.
 
 **Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
 
