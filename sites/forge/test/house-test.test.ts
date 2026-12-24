@@ -62,6 +62,11 @@ it("tells first, opens the world before the place on a press, and measures only 
   expect([ran, w.shown().now]).toEqual([[], "One moment…"]);
   const [first] = views(PLACE);
   w.forge.standing = { x: first!.x / 1000, z: first!.z / 1000 };
+  await w.pass(2500);
+  // One long picture of the opening: the three calm seconds begin again.
+  time += 2000;
+  await w.pass(2500);
+  expect(w.shown().now).toBe("One moment…");
   await w.pass(1000);
   expect(w.shown().now).toMatch(/^Nothing is built for 20 seconds, 1 of 3/);
   await w.pass(130_000);
@@ -106,7 +111,7 @@ it("sends nothing from a screen, with sharing off, or when it was stopped", asyn
     w.press("start");
     await w.pass(30_000);
     if (how === "stopped") w.press("stop");
-    await w.pass(110_000);
+    await w.pass(115_000);
     expect(w.shown()["result-0"], how).toMatch(/^Without building/);
     expect(sent(), how).toEqual([]);
     expect(w.shown().send, how).toBe(how === "off" ? "Send this one" : undefined);

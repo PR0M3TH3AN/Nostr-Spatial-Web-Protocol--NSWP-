@@ -20,6 +20,8 @@ import type { Answer } from "./workshop.js";
 export const tab = "forge-house-test";
 /** Where the house goes up in Bellwater, in metres: free and flat (test/around.test.ts looks). They stand so far in front of it. */
 export const PLACE = [0, -72] as const, BEFORE = 14;
+/** No long picture for so long, and the opening is over. */
+const CALM_MS = 3000;
 export const TURN_MS = 20_000, TURNS = 3, LONGEST_MS = 180_000;
 const EVERY_MS = 2200;
 
@@ -168,9 +170,10 @@ const where = `It runs in Bellwater, a large world of ours. Start takes you ther
 export function houseTest(kit: WorldKit, f: Forge) {
   const c = kit.controls;
   let test: WatchHouse | undefined, asked = false, finished: Result | undefined;
-  /** Waits until they stand there and the ground round them has its detail. */
-  let coming: { x: number; z: number; until: number; go(there: boolean): void } | undefined;
-  const arrived = ({ x, z }: Spawn) => new Promise<boolean>((go) => { coming = { x: x / 1000, z: z / 1000, until: performance.now() + 20_000, go }; });
+  let load = new HeadsetLoad();
+  /** Waits until they stand there, the ground round them has its detail, and the pictures of the opening are over: those would count as "nothing built". */
+  let coming: { x: number; z: number; until: number; calm: number; last: number; go(there: boolean): void } | undefined;
+  const arrived = ({ x, z }: Spawn) => new Promise<boolean>((go) => { coming = { x: x / 1000, z: z / 1000, until: performance.now() + 30_000, calm: performance.now(), last: Infinity, go }; });
   const place: Place = {
     at: PLACE,
     async open() {
@@ -182,6 +185,7 @@ export function houseTest(kit: WorldKit, f: Forge) {
       else if (!await f.openBellwater?.({ x: PLACE[0], z: PLACE[1] + BEFORE, land })) return "Bellwater didn't open. Nothing was measured.";
       if (!spot) return "There is no clear, flat ground to stand on before the place. Nothing was measured.";
       if (!await arrived(spot)) return "You couldn't be set down before the place. Nothing was measured.";
+      load.start();
       return;
     },
     come() {
@@ -196,8 +200,8 @@ export function houseTest(kit: WorldKit, f: Forge) {
   const start = async () => {
     asked = false;
     finished = undefined;
-    const mine = test = new WatchHouse(place, () => c.add()), load = new HeadsetLoad(), xr = f.inXR;
-    load.start();
+    const mine = test = new WatchHouse(place, () => c.add()), xr = f.inXR;
+    load = new HeadsetLoad();
     await mine.run();
     const worked = await load.end(), session = sessionOf(true) as "xr" | "xr-emulated", hz = kit.editorXR?.()?.getSession()?.frameRate ?? null;
     // Half in a headset and half on a screen says nothing of either.
@@ -236,8 +240,10 @@ export function houseTest(kit: WorldKit, f: Forge) {
   );
   return (now: number) => {
     if (coming) {
-      const at = f.standing, there = !!at && Math.hypot(at.x - coming.x, at.z - coming.z) < 2, late = performance.now() > coming.until;
-      if ((there && f.ready && !f.settling) || late) { const { go } = coming; coming = undefined; go(there); }
+      const at = f.standing, there = !!at && Math.hypot(at.x - coming.x, at.z - coming.z) < 2, time = performance.now();
+      if (!there || !f.ready || f.settling || time - coming.last > 250) coming.calm = time;
+      coming.last = time;
+      if (time - coming.calm > CALM_MS || time > coming.until) { const { go } = coming; coming = undefined; go(there); }
     }
     test?.frame(now);
   };

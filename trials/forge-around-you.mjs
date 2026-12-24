@@ -1,8 +1,8 @@
 // A house goes up around somebody: at a desk and in a made-up headset. The player walks, both have edited, one Undo, and the
 // menu's own test "Watch a house go up", in Bellwater. Sealed: every host but Forge is refused.
 // node --import tsx trials/forge-around-you.mjs      (after building Forge; DIST=<folder> for another build, SHOTS=<folder> for pictures)
-// Then Bellwater and Palm Bay, 640 m, in the headset: the one step of a landing that can't be split ("in place"), what it is
-// made of, and the longest picture round it.   ONLY=desk,menu,headset,Bellwater,Palm Bay picks rounds.
+// Then a small world, Bellwater (where the test builds) and Palm Bay, in the headset: the one step of a landing that can't be split ("in place"), what it is
+// made of, and the longest picture round it.   ONLY=desk,menu,headset,Small,Bellwater,Palm Bay picks rounds.
 // Its times come from this computer: they rank two builds and say nothing about a Quest.
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
@@ -145,8 +145,16 @@ async function menu() {
     check(say("the first panel tells what comes"), /about three minutes/.test(first[0]) && /14 metres in front of the place/.test(first[1]) && /by itself/.test(first[2]) && !!(await row("fg-house-start")));
     const still = await where();
     check(say("nothing opened and nobody moved before Start"), await root() === flat && Math.hypot(still[0] - stood[0], still[1] - stood[1]) < 0.1, [stood, still]);
-    await pic("1-first-panel");
-    await ev(() => window.__nswpTest.controls.run("fg-house-start"));
+    // The head goes near enough to read it.
+    const lean = async (n) => { await ev(() => window.__xr.position.set(0, 1.43, -0.24)); await page.waitForTimeout(1200); await pic(n); await ev(() => window.__xr.position.set(0, 1.6, 0)); await page.waitForTimeout(600); };
+    await lean("1-first-panel");
+    await ev(() => {
+      const f = window.__forge.it(), was = f.updateEffects.bind(f), long = (window.__long = []);
+      let last = performance.now();
+      const now = () => { const i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "fg-house-now"); return i ? String(typeof i.label === "function" ? i.label() : i.label).slice(0, 34) : ""; };
+      f.updateEffects = (dt) => { const t = performance.now(); if (t - last > 250) long.push({ ms: Math.round(t - last), ended: Date.now(), during: now() }); last = t; was(dt); };
+      window.__nswpTest.controls.run("fg-house-start");
+    });
     check(say("the test begins"), await until(async () => /Nothing is built/.test(await row("fg-house-now")), 90000), await row("fg-house-now"));
     check(say("Bellwater is open"), await ev(() => window.__forge.recipe().boundsMm[3] === 320000 && window.__forge.recipe().studio.blocks.length > 200));
     const at = await where(), look = await ev(() => { const e = window.__forge.it().camera.matrixWorld.elements; return [-e[8], -e[10]]; }), to = [PLACE[0] - at[0], PLACE[1] - at[1]], far = Math.hypot(...to);
@@ -159,6 +167,8 @@ async function menu() {
     await page.waitForTimeout(11000);
     await pic("3-house");
     check(say("it ends by itself"), await until(async () => !!(await row("fg-house-again")), 170000));
+    // A computer that was stopped to cool has such pictures, too: compare the times.
+    console.log("     pictures over 250 ms since Start:", JSON.stringify(await ev(() => window.__long)));
     const after = await where();
     check(say("the world is as it was, they stay, and nothing is left to undo or keep"), await root() === arrived && Math.hypot(after[0] - at[0], after[1] - at[1]) < 0.5 && await ev(() => { const f = window.__forge.it(); return !f.changes.length && !f.cursor && !f.unkept; }), await ev(() => { const f = window.__forge.it(); return [f.changes.length, f.cursor, f.unkept]; }));
     const lines = [await row("fg-house-result-0"), await row("fg-house-result-1"), await row("fg-house-result-2"), await row("fg-house-result-3")];
@@ -171,7 +181,7 @@ async function menu() {
     check(say("one result would be sent, marked as ours, without a place"), posts.length === 1 && posts[0].to === "/v1/automatic" && sent.v === 11 && sent.synthetic === true && sent.without.frames > 0 && sent.with.frames > 0 && sent.pieces.some((p) => p.part === "in place") && !/"[xyz]"/.test(posts[0].body), posts.length);
     check(say("not taken, the panel says so"), await until(async () => /BitPulse doesn't take this result yet/.test(await row("fg-house-status")), 5000), await row("fg-house-status"));
     await page.waitForTimeout(1500);
-    await pic("4-result");
+    await lean("4-result");
     clean();
   } catch (e) { failed = e; } finally { await end(failed); }
 }
@@ -254,7 +264,7 @@ async function large(where, file, near = [0, 0]) {
   } catch (e) { failed = e; } finally { await end(failed); }
 }
 const only = process.env.ONLY?.split(",");
-for (const [name, run] of [["desk", () => round("desk")], ["menu", menu], ["headset", () => round("headset")], ["Bellwater", () => large("Bellwater", "/bellwater.json")], ["Palm Bay", () => large("Palm Bay", "/palm.json", [-240, 100])]])
+for (const [name, run] of [["desk", () => round("desk")], ["menu", menu], ["headset", () => round("headset")], ["Small", () => large("Small", "/flat.json")], ["Bellwater", () => large("Bellwater", "/bellwater.json", PLACE)], ["Palm Bay", () => large("Palm Bay", "/palm.json", [-240, 100])]])
   if (!only || only.includes(name)) await run();
 await browser.close();
 console.log(bad ? "bad " + bad : "all good");
