@@ -84,4 +84,8 @@ result without leaving VR, and finds it in BitPulse without having sent it.
   panel where a test can't open; and a try with a large, unsaved world.
 - **Shown the same night, on a desktop** (Forge 5626bc68, a made-up account, a large unsaved world): the question comes for both maps, and
   while a large save is running. Unanswered, the page stays and My Worlds goes on saying "Opening performance test…". The large world
-  itself doesn't stop a test. Forge f8704bec still has the fault; the mend is next.
+  itself doesn't stop a test. Forge f8704bec still had the fault.
+- **Mended, live since 23 December 23:48** (04:48 UTC on the 24th; Forge 35bf77c9, NSWP 2362): a test's page opens at the first press,
+  and nothing asks. Seen on the live site from a desktop, with a changed drawing: Bellwater, back, and Palm Bay. Not tried on a Quest.
+  Where a test can't open, My Worlds says why and the words stay. If a map still doesn't open in the headset, the question wasn't the
+  cause: say what stands in My Worlds then.
