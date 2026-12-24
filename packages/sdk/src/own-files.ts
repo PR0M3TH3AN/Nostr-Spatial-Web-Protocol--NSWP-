@@ -26,7 +26,17 @@ export const OWN_FILES_WAIT = {
 } as const;
 
 /** What a site is told it may do about a no in VR, where no page of the sign-in address can be shown. */
-export const allowOwnFilesWords = (site: string): string => `Allow ${site || "this world"} to use your files, on your phone or outside VR, and each world gets its own folder.`;
+export const allowOwnFilesWords = (site: string, saves = ""): string => `Allow ${site || "this world"} to save ${saves || "its work"} in your files, on your phone or outside VR. It sees only the files it made.`;
+
+/** A file's sha256, worked out beside the page's own thread where the browser can, so that a large one costs no frame. The bytes are taken as they are now. */
+async function hashAside(bytes: Uint8Array): Promise<string> {
+  try {
+    const hash = await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>);
+    return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return fileHash(bytes);
+  }
+}
 
 /**
  * The kit's own reasons, beside the signer's. `in-headset`: the question can't be shown in VR here; `no-window`: the browser
@@ -71,11 +81,12 @@ export interface OwnFiles {
   put(version: OwnFilePut): Promise<({ readonly is: "saved" } & OwnSaved) | OwnRefused | OwnUnknown>;
   /** This site's worlds; or, with a key, that world's versions. */
   list(): Own<{ worlds: OwnWorld[]; room?: OwnRoom; today?: OwnToday }>;
-  list(key: string): Own<{ key: string; name: string; versions: OwnVersion[]; room?: OwnRoom; today?: OwnToday }>;
+  list(key: string): Own<{ key: string; name: string; versions: OwnVersion[]; newest?: string; room?: OwnRoom; today?: OwnToday }>;
+  /** One file. Held to the hash a list gave for it: a file that stands in no list any more, only in some `uses`, can't be. */
   get(file: string): Own<{ name: string; type: string; bytes: Uint8Array }>;
   /** Make a version a checkpoint of that name; with "", an ordinary version again, which may make room at the very next save. */
   rename(file: string, name: string): Own<{ file: string }>;
-  /** Into the person's bin. */
+  /** Off the list and into the person's bin. Its bytes stay for as long as another version needs them. */
   remove(file: string): Own<{ file: string }>;
 }
 
@@ -94,7 +105,8 @@ export interface OwnFilesLine {
   busy(): boolean;
   /** Ask the signer how it stands. */
   look(): void;
-  site(): string;
+  /** What the site is called in a sentence, and what it saves ("worlds"). */
+  site(): { name: string; saves: string };
 }
 
 /** `heard`: whether that reply was one of these. `lost`: the signer's frame is another, or gone. */
@@ -145,11 +157,12 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
   let asking: Own<object> | null = null;
   let askedInPut = false;
   let toldInVr = false;
+  const wordsInVr = () => allowOwnFilesWords(line.site().name, line.site().saves);
   const canAsk = () => !pageInVr() || windowsShownInVr();
   const ask = (): Own<object> => {
     if (line.allowed()) return Promise.resolve({ is: "done" });
     if (asking) return asking;
-    if (!canAsk()) return Promise.resolve(refused("in-headset", { words: allowOwnFilesWords(line.site()) }));
+    if (!canAsk()) return Promise.resolve(refused("in-headset", { words: wordsInVr() }));
     if (line.busy()) return Promise.resolve(refused("open"));
     const page = line.show();
     if (!page) return Promise.resolve(refused("no-window"));
@@ -197,7 +210,7 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     let yes: Own<object> | null = null;
     if (v.ask === true && !line.allowed()) {
       if (!canAsk()) {
-        const words = toldInVr ? {} : { words: allowOwnFilesWords(line.site()) };
+        const words = toldInVr ? {} : { words: wordsInVr() };
         toldInVr = true;
         return refused("in-headset", words);
       }
@@ -229,9 +242,10 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
       const { ask: _ask, onStep, ...rest } = v;
       const asked = cleanOwnPut({ ...rest, bytes: cleanFileBytes(given) });
       if (!asked) return refused("not-sound");
-      const sha256 = fileHash(asked.bytes);
+      const hash = hashAside(asked.bytes);
       const reply = await send({ t: "own-put", id: line.nextId(), ...asked }, W.firstMs, W.wordMs, onStep);
       if (reply?.t !== "own-saved") return noFrom(reply);
+      const sha256 = await hash;
       // Said to be saved, of other bytes than these: nothing is known of these.
       if (reply.sha256 !== sha256 || reply.size !== asked.bytes.length) return UNKNOWN;
       named.set(reply.file, sha256);
@@ -289,7 +303,7 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
         const reply = await send({ t: "own-get", id: line.nextId(), file }, W.wordMs, W.wordMs);
         if (reply?.t !== "file") return noFrom(reply);
         const hash = named.get(file);
-        if (hash && fileHash(reply.bytes) !== hash) return refused("not-these-bytes");
+        if (hash && (await hashAside(reply.bytes)) !== hash) return refused("not-these-bytes");
         return { is: "done", name: reply.name, type: reply.type, bytes: reply.bytes };
       }),
     async rename(file, name) {

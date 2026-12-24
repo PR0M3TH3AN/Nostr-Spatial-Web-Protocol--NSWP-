@@ -189,11 +189,12 @@ describe("their yes", () => {
   });
 
   it("in VR it asks nothing where no window can be seen, says the way once, and asks where one can", async () => {
-    signer.useOwnFiles({ name: "the Forge" });
+    signer.useOwnFiles({ name: "the Forge", saves: "worlds" });
     state({ more: [] });
     inVr.sayWhetherInVr(() => true);
-    const words = allowOwnFilesWords("the Forge");
-    expect(words).toBe("Allow the Forge to use your files, on your phone or outside VR, and each world gets its own folder.");
+    const words = allowOwnFilesWords("the Forge", "worlds");
+    expect(words).toBe("Allow the Forge to save worlds in your files, on your phone or outside VR. It sees only the files it made.");
+    expect(allowOwnFilesWords("")).toBe("Allow this world to save its work in your files, on your phone or outside VR. It sees only the files it made.");
     expect(signer.own!.canAsk).toBe(false);
     expect(await signer.own!.put(world(bytesOf("w"), { ask: true }))).toEqual({ is: "refused", why: "in-headset", words });
     expect(await signer.own!.put(world(bytesOf("w"), { ask: true }))).toEqual({ is: "refused", why: "in-headset" });
@@ -230,6 +231,15 @@ describe("their yes", () => {
 });
 
 describe("what is there", () => {
+  it("a browser that can't work out a hash aside works it out all the same", async () => {
+    state();
+    vi.stubGlobal("crypto", {});
+    const done = signer.own!.put(world(bytesOf("w")));
+    await pass();
+    saved(sent("own-put")[0]!.id, bytesOf("w"));
+    expect(await done).toMatchObject({ is: "saved", sha256: fileHash(bytesOf("w")) });
+  });
+
   const listed = { file: "v1", sha256: fileHash(bytesOf("w")), size: 1, at: 9, listed: true, base: "v0" };
   it("worlds, one world's versions, and a file held to what the list said of it", async () => {
     state();
@@ -238,8 +248,8 @@ describe("what is there", () => {
     say({ t: "own-worlds", id: sent("own-list")[0]!.id, worlds: [{ key: "k1", name: "Palm Bay", versions: 1, size: 1, at: 9 }] });
     expect(await worlds).toEqual({ is: "done", worlds: [{ key: "k1", name: "Palm Bay", versions: 1, size: 1, at: 9 }] });
     const versions = own.list("k1");
-    say({ t: "own-versions", id: sent("own-list")[1]!.id, key: "k1", name: "Palm Bay", versions: [listed], today: { used: 1, of: 60 } });
-    expect(await versions).toEqual({ is: "done", key: "k1", name: "Palm Bay", versions: [listed], today: { used: 1, of: 60 } });
+    say({ t: "own-versions", id: sent("own-list")[1]!.id, key: "k1", name: "Palm Bay", versions: [listed], newest: "v1", today: { used: 1, of: 60 } });
+    expect(await versions).toEqual({ is: "done", key: "k1", name: "Palm Bay", versions: [listed], newest: "v1", today: { used: 1, of: 60 } });
     for (const [text, is] of [["w", "done"], ["x", "refused"]] as const) {
       const got = own.get("v1");
       await pass();

@@ -2280,7 +2280,7 @@ on it saves with no question. No sign-in address offers it yet, so
 import { worldSigner } from "nswp-sdk/three";
 
 const signer = worldSigner();
-signer.useOwnFiles({ name: "the Forge" }); // once, as the page starts: its line stands in the sign-in's Allow
+signer.useOwnFiles({ name: "the Forge", saves: "worlds" }); // once, as the page starts: its line stands in the sign-in's Allow
 
 async function saveWorld(pressed: boolean) {
   const own = signer.own; // null: not here. Save as you do without it
@@ -2301,7 +2301,11 @@ async function saveWorld(pressed: boolean) {
   nothing was saved. Ask the person; to go on from here, save with the
   newest as `base`.
 - **`uses`** names every earlier file a version needs, where you save only
-  what changed. On `missing`, send a whole one.
+  what changed. On `missing`, send a whole one. A file whose own version has
+  been cleared stands in no list, so `get` has no hash to hold it to: keep
+  the hash of each part in the file that names it, and check it yourself.
+- **To open the newest,** take `newest` from `own.list(key)`, not the latest
+  `at`: two devices' clocks may differ.
 - **In a headset** the yes can't be given where the browser shows no
   windows: `why: "in-headset"`, with words to show once. Save as before.
 

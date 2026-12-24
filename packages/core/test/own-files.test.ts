@@ -41,7 +41,7 @@ describe("a site's own folder: what is answered", () => {
   it("worlds, and one world's versions with what they came from", () => {
     const worlds = { t: "own-worlds", id: "a", worlds: [{ key: "k", name: "Palm Bay", versions: 2, size: 6, at: 9 }], room: { used: 5, of: 25 } };
     expect(said({ ...worlds, worlds: [...worlds.worlds, { key: "a b" }, null] })).toEqual(worlds);
-    const versions = { t: "own-versions", id: "a", key: "k", name: "Palm Bay", versions: [{ ...version, checkpoint: "Done", uses: ["v0"], base: "v0" }, version], today: { used: 1, of: 60 } };
+    const versions = { t: "own-versions", id: "a", key: "k", name: "Palm Bay", versions: [{ ...version, checkpoint: "Done", uses: ["v0"], base: "v0" }, version], newest: "v1", today: { used: 1, of: 60 } };
     expect(said({ ...versions, versions: [...versions.versions, { ...version, sha256: "?" }] })).toEqual(versions);
   });
 

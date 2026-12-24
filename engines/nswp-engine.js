@@ -9727,7 +9727,7 @@ ${roomName}`)));
       return { t: "own-worlds", id: id2, worlds, ...readRoom(d.room), ...readToday(d.today) };
     }
     if (d.t === "own-versions" && isOwnKey(d.key) && Array.isArray(d.versions))
-      return { t: "own-versions", id: id2, key: d.key, name: cleanFileName(d.name), versions: d.versions.slice(0, OWN_FILES.versions).flatMap(readVersion), ...readRoom(d.room), ...readToday(d.today) };
+      return { t: "own-versions", id: id2, key: d.key, name: cleanFileName(d.name), versions: d.versions.slice(0, OWN_FILES.versions).flatMap(readVersion), ...isOwnFile(d.newest) ? { newest: d.newest } : {}, ...readRoom(d.room), ...readToday(d.today) };
     if (d.t === "own-done" && isOwnFile(d.file))
       return { t: "own-done", id: id2, file: d.file };
     return null;
@@ -18698,7 +18698,15 @@ ${e.o.says}`;
     /** After its page has gone, for the signer to say how it stands. */
     graceMs: 3e3
   };
-  var allowOwnFilesWords = (site) => `Allow ${site || "this world"} to use your files, on your phone or outside VR, and each world gets its own folder.`;
+  var allowOwnFilesWords = (site, saves = "") => `Allow ${site || "this world"} to save ${saves || "its work"} in your files, on your phone or outside VR. It sees only the files it made.`;
+  async function hashAside(bytes) {
+    try {
+      const hash = await crypto.subtle.digest("SHA-256", bytes);
+      return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch {
+      return fileHash(bytes);
+    }
+  }
   function createOwnFiles(line3) {
     const W = OWN_FILES_WAIT;
     const waiting3 = /* @__PURE__ */ new Map();
@@ -18736,11 +18744,12 @@ ${e.o.says}`;
     let asking = null;
     let askedInPut = false;
     let toldInVr = false;
+    const wordsInVr = () => allowOwnFilesWords(line3.site().name, line3.site().saves);
     const canAsk = () => !pageInVr() || windowsShownInVr();
     const ask = () => {
       if (line3.allowed()) return Promise.resolve({ is: "done" });
       if (asking) return asking;
-      if (!canAsk()) return Promise.resolve(refused("in-headset", { words: allowOwnFilesWords(line3.site()) }));
+      if (!canAsk()) return Promise.resolve(refused("in-headset", { words: wordsInVr() }));
       if (line3.busy()) return Promise.resolve(refused("open"));
       const page = line3.show();
       if (!page) return Promise.resolve(refused("no-window"));
@@ -18784,7 +18793,7 @@ ${e.o.says}`;
       let yes = null;
       if (v2.ask === true && !line3.allowed()) {
         if (!canAsk()) {
-          const words2 = toldInVr ? {} : { words: allowOwnFilesWords(line3.site()) };
+          const words2 = toldInVr ? {} : { words: wordsInVr() };
           toldInVr = true;
           return refused("in-headset", words2);
         }
@@ -18814,9 +18823,10 @@ ${e.o.says}`;
         const { ask: _ask, onStep, ...rest } = v2;
         const asked2 = cleanOwnPut({ ...rest, bytes: cleanFileBytes(given) });
         if (!asked2) return refused("not-sound");
-        const sha2562 = fileHash(asked2.bytes);
+        const hash = hashAside(asked2.bytes);
         const reply = await send({ t: "own-put", id: line3.nextId(), ...asked2 }, W.firstMs, W.wordMs, onStep);
         if (reply?.t !== "own-saved") return noFrom(reply);
+        const sha2562 = await hash;
         if (reply.sha256 !== sha2562 || reply.size !== asked2.bytes.length) return UNKNOWN;
         named2.set(reply.file, sha2562);
         const { t: _t, id: _id2, ...saved } = reply;
@@ -18869,7 +18879,7 @@ ${e.o.says}`;
         const reply = await send({ t: "own-get", id: line3.nextId(), file }, W.wordMs, W.wordMs);
         if (reply?.t !== "file") return noFrom(reply);
         const hash = named2.get(file);
-        if (hash && fileHash(reply.bytes) !== hash) return refused("not-these-bytes");
+        if (hash && await hashAside(reply.bytes) !== hash) return refused("not-these-bytes");
         return { is: "done", name: reply.name, type: reply.type, bytes: reply.bytes };
       }),
       async rename(file, name) {
@@ -19146,7 +19156,7 @@ ${e.o.says}`;
       },
       busy: () => paymentFirst(),
       look: () => post({ t: "state", id: `s${++n}` }),
-      site: () => ownSite ?? ""
+      site: () => ownSite ?? { name: "", saves: "" }
     });
     const panelPage = () => {
       const asked2 = Date.now();
@@ -19582,7 +19592,7 @@ ${e.o.says}`;
         return state !== "none" && frame2 && ownOffered() && guest !== true && !device ? ownFiles : null;
       },
       useOwnFiles(o = {}) {
-        ownSite = cleanLine(o.name, 48);
+        ownSite = { name: cleanLine(o.name, 48), saves: cleanLine(o.saves, 48) };
         wantOwn();
       },
       get panel() {

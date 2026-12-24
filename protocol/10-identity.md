@@ -938,10 +938,10 @@ choose one, and deletes nothing for good.
 |---|---|
 | `own-put`, with `key`, `name`, `bytes`, `type`; and `open`, `checkpoint`, `uses`, `base` where they apply | `own-saving` with `step` (`sending`, `checking`, `listing`) at once, at each step and again while one lasts; then `own-saved` with `file`, `sha256`, `size`, `at`, `listed`, `servers`, and `room`, `today` and `already: true` where they apply |
 | `own-list` | `own-worlds` with `worlds`: each `key`, `name`, `versions`, `size`, `at` |
-| `own-list`, with `key` | `own-versions` with `key`, `name` and `versions`: each `file`, `sha256`, `size`, `at`, `listed`, and `checkpoint`, `uses`, `base`, `sealed` where they apply |
+| `own-list`, with `key` | `own-versions` with `key`, `name` and `versions`: each `file`, `sha256`, `size`, `at`, `listed`, and `checkpoint`, `uses`, `base`, `sealed` where they apply; and `newest`, the id of the newest one |
 | `own-get`, with `file` | `file` with `name`, `type`, `bytes` |
 | `own-name`, with `file` and `name` | `own-done`: a checkpoint of that name; with an empty one, an ordinary version again |
-| `own-remove`, with `file` | `own-done`: it is in the visitor's bin |
+| `own-remove`, with `file` | `own-done`: it is off the list and in the visitor's bin. Its bytes stay for as long as another version needs them |
 
 - **What the fields are.** `file` is an id, 1 to 80 of `A-Z a-z 0-9 _ -`;
   `key` the same, 1 to 64, and never changes. `at` is in Unix seconds.
@@ -957,6 +957,10 @@ choose one, and deletes nothing for good.
   is saved, and the answer is `refused` with `why: "newer"` and the newest
   one's id in `files`. The site asks the person. A kit never tries again
   with another `base` by itself.
+- **Which version is the newest is the signer's to say,** as `newest`: by
+  where each came from, not by `at`, since two devices' clocks may differ.
+  A site can't work it out from `base`, as versions in between are cleared
+  away.
 - **Handing the same save over again is safe:** the same bytes with the
   same `base` are answered with the version that is there, `already: true`,
   before `newer` is looked at.

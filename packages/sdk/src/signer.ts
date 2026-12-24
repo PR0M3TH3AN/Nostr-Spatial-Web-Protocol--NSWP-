@@ -269,9 +269,10 @@ export interface WorldSigner {
   readonly own: OwnFiles | null;
   /**
    * Say once, as the page starts, that this site keeps files in a folder of its own: its line then stands in the one Allow
-   * of a sign-in, on a phone too. It asks nobody anything by itself. `name`: what the site is called in a sentence.
+   * of a sign-in, on a phone too. It asks nobody anything by itself. `name` and `saves`: what the site is
+   * called in a sentence, and what it saves there ("the Forge", "worlds").
    */
-  useOwnFiles(o?: { name?: string }): void;
+  useOwnFiles(o?: { name?: string; saves?: string }): void;
   /**
    * Ask the visitor to hand this world one of their files: they browse
    * their own files on their sign-in address's page, choose one, and say
@@ -813,7 +814,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const post = (message: Parameters<typeof signerMessage>[0]) => frame?.contentWindow?.postMessage(signerMessage(message), origin);
 
   // This site's own folder (own-files.ts).
-  let ownSite: string | null = null;
+  let ownSite: { name: string; saves: string } | null = null;
   let ownWanted = false;
   const ownOffered = () => offers?.includes("own-files") === true;
   /** Before a sign-in, once: that its line stand in the Allow. Only to a signer that says it has the line. */
@@ -834,7 +835,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     },
     busy: () => paymentFirst(),
     look: () => post({ t: "state", id: `s${++n}` }),
-    site: () => ownSite ?? "",
+    site: () => ownSite ?? { name: "", saves: "" },
   });
 
   /** The client's panel as a page that was shown: up from its being asked for until it goes, or never came up. */
@@ -1344,7 +1345,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       return state !== "none" && frame && ownOffered() && guest !== true && !device ? ownFiles : null;
     },
     useOwnFiles(o = {}) {
-      ownSite = cleanLine(o.name, 48);
+      ownSite = { name: cleanLine(o.name, 48), saves: cleanLine(o.saves, 48) };
       wantOwn();
     },
     get panel() {

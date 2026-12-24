@@ -114,7 +114,8 @@ export type OwnFilesReply =
   | { t: "own-saving"; id: string; step: OwnFileStep }
   | ({ t: "own-saved"; id: string } & OwnSaved)
   | { t: "own-worlds"; id: string; worlds: OwnWorld[]; room?: OwnRoom; today?: OwnToday }
-  | { t: "own-versions"; id: string; key: string; name: string; versions: OwnVersion[]; room?: OwnRoom; today?: OwnToday }
+  /** `newest`: which version is the newest, by where each came from and not by its time. Not there where the signer doesn't say, or there is none. */
+  | { t: "own-versions"; id: string; key: string; name: string; versions: OwnVersion[]; newest?: string; room?: OwnRoom; today?: OwnToday }
   | { t: "own-done"; id: string; file: string };
 
 export const isOwnFile = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(v);
@@ -184,7 +185,7 @@ export function readOwnFilesReply(d: Record<string, unknown>, id: string): OwnFi
     });
     return { t: "own-worlds", id, worlds, ...readRoom(d.room), ...readToday(d.today) };
   }
-  if (d.t === "own-versions" && isOwnKey(d.key) && Array.isArray(d.versions)) return { t: "own-versions", id, key: d.key, name: cleanFileName(d.name), versions: d.versions.slice(0, OWN_FILES.versions).flatMap(readVersion), ...readRoom(d.room), ...readToday(d.today) };
+  if (d.t === "own-versions" && isOwnKey(d.key) && Array.isArray(d.versions)) return { t: "own-versions", id, key: d.key, name: cleanFileName(d.name), versions: d.versions.slice(0, OWN_FILES.versions).flatMap(readVersion), ...(isOwnFile(d.newest) ? { newest: d.newest } : {}), ...readRoom(d.room), ...readToday(d.today) };
   if (d.t === "own-done" && isOwnFile(d.file)) return { t: "own-done", id, file: d.file };
   return null;
 }
