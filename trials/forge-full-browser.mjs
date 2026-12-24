@@ -224,7 +224,32 @@ try {
   f = await forge(three.ctx);
   got = await until(async () => (await unpackShelf(kept.read("forge-library-v1").data)).rows.length, (n) => n > before, 40000);
   check("the next visit saves it by itself", got === before + 1, { before, got, note: await f.note() });
+  // Three worlds saved one right after the other, still without room.
+  for (const name of ["North shore", "South shore", "West shore"]) {
+    await f.press("fg-as", name);
+    await until(f.note, (s) => !s.includes("Saving on this device"), 8000);
+  }
+  const names = async () => (await unpackShelf(kept.read("forge-library-v1").data)).rows.map((r) => r.name);
+  got = await until(names, (all) => ["North shore", "South shore", "West shore"].every((n) => all.includes(n)), 90000);
+  check("three worlds saved quickly all arrive", ["North shore", "South shore", "West shore"].every((n) => got.includes(n)), { got, note: await f.note() });
   await three.ctx.close();
+
+  // 4. What an older Forge left there: the note of a save, and a newer version it could no longer note down.
+  const four = await visitor(), sent = () => [...kept.db.values()].length, shelf = async () => (await unpackShelf(kept.read("forge-library-v1").data)).rows.filter((r) => r.world === lone);
+  const lone = id(), own = rows.map((r) => ({ ...r, world: lone, name: "Old harbour" })), { event: _, ...noted } = own[1];
+  await fill(four.side, [[prefix + "library", writeList(own)], [prefix + "last", own[0].root], [prefix + "sending", JSON.stringify([{ info: noted, over: [], ids: [] }])], ...old]);
+  f = await forge(four.ctx);
+  got = await until(() => f.label("fg-behind-line"), Boolean, 40000);
+  check("a world that never got to the account comes to light", got === "1 world isn't in your account yet", { got, note: await f.note() });
+  const quietly = sent();
+  await f.page.waitForTimeout(6000);
+  check("nothing of it is sent without a press, and the old note is gone", sent() === quietly && !(await shelf()).length && !(await look(four.side)).small[prefix + "sending"], { before: quietly, now: sent(), shelf: (await shelf()).length });
+  await f.picture("full-4-behind");
+  await f.press("fg-behind-save");
+  got = await until(shelf, (all) => all.length > 0, 60000);
+  check("one press saves its newest version, and only that one", got.length === 1 && got[0].root === own[0].root, got);
+  check("and the line is gone", (await until(() => f.label("fg-behind-line"), (l) => !l, 8000)) === "", await f.label("fg-behind-line"));
+  await four.ctx.close();
   check("no page errors", !errors.length, errors);
 } finally {
   await browser.close();
