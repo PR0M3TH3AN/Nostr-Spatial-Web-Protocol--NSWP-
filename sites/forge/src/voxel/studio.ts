@@ -1,4 +1,4 @@
-import { readSow, type Sow } from "../sown.js";
+import { places, placesLimit, readSow, type Sow } from "../sown.js";
 import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
 import {readGone,readOpenings,type Host,type Opening} from "./openings.js";
@@ -218,6 +218,7 @@ function marks(input:Mark[]|undefined,half:number){
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
     return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(m.joins&&m.kind==="river"?{joins:true as const}:{}),...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{}),...(m.sow===undefined?{}:{sow:readSow(m.sow)})}:{})};
   });
+  if(list.reduce((sum,m)=>sum+(m.sow?places(m):0),0)>placesLimit)throw Error("Too much planted at once. Paint a smaller area, or fewer grasses.");
   return list.length?list:undefined;
 }
 export interface Studio {

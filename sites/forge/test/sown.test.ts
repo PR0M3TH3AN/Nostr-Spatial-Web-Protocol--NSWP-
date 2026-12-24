@@ -88,4 +88,6 @@ it("a wood over the whole of the largest map stays within its limits", () => {
   expect(plants.filter(small).length).toBeLessThanOrEqual(32768);
   expect(plants.filter((p) => !small(p)).length).toBeLessThanOrEqual(12288);
   expect(JSON.stringify(s.marks).length).toBeLessThan(400);
+  // Two of them would hold up a page for seconds: refused before anything grows.
+  expect(() => layout({ ...studio(), marks: [0, 1].map(() => s.marks![0]) }, 320000)).toThrow(/Too much planted/);
 });

@@ -60,6 +60,26 @@ function roll(x: number, z: number, use: number, seed: number) {
 const part = (n: number) => n / 4294967296;
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
+/** The side of the squares a stroke tries its plants in, one plant each. */
+const square = (m: Mark, kinds: Sow["plants"]) => Math.min(...kinds.map(([kind]) => room(kind, realScale(kind, m.scale ?? 100), m.sow!.gap ?? sowDefaults.gap)));
+const layer = (m: Mark, low: number) => m.sow!.plants.filter(([kind]) => Number(isLow(kind)) === low);
+/** Squares all the sown strokes of a world may look at together: enough for a jungle over the whole of the largest map. */
+export const placesLimit = 500_000;
+/** How many of them one stroke looks at. */
+export function places(m: Mark) {
+  let sum = 0;
+  for (const low of [0, 1]) {
+    const kinds = layer(m, low);
+    if (!kinds.length) continue;
+    const side = square(m, kinds);
+    for (let k = m.points.length === 1 ? 0 : 1; k < m.points.length; k++) {
+      const [x, z] = m.points[Math.max(0, k - 1)], [u, v] = m.points[k];
+      sum += Math.ceil((Math.abs(u - x) + 2 * m.radius) / side + 1) * Math.ceil((Math.abs(v - z) + 2 * m.radius) / side + 1);
+    }
+  }
+  return sum;
+}
+
 /** The squared distance from a stroke's middle line, in mm. */
 export function off(m: Pick<Mark, "points">, x: number, z: number) {
   let best = Infinity;
@@ -119,10 +139,10 @@ export function grow(
     return { e, i, box: [Math.min(...xs) - e.radius, Math.min(...zs) - e.radius, Math.max(...xs) + e.radius, Math.max(...zs) + e.radius] };
   });
   for (const low of [0, 1]) {
-    const kinds = sow.plants.filter(([kind]) => Number(isLow(kind)) === low);
+    const kinds = layer(m, low);
     if (!kinds.length || skip(!!low)) continue;
     // One place to try in each square. The squares lie still on the map, so a longer stroke leaves most of the first plants alone.
-    const side = Math.min(...kinds.map(([kind]) => room(kind, realScale(kind, m.scale ?? 100), gap)));
+    const side = square(m, kinds);
     const cells = new Set<number>(), tries: { x: number; z: number; i: number; j: number; first: number }[] = [];
     const at = (v: number) => Math.floor(Math.max(-half, Math.min(half, v)) / side);
     for (let k = m.points.length === 1 ? 0 : 1; k < m.points.length; k++) {
