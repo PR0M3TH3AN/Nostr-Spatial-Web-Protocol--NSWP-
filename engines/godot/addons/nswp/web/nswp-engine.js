@@ -69236,8 +69236,10 @@ void main() {
           if (!opts.presenting?.()) controls2.say(app.opening);
           return { shown: true, gone: whenScreenGone(false) };
         };
-        const { shown: shown5 } = which === "files" ? outOfVr(controls2, open3, "files") : outOfVr(controls2, open3, "wallet");
-        if (!shown5 && !opts.presenting?.()) controls2.say(`${signer.host ?? "Your sign-in address"} couldn't be shown here just now.`);
+        let went;
+        if (which === "files") went = outOfVr(controls2, open3, "files");
+        else went = outOfVr(controls2, open3, "wallet");
+        if (!went.shown && !opts.presenting?.()) controls2.say(`${signer.host ?? "Your sign-in address"} couldn't be shown here just now.`);
       }
     };
   }

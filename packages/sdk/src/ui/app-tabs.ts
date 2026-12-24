@@ -70,8 +70,10 @@ export function ownAppAction(controls: Controls, which: OwnApp, opts: AppTabOpti
         return { shown: true, gone: whenScreenGone(false) };
       };
       // Each reason written out: vr-aside.test.ts reads every place that may take a visitor out of VR.
-      const { shown } = which === "files" ? outOfVr(controls, open, "files") : outOfVr(controls, open, "wallet");
-      if (!shown && !opts.presenting?.()) controls.say(`${signer.host ?? "Your sign-in address"} couldn't be shown here just now.`);
+      let went: Opened;
+      if (which === "files") went = outOfVr(controls, open, "files");
+      else went = outOfVr(controls, open, "wallet");
+      if (!went.shown && !opts.presenting?.()) controls.say(`${signer.host ?? "Your sign-in address"} couldn't be shown here just now.`);
     },
   };
 }
