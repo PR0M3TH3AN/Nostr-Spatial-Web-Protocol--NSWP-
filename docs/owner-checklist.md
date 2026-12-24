@@ -113,6 +113,12 @@ You never type an address on the Quest: each step names the menu or button.
   2. Press the Forge's button on your wrist, then **My Worlds**, and open **Bellwater · Edit 640 m**. Press the button again, then
      **Settings**, and switch on **Sun shadows · This device**. (The Bellwater under Performance tests has no Settings.)
   3. Walk from the wood to the fires and look around. Are the shadows dark enough, and does it still run smoothly?
+- [ ] **5j. The Forge: Delete, and words at your hands** (Quest check 141, four minutes; live since 2026-12-23, Forge 5626bc68).
+  1. Open a world of your own in the Forge in VR and look at your hands. A word stands beside each button that does something now. Pick
+     another tool: the words change with it.
+  2. Put up a wall. Choose **Select**, point at the wall and pull the trigger. Press the red bin beside **Undo** on your wrist. The wall
+     goes. **Undo** brings it back.
+  3. The words can be switched off, or left on all the time: **Settings → Button names · This device**.
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
