@@ -1200,6 +1200,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   pages(main, [
     ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
   ]);
+  // Read before the press, like the line above.
+  add({ id: "fg-test-costs-first", kind: "line", label: "Before What costs what: Close BitBrowser completely and open it again. Then headset on, controllers in hand. It takes about 8 minutes, visits four places by itself, and the picture looks wrong on purpose. At the end the result goes to BitPulse, if sharing is on.", hidden: sizeTest, act() {} });
+  pages(sizeTest, [["costs", "stress640", "costs", "What costs what · BitBrowser only"]]);
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
   pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
   add({
