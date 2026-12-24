@@ -547,6 +547,8 @@ export class Water {
     this.comes = !!ways?.rolls;
     this.sea = plan && (this.swell || this.comes) ? openSea(plan, true) : undefined;
     this.setRolling((plan?.half ?? 32000) / 1000, ocean);
+    // A world is opened with its rooms first and its water after them.
+    this.keepOut(this.kept);
     this.lay(prepared);
     for (const look of this.looks) look.dye(style);
     this.haze.color.copy(this.world.deep);

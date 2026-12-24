@@ -4,6 +4,10 @@ import { Group, Matrix4, PerspectiveCamera, Scene, Vector3 } from "three";
 import { keepFastened } from "../src/attach-edit.js";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { RoomSight } from "../src/room-sight.js";
+import { Landscape } from "../src/landscape.js";
+import { Water } from "../src/water.js";
+import { Wind } from "../src/wind.js";
+import { digsFor } from "../src/voxel/cellars.js";
 import { RoomSkins, SkinRows } from "../src/skin-draw.js";
 import { architecture } from "../src/voxel/architecture.js";
 import { sockets } from "../src/voxel/joints.js";
@@ -103,4 +107,18 @@ it("keeps the numbers a stair needs when nothing is fastened, and names the newe
   expect(formatNeeded(s)).toBe(24);
   expect(formatNeeded({ ...s, stairs: undefined, blocks: [{ ...s.blocks[2]!, closed: undefined, id: 3, skins: [{ on: "floor", finish: "orange" }] }] })).toBe(23);
   expect(formatNeeded({ ...s, stairs: undefined, blocks: [{ ...s.blocks[2]!, closed: undefined, skins: [{ on: "floor", finish: "orange" }] }] })).toBe(22);
+});
+
+it("cuts the water sheet open for a cellar when a world is opened, where the rooms come before the water", () => {
+  const { blocks, stairs } = house({}, { dug: true }), plan = new Landscape(256), s = { ...studio(), sea: 5000 };
+  plan.compile(s, [], () => true);
+  const water = new Water(new Group(), new Wind()), sheet = (water as unknown as { base: { defines: { DUG?: number } } }).base;
+  water.keepOut(digsFor(blocks, stairs));
+  expect(sheet.defines.DUG).toBeUndefined();
+  water.configure({ waterFX: {} }, 90, undefined);
+  water.rebuild(plan, "Lagoon");
+  expect(sheet.defines.DUG).toBeGreaterThan(0);
+  water.keepOut([]);
+  water.rebuild(plan, "Lagoon");
+  expect(sheet.defines.DUG).toBeUndefined();
 });
