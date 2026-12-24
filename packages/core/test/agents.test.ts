@@ -31,7 +31,7 @@ const keys = { key1: TEST_KEY_1, key2: TEST_KEY_2 };
 const PK1 = getPublicKey(TEST_KEY_1);
 const PK2 = getPublicKey(TEST_KEY_2);
 
-describe("BitPortal Agents' messages (kind 24140)", () => {
+describe("BitAgents' messages (kind 24140)", () => {
   it("opens each wrap as the vectors say", () => {
     expect(vectors.kind).toBe(AGENTS_KIND);
     expect(vectors.limits).toEqual(AGENTS_LIMITS);

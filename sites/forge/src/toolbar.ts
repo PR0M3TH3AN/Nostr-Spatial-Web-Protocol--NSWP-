@@ -739,6 +739,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
         "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Preview → Properties to turn group" : "Violet rotates")) :
       tool === "select" ? (b.pick ? "Preview → Properties to edit the selection." : "Pick a brush or a light.") :
+      tool === "water" ? "Tap a lake, a river or the sea to give it settings of its own" :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :
       tool === "room" ? (b.drawing ? "Release to build." : "Drag 3 × 3 m or more. " +

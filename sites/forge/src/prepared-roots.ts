@@ -32,7 +32,7 @@ export function prepareRoots(
     // Four reusable silhouettes for a painted population, two for low plants:
     // each takes draw calls of its own. Fixed specimens keep their exact pose
     // for art direction.
-    if((detailed || grown) && !fixed)form={...form,seed:((form?.seed??359)+((hash>>>12)%(grass?2:4))*223)%1000};
+    if((detailed || grown || p.kind==="pine") && !fixed)form={...form,seed:((form?.seed??359)+((hash>>>12)%(grass?2:4))*223)%1000};
     const key=form && Object.keys(form).length?p.kind+JSON.stringify(form):p.kind;
     let id=ids.get(key);
     if(id===undefined){

@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
 const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network";
-const { siteRules, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
+const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
 const recipes = await import(join(root, "sites/forge/src/voxel/recipe.ts")), { studio } = await import(join(root, "sites/forge/src/voxel/studio.ts"));
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
@@ -19,10 +19,10 @@ const older = recipes.normalize({ seed: 4, terrain: { heightMm: 0 },
   edits: [{ id: 1, op: "dig", radiusMm: 3000, pointsMm: [[10500, 3935, 8000], [11500, 3935, 8000]], profile: { curve: "round", core: 20, height: 700, noise: 0, scale: 8000 } }],
   studio: { ...studio(), surface: "natural", marks: [{ kind: "pond", natural: true, after: 0, points: [[11000, 0, 3935]], radius: 6000, depth: 1200 }, river(-24000, -3000, (t) => Math.round(3935 + 400 * (1 - t))), river(2000, 24000, () => 2735)] } });
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
-// The page's own engine, and the row that isn't open to everybody yet, for this trial only.
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+// The page's own engine, for this trial only.
 const swap = (js, from, to) => { const out = js.replace(from, to); if (out === js) throw Error("not found in app.js: " + from); return out; };
-const opened = (js) => swap(swap(js, /groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"), /get canMendWater\(\)\{return ([\w$]+)\.open/, "get canMendWater(){return ($1.open=true)");
+const opened = (js) => swap(js, /groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&");
 let bad = 0;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 500)); if (!ok) bad++; };
 try {

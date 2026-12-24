@@ -818,7 +818,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   sliderStep.set("fg-water-level",25);
   environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/10),
     async n=>change(s=>{s.sea=n*10;}),2400,-800,n=>metres(n*10));
-  add({id:"fg-water-style",label:()=>"Water · "+water(),act:()=>change(s=>{
+  add({id:"fg-water-style",label:()=>"Look · "+water(),act:()=>change(s=>{
     s.paint={...s.paint??original,water:cycle(Object.keys(waters) as WaterStyle[],water())};
   })});
   land("pond","Paint pond");land("river","River & falls");land("drain","Drain");
@@ -1023,7 +1023,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     async n=>{b.lightHeight=n*100;c.add();},40,5,n=>metres(n*100));
   add({id:"fg-sky", kind:"field", hidden:()=>!!b.state.atmosphere,
     label:()=>"Sky · "+hex(b.state.sky), act(value){
-      if(!value || !/^#[0-9a-f]{6}$/i.test(value)) return f.refuse("Use a colour such as #637184.");
+      if(!value || !/^#[0-9a-f]{6}$/i.test(value)) return f.refuse("Use a color such as #637184.");
       return change(s=>{s.sky=parseInt(value.slice(1),16);});
     }});
   for(const [key,name,max] of [
@@ -1105,11 +1105,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   control({id:"fg-sign-font",label:()=>"Typeface · "+sign().font,act:()=>update({font:cycle(fonts,sign().font)})});
   control({id:"fg-sign-style",label:()=>"Surface · "+sign().style,act:()=>update({style:cycle(styles,sign().style)})});
-  control({id:"fg-sign-custom",kind:"field",label:"Custom colour · #RRGGBB",act:v=>{
-    if(!v||!/^#?[0-9a-f]{6}$/i.test(v.trim()))return f.refuse("Use a colour such as #ffedc0.");
+  control({id:"fg-sign-custom",kind:"field",label:"Custom color · #RRGGBB",act:v=>{
+    if(!v||!/^#?[0-9a-f]{6}$/i.test(v.trim()))return f.refuse("Use a color such as #ffedc0.");
     return update({color:parseInt(v.trim().replace("#",""),16)});
   }});
-  control({id:"fg-sign-color",label:()=>"Colour · "+hex(sign().color),act:()=>update({color:cycle(tones,sign().color)})});
+  control({id:"fg-sign-color",label:()=>"Color · "+hex(sign().color),act:()=>update({color:cycle(tones,sign().color)})});
   control({id:"fg-sign-width",kind:"field",label:()=>"Width 0.2–8 m · "+metres(sign().width),act:v=>update({width:Math.round(Number(v)*1000)})});
   for(const dir of [-1,1]){
     const suffix=dir>0?"-plus":"-minus";

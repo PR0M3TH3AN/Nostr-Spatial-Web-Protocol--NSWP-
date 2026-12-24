@@ -1,5 +1,6 @@
 import { gridGLSL } from "./sea-grid.js";
 import { seaGLSL } from "./sea.js";
+import { fadeGLSL, reachGLSL } from "./sea-reach.js";
 
 /** From this clarity on (of 1) one sees through the water to where the map's own ground ends. The usual one is .65. */
 const clear = ".725";
@@ -41,6 +42,7 @@ export const seaVertex = (levels: number) => `
       varying float lift,front;
       ${gridGLSL(levels)}
       ${seaGLSL}
+      ${reachGLSL}
       uniform float still,edge;
       void main(){
         vec3 point=gridPoint(position);
@@ -48,12 +50,30 @@ export const seaVertex = (levels: number) => `
         // A sea that ends with the map ends at its border, an endless one goes on.
         if(!ocean)at=clamp(at,-edge,edge);
         vec2 shore=shoreAt(at);
-        lift=seaHeight(at,shore,point.z);
-        front=shoreFront(shore.y,point.z).x;
+        // Up a river's mouth the waves die down, and in closed-in water there are none.
+        vec2 mine=reachAt(at);
+        float swing=mine.x*mine.y;
         float e=max(.3,point.z*.5);
         vec2 x=vec2(e,0.),z=vec2(0.,e);
-        slope=vec2(seaHeight(at+x,shoreAt(at+x),point.z)-seaHeight(at-x,shoreAt(at-x),point.z),
-          seaHeight(at+z,shoreAt(at+z),point.z)-seaHeight(at-z,shoreAt(at-z),point.z))/(2.*e);
+        // Sharp crests: the water is gathered under them. Less so near land, where the bottom
+        // takes over, and not where a river's own surface shows or a sea ends.
+        float much=pull[0]>0.?swing*mine.y*mine.y*smoothstep(0.,12.,shore.y):0.;
+        if(!ocean)much*=smoothstep(0.,3.,edge-max(abs(at.x),abs(at.y)));
+        if(much>0.){
+          vec3 to=seaPoint(at,point.z,much);
+          vec3 a=seaPoint(at+x,point.z,much)-seaPoint(at-x,point.z,much),b=seaPoint(at+z,point.z,much)-seaPoint(at-z,point.z,much);
+          // How steep it is where the points have come to stand.
+          a.x+=2.*e;b.z+=2.*e;
+          slope=vec2(a.y*b.z-b.y*a.z,b.y*a.x-a.y*b.x)*swing/max(a.x*b.z-a.z*b.x,.2*e*e);
+          lift=swing*to.y;
+          at+=to.xz;
+          shore=shoreAt(at);
+        }else{
+          lift=swing*seaHeight(at,shore,point.z);
+          slope=vec2(seaHeight(at+x,shoreAt(at+x),point.z)-seaHeight(at-x,shoreAt(at-x),point.z),
+            seaHeight(at+z,shoreAt(at+z),point.z)-seaHeight(at-z,shoreAt(at-z),point.z))*swing/(2.*e);
+        }
+        front=shoreFront(shore.y,point.z).x;
         p=vec3(at.x,still+lift,at.y);
         vec4 world=modelMatrix*vec4(p,1.);
         eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
@@ -73,8 +93,11 @@ export const seaFragment = `
       uniform vec4 surface,sunlight;
       uniform vec2 froth;
       ${seaGLSL}
+      ${reachGLSL}
       void main(){
-        vec2 at=p.xz;
+        vec2 at=p.xz,mine=reachAt(at);
+        if(mine.y<.004)discard;
+        float swing=mine.x*mine.y;
         vec2 shore=shoreAt(at);
         float depth=max(0.,shore.x+lift);
         // Fine ripples, two sizes against each other. Far away they are averaged by the graphics card itself.
@@ -97,10 +120,13 @@ export const seaFragment = `
           float h=max(0.,r.y);
           sky=mix(skyTint,zenith,sqrt(h));
           if(coverage>0.&&!submerged){
-            vec2 q=r.xz/(h+.12)*skyLight.z;
+            // The clouds ride the waves and hardly the ripples, and are soft: else they lie on the slopes as torn grey patches.
+            vec3 up=reflect(-v,normalize(vec3(-slope.x+ripple.x*surface.x*.25,1.,-slope.y+ripple.y*surface.x*.25)));
+            h=max(0.,up.y);
+            vec2 q=up.xz/(h+.12)*skyLight.z;
             q.x=q.x*formation.y+formation.x;
             float weight=smoothstep(.02,.24,h);
-            float cloud=textureGrad(grain,q-drift,dFdx(q),dFdy(q)).r,edge=.79-.6*coverage;
+            float cloud=textureGrad(grain,q-drift,dFdx(q)*2.+vec2(.1,0.),dFdy(q)*2.+vec2(0.,.1)).r,edge=.79-.6*coverage;
             sky=mix(sky,cloudTint,smoothstep(edge-.16,edge+.26,cloud)*weight*.45);
           }
           // The sun breaks into glints on the ripples, and shines through a wave that stands between it and you.
@@ -122,6 +148,7 @@ export const seaFragment = `
         float thick=froth.x*smoothstep(.3-.4*torn,.75-.45*torn,length(slope))*smoothstep(-.05,.3-.4*max(0.,torn),lift)*.8;
         if(surf.x>0.&&shore.y<30.){
           vec2 wave=shoreWave(at,shore.y);
+          wave.x*=swing;
           float high=surf.x*wave.x*(1.-smoothstep(9.,30.,shore.y)),u=wave.y-front+.14;
           // It breaks where the water is no longer deep enough for it.
           float breaking=smoothstep(.55,1.2,high/(.62*max(.02,shore.x)+.12))*smoothstep(0.,.2,high);
@@ -147,4 +174,5 @@ export const seaFragment = `
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         ${bedGLSL("at",(p)=>`shoreAt(${p}).x`)}
+        if(parted)${fadeGLSL("mine.y")}
       }`;

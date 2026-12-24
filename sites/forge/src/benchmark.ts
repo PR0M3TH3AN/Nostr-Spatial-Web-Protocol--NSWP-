@@ -101,7 +101,7 @@ export function installBenchmark(
     const before = same ? last() : null, again = before && !before.why ? before.loops : null;
     const steps = loaded, ordered = ordering, earlier = sizing, seconds = steps ? stepS : viewS, stops = steps ? loadViews.map((v) => route.find(([name]) => name === v)!) : route;
     let extra: AddedLoad | undefined, amount: Pick<Steps, "loops" | "loopsFrom"> | undefined;
-    let hold: ReturnType<typeof holdDetail> | undefined;
+    let hold: ReturnType<typeof holdDetail> | undefined, shade: ReturnType<typeof forge.blockout.atmosphere.holdStart> | undefined;
     forge.testClock.gpu.stop();
     const simple = lowPoly(),
       monitor = kit.monitor;
@@ -128,12 +128,13 @@ export function installBenchmark(
       session.addEventListener("visibilitychange", stop);
       session.addEventListener("end", stop);
       forge.blockout.planting.lowPoly = false;
+      shade = forge.blockout.atmosphere.holdStart();
       if (restoreMonitor) monitor!.stop();
       restoreRate = await ask72(session);
       await wait(450);
       if (!current() || lowPoly()) throw Error("Interrupted");
       const reported = refresh();
-      const valid = () => current() && !lowPoly() && refresh() === reported;
+      const valid = () => current() && !lowPoly() && shade!.same() && refresh() === reported;
       const guard = () => {
         if (!valid()) throw Error("Interrupted");
       };
@@ -299,7 +300,7 @@ export function installBenchmark(
         for (let step = 0; step < (steps ? loadSteps.length : 1); step++) {
           view = steps ? name + ", " + loadSteps[step] : name;
           if (steps) {
-            // The nine views keep what came before: their row holds the landing's longest gap.
+            // The speed test's views keep what came before: their row holds the landing's longest gap.
             restart();
             extra!.set(step, 0);
             if (step === 2) {
@@ -406,6 +407,7 @@ export function installBenchmark(
       forge.testClock.gpu.stop();
       hold?.release();
       forge.blockout.planting.lowPoly = simple;
+      shade?.release();
       if (restoreMonitor && xr?.getSession() === session && !monitor!.active) monitor!.toggle();
       if (restoreRate && xr?.getSession() === session) {
         try {
@@ -477,12 +479,14 @@ export function installBenchmark(
   const row = (id: string, label: () => string) => ({
     id: "forge-route-" + id, section: compare, kind: "line" as const, label, hidden: () => unread() || !label(), act() {},
   });
+  /** How many places the speed test walks on this map. */
+  const views = () => testMaps[map() ?? "bellwater640"].stops.length;
   const notice = [
     () => ordering
       ? "Two places, each drawn in three orders, twice. About 2 minutes. Stay still and look ahead. Open the menu to stop."
       : loaded
       ? "Three places, each measured four times: as it is, with more page work, with more graphics, and as it is again. Then two places with the ground drawn in another order. About 4 minutes. Stay still and look ahead. Open the menu to stop."
-      : "Nine automatic jumps and turns, about 90 seconds. Stay still and look ahead. Open the menu to stop.",
+      : (views() === 9 ? "Nine automatic jumps and turns, about 90 seconds" : "Twelve automatic jumps and turns, about two minutes") + ". Stay still and look ahead. Open the menu to stop.",
     "Uses detailed trees and asks for 72 Hz. Your settings come back afterwards.",
     () => loaded && !loadTest.send ? "Nothing is sent. You see the result, and can save it as a file." : goesWhere,
   ];
@@ -493,7 +497,7 @@ export function installBenchmark(
       section: "view",
       icon: "vr",
       hidden: () => !available() && !result,
-      label: () => (running ? "Stop " + (sizing || ordering ? name().toLowerCase() : "speed test") : result ? (sizing || ordering ? name() : "Speed test") + " · your result" : "Speed test · nine views"),
+      label: () => (running ? "Stop " + (sizing || ordering ? name().toLowerCase() : "speed test") : result ? (sizing || ordering ? name() : "Speed test") + " · your result" : "Speed test · " + (views() === 9 ? "nine" : "twelve") + " views"),
       act() {
         if (running) stop();
         else if (result) controls.signal("show:" + compare);
@@ -580,7 +584,7 @@ export function installBenchmark(
     {
       id: "forge-route-rerun", section: compare, icon: "repeat", tone: "primary",
       hidden: () => running || confirm || loaded || !available(),
-      label: () => (result || status ? "Run it again" : "Run the speed test") + (sizing ? " · 3 min" : ordering ? " · 2 min" : " · 90 s"),
+      label: () => (result || status ? "Run it again" : "Run the speed test") + (sizing ? " · 3 min" : ordering || views() !== 9 ? " · 2 min" : " · 90 s"),
       act() {
         // From a fresh page: this one may draw the smaller picture.
         if (sizing) {
@@ -596,7 +600,7 @@ export function installBenchmark(
       id: "forge-route-back", section: compare, icon: "raise", label: "Back to Forge", hidden: () => running || !map(),
       act: () => openForgePage("/", forge.inXR),
     },
-    ...testMaps.bellwater640.stops.map((_, i) => row("view-" + i, () => lines?.views[i] ?? "")),
+    ...testMaps["palmbay640-2"].stops.map((_, i) => row("view-" + i, () => lines?.views[i] ?? "")),
     ...[0, 1, 2, 3].map((i) => row("order-" + i, () => lines?.orders?.[i] ?? "")),
     row("same", () => lines?.same ?? ""),
     row("disturbed", () => lines?.disturbed ?? ""),

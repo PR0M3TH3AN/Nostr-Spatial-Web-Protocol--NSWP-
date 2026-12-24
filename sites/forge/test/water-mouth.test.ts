@@ -133,3 +133,21 @@ it("slopes a lake's shore that is dug away, with no thin wall at the water and n
     expect(top(9000,0)).toBeGreaterThan(l.level(8375,125));
   }
 });
+
+it.each([[false, false], [true, false], [true, true]])("builds the same water from the last one after a stroke as afresh (waves %s, rolling sea %s)", (swell, rolls) => {
+  const first: Mark = { kind: "river", natural: true, after: 0, radius: 1800, depth: 500, points: [[-60000, -40000, 3000], [-20000, -10000, 2200]] };
+  const second: Mark = { kind: "river", natural: true, after: 0, radius: 1200, depth: 500, points: [[50000, 40000, 5000], [70000, 90000, 3000]] };
+  const third: Mark = { kind: "pond", natural: true, after: 0, radius: 4000, depth: 900, points: [[-41000, -26000, 2600]] };
+  const plan = new Landscape(1280), sea = rolls ? 2000 : undefined;
+  let last: T.BufferGeometry | undefined;
+  // One more, one more on top of another, one gone, and all gone but one.
+  for (const marks of [[first], [first, second], [first, second, third], [second, third], [second]]) {
+    plan.compile({ ...studio(), marks, sea }, [], () => true);
+    const now: T.BufferGeometry = waterGeometry(plan, swell, rolls, last), fresh = waterGeometry(plan, swell, rolls);
+    expect(now.index!.count).toBeGreaterThan(100);
+    expect(now.index!.array).toEqual(fresh.index!.array);
+    for (const name of Object.keys(fresh.attributes)) expect(now.getAttribute(name).array, name).toEqual(fresh.getAttribute(name).array);
+    expect(now.boundingSphere).toEqual(fresh.boundingSphere);
+    last = now;
+  }
+});

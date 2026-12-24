@@ -5,7 +5,7 @@
   system we talked about."
 - **Who:** the Forge session, with a helper for one group of plants at a time.
 - **State (2026-12-22):** seven jungle plants are built and stand in the test map Palm Bay, live since the evening (Forge
-  c59d5a9d). The next release opens them, and the rolling sea, for everybody's own worlds (merged, not live yet). The rest
+  c59d5a9d). The next release opens them, and the rolling sea, for everybody's own worlds (live since 2026-12-23). The rest
   is written down here for later, while the Forge session works on [the water](forge-water.md).
 - **Related:** [the whole plan for plants, biomes and sizes](forge-vegetation-and-models.md). This page only says how far it
   is and what comes next.

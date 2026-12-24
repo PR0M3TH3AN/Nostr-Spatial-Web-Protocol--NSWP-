@@ -407,9 +407,9 @@ export function changeLook(state?: string): boolean {
 }
 
 /**
- * The visitor asked to see their agents: their own client's to show, in its room (BitPortal Agents), never a world's.
+ * The visitor asked to see their agents: their own client's to show, in its room (BitAgents), never a world's.
  * This leaves for it with the door back here, by the crossing's room, as every way out does. The menu offers it under
- * Travel (an `agents` event, "Agents · opens in your room"); call this then, or from a button of your own. Returns
+ * Travel (an `agents` event, "BitAgents · opens in your room"; where the browser can open it over the world, the menu does so and sends no event); call this then, or from a button of your own. Returns
  * false, and does nothing, towards a client on a site this page doesn't name, or with none.
  */
 export function agents(state?: string): boolean {

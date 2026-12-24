@@ -71,6 +71,38 @@ describe("how it is drawn", () => {
     expect(degrees()).toBeCloseTo(PRESS_POINTER.dot * PRESS_POINTER.pressed, 1);
   });
 
+  it("is a plain dot of its own size on an empty place and beside a menu, at any distance a menu stands", () => {
+    const { p, dot } = parts();
+    const degrees = () => (2 * Math.atan(dot.scale.x / 2 / dot.position.distanceTo(eye.position)) * 180) / Math.PI;
+    for (const says of ["empty", "near"] as const)
+      for (const z of [-0.35, -0.47, -1, -2]) {
+        run(p, 0.3, { from, hit: hit(z), down: false, says });
+        expect(degrees()).toBeCloseTo(PRESS_POINTER.quiet.dot, 1);
+      }
+  });
+
+  it("lets a word under it be read on a button: only its middle is solid, and nothing round it is a ring", () => {
+    const { p, dot } = parts();
+    /** How light and how solid it is this far out from its middle, of its size. */
+    const steps = () => {
+      const [at, shade] = [dot.geometry.getAttribute("position"), dot.geometry.getAttribute("color")];
+      const all = new Map<number, number>();
+      for (let i = 0; i < at.count; i++) all.set(Math.round(Math.hypot(at.getX(i), at.getY(i)) * 1000) / 1000, shade.getX(i) * shade.getW(i));
+      return [...all].sort((a, b) => a[0] - b[0]);
+    };
+    run(p, 0.3, { from, hit: hit(-1), down: false });
+    const bright = steps();
+    const solid = bright.filter(([, a]) => a > 0.5).at(-1)![0];
+    expect(solid).toBeLessThan(0.2);
+    // Beyond the middle's own dark edge it only fades outward.
+    const veil = bright.filter(([out]) => out > PRESS_POINTER.middle * 0.7);
+    expect(veil[0]![1]).toBeLessThan(0.35);
+    veil.forEach(([, a], i) => i && expect(a).toBeLessThanOrEqual(veil[i - 1]![1]));
+    expect(veil.at(-1)![1]).toBe(0);
+    run(p, 0.3, { from, hit: hit(-1), down: false, says: "empty" });
+    expect(steps().filter(([, a]) => a > 0.5).at(-1)![0]).toBeCloseTo(0.5);
+  });
+
   it("is the dot alone where a finger is at the thing", () => {
     const { p, dot, line } = parts();
     run(p, 0.6, { from: new THREE.Vector3(0, 0, -0.55), hit: hit(-0.6), down: false });

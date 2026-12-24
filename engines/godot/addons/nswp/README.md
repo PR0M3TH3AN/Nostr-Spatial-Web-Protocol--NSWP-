@@ -172,9 +172,11 @@ func _ready() -> void:
   for your world to keep in step.
 - **Their look.** "Change how you look" is beside it and works the same way:
   `Nswp.change_look()`. They come back wearing it (`Nswp.arrival.look`).
-- **Their agents.** "Agents · opens in your room", under Travel, leaves for
-  their own client's room with its Agents panel open, and back through the
-  door, at the place they arrive by: `Nswp.agents()` from a button of your own.
+- **Their agents.** The menu's BitAgents row, under Travel, opens their own
+  client's BitAgents over your world where the browser can (BitBrowser), with
+  nothing for your world to do. Elsewhere it leaves for their client's room
+  with that panel open, and back through the door, at the place they arrive
+  by: `Nswp.agents()` from a button of your own.
   Your world never sees their agents.
 - **A headset.** An `NswpVisitor` starts a session when the visitor presses
   Enter VR in the menu, and a visitor who left a headset to come here is

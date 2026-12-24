@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
 import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
-import { createPressPointer, lastHit, noteHit, pointsTo, type RayHit } from "nswp-sdk/three";
+import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, type MenuSeen, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
@@ -2153,9 +2153,17 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return i >= 0 && doorLit(doorFar(i)) ? i : -1;
   };
   const controllers: THREE.Group[] = [];
-  // The short line and the dot on what a press would act on now (`createPressPointer`): the lead hand's, and only then.
-  const pressPointer = createPressPointer(scene);
+  // Pointing at the kit's menus, whole (`createMenuAim`): the button a hand means, what is lit, and the short line and dot.
+  const menus = createMenuAim(scene, {
+    crossing,
+    // Made further down: asked for as they are used.
+    get console() { return xrConsole; },
+    get panels() { return panels ?? undefined; },
+    typing: () => typingOnWrist(),
+    tick: (hand) => input?.pulse(hand, ...MENU_AIM.tick),
+  });
   const triggerDown = [false, false];
+  const handSide: (XRHandedness | "")[] = ["", ""];
   /** Hands whose trigger, still down, was pressed for an editor's tool: a stroke, or a thing being moved. */
   const toolHeld = [false, false];
   const rigWas = rig.position.clone();
@@ -2169,10 +2177,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (met) into.point.copy(met.point), into.facing.copy(met.facing);
     return into;
   };
-  const metPanel = keptHit();
   const metDoor = keptHit();
   const metGate = keptHit();
-  const pointedFrom = new THREE.Vector3();
   const metPlane = new THREE.Plane();
   let lookTick = 0;
   const lookedFor = <T,>(look: () => T | null, turn: number) => {
@@ -2269,6 +2275,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     line.visible = VISITOR_DEFAULTS.handPointers;
     controllerLines.push(line);
     c.add(line);
+    c.addEventListener("connected", (e) => (handSide[i] = e.data.handedness));
+    c.addEventListener("disconnected", () => (handSide[i] = ""));
     let capture: "ui" | "tool" | "slider" | undefined;
     // A trigger pressed on a client's Airlock card may drag what scrolls on it, until it is let go.
     c.addEventListener("selectstart", () => {
@@ -2305,25 +2313,24 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (crossing.dragEnd(i)) return;
       state.lastSelect = i;
       const doorHit = aimDoorFrom(c); // leaves the ray where this hand points
-      // A client's Airlock card in the chamber is in front of everything: a press on it is its, and nothing else's.
-      const onCard = crossing.pick(raycaster);
-      if (onCard) {
-        if (crossing.press(onCard)) input?.pulse(i, 0.5, 30);
+      // What is lit is what is pressed: the same pick (`createMenuAim`), the button just beside the ray included. A
+      // client's Airlock card in the chamber is in front of everything, then the keyboard, the menu and the panels.
+      const on = menus.pick(raycaster);
+      if (on?.of === "card") {
+        if (crossing.press(on.id)) input?.pulse(i, 0.5, 30);
         return;
       }
       if (capture === "tool" || capture === "slider") return;
-      // While the keyboard is up it is in front of everything, the console's own button included.
-      const key = panels!.keyboard.pick(raycaster);
-      if (!key && typingOnWrist()) return;
-      const button = key ? null : xrConsole.pick(raycaster);
-      const onPanel = key ?? (button ? null : panels!.pick(raycaster));
+      if (!on && typingOnWrist()) return;
+      const button = on?.of === "menu" ? on.id : null;
+      const onPanel = on?.of === "panel" ? on.id : null;
       if (!button && !onPanel && (capture === "ui" || toolActive() || paletteOpen())) return;
       // A thing the world said a meaning of, where this hand points ("Press the bell to start"): the trigger means it,
       // as a click does.
-      const meant = button || key || onPanel ? null : meantAt();
+      const meant = on ? null : meantAt();
       // The same rule as a click (`pressOf`): the console and the keyboard are a panel, and the hand that holds
       // something that does something has its trigger taken by it, on anything but a panel.
-      const hit = triggerHit(i, !!(button || key || onPanel), meant, !!presence.personAt(raycaster), doorHit);
+      const hit = triggerHit(i, !!on, meant, !!presence.personAt(raycaster), doorHit);
       let press = pressOf("trigger", hit);
       if (press.does === "item") {
         if (itemControls?.trigger(i)) return void input?.pulse(i, 0.4, 25);
@@ -2334,8 +2341,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (press.does === "mean") {
         if (meanThere(meant!)) input?.pulse(i, 0.5, 30);
       } else if (press.does === "panel") {
-        if (button) xrConsole.press(button);
-        else panels!.press((key ?? onPanel)!);
+        menus.press(on!);
       } else if (press.does === "person") presence.pressAt(raycaster);
       else if (press.does === "door") void go(press.door);
       else if (press.does === "gate") pressGate();
@@ -3411,14 +3417,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (renderer.xr.isPresenting) {
       for (const line of controllerLines) line.visible = VISITOR_DEFAULTS.handPointers && !editorPointers;
       guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
-      let button = null as string | null;
-      let cardAimed = null as string | null;
-      // Both hands may point: the lead hand's target is lit, and the other's only where the lead points at nothing. One
-      // thing lit, never two, and always what a press of the lead would press (Worlds, 2026-12-16: the right hand's row
-      // stayed lit while the left pressed another). The lead is the hand that last pressed, or moved of itself.
-      let lit = null as number | null;
-      // What the pointer shows: the first hand with something a press would act on now.
-      let points = null as { hand: number; from: THREE.Vector3; hit: RayHit; thing: string | null } | null;
       const moved = Math.hypot(rig.position.x - rigWas.x, rig.position.z - rigWas.z);
       rigWas.copy(rig.position);
       // A jump isn't moving: over in one frame.
@@ -3430,80 +3428,83 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const poses = controllers.map((c) =>
         c.visible ? { at: c.getWorldPosition(at).toArray() as [number, number, number], toward: c.getWorldDirection(toward).toArray() as [number, number, number] } : null,
       );
-      for (const hand of leadHand.order(poses, t)) {
-        const c = controllers[hand]!;
-        rayFrom(c);
+      // Both hands may point: the lead hand's target is lit, and the other's only where the lead points at nothing. One
+      // thing lit, never two, and always what a press of the lead would press (Worlds, 2026-12-16: the right hand's row
+      // stayed lit while the left pressed another). The lead is the hand that last pressed, or moved of itself.
+      const order = leadHand.order(poses, t);
+      for (const hand of order) {
+        rayFrom(controllers[hand]!);
         if (guiding) pointAtPalette(hand);
         crossing.dragMove(hand, raycaster);
-        if (lit !== null) continue;
-        const onCard = crossing.pick(raycaster);
-        if (onCard) {
-          cardAimed = onCard;
-          lit = hand;
-          points = { hand, from: pointedFrom.copy(raycaster.ray.origin), hit: keepHit(metPanel), thing: null };
-          continue;
-        }
-        // The menu and the keyboard first, in a step of their own: pointing at them works whatever the rest does.
-        let onMenu = null as string | null;
-        let onPanel = null as string | null;
-        guard("pointing at the menu", () => {
-          rayFrom(c);
-          const key = panels!.keyboard.pick(raycaster);
-          if (!key && typingOnWrist()) return;
-          onMenu = key ? null : xrConsole.pick(raycaster);
-          onPanel = onMenu ? null : (key ?? panels!.pick(raycaster));
-          // Read straight after the pick: the next one's hit takes its place.
-          if (onMenu || onPanel) keepHit(metPanel);
-        });
-        let doorHit = -1;
-        guard("pointing at doors and the floor", () => {
-          // The doors are cast at once for each hand: near enough to choose, and for the pointer whatever the distance.
-          doorHit = aimDoorFrom(c);
-          if (doorHit >= 0) keepHit(metDoor);
-          const door = doorHit >= 0 && doorLit(doorFar(doorHit)) ? doorHit : -1;
-          const offer = offerAt();
-          if (offer) tile = offer;
-          if (onMenu || onPanel) return;
-          if (door >= 0) aimed = door;
-          const spot = editorPointers || door >= 0 ? null : floorUnder();
-          if (spot) {
-            reticle.position.set(spot.x, 0.02, spot.z);
-            reticle.visible = VISITOR_DEFAULTS.handPointers;
-            // Dim while the last step is still being paid for: a press now would do nothing.
-            (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
-          }
-          if (offer || door >= 0 || spot) lit = hand;
-        });
-        guard("what is pointed at by a hand", () => {
-          if (crossing.state !== "none") return;
-          rayFrom(c);
-          const panel = !!(onMenu || onPanel);
-          // In an editor the trigger is the tool's everywhere but on a panel. A stroke that began on the ground stays the
-          // tool's when it crosses one, and the editor's open menu has a guide of its own.
-          if (editing && (!panel || guides[hand]?.visible || toolHeld.some(Boolean))) return;
-          const inWorld = !panel && !menuUp;
-          const seen = inWorld ? thingFor(hand) : null;
-          const person = inWorld ? personFor(hand) : null;
-          const gate = inWorld && gateAimedFar() !== null;
-          if (gate) keepHit(metGate);
-          if (!panel && !seen && !person && !gate && doorHit < 0) return;
-          const press = pressOf("trigger", triggerHit(hand, panel, seen?.on ?? null, !!person, doorHit));
-          const does = press.does;
-          const hit = does === "mean" ? seen?.hit : does === "door" ? metDoor : does === "gate" ? metGate : does === "person" ? person?.hit : panel ? metPanel : null;
-          // A hand by something it could take has the ring there, and not the line and dot as well.
-          if (hit && !input?.marking(hand) && pointsTo({ press, menuOpen: menuUp, speed: rigSpeed })) points = { hand, from: pointedFrom.copy(raycaster.ray.origin), hit, thing: does };
-        });
-        if (onMenu) button = onMenu;
-        else if (onPanel) panelAimed = onPanel;
-        if (onMenu || onPanel || points) lit = hand;
       }
-      pressPointer.update(dt, camera, points && { from: points.from, hit: points.hit, down: triggerDown[points.hand]! });
-      // For the trials: the hand whose target is lit, and what it is.
-      state.aimLit = { hand: lit, lead: leadHand.lead, menu: button, panel: panelAimed, door: aimed >= 0 ? aimed : null, card: cardAimed, points: points && (points.thing ?? "card") };
-      guard("the menu", () => xrConsole.aim(button));
-      guard("the crossing's card", () => crossing.aim(cardAimed));
+      let seen = null as MenuSeen | null;
+      guard("pointing at the menu", () => {
+        seen = menus.update(dt, camera, order.map((hand) => ({ hand, side: handSide[hand]!, down: triggerDown[hand]! })), {
+          ray: (hand) => (rayFrom(controllers[hand]!), raycaster),
+          // On nothing of the kit's: a door, the floor, a thing with a meaning, a person.
+          world: (hand) => {
+            let found = null as { hit?: RayHit | null; what: string } | null;
+            let doorHit = -1;
+            guard("pointing at doors and the floor", () => {
+              // The doors are cast at once for each hand: near enough to choose, and for the pointer whatever the distance.
+              doorHit = aimDoorFrom(controllers[hand]!);
+              if (doorHit >= 0) keepHit(metDoor);
+              const door = doorHit >= 0 && doorLit(doorFar(doorHit)) ? doorHit : -1;
+              const offer = offerAt();
+              if (offer) tile = offer;
+              if (door >= 0) aimed = door;
+              const spot = editorPointers || door >= 0 ? null : floorUnder();
+              if (spot) {
+                reticle.position.set(spot.x, 0.02, spot.z);
+                reticle.visible = VISITOR_DEFAULTS.handPointers;
+                // Dim while the last step is still being paid for: a press now would do nothing.
+                (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
+              }
+              // With a menu up, a hand on the floor behind it is on nothing: the other may be on the menu.
+              if (offer || door >= 0 || (spot && !menuUp)) found = { what: door >= 0 ? "door" : offer ? "offer" : "floor" };
+            });
+            guard("what is pointed at by a hand", () => {
+              // In an editor the trigger is the tool's everywhere but on a panel.
+              if (crossing.state !== "none" || editing) return;
+              rayFrom(controllers[hand]!);
+              const thing = menuUp ? null : thingFor(hand);
+              const person = menuUp ? null : personFor(hand);
+              const gate = !menuUp && gateAimedFar() !== null;
+              if (gate) keepHit(metGate);
+              if (!thing && !person && !gate && doorHit < 0) return;
+              const press = pressOf("trigger", triggerHit(hand, false, thing?.on ?? null, !!person, doorHit));
+              const does = press.does;
+              const hit = does === "mean" ? thing?.hit : does === "door" ? metDoor : does === "gate" ? metGate : does === "person" ? person?.hit : null;
+              // A hand by something it could take has the ring there, and not the line and dot as well.
+              if (hit && !input?.marking(hand) && pointsTo({ press, menuOpen: menuUp, speed: rigSpeed })) found = { hit, what: does };
+            });
+            return found;
+          },
+          shows: (hand, on) => {
+            // The card has it in the chamber, and nothing else does.
+            if (on?.of === "card" || (!on && crossing.boards().length)) return true;
+            if (crossing.state !== "none" || input?.marking(hand)) return false;
+            // A stroke that began on the ground stays the tool's when it crosses a panel, and the editor's open menu has a
+            // guide of its own.
+            return !editing || (!!on && !guides[hand]?.visible && !toolHeld.some(Boolean));
+          },
+        });
+      });
+      const on = seen?.on ?? null;
+      panelAimed = on?.of === "panel" ? on.id : null;
+      // For the trials: the hand whose target is lit, what it is, and what the line and dot say of it.
+      state.aimLit = {
+        hand: seen?.hand ?? null,
+        lead: leadHand.lead,
+        menu: on?.of === "menu" ? on.id : null,
+        panel: panelAimed,
+        door: aimed >= 0 ? aimed : null,
+        card: on?.of === "card" ? on.id : null,
+        points: !seen?.says || seen.says === "near" ? null : on ? (on.of === "card" ? "card" : "panel") : seen.what,
+        says: seen?.says ?? null,
+      };
     } else {
-      pressPointer.hide();
+      menus.hide();
       guard("walking and looking", () => {
         // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
         const activeFps = fps!.update(dt);

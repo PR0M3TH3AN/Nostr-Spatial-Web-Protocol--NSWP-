@@ -32,7 +32,8 @@ it("keeps a dead band both ways and stable plant placement at every level", () =
   for (const kind of kinds) {
     const counts = ([0, 1, 2] as const).map((level) => template(kind, undefined, level).index!.count);
     expect(counts[0]).toBeLessThan(counts[1]);
-    expect(counts[1]).toBeLessThan(counts[2]);
+    // An evergreen is its full shape, or the solid one its shadow and its place holder need.
+    if (kind !== "pine") expect(counts[1]).toBeLessThan(counts[2]);
   }
   b.apply(
     kinds.map((kind, i) => ({ kind, x: i * 100, z: 0 })),
@@ -239,10 +240,10 @@ it("pairs both tree tiers for a short dissolve and releases the old tier even at
   const view=(z:number,dt:number)=>b.viewer(0,z,false,1.6,undefined,dt);
   const fades=()=>[...b.batches.values()].filter(m=>m.visible).map(m=>m.geometry.getAttribute("forgeFade").getX(0));
   view(11,.01);
-  view(14,.01);
-  view(16,.01);
+  view(13,.01);
+  view(15,.01);
   expect(fades()).toHaveLength(2);
   expect(fades()[0]).toBe(-fades()[1]);
-  view(16,.35);
+  view(15,.35);
   expect(fades()).toEqual([0]);
 });

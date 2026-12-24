@@ -20,6 +20,7 @@ const fields = [
   "marks",
   "sea",
   "ocean",
+  "waters",
   "wind",
   "sounds",
   "game",
@@ -31,6 +32,7 @@ const fields = [
   "paint",
   "sky",
   "atmosphere",
+  "light",
   "motion",
   "climate",
   "fill",
@@ -141,7 +143,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
       if (!Array.isArray(p) || !fields.includes(p[0]) || seen.has(p[0])) throw Error("Unknown or repeated field.");
       const field = p[0];
       seen.add(field);
-      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "joints"].includes(field)) {
+      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -165,6 +167,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
             field === "entities" ||
             field === "plants" ||
             field === "marks" ||
+            field === "waters" ||
             field === "joints")
         )
           delete next[field];
@@ -180,6 +183,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
           (field === "motion" ||
             field === "climate" ||
             field === "atmosphere" ||
+            field === "light" ||
             field === "paint" ||
             field === "sea" ||
             field === "ocean" ||

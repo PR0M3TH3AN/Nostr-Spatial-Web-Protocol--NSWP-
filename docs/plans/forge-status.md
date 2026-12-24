@@ -85,6 +85,17 @@ Set by the owner on 22 December 2026. It replaces the order of 21 December, whic
 5. **Global illumination in normal play**, with moving shadows. See [the lighting plan](forge-lighting-probes.md).
 6. **Real fog volumes** lit by it.
 
+**Where we are in it (the owner, 23 December 2026: "Your order there should be good").** Water was moved forward and is being finished first:
+
+1. **Live since 2026-12-23 (Forge 3322ed6f):** the sea rolls beside rivers and ponds, and the row that mends rivers and lakes in older
+   worlds is open. Since Forge 789b0223, the same day, steep wave crests work, and the line at a river's end and the grey specks on the
+   water are gone. None of it has been tried on a Quest yet.
+2. The rest of the water: settings of its own for each lake, river or sea. Forge 6f2683a5, live since 2026-12-23, already reads and
+   keeps worlds that have them, and a stroke there rebuilds only the water it changed. Drawing them and the page to set them
+   are built and come with the next release.
+3. **Live since 2026-12-23 (Forge 02f9c112):** a new speed test with a river mouth and a lake in it. Its first run on a Quest (check 130) waits for BitBrowser's mended build with speed reports.
+4. Then the list above again: the light kit (1), then the building designer (2). The other plant biomes wait behind those.
+
 **The goal all of this aims at** is [the island game](../backlog/forge-island-game.md): a full single-player VR game made in the Forge. The owner wants the systems in place before it is started.
 
 **Beside the numbered steps:** [plants, scatter, decor and models](../backlog/forge-vegetation-and-models.md), asked by the owner on 22 December 2026. It mostly touches other files, so it can move at the same time. The tree and plant designer is part of it.

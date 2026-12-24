@@ -1,0 +1,102 @@
+# The Forge: delete what is chosen, comments to agents, notes by voice, the keyboard, and saves in order
+
+- **Asked:** 2026-12-23, by the owner, from the Agents panel:
+  - "we need to have a way to delete items selected like walls."
+  - "also we need to intigrate bitagents sessions as a destination for the forge spacial comments.. and adding a voice to text or
+    text or audio note needs to be much esier. also the keyboard in th forge and bitportal menues needs lots of work."
+  - "and saving larg worlds needs to be much more reliable and better organized. each word needs its own subfoled in worlds and maybe
+    even version or checkpoint sub sub folders."
+- **Who:** the Forge session for 1, 2, 3 and 5. BitAgents for the receiving end of 2. The NSWP builder for 4 (the keyboard is the
+  kit's, so BitPortal and every world get it). BitLogin for the folders in 5, if its Files is where they are kept.
+- **State (2026-12-23):** 1 is being built. For 5, the causes in the code are known (see there). The rest isn't started.
+- **Related:** [agents-spatial-comments](agents-spatial-comments.md), [forge-agents-build-too](forge-agents-build-too.md),
+  [vr-chat-paste-and-links](vr-chat-paste-and-links.md), [forge-find-missing-worlds](forge-find-missing-worlds.md),
+  [forge-what-my-level-is-made-of](forge-what-my-level-is-made-of.md).
+
+## 1. Delete what is chosen
+
+Today (read in the code): an opening in a wall, a sign, a volume, a river rock and a region each have a button to remove them. For a
+chosen room or wall no such button was found.
+
+- One **Delete** for whatever is chosen, always in the same place, on a flat screen and in VR. On a keyboard also the Delete key, and
+  never while somebody types.
+- One Undo brings all of it back.
+- To settle: a room is one piece with four walls. Deleting one wall leaves the room open on that side. What hangs on the wall (doors,
+  windows, signs) goes with it, is counted before, and comes back with Undo.
+- **What was there already (found 2026-12-23):** a chosen piece could be deleted all along, by a row called "Remove selected brush",
+  low in the list, without a key. Volumes, signs, effects, lights and rocks each had a row of their own under other names. So the first
+  step is one Delete beside Undo, with the thing's plain name, that uses these.
+- **The second step** is one wall out of a room. A room is saved as one piece, so this needs a new field in the world format, and a
+  Forge that reads it has to be live for a round before any world holds it.
+
+## 2. Comments go to an agent's session
+
+- **Send to** in a comment offers the person's BitAgents sessions beside today's ways, and remembers the last one chosen.
+- The comment carries its line, the place, the picture and the version of the world, as [planned](agents-spatial-comments.md). The
+  answer appears at the same spot.
+- **Settled with BitAgents, 2026-12-23** (their half: `docs/plans/bitagents-in-other-apps.md`):
+  - A new common form, `spatial-comment` 1, for every world: also a sound note, a picture, and an address other apps can open. The
+    Forge writes it and still reads `forge-review` 1.
+  - Which thread and message a comment went to is kept in a private list of the Forge's, by comment id, never in the comment, because
+    a comment can be exported and sent to a reviewer.
+  - Comments stay with the world, not with one version. Today the notebook is kept by world and version, so a comment is out of sight
+    after the next save. One from an older version says so.
+  - An agent's job names the comment it works on, and the Forge notes the version before and after. This needs the Forge's tools for
+    agents. Until then an answer shows only the version it was asked on.
+  - Sending again is safe only once BitAgents' helper remembers comment ids. Until then the Forge says "not confirmed" and the person
+    decides.
+  - It waits for a small permission in BitLogin ("Your agents") and in the kit's signer.
+
+## 3. A note in one press
+
+Today a voice note depends on the browser's own speech recognition. Where it has none, the Forge tells the person to leave VR and use
+the system's microphone. There is no sound recording as a note.
+
+- Point, press, speak, let go: done. Typing is the second choice, never the first step.
+- Three kinds from the same button: speech as text, a sound recording, typed text. With no speech recognition the recording is
+  kept, so nothing said is lost.
+- The microphone is asked for once and carries on, as elsewhere.
+
+## 4. The keyboard
+
+"Needs lots of work", in the Forge's and BitPortal's menus. The owner is asked what goes wrong first (missed keys, size, place,
+speed). Until then: list every place in both where one types in VR, and what each one shows.
+
+## 5. Large worlds save reliably, in order
+
+- **Reliable first:** find where a large save fails (which part, which server, how big) from real saves before changing anything. A
+  save goes on where it stopped, says plainly what is safe and what is not, and never replaces the good one before the new one is whole.
+- **A folder for each world** under Worlds, with the world's name. In it a folder for each version or checkpoint, with its date.
+  Unchanged pieces are kept once and shown in each version, so ten versions don't cost ten times the room.
+- **A checkpoint** is a version with a name, made by one press, and never cleared away by itself.
+- Worlds saved before open unchanged. Moving old saves into folders is offered, not done unasked.
+- **What the code says (read 2026-12-23, Forge bc9d3595; `sites/forge/src/cloud.ts`):**
+  - **A fixed size limit.** An account save is cut into parts of 30,500 characters, four at most: about 91 KB of packed world. Anything
+    larger is refused every time, with "Large world. Use Save to Files for this revision."
+  - **All or nothing.** The parts go one after another, and each must be signed, taken by a relay and read back within about 1.3
+    seconds and three tries. If one is late, the whole save fails, and the next try sends every part again from the start.
+  - **We can't see it.** The Forge has never reported how a save ended, so BitPulse holds no failed save. How often it happens, and how
+    large the owner's own worlds are, isn't known.
+- **So, in this order:** say plainly in the save panel how large the world is and where it goes; a retry that keeps the parts already
+  confirmed; a way for worlds above the limit that needs no second step from the person; and a count of how saves end, by size class and
+  step, without names or addresses.
+- **Decided by the orchestrator for the owner, 2026-12-23** (told the owner; nothing is built, so it can still change):
+  - **A permission of its own in BitLogin,** given once by the person: "Save your worlds in your files, in a folder of their own". A
+    site sees only the files it made itself, publishes nothing and pays nothing. It comes after BitLogin's Drive work and before
+    Files inside VR.
+  - **One folder for each world.** Versions are files in it, and one folder "Checkpoints" holds the named ones. A folder for every
+    version would use up the folders an account can have.
+  - **20 unnamed versions stay:** the newest 10, and the last one of each of the 10 latest earlier days that have any. One is
+    removed only once the new save is stored and read back. A named version, and the one that is open, never go by themselves. The
+    list says: "Older versions make room for new ones. Name one to keep it."
+  - They don't go through the bin, or it would fill up with them. That is the bin's one exception.
+  - Saves go to BitRelay unless the person chose another server, and nobody has to choose one first. When storage runs full, this
+    world's oldest unnamed versions go first, down to the newest five. If that isn't enough, the world stays on the device and the page
+    says how much is used and by what.
+- **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
+  building, that a world is getting too large for the account.
+
+## Order
+
+1 is small and comes first of these. 5 starts with finding the fault, because losing work is the worst of them. 3 and 2 go together:
+one comment window, made anew once. 4 runs beside them in the kit.

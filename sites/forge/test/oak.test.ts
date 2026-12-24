@@ -3,7 +3,7 @@ import { Group, MeshLambertMaterial } from "three";
 import { collections, decodeKit, encodeKit, original } from "../src/catalog.js";
 import { growth, oakStyles } from "../src/growth.js";
 import { oakAtlas, skeleton } from "../src/oak.js";
-import { Planting, template } from "../src/planting.js";
+import { Planting, template, treeBudget, treeCount } from "../src/planting.js";
 import { Wind } from "../src/wind.js";
 import { checked } from "../src/library.js";
 import { MAX_TREES, type Plant, studio } from "../src/voxel/studio.js";
@@ -90,16 +90,20 @@ it("caps near detail for a full forest, switches with table scale and reuses mes
   const tier = (d: number) => Array.from(batch.batches).filter(([key, m]) => key.endsWith("@" + d) && m.visible);
   const count = (d: number) => tier(d).reduce((n, [, m]) => n + m.count, 0);
   const close = tier(2).map(([, m]) => m);
-  expect(count(2)).toBe(5);
-  expect(count(1)).toBe(19);
-  expect(count(0)).toBe(MAX_TREES - 24);
+  // As many whole oaks as the triangles allow, and no simplified shape between them and the far ones.
+  const whole = Math.floor(treeBudget / Math.max(...close.map((m) => m.geometry.index!.count / 3)));
+  expect(count(2)).toBeGreaterThanOrEqual(whole); expect(whole).toBeGreaterThan(5); expect(count(2)).toBeLessThan(treeCount);
+  expect(close.reduce((n, m) => n + (m.count * m.geometry.index!.count) / 3, 0)).toBeLessThanOrEqual(treeBudget);
+  expect(count(1)).toBe(0);
+  expect(count(0)).toBe(MAX_TREES - count(2));
+  const near = count(2);
   expect(new Set(close.map((m) => (m.material as MeshLambertMaterial).map)).size).toBe(1);
   parent.scale.setScalar(0.01);
   batch.viewer(0, 0, true, 2);
   expect(count(0)).toBe(MAX_TREES);
   parent.scale.setScalar(1);
   batch.viewer(0, 0, true, 1.6);
-  expect(count(2)).toBe(5);
+  expect(count(2)).toBe(near);
   expect(tier(2).every(([, m]) => close.includes(m))).toBe(true);
   expect(batch.batches.size).toBeLessThanOrEqual(12);
   batch.apply([], undefined, original, () => true);
@@ -123,6 +127,19 @@ it("avoids repeated threshold swaps and preserves temporary terrain heights whil
   b.viewer(0, 35, false);
   expect(visible()[0]).toMatch(/@0$/);
   expect(visible()[1].instanceMatrix.array[13]).toBe(0);
-  b.viewer(0, 14, false);
-  expect(visible()[0]).toMatch(/@1$/);
+  // It comes back whole a little nearer than it left.
+  b.viewer(0, 13.2, false);
+  expect(visible()[0]).toMatch(/@0$/);
+  b.viewer(0, 11, false);
+  expect(visible()[0]).toMatch(/@2$/);
+  b.viewer(0, 13.2, false);
+  expect(visible()[0]).toMatch(/@2$/);
+});
+it("keeps an evergreen whole further away than an oak", () => {
+  const whole = (kind: "oak" | "pine", away: number) => {
+    const b = new Planting(new Group(), new Wind()); b.apply([{ kind, x: 0, z: 0, form: { style: 3, fixed: 1 } }], () => 0, original, () => true);
+    b.viewer(0, 40, false); b.viewer(0, away, false);
+    return [...b.batches].some(([key, m]) => m.visible && m.count > 0 && !/@(0|card)$/.test(key));
+  };
+  expect([whole("oak", 11), whole("oak", 13), whole("pine", 11), whole("pine", 13), whole("pine", 25)]).toEqual([true, false, true, true, false]);
 });

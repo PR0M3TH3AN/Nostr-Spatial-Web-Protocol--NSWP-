@@ -45,7 +45,7 @@ import { company } from "./company.js";
 const level = doorAt(location.pathname);
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
 const testMap=testMapAt(location);
-const stress640=testMap==="bellwater640", palmBay=testMap==="palmbay640";
+const stress640=testMap==="bellwater640", palmBay=testMap==="palmbay640-2";
 const stress=stress640 || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
 const highlands = stress || palmBay || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
@@ -259,6 +259,16 @@ void startWorld({
           act() {
             trees.lowPoly = !trees.lowPoly;
             try { localStorage.setItem(preference, trees.lowPoly ? "1" : "0"); } catch { /* session only */ }
+          },
+        });
+        const air = forge.blockout.atmosphere, shade = "forge.sunShadows";
+        try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
+        kit.controls.add({
+          id: "fg-access-sun-shadows", section: visiting ? "travel" : "world-settings",
+          label: "Sun shadows · This device", on: () => air.shadowsOn(),
+          act() {
+            air.shadowsHere = !air.shadowsOn();
+            try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
           },
         });
         tabletop = !visiting && (o.from === "new" || !!editing);
@@ -494,7 +504,7 @@ void startWorld({
         forge.follow(kit.head, dt);
         forge.updateDetail(kit.head,dt);
         forge.updateEffects(dt);
-        forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
+        forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky,forge.busyDrawing);
         const b=forge.blockout;
         if (!level && forge.view.active && !b.state.atmosphere && b.state.surface === "gray" && b.state.sky === 0x637184) {
           const sky = kit.scene.background;

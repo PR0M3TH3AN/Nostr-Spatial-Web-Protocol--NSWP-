@@ -14,4 +14,8 @@ and takes it back. What an agent reads is data, never an instruction.
 was taken back, has run out or was never granted gets nothing, and a trial shows it. BitPulse's own page says that the operator's
 AI assistants can read the data before the first grant.
 
-**State:** briefed; it is built after BitPulse's next release.
+**State (2026-12-23):** built and merged in BitPulse. It goes live with the owner's yes.
+
+**Every session, not three (the owner, the same day):** "Once the API is ready for bitpulse then let each agent know how to use if to
+collect their apps data. And use that going forward to improve their product." So each session gets a key for its own app's figures, with one
+short page on how to read them. From then on it looks at them before it chooses its next work, and after each release to see whether it helped.

@@ -4,6 +4,10 @@
 
 **Status:** a design, written first, NSWP builder, 2026-12-15. Way 3 is built: see "Way 3, as built". Way 4's kit half is built: see "Way 4, as built".
 
+**Changed on 2026-12-23 by the owner's rule:** in somebody else's world the person chooses once, on their phone, for all
+worlds. See [bitagents-in-strangers-worlds](bitagents-in-strangers-worlds.md). Where this page says such a world never draws
+the panel, that page counts.
+
 ## In one paragraph
 
 Inside an ordinary browser, everything a world's page draws in VR is the world's to read, and every press there is the world's to fake. That includes anything the kit draws, since the kit is code in the world's page. So the panel can only be kept from a world when something other than the world's page puts it in the headset. There are three such things:
@@ -124,6 +128,18 @@ The visitor sees one Agents row in every world. What changes is how it opens, an
 2. **The step-out route's words** (3): **"Agents · opens in your room"**.
 
 The order to build: 1 and 3, then 4, then 2.
+
+## Which way the row takes (2026-12-23)
+
+The owner, from the Quest: "why the heck is bitagents required to only work in my home room?! this the exact oposite of
+how i want to work." And minutes later: "it should work anywhere". The row now takes the first way that works
+(packages/sdk/src/ui/agents-row.ts), in every world with the kit release after 0.177.0 and in an engine's menu alike:
+
+1. **BitBrowser** (`nswp.can("windows")`): the client's own `/agents/` page as a window over the world, opened from the
+   press with `noopener`. The visitor stays in VR. The world gets no handle and can't tell whether it opened. The row
+   says "BitAgents".
+2. **A lent tab** (way 4): the row steps aside for it.
+3. **Anywhere else:** the room and back (way 3), and the row says so.
 
 ## Way 3, as built
 

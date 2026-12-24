@@ -1,14 +1,20 @@
 /**
  * A tab the client lends this world (protocol/02-doors.md, "A tab the client lends"): the world's end. The client's
- * own tab (BitPortal's Agents), drawn in this world's own menu where the client's can't be seen: in a headset, the
+ * own tab (BitAgents), drawn in this world's own menu where the client's can't be seen: in a headset, the
  * console on the forearm. Rows and their conversation come down as words; a press goes up by the client's id, and
  * the client acts on it. Nothing of it is kept here, and it is never described back upward.
  */
 import type { MenuClientTab } from "@nswp/core";
-import type { Controls, UiAction } from "./model.js";
+import { controlsOf, type Controls, type UiAction } from "./model.js";
 
 /** Before the id of every tab and row lent by the client: so nothing lent can stand for a world's own, or the kit's. */
 export const LENT = "lent:";
+
+/** Which of the client's tabs each controls has on loan now. */
+const lentNow = new WeakMap<Controls, string>();
+
+/** Whether the client has lent these controls its tab `id` now: a row of the world's own menu for the same thing steps aside for it. */
+export const tabLent = (controls: Controls, id: string): boolean => lentNow.get(controlsOf(controls)) === id;
 
 export interface LentTab {
   /** What the client lent now, or null for nothing. */
@@ -37,6 +43,7 @@ export function createLentTab(controls: Controls, say: (word: Record<string, unk
     take(next) {
       if (!next) {
         tab = null;
+        lentNow.delete(controlsOf(controls));
         putAway();
         // The tab's name stays with the controls, but with no rows and no note it isn't drawn.
         return;
@@ -45,6 +52,7 @@ export function createLentTab(controls: Controls, say: (word: Record<string, unk
       if (sectionNow !== section) putAway();
       section = sectionNow;
       tab = next;
+      lentNow.set(controlsOf(controls), next.id);
       for (const id of rows) controls.remove(id);
       controls.addSection({ id: section, label: next.label, ...(next.icon ? { icon: next.icon as never } : {}), note: () => (tab && `${LENT}${tab.id}` === section ? (tab.note ?? "") : "") });
       rows = next.rows.map((r) => `${LENT}${r.id}`);

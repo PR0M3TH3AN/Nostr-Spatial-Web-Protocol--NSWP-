@@ -15,7 +15,7 @@ import {
   prepareForWorld,
   verifyEvent,
 } from "@nswp/core";
-import { SEALED, ROOT, siteRules, fulfill } from "./lib.mjs";
+import { GRAPHICS, SEALED, ROOT, siteRules, fulfill } from "./lib.mjs";
 const { chromium } = await import(ROOT + "/node_modules/playwright-core/index.mjs");
 const dist = join(ROOT, "sites/forge/dist"),
   rules = siteRules(dist);
@@ -31,7 +31,7 @@ const key = crypto.getRandomValues(new Uint8Array(32)),
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
-  args: [...SEALED(), "--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu", "--ignore-gpu-blocklist"],
+  args: [...SEALED(), ...GRAPHICS],
 });
 const conversationKey = getConversationKey(key, pubkey);
 const options = { conversationKey, pubkey, world: origin };

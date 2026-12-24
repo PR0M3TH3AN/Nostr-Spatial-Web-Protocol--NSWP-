@@ -131,7 +131,7 @@ interface Context {
 export const maps = {
   bellwater: "Bellwater 320 m",
   bellwater640: "Bellwater 640 m",
-  palmbay640: "Palm Bay 640 m",
+  "palmbay640-2": "Palm Bay 640 m, with a river and a lake",
   highlands: "Bellwater Pass",
   "pump-dusk": "Pump House at dusk",
   woodland: "Woodland",
@@ -146,13 +146,15 @@ export type MapKey = keyof typeof maps;
 const examples: Partial<Record<MapKey, string>> = {
   bellwater: "stress",
   bellwater640: "stress640",
-  palmbay640: "palmbay640",
+  "palmbay640-2": "palmbay640",
   highlands: "highlands",
   "pump-dusk": "pump-dusk",
 };
 /** Every map a speed test may name. */
 export const speedMaps: Record<string, string> = {
   ...maps,
+  // Results kept on a device from before the map had its river.
+  palmbay640: "Palm Bay 640 m",
   "lantern-tarn": "Lantern Tarn",
   "pump-house": "Pump House",
   ferry: "Ferry",

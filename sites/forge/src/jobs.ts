@@ -3,6 +3,7 @@ import type { Tile } from "./voxel/residency.js";
 import { studio as defaults } from "./voxel/studio.js";
 import {channel} from "./voxel/basins.js";
 import type { Recipe,Stroke } from "./voxel/recipe.js";
+import type { ShoreGround } from "./voxel/shore-ground.js";
 import type { MeshAnswer, MeshJob,PaintInput } from "./voxel/worker.js";
 
 declare const __terrainVersion: string;
@@ -111,15 +112,34 @@ export class MeshJobs {
     return this.dispatch(base, keys, { preview: true, tip, tiles });
   }
 
+  /**
+   * The exact ground under these columns of the shore, for the update that follows. A few columns go to one worker, a whole
+   * map to all of them in small parts, behind the ground that they are making for the same world.
+   */
+  async shore(recipe: Recipe, columns: number[]): Promise<ShoreGround | undefined> {
+    if (!columns.length) return;
+    const size = columns.length > 256 ? 128 : columns.length, shores: Record<string, number[]> = {};
+    for (let i = 0; i < columns.length; i += size) shores["shore" + i] = columns.slice(i, i + size);
+    const parts = (await this.dispatch(recipe, Object.keys(shores), { shores })).map((a) => a.shore!);
+    if (parts.length === 1) return parts[0];
+    const out = { columns: new Int32Array(columns.length), tops: new Float32Array(columns.length * 64), hollow: new Uint8Array(columns.length) };
+    let at = 0;
+    for (const p of parts) {
+      out.columns.set(p.columns, at); out.tops.set(p.tops, at * 64); out.hollow.set(p.hollow, at);
+      at += p.columns.length;
+    }
+    return out;
+  }
+
   run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput,preview=false,tiles?:ReadonlyMap<string,Tile>): Promise<MeshAnswer[]> {
     return this.dispatch(recipe, keys, { digest, transport, repaint, preview, tiles });
   }
 
   private dispatch(recipe: Recipe, keys: string[], options: {
     prepare?: StrokeRequest; tip?: Stroke; digest?: boolean; transport?: Stroke; repaint?: (key: string) => PaintInput;
-    preview?: boolean; tiles?: ReadonlyMap<string, Tile>;
+    preview?: boolean; tiles?: ReadonlyMap<string, Tile>; shores?: Record<string, number[]>;
   }): Promise<MeshAnswer[]> {
-    const { prepare, tip, digest, transport, repaint, preview, tiles } = options;
+    const { prepare, tip, digest, transport, repaint, preview, tiles, shores } = options;
     if (this.stopped) return Promise.reject(new Error("Ground maker stopped. Reload to restart."));
     if (!keys.length) return Promise.resolve([]);
     const job = ++this.jobs;
@@ -140,10 +160,10 @@ export class MeshJobs {
           const inputs=repaint?Object.fromEntries(p.map(key=>[key,repaint(key)])):undefined;
           const patches=tiles?Object.fromEntries(p.map(key=>[key,tiles.get(key)!])):undefined;
           const worker=this.workers[n]!;
-          const saved=(tiles || tip) && this.residents.get(worker);
+          const saved=(tiles || tip || shores) && this.residents.get(worker);
           const reuse=saved?.recipe===recipe;
-          const revision=tiles || tip ? (reuse ? saved.revision : job) : undefined;
-          worker.postMessage({job,patches,revision,prepare,tip,
+          const revision=tiles || tip || shores ? (reuse ? saved.revision : job) : undefined;
+          worker.postMessage({job,patches,shores:shores && Object.fromEntries(p.map(key=>[key,shores[key]!])),revision,prepare,tip,
             recipe:reuse ? undefined : {...recipe,edits:repaint?[]:recipe.edits,studio},
             keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
           if(prepare)return;

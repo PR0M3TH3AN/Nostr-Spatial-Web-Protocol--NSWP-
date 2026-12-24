@@ -101,7 +101,12 @@ function settle(rows: T.Vector3[], plan: Landscape | undefined, bed: Bed, stones
   });
 }
 
-function strands(marks: Mark[], plan: Landscape|undefined, paths: Map<Mark,T.Vector3[]>, bed?: Bed, stones?: Stones) {
+/** What falling water takes from the river it belongs to: its colour and how fast it runs. */
+export type FallLook = { tint:T.Color; current:T.Vector4 };
+/** The settings of the first water a path meets, going down. In metres. */
+export type FallsFrom = (path:readonly T.Vector3[])=>FallLook;
+
+function strands(marks: Mark[], plan: Landscape|undefined, paths: Map<Mark,T.Vector3[]>, bed?: Bed, stones?: Stones, built: T.Vector3[][] = []) {
   const layers = marks.filter(m => m.kind === "river" && m.falls?.layer && m.points.length > 1);
   const position: number[] = [], flow: number[] = [], form: number[] = [], indices: number[] = [];
   // Share the settled path with spray. Thin expensive triangle tests
@@ -116,6 +121,7 @@ function strands(marks: Mark[], plan: Landscape|undefined, paths: Map<Mark,T.Vec
       continue;
     }
     paths.set(m,rows);
+    built.push(rows);
     const { style = "braid", rate = 100, seed = 0 } = m.falls!;
     const first = m.points[0];
     // Derive the phase from the stroke, never the position in the undo stack.
@@ -196,28 +202,31 @@ function strands(marks: Mark[], plan: Landscape|undefined, paths: Map<Mark,T.Vec
 
 export class Ribbons {
   private readonly mesh: T.Mesh<T.BufferGeometry,T.ShaderMaterial>;
-  constructor(group:T.Group, clock:{value:number}, _sunlight:T.Vector4, stream:T.Vector4, tint=new T.Color(.17,.44,.52), ambient=new T.Color(1,1,1)) {
+  private readonly from:FallsFrom;
+  constructor(group:T.Group, clock:{value:number}, _sunlight:T.Vector4, stream:T.Vector4, tint=new T.Color(.17,.44,.52), ambient=new T.Color(1,1,1), from?:FallsFrom) {
+    this.from=from ?? (()=>({tint,current:stream}));
     this.mesh = new T.Mesh(new T.BufferGeometry(),new T.ShaderMaterial({
       transparent:true, depthWrite:false, side:T.DoubleSide, forceSinglePass:true,
       uniforms:{
-        clockS:clock, stream:{value:stream}, ambientTint:{value:ambient},
-        waterTint:{value:tint}, grain:{value:weatherTile()},
+        clockS:clock, ambientTint:{value:ambient}, grain:{value:weatherTile()},
       },
       vertexShader:`
         uniform float clockS;
-        uniform vec4 stream;
-        attribute vec4 lane, form;
+        attribute vec4 lane, form, dye;
         varying vec4 ribbon, shape;
+        varying vec3 waterTint;
         void main(){
           float phase = lane.w;
-          float t = clockS*stream.z*lane.z;
+          float t = clockS*dye.w*lane.z;
+          waterTint = dye.rgb;
           ribbon = vec4(lane.x,phase+.28*(lane.y-t),phase+.49*(lane.y-t*.84),phase);
           shape = form;
           gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
       fragmentShader:`
         uniform sampler2D grain;
-        uniform vec3 waterTint, ambientTint;
+        uniform vec3 ambientTint;
+        varying vec3 waterTint;
         varying vec4 ribbon, shape;
         void main(){
           float side = ribbon.x;
@@ -248,12 +257,34 @@ export class Ribbons {
   }
 
   readonly paths = new Map<Mark,T.Vector3[]>();
+  /** The same, as they stand in the mesh. */
+  private built:T.Vector3[][] = [];
   rebuild(marks:Mark[],plan:Landscape|undefined,bed?:Bed,stones?:Stones) {
     this.paths.clear();
+    this.built = [];
     if (!this.mesh.visible && !marks.some(m=>m.falls?.layer)) return;
-    const next = strands(marks,plan,this.paths,bed,stones);
+    const next = strands(marks,plan,this.paths,bed,stones,this.built);
     this.mesh.geometry.dispose();
     this.mesh.geometry = next;
     this.mesh.visible = !!next.index?.count;
+    next.setAttribute("dye", new T.BufferAttribute(new Float32Array(4*next.getAttribute("position").count),4));
+    this.dress();
+  }
+  /** Gives each strand the colour and the speed of its own river. Nothing is built again. */
+  dress() {
+    const dye = this.mesh.geometry.getAttribute("dye") as T.BufferAttribute|undefined;
+    if (!dye) return;
+    let i = 0, changed = false;
+    // Five points to a row.
+    for (const path of this.built) {
+      const {tint,current} = this.from(path);
+      const next = [tint.r,tint.g,tint.b,current.z].map(Math.fround);
+      if (next.some((v,k)=>dye.array[4*i+k]!==v)) {
+        changed = true;
+        for (let k=0; k<5*path.length; k++) dye.array.set(next,4*(i+k));
+      }
+      i += 5*path.length;
+    }
+    if (changed) dye.needsUpdate = true;
   }
 }

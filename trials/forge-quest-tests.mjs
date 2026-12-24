@@ -3,18 +3,18 @@
 // node --import tsx trials/forge-quest-tests.mjs      (after building Forge; DIST=<folder> for another build)
 // With --order: only the drawing order test, from its row to its result. About three minutes.
 // With --size: only the smaller-picture test, as in BitBrowser: one press, three pages, and the picture's size on each. About four minutes.
-// With --nature: only "Trees, land and sea", from its row to what it would send. About two and a half minutes. REPORT=<file> keeps the body.
+// With --nature: only "Trees, land and sea", from its row to what it would send. About three minutes. REPORT=<file> keeps the body.
 // With --sculpt: only the sculpting test. About a minute.
 // With none: sculpting, the speed test and its switch, and the empty room.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
 const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network";
-const { siteRules, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
+const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
 setTimeout(() => { console.error("forge-quest-tests: over 8 minutes"); process.exit(2); }, 480000).unref();
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 let bad = 0; const refused = new Set(); let sends = 0, body = null, to = "", takes = false;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok && typeof got !== "string" ? "" : got ?? ""); if (!ok) bad++; };
 // The engine itself, for the station a visitor walks up to.
@@ -170,20 +170,24 @@ try {
   }
   if (process.argv.includes("--nature")) {
     const { writeFileSync } = await import("node:fs");
-    takes = true;
     await choose("Trees, land and sea · Palm Bay 640 m");
     const seen = await runs("palmbay640");
     const spare = await ev(() => window.__nswpTest.state["forge-arrival-fallback"] ?? null); check("they arrive on the beach, not at a spare place", !spare, JSON.stringify(spare));
-    const says = await ends(seen, 200000); await pic("nature-result");
+    const says = await ends(seen, 240000); await pic("nature-result");
     // No tool on this page keeps a copy of the map.
     const kept = await ev(() => ({ tools: ["fg-save", "fg-as", "fg-download", "fg-explore", "fg-plant"].filter((id) => window.__nswpTest.controls.run(id)), stored: Object.keys(localStorage).filter((k) => /^forge:([0-9a-f]{64}|last|list)$/.test(k)) }));
     check("Palm Bay can't be kept as an own world", !kept.tools.length && !kept.stored.length, JSON.stringify(kept));
-    const views = Array.from({ length: 9 }, (_, i) => says["view-" + i] ?? ""); console.log("     " + [says.verdict, ...views].join("\n     "));
-    check("a line for each of the nine views", ["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "return"].every((name, i) => views[i].toLowerCase().includes(name)));
+    const views = Array.from({ length: 12 }, (_, i) => says["view-" + i] ?? ""); console.log("     " + [says.verdict, ...views].join("\n     "));
+    check("the button says how long this walk takes", says["rerun"] === "Run it again · 2 min", says["rerun"]);
+    check("a line for each of the twelve views", ["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "mouth", "river", "lake", "return"].every((name, i) => views[i].toLowerCase().includes(name)));
     const sent = JSON.parse(body ?? "null");
-    check("one report, by itself: this map, nine views, marked as ours", sends === 1 && to === "/v1/automatic" && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640" && sent.synthetic === true && sent.keep === false && sent.rows.length === 9, to + " " + JSON.stringify(sent)?.slice(0, 300));
-    check("and it says so, with nothing to press for it", says["share-status"] === "Done and sent. BitPulse has it · " + sent?.nonce.slice(0, 10) && !says["share-send"], says["share-status"]);
+    check("one report, by itself: this map, twelve views, marked as ours", sends === 1 && to === "/v1/automatic" && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640-2" && sent.synthetic === true && sent.keep === false && sent.rows.length === 12, to + " " + JSON.stringify(sent)?.slice(0, 300));
     if (process.env.REPORT) writeFileSync(process.env.REPORT, body ?? "");
+    // Not taken the first time: it stays here, and a press sends the very same.
+    check("not taken: kept here, with Send again", says["share-status"] === "Done. Not sent yet. Kept here. BitPulse doesn't take this result yet." && says["share-send"] === "Send again", says["share-status"]);
+    const first = body; body = null; takes = true; await ray("Send again"); await until(async () => /BitPulse has it/.test(await row("forge-route-share-status") ?? ""), 15000);
+    check("pressed: the very same goes to the same address, and it says so", sends === 2 && to === "/v1/automatic" && body === first && await row("forge-route-share-status") === "Done and sent. BitPulse has it · " + sent?.nonce.slice(0, 10) && !await row("forge-route-share-send"), to + " " + await row("forge-route-share-status"));
+    if (process.env.REPORT) writeFileSync(process.env.REPORT + ".pressed", body ?? "");
     await close(); await browser.close(); process.exit();
   }
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
@@ -244,10 +248,11 @@ try {
   await page.waitForTimeout(4000); const all = await differs(farLow, await table(950)); await pic("4-three-lines"); // The menu is up by now, so only the ground below it.
   check("the second and all three can be seen on the whole map", nextDrawn > farNoise + 1500 && all > nextDrawn, `${nextDrawn} and ${all} dots`);
   await wrist(); await page.waitForTimeout(1200); await pic("4-how");
+  check("until they answer, the result waits, and the tab says so", sends === 0 && /^The result goes to BitPulse with your answer/.test(await row("fg-sculpt-status") ?? ""), await row("fg-sculpt-status"));
   await ray("A beat behind"); const felt = await row("fg-sculpt-felt"), stroke = await row("fg-sculpt-result-0"); await pic("5-done");
-  check("what it measured and what they said stand together", /^Done · a beat behind\./.test(felt ?? "") && /^Close up: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
+  check("what it measured and what they said stand together", /^Your answer: a beat behind\.$/.test(felt ?? "") && /^Close up: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
   await until(() => sends, 8000); const drawn = JSON.parse(body ?? "null");
-  check("its result went by itself: both brushes, nothing of the map, marked as ours", sends === 1 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius >= 250 && drawn.small.lowestRate > 0 && drawn.large.lowestRate > 0 && !("map" in drawn) && !("keep" in drawn), to + " " + body);
+  check("its result went with the answer: both brushes, nothing of the map, marked as ours", sends === 1 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.felt === "behind" && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius >= 250 && drawn.small.lowestRate > 0 && drawn.large.lowestRate > 0 && !("map" in drawn) && !("keep" in drawn), to + " " + body);
   check("and the tab says so", (await row("fg-sculpt-status"))?.startsWith("Done and sent. BitPulse has it · "), await row("fg-sculpt-status"));
   if (process.env.REPORT && body) (await import("node:fs")).writeFileSync(process.env.REPORT, body);
   sends = 0; takes = false;

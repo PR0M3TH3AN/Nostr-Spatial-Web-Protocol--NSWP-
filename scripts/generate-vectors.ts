@@ -1721,7 +1721,7 @@ const files: Record<string, unknown> = {
   };
 }
 
-// ---- BitPortal Agents (docs/plans/bitportal-agents.md, "The messages"): kind 24140 rumors in NIP-17 wraps, between an
+// ---- BitAgents (docs/plans/bitportal-agents.md, "The messages"): kind 24140 rumors in NIP-17 wraps, between an
 // owner's panel (key1) and a host on one of their computers (key2). What the hosts in nswp-agents make and take.
 {
   const ONCE = sha256(utf8ToBytes("nswp test vector throwaway key"));
@@ -1806,7 +1806,7 @@ const files: Record<string, unknown> = {
   expectEqual("agents/fresh", fresh.map((f) => f.expect), [false, true, true, true, false]);
   files["agents.json"] = {
     description:
-      "BitPortal Agents' messages (docs/plans/bitportal-agents.md, \"The messages\"; `packages/core/src/agents.ts`): kind 24140 rumors, sealed and wrapped as NIP-17's are, between an owner's panel (`key1`) and a host on one of their computers (`key2`). `opened`: each `wrap` opened with `reader`'s key by `openAgentsWrap`, and `expect` is the message read, or `{ drop }` with why not. `written` are the rumors the opened cases hold, as `buildAgentsRumor` writes them. `refused`: what `buildAgentsRumor` won't write (null). `fresh`: `isAgentsFresh` for a command written at `createdAt`, read at `now`. Who may command a host, and whether a command was seen before, are the host's to judge, and not in these.",
+      "BitAgents' messages (docs/plans/bitportal-agents.md, \"The messages\"; `packages/core/src/agents.ts`): kind 24140 rumors, sealed and wrapped as NIP-17's are, between an owner's panel (`key1`) and a host on one of their computers (`key2`). `opened`: each `wrap` opened with `reader`'s key by `openAgentsWrap`, and `expect` is the message read, or `{ drop }` with why not. `written` are the rumors the opened cases hold, as `buildAgentsRumor` writes them. `refused`: what `buildAgentsRumor` won't write (null). `fresh`: `isAgentsFresh` for a command written at `createdAt`, read at `now`. Who may command a host, and whether a command was seen before, are the host's to judge, and not in these.",
     testKeys: { ...testKeys, throwaway: { label: "nswp test vector throwaway key", secretKey: bytesToHex(ONCE), pubkey: getPublicKey(ONCE) } },
     kind: AGENTS_KIND,
     version: AGENTS_VERSION,

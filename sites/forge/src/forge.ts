@@ -42,10 +42,12 @@ import {Stickers} from "./decals.js";
 import {changedSurfaces} from "./voxel/surface.js";
 import {smoothTarget} from "./voxel/smooth.js";
 import {foundations} from "./voxel/foundations.js";
+import { boxColumns, chunkColumns, shoreColumns, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
 import {foundationChunks} from "./voxel/field.js";
 import {BasinCache,channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
 import { sculptedBasin,adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import {physical,flowPoints} from "./voxel/flow.js";
+import { pullAt, pulledProfile, pulledRadius, pulledStrength, reaches } from "./brush-reach.js";
 import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { updateProbes } from "./lighting-probes.js";
@@ -53,6 +55,7 @@ import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
+import { waterName } from "./water-choice.js";
 import { FreshGround } from "./fresh-ground.js";
 import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
@@ -121,7 +124,8 @@ export const WELCOME_AT: [number, number] = [-1.6, -3];
 const HASH_AT: [number, number] = [1.5, -3];
 /** How a ray is stepped through the field to find the ground (m), and how far it looks. */
 const AIM_STEP_M = 0.125,
-  AIM_FAR_M = 60;
+  AIM_FAR_M = 60,
+  BRUSH_OPACITY = 0.25;
 /** Bounded rolling timings. Reuse the summary across input and status notifications. */
 class Timings {
   private readonly values: number[] = [];
@@ -144,7 +148,7 @@ type Crossing = {
   r:Recipe; focus:Focus; plan:ReturnType<typeof streamedPlan>;
   encoded:ReturnType<typeof strokeFrame>; hash:string;
   answers:MeshAnswer[]; meshes:(THREE.Mesh|null)[]; edge:THREE.Group;
-  dx:number; dz:number; stream?:BlossomTiles; consumed:boolean;
+  dx:number; dz:number; stream?:BlossomTiles; consumed:boolean; shore?:ShoreGround;
 };
 export class Forge {
   bench?: import("./studio-bench.js").Workbench;
@@ -267,6 +271,7 @@ export class Forge {
       trees.viewer(head.x,head.z,false,head.y,eye,dt,this.camera);
     }
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt,this.camera);
+    if(!this.view.active)this.blockout.atmosphere.follow(eye,this.blockout.halfExtent/1000);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
     this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active);
@@ -665,6 +670,8 @@ export class Forge {
         }
         await new Promise(resolve=>setTimeout(resolve,0));
       }
+      const wet=r.boundsMm[3]>=160000 ? shoreColumns(adjustedStudio(r),r.boundsMm[3]) : [];
+      if(wet.length)staged.shore=await this.jobs.shore(r,wet).catch(()=>undefined);
       signal.throwIfAborted();
       this.group.add(edge);
       return staged;
@@ -795,8 +802,10 @@ export class Forge {
         }
         return results;
       };
-      const [answers,cover]=await Promise.all([
+      const half=recipe.boundsMm[3],moved=stage && stream?.spatial && !floating ? boxColumns(ground,half) : undefined;
+      const [answers,shore,cover]=await Promise.all([
         refine(),
+        moved && half>=160000 ? this.jobs.shore(recipe,this.shoreWanted(adjustedStudio(recipe),half,moved)).catch(()=>undefined) : undefined,
         stage && stream?.spatial && (ground.length || stage.changed.some(p=>!["lights","studio","particles","decals"].includes(p.region?.layer??""))) ? regionCover(recipe,this.inXR) : undefined,
       ]);
       if(!valid())return;
@@ -861,6 +870,8 @@ export class Forge {
       if(stage){
         stream!.commit(stage);
         this.tiles=floating?undefined:tiles;
+        if(moved)this.blockout.water.coast.stale(moved);
+        this.blockout.water.coast.stage(shore);
         try{this.installRegion(recipe,ground,cover,maps);}finally{maps?.dispose();}
         this.blockout.terrainRevision++;
         if(!stream!.spatial)this.blockout.resettlePlants(stage.changed.map(p=>p.region!.bounds));
@@ -873,6 +884,13 @@ export class Forge {
       this.generationMs=Math.round(performance.now()-started);
       this.swaps++;
       this.retryAt=0;
+  }
+  /** The columns of the shore to read for this world: those that changed, and those that nobody has read. */
+  private shoreWanted(land:Studio|undefined,half:number,moved?:Set<number>){
+    const all=shoreColumns(land,half);
+    if(!moved)return all;
+    const unread=new Set(this.blockout.water.coast.unread(all,half));
+    return all.filter(c=>moved.has(c)||unread.has(c));
   }
   private installRegion(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     try{this.installPieces(recipe,ground,cover,maps);}
@@ -921,7 +939,7 @@ export class Forge {
   private requested = 0;
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
-  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean } | null = null;
+  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean } | null = null;
   private readonly readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
@@ -1001,6 +1019,9 @@ export class Forge {
     if(!pitch || this.sculptScale==="Detail")return;
     if(this.sculptScale==="Landscape" || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01))return pitch;
   }
+  /** How much of its strength the brush has at a place: all of it from above, less the further one stands from it on foot. */
+  private brushPull(at:THREE.Vector3){ return this.view.active ? 1 : pullAt(at.distanceTo(this.localEye)); }
+  private get narrows(){ return this.spherical || this.curve==="level"; }
   softenPeaks=true;
   brushTexture(scale=this.profile.scale) {
     return landscapeTexture(this.brushHeight,scale,this.profile.noise,this.softenPeaks?this.brushPitch:undefined);
@@ -1195,6 +1216,7 @@ export class Forge {
       const r=this.recipe();
       return r.studio?.motion?.ground === false ? NaN : this.reader(r).top(x, z);
     };
+    this.blockout.shore=columns=>{const r=this.recipe();return shoreGround(r,this.reader(r).top,columns);};
     this.inputBox.min.fromArray(recipe.boundsMm).multiplyScalar(0.001);
     this.inputBox.max.fromArray(recipe.boundsMm, 3).multiplyScalar(0.001);
     this.group.name = "forge-terrain";
@@ -1210,7 +1232,7 @@ export class Forge {
     kit.scene.add(this.group);
     this.brush = new THREE.Mesh(
       new THREE.SphereGeometry(1, 24, 16),
-      new THREE.MeshBasicMaterial({ color: 0x8cff6a, transparent: true, opacity: 0.25, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x8cff6a, transparent: true, opacity: BRUSH_OPACITY, depthWrite: false }),
     );
     // Shade the existing sphere at its vertices. No extra geometry or render pass.
     (this.brush.material as THREE.MeshBasicMaterial).onBeforeCompile = shader => {
@@ -1415,6 +1437,13 @@ export class Forge {
         if(signs)void this.change({...this.blockout.state,signs}).catch(err=>this.refuse(err.message));
         return false;
       }
+      if (this.blockout.tool==="water") {
+        const found = this.blockout.chooseWater(at);
+        this.kit.controls.say(found ? waterName(found) : "No water here.");
+        if (found) this.setMode("off", null);
+        this.kit.controls.add();
+        return false;
+      }
       if (this.blockout.tool==="land" && this.blockout.layer==="road" && this.blockout.pickingRoad) {
         const hit = this.blockout.pickRoad(at);
         this.kit.controls.say(hit ? "Road selected. Adjust the brush and apply." : "No road here.");
@@ -1441,14 +1470,15 @@ export class Forge {
     const id = Math.max(this.stream?.nextId??0,nextStrokeId(base), (this.displayed.history.at(-1)?.id ?? 0) + 1, this.pending ? this.lastStrokeId + 1 : 0);
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
     this.lastStrokeId = id;
-    const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
+    const pull = this.brushPull(at), strength = pulledStrength(this.strength,pull);
+    const erosion = this.mode === "smooth" ? {strength} : this.mode === "erode" ? { pattern: this.pattern, strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
     // Freeze the settings on press. Peers and undo replay the gesture alone.
     const pitchMm=this.brushPitch;
-    const shape = this.spherical ? {} : { profile:{...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
+    const shape = this.spherical ? {} : { profile:pulledProfile({...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})},pull) };
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
     const r=base;
     const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? sculptBudget(r));
-    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand,
+    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(pulledRadius(this.radiusM,pull,this.narrows) * 1000), pointsMm: [this.sculptPoint(at)] }, hand, pull,
       sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
     if(sculptWork(r,this.stroke.s)>this.stroke.remaining){
       this.stroke=null;
@@ -1477,6 +1507,12 @@ export class Forge {
     if (this.building !== null) return this.blockout.move(at);
     const st = this.stroke;
     if (!st) return;
+    // It waits at the edge of its reach, and goes on once one points nearer again.
+    if(!reaches(st.pull,this.brushPull(at))){
+      if(!st.held)this.kit.controls.say("That is too far away for this stroke. Point nearer, or walk closer.");
+      st.held=true;
+      return;
+    }
     const last = st.s.pointsMm[st.s.pointsMm.length - 1]!;
     if(st.s.op==="smooth" && Math.hypot(at.x*1000-last[0],at.z*1000-last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING))return;
     const p = this.sculptPoint(at);
@@ -2078,7 +2114,7 @@ export class Forge {
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
-    let root: string, text: string;
+    let root: string, text: string, shore: ShoreGround | undefined;
     try {
       if (prepared) text = prepared.text;
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
@@ -2091,7 +2127,11 @@ export class Forge {
           return mesh();
         });
       }
-      const [answers, hash] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text)]);
+      // The shore reads the same exact ground, off the page. It waits for the ground's own answers, never the other way round.
+      const moved=!interfaceOnly && ground && wide && !crossing ? kind==="load"||groundChanged ? undefined : chunkColumns(kind!=="layout"||recut?keys:[],r.boundsMm[3]) : null;
+      const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
+      const [answers, hash, read] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading]);
+      shore = read;
       meshedAt = performance.now();
       made = answers;
       if (!valid()) return false;
@@ -2176,6 +2216,8 @@ export class Forge {
         if (!resizing) { this.changes.length = 0; this.cursor = 0; }
         this.blockout.pick = null;
         this.blockout.pickedRock=undefined;
+        this.blockout.chosenWater=undefined;
+        this.blockout.oneWater=false;
       }
       this.blockout.apply(r.studio ?? studio());
       if (kind === "load") this.blockout.wind.reset(r.seed);
@@ -2263,6 +2305,7 @@ export class Forge {
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
     this.blockout.resolvedLand(land,recut);
+    this.blockout.water.coast.stage(shore);
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
@@ -3373,6 +3416,8 @@ export class Forge {
     if (at) {
       this.brush.position.copy(at);
       this.brush.quaternion.identity();
+      const look=this.brush.material as THREE.MeshBasicMaterial;
+      look.opacity=BRUSH_OPACITY;
       if(this.elevation.paintingRegion){this.brush.scale.setScalar(this.elevation.radius);return;}
       if(this.blockout.tool==="effect"&&this.fx.current.kind==="Paint"){this.brush.scale.setScalar(this.fx.current.w/2000);return;}
       if(this.placing){this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));return}
@@ -3392,7 +3437,15 @@ export class Forge {
         (this.brush.material as THREE.MeshBasicMaterial).color.set(["pond","river","drain"].includes(b.layer)?0x53cfff:0x92ef7b);
         return;
       }
-      this.brush.scale.setScalar(this.mode !== "off" ? this.radiusM : (this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x)));
+      if(b.tool==="water")(this.brush.material as THREE.MeshBasicMaterial).color.set(0x53cfff);
+      if(this.mode!=="off"){
+        const here=this.brushPull(at), st=this.stroke, pull=st?.pull??here;
+        // Paler where it is weaker, and nearly gone where the stroke waits.
+        look.opacity=BRUSH_OPACITY*(st&&!reaches(st.pull,here) ? .2 : .4+.6*pull);
+        this.brush.scale.setScalar(pulledRadius(this.radiusM,pull,this.narrows));
+        return;
+      }
+      this.brush.scale.setScalar(this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x));
     }
   }
 

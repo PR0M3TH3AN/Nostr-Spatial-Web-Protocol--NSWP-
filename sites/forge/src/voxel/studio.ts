@@ -16,6 +16,7 @@ import {readInputs,type Inputs} from "../input-map.js";
 import {decodeGameLayout,type GameLayout} from "../../../../packages/sdk/src/ui/game-layout.js";
 import {apron} from "./basins.js";
 import {climate,type Climate} from "../environment.js";
+import {ownWaters,type OwnWater} from "../own-waters.js";
 import {sites,type Site} from "../fx-data.js";
 import {decals,type Decal} from "../decal-data.js";
 import {zones,type Zone} from "../zones.js";
@@ -231,6 +232,8 @@ export interface Studio {
   sounds?:WindSounds;
   sea?:number;
   ocean?:true;
+  /** Waters with settings of their own (world format 18). */
+  waters?:OwnWater[];
   marks?: Mark[];
   backdrop?: Backdrop;
   plants?: Plant[];
@@ -239,6 +242,11 @@ export interface Studio {
   blocks: Block[];
   lights: Lamp[];
   atmosphere?: Day;
+  /**
+   * What a builder chose instead of the deep light with its shadows (world format 19): `soft`, the light of before the
+   * stronger sun, or `bare`, the deep light without shadows.
+   */
+  light?: "soft" | "bare";
   climate?:Climate;
   sky: number;
   fill: number;
@@ -268,6 +276,10 @@ function n(x: number, min: number, max: number) {
 function finish(f: Finish) {
   if (f !== "gray" && f !== "orange") throw Error("Unknown material.");
   return f;
+}
+function chosenLight(v: unknown): "soft" | "bare" {
+  if (v !== "soft" && v !== "bare") throw Error("Invalid light.");
+  return v;
 }
 export function layout(input: unknown,half=32000,tall=false): Studio {
   // Only recipes with a landscape layer extend the vertical domain.
@@ -386,6 +398,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
   const stickers=decals(s.decals);
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants,half), strokes=marks(s.marks,half);
+  const waters=s.waters===undefined?undefined:ownWaters(s.waters,half);
   // Asset and entity readers accept all world sizes. Keep legacy worlds bounded.
   for(const group of [stickers,placed,panels,volumes,effects,...(models??[]).map(m=>m.poses)]) {
     for(const p of group??[]) if(Math.max(Math.abs(p.x),Math.abs(p.z))>half)
@@ -412,6 +425,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),
     ...(s.ocean?{ocean:true as const}:{}),
     ...(s.sea!==undefined ? {sea:n(s.sea,-8000,24000)} : {}),
+    ...(waters ? {waters} : {}),
     ...(strokes ? {marks:strokes} : {}),
     ...(planting ? {plants:planting} : {}),
     ...(joints ? { joints } : {}),
@@ -420,6 +434,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(palette ? { paint: palette } : {}),
     ...(s.climate!==undefined?{climate:climate(s.climate)}:{}),
     ...(s.atmosphere!==undefined?{atmosphere:day(s.atmosphere)}:{}),
+    ...(s.light!==undefined?{light:chosenLight(s.light)}:{}),
     sky: n(s.sky, 0, 0xffffff),
     fill: n(s.fill, 0, 400),
     sun: n(s.sun, 0, 600),
