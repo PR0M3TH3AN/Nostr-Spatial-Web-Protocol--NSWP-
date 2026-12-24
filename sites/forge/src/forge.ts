@@ -1280,7 +1280,7 @@ export class Forge {
     this.group.add(this.brush);
     this.elevation=new ElevationEditor(this,this.brush,()=>kit.controls.add());
     const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
-    this.jobs = new MeshJobs(n);
+    this.jobs = new MeshJobs(n, () => this.playing);
   }
 
   previewExclusions(): THREE.Object3D[] {

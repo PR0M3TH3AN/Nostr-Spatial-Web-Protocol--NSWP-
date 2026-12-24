@@ -84,3 +84,12 @@ it("one piece too many costs one piece, and a stroke elsewhere throws nothing aw
   expect(ask([...near, { ...far, id: 13, radiusMm: 2500 }])).toBe(3);
   cache.forget(); expect(cache.kept).toBe(0);
 });
+
+it("a visitor's helper keeps nothing: opening a published world leaves the memory free, and the ground is the same", () => {
+  n = 77;
+  const r = world(Array.from({ length: 30 }, (_, i) => stroke(i + 1))), cache = new BrushCache();
+  same(cache.prepare(r, false), r, all, "visit"); expect(cache.kept).toBe(0);
+  same(cache.prepare(r), r, all, "editor"); expect(cache.kept).toBeGreaterThan(0);
+  // They explore: what there was goes, and nothing comes back.
+  same(cache.prepare(r, false), r, all, "explore"); expect(cache.kept).toBe(0);
+});

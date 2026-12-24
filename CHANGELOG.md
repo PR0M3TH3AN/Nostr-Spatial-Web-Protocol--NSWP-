@@ -6,7 +6,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
   of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
-  memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. The heights of all other pieces are worked out
+  memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out
   about twice as fast, without keeping anything. The ground is the same to the last bit.
 - **Forge: smoothing a hill leaves the cave below it alone.** From above, Smooth used to reach down and fill or squeeze a cave a few metres under the
   ground. Where one lies within its reach the brush now ends above the cave's ceiling, also in the middle of a stroke, and says so when it gets much

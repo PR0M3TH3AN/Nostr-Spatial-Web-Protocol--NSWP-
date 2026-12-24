@@ -1183,11 +1183,13 @@ export class BrushCache {
   private clear() { this.fields.clear(); this.names.clear(); this.bytes = 0; }
   /** Gives the memory back. Nothing is kept again before the next change to the ground. */
   forget() { this.clear(); this.resting = true; }
-  prepare(r: Recipe) {
+  /** With `keep` false nothing is kept, and what there was goes: for a visit, where nobody sculpts. */
+  prepare(r: Recipe, keep = true) {
+    if (!keep) this.forget();
     // Broad lifts move earlier detail. A cached prefix at fixed Y would
     // point into the wrong band, so rebuild only the requested surface tiles.
     if (r.boundsMm[1]===-128000) return (c:ChunkKey)=>chunkField(r,c,undefined,undefined,0,true);
-    if (!r.edits.length) return (c: ChunkKey) => chunkField(r, c, this.hills);
+    if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
     const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
     if (ground !== this.ground) this.clear();
     this.ground = ground;

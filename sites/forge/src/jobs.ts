@@ -52,7 +52,8 @@ export class MeshJobs {
   private jobs = 0;
   private stopped = false;
 
-  constructor(private size: number) {
+  /** `visit`: whether nobody can sculpt just now, asked at every job. */
+  constructor(private size: number, private readonly visit = () => false) {
     this.start(false);
   }
 
@@ -170,7 +171,7 @@ export class MeshJobs {
           const saved=(tiles || tip || shores) && this.residents.get(worker);
           const reuse=saved?.recipe===recipe;
           const revision=tiles || tip || shores ? (reuse ? saved.revision : job) : undefined;
-          worker.postMessage({job,patches,shores:shores && Object.fromEntries(p.map(key=>[key,shores[key]!])),revision,prepare,tip,
+          worker.postMessage({job,...(this.visit()?{visit:true as const}:{}),patches,shores:shores && Object.fromEntries(p.map(key=>[key,shores[key]!])),revision,prepare,tip,
             recipe:reuse ? undefined : {...recipe,edits:repaint?[]:recipe.edits,studio},
             keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
           if(prepare)return;
