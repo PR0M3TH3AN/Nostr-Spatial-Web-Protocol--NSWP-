@@ -44,7 +44,7 @@ The protocol section, kinds and vectors first (the NSWP builder), then BitRelay'
 **Where it stands:** the plan above isn't built. BitRelay can hold a private inbox for a key. bitvid has forms of its own.
 BitPortal's "Report a world" is for moderation: public, signed, and about somebody's world. It stays as it is.
 
-**The orchestrator's proposal, waiting for the owner's yes:**
+**The orchestrator's proposal. The owner, the same day: "Yes let's do that as well". They see the form in pictures before it takes real messages:**
 
 1. **One form in every app of ours,** from the kit, also in VR by voice: what kind, the words, Send. No account is needed. The app
    adds by itself its version, the browser and device, the kind of page, and the last faults by their fixed names. The person sees
@@ -60,7 +60,7 @@ BitPortal's "Report a world" is for moderation: public, signed, and about somebo
 or spend. Ideas are gathered for the owner; bugs may be mended without a question. Money, keys, sign-in, deleting and
 terms go to the owner first. No form on sign-in, approval or checkout screens.
 
-**What changes in BitPulse's promise:** until now no typed text goes there. This would be the one exception, only what a person
+**What changes in BitPulse's promise:** until now no typed text goes there. This is the one exception, only what a person
 writes in this form and sends by their own press, sealed, deleted after 90 days.
 
 **First:** BitPortal and the Forge, then BitLogin's account page, BitBrowser and the others.
