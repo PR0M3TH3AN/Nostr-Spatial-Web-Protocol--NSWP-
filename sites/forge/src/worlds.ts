@@ -24,6 +24,7 @@ import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
 import { type Pending, type Pin } from "./release-codec.js";
 import { openForgePage, opening } from "./opening.js";
+import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { carry, type Test } from "./carried-test.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
 import { outboxRows } from "./outbox.js";
@@ -976,7 +977,34 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return f.recipe()!==was;
   };
   // A test's page, or back from one. Whatever is being drawn is kept on this device before the page changes.
-  const leaveFor = (path: Parameters<typeof openForgePage>[0], text: string, doing: string, test?: Test) => run(text, async () => {
+  /** Why the last press didn't open a test. It stands where the press was, until the next one: the headline is out of sight. */
+  let unopened = "", opened: ReturnType<typeof setTimeout> | undefined;
+  const leaveFor = async (path: Parameters<typeof openForgePage>[0], text: string, doing: string, test?: Test) => {
+    clearTimeout(opened);
+    unopened = "";
+    if (busy) {
+      unopened = "Not opened yet. My Worlds is still busy: " + status + " Press again when that's done.";
+      f.warning(unopened, { tool: "world", operation: "load" });
+      return c.add();
+    }
+    await run(text, async () => {
+      try {
+        await leave(path, doing, test);
+      } catch (e) {
+        unopened = "Not opened. " + (e instanceof Error ? e.message : "Try again.");
+        throw e;
+      }
+    });
+    if (unopened) return;
+    // This page is gone by then, unless the browser held on to it.
+    opened = setTimeout(() => {
+      unopened = "It is still opening. If nothing happens, press again.";
+      status = "";
+      f.warning(unopened, { tool: "world", operation: "load" });
+      c.add();
+    }, 10_000);
+  };
+  const leave = async (path: Parameters<typeof openForgePage>[0], doing: string, test?: Test) => {
     if (f.team?.active) throw Error("Leave co-op before " + doing + ".");
     if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before " + doing + ".");
     const stream = f.stream;
@@ -985,7 +1013,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     await preserveDraft(who, f.root);
     if (test) carry(test);
     openForgePage(path, f.inXR);
-  });
+  };
   // The station in the world starts it too, also where its row has stepped back.
   f.speedTest = () => void leaveFor("/?example=stress640", "Opening performance test…", "starting a performance test", "speed");
   f.leaveTest = () => void leaveFor("/", "Opening Forge…", "going back");
@@ -997,6 +1025,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const sizeTest = () => main() || !(all || inBitBrowser()), speedTest = () => main() || !all && inBitBrowser();
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
   add({ id: "fg-test-goes", kind: "line", label: "One press starts a test. " + goesWhere, hidden: main, act() {} });
+  add({ id: "fg-test-why", kind: "line", label: () => unopened, hidden: () => main() || !unopened, act() {} });
   add({ ...shareSwitch(kit, "fg-test-share", "my-worlds"), hidden: main });
   for (const row of outboxRows(kit, "fg-test-out", "my-worlds", main)) add(row);
   const pages = (hidden: () => boolean, rows: readonly (readonly [id: string, example: "stress640" | "palmbay640", test: Test, label: string])[]) => {
@@ -1927,6 +1956,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (previous && f.prefix !== "forge:") {
       // Clear the previous account's in-memory terrain and history even on a shared headset.
       f.group.visible = false;
+      leavingOnPurpose();
       location.reload();
     } else {
       f.prefix = localPrefix(who);
