@@ -65,8 +65,9 @@ export interface UiAction {
   tone?: "normal" | "primary" | "warn" | (() => "normal" | "primary" | "warn");
   /**
    * True for a row that leaves, deletes, pays or the like: in a headset only a press on the row itself is one, where a
-   * press just beside any other counts as that row's (menu-aim.ts). Left out, the kit goes by a "warn" tone and by how
-   * the label begins ("Leave", "Delete", "Pay", "Buy", "Send"): say it where yours begins some other way. False: never.
+   * press just beside any other counts as that row's (menu-aim.ts). The kit knows its own rows by their ids. Of a
+   * world's own rows it can only guess, by a "warn" tone, by how the label begins ("Leave", "Delete", "Pay") and by a
+   * price in sats: say `true` on every one that does more than open or show something. False: never.
    */
   careful?: boolean;
   /** A tile's small icon in its corner, saying something about the thing at a glance (the bag's: it is in your bag). */

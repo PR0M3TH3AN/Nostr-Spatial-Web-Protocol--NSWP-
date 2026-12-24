@@ -1776,8 +1776,14 @@ export function sheetPresses(L: SheetLayout, rowsScroll: number): PressBox[] {
 /** The same for the bar: a key takes a press a little above it too, as `barAt` does. */
 export const barPresses = (B: { keys: MenuBox[] }): PressBox[] => B.keys.map((k) => ({ id: k.id, x: k.x, y: k.y - 6, w: k.w, h: k.h + 6, ...(carefulRow(k.item) ? { careful: true } : {}) }));
 
-/** And for the panel of chat, posts and letters. Its suggestion is sent with one press, so only a press on it is one. */
-export const chatPresses = (L: ChatLayout): PressBox[] => [...L.tabs, L.close, L.write, L.send, ...L.links.map((k) => k.box)].map((b) => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(b.id === "chat-suggestion" ? { careful: true } : {}) }));
+/**
+ * And for the panel of chat, posts and letters. What sends and a link somebody wrote take only a press on themselves; the
+ * box to write in may be pressed from beside, though it and its button answer to one id.
+ */
+export const chatPresses = (L: ChatLayout): PressBox[] => {
+  const links = L.links.map((k) => k.box);
+  return [...L.tabs, L.close, L.write, L.send, ...links].map((b) => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(b === L.send || links.includes(b) ? { careful: true } : {}) }));
+};
 
 /** What is at a point of the panel: a tab, the press that puts it away, where to write, or a link in a line. */
 export function chatAt(L: ChatLayout, x: number, y: number): string | null {
