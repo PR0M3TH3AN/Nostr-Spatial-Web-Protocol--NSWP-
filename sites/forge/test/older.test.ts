@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
-import { id, indexSlot, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
-import { allThatMayGo, mayGo, none, olderSlot, packOlder, roomQuestion, unpackOlder, type Older } from "../src/older.js";
+import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
+import { allThatMayGo, mayGo, none, olderSlot, packOlder, roomQuestion, thisDevice, unpackOlder, type Older } from "../src/older.js";
 import { Full, saysFull, saysToday, Signings, Today, Unsent } from "../src/sending.js";
 import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
 
@@ -352,3 +352,23 @@ test("many saves in any order on two devices, with relays that come and go: no v
   const bases = pieces(net.signed).filter((s) => /^fg-v-[0-9a-f]{24}$/.test(s));
   expect(new Set(bases).size).toBeLessThan(bases.length - 10);
 }, 30_000);
+
+test("on this device a version let go stays as a copy where its drawing is here, and leaves the list where it isn't", async () => {
+  const kept = new Map<string, string>(), lib = new Library({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) }, null);
+  const rows = [entry(1, noon), entry(2, noon - 1), entry(3, noon - 2)];
+  for (const r of rows) lib.put(r);
+  await lib.release(new Set([rows[1]!.event!, rows[2]!.event!]), new Set([rows[2]!.root]));
+  expect(lib.list().map((r) => [r.root, !!r.event, !!r.address])).toEqual([[rows[0]!.root, true, true], [rows[2]!.root, false, false]]);
+});
+
+test("a browser that keeps nothing has no number, so nothing can be let go there", async () => {
+  const kept = new Map<string, string>(), store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const one = thisDevice(store, "forge:user:a:")!;
+  one.use("x");
+  one.use("y");
+  expect(thisDevice(store, "forge:user:a:")!.used()).toEqual(["y", "x"]);
+  expect(thisDevice(store, "forge:user:b:")).toMatchObject({ id: one.id });
+  expect(thisDevice(store, "forge:user:b:")!.used()).toEqual([]);
+  expect(thisDevice({ getItem: () => null, setItem: () => {} }, "forge:")).toBeUndefined();
+  expect(thisDevice({ getItem: () => { throw Error("closed"); }, setItem: () => {} }, "forge:")).toBeUndefined();
+});

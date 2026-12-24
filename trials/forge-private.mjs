@@ -40,9 +40,16 @@ export const kept = {
   read: (slot) => [...db.values()].filter((e) => e.kind === SAVE_KIND).map((e) => openSave(e, options)).filter((r) => r?.slot === slot).sort((a, b) => b.at - a.at)[0],
   write: (slot, data) => {
     const e = finalizeEvent(sealSave({ ...options, slot, data, now: ++at }), user);
-    db.set(e.id, e);
+    keep(e);
+    return e;
   },
 };
+/** With `kept.replaces` the newest save of an address takes the older one's place, as on a real relay. */
+function keep(e) {
+  const d = (x) => x.tags.find(([k]) => k === "d")?.[1];
+  if (kept.replaces) for (const old of [...db.values()]) if (old.kind === SAVE_KIND && e.kind === SAVE_KIND && d(old) === d(e)) db.delete(old.id);
+  db.set(e.id, e);
+}
 export const invitePath = "/?edit=woodland-dive#forge-inbox=" + createInvite(agent);
 export const firstHeadset = process.argv.includes("--runner");
 let unwrapped = 0;
@@ -111,7 +118,8 @@ export async function simulateAccount(ctx) {
         assert.doesNotMatch(JSON.stringify({ ...id, content: "", pubkey: "", sig: "" }), /pond|grove|forge-review|fg-r-|forge-inbox|recipe-mm/);
         // A relay that doesn't take this one, when a trial asks for it.
         if (id.kind === SAVE_KIND && kept.lose?.(openSave(id, options)?.slot)) return send("OK", id.id, false, "error: try later");
-        (id.kind === SAVE_KIND ? db : wraps).set(id.id, id);
+        if (id.kind === SAVE_KIND) keep(id);
+        else wraps.set(id.id, id);
         return send("OK", id.id, true, "");
       }
       if (t !== "REQ") return;

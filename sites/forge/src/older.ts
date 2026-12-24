@@ -1,5 +1,5 @@
 import { isHex64 } from "@nswp/core";
-import { pack, title, unpack, validId, type Entry } from "./library.js";
+import { id, pack, title, unpack, validId, type Entry } from "./library.js";
 
 /**
  * Older versions make room for new ones. A version's pieces stand in slots named after a random number, and a relay
@@ -99,6 +99,23 @@ export function fitting(o: Older, by: string, n: number, now = Date.now()): Free
 /** Slots nobody has used for long become this device's. It can use them once that has settled. */
 export function takeOver(o: Older, by: string, now = Date.now()): Older {
   return { ...o, free: o.free.map((f) => (f.by !== by && now - f.at >= UNUSED ? { ...f, by, at: now } : f)) };
+}
+/** This device's number and the slots it used, where the browser keeps such things. Else there is none, and nothing goes. */
+export function thisDevice(store: Pick<Storage, "getItem" | "setItem">, prefix: string) {
+  try {
+    const name = "forge:this-device", list = prefix + "used";
+    if (!validId(store.getItem(name))) store.setItem(name, id());
+    const me = store.getItem(name);
+    if (!validId(me)) return;
+    const used = (): string[] => {
+      const all: unknown = JSON.parse(store.getItem(list) ?? "[]");
+      return Array.isArray(all) ? all.filter((s) => typeof s === "string") : [];
+    };
+    used();
+    return { id: me, used, use: (slots: string) => store.setItem(list, JSON.stringify([slots, ...used()].slice(0, 300))) };
+  } catch {
+    return;
+  }
 }
 /** What the owner is asked before the first ones go. */
 export function roomQuestion(going: Entry[]) {

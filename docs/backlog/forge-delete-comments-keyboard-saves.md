@@ -111,6 +111,15 @@ speed). Until then: list every place in both where one types in VR, and what eac
      "Keep this version". The first time, in an account that already has saves, the Forge shows how many would go and from which
      worlds, and **deletes nothing until the person presses.** That press is the yes; new saves follow the rule by themselves after it.
      Also: say so when BitRelay was full and only public relays took a save, and tell "full for today" from "full".
+     **Built, not live yet** (branch `claude/forge-older-saves`, `sites/forge/src/older.ts` has the rule):
+     - The press is asked once in every account, a new one too, because a version let go doesn't come back.
+     - The versions let go and the named ones stand in a save of their own (`forge-older-v1`). An older Forge writes the main list anew
+       without fields it doesn't know, so they couldn't stand there.
+     - A new save goes over an old one only when BitRelay itself shows the list without that version. If BitRelay doesn't answer, or
+       this device didn't let it go, nothing is written over.
+     - Found on the way: a full account was never recognised, because the answer begins with "rejected:". It said "No relay confirmed the
+       save" and tried on. Mended with it.
+     - What it doesn't do: versions of a deleted world make no room yet, and a link to one exact older version stops working once that goes.
   3. **The folder of its own,** as above, is the lasting home. There the 20 versions hold.
 - **Until then:** the page waits by itself where a second save within a minute is refused today, and says early, while somebody is
   building, that a world is getting too large for the account.

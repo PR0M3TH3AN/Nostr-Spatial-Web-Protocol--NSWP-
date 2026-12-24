@@ -656,7 +656,9 @@ export class Cloud {
       // Slots used again, on a later visit: only while they are still this device's.
       if (from?.reused && !await this.room(parts.length, { base: from.base.slice(5), first: from.ids[0] ?? null })) from = undefined;
       if (!from) {
-        const free = await this.room(parts.length);
+        let free = await this.room(parts.length);
+        // Another page of this browser may have begun there while this one looked.
+        if (free && this.wasUsed(free)) free = undefined;
         if (free) this.device!.use(free.base + free.event);
         from = { base: "fg-v-" + (free?.base ?? id()), ids: [], reused: free?.n };
       }

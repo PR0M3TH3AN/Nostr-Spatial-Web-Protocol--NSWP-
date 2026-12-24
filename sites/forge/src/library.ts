@@ -206,6 +206,13 @@ export function living(rows: Entry[], marks: Mark[]): Entry[] {
   return gone.size ? rows.filter((r) => !gone.has(r.world)) : rows;
 }
 
+export function released(rows: Entry[], events: ReadonlySet<string>, roots: ReadonlySet<string>): Entry[] {
+  return rows.flatMap((r) => {
+    if (!r.event || !events.has(r.event)) return [r];
+    const { event, address, ...here } = r;
+    return roots.has(r.root) ? [here] : [];
+  });
+}
 export function merge(...sets: Entry[][]): Entry[] {
   const seen = new Map<string, Entry>();
   for (const row of sets.flat()) {
@@ -233,6 +240,14 @@ export class Library {
   }
   marks() {
     return this.shelf().marks;
+  }
+  /** Versions that left the account: one whose drawing is here (`roots`) stays as a copy on this device, the others go. */
+  async release(events: ReadonlySet<string>, roots: ReadonlySet<string>) {
+    const shelf = this.shelf(), rows = released(shelf.rows, events, roots), key = this.prefix + "library";
+    if (rows.length === shelf.rows.length && rows.every((r, i) => r === shelf.rows[i])) return;
+    const text = writeList(rows, shelf.marks);
+    if ("write" in this.store) await this.store.write(this.prefix, [[key, text]]);
+    else this.store.setItem(key, text);
   }
   async mark(...marks: Mark[]) {
     const shelf = this.shelf(), text = writeList(shelf.rows, mergeMarks(shelf.marks, marks)), key = this.prefix + "library";
