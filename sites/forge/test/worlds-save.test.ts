@@ -1,6 +1,6 @@
 // The panel's own list of saves that wait for the account. One leaves it only when it is in the account, was deleted, or was
 // read and is damaged. Everything here goes through My Worlds itself (worlds-page.ts), not through a copy of its lines.
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { memory } from "./device-memory.js";
 import { largeStore } from "./device-large.js";
 import { account, open, pubkey, signer } from "./worlds-page.js";
@@ -67,14 +67,121 @@ test("a save over a version whose world only shows up at the second look: it get
 test("whatever goes wrong on the way, the save waits, and says why once", async () => {
   how.it = "open";
   const w = await world(2), other = await world(3, "Other");
-  account.refuse = (slot) => slot.startsWith("fg-v-") && !small.raw.has("allowed");
+  account.lost = (slot) => slot.startsWith("fg-v-");
   left([w, other]);
   const page = await open(empty);
   expect(await page.until(() => page.warned.length >= 2, 25_000)).toBe(true);
   expect(waiting().sort()).toEqual([w.info.world, other.info.world].sort());
-  expect(page.warned.join(" | ")).toMatch(/isn't in your account yet\. Account save unavailable/);
+  expect(page.warned.join(" | ")).toMatch(/isn't in your account yet\. BitLogin could not locate this save/);
   expect(page.line()).toMatch(/Safe on this device/);
 }, 40_000);
+
+/** So much made-up time, in steps: what the page does in between with real ones (packing, hashing) gets its turn. */
+const pass = async (ms: number, ok?: () => unknown) => { for (const end = Date.now() + ms; Date.now() < end && !ok?.(); ) { await vi.advanceTimersByTimeAsync(Math.min(ok ? 500 : 5000, end - Date.now())); await new Promise((r) => setImmediate(r)); } return !!ok?.(); };
+const clocked = () => vi.useFakeTimers({ now: Date.now(), toFake: ["Date", "setTimeout", "clearTimeout"] });
+afterEach(() => { vi.useRealTimers(); });
+
+for (const it of ["said no", "didn't answer in time"] as const) test("BitLogin " + it + ": it is asked once in half an hour, says so once, and both saves go with the next press on Save", async () => {
+  how.it = "open";
+  const w = await world(2), other = await world(3, "Other");
+  let allowed = false;
+  account.refuse = () => !allowed;
+  left([w, other]);
+  clocked();
+  const page = await open(empty), save = signer.save;
+  if (it !== "said no") signer.save = async (slot, data) => { if (!allowed) await new Promise((r) => setTimeout(r, 8000)); return save(slot, data); };
+  expect(await pass(60_000, () => page.warned.length)).toBe(true);
+  page.online();
+  await pass(30 * 60_000);
+  page.online();
+  await pass(60_000);
+  expect(account.asks).toHaveLength(1);
+  expect(page.warned).toHaveLength(1);
+  expect(page.warned[0]).toMatch(/^Safe on this device\. (Little|Other) isn't in your account yet: BitLogin didn't sign it\. It goes there with your next save, or when you press Save\.$/);
+  expect(waiting().sort()).toEqual([w.info.world, other.info.world].sort());
+  expect(page.line()).toMatch(/BitLogin didn't sign it/);
+  // Another world is saved, and BitLogin signs now: all three get there.
+  allowed = true;
+  await page.draw(strokes(5));
+  page.press("fg-save");
+  expect(await pass(60_000, () => waiting().length === 3)).toBe(true);
+  expect(await pass(10 * 60_000, () => !waiting().length)).toBe(true);
+  expect([head(w), head(other)]).toEqual([w.info.root, other.info.root]);
+  // The list on this device hears of the last one a moment after its note is gone.
+  expect(await pass(10_000, () => JSON.parse(small.raw.get(prefix + "library")!).rows.filter((r: { event?: string }) => r.event).length === 3)).toBe(true);
+}, 60_000);
+
+test("a no, and then \"Save them to your account\": asked again, once for each press; and once when the Forge is opened the next time", async () => {
+  how.it = "open";
+  const w = await world(2), other = await world(3, "Other");
+  let allowed = false;
+  account.refuse = () => !allowed;
+  left([w, other]);
+  clocked();
+  const page = await open(empty);
+  await pass(60_000, () => page.warned.length);
+  expect(page.label("fg-behind-save")).toBe("Save them to your account");
+  page.press("fg-behind-save");
+  await pass(10 * 60_000);
+  expect([account.asks.length, page.warned.length]).toEqual([2, 2]);
+  const next = await open(empty);
+  await pass(10 * 60_000);
+  expect([account.asks.length, next.warned.length]).toEqual([3, 1]);
+  allowed = true;
+  next.press("fg-behind-save");
+  expect(await pass(10 * 60_000, () => !waiting().length)).toBe(true);
+  expect([head(w), head(other)]).toEqual([w.info.root, other.info.root]);
+  expect(await pass(10_000, () => !next.label("fg-behind-save"))).toBe(true);
+}, 60_000);
+
+for (const it of ["counted here", "said by BitLogin"] as const) test("BitLogin's own limit, " + it + ": it goes on by itself", async () => {
+  how.it = "open";
+  const all = await Promise.all([1, 2, 3, 4].map((n) => world(n, "World " + n))), took: number[] = it === "counted here" ? [] : Array(6).fill(Date.now());
+  // As BitLogin counts: six in any minute. The first six of the second case were for something this page knows nothing of.
+  account.refuse = () => { const now = Date.now(); took.splice(0, took.length, ...took.filter((t) => now - t < 60_000)); account.slow = false; if (took.length < 6) { took.push(now); return false; } account.slow = it !== "counted here"; return true; };
+  left(all);
+  clocked();
+  const page = await open(empty);
+  expect(await pass(20 * 60_000, () => !waiting().length)).toBe(true);
+  expect(all.map(head)).toEqual(all.map((w) => w.info.root));
+  expect(account.asks.length).toBeGreaterThan(account.signed.length);
+  expect(page.warned).toEqual([]);
+}, 60_000);
+
+test("a Save pressed while BitLogin has still to answer for another one has its own try", async () => {
+  how.it = "open";
+  const w = await world(2);
+  let answer!: () => void;
+  const asked = new Promise<void>((r) => (answer = r)), save = signer.save;
+  left([w]);
+  clocked();
+  const page = await open(empty);
+  let first = true;
+  signer.save = async (slot, data) => { if (!first) return save(slot, data); first = false; account.asks.push(slot); await asked; return null; };
+  expect(await pass(60_000, () => account.asks.length)).toBe(true);
+  await page.draw(strokes(5));
+  page.press("fg-save");
+  expect(await pass(5_000, () => waiting().length === 2)).toBe(true);
+  answer();
+  expect(await pass(60_000, () => !waiting().length)).toBe(true);
+  expect(head(w)).toBe(w.info.root);
+}, 60_000);
+
+test("the save got there, and what is tidied up after it wasn't signed: the next world doesn't ask by itself", async () => {
+  how.it = "open";
+  const w = await world(2), other = await world(3, "Other");
+  left([w, other]);
+  clocked();
+  const page = await open(empty), after = (await import("../src/cloud.js")).Cloud;
+  vi.spyOn(after.prototype, "tidy").mockImplementation(async function (this: any) { account.refuse = () => true; await this.put("fg-v-" + "a".repeat(24), "-").catch(() => {}); });
+  expect(await pass(60_000, () => waiting().length === 1)).toBe(true);
+  await pass(5_000);
+  const asked = account.asks.length;
+  await pass(30 * 60_000);
+  expect(account.asks).toHaveLength(asked);
+  expect(waiting()).toHaveLength(1);
+  expect(page.label("fg-behind-save")).toBe("Save it to your account");
+}, 60_000);
 
 test("one that was read and is damaged leaves the list, and one that is nowhere on this device", async () => {
   how.it = "open";

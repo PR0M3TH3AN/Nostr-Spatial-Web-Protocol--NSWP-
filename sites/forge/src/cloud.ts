@@ -32,7 +32,7 @@ import { FORMAT } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
-import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Stuck, Today, Newer, Untabled } from "./sending.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Stuck, Today, Newer, Unsigned, Untabled } from "./sending.js";
 import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
@@ -137,6 +137,12 @@ export class Cloud {
   most = { parts: MAX_PARTS, chars: PART_CHARS };
   /** The saves signed in the last hour, kept from page to page. */
   signings?: Signings;
+  /** Whether BitLogin's last no was only "not so fast", where it says so. */
+  slow: () => boolean = () => false;
+  /** What goes by itself: once BitLogin gave no signature, nothing more is asked of it here. */
+  asksOnce = false;
+  /** A signature was asked for and not given, and no limit was the reason. */
+  unsigned = false;
   /** What was let go and what is kept by hand, as the last look at the list had it. Unknown: nothing goes, nothing is written over. */
   older?: Older;
   /**
@@ -765,8 +771,10 @@ export class Cloud {
     // Only a world's pieces have a slot of their own. An older pointer or list must never be sent after a newer one.
     const mine = this.owner + "/" + name, piece = name.startsWith("fg-v-"), kept = piece ? signedHere.get(mine) : undefined;
     const e = kept?.data === data ? kept.event : await this.signed(name, data);
-    if (!e || !verifyEvent(e) || e.kind !== SAVE_KIND || e.pubkey !== this.owner || getTagValue(e, "d") !== d)
-      throw Error("Account save unavailable. Wait a minute and try again.");
+    if (!e || !verifyEvent(e) || e.kind !== SAVE_KIND || e.pubkey !== this.owner || getTagValue(e, "d") !== d) {
+      this.unsigned = true;
+      throw new Unsigned();
+    }
     if (piece) signedHere.set(mine, { event: e, data });
     if (reused && this.held && name === "fg-v-" + this.held.base) this.held.first = e.id;
     // Relays can say they took it before they show it. Ask again, and send the same one again. Never sign a second.
@@ -820,23 +828,28 @@ export class Cloud {
     }
     throw new Late(took ? "Your relays haven't shown the save yet." : "No relay confirmed the save.");
   }
-  /** Signed by BitLogin. Refused because this page asked too often this minute: it waits, and asks once more. */
+  /**
+   * Signed by BitLogin. Refused because this page asked too often this minute: it waits, and asks once more. BitLogin gives
+   * no reason for a no (or says "slow", from some version on), so its limits are told by what was signed here: with that many
+   * in the minute or the hour it is the limit, and nobody was asked. Else nothing: the signature wasn't given.
+   */
   private async signed(name: string, data: string) {
+    if (this.asksOnce && this.unsigned) return null;
     for (let again = false; ; again = true) {
-      const e = await this.signer.save(name, data);
+      const e = await this.signer.save(name, data), slow = !e && this.slow();
       this.check();
-      const times = this.signings ?? signedAt.get(this.owner) ?? new Signings();
+      const times = this.signings ?? signedAt.get(this.owner) ?? new Signings(), now = Date.now();
       if (!this.signings) signedAt.set(this.owner, times);
       if (e) {
-        times.add();
+        times.add(now);
         return e;
       }
-      const hour = times.all(), lately = hour.filter((t) => Date.now() - t < SAVE_LIMITS.perMs);
+      const hour = times.all(now), lately = hour.filter((t) => now - t < SAVE_LIMITS.perMs);
       if (hour.length >= SAVE_LIMITS.hourly - 1)
         throw new Late("BitLogin takes no more saves this hour.", hour[Math.max(0, hour.length - SAVE_LIMITS.hourly)] + 3600_000 + 1500);
-      if (lately.length < SAVE_LIMITS.burst - 1) return null;
+      if (!slow && lately.length < SAVE_LIMITS.burst - 1) return null;
       if (again) throw new Late("BitLogin takes no more saves right now.");
-      const free = lately[Math.max(0, lately.length - SAVE_LIMITS.burst)] + SAVE_LIMITS.perMs + 1500 - Date.now();
+      const free = (lately[Math.max(0, lately.length - SAVE_LIMITS.burst)] ?? now) + SAVE_LIMITS.perMs + 1500 - now;
       this.told({ ...this.going, wait: Math.ceil(free / 1000) });
       await this.rest(free);
       this.check();

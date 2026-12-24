@@ -30,12 +30,12 @@ import { carry, type Test } from "./carried-test.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
 import { outboxRows } from "./outbox.js";
 import { inBitBrowser } from "./ran.js";
-import { worldSigner } from "nswp-sdk/three";
+import { refusedForNow, worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Beside, type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
-import { Newer, Stuck, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
+import { Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { isHex64 } from "@nswp/core";
 import {
@@ -350,6 +350,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function connect() {
     const cloud = new Cloud(signer), name = localPrefix(who) + "kept";
     cloud.device = thisDevice(localStorage, localPrefix(who));
+    cloud.signings = new Signings(near, localPrefix(who) + "signed");
+    cloud.slow = refusedForNow;
     cloud.open = () => new Set([active?.root, f.root, level?.root].filter((r): r is string => !!r));
     try {
       const all: unknown = JSON.parse(near.getItem(name) ?? "[]");
@@ -598,6 +600,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await near.done;
       check(owner);
       tries = 0;
+      held = false;
+      presses++;
       toldOf.delete(versionOf(info));
       say(safeHere(info.root) + (sending ? "It goes to your account next." : "Saving to your account…") + (unsure.get(info.world) === UNREAD ? " " + UNREAD : ""));
       waiting = next;
@@ -612,6 +616,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let tries = 0, nextTry: ReturnType<typeof setTimeout> | undefined;
   /** The save that is going to the account now, and how it stands. */
   let sending: { world: string; root: string; cloud: Cloud; done: Promise<void> } | undefined, sendingNow = "";
+  /**
+   * BitLogin gave no signature. No world that waits asks again until the person saves something, presses "Save it to your
+   * account", signs in again or opens the Forge the next time. `presses`: one made while another save was on its way
+   * still has its own try.
+   */
+  let held = false, presses = 0;
+  const heldBack = () => held ? Math.max(unsent(who!).all().length, waiting ? 1 : 0) : 0;
   /** What a message said about a save that waits: not again at every try. */
   const toldOf = new Map<string, string>();
   /** The one that was just saved, for a browser that can't note it down. */
@@ -644,9 +655,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const safeHere = (root: string) => (noRoom.has(root) ? "Keep this page open, this device is full. " : (near.lost || unnoted.has(root)) ? "Keep this page open until it's saved. " : "Safe on this device. ");
   const onItsOwn = (root: string) => near.lost || noRoom.has(root) || unnoted.has(root) ? "" : " The rest goes on by itself.";
   async function deliver(cloud: Cloud, doc: Document, over: string[]) {
-    const owner = who!, times = localPrefix(owner) + "signed";
+    const owner = who!;
     cloud.unsent = unsent(owner);
-    cloud.signings = new Signings(near, times);
+    cloud.asksOnce = true;
     cloud.told = ({ done, of, wait }) => {
       if (owner !== who) return;
       sendingNow = safeHere(doc.info.root) + "Saving to your account" + (of > 1 ? ": " + done + " of " + of + "." : "…") + (wait ? " Goes on in " + wait + " seconds." : "") + (round ? " " + round.count : "");
@@ -689,7 +700,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     clearTimeout(nextTry);
     const owner = who;
     // A test world's page measures: nothing goes on behind it.
-    if (!owner || isTestMap(f.performanceSample?.test) || (!waiting && !unsent(owner).all().length)) return;
+    if (!owner || held || isTestMap(f.performanceSample?.test) || (!waiting && !unsent(owner).all().length)) return;
     nextTry = setTimeout(() => {
       if (owner !== who || !signed()) return;
       if (busy || sending) return goOnSending(5);
@@ -707,7 +718,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   let asking = false;
   async function sendNext(owner: string) {
-    if (sending || asking || owner !== who) return;
+    if (sending || asking || held || owner !== who) return;
     asking = true;
     // Another page is saving: this one looks again later, and finds what that one left.
     try {
@@ -738,6 +749,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     let ended!: () => void, later: number | undefined;
     let cloud: Cloud | undefined;
+    const from = presses;
     try {
       cloud = connect();
       sending = { world, root, cloud, done: new Promise<void>((resolve) => (ended = resolve)) };
@@ -793,8 +805,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
             if (nextUp(list.all(), fullUntil).next) later = 1;
           }
         }
+        if (e instanceof Unsigned) {
+          round = undefined;
+          sendingNow = safeHere(root) + next.info.name + " isn't in your account yet: BitLogin didn't sign it. It goes there with your next save, or when you press Save.";
+          f.warning(sendingNow.slice(0, 180), { tool: "world", operation: "save" });
         // Others needn't wait for this one.
-        if (e instanceof Unsure) {
+        } else if (e instanceof Unsure) {
           fullUntil.set(versionOf(next.info), e.after ?? Date.now() + gaps[Math.min(tries, gaps.length) - 1]! * 1000);
           const several = round?.heard(world, "failed") && round.over ? round : undefined, why = next.info.name + " isn't in your account yet. " + e.message;
           if (several?.done) round = undefined;
@@ -825,6 +841,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       sending = undefined;
       ended?.();
       if (owner === who) {
+        // The others would ask as well. Also where the save got there and only what comes after it wasn't signed.
+        if (cloud?.unsigned) (held = presses === from) || (later = 1);
         if (busy) c.add(); else display();
         goOnSending(sendingNow ? later : 1);
       }
@@ -870,12 +888,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   function sendBehind() {
     const all = living(merge(rows, library().list()), marks);
-    // The newest goes first: the one noted down first is sent first.
-    const these = behind();
+    // The newest goes first: the one noted down first is sent first. Those that BitLogin didn't sign are noted already.
+    const these = behind(), before = held ? unsent(who!).all().map((s) => s.info) : [], both = [...these, ...before];
     for (const r of these) note({ info: r, over: unconfirmed(all, r) });
-    round = these.length > 1 ? new Round(these) : undefined;
+    round = both.length > 1 ? new Round(both) : undefined;
     tries = 0;
-    sendingNow = "Saving to your account…" + (round ? " " + these.length + " worlds, the newest first." : "");
+    held = false;
+    presses++;
+    sendingNow = "Saving to your account…" + (round ? " " + both.length + " worlds, the newest first." : "");
     c.add();
     if (!sending) void sendNext(who!);
   }
@@ -1846,7 +1866,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-drop-ask", kind: "line", hidden: () => !dropping, act() {},
     label: () => dropping ? "Delete this drawing (" + draftWords(dropping) + ")? " + (sure ? "It is only on this device and can't be brought back." : "Your account's list couldn't be read, so it may be saved there. On this device it can't be brought back.") + (dropping.kin ? " Others begun the same way stay." : "") : "" });
   add({ id: "fg-drop-yes", icon: "close", tone: "warn", label: "Delete drawing", hidden: () => !dropping, act: () => drop(dropping!) });
-  const few = () => behind().length;
+  const few = () => behind().length + heldBack();
   add({ id: "fg-behind-line", kind: "line", label: () => behindWords(few()), hidden: () => main() || !few(), act() {} });
   add({ id: "fg-behind-save", icon: "save", label: () => few() === 1 ? "Save it to your account" : "Save them to your account", hidden: () => main() || !few(), act: sendBehind });
   add({ id: "fg-stayed-line", kind: "line", hidden: () => main() || !stayed().length, act() {},
@@ -2370,6 +2390,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     round = undefined;
     fullUntil.clear();
     toldOf.clear();
+    held = false;
     noRoom.clear();
     unnoted.clear();
     unread.clear();

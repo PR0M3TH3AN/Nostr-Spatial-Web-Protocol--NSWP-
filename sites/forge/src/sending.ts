@@ -36,6 +36,13 @@ export class Unsure extends Late {
 }
 /** It may never go by itself, or only once the person does something. It waits all the same, and they are told once. */
 export class Stuck extends Unsure {}
+/**
+ * BitLogin gave no signature: it said no, was closed, or didn't answer, and not because of its own limit (`Cloud.signed`
+ * tells them apart). Another try might put the question to the person again, so there is none until they press something.
+ */
+export class Unsigned extends Stuck {
+  constructor() { super("Account save unavailable. Wait a minute and try again."); }
+}
 /** The version this one goes over may have a table that isn't in it: see `withTable` in stream-open.ts. Nothing was written. */
 export class Untabled extends Late {
   constructor(readonly event: string) { super("The last version has to be read first."); }
