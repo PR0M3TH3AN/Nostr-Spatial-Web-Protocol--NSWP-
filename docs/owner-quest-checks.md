@@ -101,9 +101,11 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
-- **145. The guide's answers light up under your hand** (one minute; once the next kit release is live): in the Tour, talk to
+- **145. The guide's answers light up under your hand** (one minute; live since kit 0.181.0): in the Tour, talk to
   the guide and point at the answers. See 145 below.
-- **146. A door opens right after you arrive** (one minute; once the next kit release is live): arrive in the Tour, go straight to
+- **143. A comment from a world to your agents** (three minutes; live since kit 0.181.0): mark a spot in the Gallery, say what it is about, send
+  it, and find it waiting in BitAgents. See 143 below.
+- **146. A door opens right after you arrive** (one minute; live since kit 0.181.0): arrive in the Tour, go straight to
   a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
@@ -2878,7 +2880,7 @@ fix" (23 December). Not tried on a Quest.
 
 **Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
 
-## 145. The guide's answers light up under your hand (one minute; once the next kit release is live)
+## 145. The guide's answers light up under your hand (one minute; live since 2026-12-24, kit 0.181.0)
 
 You said on 23 December: "still in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I still need
 to hunt around for buttons." The menus light up since kit 0.179.0. This does the same for the answers when you talk to somebody. BitPortal's list of doors gets
@@ -2893,7 +2895,7 @@ it after that, with BitPortal's own next release. Tried only on a computer so fa
 
 **Say:** whether you still had to look for a button anywhere, and where.
 
-## 146. A door opens right after you arrive (one minute; once the next kit release is live)
+## 146. A door opens right after you arrive (one minute; live since 2026-12-24, kit 0.181.0)
 
 For some seconds after you arrive, a line says "You are in the room." and ends in **More**. It hung in front of a near door, and a press
 meant for the door opened the rest of that line instead. Found in the made-up headset on 24 December, not tried on a Quest.
@@ -2906,3 +2908,21 @@ meant for the door opened the rest of that line instead. Found in the made-up he
    - **Right:** the rest of the words comes up in place.
 
 **Say:** whether More was easy to hit, and whether anything else in front of you ever took a press meant for a door.
+
+## 143. A comment from a world to your agents (three minutes; live in our worlds since 2026-12-24, kit 0.181.0)
+
+You wrote on 23 December: "i want to send spacial comments from forge or any bitportal world directly to an agents chat like this one."
+It has been tried with your account in a browser on a computer, and in a made-up headset, not on a Quest.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, signed in, go to the Gallery, and enter VR.
+
+1. Open the menu, then **Travel**, then **Comment to an agent**. Point at a sculpture and pull the trigger; or hold it and draw.
+   - **Right:** a pin or a line stands where you pointed. The world itself hears none of these presses.
+2. Press **Done**, say or type a few words, and press **Send to an agent**.
+   - **Right:** a line says that it waits in BitAgents.
+3. Open BitAgents and the chat it is meant for.
+   - **Right:** the comment is there with **Send here**, **Not now** and **Remove**. Nothing goes to the agent before you press Send here.
+
+**In the Forge,** until its next release: press B right after making the comment.
+
+**Say:** whether pointing and drawing felt exact, and whether anything took one press too many.
