@@ -97,7 +97,7 @@ between things (global illumination). A builder can switch it off and keep the s
    - A builder gets one slider for their strength, a visitor the same switch as for the sun's shadows.
    - Window rays (step 3) can use the same beams later, in the shape of the window.
 
-   **Dark deep in a wood** (the owner, 23 December: "Can we add even deeper darks in the deeper areas of dense forests? Based like on
+   **Dark deep in a wood, live since 2026-12-24, Forge 5c6571a6** (PR 2454; not yet tried on a Quest) (the owner, 23 December: "Can we add even deeper darks in the deeper areas of dense forests? Based like on
    how much sky is visible or something?"), in one piece with the darker foot under plants and before the god rays:
    - Today the ground gets darker under each tree's leaves. The trees, ferns and trunks standing there don't, and the middle of a wood
      is as light as its edge.
