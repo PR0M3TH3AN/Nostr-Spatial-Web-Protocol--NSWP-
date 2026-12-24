@@ -136,6 +136,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!asked && isTestMap(f.performanceSample?.test)) return;
     const mine = ++searched, prefix = localPrefix(owner), current = () => mine === searched && owner === who;
     try {
+      // What another page of this browser saved meanwhile is on the list too.
+      await device.prepare(prefix);
       const found = await search(prefix, () => new Set([f.root ?? "", ...[...rows, ...library().list()].map((r) => r.root)]));
       if (!current()) return;
       drafts = found;
@@ -156,7 +158,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return { recipe };
   });
   const drop = (d: Draft) => run("Deleting the drawing…", async () => {
-    const owner = who, prefix = localPrefix(owner), keep = new Set([f.root, ...[...rows, ...library().list()].map((r) => r.root)]);
+    const owner = who, prefix = localPrefix(owner);
+    await device.prepare(prefix);
+    check(owner);
+    const keep = new Set([f.root, ...[...rows, ...library().list()].map((r) => r.root)]);
+    if (keep.has(d.root)) {
+      dropping = undefined;
+      await findDrafts(owner, sure);
+      throw Error("This drawing was saved meanwhile. Nothing was deleted.");
+    }
     const last = device.getItem(prefix + "last"), roots = d.roots.filter((r) => !keep.has(r));
     if (last && roots.includes(last)) await device.write(prefix, [[prefix + "last", ""]]);
     await device.forget(prefix, roots);

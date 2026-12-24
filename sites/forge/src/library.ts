@@ -243,34 +243,41 @@ export class Library {
   marks() {
     return this.shelf().marks;
   }
+  /**
+   * Changes the list as it stands on the device at that moment. Two pages of one browser each know the list from when they
+   * last wrote it: a page that wrote its own over it would drop what the other one saved.
+   */
+  private async relist(next: (now: Shelf) => string) {
+    const key = this.prefix + "library", change = (now: string | null) => next(readShelf(now));
+    if ("write" in this.store) await this.store.write(this.prefix, [[key, change]]);
+    else this.store.setItem(key, change(this.store.getItem(key)));
+  }
   /** Versions that left the account: one whose drawing is here (`roots`) stays as a copy on this device, the others go. */
   async release(events: ReadonlySet<string>, roots: ReadonlySet<string>) {
-    const shelf = this.shelf(), rows = released(shelf.rows, events, roots), key = this.prefix + "library";
+    const shelf = this.shelf(), rows = released(shelf.rows, events, roots);
     if (rows.length === shelf.rows.length && rows.every((r, i) => r === shelf.rows[i])) return;
-    const text = writeList(rows, shelf.marks);
-    if ("write" in this.store) await this.store.write(this.prefix, [[key, text]]);
-    else this.store.setItem(key, text);
+    await this.relist((now) => writeList(released(now.rows, events, roots), now.marks));
   }
   async mark(...marks: Mark[]) {
-    const shelf = this.shelf(), text = writeList(shelf.rows, mergeMarks(shelf.marks, marks)), key = this.prefix + "library";
+    const shelf = this.shelf(), text = writeList(shelf.rows, mergeMarks(shelf.marks, marks));
     if (text === writeList(shelf.rows, shelf.marks)) return;
-    if ("write" in this.store) await this.store.write(this.prefix, [[key, text]]);
-    else this.store.setItem(key, text);
+    await this.relist((now) => writeList(now.rows, mergeMarks(now.marks, marks)));
   }
   put(info: Entry, recipe?: Recipe, last=false) {
-    let rows = merge(this.list(), [metadata(info)]);
-    // Full: the oldest versions of deleted worlds make room.
-    if (rows.length > 512) {
-      const kept = living(rows, this.marks()), gone = rows.filter((r) => !kept.includes(r));
-      rows = merge(kept, gone.slice(0, Math.max(0, 512 - kept.length)));
-    }
-    if (rows.length > 512) throw Error("Library full. Existing saves preserved.");
-    const entries:[string,string][]=[];
-    if(recipe)entries.push([this.prefix+info.root,recipeText(recipe)]);
-    entries.push([this.prefix+"library",writeList(rows,this.marks())]);
-    if(last)entries.push([this.prefix+"last",info.root]);
-    if("write" in this.store)return this.store.write(this.prefix,entries);
-    for(const [key,value] of entries)this.store.setItem(key,value);
+    const row = metadata(info), withIt = (now: Shelf) => {
+      let rows = merge(now.rows, [row]);
+      // Full: the oldest versions of deleted worlds make room.
+      if (rows.length > 512) {
+        const kept = living(rows, now.marks), gone = rows.filter((r) => !kept.includes(r));
+        rows = merge(kept, gone.slice(0, Math.max(0, 512 - kept.length)));
+      }
+      if (rows.length > 512) throw Error("Library full. Existing saves preserved.");
+      return writeList(rows, now.marks);
+    };
+    const key = this.prefix + "library", list = withIt(this.shelf()), drawing: [string, string][] = recipe ? [[this.prefix + info.root, recipeText(recipe)]] : [], end: [string, string][] = last ? [[this.prefix + "last", info.root]] : [];
+    // As it stands on the device at that moment: see `relist`.
+    if ("write" in this.store) return this.store.write(this.prefix, [...drawing, [key, (now) => withIt(readShelf(now))], ...end]);
+    for (const [k, v] of [...drawing, [key, list], ...end]) this.store.setItem(k!, v!);
   }
   private body(key:string){
     return "body" in this.store?this.store.body(key):this.store.getItem(key);

@@ -4,6 +4,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: two open tabs keep each other's saves.** A save in a tab that had been open for longer could drop a world saved in the other one from the list,
+  where the list stands in the browser's large storage. Its drawing then showed as "Not saved yet". Each save now goes onto the list as it stands.
+- **Forge: a save that stayed on this device is told.** You saved without a network, and another device saved the same world meanwhile: the newer one holds, and My Worlds says once that yours is still here. One press opens it as a world of its own.
+- **Forge: a save in this browser alone says what that means.** "Only in this browser. Clearing its site data deletes it." stands where a world was
+  just saved without an account, beside worlds that aren't in your account yet, and at local districts, which have no copy anywhere else.
+- **Forge: sending several worlds to your account says how it went.** The newest goes first, "4 of 5 worlds are in your account" counts along, and at the
+  end it names the ones there was no room for. One without room no longer holds up the others: it is tried again later.
+- **Forge: woods stored as a rule stay quick however many strokes lie over them.** A plant looks only at the later strokes that can reach it, and the
+  same plants grow as before.
 ## 0.181.2
 
 - **The kit's plugin, cut for kit 0.181.2** (`plugins/bitportal-kit/`, version 0.181.2): nothing in it changed since kit 0.181.1, so there is nothing new to publish.
