@@ -228,7 +228,7 @@ interface HandFound {
   hit: RayHit;
 }
 
-/** The tool that has the hands for now, by its own aim (comment-tool.ts): every other aim on the page rests meanwhile. */
+/** The tool that has the hands for now, by its own aim (comment-tool.ts): every other aim rests meanwhile, but on the menu and the card. */
 let handsHeldBy: MenuAim | null = null;
 export function holdHands(aim: MenuAim | null): void {
   handsHeldBy = aim;
@@ -385,8 +385,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
     boards,
     update(dt, camera, given, frame) {
       clock += dt;
-      // A tool has the hands: nothing of this one's is lit or pointed at, since a press isn't its to take.
-      const hands = handsHeldBy && handsHeldBy !== made ? [] : given;
+      // A tool has the hands: nothing of this one's is lit or pointed at but the menu, its arch and the card, which a press still reaches.
+      const hands = handsHeldBy && handsHeldBy !== made ? given.filter((h) => o.crossing?.pick(frame.ray(h.hand)) || o.console?.pick(frame.ray(h.hand))) : given;
       const found = whose(hands, frame, camera);
       const on = found?.on ?? null;
       const what = found?.what ?? null;

@@ -21,6 +21,7 @@ import { createCommentReach, type CommentReach } from "./comment-reach.js";
 import { createCommentBoard, createCommentCard, type CommentBoard, type CommentButton, type CommentCard, type CommentSheetView } from "./comment-sheet.js";
 import { createCommentWords, type CommentWords } from "./comment-words.js";
 import { runningBuild } from "./fresh.js";
+import { onKitFront } from "./kit-boards.js";
 import { createMenuAim, holdHands, MENU_AIM, type MenuAim } from "./menu-aim.js";
 import { freeMouseForTool } from "./mouse-free.js";
 import type { RayHit } from "./press-pointer.js";
@@ -502,12 +503,12 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
       if (mine !== null && drawing() && e.target === canvas) return stopped(e); // a second finger
       swallow = false;
       if (e.target !== canvas || e.button !== 0 || presenting() || menuUp || document.pointerLockElement) return;
-      if (drawing()) {
-        alongPointer(e);
-        penDown("page");
-      } else {
-        if (stage === "draw" || !book().list.length) return;
-        alongPointer(e);
+      if (!drawing() && !book().list.length) return;
+      alongPointer(e);
+      if (onKitFront(raycaster)) return; // a crossing's card, in front of everything
+      if (drawing()) penDown("page");
+      else {
+        if (stage === "draw") return;
         const pin = pinAt();
         if (!pin || pin.id === hand?.id) return;
         settleWords();
@@ -609,6 +610,8 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     for (const source of session.inputSources) {
       i++;
       if (i >= rays.length || source.targetRayMode !== "tracked-pointer" || !alongHand(source, frame)) continue;
+      // On the arch, that takes them to their menu: the page's own aim lights it.
+      if (stroke?.by !== source && onKitFront(raycaster)) continue;
       rays[i]!.copy(raycaster.ray);
       hands.push({ hand: i, side: source.handedness, down: downBy.has(source) });
       if (stroke?.by === source) penMove();
@@ -667,16 +670,19 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     now.addEventListener("selectstart", (e) => {
       const source = e.inputSource;
       if (taking() && presenting()) {
+        const along = alongHand(source, e.frame);
+        // The arch, and so the menu, is always theirs to press.
+        if (along && onKitFront(raycaster)) return;
         stopped(e);
         downBy.set(source, "none");
-        if (!alongHand(source, e.frame)) return;
+        if (!along) return;
         if (aim().pick(raycaster)) return void downBy.set(source, "board");
         if (stage !== "draw" || stroke) return;
         penHand = [...now.inputSources].indexOf(source);
         downBy.set(source, "pen");
         penDown(source);
         pulse(source, 0.3, 15);
-      } else if (stage === "off" && !menuUp && presenting() && book().list.length && alongHand(source, e.frame)) {
+      } else if (stage === "off" && !menuUp && presenting() && book().list.length && alongHand(source, e.frame) && !onKitFront(raycaster)) {
         const pin = pinAt();
         if (!pin) return;
         stopped(e);

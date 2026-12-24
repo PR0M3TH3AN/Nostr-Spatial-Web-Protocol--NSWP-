@@ -13,6 +13,7 @@ import { createCommentReach } from "../src/comment-reach.js";
 import { commentButtonBoxes } from "../src/comment-sheet.js";
 import { addCommentTool, COMMENT_TOOL_WORDS, type CommentTool, type CommentToolOptions } from "../src/comment-tool.js";
 import type { CommentWords } from "../src/comment-words.js";
+import { kitFront } from "../src/kit-boards.js";
 import { clientFreesMouse } from "../src/mouse-free.js";
 import type { CommentSent } from "../src/spatial-comment.js";
 import { createControls, type Controls } from "../src/ui/model.js";
@@ -461,6 +462,24 @@ describe("in a headset", () => {
     expect(trigger("select")).toBe(true);
     expect(trigger("selectend")).toBe(true);
     expect(frames).toHaveLength(1);
+  });
+
+  it("the arch, and so the menu, is theirs to press while the pen is out", () => {
+    const t = tool();
+    enter(t);
+    t.start();
+    step();
+    aim([0, 1.6, 0], [0, 1.6, -2]);
+    const stop = kitFront({ pick: () => "open" });
+    for (const type of ["selectstart", "select", "selectend"]) expect(trigger(type)).toBe(true);
+    expect(t.state.hand).toBeNull();
+    controls.signal("menuOpen");
+    stop();
+    for (const type of ["selectstart", "select", "selectend"]) expect(trigger(type)).toBe(true);
+    controls.signal("menuClose");
+    expect(trigger("selectstart")).toBe(false);
+    trigger("selectend");
+    expect(t.state.hand!.marks).toHaveLength(1);
   });
 
   it("the trigger held draws on what is there, and in the air from the hand's own tip", () => {

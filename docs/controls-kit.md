@@ -1252,6 +1252,7 @@ closes the menu, and then the pen has the presses:
 - **At a desk and by touch:** a press is a pin, a press held and moved a line. The other mouse button looks round; so does
   "Look round" on its card, for touch. Escape puts it away and keeps what is drawn.
 - **In a headset:** the trigger of either hand, on what is there, or in the air from the hand's tip ("Pen: in the air").
+  The arch on the forearm still opens the menu, and with the menu up the trigger is the world's again.
 - Where there is nothing to draw on, it is in the air at arm's length.
 
 Then the words, said or typed, and **Send to an agent**, **Save for later** or **Throw away**. Sending only lays it ready in

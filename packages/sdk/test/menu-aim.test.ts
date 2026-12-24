@@ -567,23 +567,26 @@ describe("one hand points, and the other hangs", () => {
 });
 
 describe("a tool that has the hands", () => {
-  it("rests every aim but its own, until it gives them back", () => {
+  it("rests every other aim until it gives them back, except on the menu: the way to it is never the tool's to take", () => {
     const r = room();
     r.con.setOpen(true);
     r.controls.signal("show:play");
     r.frames();
     const { at } = middleOf(r, "sheet:act:row0");
-    const frame: MenuAimFrame = { ray: () => rayTo(at) };
     const hands = [{ hand: 0, down: false }];
-    const tools = createMenuAim(r.scene, {});
-    expect(r.aim.update(0.05, r.camera, hands, frame).says).toBe("button");
-    holdHands(tools);
+    const menu: MenuAimFrame = { ray: () => rayTo(at) };
+    // Behind them, on a thing of the world's.
+    const away = HAND.clone().multiplyScalar(2).sub(at);
+    const world: MenuAimFrame = { ray: () => rayTo(away), world: () => ({ what: "door" }) };
+    expect(r.aim.update(0.05, r.camera, hands, world).what).toBe("door");
+    holdHands(createMenuAim(r.scene, {}));
     try {
-      expect(r.aim.update(0.05, r.camera, hands, frame)).toEqual({ hand: null, on: null, what: null, says: null });
+      expect(r.aim.update(0.05, r.camera, hands, world)).toMatchObject({ hand: null, on: null, what: null });
+      expect(r.aim.update(0.05, r.camera, hands, menu).says).toBe("button");
     } finally {
       holdHands(null);
     }
-    expect(r.aim.update(0.05, r.camera, hands, frame).says).toBe("button");
+    expect(r.aim.update(0.05, r.camera, hands, world).what).toBe("door");
   });
 
   it("closes the menu by its signal, and never opens it", () => {
