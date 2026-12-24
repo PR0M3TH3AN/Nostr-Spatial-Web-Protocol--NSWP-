@@ -48,12 +48,16 @@ try {
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }));
   const elsewhere = new Set();
   const toAirlock = [];
-  await ctx.route("**/*", (route) => {
+  let looked;
+  const look = new Promise((done) => void (looked = done));
+  await ctx.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     // The visitor's Airlock: where a link pressed in chat goes, kept to be read back, and never reached.
     if (url.origin === AIRLOCK) {
       toAirlock.push(route.request().url());
+      // A page stays as it is until the next one answers: held here until the crossing's room has been looked at.
+      await look;
       return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Airlock</title>" });
     }
     if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
@@ -161,22 +165,12 @@ try {
   const linkAt = await until(() => where("chat:link:0"), 4000);
   check("an address in someone's line is drawn as a link that can be pressed", !!linkAt, { linkAt, follows: await page.evaluate(() => window.__nswpTest.controls.view().chat.follows) });
   await page.screenshot({ path: join(SHOTS, "chat-link.png") });
-  // The room shuts at once and the page leaves at once, before a look from out here could see it: the page says each state
-  // of it as it comes.
-  const states = [];
-  await page.exposeFunction("crossingIs", (state) => void states.push(state));
-  await page.evaluate(() => {
-    let last = null;
-    setInterval(() => {
-      const now = window.__nswpTest.crossing?.() ?? "none";
-      if (now !== last) window.crossingIs((last = now));
-    }, 4);
-  });
   if (linkAt) await aimAt("right", linkAt);
   await page.waitForTimeout(300);
   await trigger("right");
-  const crossing = await until(() => states.find((c) => c !== "none"), 4000);
-  check("pressed, the crossing's room shuts round the visitor", crossing === "shut", states);
+  const crossing = await until(() => page.evaluate(() => { const c = window.__nswpTest.crossing?.(); return c && c !== "none" ? c : null; }), 4000);
+  check("pressed, the crossing's room shuts round the visitor", crossing === "shut", crossing);
+  looked();
   // The page's own address once it has gone: a request never carries what is after the "#", where the Airlock is told.
   const went = await until(() => (toAirlock.length && page.url().startsWith(AIRLOCK) ? page.url() : null), 15000);
   const hash = went ? new URL(went).hash : "";
