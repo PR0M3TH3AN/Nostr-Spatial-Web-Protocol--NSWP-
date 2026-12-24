@@ -8,6 +8,7 @@ import * as THREE from "three";
 import type { PressBoard } from "./press-boxes.js";
 import { noteHit } from "./press-pointer.js";
 import { kitBoard } from "./kit-boards.js";
+import { shadowCss } from "./shadow-css.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { SHEET_LOOK } from "./ui/sheet-look.js";
 import { addViewCover } from "./view-covers.js";
@@ -83,17 +84,7 @@ button[aria-pressed="true"] { border-color: var(--on); background: var(--onfill)
 button.main { font-weight: 650; border-color: var(--strong); }
 button:hover:not(:disabled), button:focus-visible, textarea:focus-visible { border-color: var(--ink); outline: 0; box-shadow: 0 0 0 1px var(--ink); }
 button:disabled { opacity: .45; cursor: default; }`;
-  // A constructed stylesheet, not a <style> element: a strict content security policy refuses inline styles, and the
-  // card then stands unseen behind the world while the pen has the presses (BitPortal's own room, kit 0.181.0).
-  try {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    root.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement("style");
-    style.textContent = css;
-    root.append(style);
-  }
+  shadowCss(root, css);
   const section = document.createElement("section");
   section.setAttribute("aria-label", "Your comment");
   const title = document.createElement("h2");

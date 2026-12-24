@@ -10,6 +10,7 @@
  * drawn over the controls' messages, so a message never covers Fire, and it hides whenever their menu opens; it
  * keeps clear of the menu button and the bar, the visitor's own ways to their controls.
  */
+import { shadowCss } from "./shadow-css.js";
 import { rgb, type UiTheme } from "./ui/theme.js";
 import { keepAboveBars } from "./view-covers.js";
 
@@ -78,17 +79,7 @@ export function createThumbPresses(o: { use(): void; second(): void }): ThumbPre
   // open, and keeps clear of the menu button (top) and the bar (bottom middle).
   host.style.cssText = "position:fixed;inset:0;z-index:2147483001;pointer-events:none;display:none";
   const root = host.attachShadow({ mode: "open" });
-  // A constructed stylesheet, not a <style> element: a site with a strict content security policy (BitPortal's
-  // `style-src 'self'`) refuses inline styles, and the buttons would be drawn unstyled. As the controls do (hud.ts).
-  try {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(THUMB_CSS);
-    root.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement("style");
-    style.textContent = THUMB_CSS;
-    root.appendChild(style);
-  }
+  shadowCss(root, THUMB_CSS);
   const parts = document.createElement("div");
   parts.innerHTML = `<div class="sight" part="sight"></div><div class="pad right"><button class="second" type="button"></button><button class="first" type="button"></button></div>`;
   root.append(...parts.childNodes);

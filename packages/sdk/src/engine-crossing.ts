@@ -23,6 +23,7 @@
  * says "verified" about nothing, and has nothing in it to press.
  */
 import { DEFAULT_THEME } from "./ui/theme.js";
+import { shadowCss } from "./shadow-css.js";
 
 export type CrossingState = "none" | "arriving" | "opening" | "leaving" | "shut" | "failed";
 
@@ -189,15 +190,13 @@ export function createEngineCrossing(o: { title: string; address: string; accent
     node.append(...children);
     return node;
   };
-  const style = document.createElement("style");
-  style.textContent = CSS;
+  shadowCss(root, CSS);
   const name = el("b", "");
   const address = el("span", "");
   const status = el("em", "");
   const got = el("i", "");
   const wall = (side: string) => el("div", `wall ${side}`, el("i", ""), el("i", ""), el("b", ""));
   const way = el("div", "way", el("div", "sign", name, address, status), el("div", "line", got));
-  root.append(style);
   if (o.wormhole) {
     host.classList.add("wormhole");
     root.append(hyperspace());

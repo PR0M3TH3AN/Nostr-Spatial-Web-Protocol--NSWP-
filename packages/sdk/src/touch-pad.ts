@@ -14,6 +14,7 @@
  * held, and a world's `means` hears them the same as any way of playing gives them. A button for a meaning nothing
  * here has isn't shown. The sizes are the playground's (nswp-agents D177).
  */
+import { shadowCss } from "./shadow-css.js";
 import { rgb, type UiTheme } from "./ui/theme.js";
 import { addViewCover, keepAboveBars } from "./view-covers.js";
 import { hypot } from "@nswp/core";
@@ -70,16 +71,7 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
   // Over the controls' own layer, as the thumb buttons are, so a message never covers Fire.
   host.style.cssText = "position:fixed;inset:0;z-index:2147483001;pointer-events:none;display:none";
   const root = host.attachShadow({ mode: "open" });
-  // A constructed stylesheet, not a <style> element: a strict content security policy refuses inline styles.
-  try {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(CSS);
-    root.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement("style");
-    style.textContent = CSS;
-    root.appendChild(style);
-  }
+  shadowCss(root, CSS);
   const parts = document.createElement("div");
   parts.innerHTML = `<div class="sight" part="sight"></div><div class="stick" part="stick" role="slider" aria-label="Walk"><div class="knob"></div></div><button class="fire" type="button"></button><button class="reload" type="button"></button><button class="crouch" type="button"></button>`;
   root.append(...parts.childNodes);

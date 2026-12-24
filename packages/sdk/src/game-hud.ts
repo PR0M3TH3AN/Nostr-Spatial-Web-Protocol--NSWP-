@@ -1,5 +1,6 @@
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, LinearFilter } from "three";
 import { corners, gauge, pigments, type GamePiece, type GameView, type GameLayout } from "./ui/game-layout.js";
+import { shadowCss } from "./shadow-css.js";
 
 export type GameButton = { id: string; key?:string; label: string; selected?: boolean; press: () => void };
 type Move = (id: GamePiece["id"], slot: GamePiece["slot"]) => void;
@@ -112,10 +113,8 @@ export function createGameHud(layout: GameLayout, move?: Move) {
   host.hidden = true;
   host.setAttribute("aria-label", "Game HUD");
   host.toggleAttribute("data-preview", !!move);
-  const root = host.attachShadow({ mode: "open" }),
-    style = document.createElement("style");
-  style.textContent = css;
-  root.append(style);
+  const root = host.attachShadow({ mode: "open" });
+  shadowCss(root, css);
   const slots = corners.map(() => {
     const el = document.createElement("section");
     root.append(el);

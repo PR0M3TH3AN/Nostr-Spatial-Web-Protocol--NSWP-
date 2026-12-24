@@ -12412,6 +12412,19 @@ postMessage({ t: "started" });
     return away;
   }
 
+  // packages/sdk/src/shadow-css.ts
+  function shadowCss(root, css) {
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      root.adoptedStyleSheets = [sheet];
+    } catch {
+      const style = document.createElement("style");
+      style.textContent = css;
+      root.append(style);
+    }
+  }
+
   // packages/sdk/src/engine-crossing.ts
   var CSS = `
 :host { position: fixed; inset: 0; z-index: 2147482990; display: block; overflow: hidden; pointer-events: auto;
@@ -12549,15 +12562,13 @@ postMessage({ t: "started" });
       node.append(...children);
       return node;
     };
-    const style = document.createElement("style");
-    style.textContent = CSS;
+    shadowCss(root, CSS);
     const name = el2("b", "");
     const address = el2("span", "");
     const status = el2("em", "");
     const got = el2("i", "");
     const wall = (side) => el2("div", `wall ${side}`, el2("i", ""), el2("i", ""), el2("b", ""));
     const way = el2("div", "way", el2("div", "sign", name, address, status), el2("div", "line", got));
-    root.append(style);
     if (o.wormhole) {
       host.classList.add("wormhole");
       root.append(hyperspace());
@@ -76664,15 +76675,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     host.setAttribute("data-nswp", "thumb-presses");
     host.style.cssText = "position:fixed;inset:0;z-index:2147483001;pointer-events:none;display:none";
     const root = host.attachShadow({ mode: "open" });
-    try {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(THUMB_CSS);
-      root.adoptedStyleSheets = [sheet];
-    } catch {
-      const style = document.createElement("style");
-      style.textContent = THUMB_CSS;
-      root.appendChild(style);
-    }
+    shadowCss(root, THUMB_CSS);
     const parts4 = document.createElement("div");
     parts4.innerHTML = `<div class="sight" part="sight"></div><div class="pad right"><button class="second" type="button"></button><button class="first" type="button"></button></div>`;
     root.append(...parts4.childNodes);
