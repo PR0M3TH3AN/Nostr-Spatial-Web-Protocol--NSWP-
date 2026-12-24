@@ -29,7 +29,7 @@ import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
 import { resize } from "./voxel/joints.js";
-import { brushName, deletePiece, deleteRow } from "./delete-chosen.js";
+import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import {largeLimits} from "./regional-budget.js";
 import { sliderStep, withStepRows } from "./slider-steps.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
@@ -312,16 +312,18 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     c.add();
   };
   const wallHidden=()=>!room()||b.tool!=="select";
+  const gone=()=>!!b.selectedBlock?.gone?.includes(wall());
+  const noWall=()=>wallHidden()||gone();
   add({id:"fg-room-kit",icon:"room",hidden:wallHidden,
     label:()=>"Room kit · "+(b.selectedBlock?.profile??"Original"),
     act:()=>change(s=>restyle(s,b.pick!.index,cycle([...profiles,undefined],b.selectedBlock?.profile),false))});
   add({id:"fg-room-wall-side",icon:"room",hidden:wallHidden,
     label:()=>{
       const p=b.selectedBlock,w=wall();
-      return p?"Wall "+(typeof w==="number"?w+1:w)+" · "+metres(Math.round(wallLength(p,w)))+(w===front(p)?" · entrance":""):"Wall";
+      return p?"Wall "+(typeof w==="number"?w+1:w)+" · "+metres(Math.round(wallLength(p,w)))+(gone()?" · taken out":w===front(p)?" · entrance":""):"Wall";
     },act:()=>focusWall(cycle(hosts(b.selectedBlock!),wall()))});
   for(const [key,label] of [["window","Add window"],["passage","Add passage"],["pair","Flank entrance with windows"]] as const)
-    add({id:"fg-room-wall-"+key,icon:"room",label,hidden:()=>wallHidden()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cut()),
+    add({id:"fg-room-wall-"+key,icon:"room",label,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cut()),
       act:async()=>{
         const w=wall(),n=cuts().length;
         await change(s=>{
@@ -331,6 +333,18 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         });
         if(room()&&cuts().length>n)focusWall(w,n);
       }});
+  add({id:"fg-room-wall-delete",icon:"close",tone:"warn",careful:true,hidden:()=>noWall()||!!b.selectedBlock?.loft,label:"Take this wall out",
+    act:async()=>{
+      const w=wall();
+      await change(s=>deleteWall(s,b.pick!.index,w));
+      if(room())focusWall(w);
+    }});
+  add({id:"fg-room-wall-restore",icon:"room",hidden:()=>wallHidden()||!gone(),label:"Put a plain wall back",
+    act:async()=>{
+      const w=wall();
+      await change(s=>restoreWall(s,b.pick!.index,w));
+      if(room())focusWall(w);
+    }});
   const cutHidden=()=>wallHidden()||!cut();
   add({id:"fg-room-wall-cut",icon:"size",hidden:cutHidden,
     label:()=> (cut()?.sill?"Window":"Passage")+" · "+(cuts().indexOf(cut())+1)+" of "+cuts().length,
@@ -356,14 +370,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       if(room())focusWall(w);
     }});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
-  const wingHidden=()=>wallHidden()||!!b.selectedBlock?.sketch;
+  const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
   environment.slider("fg-room-wall-depth","Wing depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
   add({id:"fg-room-wall-extend",icon:"room",hidden:wingHidden,label:"Add connected wing",
     act:()=>change(s=>{
       const w=wall();
       if(typeof w==="string")extendRoom(s,b.pick!.index,w,wingDepth);
     })});
-  const bayHidden=()=>wallHidden()||!canClip(b.selectedBlock,!!b.state.joints?.some(pair=>pair.includes(b.pick!.index)));
+  const bayHidden=()=>noWall()||!canClip(b.selectedBlock,!!b.state.joints?.some(pair=>pair.includes(b.pick!.index)));
   environment.slider("fg-room-wall-span","Bay width",bayHidden,()=>bayWidth,async n=>{bayWidth=n;c.add();},12000,1500,metres);
   environment.slider("fg-room-wall-pull","Bay depth",bayHidden,()=>bayDepth,async n=>{bayDepth=n;c.add();},6000,500,metres);
   for(const [id,label,sign] of [["bay","Project bay",1],["recess","Inset bay",-1]] as const)

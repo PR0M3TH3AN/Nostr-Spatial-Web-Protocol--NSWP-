@@ -36,6 +36,7 @@ import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
 import { corners } from "./voxel/face-edit.js";
 import { hosts, type Host } from "./voxel/openings.js";
+import { nearest } from "./voxel/sketch.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
 import { BEFORE_GROUND } from "./before-ground.js";
@@ -1498,6 +1499,7 @@ export class Blockout {
           (this.hover && !this.hover.light && this.pick?.index === this.hover.index && this.handles.slide(this.ray, at)))) {
         if (this.handles.active === "move") {
           this.moving = [...connected(this.state,this.pick!.index)];
+          this.tapped = { wall: this.hover ? this.wallAt(this.hover.index, at) : undefined, was: this.wallTarget };
           this.wallTarget = undefined;
         }
         this.start = at.toArray();
@@ -1505,9 +1507,12 @@ export class Blockout {
         this.pending = this.selectedBlock;
         return true;
       }
+      const again = !!this.hover && !this.hover.light && !this.pick?.light && this.pick?.index === this.hover.index;
       this.pick = this.hover;
-      // Pointed at, the whole piece is chosen: no longer the one wall or opening from the list.
+      // Pointed at, the whole piece is chosen. A room that is chosen already gives the wall one points at, and that wall gives the room again.
+      const was = this.wallTarget;
       this.wallTarget = undefined;
+      if (again) this.chooseWall(this.wallAt(this.hover!.index, at), was);
       this.highlight();
       return false;
     }
@@ -1933,6 +1938,7 @@ export class Blockout {
     this.invalid = "";
     this.outline.material.color.setHex(0xffbb58);
     this.handles.active = undefined;
+    this.tapped = undefined;
     this.lastKnot=undefined;
     this.moving = [];
     this.ghost.visible = false;
@@ -1946,6 +1952,24 @@ export class Blockout {
     this.lightGuides.select(bulb && bulb.visible ? bulb.position : undefined,this.selectedLight);
   }
   wallTarget?:{index:number;wall:Host;cut:number};
+  /** A press on a room that is chosen already. It moves the room, or chooses one wall of it where nothing moved. */
+  private tapped?:{wall?:Host;was?:{index:number;wall:Host;cut:number}};
+  private chooseWall(wall:Host|undefined,was:typeof this.wallTarget){
+    if(wall===undefined||!this.pick||was?.index===this.pick.index&&was.wall===wall)return;
+    this.wallTarget={index:this.pick.index,wall,cut:0};
+  }
+  /** The wall of a room at this place, in metres. None on its floor or roof, or where the wall is gone. */
+  private wallAt(index:number,at:THREE.Vector3):Host|undefined{
+    const b=this.state.blocks[index],y=at.y*1000;
+    if(b?.type!=="room"||y<b.y+100||y>b.y+b.h)return;
+    const p=toPlan(b.frame,at.x*1000,at.z*1000,true),rim=corners(b),all=hosts(b);
+    let best=b.thickness/2+60,found:Host|undefined;
+    rim.forEach((a,i)=>{
+      const n=nearest(a,rim[(i+1)%rim.length],[p.x,p.z]),d=Math.hypot(n[0]-p.x,n[1]-p.z);
+      if(d<best&&!b.gone?.includes(all[i])){best=d;found=all[i];}
+    });
+    return found;
+  }
   private highlightWall(b:Block) {
     const target=this.wallTarget;
     if(!target || this.tool!=="select" || target.index!==this.pick?.index || b.type!=="room")return;
@@ -1994,6 +2018,7 @@ export class Blockout {
     const s = structuredClone(this.state);
     const b = this.pending;
     const pulled = this.handles.active;
+    const tapped = this.tapped;
     const spawn=this.draftSpawn,zone=this.draftZone;
     const error=this.traceError, plants=this.draftPlants, mark=this.draftMark;
     this.cancel();
@@ -2037,7 +2062,7 @@ export class Blockout {
     if (!b && this.sketching) throw Error("Trace a longer shape.");
     if (pulled !== undefined && b && this.pick) {
       const p = this.selectedBlock!;
-      if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) return this.state;
+      if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) { if (tapped && pulled === "move") { this.chooseWall(tapped.wall, tapped.was); this.highlight(); } return this.state; }
       if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
       return layout(s,this.halfExtent,this.maxHeightM>24);

@@ -43,7 +43,7 @@ export { SCHEMA } from "./strokes.js";
  *  17: rivers that open at their mouths (`joins` on a river), 2026-12-23.
  *  18: waters with settings of their own (`waters`), 2026-12-23. Read, kept and drawn; no tool here writes one yet.
  *  19: a light chosen by the builder (`light`): the soft one of before, or the deep one without shadows, 2026-12-23.
- *  20: rooms with walls taken out (`gone`), 2026-12-24. Read, kept and drawn; no tool here takes one out yet.
+ *  20: rooms with walls taken out (`gone`), 2026-12-24. Written since the release after that one.
  */
 export const FORMAT = 20;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
