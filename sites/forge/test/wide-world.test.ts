@@ -25,6 +25,7 @@ it("keeps an outer pond, road, forest and manual tree in world coordinates throu
   const b = editor();
   b.tool = "land";
   b.layer = "pond";
+  b.enclosePond = false;
   b.waterDepth = 750;
   b.begin(new Vector3(147, 4, -136));
   b.move(new Vector3(151, 4, -136));
