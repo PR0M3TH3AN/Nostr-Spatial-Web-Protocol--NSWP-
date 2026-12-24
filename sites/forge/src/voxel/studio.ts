@@ -2,6 +2,7 @@ import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
 import {readGone,readOpenings,type Host,type Opening} from "./openings.js";
 import {architecture} from "./architecture.js";
+import {readSkins,type Skin} from "./skins.js";
 import {readLoft,type Loft} from "./inn.js";
 import { pondBounds } from "./pond.js";
 import {largeLimits,checkRegions} from "../regional-budget.js";
@@ -41,6 +42,8 @@ export interface Block {
   openings?: Opening[];
   /** Walls taken out of a room (see `readGone`). */
   gone?: Host[];
+  /** Materials of single walls, the floor or the ceiling (see `readSkins`). */
+  skins?: Skin[];
   frame?: Frame;
   sketch?: Sketch;
   cladding?: "boards" | "stone" | "panels";
@@ -338,7 +341,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
       if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
-    const openings=readOpenings(b), gone=readGone(b);
+    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
@@ -346,6 +349,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(sketch ? { sketch } : {}),
       ...(openings ? { openings } : {}),
       ...(gone ? { gone } : {}),
+      ...(skins ? { skins } : {}),
       ...(frame ? { frame } : {}),
       ...(b.openingProfile ? {openingProfile:b.openingProfile} : {}),
       ...(b.profile ? { profile: b.profile } : {}),

@@ -176,7 +176,8 @@ export function validateClearance(s: Studio, previous?: Studio) {
   // to the sockets. Match duplicates once each, even after a block deletion.
   const kept = new Set<number>();
   if (previous) {
-    const key = (b: Block, socket: Sockets) => JSON.stringify([b, socket]);
+    // A material on a wall takes no room.
+    const key = (b: Block, socket: Sockets) => JSON.stringify([b.skins ? { ...b, skins: undefined } : b, socket]);
     const old = sockets(previous.blocks, previous.joints);
     const counts = new Map<string, number>();
     previous.blocks.forEach((b,i) => {
@@ -270,6 +271,7 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   delete wing.steps;
   delete wing.openings;
   delete wing.gone;
+  delete wing.skins;
   if(wing.loft){wing.h-=wing.loft.rise;delete wing.loft;}
   const alongX=side.endsWith("X");
   if(alongX){wing.x+=side==="+X"?source.w:-depth;wing.w=depth;}
