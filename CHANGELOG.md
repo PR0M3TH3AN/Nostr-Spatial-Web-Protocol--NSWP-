@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **"Signed in as …" never lies over a button** (`packages/sdk/src/ui/as-place.ts`). It looks at what can be pressed under it while it is up, and stands just below a world's own bar along the top. Where there is no room near the top, it is said as a line instead. A world has nothing to set.
+- **"Signed in as …" never lies over a button** (`packages/sdk/src/ui/as-place.ts`). It looks at what can be pressed under it while it is up, and stands just below a world's own bar along the top, also where that bar is in a shadow root. Where there is no room near the top, it is said as a line instead. A world has nothing to set.
 - **Forge: two open tabs keep each other's saves.** A save in a tab that had been open for longer could drop a world saved in the other one from the list,
   where the list stands in the browser's large storage. Its drawing then showed as "Not saved yet". Each save now goes onto the list as it stands.
 - **Forge: a save that stayed on this device is told.** You saved without a network, and another device saved the same world meanwhile: the newer one holds, and My Worlds says once that yours is still here. One press opens it as a world of its own.
