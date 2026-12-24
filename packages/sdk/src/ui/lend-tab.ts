@@ -45,6 +45,15 @@ export function createLending(say: (word: Record<string, unknown>) => void, cont
   let lastText = "";
   let lastAt = -Infinity;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * The conversation's id, another for each one (`about`), and the same again for one that comes back: the world keeps
+   * the two apart by it, and a message written for one is never sent to the next.
+   */
+  const conversations = new Map<string, number>();
+  const lettersId = (section: string, about: string): string => {
+    if (!conversations.has(about)) conversations.set(about, conversations.size + 1);
+    return `${section}-letters-${conversations.get(about)}`;
+  };
   /** Words on a message that couldn't even be tried, shown with the conversation until the next is sent. */
   let couldnt = "";
 
@@ -73,7 +82,7 @@ export function createLending(say: (word: Record<string, unknown>) => void, cont
     const tab: Record<string, unknown> = { id: s.id, label: s.label, ...(s.icon ? { icon: s.icon } : {}), ...(s.note ? { note: s.note } : {}), rows };
     const l = view.letters;
     if (l.ready && lent.letters()) {
-      const id = `${s.id}-letters`;
+      const id = lettersId(s.id, lent.from.letters.about());
       next.set(id, "letters");
       tab.letters = {
         id,
@@ -130,6 +139,12 @@ export function createLending(say: (word: Record<string, unknown>) => void, cont
       sayNow();
     },
     press(id, typed) {
+      // Written for a conversation that is no longer the one up here, whether the world has been told so yet or not.
+      if (lent && typed !== undefined && lent.letters() && id.startsWith(`${lent.section}-letters-`) && id !== lettersId(lent.section, lent.from.letters.about())) {
+        couldnt = "Not sent: another conversation is open now.";
+        changed();
+        return false;
+      }
       const kind = lent ? pressable.get(id) : undefined;
       if (!lent || !kind) return false;
       if (kind === "button") {

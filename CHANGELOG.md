@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The chat box keeps each side's words apart** (`packages/sdk/src/ui/chat-box.ts`). What you typed and didn't send waits with the room, the feed or
+  the conversation it was for, in the flat menu, the headset's panel and a tab the client lends. If a conversation closes while you write, the panel
+  says so. Why a line couldn't be sent now shows in the flat panel, where it was written but never seen. `controls.letters.attach` takes a `key` that
+  says which conversation it is, and `letters`, `feed` and `chat` have `about()`.
 - **"Signed in as …" never lies over a button** (`packages/sdk/src/ui/as-place.ts`). It looks at what can be pressed under it while it is up, and stands just below a world's own bar along the top, also where that bar is in a shadow root. Where there is no room near the top, it is said as a line instead. A world has nothing to set.
 - **Forge: two open tabs keep each other's saves.** A save in a tab that had been open for longer could drop a world saved in the other one from the list,
   where the list stands in the browser's large storage. Its drawing then showed as "Not saved yet". Each save now goes onto the list as it stands.
