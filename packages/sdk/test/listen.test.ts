@@ -175,6 +175,38 @@ describe("a listener that takes whole clips", () => {
     expect([got.failed.length, h.kept]).toEqual([1, 1]);
   });
 
+  it("passes on why it couldn't, has as long as it is given, and is asked one clip at a time", async () => {
+    const asked: (() => void)[] = [];
+    let name = "your computer";
+    const l = clipListener({ get name() { return name; }, stays: "yours", most: 10, transcribe: () => new Promise((_done, no) => asked.push(() => no(Object.assign(new Error("x"), { why: "language" })))) });
+    name = "your computer: laptop";
+    expect(l.name).toBe("your computer: laptop");
+    const ends: HeardEnd[] = [];
+    const start = () => l.start({ lang: "cy", onWords() {}, onEnd: (e) => ends.push(e) });
+    const first = start();
+    first.give(second(0));
+    first.finish();
+    await pass(1);
+    first.cancel();
+    // The clip called off is still at work there: the next one waits for it.
+    const next = start();
+    next.give(second(1));
+    next.finish();
+    await pass(5000);
+    expect(asked.length).toBe(1);
+    asked[0]!();
+    await pass(1);
+    expect(asked.length).toBe(2);
+    asked[1]!();
+    await pass(1);
+    expect(ends).toEqual([{ is: "failed", why: "language" }]);
+    const slow = start();
+    slow.give(second(2));
+    slow.finish();
+    await pass(12_000);
+    expect(ends[1]).toEqual({ is: "failed", why: "lost" });
+  });
+
   it("cuts speech with no pause where it is quietest, between 5 and 9 seconds", () => {
     const s = new Int16Array(12 * HEARD_RATE).fill(5000);
     s.fill(200, 6.5 * HEARD_RATE, 6.8 * HEARD_RATE);
@@ -373,6 +405,18 @@ describe("the Speak key, and the room", () => {
     r.hush(false);
     r.take(a!);
     expect(a!.enabled).toBe(true);
+  });
+
+  it("asks whoever may listen as the keyboard opens, and records nothing for it", async () => {
+    const s = set();
+    let asks = 0;
+    let found = false;
+    s.voice.add({ name: "your computer", stays: "yours", ready: async () => (asks++, found ? { is: "yes" } : { is: "no", why: "" }), start: s.l.listener.start });
+    s.voice.add({ name: "somebody's service", stays: "away", ready: () => Promise.reject(new Error("asked unasked")), start: s.l.listener.start });
+    s.voice.warm();
+    found = true;
+    await pass(1);
+    expect([asks, s.mic.open, s.hushes, s.voice.state]).toEqual([1, 0, [], "idle"]);
   });
 
   it("the browser's own recognition hushes the room too", async () => {

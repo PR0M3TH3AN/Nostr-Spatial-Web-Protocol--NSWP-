@@ -297,6 +297,8 @@ export interface Voice {
    */
   toggle(o: { onText(text: string): void; onWords?(text: string): void; say(message: string): void }): void;
   cancel(): void;
+  /** The keyboard has opened: whoever has to get ready to listen can begin to. Nothing is recorded or asked. */
+  warm(): void;
   /** Be told when the state or the sources change. Returns how to stop being told. */
   subscribe(fn: () => void): () => void;
 }
@@ -553,6 +555,9 @@ export function createVoice(
       }
       if (mayHear().length) record(to);
       else hearLive(to);
+    },
+    warm() {
+      for (const l of mayHear()) l.ready(lang).catch(() => {});
     },
     cancel() {
       const was = hearing;

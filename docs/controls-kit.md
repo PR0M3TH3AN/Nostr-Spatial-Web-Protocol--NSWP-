@@ -646,7 +646,7 @@ panels.keyboard.voice.add(clipListener({ name: "my computer", stays: "yours", tr
   keyboard closes, or as anything fails. Our worlds' page sets `panels.keyboard.voice.room = presence.speaking`: do the same in a page of
   your own.
 - **A listener of your own** is a `Listener` (`packages/sdk/src/listen.ts`): it takes 16-bit, one-channel sound at 16,000 a
-  second. `clipListener` makes one of anything that turns a clip of up to 9 seconds into words. `stays` says where the sound goes:
+  second. `clipListener` makes one of anything that turns a clip of up to 9 seconds into words, `""` where there are none. `stays` says where the sound goes:
   `"here"`, `"yours"` or `"away"`, tried in that order (`LISTEN_ORDER`), and one that sends it away only after the visitor's yes.
 - **BitBrowser** can be such a listener on the headset, from the release that has it: the kit takes it up by itself, in a page that
   isn't in a frame.

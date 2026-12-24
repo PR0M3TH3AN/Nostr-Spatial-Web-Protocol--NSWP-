@@ -37,7 +37,10 @@ export interface Listener {
   name: string;
   /** Where the sound goes: nowhere, to a computer of the visitor's own, or to somebody's service. */
   stays: "here" | "yours" | "away";
-  /** Whether it can listen now. It opens, asks and fetches nothing to answer. */
+  /**
+   * Whether it can listen now. It opens, asks and fetches nothing to answer. Asked as the keyboard opens too, so that one
+   * that has to find its computer first can begin to: "no" then, and "yes" by the time Speak is pressed.
+   */
   ready(lang: string): Promise<{ is: "yes" } | { is: "no"; why: string }>;
   start(o: { lang: string; names?: readonly string[]; onWords(w: HeardWords): void; onEnd(e: HeardEnd): void }): Listening;
 }
@@ -321,12 +324,19 @@ export function clipEnd(sound: Int16Array): number {
   return best;
 }
 
-/** A listener made of one that turns a whole clip into words: a Bridge, or the visitor's own computer. */
-export function clipListener(o: { name: string; stays: Listener["stays"]; ready?: Listener["ready"]; transcribe(sound: Int16Array, lang: string, names?: readonly string[]): Promise<string> }): Listener {
+const FAILURES: readonly HeardFailure[] = ["busy", "lost", "language", "refused", "broken"];
+/**
+ * A listener made of one that turns a whole clip into words: a Bridge, or the visitor's own computer. `transcribe` gives
+ * "" for a clip with no words in it; it is never asked about two at once. Where it can't, it throws, with `why` one of
+ * `HeardFailure` where it knows ("broken" where it doesn't say). `most`: seconds one clip may take, 30 where left out.
+ */
+export function clipListener(o: { readonly name: string; stays: Listener["stays"]; ready?: Listener["ready"]; most?: number; transcribe(sound: Int16Array, lang: string, names?: readonly string[]): Promise<string> }): Listener {
   // One clip at a time, whoever asked: the last one of a recording called off may still be at work.
   let last: Promise<unknown> = Promise.resolve();
   return {
-    name: o.name,
+    get name() {
+      return o.name;
+    },
     stays: o.stays,
     ready: o.ready ?? (async () => ({ is: "yes" })),
     start(s) {
@@ -345,7 +355,7 @@ export function clipListener(o: { name: string; stays: Listener["stays"]; ready?
       };
       // Gathering sound for a clip and working on one both take a while: said, so that it isn't given up on.
       const alive = setInterval(() => {
-        if (working && Date.now() - began > CLIP_S.most * 1000) return end({ is: "failed", why: "lost" });
+        if (working && Date.now() - began > (o.most ?? CLIP_S.most) * 1000) return end({ is: "failed", why: "lost" });
         s.onWords({ n, text: "", settled: false, upTo });
       }, CLIP_S.alive * 1000);
       const work = () => {
@@ -369,7 +379,7 @@ export function clipListener(o: { name: string; stays: Listener["stays"]; ready?
         began = Date.now();
         const mine = last.catch(() => {}).then(() => (over ? "" : o.transcribe(clip, s.lang, s.names)));
         last = mine;
-        mine.then(settle, () => end({ is: "failed", why: "broken" }));
+        mine.then(settle, (e: unknown) => end({ is: "failed", why: FAILURES.find((w) => w === (e as { why?: unknown } | null)?.why) ?? "broken" }));
       };
       return {
         give(sound) {
