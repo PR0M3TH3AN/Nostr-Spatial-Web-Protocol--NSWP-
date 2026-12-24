@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **COMBATRIG's rooms can use our TURN service** (`services/ice/`). Two players whose computers can't reach each other directly still meet there, as in every
+  world of ours. It answers exactly `https://combatrig.net` and `https://www.combatrig.net` beside bitportal.network and bitblocks.network, once the service
+  is deployed again. The limit per address, the hour a credential lasts and the stop at 800 GB a month are the same.
 - **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
   of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
   memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out
