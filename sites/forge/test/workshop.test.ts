@@ -341,3 +341,37 @@ it("builds nothing in another world that was opened while the command waited", a
   expect(t.state().blocks).toHaveLength(0);
   expect(await t.run("build", { id: "two", job: "j", steps: [wall(0)] })).toMatchObject({ ok: true });
 });
+
+it("names the part, the number and the way out when a model's part is too large", async () => {
+  const t = made(), part = { shape: "Box", finish: "Iron", x: 0, y: 40, z: 0, width: 900, height: 40, depth: 500 };
+  const place = (more: object, size?: number) => t.build("table", [wall(0), { do: "place", kind: "thing", set: { x: 0, z: 4, ...(size ? { size } : {}), parts: [part, { ...part, ...more }] } }]);
+  expect((await place({})).error).toBe("steps[1].set.parts[0].width must be 1 to 600, not 900. Millimetres at size 100. For something bigger make all numbers smaller and raise size, up to 400.");
+  part.width = 450;
+  expect((await place({ x: 500 })).error).toMatch(/parts\[1\].x must be -400 to 400, not 500/);
+  expect(await place({}, 200)).toMatchObject({ ok: true });
+  expect(commands.find((c) => c.name === "build")!.inputSchema.properties!.steps.items!.properties!.set.properties!.w.description).toMatch(/From room 3 to 64, floor 0.1 to 64, sign 0.2 to 8\.$/);
+});
+
+it("says which number is out of reach, and leaves the editor's words where none is", async () => {
+  const t = made(), room = { x: 0, z: 0, w: 6, d: 5, y: 6 };
+  const say = async (kind: string, set: object) => (await t.build("a", [wall(20), { do: "place", kind, set }])).error;
+  expect(await say("room", { ...room, w: 2 })).toMatch(/w is 2. For a room it goes from 3 to 64\.$/);
+  expect(await say("light", { x: 0, z: 0, power: 900 })).toMatch(/power is 900. For a light it goes from 0 to 300\.$/);
+  expect(await say("room", { ...room, x: 31 })).toBe("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
+  expect(t.state().blocks).toHaveLength(0);
+});
+
+it("answers a wish for a wider door with the walls that have room for one, and they do", async () => {
+  const t = made(), windows = [{ wall: "+X", offset: 0, w: 1.2, h: 1.2, sill: 0.9 }], cut = (wall: string, offset: number, w: number) => ({ wall, offset, w, h: 2.2, sill: 0 });
+  const [hut] = (await t.build("hut", [{ do: "place", kind: "room", set: { x: 0, z: 0, w: 6, d: 5, y: 6, openings: windows } }])).pieces as string[];
+  const wish = (...more: object[]) => t.run("build", { job: "hut", try: true, steps: [{ do: "change", piece: hut, set: { openings: [...windows, ...more] } }] });
+  // As the first agent tried it, on both sides of the entrance.
+  for (const at of [-1.6, 1.6]) expect((await wish(cut("+Z", at, 1.6))).error).toBe(
+    "Opening 2 on wall +Z is too close to the entrance, which keeps the middle 1.5 m of its wall and 45 cm beside it. There is room for a passage in the middle of -Z (up to 5 m wide), -X (up to 4 m wide).");
+  expect(await wish(cut("-Z", 0, 5))).toMatchObject({ ok: true });
+  expect(await wish(cut("-X", 0, 4))).toMatchObject({ ok: true });
+  // Two openings in each other's way have nothing to do with the entrance.
+  expect((await wish(cut("-Z", 0, 2), cut("-Z", 1.5, 1))).error).toMatch(/^Opening 3 on wall -Z needs more room between frames or corners\. There is room .* -X \(up to 4 m wide\)\.$/);
+  // Nothing is promised for a room whose walls lead into another.
+  expect((await wish(cut("-Z", 0, 2), cut("-X", 0, 2), cut("+Z", 1.6, 1.6))).error).toMatch(/Every other wall has an opening already/);
+});
