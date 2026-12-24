@@ -3,16 +3,19 @@
 - **Asked:** 2026-12-23, by the owner: "also the keyboard in th forge and bitportal menues needs lots of work." And the same evening,
   from the Forge in the headset: "bitportal needs an integrated keyboard withreliable voice dictation built right into kit. this one in
   world space sucks." The picture showed the kit's keyboard slanted to the left, half behind the map, away from the menu.
+  A minute later, with a picture of the wrist menu: "it should look like and intigrate with the bitportal menus."
 - **Who:** the NSWP builder, in the kit, so that every world, the Forge and BitPortal get it at once. BitBrowser and BitAgents for
   listening. The Forge says which of its rows are numbers, colours or names.
 - **State (2026-12-23):** planned and drawn; building begins, first in kit 0.180.0. How pages listen is being worked out.
 
 ## The keyboard
 
-- **It belongs to the page you write in.** It comes up right under that page, faces you squarely, moves along with the menu and goes with
-  it. It is never left standing in the world.
+- **It is part of the menu.** The keys are the lower part of the menu's own sheet, with one edge round both. The menu comes forward to
+  face you while you type, and goes back to the arm after. Nothing is left standing in the world.
+- **It looks like the menu,** from the same values: dark sheet, light edges, white light on what you point at. A world's theme colours both.
 - **One size everywhere,** letters 5° wide. The Forge's small one on the wrist (1.3°) goes.
-- **Your words stand right above the keys,** with a cursor, and it opens with what the field holds now.
+- **One field.** You type into the menu's own field, which moves to stand right above the keys, with a cursor. It opens with what the
+  field holds now.
 - **Presses count:** the key under the hand when the trigger goes down is typed at once, there are no gaps, each hand has its own white
   edge, and delete repeats while held.
 - **The keys fit the question:** a number pad for numbers, and the green key says Send, Save or Search.
