@@ -20,6 +20,25 @@ The orchestrator put four choices to them. The answer: **"Yes to all."**
 Still standing from [selling in its final form](selling-in-its-final-form.md): BitPortal is the seller and makers are payees, 8% on what BitPortal
 lists, a maker may offer a share to the world a thing was sold in, no share of a tip, ecash by default, try first in place of refunds.
 
+## What matters most: buying is clear
+
+**The owner, 24 December 2026:** "The UI/UX for all things purchaseable is the most important thing. Knowing when something is paid, how to pay
+for it, when you have succesful paid for something and where you know where is goes and how it can be used after you own it."
+
+So every kind of thing, in BitRoad, in BitPortal, in a world and in the Forge, on a computer, on a phone and in VR, answers five questions without
+the person having to look for the answer:
+
+| | The person asks | What they see |
+|---|---|---|
+| 1 | Does this cost something? | The price on the thing itself, before they touch it or walk in. Free things look free. The same sign everywhere |
+| 2 | How do I pay? | One Buy button; then the whole price, what they have, what is missing and how to add it. They come back to the same place |
+| 3 | Did it work? | "It's yours", at once, seen and heard, and felt in VR. While it isn't certain: that it isn't, whether sats have left, and that they shouldn't press again |
+| 4 | Where did it go? | Named in the same moment, with a button that goes there: worn, in the Bag, a door that is now open. Always in "Yours", on every device |
+| 5 | What can I do with it? | The next step as a button: "Wear it", "Go in", "Hold it", "Use it in the Forge". How long it lasts, and where it works and where it doesn't |
+
+**A kind of thing goes on sale only when all five are answered for it,** and somebody new has bought one on a phone and in VR without help.
+Not enough sats, a payment that waits, a second press, a closed page and a second device are part of the design, not left for later.
+
 ## One way to sell, whatever is sold
 
 One signed listing, one Buy button, one receipt, one "Yours", one place where a maker sees sales. A new kind of thing adds only what its
