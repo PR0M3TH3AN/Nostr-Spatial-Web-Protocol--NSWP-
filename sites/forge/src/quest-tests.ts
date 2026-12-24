@@ -151,7 +151,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
   /** As it is said: the smaller-picture test is three pages long, and says which this is. */
   const called = (test: Walk) => names[test] + (long(test) && part > 1 ? ", part " + part + " of " + pages + "," : "");
   /** What to do, before it starts. */
-  const ask = (test: Walk) => test === "shadows" ? (part === 1 ? "Two parts, about five minutes in all. The sun's shadows go on and off by themselves, and the picture may stand still for a moment. Don't open Agents until both are done. Look straight ahead and hold your head still in each view. "
+  const ask = (test: Walk) => test === "shadows" ? (part === 1 ? "Two parts, about five minutes in all. The sun's shadows go on and off by themselves. Bellwater is overcast, so you hardly see them there; in the second part you will. The picture may stand still for a moment. Don't open Agents until both are done. Look straight ahead and hold your head still in each view. "
     : "Look straight ahead and hold your head still again. ") : test === "costs" ? (part === 1 ? "Four parts, about eight minutes in all. Parts of the picture go missing or look wrong on purpose. Don't open Agents until all are done. Look straight ahead and hold your head still in each view. "
     : "Look straight ahead and hold your head still again. " + (costPages[part - 1]!.size < 1 ? "This part looks blurrier on purpose. "
       : goneS(costPages[part - 1]!) ? "For about a minute the world goes away and you see only a plain color. That's part of the test. " : "The picture will look wrong at times, on purpose. ")) : test !== "size" ? "Look straight ahead and touch nothing. " :
