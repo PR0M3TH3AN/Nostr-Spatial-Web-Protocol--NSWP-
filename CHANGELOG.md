@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a performance test opens at the first press.** The browser could ask "Leave site?" when a test opened, between its parts and on the way back. In a headset nobody may see that question, and the page stayed where it was. Now nothing is asked, and what you were building is kept on the device first. If a test can't open, the reason stands beside the tests until your next press.
 - **A world's code files are asked for together** (`packages/core/src/preload-code.ts`, `scripts/build-sites.mjs`). Each world's page names the files its script starts with, so a browser asks for them with that script and not after it: one wait on the line less at every visit. `loadedAtStart` and `preloadCode` do the same for a build of your own ([`docs/add-your-site.md`](docs/add-your-site.md)). They are still served `no-cache`.
 
 ## 0.179.0
