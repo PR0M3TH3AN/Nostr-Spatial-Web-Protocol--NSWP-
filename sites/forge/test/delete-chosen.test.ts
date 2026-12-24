@@ -2,7 +2,9 @@ import { expect, it, vi } from "vitest";
 import { carefulRow } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "../src/forge.js";
-import { chosen, deletePiece, deleteRow } from "../src/delete-chosen.js";
+import { chosen, deletePiece, deleteRow, deleteWall, restoreWall } from "../src/delete-chosen.js";
+import { Group, MeshBasicMaterial, Scene, Vector3 } from "three";
+import { Blockout } from "../src/blockout.js";
 import { layout, studio, type Block, type Studio } from "../src/voxel/studio.js";
 
 const block = (type: Block["type"], x: number, z: number, w: number, d: number): Block => ({ type, x, y: 4000, z, w, d, h: 3000, thickness: 200, finish: "gray" });
@@ -53,8 +55,10 @@ it("names what is chosen, and nothing where nothing is", () => {
   const cut = { wall: "+Z", offset: 0, width: 1000, sill: 900, height: 1200 }, room = { ...s.blocks[2], openings: [cut] };
   expect(name({ selectedBlock: room, pick: { index: 2 } })).toBe("room");
   expect(name({ selectedBlock: room, pick: { index: 2 }, wallTarget: { index: 2, wall: "+Z", cut: 0 } })).toBe("window");
+  expect(name({ selectedBlock: room, pick: { index: 2 }, wallTarget: { index: 2, wall: "+Z", cut: -1 } })).toBe("wall");
   const one = chosen(forge(s, { selectedBlock: s.blocks[2], pick: { index: 2 }, wallTarget: { index: 2, wall: "+X", cut: 0 } }));
-  expect([one?.name, one?.row, !!one?.no]).toEqual(["wall", undefined, true]);
+  expect(one).toEqual({ name: "wall", row: "fg-room-wall-delete" });
+  expect(name({ selectedBlock: { ...s.blocks[2], gone: ["+X"] }, pick: { index: 2 }, wallTarget: { index: 2, wall: "+X", cut: 0 } })).toBeUndefined();
   expect(chosen({ ...forge(s, { selectedBlock: s.blocks[0] }), playing: true } as unknown as Forge)).toBeUndefined();
 });
 
@@ -68,13 +72,78 @@ it("runs that thing's own removal once and says how to get it back", async () =>
   await row.act();
   expect(own).toHaveBeenCalledTimes(1);
   expect(say).toHaveBeenCalledWith("Wall deleted · Undo brings it back");
-  // One wall of a room: said in words, and nothing goes, least of all the room.
-  say.mockClear(); own.mockClear();
-  const room = forge(world(), { selectedBlock: s.blocks[2], pick: { index: 2 }, wallTarget: { index: 2, wall: "+X", cut: 0 } }), change = vi.fn();
-  await deleteRow(room, [{ id: "fg-build-delete", act: own } as unknown as UiAction], change, say).act();
-  expect([own.mock.calls.length, change.mock.calls.length, say.mock.calls.length]).toEqual([0, 0, 1]);
+  // One wall of a room: its own row, never the room's.
+  own.mockClear();
+  const room = forge(world(), { selectedBlock: s.blocks[2], pick: { index: 2 }, wallTarget: { index: 2, wall: "+X", cut: 0 } }), one = vi.fn(async () => {});
+  await deleteRow(room, [{ id: "fg-build-delete", act: own }, { id: "fg-room-wall-delete", act: one }] as unknown as UiAction[], vi.fn(), say).act();
+  expect([own.mock.calls.length, one.mock.calls.length]).toEqual([0, 1]);
   // One the world refused says nothing of its own: the refusal has its words.
   say.mockClear(); const kept = deleteRow(f, [{ id: "fg-build-delete", act: async () => {} } as unknown as UiAction], vi.fn(), say);
   await kept.act();
   expect(say).not.toHaveBeenCalled();
+});
+
+it("takes one wall out of a room with its windows and signs, and puts it back plain", () => {
+  const s = world(), cut = (wall: "+Z" | "-Z") => ({ wall, offset: 0, width: 1000, sill: 900, height: 1200 });
+  s.blocks[2].openings = [cut("+Z"), cut("-Z")];
+  s.signs = [{ id: "front", x: 13000, y: 5500, z: 5780 }, { id: "back", x: 13000, y: 5500, z: 220 }, { id: "corner", x: 15900, y: 5500, z: 5900 }, { id: "inside", x: 13000, y: 4200, z: 3000 }] as never;
+  deleteWall(s, 2, "+Z");
+  expect(s.blocks[2]).toMatchObject({ gone: ["+Z"], openings: [cut("-Z")] });
+  expect(s.signs!.map((p) => p.id)).toEqual(["back", "corner", "inside"]);
+  expect(layout({ ...s, signs: undefined }).blocks[2].gone).toEqual(["+Z"]);
+  deleteWall(s, 2, "-Z");
+  expect(s.blocks[2]).toMatchObject({ gone: ["-Z", "+Z"] });
+  expect("openings" in s.blocks[2]).toBe(false);
+  deleteWall(s, 2, "+X");
+  // The last one stays: that is the room.
+  expect(() => deleteWall(s, 2, "-X")).toThrow("Keep at least one wall, or delete the room.");
+  for (const wall of ["+X", "+Z", "-Z"] as const) restoreWall(s, 2, wall);
+  expect("gone" in s.blocks[2]).toBe(false);
+  s.blocks[2].loft = { rise: 3000 } as never;
+  expect(() => deleteWall(s, 2, "+X")).toThrow("upper floor");
+});
+
+it("pointing at a chosen room chooses the wall there, and once more the room", () => {
+  const b = new Blockout(new Scene(), new Group(), new MeshBasicMaterial()), room = block("room", 0, 0, 6000, 6000);
+  b.apply(layout({ ...studio(), blocks: [room, block("room", 12000, 0, 6000, 6000)] }));
+  b.tool = "select";
+  // From the front, level (no drag is possible along such a ray), and from above, where a press can also move the room.
+  for (const from of [new Vector3(1, 6, -5), new Vector3(1, 9, -5)]) {
+    const press = (x: number, y: number) => {
+      const to = new Vector3(x, y, 0), at = b.aim(from.clone(), to.sub(from).normalize(), null, false)!.clone();
+      b.begin(at);
+      if (b.drawing) b.apply(b.finishDrag());
+    };
+    b.pick = null; b.wallTarget = undefined;
+    press(1, 6);
+    expect([b.pick, b.wallTarget]).toEqual([{ index: 0, light: false }, undefined]);
+    press(1, 6);
+    expect(b.wallTarget).toMatchObject({ index: 0, wall: "-Z" });
+    expect(chosen({ blockout: b, displays: {}, fx: {}, panel: "build" } as unknown as Forge)?.name).toBe("wall");
+    press(1, 6);
+    expect(b.wallTarget).toBeUndefined();
+    expect(chosen({ blockout: b, displays: {}, fx: {}, panel: "build" } as unknown as Forge)?.name).toBe("room");
+  }
+  expect(b.state.blocks[0]).toMatchObject({ x: 0, z: 0 });
+});
+
+it("a press on a wall's resize dot chooses that wall, and a pull still moves it", () => {
+  const b = new Blockout(new Scene(), new Group(), new MeshBasicMaterial());
+  b.apply(layout({ ...studio(), blocks: [block("room", 0, 0, 6000, 6000)] }));
+  b.tool = "select";
+  b.pick = { index: 0, light: false }; b.apply(b.state);
+  const down = new Vector3(0, -1, 0), press = (x: number, z: number, to?: [number, number]) => {
+    const aim = (u: number, v: number) => b.aim(new Vector3(u, 40, v), down, null, false)!.clone();
+    b.begin(aim(x, z));
+    if (to) b.move(aim(...to));
+    b.apply(b.finishDrag());
+  };
+  press(3, 6);
+  expect(b.wallTarget).toMatchObject({ index: 0, wall: "+Z" });
+  press(6, 3);
+  expect(b.wallTarget).toMatchObject({ index: 0, wall: "+X" });
+  press(6, 3);
+  expect(b.wallTarget).toBeUndefined();
+  press(6, 3, [7, 3]);
+  expect([b.wallTarget, b.state.blocks[0].w]).toEqual([undefined, 7000]);
 });
