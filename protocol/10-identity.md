@@ -646,6 +646,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `pay`, with `invoice`: a Lightning invoice the world made | `asking` at once; then, under the same `id`, `paid`, with `preimage` where there is one, or `refused` ("Asking the person", below) |
 | `file-save`, with `name`, `type`, `bytes`, and `private` (true unless said) | `asking` at once; then, under the same `id`, `file-saved` with `name`, `size`, `private`, and `url` for a public file; or `refused` ("Asking the person", below) |
 | `file-save-batch`, with `title` (one plain line, 120 characters at most), `files`: each `name`, `type` and `bytes`, all public; and `post: true` where a note follows | `asking` at once; then, under the same `id`, `files-saving` with `done` and `total` after each file, and `files-saved` with `files`, each `sha256`, `url` and `size` and `already: true` where the person's files held it before, in the order asked; with `partial: true` and `reason` where only some were saved; or `refused` ("Many files at one press", below) |
+| `own-put`, `own-list`, `own-get`, `own-name`, `own-remove` | This site's own folder among the visitor's files, once they allowed `own-files` ("A site's own folder", below) |
 | `file-pick` | `asking` at once; then, under the same `id`, `file` with `name`, `type`, `bytes`, and `url` for a public file; or `refused` ("Asking the person", below) |
 | `tip`, with `sats`, and `to` (a person's key) or nobody (this world itself) | `asking` at once; then, under the same `id`, `paid`, or `refused` ("Tips, buying, and receipts", below) |
 | `buy`, with `listing`: a listing's coordinate | `asking` at once; then, under the same `id`, `bought` with `receipt`, `delivery` where something is released, and `proof` where the service signed one ("A proof's form", below); `unconfirmed`, with `order` where it is known; or `refused` ("Tips, buying, and receipts", below) |
@@ -723,6 +724,7 @@ trust is given to, and how, is the visitor's:
   |---|---|---|
   | `follows` | "Change who you follow" | Follow and unfollow people for them, one at a time, with `follow` |
   | `messages` | "Send and read your private messages" | Have a message to one person written and sealed (`seal`), have one that was sent to them opened (`unwrap`), and have the list of where their messages reach them signed (`reach`) |
+  | `own-files` | "Save its files in your files, in a folder of its own" | Keep private files in a folder it made, and list, open, name and bin those, with no question at each ("A site's own folder", below) |
 
 - **The visitor is shown it in their signer's own window,** the same one
   that unlocks it, in the signer's words, for that one world. `want`
@@ -908,6 +910,67 @@ always will. A world can put them to the visitor instead:
   world sign a careful kind without the visitor reading it on their own
   sign-in address's page, except where the visitor chose otherwise on that
   page: the VR way, below.
+
+### A site's own folder
+
+**Status:** the kit's half is implemented (`signer.own`, `useOwnFiles`;
+`packages/core/src/own-files.ts`, `packages/sdk/src/own-files.ts`), tried
+with a stand-in for the signer. BitLogin's half is being built. Until a
+signer offers `own-files`, `signer.own` is null and nothing changes.
+
+A site that saves large things often (the Forge's worlds) can't ask at each
+save. The visitor allows `own-files` once, on their sign-in address's own
+page, for that one address and on all their devices, until they take it
+back. The site then keeps private files in folders it made: one for each
+`key`, a world, with that world's versions in it. It never sees, lists or
+touches a file it didn't make, can't make one public, pay a server or
+choose one, and deletes nothing for good.
+
+- **Offered and allowed** as in "Asking for more": `own-files` in `offers`
+  says this signer has the calls, in `more` that the visitor allowed them.
+  A kit asks for it only of a signer whose `offers` has it. A guest, and a
+  headset's own key, have no such folder.
+- **Never drawn by a world,** in VR neither. In a headset it is allowed on
+  the phone, at the sign-in, or in a window the browser shows over the
+  world.
+
+| From the site | The signer answers |
+|---|---|
+| `own-put`, with `key`, `name`, `bytes`, `type`; and `open`, `checkpoint`, `uses`, `base` where they apply | `own-saving` with `step` (`sending`, `checking`, `listing`) at once, at each step and again while one lasts; then `own-saved` with `file`, `sha256`, `size`, `at`, `listed`, `servers`, and `room`, `today` and `already: true` where they apply |
+| `own-list` | `own-worlds` with `worlds`: each `key`, `name`, `versions`, `size`, `at` |
+| `own-list`, with `key` | `own-versions` with `key`, `name` and `versions`: each `file`, `sha256`, `size`, `at`, `listed`, and `checkpoint`, `uses`, `base`, `sealed` where they apply |
+| `own-get`, with `file` | `file` with `name`, `type`, `bytes` |
+| `own-name`, with `file` and `name` | `own-done`: a checkpoint of that name; with an empty one, an ordinary version again |
+| `own-remove`, with `file` | `own-done`: it is in the visitor's bin |
+
+- **What the fields are.** `file` is an id, 1 to 80 of `A-Z a-z 0-9 _ -`;
+  `key` the same, 1 to 64, and never changes. `at` is in Unix seconds.
+  `sha256` and `size` are of the bytes the site gave, not of the sealed
+  ones. `listed` says whether the record naming the file has reached a
+  relay. `room` and `today` are each `used` and `of`: bytes, and saves.
+- **A version may need earlier files.** `uses` names every one of them
+  directly, never "that version and whatever it uses". The signer keeps a
+  file for as long as any version needs it. Where one is gone it answers
+  `refused` with `why: "missing"` and the ids in `files`.
+- **No branches unseen.** `base` is the version this one was made from. If
+  the newest version is neither that one nor one it was made from, nothing
+  is saved, and the answer is `refused` with `why: "newer"` and the newest
+  one's id in `files`. The site asks the person. A kit never tries again
+  with another `base` by itself.
+- **Handing the same save over again is safe:** the same bytes with the
+  same `base` are answered with the version that is there, `already: true`,
+  before `newer` is looked at.
+- **`sealed`** names a key other than the person's own. A site that meets
+  one it doesn't know says so and doesn't open the file.
+- **A no** is `refused` with `why`: `not-allowed`, `signed-out`,
+  `no-server`, `unreachable`, `full`, `folders-full`, `too-many-today`,
+  `too-big`, `payment-needed`, `server-refused`, `unread`, `slow`,
+  `not-found`, `missing`, `newer`, or `unclear`: the bytes went out, and how
+  it ended isn't known. It may carry `room`, `today`, `limit` (bytes),
+  `after` (seconds from now) and `files`.
+- **Not knowing isn't a no.** Where nothing is heard for ten seconds, or no
+  next word for two minutes, a site says that it doesn't know, and looks for
+  the file's `sha256` in the list before it says anything was lost.
 
 ### The VR way: the questions drawn in VR
 

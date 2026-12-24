@@ -1005,6 +1005,7 @@ export { createProfiles, readProfile, type Profile, type Profiles } from "./prof
 export { createPeople, type FollowHand, type FollowResult, type FollowWhy, type People, type PeopleOptions } from "./people.js";
 export { askOwn, askSoon, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
 export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type BuyAnswer, type ItemAsked, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
+export { allowOwnFilesWords, OWN_FILES_WAIT, type OwnFilePut, type OwnFiles, type OwnFilesNo, type OwnRefused, type OwnUnknown } from "./own-files.js";
 export { PAY_UNHEARD, type PayAnswer } from "./pay-answer.js";
 export { publishLook, type PublishedLook, type PublishLookOptions, type PublishLookRefusal } from "./publish-look.js";
 export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publish-item.js";

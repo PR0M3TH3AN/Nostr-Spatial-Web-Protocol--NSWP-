@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A site can keep its large saves in a folder of its own among its visitor's files, once their sign-in offers it** (`signer.own`, `signer.useOwnFiles`;
+  `packages/sdk/src/own-files.ts`, `protocol/10-identity.md`). Allowed once, it then saves with no question at each save. A version may build on earlier
+  files, and one that would pass over a newer version from another device isn't saved: the site is told, and asks. Nothing changes until BitLogin's half is live.
 - **Forge: two open tabs keep each other's saves.** A save in a tab that had been open for longer could drop a world saved in the other one from the list,
   where the list stands in the browser's large storage. Its drawing then showed as "Not saved yet". Each save now goes onto the list as it stands.
 - **Forge: a save that stayed on this device is told.** You saved without a network, and another device saved the same world meanwhile: the newer one holds, and My Worlds says once that yours is still here. One press opens it as a world of its own.
