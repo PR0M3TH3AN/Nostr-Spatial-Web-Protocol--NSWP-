@@ -71,6 +71,8 @@ export interface WorldKit {
   /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
   editingBlocked?(allowPalette?: boolean): boolean;
   editorPaletteOpen?(): boolean;
+  /** The section the headset's menu shows, by its id, or "" while it is put away. */
+  headsetSection?(): string;
   /** Register controller listeners before immersive arrival attaches the session. */
   editorXR?(): THREE.WebXRManager;
   /** When this frame began (`performance.now()`): before hands, panels, doors and people, not when the world's turn comes. */
@@ -1121,6 +1123,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     get comfort() { return input?.comfort; },
     editorPaletteOpen: () => paletteOpen(),
+    headsetSection: () => xrConsole.section,
     editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
     ...(cfg.site==="forge" && cfg.roomPresence===false ? {
       shiftDistrict(dx:number,dz:number){

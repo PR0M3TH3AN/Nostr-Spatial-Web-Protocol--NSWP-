@@ -184,22 +184,20 @@ describe("the page", () => {
     expect(p.trial.state).toBe("done");
   });
 
-  it("is one row in a menu, there only where something can listen, and closed it keeps nothing", async () => {
-    const shown = (t: ReturnType<typeof createSpeakTrial>) => t.rows("play").filter((r) => !(typeof r.hidden === "function" ? r.hidden() : r.hidden)).map((r) => (typeof r.label === "function" ? r.label() : r.label));
-    expect(shown(createSpeakTrial({ listeners: () => [] }))).toEqual([]);
-    expect(shown(createSpeakTrial({ listeners: () => [{ ...listener("a service", said), stays: "away" }] }))).toEqual([]);
-    const p = setUp([listener("this headset", said)]);
-    expect(shown(p.trial)).toEqual(["Speech trial · about 2 minutes", "Nothing leaves your device without a press."]);
-    const opener = p.trial.rows("play").find((r) => r.id === "speak-trial")!;
-    void opener.act("");
-    expect(shown(p.trial)).toEqual(["Close the speech trial", expect.stringContaining("Your voice stays here."), "Start reading"]);
+  it("stops at once when they go elsewhere, keeps what was read and begins nothing by itself", async () => {
+    const l = listener("this headset", said);
+    const p = setUp([l]);
     await p.trial.start();
     p.read(3);
-    void opener.act("");
-    expect(p.trial.read).toBe(0);
+    p.trial.away();
     expect(p.closed).toBe(1);
     expect(room.hushed).toEqual([true, false]);
-    expect(shown(p.trial)).toHaveLength(2);
+    expect([p.trial.state, p.trial.read, l.given.length]).toEqual(["done", 3, 0]);
+    p.trial.away();
+    expect(p.closed).toBe(1);
+    await p.trial.start();
+    p.trial.away();
+    expect([p.trial.state, p.closed]).toEqual(["idle", 2]);
   });
 
   it("fetches nothing before its own row is pressed", async () => {

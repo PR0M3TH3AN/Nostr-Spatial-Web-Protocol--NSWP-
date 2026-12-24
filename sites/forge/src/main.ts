@@ -43,6 +43,7 @@ import { drawSmall, partsBefore } from "./size-test.js";
 import { entryPoint, defaultEntrance } from "./entities.js";
 declare const __forgeErrorSharing: boolean;
 import { countPublicVisit } from "./usage.js";
+import { offerSpeechTrial } from "./speech-trial.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
@@ -413,6 +414,7 @@ void startWorld({
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
         if (level || stress) countPublicVisit(kit, level?.slug, stress);
+        offerSpeechTrial(kit);
       })
       .catch((err) => {
         if(highlands) console.error(err);
