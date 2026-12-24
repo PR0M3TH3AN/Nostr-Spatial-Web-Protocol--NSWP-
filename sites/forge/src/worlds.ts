@@ -17,7 +17,7 @@ import {defaultMotion, type Motion} from "./motion.js";
 import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
-import { device } from "./device.js";
+import { device, moveOld, near } from "./device.js";
 import { isTestMap } from "./test-maps.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
@@ -35,7 +35,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
 import { Late, Signings, unconfirmed, Unsent, type Wanted, Full, Today } from "./sending.js";
-import { allThatMayGo, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
+import { allThatMayGo, daysLeft, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { isHex64 } from "@nswp/core";
 import {
   checked,
@@ -47,6 +47,7 @@ import {
   merge,
   title,
   deleted,
+  BACK_DAYS,
   deleteQuestion,
   lookedWords,
   plural,
@@ -103,8 +104,28 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     openDoors: Door[] | undefined;
   // What the account let go and keeps by hand, as last read; the older versions that would go now; whether the owner is
   // being asked, and whether they said not now.
-  let older: Older | undefined, going: Entry[] = [], makingRoom = false, notNow = false;
+  let older: Older | undefined, going: Entry[] = [], earlier = 0, makingRoom = false, notNow = false;
   const binned = () => deleted(rows, marks);
+  // One that never left this device has no limit.
+  const inAccount = (m: Mark) => { const own = rows.filter((r) => r.world === m.world); return !own.length || own.some((r) => r.event); };
+  const daysWords = (m: Mark) => {
+    const n = who && inAccount(m) ? daysLeft(m.at, older) : undefined;
+    return n === undefined ? "" : n ? " · " + plural(n, "day") + " left" : " · may make room for new saves";
+  };
+  /** Deleted worlds are on show, with the words about the days: from the first time on these count. A save goes first. */
+  async function startDays() {
+    const owner = who;
+    if (!owner || !signed() || busy || !older || older.limit || !binned().some(inAccount)) return;
+    await alone(owner, async () => {
+      check(owner);
+      const cloud = connect();
+      await cloud.index();
+      await cloud.startDays();
+      check(owner);
+      older = cloud.older ?? older;
+    }, 0);
+    c.add();
+  }
   // Drawings on this device that no list shows, and the one somebody is asked about before it is deleted.
   let drafts: Draft[] = [], dropping: Draft | undefined, searched = 0;
   const search = draftSearch();
@@ -150,6 +171,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     say("Deleted the drawing from this device");
   });
   f.reviewWorld = () => active?.world ?? level?.world ?? null;
+  f.reviewAbout = () => {
+    const world = f.reviewWorld();
+    return { name: active?.name ?? level?.name ?? null, versions: world ? rows.filter((r) => r.world === world) : [] };
+  };
   let publishSize = "";
   let parts: Pending[] = [], pins: Pin[] = [];
   // Only remember previously confirmed public files during this account's visit.
@@ -245,6 +270,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function refresh() {
     const owner = who;
     await device.prepare(localPrefix(owner));
+    await near.ready;
     check(owner);
     if (!level && !active) {
       try {
@@ -296,7 +322,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     cloud.device = thisDevice(localStorage, localPrefix(who));
     cloud.open = () => new Set([active?.root, f.root, level?.root].filter((r): r is string => !!r));
     try {
-      const all: unknown = JSON.parse(localStorage.getItem(name) ?? "[]");
+      const all: unknown = JSON.parse(near.getItem(name) ?? "[]");
       cloud.kept = (Array.isArray(all) ? all : []).filter((k: Kept) => k && isHex64(k.event) && Number.isSafeInteger(k.at) && (k.name === null || !!title(k.name)));
     } catch {
       /* Only what the account says is known. */
@@ -309,7 +335,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!cloud.older) return;
     older = cloud.older;
     try {
-      localStorage.setItem(localPrefix(owner) + "kept", JSON.stringify(older.kept));
+      near.setItem(localPrefix(owner) + "kept", JSON.stringify(older.kept));
     } catch {
       /* The account has them. */
     }
@@ -320,8 +346,26 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       rows = released(rows, gone, here);
       await library().release(gone, here).catch(() => {});
     }
-    going = cloud.device && !older.agreed ? allThatMayGo(living(rows, marks), older, cloud.open()) : [];
-    if (!going.length) makingRoom = false;
+    offer(cloud);
+  }
+  /** What could make room if the owner said yes: too many versions, or, where BitRelay is full, the earlier days. */
+  function offer(cloud: Cloud) {
+    const all = living(rows, marks), may = older && cloud.device;
+    going = may && !older!.agreed ? allThatMayGo(all, older!, cloud.open()) : [];
+    earlier = may && !older!.earlier && isFull() ? allThatMayGo(all, older!, cloud.open(), 0).length : 0;
+    if (!offered()) makingRoom = false;
+  }
+  const offered = () => going.length > 0 || earlier > 0;
+  /** Whether BitRelay said at the last save that the account is full there. This device remembers it. */
+  const isFull = () => { try { return !!near.getItem(localPrefix(who) + "full"); } catch { return false; } };
+  function heardFull(cloud: Cloud) {
+    try {
+      if (cloud.bitrelay === "full") near.setItem(localPrefix(who) + "full", "1");
+      // In the place of an older one there is room in a full account, too: that says nothing.
+      else if (!cloud.bitrelay && !cloud.inPlace) near.removeItem(localPrefix(who) + "full");
+    } catch {
+      /* Asked after the next save, then. */
+    }
   }
   function makeRoom() {
     const asked = new Set(going.map((r) => r.event!));
@@ -331,7 +375,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner);
       await alone(owner!, async () => {
         check(owner);
-        const cloud = connect(), n = await cloud.makeRoom(asked);
+        const cloud = connect(), n = await cloud.makeRoom(asked, isFull());
         check(owner);
         await settle(cloud);
         check(owner);
@@ -339,7 +383,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         // One that waits for room can go in their place a little later.
         tries = 0;
         goOnSending(320);
-        say(plural(n, "older version") + " let go · New saves take their place");
+        say(n ? plural(n, "older version") + " let go · New saves take their place" : "Older versions make room for new ones from now on");
       });
     });
   }
@@ -368,6 +412,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return run("Deleting " + row.name + "…", async () => {
       await hold();
       const owner = who, at = Math.max(Date.now(), ...rows.filter((r) => r.world === row.world).map((r) => r.date));
+      let own = false;
       // One whose first save is on its way may be in the account by now.
       const begun = signed() && !!unsent(owner!).of(row.world) && (await new Cloud(signer).index().catch(() => [])).some((r) => r.world === row.world);
       check(owner);
@@ -375,6 +420,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         if (!signed()) throw Error("Sign in first. This world is in your account too.");
         const cloud = connect(), remote = await cloud.remove(row.world, rows);
         check(owner);
+        own = true;
+        older = cloud.older ?? older;
         rows = merge(rows, remote);
         await heed(cloud.marks);
       } else {
@@ -387,7 +434,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // What is on screen stays, and is a new world from here on.
       if (active?.world === row.world) active = undefined;
       reset();
-      say("Deleted " + row.name + " · Deleted worlds can bring it back");
+      say("Deleted " + row.name + " · Deleted worlds can bring it back" + (own ? " for " + BACK_DAYS + " days" : ""));
     });
   }
   function bringBack(mark: Mark) {
@@ -505,7 +552,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   // Saves go to the account while building goes on, one after the other. What the account hasn't confirmed goes on by
   // itself: a while after it stopped, and on the next visit.
-  const unsent = (owner: string) => new Unsent({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) },
+  const unsent = (owner: string) => new Unsent(near,
     localPrefix(owner) + "sending");
   /** Versions on their way, by root, and those of them this device had no room for. */
   const inHand = new Map<string, Document>(), noRoom = new Set<string>(), gaps = [15, 45, 120, 300];
@@ -534,12 +581,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return ran;
   }
   /** What helps when there is no room: letting older versions go, or some of those kept by hand. */
-  const roomHint = () => going.length ? " My Worlds → Make room." : older?.agreed && older.kept.filter((k) => k.name !== null).length >= 5 ? " The versions you named take room too." : "";
+  const roomHint = (cloud?: Cloud) => offered() ? " My Worlds → Make room." : cloud?.madeWay ? " The next one takes the place of an older one." : older?.agreed && older.kept.filter((k) => k.name !== null).length >= 5 ? " The versions you named take room too." : older?.earlier ? " Each world keeps its newest versions." : "";
   const safeHere = (root: string) => (noRoom.has(root) ? "Keep this page open, this device is full. " : "Safe on this device. ");
   async function deliver(cloud: Cloud, doc: Document, over: string[]) {
     const owner = who!, times = localPrefix(owner) + "signed";
     cloud.unsent = unsent(owner);
-    cloud.signings = new Signings({ getItem: () => localStorage.getItem(times), setItem: (_, v) => localStorage.setItem(times, v) });
+    cloud.signings = new Signings(near, times);
     cloud.told = ({ done, of, wait }) => {
       if (owner !== who) return;
       sendingNow = safeHere(doc.info.root) + "Saving to your account" + (of > 1 ? ": " + done + " of " + of + "." : "…") + (wait ? " Goes on in " + wait + " seconds." : "");
@@ -550,6 +597,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     rows = merge(rows, remote);
     await heed(cloud.marks);
     check(owner);
+    heardFull(cloud);
     await settle(cloud);
     check(owner);
     const row = remote.find((r) => key(r) === key(doc.info))!;
@@ -590,8 +638,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!next) return;
     const { world, root } = next.info;
     let ended!: () => void, later: number | undefined;
+    let cloud: Cloud | undefined;
     try {
-      const cloud = connect();
+      cloud = connect();
       sending = { world, root, cloud, done: new Promise<void>((resolve) => (ended = resolve)) };
       sendingNow = safeHere(root) + "Saving to your account…";
       c.add();
@@ -609,8 +658,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       tries = 0;
       sendingNow = "";
       const size = fileOf(doc).length / MAX_BYTES;
-      const words = (cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint()
-        : cloud.bitrelay ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + (here ? "" : " · Device copy unavailable") + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
+      const words = (cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
+        : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + (here ? "" : " · Device copy unavailable") + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
       if (busy) c.say(words); else say(words);
       await cloud.tidy();
     } catch (e) {
@@ -622,7 +671,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         const at = e.after && new Date(e.after).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
         if (e.after) later = (e.after - Date.now()) / 1000;
         tries++;
-        sendingNow = safeHere(root) + (e instanceof Full ? "Your account has no more room." + (roomHint() || " Save to Files keeps a second copy.") + " It tries again at " + at + "." : e instanceof Today ? "Your relays take no more saves today. The rest goes on at " + at + "." : at ? "BitLogin takes more saves at " + at + ". The rest goes on by itself." : "Still sending " + next.info.name + " to your account.");
+        // A browser that can't note it down goes on with it while this page is open.
+        if (!unsent(owner).of(world)) waiting ??= next;
+        if (cloud && e instanceof Full) heardFull(cloud), offer(cloud);
+        sendingNow = safeHere(root) + (e instanceof Full ? "Your account has no more room." + (roomHint(cloud) || " Save to Files keeps a second copy.") + " It tries again at " + at + "." : e instanceof Today ? "Your relays take no more saves today. The rest goes on at " + at + "." : at ? "BitLogin takes more saves at " + at + ". The rest goes on by itself." : "Still sending " + next.info.name + " to your account.");
       } else {
         list.drop(world);
         inHand.delete(root);
@@ -641,6 +693,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   addEventListener("online", () => { if (!sending) goOnSending(3); });
+  // Old drawings leave the small store while nothing else is going on.
+  const quiet = () => f.ready && !busy && !sending && !f.hydrating && !f.busyDrawing && !f.placing && !f.inXR && !f.playing && !document.hidden &&
+    !isTestMap(f.performanceSample?.test) && !f.pen.speaking;
+  const move = () => setTimeout(() => void (quiet() ? moveOld(quiet) : Promise.resolve(false)).then((done) => { if (!done) move(); }), 5000);
+  move();
   // A refresh must leave an independently readable local revision, even if
   // an account index already lists the root. No automatic uploads.
   let verifiedRefresh: (() => boolean) | undefined;
@@ -1151,6 +1208,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   pages(main, [
     ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
   ]);
+  // Read before the press, like the line above.
+  add({ id: "fg-test-costs-first", kind: "line", label: "Before What costs what: Close BitBrowser completely and open it again. Then headset on, controllers in hand. It takes about 8 minutes, visits four places by itself, and the picture looks wrong on purpose. At the end the result goes to BitPulse, if sharing is on.", hidden: sizeTest, act() {} });
+  pages(sizeTest, [["costs", "stress640", "costs", "What costs what · BitBrowser only"]]);
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
   pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
   add({
@@ -1366,19 +1426,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       back();
     },
   });
-  const roomed = () => !!who && !main() && going.length > 0;
-  add({ id: "fg-room", icon: "save", label: () => "Make room · " + plural(going.length, "older version") + "…", hidden: () => !roomed(), act() { makingRoom = true; c.add(); } });
+  const roomed = () => !!who && !main() && offered();
+  add({ id: "fg-room", icon: "save", label: () => "Make room" + (going.length ? " · " + plural(going.length, "older version") : "") + "…", hidden: () => !roomed(), act() { makingRoom = true; c.add(); } });
   add({ id: "fg-room-why", kind: "line", hidden: () => !roomed() || notNow, act() {},
-    label: "Every save stays in your account until it is full. Older versions can make room for new ones." });
+    label: () => going.length ? "Every save stays in your account until it is full. Older versions can make room for new ones."
+      : "Your BitRelay storage is full. Older versions can make room for new ones." });
   add({ id: "fg-room-ask", kind: "line", hidden: () => !makingRoom, act() {}, label: () => roomQuestion(going) });
-  add({ id: "fg-room-yes", icon: "close", tone: "warn", label: () => "Let " + plural(going.length, "older version") + " go", hidden: () => !makingRoom, act: makeRoom });
+  add({ id: "fg-room-yes", icon: "close", tone: "warn", label: () => going.length ? "Let " + plural(going.length, "older version") + " go" : "Let older versions go", hidden: () => !makingRoom, act: makeRoom });
   add({
     id: "fg-count",
     kind: "line",
     icon: "list",
     label: () =>
       bin
-        ? "Deleted worlds · Choose one to bring it back"
+        ? "Deleted worlds · Choose one to bring it back" + (who && binned().some(inAccount) ? ". In your account that works for " + BACK_DAYS + " days." : "")
         : loose
         ? "Not saved yet · Drawings kept on this device"
         : shown.length
@@ -1404,7 +1465,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     add({
       id: "fg-gone-" + i,
       icon: "rewind",
-      label: () => (gone() ? gone()!.name + " · deleted " + when(gone()!.at) : ""),
+      label: () => (gone() ? gone()!.name + " · deleted " + when(gone()!.at) + daysWords(gone()!) : ""),
       hidden: () => !gone(),
       act: () => bringBack(gone()!),
     });
@@ -1551,7 +1612,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-loose", icon: "save", label: () => whole() ? "Not saved yet · " + whole() : "Not saved yet · small steps", hidden: () => main() || !drafts.length,
     act() { loose = true; page = 0; } });
   add({ id: "fg-bin", icon: "rewind", label: () => "Deleted worlds · " + binned().length, hidden: () => main() || !binned().length,
-    act() { bin = true; page = 0; } });
+    act() { bin = true; page = 0; void startDays().catch(() => { /* They begin the next time. */ }); } });
   add({
     id: "fg-draft",
     icon: "rewind",
@@ -2052,6 +2113,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     previewFor(f)?.reset();
     const previous = who;
     if (previous) reviewAfterLogin = undefined;
+    const commenting = !previous && f.pen.enabled && f.panel === "comments";
     if (f.pen.enabled) f.setMode("off");
     accountSession = Symbol();
     clearTimeout(nextTry);
@@ -2079,6 +2141,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     rows = [];
     older = undefined;
     going = [];
+    earlier = 0;
     makingRoom = notNow = false;
     images.clear();
     reset();
@@ -2090,6 +2153,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       location.reload();
     } else {
       f.prefix = localPrefix(who);
+      // Signed in from Comments: they come back, now this account's.
+      if (commenting) {
+        c.run("fg-tab-comments");
+        f.commentsBack = !f.inXR;
+      }
       if (busy) pendingRefresh = true;
       else void refreshNow();
     }

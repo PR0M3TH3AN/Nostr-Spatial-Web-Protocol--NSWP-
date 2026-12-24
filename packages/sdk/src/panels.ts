@@ -32,7 +32,7 @@ import { MeshBuilder } from "./mesh.js";
 import type { Controls } from "./ui/model.js";
 import { cleanLook, cleanPin, cleanPlace, cleanRecords, cleanSource, facing, inFront, newId, nextLook, PANEL_LIMITS, tagAlong, wrapText, type Follow, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource, type V3 } from "./panel-store.js";
 import { noteHit } from "./press-pointer.js";
-import type { PressBoard } from "./press-boxes.js";
+import type { PressBoard, PressBox } from "./press-boxes.js";
 import { kitBoard } from "./kit-boards.js";
 
 export type { PanelLook, PanelPlace, PanelRecord, PanelSource } from "./panel-store.js";
@@ -42,9 +42,15 @@ export { PANEL_LOOKS } from "./panel-store.js";
  * What a panel can show. `custom` is a texture of the page's own, for
  * something the kit doesn't draw: it is not kept. It may ask to hear a press
  * on its picture (with where, each from 0 to 1, y downwards), and that it was
- * put away.
+ * put away. `buttons` names what can be pressed on the picture now, in the same
+ * measure: the kit then lights the one pointed at, by a hand or a mouse, and a
+ * hand's pointer finds it as it finds a menu's (menu-aim.ts). It is asked each
+ * time, so a page that draws its picture anew has nothing to tell. A press still
+ * comes to `onPress`, with where. A press just beside a button counts as its own only where that says `careful: false`:
+ * say it of one that only shows or changes something the same press puts back.
  */
-export type PanelContent = PanelSource | { kind: "custom"; title: string; texture: THREE.Texture; aspect: number; onPress?: (x: number, y: number) => void; onClose?: () => void };
+export type PanelButton = PressBox;
+export type PanelContent = PanelSource | { kind: "custom"; title: string; texture: THREE.Texture; aspect: number; onPress?: (x: number, y: number) => void; buttons?: () => readonly PanelButton[]; onClose?: () => void };
 
 export interface PanelsOptions {
   scene: THREE.Scene;
@@ -422,6 +428,7 @@ export function createPanels(o: PanelsOptions): Panels {
     p.video?.pause();
     if (p.video) p.video.src = "";
     if (p.blobUrl) URL.revokeObjectURL(p.blobUrl);
+    if (glow.parent === p.group) glow.removeFromParent();
     root.remove(p.group);
     p.bar.removeFromParent();
     for (const mesh of [p.body, p.bar]) {
@@ -632,8 +639,33 @@ export function createPanels(o: PanelsOptions): Panels {
   let aimed: string | null = null;
   let pointed: { name: string; x: number; y: number } | null = null;
   let drag: { p: Live; far: number; moved: boolean } | null = null;
+  // A named button of a page's own panel is said as "<panel>:body#<button>": the page may name it as it likes.
+  const NAMED = ":body#";
+  const namedIn = (hit: string | null): { p: Live; button: PanelButton } | null => {
+    const cut = hit?.indexOf(NAMED) ?? -1;
+    const p = cut < 0 ? undefined : live.get(hit!.slice(0, cut));
+    const button = p && namedOn(p).find((b) => b.id === hit!.slice(cut + NAMED.length));
+    return p && button ? { p, button } : null;
+  };
+  const namedOn = (p: Live): readonly PanelButton[] => (p.source.kind === "custom" && p.source.onPress && p.source.buttons?.()) || [];
+  /** The light on a named button: one, laid over whichever is pointed at. */
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false }));
+  glow.name = "nswp-panel-lit";
+  glow.renderOrder = 3;
+  glow.raycast = () => {};
+  const shine = (hit: string | null) => {
+    const on = namedIn(hit);
+    if (!on || on.button.off) return void glow.removeFromParent();
+    const { p, button: b } = on;
+    const h = 1 / p.aspect;
+    if (glow.parent !== p.group) p.group.add(glow);
+    glow.position.set(b.x + b.w / 2 - 0.5, (0.5 - b.y - b.h / 2) * h, 0.003);
+    glow.scale.set(b.w, b.h * h, 1);
+  };
   const find = (hit: string): [Live, string] | null => {
-    const cut = hit.lastIndexOf(":");
+    const named = hit.indexOf(NAMED);
+    const cut = named < 0 ? hit.lastIndexOf(":") : named;
+    if (named >= 0) hit = hit.slice(0, named + NAMED.length - 1);
     const p = live.get(hit.slice(0, cut));
     return p ? [p, hit.slice(cut + 1)] : null;
   };
@@ -675,12 +707,23 @@ export function createPanels(o: PanelsOptions): Panels {
       const hit = raycaster.intersectObjects(targets(), false)[0];
       if (hit) noteHit(raycaster, hit);
       // Where on the picture, for a panel that wants to know.
-      pointed = hit?.uv ? { name: hit.object.name, x: hit.uv.x, y: 1 - hit.uv.y } : null;
-      return hit ? hit.object.name : null;
+      if (!hit) return (pointed = null);
+      let name = hit.object.name;
+      if (hit.uv) {
+        const [x, y] = [hit.uv.x, 1 - hit.uv.y];
+        const found = find(name);
+        // Last named is on top, as last drawn is.
+        const on = found?.[1] === "body" ? [...namedOn(found[0])].reverse().find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) : undefined;
+        if (on) name += `#${on.id}`;
+        pointed = { name, x, y };
+      } else pointed = null;
+      return name;
     },
     aim(hit) {
       keyboard.aim(hit);
       library.aim(hit);
+      // Each time: a page may have drawn its picture anew under the hand.
+      shine(hit);
       if (hit === aimed) return;
       tint(aimed, false);
       aimed = hit;
@@ -693,7 +736,9 @@ export function createPanels(o: PanelsOptions): Panels {
       for (const p of live.values()) {
         for (const [part, mesh] of p.buttons) all.push(whole(mesh, part === "close"));
         // A video's picture plays and pauses it, and a world's own may take a press; a note or a picture is only looked at.
-        if (p.video || (p.source.kind === "custom" && p.source.onPress)) all.push(whole(p.body));
+        const named = namedOn(p);
+        if (named.length) all.push({ surface: p.body, width: 1, height: 1, boxes: named.map(({ careful, ...b }) => ({ ...b, id: `${p.body.name}#${b.id}`, ...(careful === false ? {} : { careful: true }) })), menu: false });
+        else if (p.video || (p.source.kind === "custom" && p.source.onPress)) all.push(whole(p.body));
       }
       return all;
     },
@@ -710,7 +755,11 @@ export function createPanels(o: PanelsOptions): Panels {
       }
       if (part === "glass") return p.setLook(nextLook(p.seeThrough));
       if (part === "pin") return p.setPinned(!p.pinAt);
-      if (part === "body" && p.source.kind === "custom") return p.source.onPress?.(pointed?.name === hit ? pointed.x : 0.5, pointed?.name === hit ? pointed.y : 0.5);
+      if (part === "body" && p.source.kind === "custom") {
+        const b = namedIn(hit)?.button;
+        const [x, y] = pointed?.name === hit ? [pointed.x, pointed.y] : b ? [b.x + b.w / 2, b.y + b.h / 2] : [0.5, 0.5];
+        return p.source.onPress?.(x, y);
+      }
       // A video's own picture is its play button too: the largest thing to hit.
       if ((part === "play" || part === "body") && p.video) void (p.video.paused ? p.video.play().catch(() => {}) : Promise.resolve(p.video.pause()));
     },

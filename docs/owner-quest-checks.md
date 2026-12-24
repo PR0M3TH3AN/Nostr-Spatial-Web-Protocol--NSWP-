@@ -101,6 +101,12 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
+- **145. The guide's answers light up under your hand** (one minute; live since kit 0.181.0): in the Tour, talk to
+  the guide and point at the answers. See 145 below.
+- **143. A comment from a world to your agents** (three minutes; live since kit 0.181.0): mark a spot in the Gallery, say what it is about, send
+  it, and find it waiting in BitAgents. See 143 below.
+- **146. A door opens right after you arrive** (one minute; live since kit 0.181.0): arrive in the Tour, go straight to
+  a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -2849,5 +2855,59 @@ fix" (23 December). Not tried on a Quest.
 - **Right:** it says how many versions would go and from which worlds, and nothing goes until you press. "Not now" is a fine answer.
 - **After the press:** your worlds open as before, and the next saves take the place of older ones by themselves.
 - **In the same Forge:** a world you have been in opens again without downloading its ground a second time.
+- **Since Forge 37bdea70:** worlds open with much shorter stops of the picture (measured on a laptop only). Open **My Worlds → Performance
+  tests → Trees, land and sea · Palm Bay 640 m**. Does the sea look right from the first moment, foam and waves too?
+- **Since Forge 87d6087f:** a world shows only once its colors and light are ready (measured on a laptop only). Open **My Worlds →
+  Performance tests → Speed test** or **Smaller picture**, which open Bellwater. Does it stand still when it first shows? Is there ever
+  a moment with sky but no ground?
+- **Also since 87d6087f:** aim just beside a tool, a tab or a setting in the Forge's menu and press: it should count. Do the same beside
+  **Save** or **Delete**: that should do nothing. Only a press right on those counts.
 
 **Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
+
+## 145. The guide's answers light up under your hand (one minute; live since 2026-12-24, kit 0.181.0)
+
+You said on 23 December: "still in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I still need
+to hunt around for buttons." The menus light up since kit 0.179.0. This does the same for the answers when you talk to somebody. BitPortal's list of doors gets
+it after that, with BitPortal's own next release. Tried only on a computer so far.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Tour, and enter VR.
+
+1. Go up to the guide and talk to them. Point at their answers, one after the other.
+   - **Right:** the answer you point at lights up, and no other. When you point away, none is lit.
+2. Pull the trigger on one.
+   - **Right:** that one is said. A press just beside an answer says nothing: an answer can't be taken back.
+
+**Say:** whether you still had to look for a button anywhere, and where.
+
+## 146. A door opens right after you arrive (one minute; live since 2026-12-24, kit 0.181.0)
+
+For some seconds after you arrive, a line says "You are in the room." and ends in **More**. It hung in front of a near door, and a press
+meant for the door opened the rest of that line instead. Found in the made-up headset on 24 December, not tried on a Quest.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Tour, and enter VR.
+
+1. Straight after arriving, go close to a door and pull the trigger on its middle, while the line is still up.
+   - **Right:** the door takes you, at the first press.
+2. Arrive somewhere again, look at open ground, point at the word **More** and pull the trigger.
+   - **Right:** the rest of the words comes up in place.
+
+**Say:** whether More was easy to hit, and whether anything else in front of you ever took a press meant for a door.
+
+## 143. A comment from a world to your agents (three minutes; live in our worlds since 2026-12-24, kit 0.181.0)
+
+You wrote on 23 December: "i want to send spacial comments from forge or any bitportal world directly to an agents chat like this one."
+It has been tried with your account in a browser on a computer, and in a made-up headset, not on a Quest.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, signed in, go to the Gallery, and enter VR.
+
+1. Open the menu, then **Travel**, then **Comment to an agent**. Point at a sculpture and pull the trigger; or hold it and draw.
+   - **Right:** a pin or a line stands where you pointed. The world itself hears none of these presses.
+2. Press **Done**, say or type a few words, and press **Send to an agent**.
+   - **Right:** a line says that it waits in BitAgents.
+3. Open BitAgents and the chat it is meant for.
+   - **Right:** the comment is there with **Send here**, **Not now** and **Remove**. Nothing goes to the agent before you press Send here.
+
+**In the Forge,** until its next release: press B right after making the comment.
+
+**Say:** whether pointing and drawing felt exact, and whether anything took one press too many.

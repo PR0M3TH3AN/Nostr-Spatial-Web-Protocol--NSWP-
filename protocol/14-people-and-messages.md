@@ -136,6 +136,9 @@ it, and shown in their signer's own window.
 - **A world is never given a key,** and can't have anything else encrypted
   or decrypted. `sign` still refuses every kind a message is made of.
 - **How often:** ten sealed a minute and two hundred an hour for one world.
+- **A message to the comments' address** is a comment on its way to an agent
+  of the visitor's ([NSWP-19](19-spatial-comments.md)), and is kept out of
+  every conversation. Its wrap alone carries a label and an end date.
 
 **What trusting a world with this means.** It can read every private
 message sent to the visitor that it can find, and write as them to anyone:

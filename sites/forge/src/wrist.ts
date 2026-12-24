@@ -167,8 +167,8 @@ export class Wrist {
     const actions: UiAction[] = keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
       id:"arm-"+name.toLowerCase(), section:"forge",
       label:name,
-      // Only a press on the button itself, never one just beside it.
-      ...(name==="Delete" ? {careful:true} : {}),
+      // Delete takes only a press on the button itself, every other tool one just beside it too.
+      careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
         (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
         (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
@@ -255,8 +255,8 @@ export class Wrist {
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing
-        ? "Review your drawing · Private until shared."
-        : "Stored locally, unencrypted. Trigger to mark · Y to undo · B to finish.";
+        ? "Nothing is sent until you press Send."
+        : this.f.pen.selected ? "Point and hold A or X to say a new one." : "Point and hold A or X to say it · Trigger draws · B when done.";
     if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
   }
 

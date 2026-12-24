@@ -6,6 +6,7 @@ import { palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, r
 import { influence } from "./voxel/field.js";
 import type { Voice } from "nswp-sdk/three";
 import { commentVoice } from "./comment-voice.js";
+import { commentLook, kitColours } from "./comment-look.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 
@@ -94,7 +95,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    }
  }
  `;
-  style.textContent += materialStyles;
+  style.textContent += materialStyles + commentLook;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
     heading = document.createElement("strong"),
@@ -152,6 +153,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   document.addEventListener("visibilitychange",()=>{if(document.hidden){restoreSky();stopVoice();f.pen.reviews.cancelSend();}});
   window.addEventListener("pagehide",stopVoice);
   function dismiss() {
+    f.commentsBack = false;
     restoreSky();
     if(f.elevation.open)f.elevation.close();
     f.closeStudio();
@@ -243,6 +245,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
     host.toggleAttribute("data-layout", !composing && f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
+    kitColours(host, f.panel === "comments", c.theme);
     heading.textContent =
       f.panel === "comments" && f.pen.reviews.open ? "Private reviews" :
       f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
@@ -425,7 +428,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             if(voice.source){
               const mic=document.createElement("button");
               mic.dataset.id="fg-comment-mic";
-              mic.textContent=voice.state==="listening"?"Stop and review":voice.state==="working"?"Transcribing…":voice.state==="asking"?"Allow browser transcription":"Dictate";
+              mic.textContent=voice.state==="listening"?"Done":voice.state==="working"?"Working out what you said…":voice.state==="asking"?"Go ahead":"Speak";
               mic.disabled=voice.state==="working";
               mic.dataset.tone="primary";
               mic.onclick=dictate;
@@ -578,7 +581,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     },
     update(covered: boolean) {
       if (contextual && !host.hidden && !f.editing) dismiss();
-      if (covered && !host.hidden) { if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials"); f.pen.reviews.cancelSend(); }
+      if (covered && !host.hidden) { f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials"); f.pen.reviews.cancelSend(); }
+      if (f.commentsBack && !covered && host.hidden) {
+        f.commentsBack = false;
+        if (f.panel === "comments" && f.pen.enabled && !f.inXR) this.open();
+      }
       update();
       f.inspectingComments = !host.hidden && f.panel==="comments" && f.pen.enabled;
       f.hudInspect = !host.hidden && f.panel === "hud";

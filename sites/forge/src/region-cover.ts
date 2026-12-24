@@ -2,6 +2,8 @@ import { ceiling, species } from "./flora.js";
 import {addCanopy} from "./canopy-shade.js";
 import { waterBuffers, type WaterBuffers } from "./water-geometry.js";
 import { waterWays } from "./own-bodies.js";
+import { Coast, type ReadyShore } from "./coast.js";
+import { COLUMN, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
 import { Landscape, small, waterHeight } from "./landscape.js";
 import { plantHeight } from "./growth.js";
 import { architecture, type Part } from "./voxel/architecture.js";
@@ -10,7 +12,7 @@ import { sockets } from "./voxel/joints.js";
 import {original} from "./catalog.js";
 import {prepareRoots,type PreparedRoots} from "./prepared-roots.js";
 import { Contacts } from "./contact.js";
-import { Vector3, Quaternion, Box3, Matrix4 } from "three";
+import { Vector3, Quaternion, Box3, Matrix4, Group } from "three";
 import { radians, toPlan } from "./voxel/frame.js";
 import { adjustedStudio, fieldReader, sculptedBasin } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
@@ -57,7 +59,7 @@ export function packPlants(plants:Plant[]){
   }
   return {rows,specimens};
 }
-export type WorkerCover=RegionCover & {packedPlants?:ReturnType<typeof packPlants>};
+export type WorkerCover=RegionCover & {packedPlants?:ReturnType<typeof packPlants>;shore?:ReadyShore};
 export function* unpackPlants(cover:WorkerCover){
   if(!cover.packedPlants)return;
   const {rows,specimens}=cover.packedPlants;
@@ -101,6 +103,23 @@ function clearance(s:Studio,contacts?:Contacts):Clear{
     }
     return true;
   };
+}
+
+/**
+ * The whole shore of a large map from its ground. Where there may be water under a roof of rock only the page can look, by the
+ * drawn ground: those columns are left unknown, and it reads them again.
+ */
+export function prepareShore(recipe:Recipe,plan:Landscape,ground:ShoreGround):ReadyShore|undefined{
+  if(!plan.wet||plan.half<=32000)return;
+  const ways=waterWays(adjustedStudio(recipe)!,plan),coast=new Coast(new Group());
+  const n=2*plan.half/COLUMN, roofed=new Set<number>(), cell=(v:number)=>Math.floor((v+plan.half)/COLUMN);
+  let top:Sample|undefined;
+  coast.own=ways.own;
+  coast.stage(ground);
+  coast.update(plan,(x,z)=>{roofed.add(cell(x)+n*cell(z));return NaN;},ways.rolls?{surf:1}:undefined,undefined,columns=>shoreGround(recipe,top??=fieldReader(recipe).top,columns));
+  const ready=coast.pack();
+  for(const c of roofed)ready.known[c]=0;
+  return ready;
 }
 
 export function prepareCover(recipe:Recipe):RegionCover{

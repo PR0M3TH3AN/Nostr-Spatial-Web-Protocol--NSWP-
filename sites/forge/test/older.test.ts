@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
+import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent, type publishEvent } from "@nswp/core";
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
-import { allThatMayGo, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
-import { Full, saysFull, saysToday, Signings, Today, Unsent } from "../src/sending.js";
-import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
+import { allThatMayGo, daysLeft, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
+import { Full, saysAllowance, saysFull, saysMine, saysToday, Signings, Today, Unsent } from "../src/sending.js";
+import { newRecipe, normalizeEdits, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 
 const origin = "https://forge.bitblocks.network", DAY = 86400_000, noon = new Date(2027, 0, 20, 12).getTime();
 let clock = 1800000000, now = noon;
@@ -18,6 +18,8 @@ function setup() {
   const at = (slot: string) => saveAddress(conversationKey, origin, slot), read = (e: NostrEvent) => openSave(e, { conversationKey, world: origin, pubkey });
   const db = new Map(DEFAULT_RELAYS.map((r) => [r, new Map<string, NostrEvent>()]));
   const net = { signed: [] as string[], silent: new Set<string>(), refuse: (_relay: string, _slot: string, _isNew: boolean): string | undefined => undefined,
+    /** How many bytes BitRelay keeps for this account, and what it says when they are used up. */
+    room: Infinity, /** BitRelay answers so many milliseconds after the others. */ late: undefined as number | undefined, says: "rejected: restricted: your 2 MB on BitRelay is full. Delete old records at https://relay.bitblocks.network/account",
     /** What happens elsewhere between a look and the save that follows it. */
     meanwhile: undefined as undefined | ((slot: string) => Promise<unknown>) };
   const signer = {
@@ -33,26 +35,34 @@ function setup() {
     const events = answering.flatMap((u) => [...db.get(u)!.values()]).filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)));
     return { relays: Object.fromEntries(urls.map((u) => [u, answering.includes(u) ? "eose" : "timeout"])), events: [...new Map(events.map((e) => [e.id, e])).values()] };
   };
-  const publish = async (urls: string[], e: NostrEvent) => {
+  const publish: typeof publishEvent = async (urls, e, _ms, o) => {
     const relays: Record<string, string> = {}, d = getTagValue(e, "d")!;
     for (const u of urls) {
       const all = db.get(u), old = all?.get(d);
-      const no = !all || net.silent.has(u) ? "timeout" : net.refuse(u, read(e)!.slot, !old);
+      const size = (e?: NostrEvent) => (e ? JSON.stringify(e).length : 0);
+      const over = u === BITRELAY && size(e) > size(old) && [...all!.values()].reduce((n, e) => n + size(e), size(e) - size(old)) > net.room;
+      const no = !all || net.silent.has(u) ? "timeout" : net.refuse(u, read(e)!.slot, !old) ?? (over ? net.says : undefined);
       relays[u] = no ?? "ok";
       if (!no && (!old || old.created_at < e.created_at)) all!.set(d, e);
+    }
+    if (net.late !== undefined && relays[BITRELAY] && urls.some((u) => u !== BITRELAY && relays[u] === "ok")) {
+      const { [BITRELAY]: said, ...rest } = relays;
+      if (net.late >= 0) setTimeout(() => o?.onLate?.({ [BITRELAY]: said }), net.late);
+      return { relays: rest };
     }
     return { relays };
   };
   /** A device: what it keeps lives on from page to page. */
   const device = () => {
     const kept = new Map<string, string>(), used: string[] = [], me = id();
+    let empty: string | undefined;
     const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
     return (chars?: number) => {
       const c = new Cloud(signer, query, publish);
       c.waits = [0, 1, 1];
       c.unsent = new Unsent(store, "sending");
       c.signings = new Signings(undefined);
-      c.device = { id: me, used: () => used, use: (s) => used.push(s), forget: (s) => used.splice(used.indexOf(s), 1) };
+      c.device = { id: me, used: () => used, use: (s) => used.push(s), forget: (s) => used.splice(used.indexOf(s), 1), emptied: () => { const base = empty; empty = undefined; return base; }, keepEmpty: (s) => (empty = s) };
       if (chars) c.most = { parts: 48, chars };
       return c;
     };
@@ -63,9 +73,8 @@ function setup() {
   return { net, db, device, held, put, older, read, listed: async (relay = BITRELAY) => (await unpackShelf(read(held(relay, indexSlot)!)!.data)).rows };
 }
 let seed = 0;
-async function draw(from?: Document, date = now): Promise<Document> {
-  const recipe = newRecipe(++seed);
-  return { recipe, info: { world: from?.info.world ?? id(), root: await stateRoot(recipe), name: "Island", seed, parent: from?.info.root ?? null, date, thumb: thumbnail([]), count: 0 } };
+async function draw(from?: Document, date = now, recipe: Recipe = newRecipe(++seed)): Promise<Document> {
+  return { recipe, info: { world: from?.info.world ?? id(), root: await stateRoot(recipe), name: "Island", seed, parent: from?.info.root ?? null, date, thumb: thumbnail([]), count: recipe.edits.length } };
 }
 /** So many saves of one world, one a minute, and what each of them was. */
 async function saves(c: () => Cloud, n: number, drawn: Map<string, Document>, from?: Document, known: Entry[] = []) {
@@ -106,7 +115,7 @@ test("the five newest stay, the last one of each of five earlier days, what was 
 });
 
 test("the list of older versions comes back as it was, and one that isn't understood lets nothing go", async () => {
-  const o: Older = { agreed: 5, kept: [], gone: [{ event: "b".repeat(16), at: 3 }], free: [{ event: "b".repeat(64), base: "c".repeat(24), n: 7, by: "d".repeat(24), at: 3 }] };
+  const o: Older = { agreed: 5, earlier: 7, full: 6, limit: 9, kept: [], gone: [{ event: "b".repeat(16), at: 3 }], free: [{ event: "b".repeat(64), base: "c".repeat(24), n: 7, by: "d".repeat(24), at: 3 }] };
   expect(await unpackOlder(await packOlder(o))).toEqual(o);
   await expect(unpackOlder("fg2:abc")).rejects.toThrow("Unknown list");
   await expect(unpackOlder(await packOlder({ ...o, free: [{ ...o.free[0]!, base: "x" }] }))).rejects.toThrow("Damaged list");
@@ -389,6 +398,10 @@ test("a browser that keeps nothing has no number, so nothing can be let go there
   one.use("x");
   one.use("y");
   expect(thisDevice(store, "forge:user:a:")!.used()).toEqual(["y", "x"]);
+  // Emptied slots go to one save only.
+  const slots = id();
+  one.keepEmpty(slots);
+  expect([thisDevice(store, "forge:user:b:")!.emptied(), thisDevice(store, "forge:user:a:")!.emptied(), one.emptied()]).toEqual([undefined, slots, undefined]);
   expect(thisDevice(store, "forge:user:b:")).toMatchObject({ id: one.id });
   expect(thisDevice(store, "forge:user:b:")!.used()).toEqual([]);
   expect(thisDevice({ getItem: () => null, setItem: () => {} }, "forge:")).toBeUndefined();
@@ -565,4 +578,310 @@ test("BitRelay full, the others not: after the press it has the list of older ve
   expect(held(BITRELAY, olderSlot)).toBeTruthy();
   expect((await older()).free).toHaveLength(7);
   await whole(a(), drawn);
+});
+
+/** With so many strokes that no two of them are alike: what is saved doesn't get smaller by packing. */
+let dice = 1;
+function large(strokes: number): Recipe {
+  const recipe = newRecipe(++seed), any = (n: number) => (dice = (dice * 48271) % 2147483647) % n;
+  return { ...recipe, edits: normalizeEdits(Array.from({ length: Math.floor(strokes) }, (_, i) => {
+    const [x, z] = [any(30000) - 15000, any(30000) - 15000];
+    return { id: i + 1, op: "add", radiusMm: 200 + any(200), pointsMm: Array.from({ length: 60 }, () => [x + any(999), any(999), z + any(999)]) };
+  }), recipe.boundsMm) };
+}
+/**
+ * A world of seven pieces saved once a day, `grows` strokes more each time, in an account that holds six such versions
+ * and so many bytes more. A piece is about 5,000 bytes, and 750 when it is emptied (a real one 44,000 and 700).
+ */
+async function days(spare = 3000, grows = 0) {
+  const s = setup(), drawn = new Map<string, Document>(), device = s.device(), a = () => device(3000);
+  let strokes = 36;
+  dice = 1 + spare + grows * 1000;
+  let last: Document | undefined, rows: Entry[] = [];
+  const day = async (n = 1) => {
+    let c = a();
+    for (let i = 0; i < n; i++) {
+      now += DAY;
+      const next = await draw(last, now, large(strokes += grows));
+      drawn.set(next.info.root, next);
+      rows = await (c = a()).save(next, rows);
+      last = next;
+    }
+    return c;
+  };
+  const size = () => [...s.db.get(BITRELAY)!.values()].reduce((n, e) => n + JSON.stringify(e).length, 0);
+  await day(6);
+  s.net.room = size() + spare;
+  /** The days of the versions a relay has whole, 1 the first. */
+  const on = async (relay: string) => {
+    const has = new Set([...s.db.get(relay)!.values()].map((e) => e.id)), got: number[] = [];
+    for (const e of s.db.get(relay)!.values()) {
+      const { slot, data } = s.read(e)!, row = rows.find((r) => r.event === e.id);
+      if (/^fg-v-[0-9a-f]{24}$/.test(slot) && row && JSON.parse(data).ids.every((id: string) => has.has(id))) got.push(Math.round((row.date - noon) / DAY));
+    }
+    return got.sort((a, b) => a - b);
+  };
+  const listed = async () => (await a().index()).map((r) => Math.round((r.date - noon) / DAY)).sort((a, b) => a - b);
+  return { ...s, drawn, a, day, on, listed, size, rows: () => rows };
+}
+
+test("a full account, a large world saved on many days: after the yes every save is on BitRelay, and five stay", async () => {
+  const { a, day, on, listed, older, drawn, net } = await days();
+  expect(await on(BITRELAY)).toEqual([1, 2, 3, 4, 5, 6]);
+  let c = await day();
+  expect(c.bitrelay).toBe("full");
+  // Seven days, a version each: nothing may go by the first rule, and nobody agreed to more.
+  expect([await listed(), await c.wouldGo()]).toEqual([[1, 2, 3, 4, 5, 6, 7], []]);
+  await expect(older()).rejects.toThrow();
+  expect(await a().makeRoom(new Set(), true)).toBe(1);
+  expect(await listed()).toEqual([2, 3, 4, 5, 6, 7]);
+  for (let d = 8; d <= 20; d++) {
+    c = await day();
+    expect([d, c.bitrelay, c.inPlace]).toEqual([d, undefined, true]);
+    expect((await on(BITRELAY)).at(-1)).toBe(d);
+    expect((await listed()).filter((x) => x > d - 5)).toHaveLength(5);
+  }
+  // No more went than needed: the one of day 7 never got to BitRelay, so it makes no room there and stays for now.
+  expect(await listed()).toEqual([7, 16, 17, 18, 19, 20]);
+  await whole(a(), drawn);
+});
+
+test("a full account that has room again: the next save finds out, and the earlier days stay", async () => {
+  const { a, day, on, listed, older, drawn, net } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  await day(3);
+  const before = await listed();
+  expect((await older()).full).toBeGreaterThan(0);
+  net.room = Infinity;
+  const c = await day();
+  expect([c.bitrelay, c.inPlace, (await older()).full]).toEqual([undefined, false, 0]);
+  await day(3);
+  // None of them went. The place of the one that had gone already is used, and only that.
+  expect((await listed()).filter((d) => before.includes(d))).toEqual(before);
+  expect((await on(BITRELAY)).slice(-4)).toEqual([11, 12, 13, 14]);
+  await whole(a(), drawn);
+});
+
+test("a full account: asking whether there is room again costs no save, and what fitted in half shrinks again", async () => {
+  const { a, day, on, listed, net, size, older } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  // Something else went: room for three pieces and a half.
+  net.room = size() + 18_000;
+  for (let d = 8; d <= 14; d++) {
+    net.signed.length = 0;
+    const c = await day();
+    const asked = pieces(net.signed).length;
+    await c.tidy();
+    expect([d, c.bitrelay, c.inPlace, (await on(BITRELAY)).at(-1)]).toEqual([d, undefined, true, d]);
+    expect(asked).toBeLessThanOrEqual(7 + 5);
+    expect((await listed()).filter((x) => x > d - 5)).toHaveLength(5);
+    expect(now - (await older()).full).toBeLessThan(DAY / 2);
+    // Asking fills nothing up: about as much stays free as before.
+    expect(net.room - size()).toBeGreaterThan(14_000);
+  }
+});
+
+test("room comes and goes for forty days, and saves break off: every listed version can be read whole", async () => {
+  const { a, day, net, size, drawn, listed, older } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  let next = 7, asked = 0, broken = 0, freed = 0;
+  const any = (n: number) => (next = (next * 48271) % 2147483647) % n;
+  for (let d = 8; d < 48; d++) {
+    if (!any(5)) net.room = size() + [0, 18_000, 80_000][any(3)]!;
+    let left = any(4) ? Infinity : any(12);
+    net.refuse = () => (left-- < 0 ? "rejected: error: slow" : undefined);
+    const before = (await older()).full, c = await day().catch(() => void broken++);
+    net.refuse = () => undefined;
+    if (c) await c.tidy();
+    const full = (await older()).full;
+    if (full > before) asked++;
+    if (before && !full) freed++;
+    await whole(a(), drawn);
+    expect((await listed()).length).toBeGreaterThanOrEqual(5);
+  }
+  expect([asked > 20, broken > 2, freed > 0]).toEqual([true, true, true]);
+}, 60_000);
+
+test("a full account: several saves in one day don't ask each time", async () => {
+  const { a, day, net, drawn, rows } = await days();
+  await day();
+  await a().makeRoom(new Set(), true);
+  await day();
+  let last = drawn.get(rows()[0]!.root)!, known = rows();
+  for (let i = 0; i < 3; i++) {
+    now += 30 * 60_000;
+    net.signed.length = 0;
+    const c = a();
+    last = await draw(last, now, large(36));
+    known = await c.save(last, known);
+    expect([c.bitrelay, c.inPlace, new Set(pieces(net.signed).map(base)).size]).toEqual([undefined, true, 1]);
+  }
+});
+
+test("a full account: who said yes to the words before these is asked again, and until then no earlier day goes", async () => {
+  const { a, day, listed, older } = await days();
+  await a().makeRoom(new Set());
+  // As a Forge before this one leaves it.
+  const o = await older();
+  expect(o.agreed).toBeGreaterThan(0);
+  const c = a();
+  await c.index();
+  await (c as unknown as { writeOlder: (f: (o: Older) => Older) => Promise<void> }).writeOlder((o) => ({ ...o, earlier: 0, full: 0 }));
+  await day(2);
+  expect(await listed()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  // Three go by themselves under the words before. That is no yes to these.
+  await day(5);
+  expect([await listed(), (await older()).earlier]).toEqual([[4, 5, 6, 7, 8, 9, 10, 11, 12, 13], 0]);
+  // Their places wait for the next saves. So no earlier day goes yet.
+  await a().makeRoom(new Set(), true);
+  expect(await listed()).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  expect((await older()).earlier).toBeGreaterThan(0);
+});
+
+test("a full account: named ones, open ones and the five newest never give way, and then nothing does", async () => {
+  const { a, day, listed, rows } = await days();
+  await day();
+  const at = (d: number) => rows().find((r) => Math.round((r.date - noon) / DAY) === d)!;
+  await a().keep(at(1).event!, "Before the storm");
+  const c = a();
+  c.open = () => new Set([at(2).root]);
+  expect(await c.makeRoom(new Set(), true)).toBe(0);
+  expect(c.madeWay).toBe(false);
+  expect(await listed()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  // Closed again.
+  expect(await a().makeRoom(new Set(), true)).toBe(1);
+  expect(await listed()).toEqual([1, 3, 4, 5, 6, 7]);
+});
+
+test("only an account that is full lets earlier days go: not a full relay, not a day's limit, and not without a word", async () => {
+  const { a, day, net, listed, on } = await days();
+  await a().makeRoom(new Set());
+  for (const [says, is] of [["rejected: restricted: the relay is full; we're adding room", "relay"], ["rejected: rate-limited: 200 new records today on BitRelay; more after 00:00 UTC", "today"]] as const) {
+    net.says = says;
+    expect((await day()).bitrelay).toBe(is);
+  }
+  expect(await listed()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  // An account with a claimed allowance. After the day's last save nothing is taken, not even the list.
+  net.says = "rejected: auth-required: sign in as the author to use your BitLogin allowance";
+  net.refuse = (relay) => (relay === BITRELAY ? net.says : undefined);
+  expect((await day()).bitrelay).toBe("today");
+  expect(await listed()).toHaveLength(9);
+  // Its room is what ran out: the list is still taken.
+  net.refuse = () => undefined;
+  expect((await day()).bitrelay).toBe("full");
+  expect(await listed()).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect([(await day()).bitrelay, (await on(BITRELAY)).at(-1)]).toEqual([undefined, 11]);
+  expect([saysMine("restricted: the relay is full; we're adding room"), saysAllowance("auth-required: this event may only be published by its authenticated author")]).toEqual([false, false]);
+});
+
+test("no relay takes any more: after the yes the save tries again soon, in the place of the oldest day", async () => {
+  const { a, day, net, listed, drawn, rows } = await days();
+  await a().makeRoom(new Set());
+  net.refuse = (relay, _slot, isNew) => (relay !== BITRELAY || isNew ? net.says : undefined);
+  now += DAY;
+  const doc = await draw((await a().exact(rows()[0]!.event!)));
+  drawn.set(doc.info.root, doc);
+  const got = await a().save(doc, rows()).then(() => null, (e: unknown) => e as Full);
+  expect(got).toBeInstanceOf(Full);
+  expect(got!.after! - now).toBeLessThan(6 * 60_000);
+  now = got!.after!;
+  await a().save(doc, rows());
+  // And the next one after it makes room for the save that follows.
+  expect(await listed()).toEqual([3, 4, 5, 6, 7]);
+  await whole(a(), drawn);
+});
+
+test.each([[0, 16], [600, 16], [4900, 3]])("full to the brim, %i bytes left: at most %i of 23 saves miss BitRelay, and none piles up", async (spare, most) => {
+  const { a, day, on, listed, drawn } = await days(spare);
+  await day();
+  await a().makeRoom(new Set(), true);
+  let missed = 0;
+  for (let d = 8; d <= 30; d++) {
+    const c = await day(), all = await listed();
+    expect(all.filter((x) => x > d - 5)).toHaveLength(5);
+    if (c.bitrelay) missed++;
+    else expect((await on(BITRELAY)).at(-1)).toBe(d);
+  }
+  expect(missed).toBeLessThanOrEqual(most);
+  expect((await listed()).length).toBeLessThan(9);
+  await whole(a(), drawn);
+});
+
+test("BitRelay answers later than the others: that it is full is still heard, and one that never answers holds nothing up", async () => {
+  const { net, device, db } = setup(), a = device();
+  net.late = 15;
+  net.refuse = (relay, slot, isNew) => (relay === BITRELAY && isNew && slot.startsWith("fg-v-") ? net.says : undefined);
+  const first = a(), doc = await draw();
+  let rows = await first.save(doc, []);
+  expect([rows.length, first.bitrelay]).toEqual([1, "full"]);
+  // It says so to nobody any more, and takes no longer than it is given.
+  net.refuse = () => undefined;
+  net.late = -1;
+  const next = a();
+  next.patience = 20;
+  rows = await next.save(await draw(doc), rows);
+  expect([rows.length, next.bitrelay]).toEqual([2, undefined]);
+  expect([...db.get(DEFAULT_RELAYS[1]!)!.keys()].length).toBeGreaterThan(3);
+});
+
+test("a full account: a version BitRelay doesn't have makes no room there, so it isn't let go for that", async () => {
+  const { a, day, listed, on, rows } = await days();
+  await day(7);
+  expect(await on(BITRELAY)).toEqual([1, 2, 3, 4, 5, 6]);
+  for (const d of [1, 2, 3, 4, 5, 6]) await a().keep(rows().find((r) => Math.round((r.date - noon) / DAY) === d)!.event!, "Day " + d);
+  const c = a();
+  expect([await c.makeRoom(new Set(), true), c.madeWay]).toEqual([0, false]);
+  expect(await listed()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+});
+
+test("a deleted world can be brought back for 30 days, counted from the first time anybody was told", async () => {
+  const told = { ...none(), limit: noon };
+  expect(daysLeft(noon, none(), noon)).toBeUndefined();
+  expect(daysLeft(noon, undefined, noon)).toBeUndefined();
+  // Deleted long before there was a limit: all the days from then on.
+  expect([0, 0.5, 1, 29, 29.5, 30, 31].map((d) => daysLeft(noon - 400 * DAY, told, noon + d * DAY))).toEqual([30, 30, 29, 1, 1, 0, 0]);
+  // Deleted later, and by a clock that is ahead.
+  expect([daysLeft(noon + 10 * DAY, told, noon + 11 * DAY), daysLeft(noon + 90 * DAY, told, noon)]).toEqual([29, 30]);
+});
+test("deleting tells the account from when the days count, once, and nothing goes", async () => {
+  const { net, device, older, held } = setup(), a = device(), b = device(), drawn = new Map<string, Document>();
+  const one = await saves(a, 2, drawn), two = await saves(a, 1, drawn, undefined, one.rows);
+  await a().remove(one.last.info.world, two.rows);
+  const first = await older();
+  expect([first.limit, first.agreed, first.gone, first.free]).toEqual([now, 0, [], []]);
+  // Another device a day later: it is noted already.
+  now += DAY;
+  const c = b(), signed = net.signed.length;
+  await c.index();
+  await c.startDays();
+  expect([net.signed.length, (await older()).limit]).toEqual([signed, first.limit]);
+  await c.remove(two.last.info.world, []);
+  expect((await older()).limit).toBe(first.limit);
+  // Every piece still stands, and both come back.
+  await c.restore(one.last.info.world);
+  await c.restore(two.last.info.world);
+  expect((await whole(a(), drawn)).length).toBe(3);
+  expect(held(BITRELAY, olderSlot)).toBeTruthy();
+});
+test("an older Forge that forgets the limit gives the days anew, and a list that can't be read isn't written", async () => {
+  const { device, older, put } = setup(), a = device(), drawn = new Map<string, Document>();
+  const one = await saves(a, 1, drawn);
+  await a().remove(one.last.info.world, one.rows);
+  const { limit: _, ...rest } = await older();
+  await put(olderSlot, await packOlder(rest as Older));
+  now += 20 * DAY;
+  const c = a();
+  await c.index();
+  expect(c.older!.limit).toBe(0);
+  await c.startDays();
+  expect((await older()).limit).toBe(now);
+  await put(olderSlot, "fg1:nothing");
+  const d = a();
+  await d.index();
+  expect(d.older).toBeUndefined();
+  await d.startDays();
+  await expect(older()).rejects.toThrow();
 });

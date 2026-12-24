@@ -2,7 +2,7 @@ import { Atmosphere } from "../src/atmosphere.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BufferGeometry, Mesh, MeshBasicMaterial, Scene, type RawShaderMaterial } from "three";
 import { lastLoad, loadTest } from "../src/added-load.js";
-import { installBenchmark } from "../src/benchmark.js";
+import { bareRow, installBenchmark, viewRow } from "../src/benchmark.js";
 import route from "../src/benchmark-route.json";
 import { FrameBudget } from "../src/frame-budget.js";
 import { TerrainMesh } from "../src/visibility.js";
@@ -575,4 +575,11 @@ it("hands nothing on when a part is stopped, can't be timed or no longer fits th
   other.begin();
   await vi.advanceTimersByTimeAsync(45000);
   expect([other.next(), said(other.item("-status") as never)]).toEqual([null, "Smaller-picture test stopped · discarded · Between the parts Forge was updated"]);
+});
+
+it("takes a view without a single draw only where that is the point, and says zero", () => {
+  const frames = Array.from({ length: 12 }, () => [14, 0, 0, 2]);
+  expect(() => viewRow("fires", frames, 2, null)).toThrow("Incomplete view");
+  expect(bareRow("fires", frames, 2)).toMatchObject({ frames: 10, calls: 0, triangles: 0, p50Ms: 14 });
+  expect(bareRow("fires", frames.map(([gap, , , work]) => [gap!, 2, 9, work!]), 2)).toMatchObject({ calls: 2, triangles: 9 });
 });
