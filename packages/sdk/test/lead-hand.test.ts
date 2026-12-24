@@ -115,6 +115,16 @@ describe("the lead hand", () => {
     for (let f = 1; f <= 60; f++) expect(lead.order([left, pose(0.2 + f * 0.01)], f / 60)[0]).toBe(1);
   });
 
+  it("the lead given to the other without a movement is taken back by one, with no wait as after a movement", () => {
+    const lead = createLeadHand();
+    lead.pressed(1);
+    lead.order([left, right], 0);
+    lead.order([left, right], 2);
+    lead.given(0);
+    expect(lead.order([left, pose(0.5)], 2.1)[0]).toBe(0);
+    expect(lead.order([left, pose(0.35)], 2.2)[0]).toBe(1);
+  });
+
   it("a lead hand no longer shown gives the lead up; it is taken by pressing again", () => {
     const lead = createLeadHand();
     lead.pressed(0);
