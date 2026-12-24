@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: woods stored as a rule stay quick however many strokes lie over them.** A plant looks only at the later strokes that can reach it, and the
+  same plants grow as before.
 - **Forge: worlds that never reached your account come to light.** A full browser could lose the note of an unfinished save without a word. My Worlds now says, for example, "2 worlds aren't in your account yet", and one press saves the newest version of each. Nothing is sent without it.
 - **Forge: an old, unfinished save never goes out after a newer one.** And where the browser can't note down a save at all, it says "Keep this page open until it's saved."
 - **Forge: the usage switch works in browsers that ask sites not to count.** It stays off there until you press it yourself, and a line beside it says so. One switch now covers all of bitblocks.network.
