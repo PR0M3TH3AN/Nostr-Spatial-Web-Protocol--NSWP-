@@ -143,6 +143,10 @@ You never type an address on the Quest: each step names the menu or button.
   3. Press **B**, or **Send to an agent** on your wrist. The Forge says "Waiting in BitAgents. Open it to send."
   4. Open BitAgents. A card shows your words and what goes along. Choose the conversation and press **Send here**.
   5. To draw instead: pull the trigger and draw, then hold **A** or **X** and say what you mean. **Y** takes a line back.
+- [ ] **5n. The Forge: the bunker, with its own materials** (Quest check 149, two minutes; live since 2026-12-24, Forge 5fb8172a).
+  1. In the headset, open `forge.bitblocks.network/?example=bunker` and walk in.
+  2. As the first walls with cracks and stains come into view: does the picture stand still for a moment?
+  3. Look at the concrete, steel and wood from close up. What looks wrong?
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
