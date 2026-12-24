@@ -13,7 +13,35 @@ const CLEAR = 434, WALL = 250, STEP = 125;
 export const HOLLOW_MAX = 8000, HOLLOW_MIN = 500;
 const around = Array.from({ length: 8 }, (_, i) => [[1, 0], [0.7071, 0.7071], [0, 1], [-0.7071, 0.7071], [-1, 0], [-0.7071, -0.7071], [0, -1], [0.7071, -0.7071]][i] as [number, number]);
 
-/** What a point on the ground belongs to. Open ground has nothing but air above it. */
+/** How far from the open sky a place counts as under ground, and what one can stand under although the sky is nearer. */
+const DEEP = 2000, SHELTER = 1000, STAND = 1500;
+/**
+ * Air with ground above it: a lip on a cliff, or a cave? The nearest open sky decides. From there the cover is measured
+ * straight inwards: a lip ends in rock right behind it, a cave's mouth and an overhang to stand under go on.
+ */
+function lip(g: Ground, x: number, y: number, z: number): boolean {
+  const walls = new Set<number>();
+  for (const d of [250, 500, 750, 1000, 1500, 2000]) {
+    let deep = 0;
+    for (let i = 0; i < 8; i++) {
+      if (walls.has(i)) continue;
+      const [dx, dz] = around[i]!, a = x + dx * d, c = z + dz * d;
+      if (g(a, y, c) <= 0) { walls.add(i); continue; }
+      if (g.top(a, c) > y + 250) continue;
+      let far = d;
+      for (let back = 250; far < DEEP && g(x - dx * back, y, z - dz * back) > 0 && g.top(x - dx * back, z - dz * back) > y + 250; back += 250) far += 250;
+      deep = Math.max(deep, far);
+    }
+    if (!deep) continue;
+    if (deep < SHELTER || deep >= DEEP) return deep < SHELTER;
+    let high = 0;
+    for (const way of [-250, 250]) for (let h = way; high < STAND && g(x, y + h, z) > 0; h += way) high += 250;
+    return high < STAND;
+  }
+  return false;
+}
+
+/** What a point on the ground belongs to. Open ground has nothing above it but air, or a lip of its own. */
 export function touched(g: Ground, x: number, y: number, z: number): Touched {
   const n = [g(x + 250, y, z) - g(x - 250, y, z), g(x, y + 250, z) - g(x, y - 250, z), g(x, y, z + 250) - g(x, y, z - 250)], long = Math.hypot(n[0]!, n[1]!, n[2]!);
   if (!long) return "open";
@@ -21,6 +49,7 @@ export function touched(g: Ground, x: number, y: number, z: number): Touched {
     const at = [x + n[0]! / long * out, y + n[1]! / long * out, z + n[2]! / long * out] as const;
     if (g(...at) <= 0) continue;
     if (!(g.top(at[0], at[2]) > at[1] + 250)) return "open";
+    if (lip(g, ...at)) return "open";
     return n[1]! / long >= 0.5 ? "floor" : "other";
   }
   return "open";

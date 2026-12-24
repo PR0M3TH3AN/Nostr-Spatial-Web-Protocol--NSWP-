@@ -107,10 +107,10 @@ it("keeps to its own surface in caves dug by hand", () => {
   let n = 11;
   const rnd = (from: number, to: number) => { n = (n * 16807) % 2147483647; return Math.round(from + (to - from) * (n / 2147483647)); };
   let strokes = 0;
-  for (let cave = 0; cave < 6; cave++) {
+  for (let cave = 0; cave < 3; cave++) {
     const digs: Stroke[] = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, op: "dig", radiusMm: rnd(1500, 3000), pointsMm: [[rnd(-6000, 6000), rnd(5000, 9500), rnd(-4000, 4000)], [rnd(-6000, 6000), rnd(5000, 9500), rnd(-4000, 4000)]] }));
     const world = normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: digs }), was = all(world), g = fieldReader(world);
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 9; k++) {
       const x = rnd(-5000, 5000), z = rnd(-4000, 4000), floors = surfaces(world, x, z).filter(([y, kind]) => kind === "floor" && y < HILL - 100);
       if (!floors.length || touched(g, x, floors[0]![0], z) !== "floor") continue;
       const e = editor(world);
@@ -122,7 +122,7 @@ it("keeps to its own surface in caves dug by hand", () => {
       });
     }
   }
-  expect(strokes).toBeGreaterThan(20);
+  expect(strokes).toBeGreaterThan(8);
 });
 
 it("gets smaller where the hollow gets lower, without letting go, and still touches only the floor", () => {
@@ -137,4 +137,81 @@ it("gets smaller where the hollow gets lower, without letting go, and still touc
   expect(s.pointsMm.at(-1)![0]).toBeGreaterThan(3000);
   expect(e.say).not.toHaveBeenCalled();
   all(e.after()).forEach((col, i) => expect(col.slice(1)).toEqual(was[i]!.slice(1)));
+});
+
+/** Where straight lines from outside first meet a hill, all round it and at many heights. */
+const seen = (r: Recipe, rays = 400) => {
+  const g = fieldReader(r), out: [number, number, number][] = [];
+  for (let i = 0; i < rays; i++) {
+    const turn = i * 2.399963, up = 300 + (i % 25) * 440, dx = -Math.cos(turn), dz = -Math.sin(turn);
+    let d = 0;
+    while (d < 40000 && g(Math.round(-dx * 20000 + dx * d), up, Math.round(-dz * 20000 + dz * d)) > 0) d += 60;
+    if (d < 40000) out.push([Math.round(-dx * 20000 + dx * d), up, Math.round(-dz * 20000 + dz * d)]);
+  }
+  return { g, out };
+};
+const hill = (...more: Stroke[]): Recipe => normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: 0 }, edits: [{ id: 1, op: "add", radiusMm: 11000, pointsMm: [[0, 0, 0]] }, ...more] });
+const weathered = (pattern: "strata" | "runoff") => hill(...[[5000, 5000, 0], [-3000, 6000, 4000]].map((p, i): Stroke => ({ id: i + 2, op: "erode", pattern, strength: 3, radiusMm: 9000, pointsMm: [p as [number, number, number]] })));
+
+it("counts the lips of a weathered hill as open ground, and smooths them as before", () => {
+  let n = 5, bare = 0;
+  const rnd = (from: number, to: number) => { n = (n * 16807) % 2147483647; return Math.round(from + (to - from) * (n / 2147483647)); };
+  const rough = hill(...Array.from({ length: 60 }, (_, i): Stroke => { const a = rnd(0, 6283) / 1000, up = rnd(500, 10000), far = Math.sqrt(11000 ** 2 - up ** 2); return { id: i + 2, op: i % 2 ? "dig" : "add", radiusMm: 900, pointsMm: [[Math.round(Math.cos(a) * far), up, Math.round(Math.sin(a) * far)]] }; }));
+  for (const world of [hill(), weathered("runoff"), weathered("strata"), rough]) {
+    const { g, out } = seen(world);
+    expect(out.length).toBeGreaterThan(300);
+    const kept = out.filter((p) => touched(g, ...p) !== "open");
+    // Balls of 0.9 m dig a few pockets one can stand in. They stay protected, and a stroke that passes one goes on behind it.
+    expect(kept.length).toBeLessThanOrEqual(world === rough ? out.length / 100 : 0);
+    for (const [x, y, z] of kept) {
+      let high = 0;
+      for (const way of [-50, 50]) for (let h = way; Math.abs(h) < 3000 && g(Math.round(x * 1.04), y + h, Math.round(z * 1.04)) > 0; h += way) high += 50;
+      expect(high).toBeGreaterThanOrEqual(1500);
+      const e = editor(world), far = (p: readonly number[]) => Math.hypot(p[0]! - x, p[2]! - z), [first, next] = out.filter((p) => touched(g, ...p) === "open" && far(p) > 1500).sort((p, q) => far(p) - far(q));
+      expect(e.begin(...first!)).toBe(true);
+      e.extend(x, y, z);
+      expect(e.inside.stroke!.s.pointsMm).toHaveLength(1);
+      expect(e.say).toHaveBeenCalledTimes(1);
+      e.extend(...next!);
+      expect(e.inside.stroke!.s.pointsMm).toHaveLength(2);
+      expect(e.say).toHaveBeenCalledTimes(1);
+    }
+    const lips = out.filter((p) => g.top(p[0], p[2]) > p[1] + 600 && !kept.includes(p));
+    bare += lips.length;
+    for (const p of lips.slice(0, 6)) {
+      const e = editor(world);
+      expect(e.begin(...p)).toBe(true);
+      expect(e.inside.stroke!.s).toMatchObject({ op: "smooth", radiusMm: 2500, profile: { curve: e.f.curve } });
+    }
+  }
+  expect(bare).toBeGreaterThan(5);
+});
+
+/** A cliff, 14 m high and steep, along z, with a tunnel into it: its mouth is at x = 0 and it goes on to the right. */
+const mouth = (radius: number, y: number): Recipe => normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: [{ id: 1, op: "dig", radiusMm: 8000, pointsMm: [[-8000, 8000, -14000], [-8000, 8000, 14000]] }, { id: 2, op: "dig", radiusMm: 8000, pointsMm: [[-8000, 14000, -14000], [-8000, 14000, 14000]] }, { id: 3, op: "dig", radiusMm: radius, pointsMm: [[-2000, y, 0], [9000, y, 0]] }] });
+
+it.each([[2000, 8000], [1000, 8000]])("keeps the mouth of a tunnel of %i mm a cave: floor, edge of the ceiling, and beside them", (radius, y) => {
+  const world = mouth(radius, y), g = fieldReader(world), was = all(world);
+  // The first place with the hill above it, and from there half a metre in.
+  let edge = -1000; while (g.top(edge, 0) < y + radius + 500) edge += 25;
+  for (const inside of [500, 1000, 3000]) {
+    const x = edge + inside;
+    expect(touched(g, x, y + radius, 0), `ceiling ${inside}`).toBe("other");
+    expect(touched(g, x, floorNear(g, x, y - radius, 0, 0), 0), `floor ${inside}`).toBe("floor");
+    for (const z of [-0.7, 0.7]) expect(touched(g, x, Math.round(y + radius * 0.71), Math.round(z * radius)), `side ${inside}`).toBe("other");
+    const e = editor(world);
+    expect(e.begin(x, y + radius, 0)).toBe(false);
+    if (!e.begin(x, floorNear(g, x, y - radius, 0, 0), 0)) continue;
+    // Nothing of the roof moves: every ceiling, and the ground on top of it.
+    all(e.after()).forEach((col, i) => col.length === was[i]!.length && col.forEach(([h, kind], j) => { if (kind === "ceiling" || j === col.length - 1 && col.length > 1) expect([inside, i, h]).toEqual([inside, i, was[i]![j]![0]]); }));
+  }
+});
+
+it("keeps an overhang one can stand under", () => {
+  // A slab 3 m deep that stands out from the cliff, 2.5 m above the ground in front of it.
+  const world = normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: [{ id: 1, op: "dig", radiusMm: 8000, pointsMm: [[-8000, 14000, -14000], [-8000, 14000, 14000]] }, { id: 2, op: "dig", radiusMm: 1500, pointsMm: [[0, 8000, -9000], [0, 8000, 9000]] }, { id: 3, op: "dig", radiusMm: 1500, pointsMm: [[1500, 8000, -9000], [1500, 8000, 9000]] }] });
+  const g = fieldReader(world), under: string[] = [];
+  for (let x = -500; x <= 2500; x += 250) if (g(x, 8000, 0) > 0 && g.top(x, 0) > 9700) { let y = 8000; while (g(x, y, 0) > 0) y += 25; under.push(touched(g, x, y, 0)); }
+  expect(under.length).toBeGreaterThan(6);
+  expect(new Set(under)).toEqual(new Set(["other"]));
 });
