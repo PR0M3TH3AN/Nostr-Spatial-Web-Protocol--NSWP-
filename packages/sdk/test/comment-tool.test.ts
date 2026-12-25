@@ -1184,6 +1184,56 @@ describe("straight to a session of theirs", () => {
       c.dispose();
     });
 
+    it("is followed by the choice itself, at each change and once a minute, until it is known or nothing was started", async () => {
+      vi.useFakeTimers();
+      try {
+        const asked: string[][] = [];
+        const l = lineOf(withStart([1, "Forge", 9]));
+        let stands: Partial<CommentStanding> = { step: "given" };
+        const line: CommentSessionsLine = { ...l.line, standing: async (ids) => (asked.push(ids), ids.map((id) => ({ id, step: "sent" as const, ...stands }))) };
+        const c = createCommentChoice({ line: () => line, who: () => "a" });
+        const start = async () => {
+          await c.look();
+          c.choose(handle(90));
+          const one = comment();
+          await c.send(one);
+          return one.id;
+        };
+        // Given, with nobody named yet: a card has no more to ask, and the choice goes on.
+        const id = await start();
+        l.change();
+        await vi.advanceTimersByTimeAsync(0);
+        expect([asked, c.chosen]).toEqual([[[id]], null]);
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs);
+        expect(asked.length).toBe(2);
+        l.got = withStart([5, "Builds in Harbor", 10], [1, "Forge", 9]);
+        stands = { step: "given", session: handle(5) };
+        l.change();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(c.chosen?.name).toBe("Builds in Harbor");
+        l.change();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * 3);
+        expect(asked.length).toBe(3);
+        // Nothing was started: nothing is left to ask about.
+        stands = { step: "late" };
+        await start();
+        l.change();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * 3);
+        expect(asked.length).toBe(4);
+        // Never told: it ends by itself. And so does a choice that is put away.
+        stands = { step: "sent" };
+        await start();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * (COMMENT_CHOICE.startAsks + 5));
+        expect(asked.length).toBe(4 + COMMENT_CHOICE.startAsks);
+        await start();
+        c.dispose();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * 3);
+        expect(asked.length).toBe(4 + COMMENT_CHOICE.startAsks);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("whoever they chose meanwhile stays", async () => {
       const l = lineOf(withStart([1, "Forge", 9]));
       const t = choiceOf(l);

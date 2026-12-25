@@ -14,6 +14,9 @@ export const COMMENT_CHOICE = {
   offS: 120,
   /** A sent comment with no word from its computer for this long is said to have none, in ms. */
   quietMs: 8000,
+  /** How often, in ms, and how many times at most, the comment that started a session is asked about with no news of it. */
+  startAskMs: 60_000,
+  startAsks: 12,
 } as const;
 
 export const COMMENT_CHOICE_SAYS = {
@@ -181,6 +184,20 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
   /** A comment that went to a new session, until it is known which that is; and then that one, until the list holds it. */
   let startedBy = "";
   let started = "";
+  /** The comment that started one is asked about until then, by itself: a card stops asking once a session has it. */
+  let asks = 0;
+  let next: ReturnType<typeof setTimeout> | undefined;
+  const letGo = () => {
+    clearTimeout(next);
+    startedBy = "";
+  };
+  const askLater = () => {
+    clearTimeout(next);
+    if (startedBy && asks++ < COMMENT_CHOICE.startAsks) next = setTimeout(() => (askLater(), follow()), COMMENT_CHOICE.startAskMs);
+  };
+  const follow = (): void => {
+    if (startedBy) void choice.standing([startedBy]).catch(() => {});
+  };
   /** They chose, or were shown, one: another never takes its place by itself. */
   let shown = false;
   /** Their list holds no computer; and a look at their own press has said so. */
@@ -199,10 +216,11 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
     const now = o.line();
     if (now === heardFrom && o.who() === whose) return now;
     stop();
+    letGo();
     whose = o.who();
     [heardFrom, state, targets, chosen, shown, looking, bare, bareSaid] = [now, "looking", [], null, false, null, false, false];
-    [starts, startedBy, started] = [[], "", ""];
-    stop = now?.onChange(() => tell(true)) ?? (() => {});
+    [starts, started] = [[], ""];
+    stop = now?.onChange(() => (follow(), tell(true))) ?? (() => {});
     return now;
   };
   const refusedAs = (no: CommentSessionNo["refused"]): string => {
@@ -218,8 +236,10 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
   };
   /** The comment that started a session says which: that one is chosen next, unless they chose another meanwhile. */
   const heardOf = (s: CommentStanding): void => {
-    if (!startedBy || s.id !== startedBy || !s.session) return;
-    [startedBy, started] = ["", s.session];
+    if (!startedBy || s.id !== startedBy) return;
+    if (!s.session) return COMMENT_NOT_GONE.includes(s.step) ? letGo() : undefined;
+    letGo();
+    started = s.session;
     if (chosen) return void (started = "");
     const one = targets.find((t) => t.id === started);
     if (one) {
@@ -254,7 +274,8 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
       const one = [...targets, ...starts].find((t) => t.id === id);
       if (!one) return;
       [chosen, shown] = [one, true];
-      [startedBy, started] = ["", ""];
+      letGo();
+      started = "";
       tell();
     },
     look(asked = false) {
@@ -317,7 +338,10 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
       const went = !COMMENT_NOT_GONE.includes(said.step);
       if (to.starts && went && at === line()) {
         // The next comment is not to start another by itself.
-        if (chosen?.id === to.id) [chosen, shown, startedBy, started] = [null, true, said.id, ""];
+        if (chosen?.id === to.id) {
+          [chosen, shown, startedBy, started, asks] = [null, true, said.id, "", 0];
+          askLater();
+        }
         tell();
         heardOf(said);
       }
@@ -335,6 +359,7 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
     },
     dispose() {
       stop();
+      letGo();
       watchers.clear();
     },
   };

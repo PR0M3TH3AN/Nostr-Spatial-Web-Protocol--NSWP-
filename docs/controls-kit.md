@@ -1365,7 +1365,7 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
 - `builds` of a target is `"yes"` or `"no"`: whether that session can build in a world at all. Left out, it isn't known: let them ask it all the same.
 - `starts` holds the new sessions their computers can start, a row each, apart from `targets`: show them only where a person would
   want one, as where they can build. `choose` one and `send` as with any other. After that nobody is chosen until the new session
-  stands in the list, and then that is; keep asking `standing` after `onChange`. Keep `starts: true` in what you write down of
+  stands in the list, and then that is: the kit asks about that one by itself. Keep `starts: true` in what you write down of
   the comment, and give it to `commentStandingSaid`, whose sentences are others then (hand it the standing's `why` too). Leave to build can go with that first comment, from one press on a button that says both,
   like "Send, and let Claude build here". The kit's own card shows none of them.
 - `send(comment, build)` gives the session leave to build in your world along with the comment
