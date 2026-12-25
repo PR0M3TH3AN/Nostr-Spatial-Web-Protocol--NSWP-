@@ -87,13 +87,14 @@ describe("keeping a version", () => {
     expect(m).toMatchObject({ key: "10a1b2c3d4e5f60718293a4b", name: "Palm Bay", uses: ["v0"], base: "v0", bytes });
     expect(Object.keys(m!)).not.toContain("onStep");
     // A slow line: as long as a word comes now and then, it is waited for.
-    for (const step of ["sending", "sending", "checking", "listing"] as const) {
+    for (const step of ["sending", "checking", "sending", "checking", "listing"] as const) {
       say({ t: "own-saving", id: m!.id, step });
       await pass(100_000);
     }
     saved(m!.id, bytes, { today: { used: 3, of: 60 }, listed: false });
     expect(await done).toEqual({ is: "saved", file: "v1", sha256: fileHash(bytes), size: 7, at: 9, listed: false, servers: ["files.example"], today: { used: 3, of: 60 } });
-    expect(steps).toEqual(["sending", "sending", "checking", "listing"]);
+    // Back to "sending": the next server on their list.
+    expect(steps).toEqual(["sending", "checking", "sending", "checking", "listing"]);
     expect(opened).not.toHaveBeenCalled();
   });
 
@@ -245,6 +246,36 @@ describe("their yes", () => {
     expect(opened).toHaveBeenCalledTimes(3);
     state();
     expect(await again).toEqual({ is: "done" });
+  });
+
+  it("while another question stands on the page, that one comes to the front, and the page isn't loaded again", async () => {
+    state({ more: [] });
+    const focus = vi.fn();
+    opened.mockImplementation(() => (win = { closed: false, focus }));
+    let [shown, asked] = [0, sent("want").length];
+    const held = async (t: string) => {
+      await pass();
+      const { id } = sent(t).at(-1)!;
+      say({ t: "asking", id });
+      focus.mockClear();
+      expect(await signer.own!.ask()).toEqual({ is: "refused", why: "open", words: "Answer the question that's open first." });
+      expect([opened.mock.calls.length, sent("want").length, focus.mock.calls.length]).toEqual([++shown, asked, 1]);
+      return id;
+    };
+    // Its page closed: nothing stands there.
+    void signer.propose({ kind: 0, tags: [], content: "{}" });
+    await held("propose");
+    win.closed = true;
+    const first = signer.own!.ask();
+    expect([opened.mock.calls.length, sent("want").length]).toEqual([++shown, ++asked]);
+    win.closed = true;
+    await pass(OWN_FILES_WAIT.graceMs + 500);
+    expect(await first).toEqual({ is: "refused", why: "not-allowed" });
+    // A note of theirs, and answered.
+    void signer.sign({ kind: 1, tags: [], content: "Hello", created_at: 1 } as never);
+    say({ t: "refused", id: await held("sign") });
+    void signer.own!.ask();
+    expect([opened.mock.calls.length, sent("want").length]).toEqual([++shown, ++asked]);
   });
 
   it("in VR it asks nothing where no window can be seen, says the way once, and asks where one can", async () => {

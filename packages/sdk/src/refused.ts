@@ -16,7 +16,10 @@ export const ONE_MOMENT = "One moment, then try again.";
 /** What a visitor is told where a payment they were asked for is still open: nothing else is asked until it is done. */
 export const PAYMENT_FIRST = "Finish the payment that's open first.";
 
-/** The same, where they have said yes and it is being paid: nothing is on their screen to finish. */
+/** The same, where the question that is open is about something else: a note to sign, say. */
+export const QUESTION_FIRST = "Answer the question that's open first.";
+
+/** Of a payment, where they have said yes and it is being paid: nothing is on their screen to finish. */
 export const PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
 
 let onDevice = false;

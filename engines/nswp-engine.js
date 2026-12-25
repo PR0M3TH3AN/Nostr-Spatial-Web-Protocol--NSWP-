@@ -9661,12 +9661,12 @@ ${roomName}`)));
     "not-allowed",
     "signed-out",
     "no-server",
+    "no-fitting-server",
     "unreachable",
     "full",
     "folders-full",
     "too-many-today",
     "too-big",
-    "payment-needed",
     "server-refused",
     "unread",
     "slow",
@@ -18119,6 +18119,7 @@ ${e.o.says}`;
   var FROM_YOUR_PHONE = "Do this from your phone.";
   var ONE_MOMENT = "One moment, then try again.";
   var PAYMENT_FIRST = "Finish the payment that's open first.";
+  var QUESTION_FIRST = "Answer the question that's open first.";
   var PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
   var onDevice = false;
   var askedToWait = false;
@@ -18807,7 +18808,8 @@ ${e.o.says}`;
           if (inPut) toldInVr = true;
           return { ...how, words: wordsInVr() };
         });
-      if (line3.busy()) return Promise.resolve(refused("open"));
+      const open3 = line3.busy();
+      if (open3) return Promise.resolve(refused("open", { words: open3 }));
       const id2 = line3.nextId();
       const page = line3.show(id2);
       if (!page) return Promise.resolve(refused("no-window"));
@@ -19085,6 +19087,7 @@ ${e.o.says}`;
     const pending = /* @__PURE__ */ new Map();
     const kept3 = /* @__PURE__ */ new Map();
     const shownFor = /* @__PURE__ */ new Set();
+    let shownAt = null;
     const askAbout = (request, read6, ms = 8e3) => new Promise((done) => {
       const timer = setTimeout(() => {
         kept3.delete(request.id);
@@ -19222,7 +19225,7 @@ ${e.o.says}`;
         post({ t: "want", id: id2, more: ["own-files"] });
         return showPage(true);
       },
-      busy: () => paymentFirst(),
+      busy: () => paymentFirst() ? refusedWords(PAYMENT_FIRST) : questionUp() ? QUESTION_FIRST : null,
       look: () => post({ t: "state", id: `s${++n}` }),
       site: () => ownSite ?? { name: "", saves: "" }
     });
@@ -19278,6 +19281,15 @@ ${e.o.says}`;
       sayPaymentFirst = setTimeout(() => {
         for (const fn of [...wordsHeard]) fn(words2);
       }, 0);
+      return true;
+    };
+    const questionUp = () => {
+      const asked2 = shownAt && (kept3.has(shownAt.id) || pending.has(shownAt.id)) ? shownAt.page : [...put.values()].find((q2) => !q2.money && q2.at === "page" && q2.up?.still())?.up;
+      if (!asked2?.still()) return false;
+      try {
+        asked2.front();
+      } catch {
+      }
       return true;
     };
     const letPast = () => {
@@ -19479,7 +19491,9 @@ ${e.o.says}`;
         };
         clearTimeout(asked2.timer);
         asked2.timer = setTimeout(giveUp, ASK_PERSON_MS);
-        if (paymentFirst() || !showPage()) {
+        const page = paymentFirst() ? null : showPage();
+        if (page) shownAt = { id: reply.id, page };
+        else {
           clearTimeout(asked2.timer);
           giveUp();
         }

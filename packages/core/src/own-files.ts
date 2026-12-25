@@ -17,13 +17,14 @@ import { isHex64 } from "./event.js";
 export const OWN_FILES = { uses: 40, reads: 200, worlds: 300, versions: 200, servers: 10, server: 120, gets: 6 } as const;
 
 /**
- * Why the signer said no. `missing`: files named in `uses` are gone (`files`), so send a whole one. `newer`: a newer version
+ * Why the signer said no. `no-server`: the person has no file server; `no-fitting-server`: none of theirs takes such files.
+ * `missing`: files named in `uses` are gone (`files`), so send a whole one. `newer`: a newer version
  * than `base` is there (`files` has its id), and nothing was saved. `unclear`: the bytes went out, and how it ended isn't
  * known: never read as a no.
  */
 export const OWN_FILES_REFUSALS = [
-  "not-allowed", "signed-out", "no-server", "unreachable", "full", "folders-full", "too-many-today", "too-big",
-  "payment-needed", "server-refused", "unread", "slow", "not-found", "unclear", "missing", "newer",
+  "not-allowed", "signed-out", "no-server", "no-fitting-server", "unreachable", "full", "folders-full", "too-many-today", "too-big",
+  "server-refused", "unread", "slow", "not-found", "unclear", "missing", "newer",
 ] as const;
 export type OwnFilesRefusal = (typeof OWN_FILES_REFUSALS)[number];
 

@@ -54,6 +54,7 @@ describe("a site's own folder: what is answered", () => {
     expect(said({ t: "refused", id: "a", why: "newer", files: ["v7", "a b"] })).toEqual({ t: "refused", id: "a", why: "newer", files: ["v7"] });
     expect(said({ t: "refused", id: "a", why: "full", room: { used: 25, of: 25 } })).toEqual({ t: "refused", id: "a", why: "full", room: { used: 25, of: 25 } });
     expect(said({ t: "refused", id: "a", why: "too-many-today", after: 3600, today: { used: 60, of: 60 } })).toEqual({ t: "refused", id: "a", why: "too-many-today", after: 3600, today: { used: 60, of: 60 } });
+    expect(said({ t: "refused", id: "a", why: "no-fitting-server" })).toEqual({ t: "refused", id: "a", why: "no-fitting-server" });
     expect(said({ t: "refused", id: "a", why: "something new", limit: 5 })).toEqual({ t: "refused", id: "a", limit: 5 });
   });
 });

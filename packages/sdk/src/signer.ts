@@ -18,7 +18,7 @@
 import { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
 import { checkDestination, cleanLine, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
-import { PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedWords, tellOpen, tellRefused, tellSlow } from "./refused.js";
+import { PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, QUESTION_FIRST, refusedWords, tellOpen, tellRefused, tellSlow } from "./refused.js";
 import { createOwnFiles, type OwnFiles } from "./own-files.js";
 import type { PayAnswer } from "./pay-answer.js";
 import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
@@ -643,6 +643,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const kept = new Map<string, { answer: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Questions of `kept` and `pending` whose page has been shown at their "asking": shown once, however often it is said. */
   const shownFor = new Set<string>();
+  /** The page shown last for one of them, and which: it stands there while that question has no answer. */
+  let shownAt: { id: string; page: Page } | null = null;
   const askAbout = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, ms = 8000): Promise<T | null> =>
     new Promise((done) => {
       const timer = setTimeout(() => {
@@ -833,7 +835,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       post({ t: "want", id, more: ["own-files"] });
       return showPage(true);
     },
-    busy: () => paymentFirst(),
+    busy: () => (paymentFirst() ? refusedWords(PAYMENT_FIRST) : questionUp() ? QUESTION_FIRST : null),
     look: () => post({ t: "state", id: `s${++n}` }),
     site: () => ownSite ?? { name: "", saves: "" },
   });
@@ -902,6 +904,17 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     sayPaymentFirst = setTimeout(() => {
       for (const fn of [...wordsHeard]) fn(words);
     }, 0);
+    return true;
+  };
+  /** A question of another kind that stands on the sign-in address's page, unanswered: brought to the front. */
+  const questionUp = (): boolean => {
+    const asked = shownAt && (kept.has(shownAt.id) || pending.has(shownAt.id)) ? shownAt.page : [...put.values()].find((q) => !q.money && q.at === "page" && q.up?.still())?.up;
+    if (!asked?.still()) return false;
+    try {
+      asked.front();
+    } catch {
+      /* it is open all the same */
+    }
     return true;
   };
   /** Whatever payment was open is waited for no longer by a new question. Its own answer is still listened for. */
@@ -1142,7 +1155,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       clearTimeout(asked.timer);
       asked.timer = setTimeout(giveUp, ASK_PERSON_MS);
       // The page where they are asked: nothing to wait for if it can't be shown, or a payment is open on it.
-      if (paymentFirst() || !showPage()) {
+      const page = paymentFirst() ? null : showPage();
+      if (page) shownAt = { id: reply.id, page };
+      else {
         clearTimeout(asked.timer);
         giveUp();
       }

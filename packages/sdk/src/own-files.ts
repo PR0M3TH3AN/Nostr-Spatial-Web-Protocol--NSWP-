@@ -111,8 +111,8 @@ export interface OwnFilesLine {
   onChange(fn: () => void): () => void;
   /** Say that this site would like the folder, under `id`, and show the sign-in address's page: up while `still`. Null where it can't be shown. */
   show(id: string): { still(): boolean } | null;
-  /** Whether a payment is open, brought to the front. */
-  busy(): boolean;
+  /** What to say where a payment or another question is open on the sign-in address's page, which is brought to the front. */
+  busy(): string | null;
   /** Ask the signer how it stands. */
   look(): void;
   /** What the site is called in a sentence, and what it saves ("worlds"). */
@@ -217,7 +217,9 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
         if (inPut) toldInVr = true;
         return { ...how, words: wordsInVr() };
       });
-    if (line.busy()) return Promise.resolve(refused("open"));
+    // Showing the page loads it again: the question that stands there would be lost, or this one never seen.
+    const open = line.busy();
+    if (open) return Promise.resolve(refused("open", { words: open }));
     const id = line.nextId();
     const page = line.show(id);
     if (!page) return Promise.resolve(refused("no-window"));

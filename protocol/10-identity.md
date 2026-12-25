@@ -972,11 +972,15 @@ choose one, and deletes nothing for good.
 - **`sealed`** names a key other than the person's own. A site that meets
   one it doesn't know says so and doesn't open the file.
 - **A no** is `refused` with `why`: `not-allowed`, `signed-out`,
-  `no-server`, `unreachable`, `full`, `folders-full`, `too-many-today`,
-  `too-big`, `payment-needed`, `server-refused`, `unread`, `slow`,
+  `no-server`, `no-fitting-server` (the person has file servers, and none
+  takes such files), `unreachable`, `full`, `folders-full`,
+  `too-many-today`, `too-big`, `server-refused`, `unread`, `slow`,
   `not-found`, `missing`, `newer`, or `unclear`: the bytes went out, and how
   it ended isn't known. It may carry `room`, `today`, `limit` (bytes),
   `after` (seconds from now) and `files`.
+- **A save may begin again:** `sending` after `checking` means that one of
+  the person's servers didn't take the file or couldn't hand it back, and the
+  next on their list is being tried. A site shows the step it hears last.
 - **Not knowing isn't a no.** Where nothing is heard for ten seconds, or no
   next word for two minutes, a site says that it doesn't know, and looks for
   the file's `sha256` in the list before it says anything was lost.
