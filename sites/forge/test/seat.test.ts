@@ -1,67 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, verifyEvent, type NostrEvent } from "@nswp/core";
 import { AWAY_S, HOUR_S, offered, Seat, type KeptSeat, type SeatPage } from "../src/seat.js";
 import { commands } from "../src/workshop.js";
-
-const tag = (e: NostrEvent, k: string) => e.tags.find((t) => t[0] === k)?.[1];
-let time = 1_900_000_000;
-const now = () => time;
-const settle = () => vi.advanceTimersByTimeAsync(50);
-
-/** BitRelay's rules that matter here, in memory: a sign-in, an open inbox before a message is taken, all of it again after a reconnect. */
-class Relay {
-  events: NostrEvent[] = [];
-  inboxes = new Map<string, number>();
-  lines = new Set<Line>();
-  refused: string[] = [];
-  readonly socket = () => new Line(this) as unknown as WebSocket;
-  drop() { for (const l of [...this.lines]) l.close(); }
-}
-class Line {
-  readyState = 0;
-  onopen?: () => void;
-  onmessage?: (m: { data: string }) => void;
-  onclose?: () => void;
-  who = "";
-  asked = false;
-  readonly challenge = Math.random().toString(36);
-  constructor(readonly relay: Relay) { setTimeout(() => { this.readyState = 1; relay.lines.add(this); this.onopen?.(); }, 1); }
-  close() { if (this.readyState === 3) return; this.readyState = 3; this.relay.lines.delete(this); this.onclose?.(); }
-  say(...m: unknown[]) { setTimeout(() => { if (this.readyState === 1) this.onmessage?.({ data: JSON.stringify(m) }); }, 1); }
-  send(text: string) {
-    const m = JSON.parse(text), { relay } = this, live = (e: NostrEvent) => Number(tag(e, "expiration")) > now();
-    if (m[0] === "AUTH") { if (verifyEvent(m[1]) && tag(m[1], "challenge") === this.challenge) this.who = m[1].pubkey; return this.say("OK", m[1].id, !!this.who, ""); }
-    if (m[0] === "REQ") {
-      if (m[2]["#p"][0] !== this.who) { this.say("AUTH", this.challenge); return this.say("CLOSED", m[1], "auth-required: sign in"); }
-      this.asked = true;
-      for (const e of relay.events) if (live(e) && tag(e, "p") === this.who) this.say("EVENT", m[1], e);
-      return;
-    }
-    const e = m[1] as NostrEvent, no = (why: string) => { relay.refused.push(why); this.say("OK", e.id, false, why); };
-    if (!verifyEvent(e)) return no("invalid: signature");
-    if (e.kind === 10050) relay.inboxes.set(e.pubkey, Number(tag(e, "expiration")));
-    else if (e.kind === 5) relay.inboxes.delete(e.pubkey);
-    else if (!((relay.inboxes.get(tag(e, "p")!) ?? 0) > now())) return no("blocked: the recipient has no open inbox");
-    else if (!relay.events.some((x) => x.id === e.id)) {
-      relay.events.push(e);
-      for (const l of relay.lines) if (l.asked && l.who === tag(e, "p")) l.say("EVENT", "seat", e);
-    }
-    this.say("OK", e.id, true, "");
-  }
-}
-/** An agent's program, straight on the relay. */
-function helper(relay: Relay, page: string) {
-  const sk = crypto.getRandomValues(new Uint8Array(32)), pk = getPublicKey(sk), key = getConversationKey(sk, page);
-  relay.inboxes.set(pk, now() + HOUR_S * 2);
-  const put = (o: object, at = now()) => {
-    const e = finalizeEvent({ kind: 1059, created_at: at, tags: [["p", page], ["expiration", String(now() + 300)]], content: nip44Encrypt(JSON.stringify(o), key) }, sk);
-    relay.events.push(e);
-    for (const l of relay.lines) if (l.asked && l.who === page) l.say("EVENT", "seat", e);
-    return settle();
-  };
-  const got = () => relay.events.filter((e) => tag(e, "p") === pk).map((e) => JSON.parse(nip44Decrypt(e.content, key)));
-  return { put, got, last: () => got().at(-1), told: (event: string) => got().find((o) => o.event === event), pk };
-}
+import { helper, now, Relay, settle, time } from "./seat-relay.js";
 
 function made(relay = new Relay(), from?: KeptSeat) {
   const ran: [string, Record<string, unknown>][] = [], said: unknown[] = [], heard: string[] = [];
@@ -79,13 +19,13 @@ async function seated() {
 }
 const build = { job: "hut", steps: [{ do: "place" }] };
 
-beforeEach(() => { vi.useFakeTimers(); time = 1_900_000_000; });
+beforeEach(() => { vi.useFakeTimers(); time.now = 1_900_000_000; });
 afterEach(() => vi.useRealTimers());
 
 describe("the invitation", () => {
   it("is what the agent's program reads, under 1,000 characters, for an hour", () => {
     const { seat } = made(), i = seat.invitation;
-    expect(i).toMatchObject({ v: 1, relays: ["wss://relay.bitblocks.network"], world: "Harbor", place: { x: 1, z: 2 }, until: time + HOUR_S });
+    expect(i).toMatchObject({ v: 1, relays: ["wss://relay.bitblocks.network"], world: "Harbor", place: { x: 1, z: 2 }, until: time.now + HOUR_S });
     expect(i.page).toMatch(/^[0-9a-f]{64}$/);
     expect(i.seat).toMatch(/^[0-9a-f]{32}$/);
     expect(JSON.stringify(i).length).toBeLessThan(1000);
@@ -146,7 +86,7 @@ describe("the seat", () => {
   });
   it("takes nothing that is older than a message may be", async () => {
     const { h, ran } = await seated();
-    await h.put({ id: "1", call: "build", input: build }, time - 400);
+    await h.put({ id: "1", call: "build", input: build }, time.now - 400);
     expect(ran).toEqual([]);
   });
   it("speaks in the world, on one line", async () => {
@@ -197,24 +137,24 @@ describe("the person's presses", () => {
 describe("how long it waits", () => {
   it("ends with the hour, and a press gives another from then", async () => {
     const { seat, h, relay } = await seated();
-    time += HOUR_S - 600;
+    time.now += HOUR_S - 600;
     // A page that was in front all the time.
-    (seat as unknown as { kept: KeptSeat }).kept.seen = time;
+    (seat as unknown as { kept: KeptSeat }).kept.seen = time.now;
     seat.longer();
     await settle();
-    expect(seat.until).toBe(time + HOUR_S);
+    expect(seat.until).toBe(time.now + HOUR_S);
     expect(h.told("until")).toEqual({ event: "until", until: seat.until });
     expect(relay.inboxes.get(seat.invitation.page)).toBe(seat.until);
-    for (let i = 0; i < HOUR_S / 1000 + 1; i++) { time += 1000; await vi.advanceTimersByTimeAsync(1000); }
+    for (let i = 0; i < HOUR_S / 1000 + 1; i++) { time.now += 1000; await vi.advanceTimersByTimeAsync(1000); }
     expect(seat).toMatchObject({ state: "over", ending: "over" });
   });
   it("goes on after the headset was off for a while, and not after more than half an hour", async () => {
     const { seat, h } = await seated();
-    time += 600;
+    time.now += 600;
     expect(seat.back()).toBe(true);
     await settle();
     expect(h.told("back")).toEqual({ event: "back", until: seat.until });
-    time += AWAY_S + 60;
+    time.now += AWAY_S + 60;
     expect(seat.back()).toBe(false);
     expect(seat).toMatchObject({ state: "over", ending: "gone" });
   });

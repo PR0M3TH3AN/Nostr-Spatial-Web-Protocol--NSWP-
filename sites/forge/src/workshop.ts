@@ -22,7 +22,7 @@ import { front, wallLength, walls, type Host, type Opening } from "./voxel/openi
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
-import { Names, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
+import { items, Names, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
 import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type RecordStep, type State, type What } from "./workshop-records.js";
 
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
@@ -349,6 +349,12 @@ function history(records: EditRecord[]) {
   return all;
 }
 
+/**
+ * What another page needs to go on with this world as it stands: who built, how each piece is called, and what the jobs did.
+ * `names`: in the order of the world's own lists. Good only for exactly the layout it was written for.
+ */
+export interface Memory { by: [tag: string, who: Author, last: number][]; names: [Sort, string[]][]; log: EditRecord[] }
+
 export class AgentWorkshop {
   private shown: Studio;
   private now: State;
@@ -365,16 +371,37 @@ export class AgentWorkshop {
   private readonly before: string;
   private readonly person: string;
   mayTouch: MayTouch = () => true;
-  constructor(private page: Page, readonly names = new Names(), person = "The person at this page") {
+  constructor(private page: Page, readonly names = new Names(), person = "The person at this page", from?: Memory) {
     this.before = names.author({ name: "Here before this visit", kind: "person" });
     this.person = names.author({ name: person, kind: "person" });
     this.shown = page.recipe().studio ?? blank;
     names.start(this.shown, this.before);
+    if (from) this.goOn(from);
     this.now = read(this.shown, names);
     page.watch((s = blank, other) => { if (other) this.opened++; if (other || s !== (this.waiting.at(-1)?.s ?? this.shown)) this.waiting.push({ s, other }); if (this.waiting.length > 128 && !this.landing) this.settle(); });
   }
   /** Lets somebody in. The tag goes with each of their commands. */
   author(who: Author) { return this.names.author(who); }
+  /** All of it, for the page that comes after this one. */
+  memory(): Memory {
+    this.settle();
+    const all = items(this.shown);
+    return {
+      by: [...this.names.authors].map(([tag, who]) => [tag, who, this.names.last(tag)]),
+      names: sorts.map((sort) => [sort, all.filter((i) => i.sort === sort).map((i) => this.names.of(i.piece)!)]),
+      log: structuredClone(this.log),
+    };
+  }
+  /** Taken up where it fits what stands here. Where it doesn't, every piece is one from before this visit. */
+  private goOn({ by, names, log }: Memory) {
+    const all = items(this.shown), lists = names.map(([sort, own]) => [all.filter((i) => i.sort === sort), own] as const);
+    if (lists.some(([there, own]) => there.length !== own.length) || lists.reduce((n, [there]) => n + there.length, 0) !== all.length) return;
+    for (const [tag, who, last] of by) this.names.known(tag, who, last);
+    for (const [there, own] of lists) there.forEach((i, at) => this.names.call(i.piece, own[at]));
+    this.log = structuredClone(log);
+  }
+  /** The jobs of one builder in this world, oldest first. */
+  jobsOf(tag: string): string[] { return [...new Set(this.log.flatMap((r) => (r.by === tag && r.job ? [r.job] : [])))]; }
   /** What each building command did in this world, oldest first: the last ones, up to 16,384 steps. Changes by hand make none. */
   records(): EditRecord[] { return structuredClone(this.log); }
   /** What stands now, by names: what records are applied to. */

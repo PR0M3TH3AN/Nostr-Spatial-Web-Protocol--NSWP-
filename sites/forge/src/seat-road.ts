@@ -13,6 +13,8 @@ export const LASTS_S = 300, LATE_S = 30;
 const AGAIN = 1000, MOST = 30000;
 /** The relay asks for a slower pace: after so long once more (ms). */
 const SLOWER = 5000;
+/** What was said last gets so long to go out before the line closes (ms). */
+const LAST = 5000;
 
 export interface RoadOptions {
   secret: Uint8Array;
@@ -32,14 +34,14 @@ export interface Road {
   say(to: string, message: object): Promise<boolean>;
   /** The inbox has a new end. */
   longer(): void;
-  /** Shuts the inbox, then the line. */
+  /** Once what was said has gone out: shuts the inbox, then the line. Nothing is heard any more. */
   end(): void;
 }
 
 export function openRoad(o: RoadOptions): Road {
   const url = o.url ?? SEAT_RELAY, now = o.now ?? (() => Math.floor(Date.now() / 1000)), key = getPublicKey(o.secret);
   const seen = new Set<string>(), waiting = new Map<string, { event: NostrEvent; done(ok: boolean): void }>(), sealed = new Map<string, Uint8Array>();
-  let ws: WebSocket | undefined, signedIn = false, signing = "", over = false, tries = 0, again: ReturnType<typeof setTimeout> | undefined;
+  let ws: WebSocket | undefined, signedIn = false, signing = "", over = false, ending = false, tries = 0, again: ReturnType<typeof setTimeout> | undefined;
   const sign = (kind: number, tags: string[][], content = "") => finalizeEvent({ kind, created_at: now(), tags, content }, o.secret);
   const send = (...m: unknown[]) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
   const between = (other: string) => sealed.get(other) ?? (sealed.set(other, getConversationKey(o.secret, other)), sealed.get(other)!);
@@ -86,11 +88,12 @@ export function openRoad(o: RoadOptions): Road {
       if (m[2] !== true && /^(rate-limited|blocked|auth-required)/.test(String(m[3])) && ends(w.event) > now()) return void setTimeout(() => { if (signedIn && waiting.has(w.event.id)) send("EVENT", w.event); }, SLOWER);
       waiting.delete(w.event.id);
       w.done(m[2] === true);
+      if (ending && !waiting.size) shut();
     } else if (m[0] === "EVENT") hear(m[2] as NostrEvent);
   }
   function hear(e: NostrEvent) {
     // After every reconnect the relay sends all of it again.
-    if (over || e?.kind !== 1059 || seen.has(e.id) || !e.tags.some((t) => t[0] === "p" && t[1] === key)) return;
+    if (ending || e?.kind !== 1059 || seen.has(e.id) || !e.tags.some((t) => t[0] === "p" && t[1] === key)) return;
     if (e.created_at < now() - LASTS_S - LATE_S || !verifyEvent(e)) return;
     seen.add(e.id);
     if (seen.size > 2000) seen.delete(seen.values().next().value!);
@@ -98,25 +101,29 @@ export function openRoad(o: RoadOptions): Road {
     try { message = JSON.parse(nip44Decrypt(e.content, between(e.pubkey))); } catch { return; }
     if (message && typeof message === "object" && !Array.isArray(message)) o.hear(message as Record<string, unknown>, e.pubkey);
   }
+  function shut() {
+    if (over) return;
+    if (signedIn) send("EVENT", sign(5, [["k", "10050"]]));
+    over = true;
+    clearTimeout(again);
+    for (const w of waiting.values()) w.done(false);
+    waiting.clear();
+    const last = ws;
+    setTimeout(() => last?.close(), 250);
+  }
   open();
   return {
     key,
     say(to, message) {
-      if (over) return Promise.resolve(false);
+      if (ending) return Promise.resolve(false);
       const event = sign(1059, [["p", to], ["expiration", String(now() + LASTS_S)]], nip44Encrypt(JSON.stringify(message), between(to)));
       return new Promise((done) => { waiting.set(event.id, { event, done }); if (signedIn) send("EVENT", event); });
     },
     longer: () => { if (signedIn) inbox(); },
     end() {
-      if (over) return;
-      if (signedIn) send("EVENT", sign(5, [["k", "10050"]]));
-      over = true;
-      clearTimeout(again);
-      for (const w of waiting.values()) w.done(false);
-      waiting.clear();
-      const last = ws;
-      // What was just sent goes out before the line closes.
-      setTimeout(() => last?.close(), 250);
+      if (ending) return;
+      ending = true;
+      if (waiting.size) setTimeout(shut, LAST); else shut();
     },
   };
 }

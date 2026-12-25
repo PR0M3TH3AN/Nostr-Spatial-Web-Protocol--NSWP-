@@ -126,9 +126,7 @@ export class Seat {
     this.state = "over";
     this.ending = why;
     clearInterval(this.clock);
-    // The word goes out before its inbox is shut.
-    const { road } = this;
-    setTimeout(() => road.end(), 500);
+    this.road.end();
     this.page.keep(undefined);
     this.page.changed();
   }

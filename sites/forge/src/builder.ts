@@ -8,7 +8,7 @@ import { handsOff } from "./around.js";
 import type { Forge } from "./forge.js";
 import { Landing, type Show } from "./landing.js";
 import { GONE, ROW } from "./landing-job.js";
-import { AgentWorkshop, type Answer } from "./workshop.js";
+import { AgentWorkshop, type Answer, type Memory } from "./workshop.js";
 
 /** One shape after the other, this far apart; and how many at most. */
 const EACH_MS = 40, MOST = 256;
@@ -118,15 +118,17 @@ export class Builder {
   readonly figure: Figure;
   readonly landing: Landing;
   readonly workshop: AgentWorkshop;
-  private readonly tag: string;
+  /** Its work goes under this name of its own. */
+  readonly tag: string;
   private readonly eye = new T.Vector3();
   /** Off: it goes on though nobody sees it, to put everything back. */
   waits = true;
-  constructor(private f: Forge, kit: Pick<WorldKit, "sign">, name: string, color = colors[0]!) {
+  constructor(private f: Forge, kit: Pick<WorldKit, "sign">, name: string, color = colors[0]!, from?: { tag: string; memory: Memory }) {
     if (f.builder) throw Error("Somebody is building here already.");
-    this.workshop = new AgentWorkshop(f.workshopPage());
+    this.workshop = new AgentWorkshop(f.workshopPage(), undefined, undefined, from?.memory);
     this.workshop.mayTouch = handsOff(() => f.held(), this.workshop.names);
-    this.tag = this.workshop.author({ name, kind: "agent" });
+    // Somebody who was here on an earlier page goes on under the same name, so that their jobs are still theirs.
+    this.tag = from && this.workshop.names.authors.has(from.tag) ? from.tag : this.workshop.author({ name, kind: "agent" });
     this.figure = new Figure(kit, name, color);
     const { blockout } = f;
     this.figure.ground = (x, z) => blockout.terrain!(Math.round(x * 1000), Math.round(z * 1000)) / 1000;
