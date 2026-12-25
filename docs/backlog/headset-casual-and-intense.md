@@ -139,6 +139,9 @@ plan's section 4.
   `hide:` signals; Godot through the engine console). A phone and the desk's question are unchanged. The protocol
   says it too: NSWP-09 "Nothing slides unless the visitor was told, with steps one press away", NSWP-11 "Asked
   once", NSWP-02 "How a visitor moves", NSWP-03 `moving`.
+- **Mended 2026-12-24 (found by BitAgents):** the 15 seconds no longer close a menu somebody is using. Once they have
+  pressed or scrolled anything in it, it stays until they put it away, and the note goes with it. A way of moving they
+  chose in the menu meanwhile is kept; it used to go back to smooth.
 - **The note is the kit's menu at a short tab, not a separate small card.** It works in every engine for this
   release that way. A small card of its own is a follow-up if the owner wants one.
 - **Checked:** `trials/move-note.mjs` in the made-up headset (the Gallery): a new visitor moves smoothly; the note
