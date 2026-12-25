@@ -1,6 +1,8 @@
 import { AgentGuest } from "./agent-guest.js";
 import { Builder } from "./builder.js";
 import { near } from "./device.js";
+import { whole } from "./day-names.js";
+import { PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { newKinds } from "./new-kinds.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
@@ -86,10 +88,19 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom."),
   });
+  // On the wrist the name and where it is kept stand on top of the Editor's own page. Out of a headset the bar has them (kept-bar.ts).
+  const kept = () => (f.inXR ? f.keeping?.said() : undefined);
   const actions: UiAction[] = [
-    { id: "fg-newer", kind: "line", section: "forge", label: () => f.startOffer?.newer() ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.newer(), act() {} },
-    { id: "fg-continue", label: () => f.startOffer?.newer() ? "Reload" : "Go on with " + (f.startOffer?.name() ?? ""), picture: () => f.startOffer?.picture() ?? null, section: "forge", icon: "rewind",
-      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.resume() },
+    { id: "fg-kept", kind: "line", section: "forge", tone: () => kept()?.warn ? "warn" : "normal", label: () => { const s = kept(); return s ? whole(s.name) + (s.line ? " · " + s.line : "") : ""; }, hidden: () => !kept(), act() {} },
+    { id: "fg-kept-more", kind: "line", section: "forge", label: () => kept()?.more ?? "", hidden: () => !kept()?.presses.length || !kept()!.more, act() {} },
+    ...(Object.keys(PRESSES) as Press[]).map((p): UiAction => ({ id: "fg-kept-" + p, section: "forge", icon: p === "sign-in" ? "key" : p === "save" ? "save" : "folder", label: PRESSES[p],
+      hidden: () => !kept()?.presses.includes(p), act: () => f.keeping?.press(p) })),
+    { id: "fg-newer", kind: "line", section: "forge", label: () => f.startOffer?.now().said ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.now().said, act() {} },
+    { id: "fg-continue", label: () => f.startOffer?.now().go ?? "", picture: () => (f.startOffer?.now().named && f.startOffer.picture()) || null, section: "forge", icon: "rewind",
+      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.go() },
+    { id: "fg-continue-small", kind: "line", section: "forge", label: () => f.startOffer?.now().small ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.now().small, act() {} },
+    { id: "fg-continue-here", label: () => f.startOffer?.now().other ?? "", section: "forge", icon: "folder",
+      hidden: () => !f.startOffer?.visible() || !f.startOffer.now().other, act: () => f.startOffer?.other() },
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];

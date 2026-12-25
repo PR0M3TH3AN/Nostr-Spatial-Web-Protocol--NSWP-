@@ -4,11 +4,14 @@ import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
 import { chosen } from "./delete-chosen.js";
+import { belowTools } from "./below-tools.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { buildingBar } from "./building-bar.js";
 import { worldPanel } from "./world-panel.js";
+import { whole } from "./day-names.js";
+import { keptBar, keptStyle } from "./kept-bar.js";
 import { connection } from "./voxel/architecture.js";
 import { faces } from "./voxel/studio.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -47,8 +50,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     .resume button{min-height:44px;padding:0 9px;justify-content:center;border-radius:22px}
     .resume [hidden]{display:none}
     .resume p{margin:0;padding:4px 10px;align-self:center;max-width:250px;font-size:13px;line-height:1.35;text-wrap:balance}
-    .resume p:not([hidden])+button{padding:0 16px}
     .resume button:first-of-type{background:var(--active);color:#141414;font-weight:500;padding:4px 14px 4px 4px;gap:10px;white-space:normal;text-align:left;flex-direction:row;font-size:13px}
+    .resume button.plain{padding:0 16px}
+    .resume button[aria-disabled=true]{cursor:progress}
+    .resume small{display:block;font-size:12px;line-height:1.25;opacity:.75;text-wrap:balance}
+    @media(max-width:940px){.resume small{max-width:112px}}
+    .resume.telling{border-radius:14px;max-width:min(100%,340px);justify-content:flex-start}
+    .resume.telling p{flex:1 0 100%;box-sizing:border-box;max-width:none;padding:8px 10px 4px}
     .resume canvas{width:52px;height:52px;border-radius:18px;flex:none}
     .resume b{display:block;font-size:15px;font-weight:650;text-wrap:balance}
     nav[aria-busy=true]{opacity:.6;cursor:progress}
@@ -201,8 +209,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     @media(max-width:940px) and (max-height:440px){
       .inspector{left:auto;right:10px;transform:none;width:212px;max-height:calc(100dvh - 92px);overflow:auto}
     }
-    @media ${wide.media}{:host([data-agent]) .options{max-width:calc(100vw - var(--side) - 450px)}}
-    @media(max-width:940px) and (max-height:440px){:host{top:10px;max-height:64px}:host([data-agent]){max-height:124px}output{display:none}}
+    @media(max-width:940px) and (max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
+  ` + keptStyle(wide.media) + `
+    @media ${wide.media}{:host([data-agent]) .options,:host([data-agent]) .kept{max-width:calc(100vw - var(--side) - 450px)}}
+    @media(max-width:940px) and (max-height:440px){:host([data-agent]){max-height:124px}:host([data-agent][data-kept=warn]){max-height:172px}}
   `;
   const nav = document.createElement("nav"),
     meter = document.createElement("output"),
@@ -549,30 +559,37 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const resume = document.createElement("div");
   resume.className = "resume";
   resume.hidden = true;
-  const goOn = document.createElement("button"), blank = document.createElement("button"), sight = document.createElement("canvas"), its = document.createElement("span"), said = document.createElement("p");
+  const goOn = document.createElement("button"), blank = document.createElement("button"), other = document.createElement("button"), sight = document.createElement("canvas"), its = document.createElement("span"), said = document.createElement("p");
   sight.width = sight.height = 96;
   sight.setAttribute("aria-hidden", "true");
   goOn.append(sight, its);
   goOn.onclick = () => c.run("fg-continue");
+  other.onclick = () => c.run("fg-continue-here");
   blank.textContent = "Start new";
   blank.onclick = () => c.run("fg-blank");
   said.hidden = true;
   said.setAttribute("role", "status");
-  resume.append(said, goOn, blank);
+  resume.append(said, goOn, other, blank);
+  let shown = "";
   /** The world they were at last, by its picture and its name. */
   const offer = () => {
-    const name = f.startOffer!.name(), picture = f.startOffer!.picture(), newer = f.startOffer!.newer(), g = sight.getContext("2d");
-    said.hidden = !newer;
-    if (newer) {
-      if (said.textContent !== newer) said.textContent = newer;
-      sight.hidden = true;
-      its.textContent = "Reload";
-      return;
-    }
-    if (its.textContent !== "Go on with " + name) {
-      const own = document.createElement("b");
-      own.textContent = name;
-      its.replaceChildren("Go on with ", own);
+    const name = f.startOffer!.name(), now = f.startOffer!.now(), picture = now.named ? f.startOffer!.picture() : null, g = sight.getContext("2d");
+    said.hidden = !now.said;
+    if (said.textContent !== now.said) said.textContent = now.said;
+    resume.classList.toggle("telling", !!now.said);
+    goOn.classList.toggle("plain", !now.named);
+    // It keeps its place in the order of the buttons while it only tells how it goes.
+    goOn.setAttribute("aria-disabled", String(now.waiting));
+    other.hidden = !now.other;
+    if (other.textContent !== now.other) other.textContent = now.other;
+    const words = now.go + "\n" + now.small;
+    if (shown !== words) {
+      shown = words;
+      const own = document.createElement("b"), small = document.createElement("small"), [before, after] = now.named ? now.go.split(name) : [now.go];
+      // "Opening Harbor…": the dots belong to the name.
+      own.textContent = whole(name) + (after ?? "");
+      small.textContent = now.small;
+      its.replaceChildren(before ?? "", ...(now.named ? [own] : []), ...(now.small ? [small] : []));
     }
     sight.hidden = !picture;
     if (picture) g?.drawImage(picture, 0, 0, sight.width, sight.height);
@@ -583,7 +600,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     c.run("fg-tab-comments");
     sheet.open();
   });
-  shadow.append(style, resume, nav, meter, inspector, axes.canvas, views, legend, lightLegend);
+  const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
+  shadow.append(style, resume, nav, kept.bar, kept.card, meter, inspector, axes.canvas, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   function layout() {
     if (!wide.matches) {
@@ -648,9 +666,12 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   }, true);
   wide.addEventListener("change", () => { layout(); dirty = true; });
   document.body.append(host);
+  belowTools(host, wide, () => f.exploring || f.playing || f.inXR);
+  /** The kit's menu, which says the notes: they keep off an open panel (game.ts). */
+  let notes = document.querySelector("nswp-hud");
   let busy = false;
   let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget;
-  let previousArrival = f.arrival, justArrived = false;
+  let previousArrival = f.arrival, justArrived = false, root = f.root, unwritten = false;
   c.subscribe(() => { dirty = true; });
   return () => {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
@@ -658,6 +679,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const browsing = worlds.update(covered, greeting);
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     const hidden = covered || browsing || greeting || (inspecting && !wide.matches);
+    const panel = !wide.matches && (browsing || inspecting);
+    if (notes?.hasAttribute("data-forge-panel") !== panel) (notes ??= document.querySelector("nswp-hud"))?.toggleAttribute("data-forge-panel", panel);
     const showAxes = !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
@@ -667,7 +690,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const near = browsing ? worlds.header : inspecting && !wide.matches ? sheet.header : nav;
     const atWork = building.update(f.inXR || covered || greeting ? undefined : { after: near, apart: near === nav && wide.matches });
     if (host.hasAttribute("data-agent") !== atWork) host.toggleAttribute("data-agent", atWork);
+    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden, f.inXR);
     if (hidden) return;
+    if (dirty || root !== f.root || unwritten !== f.unwritten) {
+      root = f.root;
+      unwritten = f.unwritten;
+      kept.draw();
+    }
     const showOffer = !!f.startOffer?.visible();
     if (showOffer && (dirty || resume.hidden)) offer();
     if (resume.hidden === showOffer) resume.hidden = !showOffer;
@@ -807,7 +836,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       f.shaping && !f.spherical && f.curve === "level" ? "Drag to level at the first point’s height" :
       tool !== "off" ? (f.view.active ? "Drag to sculpt · Shift + wheel for size · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
-      f.displays.interactive && !f.playing ? "Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
+      f.displays.interactive && !f.playing ? "Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active && touch ? "Drag to move, pinch to zoom, twist to turn" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
     const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer==="river"&&b.riverMode==="rock"?"Rocks":b.layer==="river"&&b.riverMode==="layer"?"Layer · "+b.radius/500+" m wide":b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.seed+" · "+b.plantRadius/1000+" m"+(b.seed==="erase"?"":" · "+b.plantScale+"%"):f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
     const info = f.bench?.active ? "Studio · " + selectionSize : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;

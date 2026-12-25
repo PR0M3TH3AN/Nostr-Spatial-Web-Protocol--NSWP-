@@ -11,14 +11,14 @@ export const slotOf = (e: NostrEvent) => openSave(e, { conversationKey, world: s
 /**
  * The account: the newest save at each address, for every relay. `hide`: not shown for this question. `silent`: no relay answers it.
  * `refuse`: BitLogin gives no signature; `slow`: and says that it was only too often. `lost`: it can't say where this slot is.
- * `asks`: what it was asked to sign, given or not.
+ * `asks`: what it was asked to sign, given or not. `answer`: no relay says anything before this is done.
  */
 export const account = {
-  db: new Map<string, NostrEvent>(), asked: [] as Filter[], signed: [] as string[], asks: [] as string[], slow: false,
+  db: new Map<string, NostrEvent>(), asked: [] as Filter[], signed: [] as string[], asks: [] as string[], slow: false, answer: undefined as Promise<unknown> | undefined,
   hide: (_slot: string, _f: Filter): boolean => false, silent: (_f: Filter): boolean => false, refuse: (_slot: string): boolean => false, lost: (_slot: string): boolean => false,
   write(slot: string, data: string) { const e = finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key); account.db.set(getTagValue(e, "d")!, e); return e; },
   read: (slot: string) => { const e = account.db.get(saveAddress(conversationKey, site, slot)!); return e && openSave(e, { conversationKey, world: site, pubkey })!.data; },
-  reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.hide = account.silent = account.refuse = account.lost = () => false; },
+  reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.answer = undefined; account.hide = account.silent = account.refuse = account.lost = () => false; },
 };
 let heardOf: (() => void)[] = [];
 const signerOf = () => ({
@@ -38,7 +38,8 @@ const query = async (urls: string[], filter: Filter | Filter[]) => {
   }
   const f = Array.isArray(filter) ? filter[0]! : filter, quiet = account.silent(f);
   account.asked.push(f);
-  return { relays: Object.fromEntries(urls.map((u) => [u, quiet ? "timeout" : "eose"])), events: quiet ? [] : [...account.db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !account.hide(slotOf(e), f)) };
+  await account.answer;
+  return { relays: Object.fromEntries(urls.map((u) => [u, quiet ? "timeout" : "eose"])), events: quiet ? [] : [...account.db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !account.hide(e.kind === 1 ? "" : slotOf(e), f)) };
 };
 const publish = async (urls: string[], e: NostrEvent) => { if (net.send && (e.kind === 1 || e.kind === 5)) return { relays: Object.fromEntries(urls.map((u) => [u, net.send!(u, e) ?? "timeout"])) }; account.db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }; };
 /** How BitLogin's screen comes up out of a headset; straight away where a test says nothing else. */

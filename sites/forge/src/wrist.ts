@@ -376,10 +376,13 @@ export class Wrist {
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
     if (id === "forge-delete") return !this.focused;
+    // Where this world is kept: on the first page, and wherever they are once something has to be done.
+    if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (
       id.startsWith("fg-tab-") ||
-      id === "fg-continue" ||
+      id === "fg-newer" ||
+      id.startsWith("fg-continue") ||
       id === "fg-blank" ||
       id === "forge-view" ||
       id === "forge-walk" ||

@@ -85,6 +85,22 @@ it("one piece too many costs one piece, and a stroke elsewhere throws nothing aw
   cache.forget(); expect(cache.kept).toBe(0);
 });
 
+it("the texts of strokes long gone don't pile up, and the ground stays the same", () => {
+  n = 23;
+  const base = Array.from({ length: 12 }, (_, i) => stroke(i + 1)), one = JSON.stringify(base).length, cache = new BrushCache(undefined, 2 * one);
+  let most = 0, dropped = 0;
+  for (let i = 0; i < 40; i++) {
+    // Drawn, taken back, drawn otherwise: each time other texts under the same numbers.
+    const r = world([...base.slice(0, 8), ...Array.from({ length: 4 }, (_, k) => stroke(9 + k))]), was = cache.lettersKept;
+    same(cache.prepare(r), r, some(), "round " + i);
+    most = Math.max(most, cache.lettersKept);
+    if (cache.lettersKept < was) dropped++;
+  }
+  expect(dropped).toBeGreaterThan(1);
+  // It lets go before the next stroke, so by at most one world's texts more than the limit.
+  expect(most).toBeLessThan(3.5 * one);
+});
+
 it("a visitor's helper keeps nothing: opening a published world leaves the memory free, and the ground is the same", () => {
   n = 77;
   const r = world(Array.from({ length: 30 }, (_, i) => stroke(i + 1))), cache = new BrushCache();

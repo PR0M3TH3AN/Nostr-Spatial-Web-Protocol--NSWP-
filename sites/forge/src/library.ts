@@ -1,4 +1,4 @@
-import { begunAt, dayName } from "./day-names.js";
+import { begunAt, dayName, drawnFrom } from "./day-names.js";
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
 import { UNREACHED, UNREAD } from "./streamed.js";
 import { keepsNames, MADE_BYTES, MADE_FORMAT, madeOf, worldText, type Made, type Table } from "./lasting-table.js";
@@ -243,6 +243,8 @@ export function merge(...sets: Entry[][]): Entry[] {
 
 /** The flat ground the Forge begins with, and nothing done to it. */
 export const untouched = (r: Recipe) => !r.studio && !r.edits.length && r.terrain.heightMm === 0 && r.seed === 1;
+/** The day of a drawing that is opened again, if one was written down for just this state of it: strokes, a heightmap or a sky. The empty map is a new beginning. */
+export const begunBefore = (store: { getItem(key: string): string | null }, prefix: string, root: string | null, r: Recipe) => root && !untouched(r) ? begunAt(store.getItem(prefix + "begun"), root) : undefined;
 export class Library {
   constructor(
     private store: Pick<Storage, "getItem" | "setItem"> | typeof import("./device.js").device,
@@ -313,8 +315,12 @@ export class Library {
     return "body" in this.store?this.store.body(key):this.store.getItem(key);
   }
   // Keep an unnamed autosave reachable before the next drawing moves the last pointer.
-  /** A drawing that nobody saved gets its place in the list. Bare ground doesn't, as an address or a sample makes it: nobody built it. */
-  async recoverDraft(current?:string|null) {
+  /**
+   * A drawing that nobody saved gets its place in the list. Bare ground doesn't, as an address or a sample makes it: nobody built it.
+   * One that goes on from a saved world on this list comes back under that world's name, as a version that was never sent: that one
+   * is returned. Where that world or its version is gone, or can't be read, the drawing is a world of its own.
+   */
+  async recoverDraft(current?:string|null): Promise<Entry | undefined> {
     const root=this.store.getItem(this.prefix+"last");
     if(!root || root===current || !isHex64(root) || this.list().some(r=>r.root===root))return;
     const text=await this.body(this.prefix+root);
@@ -322,7 +328,16 @@ export class Library {
     const recipe=checked(JSON.parse(text));
     if(await stateRoot(recipe)!==root) throw Error("Draft does not match its hash.");
     if(untouched(recipe) || (!recipe.edits.length && !recipe.studio && !begunAt(this.store.getItem(this.prefix+"begun"),root)))return;
-    if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:dayName(begunAt(this.store.getItem(this.prefix+"begun"),root)??Date.now(),(name)=>this.list().some(r=>r.name===name)),date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
+    const day=this.store.getItem(this.prefix+"begun"),from=drawnFrom(day,root),before=from&&living(this.list(),this.marks()).find(r=>r.world===from.world&&r.root===from.root);
+    // Read whole, and without a table of names: the drawing was written down without one, and would drop it.
+    const whole=before&&await this.get(before).then(d=>!!d&&!d.made&&!d.lacks,()=>false);
+    if(this.list().some(r=>r.root===root))return;
+    if(from&&before&&whole){
+      const row:Entry={world:before.world,root,name:before.name,date:Math.max(from.at,before.date+1),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:from.parent};
+      await this.put(row);
+      return row;
+    }
+    await this.put({world:id(),root,name:dayName(begunAt(day,root)??Date.now(),(name)=>this.list().some(r=>r.name===name)),date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
   }
   private async found(info: Pick<Entry, "world" | "root">) {
     let closed: unknown;

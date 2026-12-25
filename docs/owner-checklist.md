@@ -133,7 +133,7 @@ You never type an address on the Quest: each step names the menu or button.
   Forge 0e7d1bb2).
   1. Open **My Worlds**. Under your worlds it may say "Make room · 12 older versions…". Press it and read which worlds they come from.
   2. Is there a version you want for good? Press **Not now**. Open the world's version history, choose the version, and give it a name
-     under **Keep this version**.
+     under **Name this version**.
   3. Go back and press **Let … older versions go**. Those can't be brought back. Then save a world and open it again.
   4. Later it may ask once more because your BitRelay storage is full. Nothing goes before you answer. Since Forge 5cea74ab a yes counts for the
      size BitRelay had when you gave it: with less room, nothing more goes unasked.
@@ -167,6 +167,10 @@ You never type an address on the Quest: each step names the menu or button.
   Only read it, and end on **Keep it**: nothing is taken down.
   1. In VR, open My Worlds and choose a world you've published. Press **Take it down…**.
   2. Can you read the whole question, and is it clear what goes and what stays? Then press **Keep it**.
+- [ ] **5u. The Forge: where your world is kept, and the newest one offered** (Quest check 163, three minutes; live since 2026-12-25, Forge 709cf9ad).
+  1. On your computer, save a world to your account. Then open the Forge on the Quest. Does the empty map offer that world, by picture and name?
+  2. Go on with it in VR. On your wrist, the **Editor** tab begins with a line that says where the world is kept. Can you read it, and is it true?
+  3. Shape some ground you've shaped a lot before, with the small and the large brush. Does it keep up better than before?
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?

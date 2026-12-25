@@ -261,6 +261,16 @@ export function readStayed(text: string | null): Stayed[] {
     return [];
   }
 }
+/** Versions in the account that BitRelay didn't take, the newest first, and why: heard while each was sent, and nowhere later. */
+export type Lacking = [world: string, root: string, why: "full" | "relay" | "today"];
+export function readLacking(text: string | null): Lacking[] {
+  try {
+    const all: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(all) ? all.filter((l): l is Lacking => Array.isArray(l) && l.length === 3 && validId(l[0]) && isHex64(l[1]) && ["full", "relay", "today"].includes(l[2])).slice(0, MOST) : [];
+  } catch {
+    return [];
+  }
+}
 /** Those of them that are still only here, of worlds that live. */
 export function stayedHere(stayed: Stayed[], here: Entry[], all: Entry[]): Entry[] {
   return stayed.flatMap(([world, root]) => {

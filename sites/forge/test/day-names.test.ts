@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { begunAt, begunText, dayName, whole, writeDrawing } from "../src/day-names.js";
-import { Library } from "../src/library.js";
-import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
+import { begunBefore, Library } from "../src/library.js";
+import { studio } from "../src/voxel/studio.js";
+import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 30).getTime(), none = () => false;
 
@@ -35,6 +36,25 @@ test("a drawing found again is named by the day it was begun, not the day it was
   expect(lib.list().map((x) => x.name)).toEqual(["Thursday evening"]);
   // It has an entry now, so nothing is kept beside it any more.
   expect(map.get("forge:begun")).toBe("");
+});
+
+test("a ground shaped without a single stroke keeps its day over a reload, and its place in the list", async () => {
+  const own = newRecipe(5), sky = normalize({ ...own, studio: { ...studio(), lights: [{ x: 0, y: 2500, z: 0, color: 0xffeecc, range: 8000, power: 20 }] } }), flat = normalize({ ...newRecipe(1), terrain: { ...own.terrain, heightMm: 0 } });
+  for (const r of [own, sky]) {
+    const map = new Map<string, string>(), root = await stateRoot(r);
+    const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); }, async write(_: string, all: [string, string][]) { for (const [k, v] of all) map.set(k, v); } };
+    await writeDrawing(store, "forge:", root, JSON.stringify(r), at(31, 19));
+    // Opened again, and written down again as it stands.
+    const day = begunBefore(store, "forge:", root, r);
+    expect(day).toBe(at(31, 19));
+    await writeDrawing(store, "forge:", root, JSON.stringify(r), day);
+    const lib = new Library({ getItem: store.getItem, setItem: store.setItem }, null);
+    await lib.recoverDraft();
+    expect(lib.list().map((x) => x.name)).toEqual(["Thursday evening"]);
+  }
+  // Everything undone: the next one begins on the empty map, on its own day.
+  const root = await stateRoot(flat), text = begunText(at(31, 19), root);
+  expect(begunBefore({ getItem: () => text }, "forge:", root, flat)).toBeUndefined();
 });
 
 test("the day goes with its drawing: not to the next one, nor to an account that signs in later", async () => {

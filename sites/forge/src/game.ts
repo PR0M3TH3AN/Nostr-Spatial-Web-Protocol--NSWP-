@@ -40,18 +40,30 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
           left:calc(50% - 188px);max-width:min(330px,calc(100vw - 700px));
         }
       }
-      /* A running game reserves the sides for its controls. Stack the
-         newest notice first and let longer histories scroll inside the gap. */
-      :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){
-        left:50%;right:auto;transform:translateX(-50%);bottom:56px!important;
-        max-width:min(440px,calc(100vw - 156px));max-height:84px;
-        display:flex;flex-direction:column-reverse;overflow:auto;overscroll-behavior:contain;
+      /* A phone or a small window with a panel of the Forge open: below it where it is upright, beside it where it lies down. */
+      @media(max-width:940px){
+        :host([data-forge-panel]:not([data-bar])) .says:not(.sheet>*){bottom:max(12px,env(safe-area-inset-bottom))}
       }
-      :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*) .say{flex:none}
+      @media(min-width:621px) and (max-width:940px){
+        :host([data-forge-panel]:not([data-bar])) .says:not(.sheet>*){max-width:max(110px,calc(100vw - 510px))}
+      }
+      /* In play: the notes stand in the middle, never on the game's buttons, and the newest is always whole. */
+      :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){
+        left:50%;right:auto;transform:translateX(-50%);max-width:min(440px,calc(100vw - 156px));
+      }
+      /* A desk: two at most, below the prompt to use something, in the half beside the game's buttons. */
+      @media(min-width:941px) and (min-height:501px){
+        :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){left:50%;transform:none;max-width:min(440px,calc(50vw - 160px));bottom:56px!important}
+        :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*) .say:nth-last-child(n+3){display:none}
+      }
+      /* A phone: one. Lying down the kit puts it above the game's buttons (no !important here, or it can't). */
       @media(max-width:940px),(max-height:500px){
-        :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){
-          bottom:max(6px,env(safe-area-inset-bottom))!important;max-height:68px;
-        }
+        :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){bottom:max(6px,env(safe-area-inset-bottom))}
+        :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*) .say:not(:last-child){display:none}
+      }
+      /* Upright it stands under them, where there is room. */
+      @media(max-width:940px) and (orientation:portrait){
+        :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){bottom:max(6px,env(safe-area-inset-bottom))!important}
       }`;
     notices.append(rule);
   }
