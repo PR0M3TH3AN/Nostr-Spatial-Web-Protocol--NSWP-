@@ -2591,7 +2591,9 @@ controls.setPresence("quiet");  // a game: the same console, the keyboard the wo
 controls.setPresence("hidden"); // a cutscene, or a world that draws these itself
 
 controls.setPlaying(true);      // a round begins: the bar steps aside, one mark in the corner
+                                // and a line beside it, once: "Your menu is behind this sign, top right."
                                 // (a second and a half later where no press of theirs began it, so a press on its way still lands)
+controls.setPlaying(true, { say: false }); // the same without that line: an editor, which is worked in and not played
 controls.setPlaying(false);     // the round is over: the bar is back at once
 ```
 
@@ -2603,6 +2605,8 @@ controls.setPlaying(false);     // the round is over: the bar is back at once
 | While a round is played (`setPlaying(true)`, any level but hidden), or `"quiet"`, or the mouse taken | What the kit does, in every world: only the faint mark in the chosen corner. The summons (`~`) brings the whole HUD up in its own places, lets the mouse go and leaves full screen alone; Enter, the arrows or a click move between its menus and the number keys press its bar; `~` or Escape puts it all away. With a free mouse, moving it into the mark's corner does the same. On a phone the mark floats alone, smaller, with no tile behind it: a tap brings the HUD up, a tap on the game puts it away. A world with a tile of its own has its menu opened first, the arch at the head of its tabs; the first time, a line says "BitPortal's menu: the arch, or ← then Enter." | The arch on a forearm turned palm up; select it |
 
 **A game with its own menu** follows [the game standard](world-owned-interface.md) on top of that. Keep the Arch clear. The menu key and two-finger hold summon the game's UI (its `worldMenu`, with `press` for a menu the game draws itself). Only activating the Arch opens the visitor interface, and the Arch is a toggle: while that is up, the game's mark is in the Arch's spot and goes back to the game ("The Arch is a toggle" in the game standard): `worldMenu({ name, icon, press, toggle: true })` ("The world's tile"). The kit's own renderer can expand on hover and show a full bar, so check both behaviours when adapting it for a game.
+
+As a round begins, a line stands beside the mark for some four seconds and points at it: "Your menu is behind this sign, top right." It names the place only where the mark is at the top right; in any other corner it is "Your menu is behind this sign." It keeps below a world's own buttons along the top, and where it has no room there it is said where every line is. Said while the menu is up, it waits until that is put away. In a headset it isn't said, since the menu is on the wrist. In a frame, the client says it beside its own mark.
 
 The menu's button is the mark in every form: a lit doorway in a glass tile, in the world's colours, with no words. Its name, "Menu", is read aloud, and its key opens it; with a mouse, a hint says both on hover. `markSvg()` (from `nswp-sdk/ui`) gives the same mark as a picture, from the same numbers, for a page's or an app's icon: `markSvg({ accent: "#4fd08b" })` in a place's own colour, `markSvg({ tile: false })` for the doorway alone. The kit's own pictures of it are in `packages/sdk/assets/mark/` (`mark.svg`, `mark-tile.svg`, and the tile at 180, 192 and 512, and 512 maskable), made by `sh scripts/heavy.sh npx tsx scripts/make-mark.mjs`; `--accent '#rrggbb' --out <dir>` makes a set in another colour. Each reference site's page has the mark as its icon, in its own accent, and the tile for a phone's home screen.
 

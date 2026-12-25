@@ -45,13 +45,14 @@ const A = MARK.arch;
 const L = MARK.sill;
 import { ago } from "./feed.js";
 import { chatParts } from "./chat.js";
-import { archSwaps, sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiPinView, type UiView } from "./model.js";
+import { archSwaps, isSignLine, sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiPinView, type UiView } from "./model.js";
 import { createHoldWatch, isSummons } from "./summon.js";
 import { escapeDoes, escapeHeld, fullPlace, type FullPlace, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
 import { asPlace, pressedOnPage } from "./as-place.js";
+import { signPlace } from "./sign-place.js";
 import { SAYS_LIFT_CARD, saysLift } from "./says-place.js";
 /** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
 export { SAYS_LIFT_MOST } from "./says-place.js";
@@ -242,6 +243,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    stays where it is: it never moves for a line said (BitPortal's measure, 2026-12-04). */
 .says.right { left: auto; right: max(12px, env(safe-area-inset-right)); justify-items: end; }
 .says.right .say { border-radius: 12px 4px 4px 12px; border-left: 0; border-right: 2px solid rgb(var(--accent)); }
+/* Where the menu went as a round began: beside the sign, with a tail that points at it (\`keepBySign\`). */
+.by-sign { position: absolute; left: 0; top: 0; width: max-content; max-width: min(72vw, 300px); padding: 8px 12px; border-radius: 10px;
+  border: 1px solid rgb(var(--accent)); background: rgba(var(--glass), .94); transition: opacity .5s; }
+.by-sign[hidden] { display: none; }
+.by-sign.going { opacity: 0; }
+.by-sign::before { content: ""; position: absolute; width: 10px; height: 10px; rotate: 45deg; background: inherit; border: inherit; border-right: 0; border-bottom: 0; }
+.by-sign[data-side="top"]::before { top: -6px; left: calc(var(--tail) - 5px); }
+.by-sign[data-side="left"]::before { left: -6px; top: calc(var(--tail) - 5px); rotate: -45deg; }
+.by-sign[data-side="right"]::before { right: -6px; top: calc(var(--tail) - 5px); rotate: 135deg; }
 /* Only a line newly said comes in. One that is moved with the others (below) is simply there. */
 .say.coming { animation: say-in .22s ease-out both; }
 .say.going { opacity: 0; transition: opacity .5s; }
@@ -416,7 +426,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line.on { color: rgb(var(--ink)); }
 .line.on svg { opacity: 1; color: rgb(var(--accent)); }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
-:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
+:host(.chat-only) :is(.corner, .id, .menu, .quiet, .by-sign, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
 .row .detail { display: block; margin-top: ${LOOK.row.detailAt}px; font-size: ${a(LOOK.row.detail)}em; line-height: ${LOOK.text.line}; color: rgba(var(--ink), ${a(LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
@@ -736,6 +746,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // the left, and the chat's foot above them then.
   let heldLeft = false;
   let saysPlace = "";
+  // Where the menu went as a round began: beside the sign, and gone by itself.
+  const bySign = el("div", { class: "by-sign", role: "status", hidden: "" });
   let chatPlace = "";
   // Who they are signed in as: a picture and a name, top centre, for a few seconds when it becomes so.
   const asFace = el("span", { class: "face", "aria-hidden": "true" });
@@ -995,7 +1007,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   let rowsFor = "";
   let rowsOpen = false;
   let arrivingTimer: ReturnType<typeof setTimeout> | null = null;
-  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, worldTile, menu, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
+  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, worldTile, menu, quiet, bySign, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
   (opts.parent ?? document.body).append(host);
 
   let open = false;
@@ -2850,7 +2862,56 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
 
   // The lines still up, by their words and the rest behind More, oldest first.
   const saysUp = new Map<string, { again: () => void; away: () => void }>();
+  let signSaid = "";
+  let signUp = false;
+  let signRound = false;
+  let signTimer: ReturnType<typeof setTimeout> | undefined;
+  const signGone = () => {
+    clearTimeout(signTimer);
+    signSaid = "";
+    signUp = signRound = false;
+    bySign.hidden = true;
+    bySign.classList.remove("going");
+  };
+  /**
+   * The line beside the sign: where the sign is now, which may still be the menu's own button for a moment as the bar
+   * stays (ui/bar-stays.ts). Said while the menu is up, it waits until that is put away, if the round is still played
+   * then; the menu brought up while it shows, it has done its work. Where it can't stand beside the sign it is said as any other line.
+   */
+  function keepBySign(): void {
+    if (!signSaid) return;
+    const playing = controls.view().playing;
+    if (signRound && !playing && !signUp) return signGone();
+    signRound ||= playing;
+    if (open || up) return void (signUp && signGone());
+    const sign = [quiet, menu].map((e) => e.getBoundingClientRect()).find((r) => r.width > 0 && r.height > 0);
+    bySign.hidden = false;
+    const covers = [...pressedOnPage(host), ...viewCovers(["buttons", "card", "page"]), ...[full, asWho].filter((e) => e !== asWho || e.classList.contains("shown")).map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }))];
+    const at = sign && signPlace({ x: sign.x, y: sign.y, w: sign.width, h: sign.height }, { w: bySign.offsetWidth, h: bySign.offsetHeight }, { w: innerWidth, h: innerHeight }, covers);
+    if (!at) {
+      const text = signSaid;
+      signGone();
+      return sayOverView(text);
+    }
+    bySign.style.translate = `${Math.round(at.x)}px ${Math.round(at.y)}px`;
+    bySign.style.setProperty("--tail", `${Math.round(at.tail)}px`);
+    bySign.dataset.side = at.side;
+    if (signUp) return;
+    signUp = true;
+    const stays = sayStays(signSaid);
+    signTimer = setTimeout(() => {
+      bySign.classList.add("going");
+      signTimer = setTimeout(signGone, 600);
+    }, stays - 600);
+  }
   const stopSay = controls.onSay((text, more) => {
+    if (!isSignLine(text)) return sayOverView(text, more);
+    signGone();
+    signSaid = bySign.textContent = text;
+    // Once the bar has stepped aside for the round: the page is told of that in the same breath.
+    queueMicrotask(keepBySign);
+  });
+  function sayOverView(text: string, more?: string): void {
     // The same line said while it is still up (two presses, both right to say it) stands once, and its time starts
     // again: never twice, one over the other. In a headset the newest line takes the last one's place as it is.
     const key = JSON.stringify([text, more ?? ""]);
@@ -2921,7 +2982,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     keepSaysClear();
     // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
     stay(whole);
-  });
+  }
   // At most one redraw a frame for what the controls say changed (Performance, 2026-12-15): on Cyberspace's arrival the
   // HUD redrew 15 to 50 times a second, 113 of 270 redraws within a frame of the last, each building the whole view. The
   // first change in a frame draws at once, as before; any more in that frame are drawn once, a frame's time later. Draws the
@@ -3033,6 +3094,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
+      signGone();
       if (saysClear) clearInterval(saysClear);
       clearChoice();
       removeEventListener("wheel", wheel);
@@ -3101,7 +3163,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       chat.style.bottom = chatOver ? `${chatOver}px` : "";
     }
   }
-  const saysClear = typeof setInterval === "function" ? setInterval(() => (keepSaysClear(), keepAsClear()), 250) : null;
+  const saysClear = typeof setInterval === "function" ? setInterval(() => (keepSaysClear(), keepAsClear(), keepBySign()), 250) : null;
   // Where the sheet is, for the client's end of the port to tell a framed world what the menu covers (sheet-box.ts).
   keepSheet(hud, () => {
     if (host.hidden || !open) return { box: null, moving: false };

@@ -2,7 +2,7 @@
 // pinned items traveling across worlds seamlessly"). The Arcade asks for the kit's quiet level, which is now drawn as
 // every world is, with its bar, its card and "Keep this tab on your bar"; quiet means only that the keyboard is the
 // world's. The bar steps aside only while a round is being played (the Arcade's run, from the first lantern caught
-// to the last, or to "Start the run again"): one mark in the world's corner, a line saying the controls are behind
+// to the last, or to "Start the run again"): one mark in the world's corner, a line by it saying the menu is behind
 // it, and the bar is back the moment the round ends. On a phone too, the mark floats alone through a round, and a tap
 // on it brings the whole HUD up, bar and all (the owner, 2026-12-09, "One HUD on every device", which takes the place
 // of 2026-11-24's "the bar stays on a phone").
@@ -111,8 +111,14 @@ const catchOne = async (page) => {
   }
   return false;
 };
-/** What the menu says now, in its line. */
-const saying = (page) => page.evaluate(() => [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says")].map((e) => e.textContent.trim()).join(" | "));
+/** The line that says where the menu went, and whether it stands by the sign: under it, near it, inside the view. */
+const bySign = (page) => page.evaluate(() => {
+  const root = document.querySelector("nswp-hud").shadowRoot;
+  const [line, sign] = [".by-sign", ".quiet"].map((q) => root.querySelector(q)?.getBoundingClientRect());
+  if (!line?.width) return null;
+  return { words: root.querySelector(".by-sign").textContent, line: [line.x, line.y, line.right, line.bottom].map(Math.round), sign: [sign.x, sign.y, sign.right, sign.bottom].map(Math.round),
+    beside: sign.width > 0 && line.y >= sign.bottom && line.y - sign.bottom < 24 && line.x < sign.right && line.right > sign.x && line.x >= 0 && line.right <= innerWidth };
+});
 
 try {
   // ---- A phone: a touch screen, its main pointer a finger.
@@ -189,7 +195,8 @@ try {
     results["at a desk, while a round is played"] = playing;
     check("at a desk, while a round is played, the bar and the card step aside, and one mark sits in the corner", playing.presence === "quiet" && !playing.bar && !playing.card && !!playing.mark, { presence: playing.presence, bar: playing.bar, card: playing.card, mark: playing.mark });
     check("at a desk, the mark is in the Arcade's corner, top right", !!playing.mark && playing.mark[2] > 1000 && playing.mark[1] < 100, playing.mark);
-    check("and a line says the controls are behind the mark", (await saying(page)).includes("Playing: your controls are behind the mark."), await saying(page));
+    const where = await bySign(page);
+    check("and a line under the sign says the menu is behind it", where?.words === "Your menu is behind this sign, top right." && where.beside, where);
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: join(SHOTS, "arcade-bar-desk-playing.png") }).catch(() => undefined);
     // The round is over ("Start the run again"): the bar is back at once. They step back to where they arrived first:

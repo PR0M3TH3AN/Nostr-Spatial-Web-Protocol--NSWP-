@@ -24,16 +24,37 @@ describe("a quiet world", () => {
 describe("a round being played", () => {
   it("has the bar step aside, says so in a line, and has it back the moment the round ends", () => {
     const said: string[] = [];
-    const c = createControls({ title: "The Arcade", presence: "quiet" });
+    const c = createControls({ title: "The Arcade", presence: "quiet", corner: "top-right" });
     c.onSay((t) => void said.push(t));
     c.setPlaying(true);
     expect(c.presence).toBe("quiet");
     expect(c.view()).toMatchObject({ presence: "quiet", level: "quiet", playing: true });
-    expect(said).toEqual(["Playing: your controls are behind the mark."]);
+    expect(said).toEqual(["Your menu is behind this sign, top right."]);
     c.setPlaying(true);
     expect(said).toHaveLength(1);
     c.setPlaying(false);
     expect(c.view()).toMatchObject({ presence: "full", playing: false });
+  });
+  it("names no place where the sign is in another corner, its own HUD's corner included", () => {
+    const saidBy = (c: ReturnType<typeof createControls>) => {
+      const said: string[] = [];
+      c.onSay((t) => void said.push(t));
+      c.setPlaying(true);
+      return said;
+    };
+    expect(saidBy(createControls({ title: "The Arcade" }))).toEqual(["Your menu is behind this sign."]);
+    const own = createControls({ title: "The Arcade", corner: "top-right" });
+    own.setSkin({ hud: "own", mark: { corner: "bottom-left" } }, { drawnNow: true });
+    expect(own.view().corner).toBe("bottom-left");
+    expect(saidBy(own)).toEqual(["Your menu is behind this sign."]);
+  });
+  it("says nothing where the page asks for that: an editor is worked in, not played", () => {
+    const said: string[] = [];
+    const c = createControls({ title: "The Forge", corner: "top-right" });
+    c.onSay((t) => void said.push(t));
+    c.setPlaying(true, { say: false });
+    expect(c.view()).toMatchObject({ presence: "quiet", playing: true });
+    expect(said).toEqual([]);
   });
   it("leaves a hidden console hidden, and says nothing", () => {
     const said: string[] = [];

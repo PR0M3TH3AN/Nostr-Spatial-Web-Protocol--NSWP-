@@ -101,6 +101,14 @@ const open = async (ctxOptions, headset = false) => {
   return { ctx, page, until, hud, view, sheetTabs, box, shown };
 };
 
+/** The line that says where the menu went, and whether it stands by the sign: under it, near it, inside the view. */
+const bySign = (page) => page.evaluate(() => {
+  const root = document.querySelector("nswp-hud").shadowRoot;
+  const [line, sign] = [".by-sign", ".quiet"].map((q) => root.querySelector(q)?.getBoundingClientRect());
+  if (!line?.width) return null;
+  return { words: root.querySelector(".by-sign").textContent, line: [line.x, line.y, line.right, line.bottom].map(Math.round), sign: [sign.x, sign.y, sign.right, sign.bottom].map(Math.round),
+    beside: sign.width > 0 && line.y >= sign.bottom && line.y - sign.bottom < 24 && line.x < sign.right && line.right > sign.x && line.x >= 0 && line.right <= innerWidth };
+});
 try {
   // ---- At a desk.
   {
@@ -132,7 +140,7 @@ try {
     check("a round played: only the mark stays", (await shown(".quiet")) && !(await shown(".world-tile")) && !(await shown(".menu")) && !(await shown(".bar")), null);
     await shot(page, "desk-quiet");
     // A line said over the view is near-opaque: a world's own label behind it can't be read through it.
-    const behind = await page.evaluate(() => [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says:not(.sheet > .says) .say")].map((e) => Number((getComputedStyle(e).backgroundColor.match(/rgba?\([^)]*,\s*([\d.]+)\)/) ?? [0, 1])[1])));
+    const behind = await page.evaluate(() => [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".by-sign:not([hidden]), .says:not(.sheet > .says) .say")].map((e) => Number((getComputedStyle(e).backgroundColor.match(/rgba?\([^)]*,\s*([\d.]+)\)/) ?? [0, 1])[1])));
     check("the lines said over the view are near-opaque", behind.length > 0 && behind.every((a) => a >= 0.9), behind);
     await page.mouse.click(640, 400);
     await page.keyboard.press("Backquote");
@@ -151,7 +159,9 @@ try {
     // The same line said again while it is still up stands once, its time begun again (the Forge, 2026-12-22).
     const say = (...lines) => page.evaluate((lines) => { for (const l of lines) window.__nswpTest.controls.say(l); }, lines);
     const up = () => page.evaluate(() => [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says .say")].map((e) => e.textContent));
+    // Once nothing else is up: "You are in the room", with its More, stays as long as the whole of it takes to read.
     await page.waitForTimeout(4600);
+    for (const end = Date.now() + 10_000; (await up()).length && Date.now() < end; ) await page.waitForTimeout(200);
     await say("Preview · My cottage.", "Preview · My cottage.");
     const twice = await up();
     check("the same line said twice stands once", JSON.stringify(twice) === '["Preview · My cottage."]', twice);
@@ -183,11 +193,10 @@ try {
     check("a round played on a phone: the mark floats alone, smaller, with no tile behind it, and no bar", !!mark && mark.width < 44 && /rgba\(0, 0, 0, 0\)|transparent/.test(bg) && !(await shown(".bar")), { mark, bg });
     await shot(page, "phone-mark");
     // The line that says so goes by itself, so it doesn't sit over the round.
-    const sayingNow = () => page.evaluate(() => [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says:not(.sheet > .says) .say")].map((e) => e.textContent));
-    const saidFirst = await sayingNow();
+    const saidFirst = await bySign(page);
     await page.waitForTimeout(4600);
-    const saidLater = await sayingNow();
-    check("the playing line is said, and gone again by itself within five seconds", saidFirst.includes("Playing: your controls are behind the mark.") && !saidLater.includes("Playing: your controls are behind the mark."), { saidFirst, saidLater });
+    const saidLater = await bySign(page);
+    check("a line under the sign says the menu is behind it, and is gone again by itself within five seconds", /^Your menu is behind this sign(, top right)?\.$/.test(saidFirst?.words ?? "") && saidFirst.beside && !saidLater, { saidFirst, saidLater });
     await page.touchscreen.tap(mark.x + mark.width / 2, mark.y + mark.height / 2);
     await page.waitForTimeout(500);
     check("a tap brings the HUD up, the world's menu first", (await shown(".world-tile")) && (await shown(".sheet")) && (await view()).menuOf === "world", await view());

@@ -75,7 +75,7 @@ import {
   songClock,
   type JukeHow } from "./sound-store.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
-import type { Controls, UiAction } from "./ui/model.js";
+import { isSignLine, type Controls, type UiAction } from "./ui/model.js";
 
 export { CUES, type Cue, type JukeHow, type Song, type SoundLevels, type SoundPlace, type SoundTheme } from "./sound-store.js";
 
@@ -1449,7 +1449,8 @@ export function addSoundControls(controls: Controls, sounds: Sounds, opts: Sound
     const cue = signalCue(name);
     if (cue && (name === "message" || !opts.quiet?.(cue))) sounds.play(cue);
   });
-  if (VISITOR_DEFAULTS.notificationSounds) controls.onSay(() => void (opts.quiet?.("notice") || sounds.play("notice")));
+  // Where the menu went (`setPlaying`) is no news, and in a headset nothing is written with it.
+  if (VISITOR_DEFAULTS.notificationSounds) controls.onSay((text) => void (isSignLine(text) || opts.quiet?.("notice") || sounds.play("notice")));
   // A volume or the jukebox changed somewhere else: the words here are worked out again.
   sounds.onChange(() => refresh());
   return { refresh };

@@ -1878,7 +1878,7 @@ is used here. Don't choose "Arrive unseen" in Room first, or there's no notice.
 
 4. Open the Gallery. When the notice comes, tap **More** on it.
    - Expect: the rest, in place, above the bar.
-5. Open the menu while the notice is still up (two fingers held still, or the mark top right), and go to **You**.
+5. Open the menu while the notice is still up (two fingers held still, or the sign top right), and go to **You**.
    - Expect: the menu the size it always is, the notice one line in its strip, and **Sign in** in sight with no
      scrolling.
 

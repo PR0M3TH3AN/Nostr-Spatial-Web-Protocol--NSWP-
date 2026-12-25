@@ -398,7 +398,7 @@ export interface UiPinView {
  *   actions in menus of its own, or for a moment that shouldn't be interrupted.
  *
  * While a round is being played (`setPlaying`), the bar and the title step aside, in any but "hidden": one faint mark
- * in the world's corner, and a line says the controls are behind it. The summons (`~`, or a tap on the mark on a
+ * in the world's corner, and a line beside it says the menu is behind it. The summons (`~`, or a tap on the mark on a
  * phone) brings the whole HUD up in its places; in a headset, the arch is on a forearm turned palm up. `presence` and a view's `presence` say how it is drawn; `level`,
  * what the world chose.
  */
@@ -553,8 +553,11 @@ export interface Controls {
   /**
    * A round is being played, or is over: while it is, the bar and the title step aside (see `Presence`), and are back
    * the moment it ends. For the length of a round only, never a whole visit.
+   *
+   * A line beside the sign says once where the menu went: "Your menu is behind this sign, top right." `{ say: false }`
+   * leaves it out, for a page that is worked in and not played (an editor), or one that says it in words of its own.
    */
-  setPlaying(on: boolean): void;
+  setPlaying(on: boolean, how?: { say?: boolean }): void;
   /**
    * The world's skin for the console (protocol/11-the-visitors-console.md, "A world's skin"): its `ui` from
    * world.json or the page, `{ hud, skin, mark }`, cleaned by core field by field. Its colours are the world's ask of
@@ -803,6 +806,16 @@ export const sayWhole = (text: string, more?: string): string => {
   if (!line) return rest;
   return /[.!?…:;,]["'”’»)\]]*$/u.test(line) ? `${line} ${rest}` : `${line}. ${rest}`;
 };
+/**
+ * Said once as the bar steps aside (`setPlaying(true)`): where the menu went. The HUD (ui/hud.ts) puts these words
+ * beside the sign itself, so they name a place only where it is the usual one. A page that shows another page's HUD
+ * knows them by `isSignLine` and says them of its own sign (ui/port-below.ts); a headset has its menu on the wrist, and
+ * says nothing (said-line.ts, menu-drawing.ts).
+ */
+export const SIGN_LINE = "Your menu is behind this sign";
+export const signLine = (corner: Corner): string => (corner === "top-right" ? `${SIGN_LINE}, top right.` : `${SIGN_LINE}.`);
+/** Those words, or the ones worlds with a kit before 0.184.0 say. */
+export const isSignLine = (text: string): boolean => CORNERS.some((c) => text === signLine(c)) || text === "Playing: your controls are behind the mark.";
 export const sayStays = (text: string): number => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text].length - SAY_STAYS.easy) * SAY_STAYS.each);
 
 export function cleanLoading(state: { fraction?: unknown; words?: unknown } | null | undefined): UiLoading | null {
@@ -1123,10 +1136,10 @@ export function createControls(opts: ControlsOptions): Controls {
     openMenu() {
       controls.signal("openMenu");
     },
-    setPlaying(on) {
+    setPlaying(on, how) {
       if (on === playing) return;
       playing = on;
-      if (on && presence !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
+      if (on && how?.say !== false && presence !== "hidden") for (const fn of sayers) fn(signLine(hudNow() === "own" ? skin.mark.corner : corner));
       changed();
     },
     setPresence(next) {

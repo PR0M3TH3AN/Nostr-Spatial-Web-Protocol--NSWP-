@@ -14880,6 +14880,9 @@ ${e.o.says}`;
     if (!line3) return rest;
     return /[.!?…:;,]["'”’»)\]]*$/u.test(line3) ? `${line3} ${rest}` : `${line3}. ${rest}`;
   };
+  var SIGN_LINE = "Your menu is behind this sign";
+  var signLine = (corner) => corner === "top-right" ? `${SIGN_LINE}, top right.` : `${SIGN_LINE}.`;
+  var isSignLine = (text2) => CORNERS2.some((c) => text2 === signLine(c)) || text2 === "Playing: your controls are behind the mark.";
   var sayStays = (text2) => Math.min(SAY_STAYS.most, SAY_STAYS.least + Math.max(0, [...text2].length - SAY_STAYS.easy) * SAY_STAYS.each);
   function cleanLoading(state) {
     if (!state || typeof state !== "object") return null;
@@ -15130,10 +15133,10 @@ ${e.o.says}`;
       openMenu() {
         controls2.signal("openMenu");
       },
-      setPlaying(on4) {
+      setPlaying(on4, how) {
         if (on4 === playing) return;
         playing = on4;
-        if (on4 && presence3 !== "hidden") for (const fn of sayers) fn("Playing: your controls are behind the mark.");
+        if (on4 && how?.say !== false && presence3 !== "hidden") for (const fn of sayers) fn(signLine(hudNow() === "own" ? skin.mark.corner : corner));
         changed();
       },
       setPresence(next) {
@@ -23565,7 +23568,7 @@ ${e.o.says}`;
       const cue = signalCue(name2);
       if (cue && (name2 === "message" || !opts.quiet?.(cue))) sounds2.play(cue);
     });
-    if (VISITOR_DEFAULTS.notificationSounds) controls2.onSay(() => void (opts.quiet?.("notice") || sounds2.play("notice")));
+    if (VISITOR_DEFAULTS.notificationSounds) controls2.onSay((text2) => void (isSignLine(text2) || opts.quiet?.("notice") || sounds2.play("notice")));
     sounds2.onChange(() => refresh());
     return { refresh };
   }
@@ -70844,6 +70847,33 @@ void main() {
     return out;
   }
 
+  // packages/sdk/src/ui/sign-place.ts
+  var SIGN_PLACE = {
+    /** Between the sign and its line, in CSS pixels: room for the tail. */
+    gap: 12,
+    /** The line never comes nearer to the view's edge than this. */
+    edge: 8,
+    /** The tail's middle is never nearer to the line's own end than this. */
+    tail: 14
+  };
+  function signPlace(sign, line3, view2, pressed = []) {
+    if (!(sign.w > 0 && sign.h > 0 && line3.w > 0 && line3.h > 0 && view2.w > 0 && view2.h > 0)) return null;
+    const { gap, edge, tail } = SIGN_PLACE;
+    const within4 = (at, size, all) => Math.max(edge, Math.min(at, all - edge - size));
+    const along = (at, size) => Math.max(Math.min(tail, size / 2), Math.min(at, size - Math.min(tail, size / 2)));
+    const right = sign.x + sign.w / 2 > view2.w / 2;
+    if (sign.y + sign.h / 2 > view2.h / 2) {
+      const x2 = right ? sign.x - gap - line3.w : sign.x + sign.w + gap;
+      if (x2 < edge || x2 + line3.w > view2.w - edge) return null;
+      const y = within4(sign.y + sign.h / 2 - line3.h / 2, line3.h, view2.h);
+      return { x: x2, y, side: right ? "right" : "left", tail: along(sign.y + sign.h / 2 - y, line3.h) };
+    }
+    const x = within4(right ? sign.x + sign.w - line3.w : sign.x, line3.w, view2.w);
+    const home2 = sign.y + sign.h + gap;
+    const down = asPlace({ x, y: home2, w: line3.w, h: line3.h }, pressed, view2);
+    return down === null ? null : { x, y: home2 + down, side: "top", tail: along(sign.x + sign.w / 2 - x, line3.w) };
+  }
+
   // packages/sdk/src/ui/says-place.ts
   var SAYS_LIFT_MOST = 0.5;
   var SAYS_LIFT_CARD = 0.8;
@@ -71008,6 +71038,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    stays where it is: it never moves for a line said (BitPortal's measure, 2026-12-04). */
 .says.right { left: auto; right: max(12px, env(safe-area-inset-right)); justify-items: end; }
 .says.right .say { border-radius: 12px 4px 4px 12px; border-left: 0; border-right: 2px solid rgb(var(--accent)); }
+/* Where the menu went as a round began: beside the sign, with a tail that points at it (\`keepBySign\`). */
+.by-sign { position: absolute; left: 0; top: 0; width: max-content; max-width: min(72vw, 300px); padding: 8px 12px; border-radius: 10px;
+  border: 1px solid rgb(var(--accent)); background: rgba(var(--glass), .94); transition: opacity .5s; }
+.by-sign[hidden] { display: none; }
+.by-sign.going { opacity: 0; }
+.by-sign::before { content: ""; position: absolute; width: 10px; height: 10px; rotate: 45deg; background: inherit; border: inherit; border-right: 0; border-bottom: 0; }
+.by-sign[data-side="top"]::before { top: -6px; left: calc(var(--tail) - 5px); }
+.by-sign[data-side="left"]::before { left: -6px; top: calc(var(--tail) - 5px); rotate: -45deg; }
+.by-sign[data-side="right"]::before { right: -6px; top: calc(var(--tail) - 5px); rotate: 135deg; }
 /* Only a line newly said comes in. One that is moved with the others (below) is simply there. */
 .say.coming { animation: say-in .22s ease-out both; }
 .say.going { opacity: 0; transition: opacity .5s; }
@@ -71182,7 +71221,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line.on { color: rgb(var(--ink)); }
 .line.on svg { opacity: 1; color: rgb(var(--accent)); }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
-:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
+:host(.chat-only) :is(.corner, .id, .menu, .quiet, .by-sign, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
 .row .detail { display: block; margin-top: ${SHEET_LOOK.row.detailAt}px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
@@ -71460,6 +71499,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const says = el("div", { class: "says", role: "status" });
     let heldLeft = false;
     let saysPlace = "";
+    const bySign = el("div", { class: "by-sign", role: "status", hidden: "" });
     let chatPlace = "";
     const asFace = el("span", { class: "face", "aria-hidden": "true" });
     const asLead = el("small");
@@ -71671,7 +71711,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let rowsFor = "";
     let rowsOpen = false;
     let arrivingTimer = null;
-    root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id2, worldTile, menu2, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine2, target2, bar));
+    root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id2, worldTile, menu2, quiet, bySign, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine2, target2, bar));
     (opts.parent ?? document.body).append(host);
     let open3 = false;
     let section = "";
@@ -73121,7 +73161,50 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     addEventListener("keyup", swallow, listening);
     for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) addEventListener(type, onTouch, watching3);
     const saysUp = /* @__PURE__ */ new Map();
+    let signSaid = "";
+    let signUp = false;
+    let signRound = false;
+    let signTimer;
+    const signGone = () => {
+      clearTimeout(signTimer);
+      signSaid = "";
+      signUp = signRound = false;
+      bySign.hidden = true;
+      bySign.classList.remove("going");
+    };
+    function keepBySign() {
+      if (!signSaid) return;
+      const playing = controls2.view().playing;
+      if (signRound && !playing && !signUp) return signGone();
+      signRound || (signRound = playing);
+      if (open3 || up) return void (signUp && signGone());
+      const sign = [quiet, menu2].map((e) => e.getBoundingClientRect()).find((r) => r.width > 0 && r.height > 0);
+      bySign.hidden = false;
+      const covers = [...pressedOnPage(host), ...viewCovers(["buttons", "card", "page"]), ...[full, asWho].filter((e) => e !== asWho || e.classList.contains("shown")).map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }))];
+      const at = sign && signPlace({ x: sign.x, y: sign.y, w: sign.width, h: sign.height }, { w: bySign.offsetWidth, h: bySign.offsetHeight }, { w: innerWidth, h: innerHeight }, covers);
+      if (!at) {
+        const text2 = signSaid;
+        signGone();
+        return sayOverView(text2);
+      }
+      bySign.style.translate = `${Math.round(at.x)}px ${Math.round(at.y)}px`;
+      bySign.style.setProperty("--tail", `${Math.round(at.tail)}px`);
+      bySign.dataset.side = at.side;
+      if (signUp) return;
+      signUp = true;
+      const stays = sayStays(signSaid);
+      signTimer = setTimeout(() => {
+        bySign.classList.add("going");
+        signTimer = setTimeout(signGone, 600);
+      }, stays - 600);
+    }
     const stopSay = controls2.onSay((text2, more) => {
+      if (!isSignLine(text2)) return sayOverView(text2, more);
+      signGone();
+      signSaid = bySign.textContent = text2;
+      queueMicrotask(keepBySign);
+    });
+    function sayOverView(text2, more) {
       const key = JSON.stringify([text2, more ?? ""]);
       const up2 = saysUp.get(key);
       if (up2) return up2.again();
@@ -73181,7 +73264,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       fitSays();
       keepSaysClear();
       stay(whole2);
-    });
+    }
     let framed2;
     let queued = false;
     const drawSoon = () => {
@@ -73273,6 +73356,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
         document.removeEventListener("visibilitychange", pressOver);
         stopSay();
+        signGone();
         if (saysClear) clearInterval(saysClear);
         clearChoice();
         removeEventListener("wheel", wheel);
@@ -73322,7 +73406,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         chat.style.bottom = chatOver ? `${chatOver}px` : "";
       }
     }
-    const saysClear = typeof setInterval === "function" ? setInterval(() => (keepSaysClear(), keepAsClear()), 250) : null;
+    const saysClear = typeof setInterval === "function" ? setInterval(() => (keepSaysClear(), keepAsClear(), keepBySign()), 250) : null;
     keepSheet(hud2, () => {
       if (host.hidden || !open3) return { box: null, moving: false };
       const r = sheet.getBoundingClientRect();
@@ -75081,6 +75165,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let saysRest = "";
     let saysOpened = false;
     controls2.onSay((text2, rest) => {
+      if (isSignLine(String(text2 ?? ""))) return;
       says = String(text2 ?? "");
       saysRest = String(rest ?? "").trim();
       saysOpened = false;

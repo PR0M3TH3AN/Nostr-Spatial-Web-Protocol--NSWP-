@@ -32,6 +32,8 @@ orchestrator first. Where the owner prefers another one, the list changes and so
 | One's own unfinished world | **Try it** | Playtest, Test arrival |
 | Going away | **Leave room**, **Leave VR**; never "Leave" alone | |
 | Making a world with others | **Build together** | Team, Co-op |
+| The lit doorway in a corner of the screen | **sign**: "Your menu is behind this sign, top right." The place only where it is true; nothing in a headset | mark, arch, "your controls" |
+| What is behind it | **menu** | controls, console, HUD |
 
 ## Making and sending
 
