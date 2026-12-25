@@ -133,7 +133,7 @@ You never type an address on the Quest: each step names the menu or button.
   Forge 0e7d1bb2).
   1. Open **My Worlds**. Under your worlds it may say "Make room · 12 older versions…". Press it and read which worlds they come from.
   2. Is there a version you want for good? Press **Not now**. Open the world's version history, choose the version, and give it a name
-     under **Keep this version**.
+     under **Name this version**.
   3. Go back and press **Let … older versions go**. Those can't be brought back. Then save a world and open it again.
   4. Later it may say once more that your BitRelay storage is full. The new words say that the earlier days go too while it is full.
 - [ ] **5m. The Forge: say a comment and send it to an agent** (Quest check 147, four minutes; live since 2026-12-24,

@@ -1,0 +1,58 @@
+import { expect, test } from "vitest";
+import { clock, PRESSES, standing, type Standing } from "../src/standing.js";
+
+const at = (h: number, m: number, day = 31) => new Date(2026, 11, day, h, m).getTime(), now = at(21, 30);
+const say = (s: Partial<Standing> = {}) => standing({ name: "Island", account: true, built: true, kept: true, ...s }, now, "en-GB");
+const all = { at: at(21, 4), all: true }, part = { at: at(21, 4), all: false };
+
+test.each<[string, Partial<Standing>, string, string[]]>([
+  ["nothing built", { built: false }, "", []],
+  ["a guest", { account: false }, "Only in this browser", ["sign-in"]],
+  ["signed in, never saved", {}, "Only in this browser so far", ["save"]],
+  ["being saved", { going: true, saved: part }, "On its way", []],
+  ["saved", { saved: all }, "In your account", []],
+  ["drawn on since", { saved: part }, "In your account as of 21:04, the rest in this browser", ["save"]],
+  ["drawn on since another day", { saved: { at: at(21, 4, 24), all: false } }, "In your account as of 21:04 on 24 December, the rest in this browser", ["save"]],
+  ["saved, but BitRelay lacks it", { saved: all, bitrelay: {} }, "In your account", []],
+  ["newer elsewhere", { saved: part, newer: true }, "Newer on another device", ["open-newer", "keep-own"]],
+  ["not kept", { kept: false, keptAt: at(20, 51), saved: part }, "Not kept since 20:51. What you built before is safe.", ["download", "save"]],
+  ["a guest's, not kept", { account: false, kept: false, keptAt: at(20, 51) }, "Not kept since 20:51. What you built before is safe.", ["download", "sign-in"]],
+  ["not kept, in a headset", { kept: false, keptAt: at(20, 51), inXR: true }, "Not kept since 20:51. What you built before is safe.", ["save"]],
+  ["somebody else's", { maker: "Ada", account: false, kept: true }, "Made by Ada", []],
+])("%s", (_, s, line, presses) => {
+  const got = say(s);
+  expect([got.line, got.presses]).toEqual([line, presses]);
+  expect(got.warn).toBe(s.kept === false);
+  for (const p of got.presses) expect(PRESSES[p]).toBeTruthy();
+});
+
+test("a world with nothing in it has no name of its own yet", () => {
+  expect([say({ built: false }).name, say().name]).toEqual(["New world", "Island"]);
+});
+
+test("lost work is said before anything else, and never that something is safe that isn't", () => {
+  for (const more of [{ newer: true }, { going: true }, { saved: all }, { maker: "Ada" }, { account: false }]) expect(say({ kept: false, ...more })).toMatchObject({ line: "Not kept.", warn: true });
+  expect(JSON.stringify(say({ kept: false }))).not.toContain("What you built before is safe");
+  expect(say({ kept: false }).more).toBe("This device couldn't keep your last changes. Leave this page open, and download a copy to be safe.");
+  expect(say({ kept: false, inXR: true }).more).toBe("This device couldn't keep your last changes. Leave this page open.");
+});
+
+test("it says \"in your account\" only of what is there", () => {
+  for (const s of [{}, { going: true }, { account: false, saved: all }, { newer: true, saved: all }, { kept: false, saved: all }]) expect(say(s).line).not.toContain("In your account");
+});
+
+test("what BitRelay lacks is said on a press, with its own words where it is full, and with no button that would do nothing", () => {
+  expect(say({ saved: all, bitrelay: {} })).toMatchObject({ more: "Your other devices can open this version. BitRelay doesn't have it yet.", presses: [] });
+  expect(say({ saved: all, bitrelay: { full: "Your BitRelay storage is full." } }).more).toBe("Your BitRelay storage is full.");
+});
+
+test("the day stands after the time in every sentence", () => {
+  const old = { at: at(21, 4, 24), all: true };
+  expect(say({ saved: old }).more).toBe("Saved at 21:04 on 24 December. Your other devices can open it.");
+  expect(say({ saved: { ...old, all: false } }).more).toBe("Your other devices open it as it was at 21:04 on 24 December.");
+  expect(say({ kept: false, keptAt: at(20, 51, 30) }).line).toBe("Not kept since 20:51 on 30 December. What you built before is safe.");
+});
+
+test("a time has its day once that isn't today, also just after midnight", () => {
+  expect([clock(at(21, 4), now, "en-GB"), clock(at(23, 59, 30), at(0, 5), "en-GB")]).toEqual(["21:04", "23:59 on 30 December"]);
+});

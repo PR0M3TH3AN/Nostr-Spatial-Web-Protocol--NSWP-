@@ -307,6 +307,11 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           add("Last time", i);
           continue;
         }
+        // Where this world is kept: on the first page, and on every one while something has to be done.
+        if (k.startsWith("fg-kept")) {
+          if (root || items.get("fg-kept")?.tone === "warn") add("This world", i);
+          continue;
+        }
         if (root) {
           if (/^fg-tab-(build|terrain|nature|lighting|entities|kits|studio)$/.test(k)) add("All editor settings", i);
           continue;
@@ -348,6 +353,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         add(group, i);
       }
       const order = [
+        "This world",
         "Last time",
         ...skyGroups,
         riverGroup,
@@ -504,7 +510,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             bx + dx,
             by + (h - (i.slider ? 19 : 0) - (i.detail ? 17 : 0) - (lines.length - 1) * 19) / 2 + 19 * j,
             15,
-            i.kind === "line" ? muted : color,
+            i.kind === "line" ? (i.tone === "warn" ? "#ff9d8f" : i.id === "fg-kept" ? ink : muted) : color,
             on ? 650 : 500,
             bw - dx - 10 - inset,
           ),

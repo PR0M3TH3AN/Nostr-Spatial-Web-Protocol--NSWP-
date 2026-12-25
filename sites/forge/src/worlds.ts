@@ -35,7 +35,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Beside, type Look, Cloud, account, eventRef, headRef, inspectPost, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
-import { Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
+import { Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
 import { type From, makerName, Missing, readFrom, STILL_YOURS, stillThere, TakenDown, takenWords } from "./taken-down.js";
@@ -78,6 +78,7 @@ import { stampOf, type Made, type Table } from "./lasting-table.js";
 import { Lasting, Lost, retrieve as retrieveOf, tableFor, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
 import { isUnsure, UNREACHED, UNREAD } from "./streamed.js";
 import { dayName } from "./day-names.js";
+import { standing, type Said } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
 
 import { browser } from "./browse.js";
@@ -507,6 +508,87 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         ? "Device-only pairing. Sign in fully for saves."
         : guestWords(living(rows, marks).length);
   }
+  /** Which version BitRelay lacks is heard only while it is sent: this device remembers it for the line beside its name. */
+  const lackingAt = () => localPrefix(who) + "lacking";
+  function heardLacking(row: Entry, why?: "full" | "relay" | "today") {
+    const all = readLacking(near.getItem(lackingAt())), rest = all.filter(([world]) => world !== row.world);
+    if (!why && rest.length === all.length) return;
+    try {
+      near.setItem(lackingAt(), JSON.stringify([...(why ? [[row.world, row.root, why]] : []), ...rest].slice(0, 64)));
+    } catch {
+      /* The line says "In your account", as it does with it. */
+    }
+  }
+  const makers = new Map<string, string>();
+  /** Somebody else's world on screen, as they made it: who that is, by their own profile. */
+  function theirWorld(): { name: string; maker?: string } | undefined {
+    const stream = f.stream && !f.stream.editing ? f.stream : undefined, author = level && level.root === f.root ? level.author : stream?.post?.pubkey;
+    if (!stream && !(author && level) || (author && author === who)) return;
+    if (author && !makers.has(author)) {
+      makers.set(author, "");
+      void makerName(author).then((name) => { makers.set(author, name || "somebody without a name yet"); c.add(); });
+    }
+    return { name: stream?.index.info.name ?? level!.name, maker: (author && makers.get(author)) || undefined };
+  }
+  /** The account's newest version of the open world, where another device made it: this one never had it. */
+  let elsewhere: { of: unknown[]; row?: Entry } | undefined;
+  function newerElsewhere(): Entry | undefined {
+    if (!active || !signed()) return;
+    const lib = library(), of = [rows, active, device.getItem(lib.prefix + "library")];
+    if (!elsewhere || of.some((v, i) => v !== elsewhere!.of[i])) {
+      const row = rows.find((r) => r.world === active!.world && r.event), here = row && lib.list().some((r) => key(r) === key(row));
+      elsewhere = { of, row: row && !here && row.date > active.date ? row : undefined };
+    }
+    return elsewhere.row;
+  }
+  function whereKept(): Said | undefined {
+    if (isTestMap(f.performanceSample?.test) || (f.team?.active && !f.team.hosting)) return;
+    const theirs = theirWorld(), root = f.root;
+    if (theirs) return theirs.maker ? standing({ ...theirs, account: signed(), built: true, kept: true }) : { name: theirs.name, line: "", more: "Yours once you change it.", presses: [], warn: false };
+    const built = !!f.stream || !!active || !untouched(f.recipe());
+    // Those of this world that are in the account, up to the one that is open.
+    const inside = active && signed() ? rows.filter((r) => r.world === active!.world && r.event) : [];
+    const it = inside.find((r) => r.root === root) ?? (root === together ? inside.find((r) => r.root === active!.root) : undefined), last = it ?? inside.find((r) => r.date <= active!.date);
+    const lacks = it && readLacking(near.getItem(lackingAt())).find(([world, of]) => world === it.world && of === it.root)?.[2];
+    return standing({
+      name: active?.name ?? openGuest?.name ?? f.stream?.index.info.name ?? (built ? unnamed() : ""), account: signed(), built,
+      kept: !f.unwritten || !!it, keptAt: f.keptAt ?? active?.date, inXR: f.inXR,
+      saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere(),
+      ...(lacks ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
+    });
+  }
+  /** Pressed while the list is read, or a stroke is still made: it goes ahead right after, instead of not at all. */
+  async function soon(act: () => unknown) {
+    const owner = who, world = active?.world, until = Date.now() + 15_000;
+    if (await whenFree(() => !busy && f.ready, () => owner === who && active?.world === world && Date.now() < until, () => false, 200)) return act();
+    c.say("Please wait for My Worlds.");
+  }
+  f.keeping = {
+    said: whereKept,
+    press(p) {
+      if (p === "save") return void soon(() => save());
+      if (p === "download") return void c.run("fg-download");
+      if (p === "sign-in") {
+        if (signer.device) return say("Device-only pairing. Sign in fully for saves.");
+        if (!c.run("signer")) say("Open BitPortal to sign in.");
+        return;
+      }
+      const newer = newerElsewhere();
+      if (p === "keep-own") return void soon(() => save(title(Array.from(active!.name).slice(0, 29).join("") + " copy")!));
+      if (newer) void soon(() => load(() => retrieve(newer)));
+    },
+    once(now) {
+      const at = localPrefix(null) + "told-here";
+      try {
+        if (who || signer.device || near.getItem(at)) return false;
+        if (now) near.setItem(at, "1");
+      } catch {
+        return false;
+      }
+      const said = whereKept();
+      return !!said && !said.warn && said.presses.includes("sign-in");
+    },
+  };
   /** The rows whose file this device doesn't have any more, or not whole. */
   const lost = new Set<string>();
   /** What this device has of a version, at a glance: opening it checks the rest. "unread": its storage says nothing just now. */
@@ -885,6 +967,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const row = remote.find((r) => key(r) === key(doc.info))!;
     if (!doc.made) tableless.add(row.event!);
     unsure.delete(row.world);
+    heardLacking(row, cloud.bitrelay);
     const here = await Promise.resolve(library().put(row)).then(() => true, () => false);
     check(owner);
     inHand.delete(row.root);
@@ -2169,7 +2252,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   const mine = () => (history && selected?.event && who && older ? keptName(older, selected.event) : undefined);
   add({ id: "fg-keep-now", kind: "line", icon: "check", hidden: () => none() || !mine(), act() {}, label: () => "Kept as “" + mine() + "”" });
-  add({ id: "fg-keep", kind: "field", holds: () => mine() ?? "", icon: "save", label: () => (mine() ? "Change the name" : "Keep this version"), hidden: () => none() || mine() === undefined,
+  add({ id: "fg-keep", kind: "field", holds: () => mine() ?? "", icon: "save", label: () => (mine() ? "Change the name" : "Name this version"), hidden: () => none() || mine() === undefined,
     act(name) {
       const words = title(name ?? "");
       if (!words) return c.say("Type a name for this version.");

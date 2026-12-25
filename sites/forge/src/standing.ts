@@ -1,0 +1,65 @@
+/** Whether what is on screen is kept, and where, in the same words for the bar, a phone and the wrist. */
+export interface Standing {
+  name: string;
+  /** Signed in to an account that saves. */
+  account: boolean;
+  /** Anything built yet. */
+  built: boolean;
+  /**
+   * False once the last change couldn't be written to this device. Not while it is only being written: nothing may blink.
+   * `keptAt`: when a change was last written, in ms; without it nothing of this world was ever kept.
+   */
+  kept: boolean;
+  keptAt?: number;
+  /** The last version the account is known to have: when it was saved, and whether it is all of what is on screen. */
+  saved?: { at: number; all: boolean };
+  /** A save is on its way to the account at this moment. */
+  going?: boolean;
+  /** The account has a later version, made on another device. */
+  newer?: boolean;
+  /** What BitRelay lacks of `saved`, though the other relays have it, and the words where it is full. */
+  bitrelay?: { full?: string };
+  /** Somebody else's world, as they made it. */
+  maker?: string;
+  /** In a headset nothing can be downloaded. */
+  inXR?: boolean;
+}
+export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own";
+export const PRESSES: Record<Press, string> = {
+  "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "keep-own": "Keep this as a world of its own",
+};
+export interface Said {
+  name: string;
+  /** Beside the name, always in sight. Empty: there is nothing to say yet. */
+  line: string;
+  /** After a press on it. */
+  more: string;
+  presses: Press[];
+  /** Something has to be done, or work is lost. */
+  warn: boolean;
+}
+
+/** "21:04", and with its day once that isn't today: "21:04 on 24 December". */
+export function clock(at: number, now = Date.now(), locale?: string): string {
+  const time = new Date(at).toLocaleTimeString(locale ? [locale] : [], { hour: "numeric", minute: "2-digit" });
+  return new Date(at).toDateString() === new Date(now).toDateString() ? time : time + " on " + new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+}
+
+export function standing(s: Standing, now = Date.now(), locale?: string): Said {
+  const say = (line: string, more = "", presses: Press[] = [], warn = false): Said => ({ name: s.name, line, more, presses, warn });
+  const at = (ms: number) => clock(ms, now, locale), into: Press = s.account ? "save" : "sign-in";
+  // Lost work comes before everything else.
+  if (s.built && !s.kept) {
+    const line = s.keptAt ? "Not kept since " + at(s.keptAt) + ". What you built before is safe." : "Not kept.";
+    return say(line, "This device couldn't keep your last changes. Leave this page open" + (s.inXR ? "." : ", and download a copy to be safe."), s.inXR ? [into] : ["download", into], true);
+  }
+  if (s.maker) return say("Made by " + s.maker, "Yours once you change it.");
+  if (!s.built) return { ...say(""), name: "New world" };
+  if (!s.account) return say("Only in this browser", "Only in this browser, which may forget it. Make this your account to keep it.", ["sign-in"]);
+  if (s.newer) return say("Newer on another device", "What you see here stays on this device, whichever you choose.", ["open-newer", "keep-own"]);
+  if (s.going) return say("On its way", "This version is going to your account. It's kept in this browser meanwhile.");
+  if (!s.saved) return say("Only in this browser so far", "Your other devices can't open it yet.", ["save"]);
+  if (!s.saved.all) return say("In your account as of " + at(s.saved.at) + ", the rest in this browser", "Your other devices open it as it was at " + at(s.saved.at) + ".", ["save"]);
+  if (s.bitrelay) return say("In your account", s.bitrelay.full ?? "Your other devices can open this version. BitRelay doesn't have it yet.");
+  return say("In your account", "Saved at " + at(s.saved.at) + ". Your other devices can open it.");
+}

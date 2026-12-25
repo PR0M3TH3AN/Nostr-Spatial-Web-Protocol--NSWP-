@@ -8,6 +8,8 @@ import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { worldPanel } from "./world-panel.js";
+import { whole } from "./day-names.js";
+import { keptBar, keptStyle } from "./kept-bar.js";
 import { connection } from "./voxel/architecture.js";
 import { faces } from "./voxel/studio.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -201,7 +203,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .inspector{left:auto;right:10px;transform:none;width:212px;max-height:calc(100dvh - 92px);overflow:auto}
     }
     @media(max-width:940px) and (max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
-  `;
+  ` + keptStyle(wide.media);
   const nav = document.createElement("nav"),
     meter = document.createElement("output"),
     metrics = document.createElement("strong"), hint = document.createElement("span");
@@ -569,13 +571,14 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     }
     if (its.textContent !== "Go on with " + name) {
       const own = document.createElement("b");
-      own.textContent = name;
+      own.textContent = whole(name);
       its.replaceChildren("Go on with ", own);
     }
     sight.hidden = !picture;
     if (picture) g?.drawImage(picture, 0, 0, sight.width, sight.height);
   };
-  shadow.append(style, resume, nav, meter, inspector, axes.canvas, views, legend, lightLegend);
+  const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
+  shadow.append(style, resume, nav, kept.bar, kept.card, meter, inspector, axes.canvas, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   function layout() {
     if (!wide.matches) {
@@ -642,7 +645,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   document.body.append(host);
   let busy = false;
   let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget;
-  let previousArrival = f.arrival, justArrived = false;
+  let previousArrival = f.arrival, justArrived = false, root = f.root, unwritten = false;
   c.subscribe(() => { dirty = true; });
   return () => {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
@@ -655,7 +658,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
     if (!views.hidden && (hidden || f.playing || f.transitioning || f.inXR)) togglePreview(false);
+    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden, f.inXR);
     if (hidden) return;
+    if (dirty || root !== f.root || unwritten !== f.unwritten) {
+      root = f.root;
+      unwritten = f.unwritten;
+      kept.draw();
+    }
     const showOffer = !!f.startOffer?.visible();
     if (showOffer && (dirty || resume.hidden)) offer();
     if (resume.hidden === showOffer) resume.hidden = !showOffer;
@@ -795,7 +804,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       f.shaping && !f.spherical && f.curve === "level" ? "Drag to level at the first point’s height" :
       tool !== "off" ? (f.view.active ? "Drag to sculpt · Shift + wheel for size · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
-      f.displays.interactive && !f.playing ? "Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
+      f.displays.interactive && !f.playing ? "Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active && touch ? "Drag to move, pinch to zoom, twist to turn" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
     const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer==="river"&&b.riverMode==="rock"?"Rocks":b.layer==="river"&&b.riverMode==="layer"?"Layer · "+b.radius/500+" m wide":b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.seed+" · "+b.plantRadius/1000+" m"+(b.seed==="erase"?"":" · "+b.plantScale+"%"):f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
     const info = f.bench?.active ? "Studio · " + selectionSize : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;

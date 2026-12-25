@@ -8,6 +8,7 @@
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
 import { begunAt, writeDrawing } from "./day-names.js";
+import type { Keeping } from "./kept-bar.js";
 import { chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
@@ -378,6 +379,11 @@ export class Forge {
   leavingCosts?: () => boolean;
   /** The last change isn't on this device: it is being written, or couldn't be. */
   unkept = false;
+  /** The last change couldn't be written to this device; and when one was last written, since this world was opened. */
+  unwritten = false;
+  keptAt?: number;
+  /** What My Worlds knows of where this world is kept. */
+  keeping?: Keeping;
   /** When the first thing was built in what is open since it was opened or saved. */
   begun?: number;
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
@@ -2180,8 +2186,9 @@ export class Forge {
       write:async(root,text)=>{
         const at=this.displayed;
         try{
-          if(this.landing?.keeps!==false){await writeDrawing(device,this.prefix,root,text,this.begun);at.saved=true;if(this.displayed===at)this.unkept=false;}
+          if(this.landing?.keeps!==false){await writeDrawing(device,this.prefix,root,text,this.begun);at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
+          this.unwritten=true;
           this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
         }
         this.updateSignSoon();
@@ -2698,6 +2705,7 @@ export class Forge {
     }
     let saved = false;
     if(kind!=="load")this.unkept=true;
+    else if(!resizing){this.unwritten=false;this.keptAt=undefined;}
     if(kind!=="load")this.begun??=Date.now();
     // One opened again goes on from its day. Bare ground is a new beginning.
     else if(!resizing)this.begun=root && (r.edits.length || r.studio) ? begunAt(device.getItem(this.prefix+"begun"),root) : undefined;
@@ -2712,6 +2720,7 @@ export class Forge {
         if(from.length){stream.postKept=key;this.builtIn?.();}
         saved=true;
       }catch{
+        this.unwritten=true;
         this.warning("Regional draft save failed. Save a full copy in Worlds before leaving.",{tool:"world",operation:"save",reason:"storage"});
       }
     }
@@ -2720,9 +2729,11 @@ export class Forge {
         await writeDrawing(device,this.prefix,root,text,this.begun);
         saved = true;
       } catch {
+        this.unwritten = true;
         this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
       }
     }
+    if (saved) { this.unwritten = false; this.keptAt = Date.now(); }
     this.performanceSample=undefined;
     this.mapNamed?.();
     if(kind==="load" && !resizing){
