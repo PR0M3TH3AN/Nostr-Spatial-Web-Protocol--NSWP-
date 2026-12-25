@@ -131,6 +131,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   helper keeps what the older strokes made of a piece, as it already did on low maps, and works out only the newest. The first touch at a place still takes as
   long as before. The ground is the same to the last bit: over a tunnel, beside a graded room and at a river, through Undo, somebody else's strokes and large
   strokes in between (`sites/forge/test/kept-beside-caves.test.ts`). `trials/forge-beside-caves.mjs` measures it. Not tried on a Quest.
+- **Forge: the first stroke at a place no longer waits for all the older ones, and a new stroke no longer waits for the last to be finished**
+  (`sites/forge/src/jobs.ts`, `voxel/worker.ts`, `voxel/kept-heights.ts`). While a sculpting brush points at the ground, helpers with nothing to do work out
+  what the older strokes made of the pieces under it and around it, nearest first and a few milliseconds at a time. What the hand draws goes before the
+  finishing of the stroke before. And a large stroke from the map view only throws away what is kept where it reaches, not everything. The ground is the same
+  to the last bit, also when another stroke comes in the middle of the filling. No time measured yet; not tried on a Quest.
 
 ## 0.183.0
 

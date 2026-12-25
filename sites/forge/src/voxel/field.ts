@@ -1258,13 +1258,15 @@ export class BrushCache {
   private bytes = 0;
   private run = 0;
   private resting = false;
+  /** How often everything was let go: a piece begun before that must not come back. */
+  private gone = 0;
   private readonly hills = new HillCache();
   get hits() { return this.hills.hits; }
   get kept() { return this.bytes; }
   get lettersKept() { return this.letters; }
   checkpointHits = 0;
   constructor(private readonly limit = KEEP_BYTES, private readonly texts = KEEP_LETTERS) {}
-  private clear() { this.fields.clear(); this.names.clear(); this.known = new WeakMap(); this.bytes = this.letters = 0; }
+  private clear() { this.gone++; this.fields.clear(); this.names.clear(); this.known = new WeakMap(); this.bytes = this.letters = 0; }
   /** Gives the memory back. Nothing is kept again before the next change to the ground. */
   forget() { this.clear(); this.resting = true; }
   /** The number of a stroke that is under the piece. Without `add`, 0 for one nobody has asked about: the one in hand changes all the time. */
@@ -1285,15 +1287,9 @@ export class BrushCache {
   prepare(r: Recipe, keep = true) {
     if (!keep) this.forget();
     if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
-    const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
-    if (ground !== this.ground || this.letters > this.texts) this.clear();
-    this.ground = ground;
-    this.resting = false;
+    this.land(r);
     const run = ++this.run, start = r.edits.length - 1, base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
-    const all = r.edits.map((s, at) => {
-      const broad = !!s.profile?.pitchMm, b = broad ? strokeBox(s) : liftedBox(r, s);
-      return { s, at, broad, b: broad ? [b[0], -Infinity, b[2], b[3], Infinity, b[5]] : b };
-    });
+    const all = this.reaches(r);
     return (c: ChunkKey) => {
       const { origin, size } = chunkSpan(r, c), cell = r.grid.cellMm, span = cell * r.grid.chunkCells;
       if ([c.cx,c.cy,c.cz].some((v,i) => v*span < r.boundsMm[i]! || v*span >= r.boundsMm[i+3]!)) return chunkField(r, c, this.hills);
@@ -1328,6 +1324,40 @@ export class BrushCache {
       const field = kept.of.length === of.length ? kept.field : upTo(kept, of.length);
       return chunkField(r, c, this.hills, field, start, true);
     };
+  }
+  private land(r: Recipe) {
+    const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
+    if (ground !== this.ground || this.letters > this.texts) this.clear();
+    this.ground = ground;
+    this.resting = false;
+  }
+  private reaches(r: Recipe) {
+    return r.edits.map((s, at) => {
+      const broad = !!s.profile?.pitchMm, b = broad ? strokeBox(s) : liftedBox(r, s);
+      return { s, at, broad, b: broad ? [b[0], -Infinity, b[2], b[3], Infinity, b[5]] : b };
+    });
+  }
+  /** Makes a piece of the strokes that are there, a few at a time, so that the next stroke finds it. Between two parts anything else may be asked. */
+  *ahead(r: Recipe, c: ChunkKey): Generator<undefined, void> {
+    const { origin, size } = chunkSpan(r, c), cell = r.grid.cellMm, span = cell * r.grid.chunkCells;
+    if (!r.edits.length || [c.cx,c.cy,c.cz].some((v,i) => v*span < r.boundsMm[i]! || v*span >= r.boundsMm[i+3]!)) return;
+    this.land(r);
+    const over = this.reaches(r).filter(({ b }) => !origin.some((v, i) => v*cell > b[i+3]! || (v+size-1)*cell < b[i]!));
+    const of = over.map(({ s }) => this.name(s)), key = keyOf(c), prior = this.fields.get(key), gone = this.gone, run = ++this.run;
+    const from = prior && holds(prior, of) && !over.slice(prior.of.length).some((o) => o.broad) ? prior : undefined;
+    // One stroke short is as good: every question works out the newest by itself.
+    if (from && from.of.length >= of.length - 1) return;
+    const base = { ...r, studio: undefined };
+    let field = from?.field, n = from?.of.length ?? 0;
+    while (n < of.length) {
+      const next = Math.min(of.length, n + 4);
+      field = chunkField(base, c, this.hills, field, n ? over[n - 1]!.at + 1 : 0, true, cell, over[next - 1]!.at + 1);
+      n = next;
+      if (n < of.length) yield;
+    }
+    // Let go meanwhile, or made by somebody who couldn't wait.
+    if (!field || this.gone !== gone || this.fields.get(key) !== prior) return;
+    this.keep(key, { field, of, asked: of.length, run }, prior);
   }
   private keep(key: string, kept: Kept, prior?: Kept) {
     if (prior && this.fields.delete(key)) this.bytes -= fieldBytes(prior.field);

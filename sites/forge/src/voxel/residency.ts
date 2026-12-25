@@ -221,6 +221,23 @@ export function border(r:Recipe,p:Patch,m:ChunkMesh,sampleHeight?:(x:number,z:nu
 // A distant profile is a height field. A direct grid avoids 35³ density
 // samples and extra marching-cubes vertices on distant hills. A one-sample
 // halo supplies gradients. Use the shared profile at all four edges.
+/** Fills what is kept of a surface piece before anybody draws there, a row at a time. Between two rows anything else may be asked. */
+export function* heightsAhead(r:Recipe,p:Patch,keep:KeptHeights):Generator<undefined,void> {
+  const n=(p.cells??32)+1, step=p.span/(n-1)*1000;
+  let height:ReturnType<typeof profileHeight>|undefined, piece=keep.last, of:readonly number[]|undefined;
+  for(let z=-1;z<=n;z++){
+    // Somebody else asked for this piece meanwhile, with other strokes: its columns are looked at anew.
+    if(!height || piece!.of!==of){
+      height=profileHeight(r,p.x,p.z,p.span,keep,true);
+      piece=keep.last;
+      if(!piece)return;
+      of=piece.of;
+    }
+    for(let x=-1;x<=n;x++)height(p.x*1000+x*step,p.z*1000+z*step);
+    if(z<n)yield;
+  }
+}
+
 export function hillGrid(r:Recipe,p:Patch,keep?:KeptHeights):ChunkMesh {
   const cells=p.cells??32, step=p.span/cells, n=cells+1, stride=n+2;
   const sampleHeight=profileHeight(r,p.x,p.z,p.span,keep);

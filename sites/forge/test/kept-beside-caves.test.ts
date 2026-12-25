@@ -47,6 +47,27 @@ it("the map has all three: a tunnel under ground, a graded room, and a river, an
   expect(pieces([0, 14, 0])).toEqual([]);
 });
 
+it("filled ahead over the tunnel, the first touch finds its ground, and nothing that comes in between spoils it", () => {
+  const [t] = pieces(overTunnel), c = { cx: t!.x / 8, cy: t!.cy, cz: t!.z / 8 }, cache = new BrushCache(), r = like(world.edits);
+  const drawn = like([...world.edits, small(first, overTunnel, 2)]), over = like([...world.edits, broad(first, overTunnel[0] * 1000, overTunnel[2] * 1000)]);
+  const found = (q: Recipe) => { const was = cache.checkpointHits; expect(differs(q, cache.prepare(q), [t!])).toEqual([]); return cache.checkpointHits - was; };
+  let parts = 1;
+  for (const _ of cache.ahead(r, c)) parts++;
+  expect(parts).toBeGreaterThan(5);
+  expect(found(drawn)).toBe(1);
+  // Large strokes go without what is kept, and leave it.
+  expect([found(over), found(drawn)]).toEqual([0, 1]);
+  // Filled again, it is there already. Given back in the middle, or made by a hand that was quicker, the late piece isn't taken.
+  expect(cache.ahead(r, c).next().done).toBe(true);
+  cache.forget();
+  const late = cache.ahead(r, c); late.next(); cache.forget(); while (!late.next().done);
+  expect(cache.kept).toBe(0);
+  const slow = cache.ahead(r, c); slow.next();
+  expect(found(drawn)).toBe(0);
+  while (!slow.next().done);
+  expect([found(drawn), found(like([...drawn.edits, small(first + 1, overTunnel, 2, "add")]))]).toEqual([1, 1]);
+}, 60000);
+
 it.each([["over the tunnel", overTunnel], ["beside the room", besideRoom], ["at the river", riverWood]] as const)("%s the kept ground is the same to the last bit, whatever comes in between", (_, at) => {
   const cache = new BrushCache(), some = pieces(at).slice(0, at === overTunnel ? 2 : 1), told: string[] = [];
   let edits = world.edits, more: Partial<Recipe> = {}, before: [Recipe, ReturnType<BrushCache["prepare"]>] | undefined;

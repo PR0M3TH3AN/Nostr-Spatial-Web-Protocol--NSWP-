@@ -1733,6 +1733,38 @@ export class Forge {
   /** Hand to ground, for the Quest test and trials. */
   readonly strokeClock = new StrokeClock();
 
+  private aimed?: { recipe: Recipe; tiles: ReadonlyMap<string,Tile>; x: number; y: number; z: number; radius: number; near: ReadonlyMap<string,Tile> };
+  private lookedAhead = 0;
+  /**
+   * While a sculpting brush is over the ground, helpers with nothing to do work out what the older strokes made of the pieces
+   * under it and around it, nearest first. The first stroke at a place then finds them ready, and so does one that goes on.
+   */
+  private lookAhead(now: number): void {
+    if (now - this.lookedAhead < 100) return;
+    this.lookedAhead = now;
+    const radius = Math.round(this.radiusM*1000), { tiles } = this;
+    // A broad stroke moves all the ground it reaches, so nothing kept would help it.
+    if (!tiles || this.stream || this.mode === "off" || !this.brush.visible || !this.built || this.switching || this.playing || this.brushPitch || radius > 12000 ||
+        this.elevation.open || this.pen.enabled || this.blockout.tool || this.placing || this.bench?.active) {
+      if (this.aimed) this.jobs.ahead();
+      this.aimed = undefined;
+      return;
+    }
+    const recipe = this.editBase(), [x,y,z] = this.toMm(this.brush.position), was = this.aimed;
+    if (!was || was.recipe !== recipe || was.tiles !== tiles || was.radius !== radius || hypot3(was.x-x,was.y-y,was.z-z) > 1000) {
+      const wanted = new Map<string,Tile>(), reach = radius + 4000;
+      previewTiles(recipe, tiles, { id: 1, op: "add", radiusMm: reach, pointsMm: [[x,y,z]],
+        ...(this.spherical ? {} : { profile: { curve: "round", core: 0, height: this.brushHeight, noise: 0, scale: 4000 } }) }, wanted);
+      const far = ({ x: a, z: c, cy, span, surface }: Tile) => {
+        const off = (v: number, from: number) => Math.max(0, from*1000 - v, v - (from + span)*1000);
+        return Math.hypot(off(x,a), off(z,c), surface ? 0 : off(y,cy*span));
+      };
+      const near = new Map([...wanted].map(([key,tile]) => [far(tile),key,tile] as const).sort((a,b) => a[0] - b[0]).slice(0,24).map(([,key,tile]) => [key,tile] as const));
+      this.aimed = { recipe, tiles, x, y, z, radius, near };
+    }
+    this.jobs.ahead(recipe, this.aimed!.near);
+  }
+
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */
   private preview(segment?:Stroke): void {
     if(segment){
@@ -3633,7 +3665,7 @@ export class Forge {
       if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
         this.frameProbe.end(performance.now(),this.performancePlace);
       if (args[0].xr.isPresenting ? args[0].xr.enabled && args[2]===args[0].xr.getCamera() : !args[0].getRenderTarget())
-        this.strokeClock.frame(performance.now());
+        {this.strokeClock.frame(performance.now());this.lookAhead(performance.now());}
       this.elevation.after();
       this.previewMode.end(this.kit.scene, this.blockout.water);
       this.blockout.coatings.shade.probes.end();

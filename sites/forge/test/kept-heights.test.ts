@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { crowded, heap } from "../src/crowded.js";
 import { KeptHeights } from "../src/voxel/kept-heights.js";
 import { profileHeight } from "../src/voxel/profile-height.js";
-import { hillGrid, type Patch } from "../src/voxel/residency.js";
+import { heightsAhead, hillGrid, type Patch } from "../src/voxel/residency.js";
 import { newRecipe, normalize, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 
 let n = 1;
@@ -46,6 +46,45 @@ it.each([["a map of 32 m height", {}, false], ["a map with mountains", TALL, tru
   // Both ways were taken many times: from what is kept, and whole.
   expect(Math.min(keep.hits, keep.misses)).toBeGreaterThan(100_000);
 }, 60000);
+
+it("filled ahead, and broken off in the middle by any other stroke, the ground is the same to the last bit", () => {
+  n = 1225;
+  const keep = new KeptHeights(), allowed = (s: Stroke) => { try { normalize({ ...newRecipe(7), ...TALL, edits: [s] }); return true; } catch { return false; } };
+  const next = (id: number, broad: boolean) => { for (;;) { const s = stroke(id, broad); if (allowed(s)) return s; } };
+  let edits = Array.from({ length: 8 }, (_, i) => next(i + 1, i === 4));
+  const world = (list = edits) => normalize({ ...newRecipe(7), ...TALL, edits: structuredClone(list) });
+  for (let step = 0; step < 18; step++) {
+    const p = pieces[step % 3]!, r = world(), begun = heightsAhead(r, p, keep);
+    for (let rows = rnd(3, 30); rows; rows--) begun.next();
+    // Somebody draws before it is done: small, broad, or takes the last one back and draws another under its number.
+    const id = edits.at(-1)!.id, tip = [...edits, next(id + 1, step % 3 === 1)], other = [...edits.slice(0, -1), next(id, step % 6 === 2)];
+    expect(differs(world(tip), keep, [p]), `${step} drawn`).toEqual([]);
+    if (step % 2) expect(differs(world(other), keep, [p]), `${step} another`).toEqual([]);
+    while (!begun.next().done);
+    expect(differs(world(tip), keep, [p]), `${step} drawn, filled`).toEqual([]);
+    expect(differs(r, keep, [p]), `${step} taken back`).toEqual([]);
+    edits = step % 4 === 3 ? edits.slice(0, -2) : step % 5 === 2 ? other : tip;
+  }
+}, 60000);
+
+it("a large stroke costs only the pieces it reaches, and one filled ahead is found by the first small one", () => {
+  // A few columns of a seam lie outside, where no small stroke reaches: those are looked at each time.
+  const seam = 12, all = (keep: KeptHeights, r: Recipe, p: Patch) => { const was = keep.misses; expect(differs(r, keep, [p])).toEqual([]); return keep.misses - was; };
+  const low = (id: number, x: number): Stroke => ({ id, op: "add", radiusMm: 5000, pointsMm: [[x, 3000, -4000]], profile: { curve: "round", core: 30, height: 600, noise: 0, scale: 4000 } });
+  const wide = (id: number, x: number): Stroke => ({ id, op: "add", radiusMm: 20000, pointsMm: [[x, 4000, 0]], profile: { curve: "round", core: 30, height: 9000, noise: 0, scale: 8000, pitchMm: 1000 } });
+  const world = (...edits: Stroke[]) => normalize({ ...newRecipe(7), ...TALL, edits }), here = pieces[1]!, keep = new KeptHeights();
+  const old = [wide(1, 0), low(2, 2000), low(3, 5000)];
+  for (const _ of heightsAhead(world(...old), here, keep));
+  expect(all(keep, world(...old, low(4, 3000)), here)).toBeLessThan(seam);
+  // Far away it changes nothing here. Over the place all is new, and taken back it is still there.
+  expect(all(keep, world(...old, wide(4, 90000), low(5, 3000)), here)).toBeLessThan(seam);
+  expect(all(keep, world(...old, wide(4, 3000)), here)).toBe(0);
+  expect(all(keep, world(...old, low(4, 2500)), here)).toBeLessThan(seam);
+  expect(all(keep, world(...old, wide(4, 3000), low(5, 3000)), here)).toBeGreaterThan(1000);
+  // Another broad one under the same number is another ground.
+  for (const _ of heightsAhead(world(...old, wide(4, 2000)), here, keep));
+  expect(all(keep, world(...old, wide(4, 2500), low(5, 3000)), here)).toBeGreaterThan(1000);
+});
 
 it("on the crowded map a small stroke takes nearly every column from what is kept", () => {
   const world = crowded(), keep = new KeptHeights(), piece: Patch = { x: Math.floor(heap[0] / 8) * 8, z: Math.floor(heap[2] / 8) * 8, span: 8, surface: true, edges: [.25, .25, .25, .25] };

@@ -50,20 +50,22 @@ try {
       jobs.run = async function (...a) { const out = await run.apply(this, a); for (const m of out) { const t = a[6]?.get?.(m.key); if (t ? t.span === 8 && !t.surface : true) window.__exact++; } return out; };
     });
     for (let n = 0; n <= rounds * 2; n++) {
-      // The very first one here is told by itself: nothing is kept of this place yet.
+      // The very first one here is told by itself: no stroke was drawn at this place yet. AIM=<ms> points there first, as a hand does.
       const tool = n % 2 ? "add" : "smooth", first = n === 0, before = await ev(() => window.__forge.theForge().recipe().edits.length);
-      const drew = await ev(([tool, x, z, n]) => new Promise((done) => {
+      const drew = await ev(([tool, x, z, n, aim]) => new Promise((done) => {
         const f = window.__forge.theForge(), V = f.brush.position.constructor, top = f.reader(f.recipe()).top;
         f.setMode(tool); f.radiusM = 2.5; f.volume = false;
         // The way is worked out before: near a cave a height takes long, and that time isn't the ground's.
         const way = Array.from({ length: 31 }, (_, i) => { const a = x - 4 + i * 8 / 30, b = z - 2 + (n % 3) + Math.sin(i / 6); return new V(a, top(a * 1000, b * 1000) / 1000, b); });
         window.__forge.strokes(true); window.__pics.length = window.__exact = 0;
+        const point = (p = way[0]) => { f.brush.position.copy(p); f.brush.visible = true; }, aims = setInterval(() => point(), 11);
         setTimeout(() => {
+          clearInterval(aims);
           const t0 = performance.now(); if (!f.begin(way[0].clone(), "mouse")) return done(false);
-          const tick = () => { const s = performance.now() - t0; if (s < 1500) { f.extend(way[Math.floor(s / 50)].clone()); return setTimeout(tick, 11); } window.__let = performance.now(); void f.end(); done(true); };
+          const tick = () => { const s = performance.now() - t0; if (s < 1500) { point(way[Math.floor(s / 50)]); f.extend(way[Math.floor(s / 50)].clone()); return setTimeout(tick, 11); } window.__let = performance.now(); void f.end(); done(true); };
           setTimeout(tick, 11);
-        }, 300);
-      }), [tool, at[0], at[2], n]);
+        }, aim);
+      }), [tool, at[0], at[2], n, Number(process.env.AIM ?? 700)]);
       if (!drew) { check(place + ": a stroke begins", false); break; }
       const got = await until(() => ev(() => { const s = window.__forge.strokes(), end = s.ends.at(-1); return end?.shown !== undefined ? { behind: s.batches.filter((b) => b.shown !== undefined).map((b) => b.shown - b.asked), after: end.shown - end.released, work: end.workMs, exact: window.__exact, held: window.__pics.filter((t) => t < window.__let).slice(1).map((t, i) => t - window.__pics[i]) } : null; }), 60000);
       if (!got) { check(place + ": a stroke is finished", false); break; }

@@ -6,7 +6,7 @@
  * No world, kit or DOM dependency beyond a worker's own `postMessage`: this file can move into the kit as it is.
  */
 import { landscapeBounds } from "./strokes.js";
-import { border,hillGrid,volumeField,type Tile } from "./residency.js";
+import { border,heightsAhead,hillGrid,volumeField,type Tile } from "./residency.js";
 import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
@@ -26,6 +26,8 @@ export interface MeshJob {
   /** Nobody sculpts where this comes from: nothing is kept of older strokes. */
   visit?: true;
   prepare?: StrokeRequest;
+  /** Nobody draws yet: works out what the strokes made of these pieces, in small parts, for whoever begins there next. */
+  ahead?: true;
   tip?: Stroke;
   repaint?:Record<string,PaintInput>;
   /** The columns of the shore to read the exact ground of, for each key. */
@@ -68,12 +70,40 @@ const fields = new BrushCache(), surfaces = new KeptHeights();
 // Five minutes without a change to the ground, and the memory goes back.
 const REST = 300000;
 let rest: ReturnType<typeof setTimeout> | undefined;
-const forget = () => { fields.forget(); surfaces.forget(); };
+const forget = () => { given++; fields.forget(); surfaces.forget(); };
 const later = () => { clearTimeout(rest); rest = setTimeout(forget, REST); };
 const heights = () => { later(); return surfaces; };
 /** As the last message said it: ground asked for while editing may be read only once they explore. */
 let visit = false;
 const beds = new BasinCache();
+
+// What the hand waits for goes first. Everything else takes turns with it: finished ground piece by piece, and pieces that are
+// made ahead a few milliseconds at a time.
+const PART = 4;
+const waiting: (() => void)[] = [];
+let port: MessagePort | undefined;
+/** Lets the messages in that came meanwhile. */
+function pause() {
+  if (!port) {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => waiting.shift()!();
+    port = channel.port2;
+  }
+  return new Promise<void>((go) => { waiting.push(go); port!.postMessage(0); });
+}
+/** The end of the last job that isn't a preview: those stay in their order. */
+let turn = Promise.resolve();
+/** How often everything kept was given back. */
+let given = 0;
+async function fill(recipe: Recipe, key: string, tile?: Tile) {
+  const c = tile ? { cx: tile.x / tile.span, cy: tile.cy, cz: tile.z / tile.span } : parseKey(key), was = given;
+  const parts = tile?.surface ? heightsAhead(recipe, tile, surfaces) : !tile || tile.span * 1000 / 32 === recipe.grid.cellMm ? fields.ahead(recipe, c) : undefined;
+  while (parts) {
+    for (const end = performance.now() + PART; performance.now() < end;) if (parts.next().done) return;
+    await pause();
+    if (visit || given !== was) return;
+  }
+}
 
 type Field = ReturnType<BrushCache["prepare"]>;
 // Profile-only patches need no 3D chunk index or replay checkpoints.
@@ -121,7 +151,15 @@ scope.onmessage = async (e) => {
   }
   const cached = e.data.transport || e.data.repaint ? undefined : prior?.field ?? deferredField(base);
   resident = revision !== undefined && cached ? { recipe: base, revision, field: cached } : undefined;
-  const field = e.data.tip ? deferredField(recipe) : cached;
+  if (e.data.ahead) {
+    later();
+    for (const key of keys) {
+      if (!visit) await fill(base, key, e.data.patches?.[key]).catch(() => {});
+      scope.postMessage({ job, key, mesh: null, fieldMs: 0, meshMs: 0, digest: null } satisfies MeshAnswer, []);
+    }
+    return;
+  }
+  const field = e.data.tip ? deferredField(recipe) : cached, mine = resident;
   // Without these pages the first patch cuts every stream instead: slower, the same ground.
   let slow: string | undefined;
   if (e.data.tip && e.data.preview && e.data.patches) try {
@@ -129,14 +167,23 @@ scope.onmessage = async (e) => {
   } catch (err) {
     slow = String((err as Error)?.message ?? err).slice(0, 200) || "Worker error";
   }
+  let done = () => {};
+  if (!e.data.preview) {
+    const before = turn;
+    turn = new Promise((go) => { done = go; });
+    await before;
+  }
+  let first = true;
   for (const key of keys) {
+    if (!e.data.preview && !first) await pause();
+    first = false;
     try {
       const shore=e.data.shores?.[key], places=e.data.places?.[key];
       if(shore || places){
         const start=performance.now();
         sculptedBasin(recipe,beds);
-        const top=resident?.top ?? fieldReader(recipe).top;
-        if(resident)resident.top=top;
+        const top=mine?.top ?? fieldReader(recipe).top;
+        if(mine)mine.top=top;
         if(places){
           const heights=Float64Array.from({length:places.length/2},(_,i)=>top(places[i*2]!,places[i*2+1]!));
           scope.postMessage({job,key,heights,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,[heights.buffer]);
@@ -166,6 +213,7 @@ scope.onmessage = async (e) => {
       scope.postMessage({ job, key, mesh: null, fieldMs: 0, meshMs: 0, digest: null, error: String((err as Error)?.message ?? err).slice(0, 200) || "Worker error" } satisfies MeshAnswer, []);
     }
   }
+  done();
 };
 
 /** One chunk: its field, its surface, timed, and what to hand over without copying. */
