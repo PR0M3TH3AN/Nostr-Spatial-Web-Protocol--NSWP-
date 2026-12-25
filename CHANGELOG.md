@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`scripts/sign-as.mjs` signs a public profile and a listing's topics.** `sign-profile` signs a key's own profile (name, about, website, picture), and
+  `sign-listing` signs one of its Tessera listings again with only its topics changed. Both write a file and publish nothing. Topics may have spaces and
+  capitals now, as Tessera shows them.
 - **`nswp publish` says where a note is and where it isn't.** It ends with how many relays took it, and names those that didn't ("On 4 of 5 relays. Not on
   wss://nos.lol."), and warns where only one did. It waits for every relay, BitRelay too, which it could leave unmentioned until now. The usual relays are as
   they were, BitRelay first. The guides for a site of your own no longer send its announcement to two relays only.
