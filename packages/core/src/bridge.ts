@@ -41,6 +41,10 @@ export const BRIDGE_LIMITS = {
   speechSeconds: 90,
   /** The most text one go may come back as. */
   speechChars: 2000,
+  /** The most terminals one Bridge has places for. */
+  places: 8,
+  /** The most a Bridge sends again of what a program wrote, in bytes. */
+  pastBytes: 1024 * 1024,
 } as const;
 
 /** Where a Bridge listens on relays. */
@@ -333,7 +337,8 @@ export function readBrought(text: string, origin: string, now = nowSeconds()): B
 // ------------------------------------------------------------------- notes
 
 export type BridgeMessage =
-  | { t: "open"; grant: NostrEvent; sdp: string }
+  /** `back` is what the Bridge gave this page the last time (`ready`): with it, the page takes up the program it had. */
+  | { t: "open"; grant: NostrEvent; sdp: string; back?: string }
   /** The Bridge is asking at the computer. */
   | { t: "wait" }
   | { t: "answer"; sdp: string }
@@ -345,7 +350,7 @@ function validMessage(m: unknown): m is BridgeMessage {
   const sdp = () => typeof o.sdp === "string" && o.sdp.length > 0 && o.sdp.length <= BRIDGE_LIMITS.maxSdpChars;
   switch (o.t) {
     case "open":
-      return sdp() && typeof o.grant === "object" && o.grant !== null;
+      return sdp() && typeof o.grant === "object" && o.grant !== null && (o.back === undefined || isHex64(o.back));
     case "wait":
       return true;
     case "answer":
@@ -404,7 +409,32 @@ export function openBridgeSignal(event: unknown, key: Uint8Array, bridge: string
 
 // ----------------------------------------------------------------- channel
 
-export type BridgeControl = { t: "size"; cols: number; rows: number } | { t: "here" } | { t: "ready"; name: string; speech: boolean } | { t: "exit"; code: number };
+/** A program that runs on without a page, as the Bridge lists it. */
+export interface KeptTerminal {
+  /** Its place, 1 to 8. */
+  place: number;
+  /** For how many seconds its page has been gone. */
+  gone: number;
+  /** In how many it is ended, if nobody takes it up. */
+  left: number;
+}
+
+export type BridgeControl =
+  /** `keep`: this page says `end` when a terminal is put away by a press, and can take a program up again. */
+  | { t: "size"; cols: number; rows: number; keep?: true }
+  | { t: "here" }
+  /** The person put it away themselves: its program is ended now. */
+  | { t: "end" }
+  /** Instead of `ready`: these run on without a page. The page answers with `take`. */
+  | { t: "kept"; list: KeptTerminal[] }
+  /** Take up the one at this place; 0 opens another. */
+  | { t: "take"; place: number }
+  /**
+   * `back` is for this page alone, kept with care, good for one return, and gone when the terminal ends. `past` says how
+   * many of the bytes that follow were written before: they are only to be shown, and nothing in them is answered.
+   */
+  | { t: "ready"; name: string; speech: boolean; back?: string; keptSec?: number; past?: number }
+  | { t: "exit"; code: number };
 
 const whole = (n: unknown, lo: number, hi: number): number | null => (typeof n === "number" && Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.floor(n))) : null);
 
@@ -428,15 +458,31 @@ export function parseBridgeControl(text: string): BridgeControl | null {
   }
   if (o.t === "size") {
     const size = cleanSize(o.cols, o.rows);
-    return size ? { t: "size", ...size } : null;
+    return size ? { t: "size", ...size, ...(o.keep === true ? { keep: true as const } : {}) } : null;
   }
-  if (o.t === "here") return { t: "here" };
+  if (o.t === "here" || o.t === "end") return { t: o.t };
+  if (o.t === "take") {
+    const place = o.place;
+    return typeof place === "number" && Number.isInteger(place) && place >= 0 && place <= BRIDGE_LIMITS.places ? { t: "take", place } : null;
+  }
+  if (o.t === "kept") {
+    if (!Array.isArray(o.list)) return null;
+    const list = o.list.slice(0, BRIDGE_LIMITS.places).flatMap((x: unknown) => {
+      const k = (typeof x === "object" && x !== null ? x : {}) as Record<string, unknown>;
+      const gone = whole(k.gone, 0, 86400);
+      const left = whole(k.left, 0, 86400);
+      return typeof k.place === "number" && Number.isInteger(k.place) && k.place >= 1 && k.place <= BRIDGE_LIMITS.places && gone !== null && left !== null ? [{ place: k.place, gone, left }] : [];
+    });
+    return { t: "kept", list };
+  }
   if (o.t === "ready") {
     if (typeof o.name !== "string") return null;
     // One line that can be shown as it is.
     const name = [...o.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g, " ").replace(/\s+/g, " ").trim()].slice(0, BRIDGE_LIMITS.nameChars).join("");
     // Whether this computer will turn speech into text.
-    return { t: "ready", name, speech: o.speech === true };
+    const keptSec = whole(o.keptSec, 0, 86400);
+    const past = whole(o.past, 0, BRIDGE_LIMITS.pastBytes);
+    return { t: "ready", name, speech: o.speech === true, ...(isHex64(o.back) ? { back: o.back, ...(keptSec === null ? {} : { keptSec }) } : {}), ...(past === null ? {} : { past }) };
   }
   if (o.t === "exit") {
     const code = whole(o.code, -1, 255);

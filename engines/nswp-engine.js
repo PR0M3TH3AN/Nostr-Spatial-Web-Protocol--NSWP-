@@ -11437,6 +11437,33 @@ postMessage({ t: "started" });
   }
 
   // packages/core/dist/bridge.js
+  var BRIDGE_LIMITS = {
+    /** How long a grant is good for connecting. The connection it opens may last longer. */
+    grantTtlSec: 300,
+    /** How far the Bridge's clock and the signer's may disagree. */
+    skewSec: 120,
+    /** Notes older or newer than this are ignored. */
+    signalMaxAgeSec: 60,
+    maxSdpChars: 2e4,
+    minCols: 20,
+    maxCols: 300,
+    minRows: 5,
+    maxRows: 120,
+    /** The largest frame either side sends or accepts, in bytes. */
+    frameBytes: 65536,
+    nameChars: 80,
+    whyChars: 200,
+    /** Speech is sent as 16-bit samples, one channel, at this many a second. */
+    speechRate: 16e3,
+    /** The longest anyone may speak in one go, in seconds. */
+    speechSeconds: 90,
+    /** The most text one go may come back as. */
+    speechChars: 2e3,
+    /** The most terminals one Bridge has places for. */
+    places: 8,
+    /** The most a Bridge sends again of what a program wrote, in bytes. */
+    pastBytes: 1024 * 1024
+  };
   var WORLD_GRANT_LIMITS = {
     defaultTtlSec: 8 * 3600,
     maxTtlSec: 12 * 3600
@@ -23720,7 +23747,17 @@ ${e.o.says}`;
 
   // packages/sdk/src/programs-running.ts
   var programs = /* @__PURE__ */ new Set();
-  var programsRunning = () => [...programs].some((running) => running());
+  var programsRunning = () => [...programs].some((p) => p.running());
+  function keptFor(sec) {
+    const minutes = Math.max(1, Math.floor(sec / 60));
+    return minutes >= 120 ? `${Math.floor(minutes / 60)} hours` : `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  }
+  function programsAfterwards() {
+    const running = [...programs].filter((p) => p.running());
+    if (!running.length) return "";
+    const kept3 = running.map((p) => p.keptSec() ?? 0);
+    return kept3.every((sec) => sec > 0) ? `Your terminal runs on for up to ${keptFor(Math.min(...kept3))}.` : "Your terminal closes, and its program may stop.";
+  }
 
   // packages/sdk/src/ui/fresh.ts
   var freshInVr = /* @__PURE__ */ new WeakMap();
@@ -23780,7 +23817,7 @@ ${e.o.says}`;
         else void refresh(true);
       } else {
         confirmUntil = Date.now() + 2e4;
-        controls2.say(`Refresh now? ${freshInVr.get(controls2)?.() ?? controls2.moving() === "headset" ? programsRunning() ? "This leaves VR." : "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press again to go on, or do nothing to stay.`);
+        controls2.say(`Refresh now? ${freshInVr.get(controls2)?.() ?? controls2.moving() === "headset" ? programsRunning() ? "This leaves VR." : "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? ` ${programsAfterwards()}` : ""} Press again to go on, or do nothing to stay.`);
         controls2.add();
       }
     };

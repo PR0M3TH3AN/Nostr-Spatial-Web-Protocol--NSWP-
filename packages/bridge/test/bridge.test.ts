@@ -2,16 +2,19 @@
  * The Bridge, whole: a relay on this machine, throwaway keys, and a real
  * terminal. What matters most is who it turns away.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RTCPeerConnection, type RTCDataChannel } from "werift";
 import { bridgeTopic, buildWorldGrant, decodeNpub, encodeNpub, buildBridgeGrant, buildBridgeSignal, buildRoomPass, finalizeEvent, getPublicKey, grantCode, openBridgeSignal, type NostrEvent } from "@nswp/core";
-import { createBridge, lastingTerminal, type AskAbout, type Bridge } from "../src/bridge.js";
+import { createBridge, lastingTerminal, type AskAbout, type Bridge, type BridgeOptions } from "../src/bridge.js";
 import { commandEars, wav, whisperEars } from "../src/ears.js";
+import { describeRunning } from "../src/index.js";
+import { Tail } from "../src/tail.js";
+import { endTmux } from "../src/tmux.js";
 import { startRelay, type TestRelay } from "./relay.js";
 
 const key = () => Uint8Array.from(randomBytes(32));
@@ -41,7 +44,7 @@ interface Attempt {
 }
 
 /** Ask the Bridge for a terminal the way a home does. `signer` signs the grant; `make` may build something else to send as one. */
-async function attempt(o: { signer?: Uint8Array; session?: Uint8Array; make?: (session: string) => NostrEvent; send?: NostrEvent; size?: [number, number]; to?: string; on?: string } = {}): Promise<Attempt> {
+async function attempt(o: { signer?: Uint8Array; session?: Uint8Array; make?: (session: string) => NostrEvent; send?: NostrEvent; size?: [number, number]; to?: string; on?: string; keep?: boolean; back?: string } = {}): Promise<Attempt> {
   const bridgeKey = o.to ?? theBridge;
   const sessionKey = o.session ?? key();
   const session = getPublicKey(sessionKey);
@@ -76,7 +79,7 @@ async function attempt(o: { signer?: Uint8Array; session?: Uint8Array; make?: (s
   await pc.setLocalDescription(await pc.createOffer());
   if (pc.iceGatheringState !== "complete") await pc.iceGatheringStateChange.watch((s) => s === "complete", 5000);
 
-  const open = buildBridgeSignal(bridgeKey, sessionKey, bridgeKey, { t: "open", grant, sdp: pc.localDescription!.sdp });
+  const open = buildBridgeSignal(bridgeKey, sessionKey, bridgeKey, { t: "open", grant, sdp: pc.localDescription!.sdp, ...(o.back ? { back: o.back } : {}) });
   const ws = new WebSocket(o.on ?? relay.url);
   await new Promise((r) => (ws.onopen = r));
   const settled = new Promise<void>((resolve, reject) => {
@@ -98,7 +101,7 @@ async function attempt(o: { signer?: Uint8Array; session?: Uint8Array; make?: (s
         void pc.setRemoteDescription({ type: "answer", sdp: note.message.sdp }).then(async () => {
           if (channel.readyState !== "open") await channel.stateChanged.watch((s) => s === "open", 8000);
           a.channel = channel;
-          channel.send(JSON.stringify({ t: "size", cols: o.size?.[0] ?? 90, rows: o.size?.[1] ?? 28 }));
+          channel.send(JSON.stringify({ t: "size", cols: o.size?.[0] ?? 90, rows: o.size?.[1] ?? 28, ...(o.keep ? { keep: true } : {}) }));
           resolve();
         }, reject);
       }
@@ -149,7 +152,7 @@ describe("the owner", () => {
     expect(a.refused).toBeUndefined();
     expect(a.waited).toBe(true);
     // The person at the computer was asked, about this request, with the code the panel shows.
-    expect(asked.slice(before)).toEqual([{ code: grantCode(a.grant.id), session: a.grant.tags[0]![1], open: 0, replaces: false }]);
+    expect(asked.slice(before)).toEqual([{ code: grantCode(a.grant.id), session: a.grant.tags[0]![1], open: 0, kept: 0, again: false, replaces: false }]);
     await a.until((x) => x.frames.some((f) => f.t === "ready"));
     expect(a.frames.find((f) => f.t === "ready")).toEqual({ t: "ready", name: "the test computer", speech: false });
     a.type("echo made-$((40 + 2))\n");
@@ -278,6 +281,577 @@ describe("the owner", () => {
     await b.stop();
     await other.close();
   }, 30000);
+});
+
+describe("a program whose page went", () => {
+  const WORLD = "http://127.0.0.1:5173";
+  /** A Bridge of its own, and pages that know how to come back. */
+  async function kept(more: Partial<BridgeOptions> = {}) {
+    const other = await startRelay();
+    const questions: AskAbout[] = [];
+    const said: string[] = [];
+    const b = createBridge({ key: key(), owner, relays: [other.url], iceServers: [], worlds: [WORLD], command: ["/bin/sh"], log: (l) => said.push(l), ask: (q) => (questions.push(q), Promise.resolve(true)), ...more });
+    b.start();
+    while (!b.state().relays) await new Promise((r) => setTimeout(r, 20));
+    const go = (x: { back?: string; world?: string; keep?: boolean } = {}) =>
+      attempt({ to: b.pubkey, on: other.url, keep: x.keep ?? true, ...(x.back ? { back: x.back } : {}), make: (session) => finalizeEvent(x.world ? buildWorldGrant({ session, bridge: b.pubkey, world: x.world }) : buildBridgeGrant({ session, bridge: b.pubkey }), OWNER) });
+    const until = async (what: () => boolean, ms = 8000) => {
+      const end = Date.now() + ms;
+      while (!what()) {
+        if (Date.now() > end) throw new Error(`waited ${ms} ms for ${what}`);
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    };
+    const frame = async (a: Attempt, t: string) => {
+      await a.until((x) => x.frames.some((f) => f.t === t));
+      return a.frames.find((f) => f.t === t)!;
+    };
+    const pid = async (a: Attempt) => {
+      a.type("echo pid-$$\n");
+      await a.until(/pid-(\d+)/);
+      return Number(/pid-(\d+)/.exec(a.text())![1]);
+    };
+    const alive = (n: number) => {
+      try {
+        process.kill(n, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const leave = async (a: Attempt, n = 1) => {
+      await a.close();
+      await until(() => b.state().kept === n);
+    };
+    return { b, url: other.url, questions, said, go, until, frame, pid, alive, leave, over: async () => (await b.stop(), await other.close()) };
+  }
+
+  it("runs on, and is its home's again with its last lines, without a new question, and once", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const first = await k.frame(a, "ready");
+    expect(first).toMatchObject({ back: expect.stringMatching(/^[0-9a-f]{64}$/), keptSec: 1800 });
+    expect(first.past).toBeUndefined();
+    const pid = await k.pid(a);
+    a.type("sleep 0.6; echo built-$((6 * 7))\n");
+    await k.leave(a);
+    expect(k.alive(pid)).toBe(true);
+    await new Promise((r) => setTimeout(r, 900));
+
+    const again = await k.go({ back: first.back as string });
+    const second = await k.frame(again, "ready");
+    // What was written while nobody was there, said to be past and counted.
+    await again.until(/built-42/);
+    expect(second.past).toBeGreaterThan(0);
+    // Asked about as it was opened, not as it came back; and the computer's screen says that it did.
+    expect(again.waited).toBe(false);
+    expect(k.questions.map((q) => q.again)).toEqual([false]);
+    expect(k.said.at(-1)).toMatch(/taken up again after .* by your home.*without asking here \(once so far\)\. Type end 1 to end it/);
+    again.type("echo still-$$\n");
+    await again.until(new RegExp(`still-${pid}`));
+    expect(k.b.state()).toMatchObject({ sessions: 1, kept: 0, opened: 1 });
+
+    // What brought it back is no use a second time: that page is asked about like any other, and is given nothing by itself.
+    expect(second.back).not.toBe(first.back);
+    await k.leave(again);
+    const late = await k.go({ back: first.back as string });
+    expect(late.waited).toBe(true);
+    expect(k.questions).toHaveLength(2);
+    expect(k.questions.at(-1)).toMatchObject({ again: false, kept: 1 });
+    expect((await k.frame(late, "kept")).list).toHaveLength(1);
+    expect(late.text()).toBe("");
+    await late.close();
+    // Neither is ever on the computer's screen.
+    for (const x of [first, second]) expect(k.said.join("\n")).not.toContain(x.back);
+    await k.over();
+    expect(k.alive(pid)).toBe(false);
+  }, 60000);
+
+  it("is ended at once by the person's own press, or for a page that can't take it up", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const one = await k.pid(a);
+    a.channel!.send('{"t":"end"}');
+    await k.until(() => !k.alive(one));
+    expect(k.b.state().sessions).toBe(0);
+    const late = await k.go({ back: back as string });
+    expect(k.questions.at(-1)).toMatchObject({ again: false, kept: 0 }); // nothing is left of it
+    const old = await k.go({ keep: false });
+    expect(await k.frame(old, "ready")).not.toHaveProperty("back");
+    const two = await k.pid(old);
+    await old.close();
+    await k.until(() => !k.alive(two));
+    await late.close();
+    await k.over();
+  }, 60000);
+
+  it("is ended when nobody comes back, or from the computer's own screen", async () => {
+    const k = await kept({ keepMs: 1500 });
+    const a = await k.go();
+    const pid = await k.pid(a);
+    await k.leave(a);
+    await k.until(() => !k.alive(pid));
+    expect(k.said.some((l) => /nobody came back for it/.test(l))).toBe(true);
+    const b = await k.go();
+    const other = await k.pid(b);
+    await k.leave(b);
+    const [it] = k.b.kept();
+    expect(k.b.end(it!.number + 1)).toBe(false);
+    expect(k.b.end(it!.number)).toBe(true);
+    await k.until(() => !k.alive(other));
+    await k.over();
+  }, 60000);
+
+  /** What the computer's clock says: so much later than it is, until the test is over. */
+  const realNow = Date.now.bind(Date);
+  const later = (ms: number) => void vi.spyOn(Date, "now").mockImplementation(() => realNow() + ms);
+  afterEach(() => void vi.restoreAllMocks());
+  const MIN = 60_000;
+
+  it("is anybody else's only with a yes at the computer: another browser, a wrong or used secret, another account", async () => {
+    let yes = true, asked = 0;
+    const k = await kept({ ask: () => (asked++, Promise.resolve(yes)) });
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    await k.leave(a);
+    yes = false;
+    // Another browser of the owner's has no secret; a page may make one up; another account is turned away unasked.
+    for (const [i, bring] of [{}, { back: "0".repeat(64) }].entries()) {
+      const other = await k.go(bring);
+      expect(asked).toBe(2 + i);
+      expect(other.refused).toMatch(/Nobody at the computer/);
+      expect(other.frames).toEqual([]);
+      await other.close();
+    }
+    const stranger = await attempt({ to: k.b.pubkey, on: k.url, keep: true, back: back as string, signer: key() });
+    expect(stranger.refused).toMatch(/answers a different key/);
+    expect(asked).toBe(3);
+    await stranger.close();
+    // None of that took anything away: the home that had it is let in, with nobody at the computer to ask.
+    const again = await k.go({ back: back as string });
+    const { back: next } = await k.frame(again, "ready");
+    expect(await k.pid(again)).toBe(pid);
+    expect(asked).toBe(3);
+    await k.leave(again);
+    // What brought it back is used up, though the program waits again.
+    const used = await k.go({ back: back as string });
+    expect(used.refused).toMatch(/Nobody at the computer/);
+    expect(asked).toBe(4);
+    // And being let back in is no yes to anything else.
+    const more = await k.go();
+    expect(more.refused).toMatch(/Nobody at the computer/);
+    expect(asked).toBe(5);
+    const last = await k.go({ back: next as string });
+    expect(await k.pid(last)).toBe(pid);
+    await Promise.all([used, more, last].map((x) => x.close()));
+    await k.over();
+  }, 60000);
+
+  it("is its home's without a question for 30 minutes, however long it is kept", async () => {
+    const k = await kept({ keepMs: 3 * 60 * MIN });
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    await k.leave(a);
+    later(29 * MIN);
+    const soon = await k.go({ back: back as string });
+    expect(soon.waited).toBe(false);
+    const { back: next } = await k.frame(soon, "ready");
+    await k.leave(soon);
+    later((29 + 31) * MIN);
+    const late = await k.go({ back: next as string });
+    expect(late.waited).toBe(true);
+    expect(k.questions.at(-1)).toMatchObject({ again: true });
+    expect(await k.pid(late)).toBe(pid); // after a yes it is that program, as before
+    // A clock that was set back gives nobody more time.
+    const { back: third } = await k.frame(late, "ready");
+    await k.leave(late);
+    later((29 + 31 - 5) * MIN);
+    const before = await k.go({ back: third as string });
+    expect(before.waited).toBe(true);
+    await before.close();
+    await k.over();
+  }, 60000);
+
+  it("counts its 30 minutes from the page's last word, not from when the Bridge missed it", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    // The computer slept with the headset: it misses the page only as it wakes.
+    later(20 * MIN);
+    await k.until(() => k.b.state().kept === 1);
+    later(31 * MIN);
+    const late = await k.go({ back: back as string });
+    expect(late.waited).toBe(true);
+    expect(k.questions.at(-1)).toMatchObject({ again: true });
+    await Promise.all([a.close(), late.close()]);
+    await k.over();
+  }, 60000);
+
+  it("stays with a silent page that speaks again while another is being let in", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    later(26_000);
+    const coming = k.go({ back: back as string });
+    while (k.b.state().busy !== "connecting") await new Promise((r) => setTimeout(r, 1));
+    a.type("echo awake-$$\n");
+    const page = await coming;
+    await page.until((x) => x.channel!.readyState === "closed");
+    expect(page.waited).toBe(false);
+    expect(page.frames).toEqual([]);
+    await a.until(new RegExp(`awake-${pid}`));
+    expect(k.b.state()).toMatchObject({ sessions: 1, kept: 0, opened: 1 });
+    await Promise.all([a.close(), page.close()]);
+    await k.over();
+  }, 60000);
+
+  it("is one page's when two bring its secret at the same moment, and the other's only with a yes", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    await k.leave(a);
+    const both = await Promise.all([k.go({ back: back as string }), k.go({ back: back as string })]);
+    const [inside, outside] = both[0]!.refused ? [both[1]!, both[0]!] : [both[0]!, both[1]!];
+    expect(await k.pid(inside)).toBe(pid);
+    expect(inside.waited).toBe(false);
+    // The second came while the first was being let in, or after it, when the secret was used up: never in by itself.
+    if (outside.refused) expect(outside.refused).toMatch(/already answering a request/);
+    else expect(outside.waited).toBe(true);
+    const asked = k.questions.length;
+    const after = await k.go({ back: back as string });
+    expect(after.waited).toBe(true);
+    expect(k.questions).toHaveLength(asked + 1);
+    expect(k.questions.at(-1)).toMatchObject({ again: false, kept: 0 });
+    expect(await k.pid(after)).not.toBe(pid);
+    expect(k.alive(pid)).toBe(true);
+    await Promise.all([inside, outside, after].map((x) => x.close()));
+    await k.over();
+  }, 60000);
+
+  it("isn't lost with a secret that never arrived: they are asked, and choose it from the list", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    await k.leave(a);
+    // Let in, and the page loaded again before it kept the new secret: all it has is the used one.
+    const cut = await k.go({ back: back as string });
+    await k.until(() => k.b.state().kept === 0);
+    await k.leave(cut);
+    const page = await k.go({ back: back as string });
+    expect(page.waited).toBe(true);
+    expect((await k.frame(page, "kept")).list).toEqual([{ place: 1, gone: expect.any(Number), left: expect.any(Number) }]);
+    page.channel!.send('{"t":"take","place":1}');
+    const { back: next } = await k.frame(page, "ready");
+    expect(await k.pid(page)).toBe(pid);
+    // From there on it is let back in as before.
+    await k.leave(page);
+    const again = await k.go({ back: next as string });
+    expect(again.waited).toBe(false);
+    expect(await k.pid(again)).toBe(pid);
+    await again.close();
+    await k.over();
+  }, 60000);
+
+  it("says how often and when its home came back, and is ended at the computer at once, with a page or without", async () => {
+    const k = await kept();
+    let a = await k.go();
+    let { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    expect(k.b.running()).toEqual([{ number: 1, label: "Terminal 1", returns: [] }]);
+    const from = Date.now();
+    for (let i = 0; i < 2; i++) {
+      await k.leave(a);
+      a = await k.go({ back: back as string });
+      ({ back } = await k.frame(a, "ready"));
+    }
+    expect(k.said.at(-1)).toMatch(/without asking here \(2 times so far\)/);
+    const [it1] = k.b.running();
+    expect(it1!.returns).toHaveLength(2);
+    expect(it1!.returns.every((at) => at >= from && at <= Date.now())).toBe(true);
+    expect(it1).not.toHaveProperty("leftMs");
+    // One a page is at: ended at once, and the page is told that it is over, so it doesn't offer to come back.
+    expect(k.b.end(1)).toBe(true);
+    expect(await k.frame(a, "exit")).toEqual({ t: "exit", code: 0 });
+    await k.until(() => !k.alive(pid));
+    expect(k.b.running()).toEqual([]);
+    // One without a page, and there is no way back to it.
+    const other = await k.go();
+    const had = await k.frame(other, "ready");
+    const two = await k.pid(other);
+    await k.leave(other);
+    expect(k.b.running()).toEqual([{ number: 2, label: "Terminal 1", leftMs: expect.any(Number), returns: [] }]);
+    expect(k.b.end(2)).toBe(true);
+    await k.until(() => !k.alive(two));
+    const late = await k.go({ back: had.back as string });
+    expect(late.waited).toBe(true);
+    expect(k.questions.at(-1)).toMatchObject({ again: false, kept: 0 });
+    await Promise.all([a.close(), late.close()]);
+    await k.over();
+  }, 60000);
+
+  it("is listed on the computer's screen in words", () => {
+    const at = new Date(2026, 11, 23, 20, 14).getTime();
+    expect(describeRunning({ number: 3, label: "Terminal 1", returns: [at - 60_000, at] })).toBe("  3  Terminal 1: its page is there. Your home came back to it 2 times without asking here, last at 20:14. Type end 3 to end it now.");
+    expect(describeRunning({ number: 4, label: "Terminal 2", leftMs: 29.6 * MIN, returns: [] })).toBe("  4  Terminal 2: no page, kept for 30 min more. Type end 4 to end it now.");
+  });
+
+  it("is let back in anew after each return, until its 12 hours are over", async () => {
+    const k = await kept();
+    let a = await k.go();
+    let { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    for (const at of [25, 50, 75]) {
+      await k.leave(a);
+      later(at * MIN);
+      a = await k.go({ back: back as string });
+      expect(a.waited).toBe(false);
+      ({ back } = await k.frame(a, "ready"));
+    }
+    expect(await k.pid(a)).toBe(pid);
+    expect(k.questions).toHaveLength(1);
+    await a.close();
+    await k.over();
+    const short = await kept({ maxMs: 1500 });
+    const b = await short.go();
+    const had = await short.frame(b, "ready");
+    await short.leave(b);
+    const again = await short.go({ back: had.back as string }); // coming back gives the terminal no more time
+    await short.frame(again, "ready");
+    await short.until(() => short.b.state().sessions === 0);
+    expect(short.said.at(-1)).toMatch(/had been open as long as a session may be/);
+    await again.close();
+    await short.over();
+  }, 60000);
+
+  it("is asked about for a world each time, its own too", async () => {
+    const k = await kept();
+    const a = await k.go({ world: WORLD });
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    await k.leave(a);
+    const again = await k.go({ world: WORLD, back: back as string });
+    expect(again.waited).toBe(true);
+    expect(k.questions.at(-1)).toMatchObject({ world: WORLD, again: true });
+    expect(await k.pid(again)).toBe(pid);
+    const { back: next } = await k.frame(again, "ready");
+    await k.leave(again);
+    // Nor does the home get a world's by bringing what the world was given.
+    const home = await k.go({ back: next as string });
+    expect(home.waited).toBe(true);
+    expect(k.questions.at(-1)).toMatchObject({ again: false, kept: 0 });
+    expect(await k.pid(home)).not.toBe(pid);
+    await home.close();
+    await k.over();
+  }, 60000);
+
+  it("is all a home comes back to: when it ended meanwhile, nothing opens and nothing is offered", async () => {
+    const k = await kept();
+    const a = await k.go(), other = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const [one, two] = [await k.pid(a), await k.pid(other)];
+    await k.leave(a);
+    await k.leave(other, 2);
+    const coming = k.go({ back: back as string });
+    while (k.b.state().busy !== "connecting") await new Promise((r) => setTimeout(r, 1));
+    expect(k.b.end(k.b.kept().find((x) => x.label === "Terminal 1")!.number)).toBe(true);
+    const page = await coming;
+    await page.until((x) => x.channel!.readyState === "closed");
+    expect(page.waited).toBe(false);
+    expect(page.frames).toEqual([]);
+    expect(page.text()).toBe("");
+    await k.until(() => !k.alive(one));
+    expect(k.alive(two)).toBe(true);
+    expect(k.b.state()).toMatchObject({ sessions: 1, kept: 1, opened: 2 });
+    expect(k.said.at(-1)).toMatch(/No terminal opened: what your home came back for isn't there any more/);
+    await page.close();
+    await k.over();
+  }, 60000);
+
+  it("is asked about again once the Bridge was started anew, and where nothing is kept", async () => {
+    const same = key();
+    const k = await kept({ key: same });
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    await k.leave(a);
+    await k.over();
+    const anew = await kept({ key: same, keepMs: 0 });
+    const page = await anew.go({ back: back as string });
+    expect(page.waited).toBe(true);
+    expect(anew.questions).toMatchObject([{ again: false, kept: 0 }]);
+    expect(await anew.frame(page, "ready")).not.toHaveProperty("back");
+    await page.close();
+    await anew.over();
+  }, 60000);
+
+  it("is offered to another device of the owner's, once the computer said yes; and never to a world", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    await k.leave(a);
+
+    // A world has its own, even with what the home was given.
+    const world = await k.go({ world: WORLD, back: back as string });
+    expect(world.waited).toBe(true);
+    expect(k.questions.at(-1)).toMatchObject({ world: WORLD, kept: 0, again: false });
+    await k.frame(world, "ready");
+    expect(await k.pid(world)).not.toBe(pid);
+    world.channel!.send('{"t":"take","place":1}');
+
+    const headset = await k.go();
+    expect(k.questions.at(-1)).toMatchObject({ open: 2, kept: 1 });
+    expect((await k.frame(headset, "kept")).list).toEqual([{ place: 1, gone: expect.any(Number), left: expect.any(Number) }]);
+    headset.channel!.send('{"t":"take","place":3}'); // none there: the list again
+    await headset.until((x) => x.frames.filter((f) => f.t === "kept").length === 2);
+    headset.channel!.send('{"t":"take","place":1}');
+    expect((await k.frame(headset, "ready")).past).toBeGreaterThan(0);
+    await headset.until(new RegExp(`pid-${pid}`));
+
+    // Another instead of the one that waits.
+    await k.leave(headset);
+    const fresh = await k.go();
+    await k.frame(fresh, "kept");
+    fresh.channel!.send('{"t":"take","place":0}');
+    expect(await k.frame(fresh, "ready")).not.toHaveProperty("past");
+    expect(await k.pid(fresh)).not.toBe(pid);
+    expect(k.alive(pid)).toBe(true);
+    await Promise.all([world.close(), fresh.close()]);
+    await k.over();
+  }, 60000);
+
+  it("gives its place up before one with a page does, the longest gone first", async () => {
+    const k = await kept({ maxSessions: 3 });
+    const open = async (keep = true) => {
+      const a = await k.go({ keep });
+      if (a.frames.some((f) => f.t === "kept") || k.b.state().kept) {
+        await a.until((x) => x.frames.some((f) => f.t === "kept" || f.t === "ready"));
+        if (!a.frames.some((f) => f.t === "ready")) a.channel!.send('{"t":"take","place":0}');
+      }
+      await k.frame(a, "ready");
+      return { a, pid: await k.pid(a) };
+    };
+    const [one, two, three] = [await open(), await open(), await open()];
+    await k.leave(two.a);
+    await k.leave(three.a, 2);
+    const four = await open();
+    expect(k.questions.at(-1)).toMatchObject({ open: 3, kept: 2, replaces: true });
+    await k.until(() => !k.alive(two.pid));
+    expect([one, three, four].map((x) => k.alive(x.pid))).toEqual([true, true, true]);
+    await Promise.all([one.a.close(), four.a.close()]);
+    await k.over();
+  }, 60000);
+
+  it("is taken over from a page that isn't missed yet: with a yes while that one still speaks, without one once it is silent", async () => {
+    const k = await kept();
+    const a = await k.go();
+    const { back } = await k.frame(a, "ready");
+    const pid = await k.pid(a);
+    const again = await k.go({ back: back as string }); // a refresh, before the old page's end is noticed
+    await k.frame(again, "ready");
+    again.type("echo here-$$\n");
+    await again.until(new RegExp(`here-${pid}`));
+    expect(again.waited).toBe(true);
+    expect(k.b.state()).toMatchObject({ sessions: 1, kept: 0 });
+    await a.close();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(k.alive(pid)).toBe(true);
+    // A headset that slept: its connection still counts as there, and nothing came from it for 26 seconds.
+    const { back: next } = await k.frame(again, "ready");
+    later(26_000);
+    const woke = await k.go({ back: next as string });
+    expect(woke.waited).toBe(false);
+    expect(await k.pid(woke)).toBe(pid);
+    expect(k.b.state()).toMatchObject({ sessions: 1, kept: 0 });
+    await again.close();
+    await woke.close();
+    await k.over();
+  }, 60000);
+
+  it("where terminals are lasting, whoever comes has the lowest one no page is at", async () => {
+    const k = await kept({ lasting: true, command: (slot, world) => ["/bin/sh", "-c", `echo "<${lastingTerminal(slot, world)}>"; exec /bin/sh`] });
+    const a = await k.go();
+    await a.until(/<nswp-bridge-1>/);
+    await k.leave(a);
+    const headset = await k.go();
+    await headset.until(/<nswp-bridge-1>/);
+    expect(headset.frames.some((f) => f.t === "kept")).toBe(false);
+    await headset.close();
+    await k.over();
+  }, 60000);
+
+  it("a lasting one is ended for good only from the computer's own screen, and it says so where that failed", async () => {
+    const ended: unknown[][] = [];
+    let fails = false;
+    const k = await kept({ lasting: true, keepMs: 1500, endLasting: (...what) => (ended.push(what), fails ? Promise.reject(new Error("no server")) : Promise.resolve()) });
+    const a = await k.go();
+    await k.frame(a, "ready");
+    a.channel!.send('{"t":"end"}'); // the person closed the panel
+    await k.until(() => k.b.state().sessions === 0);
+    const b = await k.go();
+    await k.frame(b, "ready");
+    await k.leave(b);
+    await k.until(() => k.said.some((l) => /nobody came back for it/.test(l)));
+    expect(ended).toEqual([]);
+    const c = await k.go();
+    await k.frame(c, "ready");
+    const d = await k.go({ world: WORLD });
+    await k.frame(d, "ready");
+    const [home, world] = k.b.running();
+    expect(k.b.end(home!.number)).toBe(true);
+    expect(ended).toEqual([[1, undefined]]);
+    fails = true;
+    expect(k.b.end(world!.number)).toBe(true);
+    expect(ended[1]).toEqual([1, WORLD]);
+    await k.until(() => k.said.some((l) => l.includes(`from the world ${WORLD}, may still run on by itself: no server.`)));
+    await k.over();
+  }, 60000);
+
+  // A tmux of the test's own (-L), never the one of whoever runs it.
+  it.skipIf(spawnSync("tmux", ["-V"]).status !== 0)("ends that very tmux session, with what runs in it, and no other", async () => {
+    const mine = ["tmux", "-L", `nswp-test-${process.pid}`, "-f", "/dev/null"];
+    const tmux = (...args: string[]) => spawnSync(mine[0]!, [...mine.slice(1), ...args], { encoding: "utf8" });
+    try {
+      for (const name of ["nswp-bridge-1", "nswp-bridge-11"]) expect(tmux("new-session", "-d", "-s", name, "sleep 600").status).toBe(0);
+      const pid = Number(tmux("list-panes", "-t", "=nswp-bridge-1:", "-F", "#{pane_pid}").stdout);
+      expect(pid).toBeGreaterThan(1);
+      await endTmux("nswp-bridge-1", mine);
+      expect(tmux("list-sessions", "-F", "#{session_name}").stdout.trim()).toBe("nswp-bridge-11");
+      await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), 5000);
+      await expect(endTmux("nswp-bridge-1", mine)).rejects.toThrow(/can't find session/);
+      expect(tmux("list-sessions", "-F", "#{session_name}").stdout.trim()).toBe("nswp-bridge-11");
+    } finally {
+      tmux("kill-server");
+    }
+  }, 20000);
+});
+
+describe("the last lines", () => {
+  it("are the last ones, cut between lines, with what is still set said first", () => {
+    const tail = new Tail(1000);
+    tail.add(Buffer.from("\x1b[?1049h\x1b[?2004h\x1b[?25l\x1b[?25hfirst\n"));
+    for (let i = 0; i < 400; i++) tail.add(Buffer.from(`line ${i} é\n`));
+    const text = tail.read().toString();
+    expect(text).toMatch(/^\x1b\[\?1049h\x1b\[\?2004h\x1b\[\?25hline \d+ é\n/);
+    expect(text).toMatch(/line 399 é\n$/);
+    expect(text.length).toBeLessThan(2200);
+    expect(text).not.toContain("first");
+  });
+
+  it("are all of it while there is little, and forget what a reset undid", () => {
+    const tail = new Tail(100);
+    tail.add(Buffer.from("\x1b[?1hshort"));
+    expect(tail.read().toString()).toBe("\x1b[?1hshort");
+    tail.add(Buffer.from(`\x1bc\n${"x\n".repeat(150)}`));
+    expect(tail.read().toString()).toMatch(/^x\n/);
+    tail.clear();
+    expect(tail.read().length).toBe(0);
+  });
 });
 
 describe("anyone else", () => {
@@ -448,7 +1022,7 @@ describe("the program", () => {
     await seen(/Listening on 1 of 1 relays/);
     const its = decodeNpub(link[1]!);
     expect(out).toContain(`Answers only    ${encodeNpub(owner)}`);
-    expect(out).toContain("It asks here before every session.");
+    expect(out).toContain("It asks here before a terminal opens. Your home may come back to one it had within 30 min without asking.");
     // The key file: this user only, and not the key it printed.
     expect(statSync(join(dir, "bridge.key")).mode & 0o777).toBe(0o600);
     expect(out).not.toContain(readFileSync(join(dir, "bridge.key"), "utf8").trim());

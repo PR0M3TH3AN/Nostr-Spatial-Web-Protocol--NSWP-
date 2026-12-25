@@ -23,6 +23,7 @@ import {
   ROOM_SIGNAL_KIND,
   verifyEvent,
   type EventTemplate,
+  type KeptTerminal,
   type NostrEvent,
 } from "@nswp/core";
 
@@ -34,12 +35,14 @@ export type BridgeStatus =
   /** Someone at the computer is being asked. */
   | { at: "asking"; code: string }
   | { at: "connecting" }
-  /** `speech` says whether that computer will turn what is said into text. */
-  | { at: "open"; name: string; speech: boolean }
+  /** The computer said yes, and programs of theirs run on there without a page. `take` one up, or open another. */
+  | { at: "kept"; list: KeptTerminal[] }
+  /** `speech` says whether that computer will turn what is said into text. `again`: it is a program taken up again. */
+  | { at: "open"; name: string; speech: boolean; again?: true; keptSec?: number }
   /** The program ended. */
   | { at: "ended"; code: number }
-  /** It never opened, or stopped. `why` can be shown as it is. */
-  | { at: "closed"; why: string };
+  /** It never opened, or stopped. `why` can be shown as it is. `keptSec`: what was running goes on for that long. */
+  | { at: "closed"; why: string; keptSec?: number };
 
 export interface BridgeLinkOptions {
   /** The Bridge's public key, as 64 hex characters. */
@@ -57,9 +60,16 @@ export interface BridgeLinkOptions {
   held?: { grant: NostrEvent; sessionKey: Uint8Array };
   cols: number;
   rows: number;
+  /** What `onBack` gave the last time, to take up the program that was running then. */
+  back?: string;
+  /**
+   * What takes this program up again, for `back`: new each time, and null once there is nothing to come back to. Keep
+   * it for this tab and this account alone, never in a log, a link or a report, and forget it when they sign out.
+   */
+  onBack?(back: string | null): void;
   onStatus(status: BridgeStatus): void;
-  /** What the terminal wrote. */
-  onData(bytes: Uint8Array): void;
+  /** What the terminal wrote. `past`: before this page was there, so it is only to be shown, and nothing in it answered. */
+  onData(bytes: Uint8Array, past: boolean): void;
   iceServers?: RTCIceServer[];
   /** How long to wait for the computer to answer at all. */
   answerMs?: number;
@@ -77,7 +87,12 @@ export interface BridgeLink {
    * the computer doesn't listen or couldn't make it out.
    */
   transcribe(pcm: Int16Array, lang: string): Promise<string>;
+  /** Where the status is `kept`: take up the one at this place, or 0 for another. */
+  take(place: number): void;
+  /** Put it away by the person's own press: its program is ended now. */
   close(): void;
+  /** Hang up because the page goes. The computer keeps the program for a while. */
+  leave(): void;
 }
 
 const DEFAULT_ICE: RTCIceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
@@ -92,6 +107,8 @@ export function openBridgeLink(o: BridgeLinkOptions): BridgeLink {
   let channel: RTCDataChannel | null = null;
   let ears: RTCDataChannel | null = null;
   let heard: { resolve(text: string): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> } | null = null;
+  let keptSec: number | undefined;
+  let past = 0;
   let size = cleanSize(o.cols, o.rows) ?? { cols: 80, rows: 24 };
   const sockets: WebSocket[] = [];
   const timers: ReturnType<typeof setTimeout>[] = [];
@@ -104,13 +121,17 @@ export function openBridgeLink(o: BridgeLinkOptions): BridgeLink {
     for (const ws of sockets) ws.close();
     sockets.length = 0;
   };
-  const end = (next: BridgeStatus) => {
+  const end = (next: BridgeStatus, press = false) => {
     if (over) return;
     over = true;
     hangUp();
+    if (next.at === "closed" && !press && status.at === "open" && keptSec) next = { ...next, keptSec };
     try {
+      if (press && channel?.readyState === "open") channel.send('{"t":"end"}');
       channel?.close();
-      pc?.close();
+      // What was just said has to leave first.
+      if (press) setTimeout(() => pc?.close(), 500);
+      else pc?.close();
     } catch {
       /* already gone */
     }
@@ -142,7 +163,7 @@ export function openBridgeLink(o: BridgeLinkOptions): BridgeLink {
     ch.binaryType = "arraybuffer";
     ch.onopen = () => {
       hangUp(); // the relays have done their part
-      ch.send(JSON.stringify({ t: "size", ...size }));
+      ch.send(JSON.stringify({ t: "size", ...size, keep: true }));
       // Say "still here" every few seconds, so a computer whose home has gone doesn't keep a terminal open for nobody.
       timers.push(setInterval(() => ch.readyState === "open" && ch.send('{"t":"here"}'), 10_000));
     };
@@ -150,12 +171,28 @@ export function openBridgeLink(o: BridgeLinkOptions): BridgeLink {
       if (over) return;
       if (typeof e.data === "string") {
         const said = parseBridgeControl(e.data);
-        if (said?.t === "ready") set({ at: "open", name: said.name, speech: said.speech });
-        if (said?.t === "exit") end({ at: "ended", code: said.code });
+        if (said?.t === "kept") {
+          o.onBack?.(null); // what this page had is not among them for it: it was asked about like any other
+          set({ at: "kept", list: said.list });
+        }
+        if (said?.t === "ready") {
+          keptSec = said.back ? said.keptSec : undefined;
+          past = said.past ?? 0;
+          o.onBack?.(said.back ?? null);
+          set({ at: "open", name: said.name, speech: said.speech, ...(said.past === undefined ? {} : { again: true as const }), ...(keptSec ? { keptSec } : {}) });
+        }
+        if (said?.t === "exit") {
+          o.onBack?.(null);
+          end({ at: "ended", code: said.code });
+        }
         return;
       }
       const bytes = new Uint8Array(e.data as ArrayBuffer);
-      if (bytes.length <= BRIDGE_LIMITS.frameBytes) o.onData(bytes);
+      if (bytes.length > BRIDGE_LIMITS.frameBytes) return;
+      const before = Math.min(past, bytes.length);
+      past -= before;
+      if (before) o.onData(before === bytes.length ? bytes : bytes.slice(0, before), true);
+      if (before < bytes.length) o.onData(before ? bytes.slice(before) : bytes, false);
     };
     ch.onclose = () => end({ at: "closed", why: "The connection to your computer closed." });
     pc.onconnectionstatechange = () => {
@@ -175,7 +212,7 @@ export function openBridgeLink(o: BridgeLinkOptions): BridgeLink {
     }
     if (over) return;
 
-    const open = buildBridgeSignal(o.bridge, sessionKey, o.bridge, { t: "open", grant, sdp: pc.localDescription!.sdp });
+    const open = buildBridgeSignal(o.bridge, sessionKey, o.bridge, { t: "open", grant, sdp: pc.localDescription!.sdp, ...(o.back ? { back: o.back } : {}) });
     // The four digits: from the grant, or for a world from this very request, because its grant is used many times.
     const code = grantCode(o.held ? open.id : grant.id);
     const seen = new Set<string>();
@@ -285,6 +322,13 @@ export function openBridgeLink(o: BridgeLinkOptions): BridgeLink {
         else ch.addEventListener("open", go, { once: true });
       });
     },
-    close: () => end({ at: "closed", why: "You closed it." }),
+    take(place) {
+      if (!over && status.at === "kept" && channel?.readyState === "open") channel.send(JSON.stringify({ t: "take", place }));
+    },
+    close() {
+      if (!over) o.onBack?.(null);
+      end({ at: "closed", why: "You closed it." }, true);
+    },
+    leave: () => end({ at: "closed", why: "The page was left." }),
   };
 }

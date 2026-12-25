@@ -28,6 +28,7 @@ const END = "Press again to go on, or do nothing to stay.";
 const FLAT = `Refresh now? The world loads again. ${END}`;
 const IN_VR = `Refresh now? This leaves VR and loads the world again. ${END}`;
 const LONGEST = `Refresh now? This leaves VR. Your terminal closes, and its program may stop. ${END}`;
+const KEPT = `Refresh now? This leaves VR. Your terminal runs on for up to 30 minutes. ${END}`;
 
 const results = {};
 const fail = [];
@@ -167,6 +168,9 @@ try {
   await page.evaluate((words) => { window.__drawn.length = 0; window.__nswpTest.controls.say(words); }, LONGEST);
   const longest = await drawnAs(LONGEST, "headset-terminal");
   check("headset: nor of its longest words, with a terminal open", !!longest?.startsWith(LONGEST), longest);
+  await page.evaluate((words) => { window.__drawn.length = 0; window.__nswpTest.controls.say(words); }, KEPT);
+  const kept = await drawnAs(KEPT, "headset-terminal-kept");
+  check("headset: nor of those for a terminal that runs on", !!kept?.startsWith(KEPT), kept);
   check("headset: no page errors", errors.length === 0, errors);
   await ctx.close();
 } catch (e) {
