@@ -1,6 +1,7 @@
 // Adaptive terrain. All coordinates here are metres in the recipe frame.
 // A patch is a column of 32-cell cubes. Resolve detail before sampling.
 import { profileHeight } from "./profile-height.js";
+import type { KeptHeights } from "./kept-heights.js";
 import { foundationChunks,bedChunks,chunkField, parseKey, strokeBox, hillRange, liftedBox } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
 import type { Recipe, Stroke } from "./recipe.js";
@@ -220,9 +221,9 @@ export function border(r:Recipe,p:Patch,m:ChunkMesh,sampleHeight?:(x:number,z:nu
 // A distant profile is a height field. A direct grid avoids 35³ density
 // samples and extra marching-cubes vertices on distant hills. A one-sample
 // halo supplies gradients. Use the shared profile at all four edges.
-export function hillGrid(r:Recipe,p:Patch):ChunkMesh {
+export function hillGrid(r:Recipe,p:Patch,keep?:KeptHeights):ChunkMesh {
   const cells=p.cells??32, step=p.span/cells, n=cells+1, stride=n+2;
-  const sampleHeight=profileHeight(r,p.x,p.z,p.span);
+  const sampleHeight=profileHeight(r,p.x,p.z,p.span,keep);
   const h=new Float64Array(stride*stride);
   for(let z=-1;z<=n;z++) for(let x=-1;x<=n;x++)
     h[(z+1)*stride+x+1]=sampleHeight((p.x+x*step)*1000,(p.z+z*step)*1000);
