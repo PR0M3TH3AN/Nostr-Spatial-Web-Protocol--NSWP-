@@ -112,8 +112,8 @@ an account is signed in, not a guest.
 |---|---|
 | `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed }] }] }` |
 | `{ t: "agentsAllow", id }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
-| `{ t: "agentsSend", id, to, comment, points? }` | `{ t: "agents-sent", id, comment: { id, step, again? } }` |
-| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again? }] }` |
+| `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build? } }` |
+| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build? }] }` |
 
 `{ t: "agents-changed" }` comes by itself when the list or a comment's step has changed: the world asks again.
 
@@ -136,7 +136,28 @@ an account is signed in, not a guest.
 | `unreached`, `old`, `gone`, `late`, `limited`, `field` | Nothing went, and nothing will by itself: no relay was reached, the computer's program is too old, the session is gone, it came too late, too many at once, or it can't be taken |
 
 Refused with `why`: `not-allowed` (the visitor hasn't said yes to this site), `unread` (it couldn't be looked up now, which
-is never a no), `no-session`, `unreadable`, `slow`. No answer is never read as not sent.
+is never a no), `no-session`, `unreadable`, `build` (below), `slow`. No answer is never read as not sent.
+
+**Leave to build.** With a comment, a world can give the session leave to build in the world as it stands open:
+
+```json
+{ "v": 1, "page": "<64 hex>", "relays": ["wss://…"], "seat": "<32 hex>", "place": { "x": 1.5, "z": -2 }, "world": "Harbor", "until": 1800003600, "of": "<24 hex>" }
+```
+
+`page` is a key the page made for this alone, `relays` the one to three it listens on, `seat` a secret for one seat, `place`
+the spot in metres and nothing more, `world` a name of at most 80 characters, `until` seconds, at most 61 minutes ahead. `of` is
+the id of the comment this one repeats, where that went without leave, and is left out otherwise. At most 1,000 characters
+as JSON, and no other field.
+
+- **It belongs to the person's own press for it,** on that comment and that session. The signer can't see the press, so
+  the world has to hold it: no other button, timer or program gives leave.
+- It goes inside the seal, and only to a computer that is there now. To any other, the comment goes without it.
+- `build` in the answer says which: `true` where it went along, `false` where only the comment did, or nothing. **Left out, it
+  is `false`.** A `true` can turn into `false` once the computer has said whether the leave could be used: the world reads it
+  again after `agents-changed`. That somebody builds is shown only by their taking the seat.
+- A leave that isn't as above, or whose time is over, is refused with `why: "build"`, and the comment doesn't go either.
+- Pressed again on the same leave: the same comment `id` and the same `seat`.
+- The answer may take a few seconds longer, since the signer may first ask whether the computer is there.
 
 ## What an agent reads
 
