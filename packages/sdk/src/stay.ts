@@ -11,15 +11,18 @@
  *   const stay = createStay();
  *   const stood = arrivedThroughADoor ? null : stay.before;
  *   if (stood) { rig.position.set(stood.x, stood.y ?? 0, stood.z); rig.rotation.y = stood.yaw * Math.PI / 180; }
- *   // now and then, and as the page goes:  stay.keep({ x, y: floor, z, yaw, headset })
+ *   // now and then, and as the page goes:
+ *   stay.keep({ ...whereTheyStand(rig, camera, presenting), y: floor, headset: presenting })
  *
  * `y` is the height of the floor they stood on: the rig's, without a jump, a crouch or a seat on top. Their head is
  * that floor and their own height above it (in a headset, as it reads them), so keeping the floor keeps the head.
  * An entrance may be higher or lower than the main one, and a reload must not drop them to its height.
  *
- * A refresh always ends a headset session: that is the browser's rule, not
+ * A refresh ends a headset session in most browsers: that is their rule, not
  * ours. `headset` says they were in one, so the way back in can be offered
- * first and alone.
+ * first and alone, and so that session has them stand and look as before
+ * (`addViewControls({ stood })`): in a headset it is their head's place and
+ * direction that is kept (`whereTheyStand`, turn.ts), not the rig's.
  *
  * Coming back from their own room is the other time they are put back where they stood: the menu's BitAgents row
  * (ui/agents-row.ts) marks this tab before it leaves (`markComingBack`), and the arrival that brings them back finds

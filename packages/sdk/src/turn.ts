@@ -25,6 +25,32 @@ export function headYaw(q: { x: number; y: number; z: number; w: number }): numb
 }
 
 /**
+ * Where somebody stands and which way they face, for `createStay` to keep: `yaw` in degrees. On a flat screen that is the
+ * rig's. In a headset it is their head's: they have turned and stepped about in their own room since the session began,
+ * and the rig knows nothing of it.
+ */
+export function whereTheyStand(rig: THREE.Object3D, camera: THREE.Camera, presenting: boolean): { x: number; z: number; yaw: number } {
+  if (!presenting) return { x: rig.position.x, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y) };
+  const head = camera.getWorldPosition(new THREE.Vector3());
+  return { x: head.x, z: head.z, yaw: THREE.MathUtils.radToDeg(headYaw(camera.getWorldQuaternion(new THREE.Quaternion()))) };
+}
+
+/**
+ * Back in a headset after a refresh there, with the rig where `whereTheyStand` had them: as `faceAsMeant`, and their head
+ * comes over the rig's own place too. So they stand and look as before, however they have turned or stepped in their own
+ * room, and whatever the headset takes for its middle now. Returns the turn, in degrees.
+ */
+export function standAsBefore(rig: THREE.Object3D, head: Parameters<typeof faceAsMeant>[1]): number {
+  const { x, z } = rig.position;
+  const turned = faceAsMeant(rig, head);
+  const at = rig.localToWorld(new THREE.Vector3(head.position.x, head.position.y, head.position.z));
+  rig.position.x += x - at.x;
+  rig.position.z += z - at.z;
+  rig.updateMatrixWorld(true);
+  return turned;
+}
+
+/**
  * Arriving through a door in a headset (docs/backlog/arrive-facing-the-room.md): a world faces its arrival place
  * along the rig's -Z, but the visitor faces wherever they faced in the world before, carried through the door. With
  * the head seen in the rig's own space (the reference space's pose), the rig is turned about the head by the head's

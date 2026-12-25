@@ -620,8 +620,20 @@ panel.setPinned(true);                        // it comes along, where it now si
 ```js
 const stay = createStay();
 const stood = cameThroughADoor ? null : stay.before;   // { x, y?, z, yaw, headset } after a refresh, null on any arrival
-// now and then, and on pagehide:  stay.keep({ x, y: floor, z, yaw, headset: renderer.xr.isPresenting })
+if (stood) { rig.position.set(stood.x, stood.y ?? floor, stood.z); rig.rotation.y = stood.yaw * Math.PI / 180; }
+// now and then, and on pagehide:
+const headset = renderer.xr.isPresenting;
+stay.keep({ ...whereTheyStand(rig, camera, headset), y: floor, headset });
+await addViewControls(controls, { renderer, rig, camera, stood });
 ```
+
+**In a headset it is the head that is kept, not the rig:** `whereTheyStand` (from
+`nswp-sdk/three`) gives the head's place and direction there, and the rig's on a
+flat screen. A visitor in a headset turns and steps about in their own room, and
+the rig knows nothing of it. Hand `stood` to `addViewControls`, and the first
+session after a refresh in a headset has them stand and look as before, whether
+they press for it or the browser carries it over (`standAsBefore`). Without it,
+the turn of their head is counted twice.
 
 `y` is the height of the floor they stood on: the rig's, without a jump, a
 crouch or a seat on top. Their head is that floor and their own height above
@@ -1071,7 +1083,8 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   the rig's -Z, so on the session's first frame with the head's pose the kit
   turns the rig about the head by the head's yaw, once (`faceAsMeant`, in
   `addViewControls`). The room is ahead and the door behind, and they don't
-  move. A session started by a press here is not turned. `onFaced` says by how
+  move. A session started by a press here is not turned, except the first after a
+  refresh in a headset ("Staying put through a refresh"). `onFaced` says by how
   much. A page with its own way into VR asks the kit's
   `whenSessionGranted(fn)` (from `nswp-sdk/three`) instead of listening itself:
   the kit hears the event from the moment it loads, so it is never missed for

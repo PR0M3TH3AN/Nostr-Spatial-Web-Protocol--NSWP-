@@ -86,6 +86,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   gave no answer, are sent the same deletion again when the Forge opens, for a week. If an earlier version turns up later, it says so. If the public one is the last copy, it is saved to My Worlds first. Publishing
   again gives a new link; the old one stays closed. At every question in My Worlds "Keep it" now stands last, under the question. A world with a door stays open. Copies that others made stay, and so do the files
   of a large world. Tried in a made-up headset, not yet on a Quest.
+- **After a refresh in a headset, visitors stand and look as before** (`packages/sdk/src/turn.ts`, `stay.ts`). What was kept was the rig's place and
+  direction, which know nothing of how someone has turned and stepped in their own room, so they came back looking another way. Now it is their
+  head's (`whereTheyStand`), and the first session afterwards puts them there, whether they press for it or the browser carries it over. For a page
+  of your own: keep `whereTheyStand(rig, camera, presenting)`, and hand `stood` to `addViewControls`. On a flat screen nothing changes.
 
 ## 0.183.0
 

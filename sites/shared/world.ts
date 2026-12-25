@@ -23,7 +23,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
+import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, whereTheyStand, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -604,7 +604,7 @@ type TestHooks = {
   /** How far a session carried through a door was turned to face the room, in degrees, or null before (`onFaced`). */
   faced?: () => number | null;
   /** Where the visitor's head looks in the world, as drawn (in a headset, the XR camera's): a yaw in degrees. */
-  headLook?: () => { yaw: number };
+  headLook?: () => { yaw: number; at: [number, number] };
   /** A trial's stand-in for a client's Airlock: the crossing's card (`crossing.ask`), and the answers it gave. Local hosts only. */
   crossingCard?: {
     ask(card: CrossingCard): void;
@@ -799,7 +799,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   state.stood = !!stood;
   /** The height of the floor they stand on: the rig's, with no jump, crouch or seat on top (set where the floor is). */
   let standingOn = rig.position.y;
-  const keepPlace = () => stay.keep({ x: rig.position.x, y: standingOn, z: rig.position.z, yaw: THREE.MathUtils.radToDeg(rig.rotation.y), headset: renderer.xr.isPresenting });
+  const keepPlace = () => stay.keep({ ...whereTheyStand(rig, camera, renderer.xr.isPresenting), y: standingOn, headset: renderer.xr.isPresenting });
   addEventListener("pagehide", keepPlace);
   setInterval(keepPlace, 1000);
 
@@ -3228,11 +3228,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   }
   let facedBy: number | null = null;
   hooks.faced = () => facedBy;
-  // Where the visitor's head looks in the world, as drawn (a yaw in degrees, 0 along -Z). In a headset three.js gives
+  // Where the visitor's head is and looks in the world, as drawn (a yaw in degrees, 0 along -Z). In a headset three.js gives
   // the scene's camera, under the rig, the head's pose each frame, so this camera says it with the rig's turn in it.
   hooks.headLook = () => {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
-    return { yaw: Math.round(THREE.MathUtils.radToDeg(Math.atan2(-ahead.x, -ahead.z)) * 10) / 10 };
+    const at = camera.getWorldPosition(new THREE.Vector3());
+    return { yaw: Math.round(THREE.MathUtils.radToDeg(Math.atan2(-ahead.x, -ahead.z)) * 10) / 10, at: [at.x, at.z] };
   };
   state.vrSupported = await addViewControls(controls, {
     monitor,
@@ -3241,6 +3242,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     camera,
     hud,
     onState: (x) => (state.xr = x),
+    stood,
     onFaced: (degrees) => void (facedBy = degrees),
     ...(cfg.comments === undefined ? {} : { comments: cfg.comments }),
     ...(backToHeadset ? { arrived: { title: cfg.title } } : {}),

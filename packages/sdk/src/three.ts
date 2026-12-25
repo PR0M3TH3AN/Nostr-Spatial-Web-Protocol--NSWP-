@@ -18,9 +18,9 @@ import { addPerformanceControl, createPerformanceMonitor, type PerformanceMonito
 export { createPerformanceMonitor, type PerformanceMonitor, type MonitorOptions, type MonitorDetail, type MonitorReading } from "./performance.js";
 import { KIT_VERSION, startMeter } from "@nswp/core";
 
-import { faceAsMeant, turnVisitor } from "./turn.js";
+import { faceAsMeant, standAsBefore, turnVisitor } from "./turn.js";
 import { watchDocentView } from "./docent-view.js";
-export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
+export { faceAsMeant, headYaw, standAsBefore, turnAbout, turnVisitor, whereTheyStand } from "./turn.js";
 export {createChimera,speechVoice,voiceRanges,type SpeechVoice,type SpeechLine} from "./chimera.js";
 export { createGameHud, type GameButton } from "./game-hud.js";
 export { createConsole, type XrConsole } from "./console.js";
@@ -626,7 +626,12 @@ export async function addViewControls(
     fov?: boolean;
     /** Share a monitor with world controls, or opt out in a custom render pipeline. */
     monitor?: PerformanceMonitor | false;
-    /** A session carried through a door was turned to face the room, by this many degrees (`faceAsMeant`). */
+    /**
+     * What `createStay` gave back, where this page put them there again. Where they were in a headset, their first session
+     * has them stand and look as they did (`standAsBefore`), whether it was carried over or they pressed for it.
+     */
+    stood?: { headset: boolean } | null;
+    /** A session was turned to face the room, or as they faced before a refresh, by this many degrees (`faceAsMeant`). */
     onFaced?: (degrees: number) => void;
     /** "Comment to an agent" (comment-tool.ts): in every world unless this is false. Or what the world says of itself in one. */
     comments?: false | CommentToolWorld;
@@ -685,18 +690,21 @@ export async function addViewControls(
   /**
    * A session carried through a door keeps the way the visitor faced in the world before, so they could arrive
    * looking at the wall behind the arrival place (docs/backlog/arrive-facing-the-room.md). On its first frame with the
-   * head's pose, the rig is turned about the head by the head's yaw, once: the room ahead, the door behind.
+   * head's pose, the rig is turned about the head by the head's yaw, once: the room ahead, the door behind. After a
+   * refresh in a headset (`asBefore`) that is the way they looked before it, and they are where they were, too.
    */
-  const faceRoom = (session: XRSession) => {
+  const faceRoom = (session: XRSession, asBefore: boolean) => {
     let frames = 0;
     const look = (_t: number, frame: XRFrame) => {
       const space = d.renderer.xr.getReferenceSpace();
       const pose = space ? frame.getViewerPose(space) : null;
-      if (pose) return void d.onFaced?.(faceAsMeant(d.rig, pose.transform));
+      if (pose) return void d.onFaced?.((asBefore ? standAsBefore : faceAsMeant)(d.rig, pose.transform));
       if (++frames < FACE_FRAMES) session.requestAnimationFrame(look);
     };
     session.requestAnimationFrame(look);
   };
+  /** They were in a headset before a refresh, and have had no session since. */
+  let stoodInHeadset = d.stood?.headset === true;
   const begin = async (session: XRSession, carried = false, held = false) => {
     // A session held since arriving (`arriveImmersive`) still shows the kit's quiet room, "Arriving at …": the world's
     // programs are made behind it, before three takes the session, not inside the world's first frame there (warm.ts:
@@ -724,7 +732,9 @@ export async function addViewControls(
       session.removeEventListener("inputsourceschange", hear);
     }
     sayInputSources(session, heard);
-    if (carried) faceRoom(session);
+    const asBefore = stoodInHeadset;
+    stoodInHeadset = false;
+    if (carried || asBefore) faceRoom(session, asBefore);
     d.onState?.("presenting");
     session.addEventListener("end", () => {
       d.onState?.("ended");
