@@ -22,6 +22,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **Forge: it asks the browser to keep what you built** (`sites/forge/src/keep-it.ts`). A world that isn't in an account lives in this browser alone, and a browser
+  may clear a site's data when the disk runs full. At the first press after something is kept, the Forge asks it once not to. Some browsers put that question
+  to you, and your answer is final. Others decide by themselves; one that says no is asked again at your next visit. Never in VR, and nothing else
+  changes with the answer: a world that has to last still belongs in your account.
 
 ## 0.183.0
 
