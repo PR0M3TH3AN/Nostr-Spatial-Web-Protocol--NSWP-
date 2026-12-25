@@ -75,8 +75,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   When a device has no room left, one press still saves the open world to the account, and the next save goes on in the same world.
   Not tried on a Quest.
 - Forge: on a second device the empty map offers the newest world of your account, by picture and name, and gets it when you press. Of this
-  device's last world and a later one from another device, the later is offered. This device's own no longer waits until every relay has
-  answered. Not tried on a Quest.
+  device's last world and a later one from another device, the later is offered, with its day below the name. A later version of the same
+  world opens and says so. This device's own no longer waits until every relay has answered: a press opens it at once, and what comes
+  later is told and moves nothing. If the account doesn't give it, the version on this device is one press away, and **Start new** works
+  the whole time. Not tried on a Quest.
 
 ## 0.183.0
 

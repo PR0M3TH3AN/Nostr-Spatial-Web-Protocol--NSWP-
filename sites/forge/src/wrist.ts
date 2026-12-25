@@ -347,7 +347,8 @@ export class Wrist {
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (
       id.startsWith("fg-tab-") ||
-      id === "fg-continue" ||
+      id === "fg-newer" ||
+      id.startsWith("fg-continue") ||
       id === "fg-blank" ||
       id === "forge-view" ||
       id === "forge-walk" ||

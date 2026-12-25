@@ -9,12 +9,20 @@ const small = memory(), large = largeStore();
 vi.stubGlobal("localStorage", small.store);
 vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
 vi.stubGlobal("indexedDB", { open: () => large.indexedDB.open() });
+const { offerWords, openedWords } = await import("../src/offer.js");
 const { newRecipe, normalize, stateRoot } = await import("../src/voxel/recipe.js"), { thumbnail } = await import("../src/library.js");
 const flat = newRecipe(1), empty = normalize({ ...flat, terrain: { ...flat.terrain, heightMm: 0 } });
 const strokes = (n: number) => normalize({ ...newRecipe(5), edits: Array.from({ length: n }, (_, i) => ({ id: i + 1, op: "dig" as const, pointsMm: [[(i + 1) * 1000, 0, 0]], radiusMm: 1500 })) });
 type Page = Awaited<ReturnType<typeof open>>;
 const HOUR = 3600_000, start = Date.now() - 48 * HOUR;
 const line = (page: Page) => page.f.keeping.said()?.line, offered = (page: Page) => (page.f.startOffer.visible() ? page.f.startOffer.name() : "");
+const now = (page: Page) => page.f.startOffer.now(), opening = (page: Page) => page.f.startOffer.visible() && now(page).waiting;
+const listed = (page: Page) => page.until(() => /account revisions/.test(page.line()));
+/** What the open page gets when it asks the account for one version. Every page loads its own code: this is its. */
+const fetched = async () => vi.spyOn((await import("../src/cloud.js")).Cloud.prototype, "exact");
+const unreached = async () => new (await import("../src/sending.js")).Late("Account relays unavailable. Try Refresh.");
+/** Nobody answers until this is called. */
+const hold = () => { let answer!: () => void; account.answer = new Promise<void>((done) => (answer = done)); return answer; };
 const arrive = (guest = false) => open(empty, guest, true);
 
 /** Another device saves this version, `at` hours after the start. The next of the same name goes on from it. */
@@ -40,20 +48,23 @@ beforeEach(() => { small.raw.clear(); large.raw.clear(); account.reset(); vi.spy
 test("a device that has nothing offers the account's newest world, and fetches it only at the press", async () => {
   await elsewhere("Island", 1, 1);
   await elsewhere("Harbor", 2, 2);
-  const page = await arrive(), exact = vi.spyOn((await import("../src/cloud.js")).Cloud.prototype, "exact");
+  const page = await arrive(), exact = await fetched();
   expect(await page.until(() => offered(page))).toBe(true);
-  expect([offered(page), page.f.startOffer.opening()]).toEqual(["Harbor", false]);
+  expect([offered(page), opening(page)]).toEqual(["Harbor", false]);
   expect(page.f.startOffer.picture()).toBeTruthy();
   await page.until(() => !/…$/.test(page.line()));
   expect(exact).not.toHaveBeenCalled();
   let answer!: () => void;
   account.answer = new Promise<void>((done) => (answer = done));
-  page.f.startOffer.resume();
-  expect([page.f.startOffer.opening(), offered(page)]).toEqual([true, "Harbor"]);
+  page.f.startOffer.go();
+  expect([opening(page), offered(page)]).toEqual([true, "Harbor"]);
   answer();
   expect(await page.until(() => page.f.strokes === 2), JSON.stringify([page.said, page.warned])).toBe(true);
   expect(await page.until(() => line(page) === "In your account")).toBe(true);
   expect(page.f.startOffer.visible()).toBe(false);
+  const told = () => page.said.filter((s: string) => /^Harbor as you left it on another device, .+ at .+\.$/.test(s)).length;
+  expect(await page.until(() => told() === 1, 3000), JSON.stringify(page.said)).toBe(true);
+  expect(page.said.some((s: string) => /^Opened /.test(s))).toBe(false);
 }, 30_000);
 
 test("somebody who signs in on the open page is offered it too, unless they have begun something", async () => {
@@ -101,18 +112,66 @@ test("while the account doesn't answer, this device's own stands there, and it s
   expect([...seen]).toEqual(["Island"]);
 }, 30_000);
 
-test("a press while the account is still being asked opens it as soon as that is done", async () => {
+test("a press before the account has answered opens this device's version at once, and what it answers is told beside the name", async () => {
   await elsewhere("Island", 1, 1);
   await own("Island", 1, 1);
-  let answer!: () => void;
-  account.answer = new Promise<void>((done) => (answer = done));
-  const page = await arrive();
+  await elsewhere("Island", 3, 2);
+  const answer = hold(), page = await arrive();
   await page.until(() => offered(page));
-  page.f.startOffer.resume();
-  expect(page.f.startOffer.opening()).toBe(true);
+  page.f.startOffer.go();
+  expect(await page.until(() => page.f.strokes === 1, 6000), JSON.stringify([page.said, page.warned, page.line()])).toBe(true);
   answer();
-  expect(await page.until(() => page.f.strokes === 1)).toBe(true);
+  expect(await page.until(() => line(page) === "Newer on another device"), String(line(page))).toBe(true);
+  expect(page.warned).toEqual([]);
 }, 30_000);
+
+test("another world that comes too late moves nothing, and is told once", async () => {
+  await elsewhere("Island", 1, 1);
+  await own("Island", 1, 1);
+  await elsewhere("Harbor", 2, 2);
+  for (const pressed of [false, true]) {
+    const answer = hold(), page = await arrive();
+    await page.until(() => offered(page));
+    if (pressed) { page.f.startOffer.go(); await page.until(() => page.f.strokes === 1); }
+    answer();
+    const words = "Harbor is newer, from another device. It's first in My Worlds.", told = () => page.said.filter((s: string) => s === words).length;
+    expect(await page.until(() => told() === 1), JSON.stringify([pressed, page.said])).toBe(true);
+    if (!pressed) expect(offered(page)).toBe("Island");
+    await page.press("fg-refresh");
+    await listed(page);
+    await page.until(() => false, 400);
+    expect(told()).toBe(1);
+  }
+}, 40_000);
+
+test("Start new ends it while it is on its way, and after ten seconds the one on this device can be had", async () => {
+  await elsewhere("Island", 1, 1);
+  await own("Island", 1, 1);
+  await elsewhere("Island", 3, 2);
+  let page = await arrive();
+  await page.until(() => offered(page)); await listed(page);
+  const answer = hold();
+  page.f.startOffer.go();
+  expect(await page.until(() => opening(page))).toBe(true);
+  expect(now(page)).toMatchObject({ go: "Opening Island…", other: "" });
+  page.f.startOffer.dismiss();
+  expect(offered(page)).toBe("");
+  answer();
+  await page.until(() => page.f.strokes > 0, 1500);
+  expect([page.f.strokes, page.warned]).toEqual([0, []]);
+  page = await arrive();
+  await page.until(() => offered(page)); await listed(page);
+  const never = (await fetched()).mockReturnValue(new Promise(() => {}));
+  page.f.startOffer.go();
+  await page.until(() => false, 9000);
+  expect(now(page)).toMatchObject({ go: "Opening Island…", other: "" });
+  expect(await page.until(() => !!now(page).other, 3000)).toBe(true);
+  expect(now(page)).toMatchObject({ go: "Opening Island…", other: "Open the one on this device", waiting: true });
+  page.f.startOffer.other();
+  expect(await page.until(() => page.f.strokes === 1, 6000), JSON.stringify([page.said, page.warned])).toBe(true);
+  never.mockRestore();
+  expect(await page.until(() => line(page) === "Newer on another device")).toBe(true);
+}, 50_000);
 
 test("the same world later in the account: that version opens, and this device's stays in its history", async () => {
   await elsewhere("Island", 1, 1);
@@ -124,37 +183,78 @@ test("the same world later in the account: that version opens, and this device's
   await page.until(() => offered(page));
   answer();
   await page.until(() => /account revisions/.test(page.line()));
-  page.f.startOffer.resume();
+  page.f.startOffer.go();
   expect(await page.until(() => page.f.strokes === 3), JSON.stringify([page.said, page.warned])).toBe(true);
   expect(line(page)).toBe("In your account");
   const { Library } = await import("../src/library.js"), { device } = await import("../src/device.js");
   expect(await page.until(() => new Library(device, signer.pubkey).list().map((r) => r.count).sort().join() === "1,3")).toBe(true);
 }, 30_000);
 
-test("what this device has of that world and never sent opens first, and says that there is a newer one", async () => {
+for (const [when, at] of [["earlier", 1.5], ["later", 2.5]] as const) test("what this device has of that world and never sent opens first, " + when + " than the account's, and it says that both have something", async () => {
   await elsewhere("Island", 1, 1);
-  await own("Island", 2, 1.5, false);
+  await own("Island", 2, at, false);
   await elsewhere("Island", 3, 2);
   const page = await arrive();
   expect(await page.until(() => offered(page) === "Island")).toBe(true);
   await page.until(() => /account revisions/.test(page.line()));
-  page.f.startOffer.resume();
+  page.f.startOffer.go();
   expect(await page.until(() => page.f.strokes === 2), JSON.stringify([page.said, page.warned])).toBe(true);
-  expect(await page.until(() => line(page) === "Newer on another device")).toBe(true);
+  expect(await page.until(() => line(page) === "Changed here and on another device"), String(line(page))).toBe(true);
 }, 30_000);
 
-test("one that needs a newer Forge says so once it was fetched, and one that doesn't come stays offered", async () => {
+test("one that can't be had stays offered, and says why once", async () => {
   await elsewhere("Island", 1, 1);
-  const page = await arrive(), { Cloud } = await import("../src/cloud.js");
-  await page.until(() => offered(page));
-  const exact = vi.spyOn(Cloud.prototype, "exact").mockRejectedValue(Error("Missing account revision."));
-  await page.until(() => !/…$/.test(page.line()));
-  page.f.startOffer.resume();
-  expect(await page.until(() => !page.f.startOffer.opening())).toBe(true);
-  expect(page.warned.at(-1)).toBe("Island couldn't be fetched from your account just now. Try again in a while.");
-  expect([offered(page), page.f.startOffer.newer()]).toEqual(["Island", ""]);
-  exact.mockRejectedValue(Error("This world needs a newer Forge: world format 99."));
-  page.f.startOffer.resume();
-  expect(await page.until(() => page.f.startOffer.newer())).toBe(true);
-  expect(page.f.startOffer.newer()).toBe("Island was made with a newer Forge. Reload this page to open it.");
+  let page = await arrive();
+  await page.until(() => offered(page)); await listed(page);
+  const exact = (await fetched()).mockRejectedValue(await unreached());
+  page.f.startOffer.go();
+  expect(await page.until(() => !!now(page).said)).toBe(true);
+  expect(now(page)).toMatchObject({ said: "Couldn't reach your account. Check your connection and press again.", go: "Go on with Island", other: "" });
+  exact.mockRejectedValue(Error("Missing account revision."));
+  page.f.startOffer.go();
+  expect(await page.until(() => /just now/.test(now(page).said))).toBe(true);
+  expect(page.warned).toEqual([]);
+  // With an earlier one here.
+  exact.mockRestore();
+  await own("Island", 1, 1);
+  await elsewhere("Island", 3, 2);
+  page = await arrive();
+  await page.until(() => offered(page)); await listed(page);
+  const away = (await fetched()).mockRejectedValue(await unreached());
+  page.f.startOffer.go();
+  expect(await page.until(() => !!now(page).said)).toBe(true);
+  expect(now(page)).toMatchObject({ go: "Try again", other: "Open that one" });
+  expect(now(page).said).toMatch(/^Couldn't get your latest Island\. This device has it as of .+\.$/);
+  away.mockRestore();
+  page.f.startOffer.other();
+  expect(await page.until(() => page.f.strokes === 1), JSON.stringify([page.said, page.warned])).toBe(true);
+}, 40_000);
+
+test("one that needs a newer Forge says so, and doesn't send anybody round in circles", async () => {
+  await elsewhere("Island", 1, 1);
+  const marks = new Map<string, string>(), reload = vi.fn();
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => marks.get(k) ?? null, setItem: (k: string, v: string) => void marks.set(k, v) });
+  for (const said of ["Island was made with a newer Forge. Reload this page to open it.", "This page is still the older Forge. Try again in a few minutes. Island is safe in your account."]) {
+    const page = await arrive();
+    Object.assign(globalThis.location, { reload });
+    await page.until(() => offered(page)); await listed(page);
+    const exact = (await fetched()).mockRejectedValue(Error("This world needs a newer Forge: world format 99."));
+    page.f.startOffer.go();
+    expect(await page.until(() => !!now(page).said)).toBe(true);
+    expect(now(page)).toMatchObject({ said, go: "Reload", other: "" });
+    exact.mockRestore();
+    page.f.startOffer.go();
+  }
+  expect(reload).toHaveBeenCalledTimes(2);
 }, 30_000);
+
+test("the words: days, today with its time, and a headset", () => {
+  const at = new Date(2026, 11, 24, 21, 4).getTime(), later = new Date(2026, 11, 26, 9).getTime(), base = { name: "Harbor", at, elsewhere: true, inAccount: true };
+  expect(offerWords(base, later, "en-GB")).toMatchObject({ said: "", go: "Go on with Harbor", small: "24 December, on another device", other: "", waiting: false });
+  expect(offerWords(base, at + 60_000, "en-GB").small).toBe("21:04 today, on another device");
+  expect(offerWords({ ...base, elsewhere: false }, later).small).toBe("");
+  expect(offerWords({ ...base, step: "newer", inXR: true }, later).said).toBe("Harbor was made with a newer Forge. Reload this page to open it. You'll leave VR.");
+  expect(offerWords({ ...base, inAccount: false, step: "still-older" }, later).said).toMatch(/Harbor is safe on this device\.$/);
+  expect(openedWords("Island", at, later, "en-GB")).toBe("Island as you left it on another device, 24 December at 21:04.");
+  expect(openedWords("Island", at, at, "en-GB")).toBe("Island as you left it on another device, today at 21:04.");
+});

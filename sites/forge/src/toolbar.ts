@@ -48,9 +48,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     .resume button{min-height:44px;padding:0 9px;justify-content:center;border-radius:22px}
     .resume [hidden]{display:none}
     .resume p{margin:0;padding:4px 10px;align-self:center;max-width:250px;font-size:13px;line-height:1.35;text-wrap:balance}
-    .resume p:not([hidden])+button{padding:0 16px}
     .resume button:first-of-type{background:var(--active);color:#141414;font-weight:500;padding:4px 14px 4px 4px;gap:10px;white-space:normal;text-align:left;flex-direction:row;font-size:13px}
-    .resume button:disabled{opacity:1}
+    .resume button.plain{padding:0 16px}
+    .resume button[aria-disabled=true]{cursor:progress}
+    .resume small{display:block;font-size:12px;line-height:1.25;opacity:.75;text-wrap:balance}
+    @media(max-width:940px){.resume small{max-width:112px}}
+    .resume.telling{border-radius:14px;max-width:min(100%,340px);justify-content:flex-start}
+    .resume.telling p{flex:1 0 100%;box-sizing:border-box;max-width:none;padding:8px 10px 4px}
     .resume canvas{width:52px;height:52px;border-radius:18px;flex:none}
     .resume b{display:block;font-size:15px;font-weight:650;text-wrap:balance}
     nav[aria-busy=true]{opacity:.6;cursor:progress}
@@ -550,33 +554,37 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const resume = document.createElement("div");
   resume.className = "resume";
   resume.hidden = true;
-  const goOn = document.createElement("button"), blank = document.createElement("button"), sight = document.createElement("canvas"), its = document.createElement("span"), said = document.createElement("p");
+  const goOn = document.createElement("button"), blank = document.createElement("button"), other = document.createElement("button"), sight = document.createElement("canvas"), its = document.createElement("span"), said = document.createElement("p");
   sight.width = sight.height = 96;
   sight.setAttribute("aria-hidden", "true");
   goOn.append(sight, its);
   goOn.onclick = () => c.run("fg-continue");
+  other.onclick = () => c.run("fg-continue-here");
   blank.textContent = "Start new";
   blank.onclick = () => c.run("fg-blank");
   said.hidden = true;
   said.setAttribute("role", "status");
-  resume.append(said, goOn, blank);
+  resume.append(said, goOn, other, blank);
+  let shown = "";
   /** The world they were at last, by its picture and its name. */
   const offer = () => {
-    const name = f.startOffer!.name(), picture = f.startOffer!.picture(), newer = f.startOffer!.newer(), g = sight.getContext("2d");
-    said.hidden = !newer;
-    if (newer) {
-      if (said.textContent !== newer) said.textContent = newer;
-      sight.hidden = true;
-      its.textContent = "Reload";
-      goOn.disabled = blank.hidden = false;
-      return;
-    }
-    const opening = f.startOffer!.opening(), words = opening ? "Opening " : "Go on with ";
-    goOn.disabled = blank.hidden = opening;
-    if (its.textContent !== words + name) {
-      const own = document.createElement("b");
-      own.textContent = whole(name);
-      its.replaceChildren(words, own);
+    const name = f.startOffer!.name(), now = f.startOffer!.now(), picture = now.named ? f.startOffer!.picture() : null, g = sight.getContext("2d");
+    said.hidden = !now.said;
+    if (said.textContent !== now.said) said.textContent = now.said;
+    resume.classList.toggle("telling", !!now.said);
+    goOn.classList.toggle("plain", !now.named);
+    // It keeps its place in the order of the buttons while it only tells how it goes.
+    goOn.setAttribute("aria-disabled", String(now.waiting));
+    other.hidden = !now.other;
+    if (other.textContent !== now.other) other.textContent = now.other;
+    const words = now.go + "\n" + now.small;
+    if (shown !== words) {
+      shown = words;
+      const own = document.createElement("b"), small = document.createElement("small"), [before, after] = now.named ? now.go.split(name) : [now.go];
+      // "Opening Harbor…": the dots belong to the name.
+      own.textContent = whole(name) + (after ?? "");
+      small.textContent = now.small;
+      its.replaceChildren(before ?? "", ...(now.named ? [own] : []), ...(now.small ? [small] : []));
     }
     sight.hidden = !picture;
     if (picture) g?.drawImage(picture, 0, 0, sight.width, sight.height);

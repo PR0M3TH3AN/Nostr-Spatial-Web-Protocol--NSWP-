@@ -15,7 +15,7 @@ import { prepareParts } from "../sites/forge/src/release.ts";
 const dist = join(ROOT, "sites/forge/dist"), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const asked = process.argv.slice(2).filter((a) => !a.startsWith("-")), devices = asked.length ? asked : ["desk", "phone", "headset"];
-setTimeout(() => { console.error("forge-kept-line: over 6 minutes"); process.exit(2); }, 360000).unref();
+setTimeout(() => { console.error("forge-kept-line: over 9 minutes"); process.exit(2); }, 540000).unref();
 console.log("build", readFileSync(join(dist, "nswp-build.json"), "utf8").slice(0, 120));
 const app = readFileSync(join(dist, "app.js"), "utf8"), opened = app.replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&");
 if (!app.includes("fg-kept-more") || opened === app) { console.error("forge-kept-line: this build isn't made from this code"); process.exit(2); }
@@ -174,49 +174,95 @@ async function visit(device, account, browser) {
   await ctx.close();
 }
 
-/** Another device of the same account, which has nothing yet: the empty map offers the newest world, and one press opens it. */
+/** Another device of the same account: it has nothing yet, then an older version, then a last world of its own that isn't the newest. */
 async function second(device, browser) {
   const xr = device === "headset", phone = device === "phone", name = (words) => device + ", a second device: " + words, errors = [];
   kept.db.clear();
   const first = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
   await serve(first); await simulateAccount(first);
-  const there = await first.newPage(), its = () => there.evaluate(() => window.__forge.theForge().keeping.said()?.line);
+  const there = await first.newPage(), its = () => there.evaluate(() => window.__forge.theForge().keeping.said()?.line), saved = (l) => l === "In your account";
   await arrive(there);
-  for (let n = 1; n < 4; n++) { await until(() => there.evaluate(() => window.__forge.theForge().ready)); await light(there, n); }
-  await there.evaluate(() => window.__nswpTest.controls.run("fg-as", "Harbor"));
-  check(name("the first one saves a world"), await until(its, (l) => l === "In your account", 40000) === "In your account", await its());
-  await first.close();
+  const theirs = async (from, to, as) => {
+    for (let n = from; n <= to; n++) { await until(() => there.evaluate(() => window.__forge.theForge().ready)); await light(there, n); }
+    await until(its, (l) => !saved(l));
+    await there.evaluate((as) => as ? window.__nswpTest.controls.run("fg-as", as) : window.__forge.theForge().keeping.press("save"), as);
+    check(name("the first one saves " + (as ?? "again")), saved(await until(its, saved, 40000)), await its());
+  };
+  await theirs(1, 3, "Harbor");
   const ctx = await browser.newContext({ serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } }) });
   if (xr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
   await serve(ctx); await simulateAccount(ctx);
-  const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), offer = page.getByLabel("Forge workspace").getByRole("button", { name: /^(Go on with|Opening) / });
+  const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), dock = page.getByLabel("Forge workspace"), card = dock.locator(".resume");
   page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => void d.accept().catch(() => {}));
-  try {
+  const come = async () => {
     await arrive(page);
     const begin = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
     if (await begin.isVisible().catch(() => false)) await (phone ? begin.tap() : begin.click());
-    const row = () => ev(() => { const i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "fg-continue"); return i && !(typeof i.hidden === "function" && i.hidden()) ? String(typeof i.label === "function" ? i.label() : i.label) : ""; });
     if (xr) {
       await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
-      await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1500);
+      await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1200);
       await ev(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:forge"); });
     }
-    const words = await until(() => (xr ? row() : offer.textContent()), (t) => t === "Go on with Harbor");
-    check(name("the account's world is offered by name"), words === "Go on with Harbor", words);
-    if (!xr) { const b = await offer.boundingBox(); check(name("whole on the screen"), b && b.x >= 0 && b.x + b.width <= page.viewportSize().width && b.height >= 44, b); }
-    await page.waitForTimeout(900);
-    if (shots) {
-      const path = join(shots, "kept-" + device + "-second.png");
-      if (!xr) await page.screenshot({ path });
-      else { const url = await ev(() => { let best; window.__nswpTest.console.group.traverse((o) => { const c = o.material?.map?.image; if (o.visible && c?.toDataURL && c.width * c.height > (best ? best.width * best.height : 0)) best = c; }); return best?.toDataURL("image/png"); }); if (url) writeFileSync(path, Buffer.from(url.split(",")[1], "base64")); }
-    }
-    await (xr ? ev(() => window.__nswpTest.controls.run("fg-continue")) : phone ? offer.tap() : offer.click());
-    const got = await until(() => ev(() => { const f = window.__forge.theForge(), s = f.keeping.said(); return [f.blockout.state.lights.length, s?.name, s?.line]; }), (g) => g?.[0] === 3 && g[2] === "In your account");
-    check(name("one press, and it is all there"), got?.join() === "3,Harbor,In your account", got);
-    check(name("the offer is gone"), await until(async () => !(xr ? await row() : await offer.isVisible()), Boolean, 3000));
+  };
+  /** What the offer says now, line by line, as somebody reads it there. */
+  const reads = () => xr ? ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.find((s) => s.id === "forge").items.filter((i) => /^fg-(newer|continue.*|blank)$/.test(i.id) && !is(i.hidden)).map((i) => String(is(i.label))).join("|"); })
+    : card.evaluate((c) => (c.hidden ? "" : [...c.querySelectorAll("p, button")].filter((e) => !e.hidden).map((e) => e.innerText.replace(/\s+/g, " ").trim()).join("|")));
+  const press = (words, row) => { const b = card.getByRole("button", { name: words }); return xr ? ev((row) => window.__nswpTest.controls.run(row), row) : phone ? b.tap() : b.click(); };
+  const picture = async (of) => {
+    if (!xr) { const b = await card.boundingBox(); check(name("whole on the screen, " + of), b && b.x >= 0 && b.x + b.width <= page.viewportSize().width, b); }
+    if (!shots) return;
+    await page.waitForTimeout(700);
+    const path = join(shots, "second-" + device + "-" + of + ".png");
+    if (!xr) return void await page.screenshot({ path });
+    const url = await ev(() => { let best; window.__nswpTest.console.group.traverse((o) => { const c = o.material?.map?.image; if (o.visible && c?.toDataURL && c.width * c.height > (best ? best.width * best.height : 0)) best = c; }); return best?.toDataURL("image/png"); });
+    if (url) writeFileSync(path, Buffer.from(url.split(",")[1], "base64"));
+  };
+  const expects = async (words, ok, ms) => { const got = await until(reads, (r) => ok.test(r ?? ""), ms); check(name(words), ok.test(got ?? ""), got); };
+  const open = () => ev(() => { const f = window.__forge.theForge(), s = f.keeping.said(); return [f.blockout.state.lights.length, s?.name, s?.line].join(); });
+  const opens = async (words, want) => { const got = await until(open, (g) => g === want, 30000); check(name(words), got === want, got); };
+  /** Every sentence that was told at the bottom, or in the room. */
+  const told = () => ev(() => window.__told ?? []);
+  await ctx.addInitScript(() => { window.__told = []; new MutationObserver((all) => { for (const m of all) for (const n of m.addedNodes) if (n.textContent) window.__told.push(n.textContent); }).observe(document, { childList: true, subtree: true, characterData: true }); });
+  const asksOne = (filters) => filters.some((f) => f.ids);
+  try {
+    await come();
+    await expects("the account's world is offered by name, and where it comes from", /^Go on with Harbor\|?.* today, on another device\|Start new$/);
+    await picture("1-offered");
+    await press(/^Go on with/, "fg-continue");
+    await opens("one press, and it is all there", "3,Harbor,In your account");
+    check(name("the offer is gone"), !await until(reads, (r) => !r, 3000), await reads());
+    check(name("it says whose picture it is"), await until(told, (t) => t.some((s) => /Harbor as you left it on another device, today at /.test(s))), await told());
+    await theirs(4, 4);
+    // An older version here, and the account doesn't give the newer one.
+    await come();
+    await expects("a later version of the world it has is offered too", /^Go on with Harbor\|?.* today, on another device\|Start new$/);
+    kept.late = (filters) => (asksOne(filters) ? Infinity : 0);
+    await press(/^Go on with/, "fg-continue");
+    await expects("on its way it says so, and Start new stays", /^Opening Harbor…\|Start new$/, 3000);
+    await picture("2-opening");
+    await expects("not to be had: what this device has, and both ways", /^Couldn't get your latest Harbor\. This device has it as of .+ today\.\|Try again\|Open that one\|Start new$/, 40000);
+    await picture("3-not-to-be-had");
+    await press("Open that one", "fg-continue-here");
+    await opens("the one on this device opens", "3,Harbor,Newer on another device");
+    // The list itself comes late.
+    kept.late = undefined;
+    await theirs(5, 5, "Orchard");
+    kept.late = () => 4000;
+    await come();
+    await expects("the account is slow: this device's own stands there", /^Go on with Harbor\|Start new$/, 3500);
+    check(name("the later one is told once, and moves nothing"), await until(told, (t) => t.some((s) => s.includes("Orchard is newer, from another device. It's first in My Worlds.")), 30000), await told());
+    await expects("the same offer still stands", /^Go on with Harbor\|Start new$/, 100);
+    if (!xr) await picture("4-too-late");
+    const at = await ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"), is = (v) => (typeof v === "function" ? v() : v); return s.items.map((i) => String(is(i.label))).filter((l) => /Orchard|Harbor/.test(l)); });
+    check(name("and it is first in My Worlds"), !!at[0]?.startsWith("Orchard"), at);
+    kept.late = undefined;
+    // Only the look: no newer Forge exists here to have made one.
+    await ev((xr) => { const f = window.__forge.theForge(), now = f.startOffer.now(); f.startOffer.now = () => ({ ...now, said: "This page is still the older Forge. Try again in a few minutes. Harbor is safe in your account.", go: "Reload", named: false, small: "" }); window.__nswpTest.controls.add(); }, xr);
+    await page.waitForTimeout(300); await picture("5-older-forge");
     check(name("no page errors"), !errors.length, errors);
-  } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); }
-  await ctx.close();
+  } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); await picture("stopped").catch(() => {}); }
+  kept.late = undefined;
+  await first.close(); await ctx.close();
 }
 
 /** Ada's large world, opened in pieces: what somebody signed in builds there reaches their account with one press. */

@@ -92,11 +92,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     { id: "fg-kept-more", kind: "line", section: "forge", label: () => kept()?.more ?? "", hidden: () => !kept()?.presses.length || !kept()!.more, act() {} },
     ...(Object.keys(PRESSES) as Press[]).map((p): UiAction => ({ id: "fg-kept-" + p, section: "forge", icon: p === "sign-in" ? "key" : p === "save" ? "save" : "folder", label: PRESSES[p],
       hidden: () => !kept()?.presses.includes(p), act: () => f.keeping?.press(p) })),
-    { id: "fg-newer", kind: "line", section: "forge", label: () => f.startOffer?.newer() ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.newer(), act() {} },
-    { id: "fg-continue", label: () => f.startOffer?.newer() ? "Reload" : (f.startOffer?.opening() ? "Opening " : "Go on with ") + (f.startOffer?.name() ?? ""), picture: () => f.startOffer?.picture() ?? null, section: "forge", icon: "rewind",
-      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.resume() },
+    { id: "fg-newer", kind: "line", section: "forge", label: () => f.startOffer?.now().said ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.now().said, act() {} },
+    { id: "fg-continue", label: () => f.startOffer?.now().go ?? "", picture: () => (f.startOffer?.now().named && f.startOffer.picture()) || null, section: "forge", icon: "rewind",
+      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.go() },
+    { id: "fg-continue-small", kind: "line", section: "forge", label: () => f.startOffer?.now().small ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.now().small, act() {} },
+    { id: "fg-continue-here", label: () => f.startOffer?.now().other ?? "", section: "forge", icon: "folder",
+      hidden: () => !f.startOffer?.visible() || !f.startOffer.now().other, act: () => f.startOffer?.other() },
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
-      hidden: () => !f.startOffer?.visible() || f.startOffer.opening(), act: () => f.startOffer?.dismiss() },
+      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
   for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "studio", "hud", "comments"] as const)
     actions.push({

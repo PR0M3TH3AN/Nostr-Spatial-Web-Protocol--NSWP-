@@ -303,7 +303,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       for (const i of ordinary) {
         const k = i.id;
         if (skip.test(k) || isStepRow(k)) continue;
-        if (k === "fg-continue" || k === "fg-blank") {
+        if (/^fg-(newer|continue.*|blank)$/.test(k)) {
+          if (!root) continue;
           add("Last time", i);
           continue;
         }
