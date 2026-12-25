@@ -359,6 +359,8 @@ export class Forge {
   refreshSafe?: () => boolean;
   /** Leaving the page now would lose something (leaving.ts). My Worlds knows; a page without it keeps nothing. */
   leavingCosts?: () => boolean;
+  /** How far down the screen the toolbar's top bar reaches, in pixels (toolbar.ts). */
+  barBelow?: () => number;
   /** The last change isn't on this device: it is being written, or couldn't be. */
   unkept = false;
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
@@ -3634,7 +3636,7 @@ export class Forge {
     };
     addEventListener("contextmenu",e=>{if(mine(e)&&this.view.active)e.preventDefault();},true);
     addEventListener("dblclick",e=>{
-      if(!mine(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
+      if(!mine(e)||this.kit.onPanel?.(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
       e.stopPropagation(); e.preventDefault();
       const at=aim(e);
       if(at)this.toggleView(false,at);
@@ -3674,7 +3676,8 @@ export class Forge {
           if (document.pointerLockElement === this.renderer!.domElement) this.displays.click(target);
           else first = { target, at: performance.now() };
         }
-        if (!mine(e))return;
+        // A panel hanging over the ground has the presses on it.
+        if (!mine(e)||this.kit.onPanel?.(e))return;
         const orbit=this.view.active&&(e.button===2||e.button===0&&e.shiftKey);
         const pan=this.view.active&&(e.button===1 || spacePan && e.button===0);
         if (e.button !== 0&&!orbit&&!pan) return;
@@ -3743,7 +3746,8 @@ export class Forge {
             return;
           }
         }
-        const at = aim(e);
+        // A stroke goes on across a panel; no brush waits behind one.
+        const at = this.hand !== "mouse" && this.kit.onPanel?.(e) ? null : aim(e);
         this.showBrush(at);
         if (this.hand !== "mouse") return;
         e.stopPropagation();
@@ -3792,7 +3796,7 @@ export class Forge {
     addEventListener(
       "wheel",
       (e) => {
-        if (!mine(e) || e.ctrlKey || e.metaKey || e.altKey || !e.deltaY ||
+        if (!mine(e) || this.kit.onPanel?.(e) || e.ctrlKey || e.metaKey || e.altKey || !e.deltaY ||
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
         e.preventDefault();
         e.stopPropagation();

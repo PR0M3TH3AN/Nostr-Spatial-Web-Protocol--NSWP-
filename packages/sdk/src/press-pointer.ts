@@ -81,7 +81,7 @@ export function pointsTo(f: PointingFacts): boolean {
   if (f.menuOpen || f.quiet || f.speed > PRESS_POINTER.moving) return false;
   // A press on a thing out of reach takes them to it first: not something to press from here.
   if (f.press.does === "mean") return !f.press.walk;
-  return f.press.does === "person" || f.press.does === "door" || f.press.does === "gate";
+  return f.press.does === "person" || f.press.does === "door" || f.press.does === "title" || f.press.does === "gate";
 }
 
 /** What the line and dot are to show (menu-aim.ts gives it whole; a page with no menus of the kit's, just the first three). */

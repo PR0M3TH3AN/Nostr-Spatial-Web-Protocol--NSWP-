@@ -11440,8 +11440,10 @@ postMessage({ t: "started" });
     const h = hit && typeof hit === "object" ? hit : {};
     if (h.panel === true)
       return { does: "panel" };
+    const title = isDoor(h.title) ? h.title : null;
+    const titleNear = title && near(title.far, PRESS.doorReach) ? title : null;
     if (way === "use")
-      return h.person === true ? { does: "person" } : { does: "nothing" };
+      return h.person === true ? { does: "person" } : titleNear ? { does: "title", door: titleNear.door } : { does: "nothing" };
     const meant = h.meant && typeof h.meant.meaning === "string" ? h.meant : null;
     const mean = (m) => ({ does: "mean", walk: m.meaning !== "fire" && !near(m.far, PRESS.meanReach) });
     if ((way === "click" || way === "touch") && meant)
@@ -11456,7 +11458,9 @@ postMessage({ t: "started" });
       return mean(meant);
     if (h.person === true)
       return { does: "person" };
-    const door2 = isDoor(h.door) ? h.door : null;
+    if (titleNear)
+      return { does: "title", door: titleNear.door };
+    const door2 = title ?? (isDoor(h.door) ? h.door : null);
     if (door2 && near(door2.far, PRESS.doorReach))
       return { does: "door", door: door2.door };
     if (h.gate && near(h.gate.far, PRESS.doorReach))

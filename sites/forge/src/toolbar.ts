@@ -581,6 +581,16 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     nav.replaceChildren(top, rail, options);
   }
   layout();
+  // Asked as a panel is opened, often from the menu, which has the toolbar put away until the next frame: shown for the measure alone.
+  f.barBelow = () => {
+    const top = nav.querySelector(".top");
+    if (!top) return 0;
+    const away = host.hidden;
+    host.hidden = false;
+    const below = top.getBoundingClientRect().bottom;
+    host.hidden = away;
+    return below;
+  };
   // Use the same actions and contextual inspector as a pointer selection.
   const keys = new Map<string, Shortcut>([["KeyV","Select"],["KeyH","Clear"],["KeyB","Raise"],["KeyE","Dig"]]);
   for (const [code, name] of keys) {

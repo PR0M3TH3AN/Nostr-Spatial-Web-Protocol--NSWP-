@@ -4,6 +4,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Press the title over a door, and read about that world before you go** (`nswp-sdk/three`: `createDoorDetails`, `PortalGate.title`; core `pressOf`'s
+  `title`). Pointed at from close by, the sign over a door lights and says "More about this world". A press shows that world's own signed announcement in a
+  panel here: its picture, what it is, what it costs, where it plays. **Enter** there is the door itself. A press on the title never goes through the door. The
+  same row stands in the menu's Travel tab under "Travel here". It works moving either way at a desk, on a phone and in VR. The relays are asked for the
+  announcement at the press, never before. The panel now opens clear of the bars along the screen's edges, square to where you look. Nothing is sold there.
+- **Forge: a panel in front of you has the presses on it, at a desk too.** With a tool out, or in the view from above, a click on a panel hanging in the
+  world used to go to the ground behind it. Now it is the panel's, and no brush shows behind one. The wheel over a panel leaves the map alone, and a door's details open
+  below the Forge's toolbar.
+
 ## 0.183.0
 
 - **The kit's plugin, cut for kit 0.183.0** (`plugins/bitportal-kit/`, version 0.183.0): nothing in it changed since kit 0.182.0, so there is nothing new to publish.

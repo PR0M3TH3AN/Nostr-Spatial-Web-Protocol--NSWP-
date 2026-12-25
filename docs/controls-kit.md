@@ -3701,18 +3701,25 @@ if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
   towards it, so nobody crosses to another world by a stray click on a door
   at the far end of the room. The menu still lists every door, for someone
   who means to go from where they stand.
+- **The title over a door is about that world, never a way through it.** From
+  within the same reach it lights when pointed at, and a press shows what the
+  world says of itself ([world-details.md](world-details.md), "From a door").
+  From further off a press comes to just inside reach. The menu's Travel tab
+  has the same as "More about this world".
 - **Moving the intense way, a doorway is walked into.** F and a click use
-  panels and buttons, never a door.
+  panels, buttons and a door's title, never a door.
 - **One rule decides every press: `pressOf(way, hit)`** in `@nswp/core`.
   A page casts its own ray and hands over what it met (a panel, a thing
-  given a meaning, the held thing, someone, a door and how far it is, a
+  given a meaning, the held thing, someone, a door's title where the ray
+  met it before any door, a door and how far it is, a
   shut gate, the floor). The answer says what the press does, in one order
   for every world and engine: a panel, a meant thing (by a click or a
   touch), the held thing's first press, a meant thing (by a headset's
   trigger: the hand holding something that fires fires at it, the other
   hand means it; within reach at once, beyond it a jump to just inside
-  reach and then meant), someone, a door within `PRESS.doorReach`, a shut gate within
-  reach, a door beyond reach (towards it), the floor. Measure distances
+  reach and then meant), someone, the title over a door within
+  `PRESS.doorReach`, a door within it, a shut gate within
+  reach, a door or its title beyond reach (towards it), the floor. Measure distances
   with `floorFar` (over the floor, head to the door's foot) and light a door
   only where `doorLit(far)`. A thing you don't name is nothing: a door is
   never guessed, so a page that forgets to mark one fails shut. An engine

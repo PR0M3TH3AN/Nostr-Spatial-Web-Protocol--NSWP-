@@ -23,7 +23,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
+import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createDoorDetails, fetchWorldFile, DOOR_ABOUT, type DoorDetails, type FollowedHall, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -79,6 +79,8 @@ export interface WorldKit {
   /** How this visitor moves in a headset: which stick walks, and in steps or not. */
   readonly comfort?: Comfort;
   editorCovered?(): boolean;
+  /** On a flat screen, whether this press or movement is on one of the page's panels hanging in the world: it is the panel's, never the ground's behind it. */
+  onPanel?(e: MouseEvent): boolean;
   closeDialogue?(): boolean;
   gameArm?(): THREE.Group | undefined;
   gameHealth?(): { value: number; full: number } | undefined;
@@ -289,6 +291,8 @@ export interface WorldHandle {
   editingCanvas?(): boolean;
   /** Opt in only while authoring, never in a playable world. */
   xrEditor?(): "overview" | "tool" | "idle" | undefined;
+  /** How far down the screen the world's own bar reaches, in the page's pixels, on a flat screen: a panel opens below it. */
+  barBelow?(): number;
   jumpEnabled?(): boolean;
   /** May a visitor stand here? Asked on top of the world's `reach`. */
   canStand?(x: number, z: number): boolean;
@@ -589,6 +593,12 @@ type TestHooks = {
   hallAgain?: (pages: HallPage[]) => void;
   /** The hall stood, and its standing doorways. */
   hall?: () => unknown;
+  /** Every door's title: whether it is lit, where it stands and where it is on the screen. Null for the main door, which has none. */
+  titles?: () => ({ label: string; lit: boolean; at: number[]; screen: number[] | null } | null)[];
+  /** The world's details that are open here, as laid out, or null. */
+  details?: () => unknown;
+  /** Where one of its buttons is, in the world and on the screen. */
+  detailsButton?: (id: string) => { at: number[]; screen: number[] } | null;
   /** Set a thing ahead of the visitor that this world offers (`kit.offerItem`), named "offered-thing". */
   offerThing?: (item: string) => boolean;
   /** The item they followed a link to see, where it stands (`itemInReach`): how far, how much to a side, and on the screen. */
@@ -1114,6 +1124,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       return false;
     },
     editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
+    onPanel: (e) => {
+      if (!panels || renderer.xr.isPresenting) return false;
+      raycaster.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+      return !!panels.pick(raycaster);
+    },
     editMenu: (tab) => hud.setOpen(true, tab),
     closeEditor: () => renderer.xr.isPresenting ? xrConsole.setOpen(false) : hud.setOpen(false),
     visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
@@ -1665,7 +1680,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     vouched: "unknown",
     offers: worldOffers({ modes: g.place.modes ?? [], capabilities: g.place.capabilities ?? [], ...(isItemsRule(g.place.items) ? { items: g.place.items } : {}) }),
   }));
-  addDoorControls(controls, { doors: () => menuDoors, travel: (door) => void go(Number(door.id)) });
+  addDoorControls(controls, { doors: () => menuDoors, travel: (door) => void go(Number(door.id)), about: (door) => aboutDoor(Number(door.id)) });
   if (mainPlace) {
     // Standing in it already: the same first row, as a plain line, so the order is the same everywhere.
     const here = (() => {
@@ -1926,12 +1941,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const hallOfGate = new Map<PortalGate, DoorHall>();
   const allGates = (): PortalGate[] => [...gates.map((g) => g.gate), ...hallGates];
   let targets: THREE.Object3D[] = [];
+  // The titles over the doors: pressed, each shows what its place says of itself (`aboutDoor`), and takes nobody through.
+  let titles: THREE.Object3D[] = [];
   // The tiles beside each door that say what its world offers: pointed at, never pressed.
   let offerTiles: THREE.Object3D[] = [];
   let surfaces: PortalGate[] = [];
   const retarget = () => {
     surfaces = allGates();
     targets = allGates().map((gt) => gt.target);
+    titles = allGates().flatMap((gt) => (gt.title ? [gt.title] : []));
     offerTiles = allGates().flatMap((gt) => gt.offers.targets);
   };
   retarget();
@@ -1962,6 +1980,62 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const i = anyDoorAt(object);
     return i >= 0 && doorLit(doorFar(i)) ? i : -1;
   };
+  /** Which door's title the ray is on, whatever its distance, or -1: only where no door is nearer along it. */
+  const anyTitleAt = (): number => {
+    // While somebody builds, with a tool out or none, a press chooses things, and a door is one of them.
+    if (handle.xrEditor?.() || handle.editingCanvas?.()) return -1;
+    const met = raycaster.intersectObjects(titles, false)[0];
+    if (!met) return -1;
+    const door = raycaster.intersectObjects(targets, false)[0];
+    if (door && door.distance < met.distance) return -1;
+    noteHit(raycaster, met);
+    return allGates().findIndex((gt) => gt.title === met.object);
+  };
+  /** As a press's ray met it (`pressOf`). */
+  const titleHit = (i: number): Pick<PressHit, "title"> => (i >= 0 ? { title: { door: i, far: doorFar(i) } } : {});
+  /** A door's title, if it is near enough to press: as near as the door itself. */
+  const titleNear = (i: number) => (i >= 0 && doorLit(doorFar(i)) ? i : -1);
+  let details: DoorDetails | null = null;
+  /** The halls followed, and what the kit checked of their doors. */
+  const followedHalls = new Map<DoorHall, FollowedHall>();
+  /**
+   * "More about this world": what a door's place says of itself, in a panel here (door-details.ts), from its title or
+   * the menu. The menu is put away for it. Enter there is this door, as a press on it.
+   */
+  const aboutDoor = (i: number) => {
+    const gt = allGates()[i];
+    if (!gt || !details || state.leaving) return;
+    const own = gates[i];
+    const hall = own ? null : hallOfGate.get(gt);
+    const door = hall?.doorOf(gt);
+    if (!own && !door) return;
+    if (renderer.xr.isPresenting) xrConsole.setOpen(false);
+    else hud.setOpen(false);
+    if (above.has && above.menu.open) above.menu.setOpen(false);
+    if (own) {
+      return void details.about({
+        title: own.door.label,
+        url: own.place.url,
+        coordinate: `${WORLD_KIND}:${sites.publisher}:${own.place.d}`,
+        // One file (sites.json) writes this world's doors and every one of these sites' own manifests, with the one key
+        // that announces them: an announcement of that key's, for that address, is one its site vouches for.
+        verified: true,
+        enter: () => void go(i),
+      });
+    }
+    const followed = followedHalls.get(hall!);
+    const checked = followed?.checked(gt);
+    details.about({
+      title: door!.label,
+      url: door!.destination.url ?? null,
+      coordinate: checked?.coordinate ?? null,
+      world: checked?.world ?? null,
+      verified: checked?.vouched ?? null,
+      check: async () => (await followed?.checkSite(gt)) ?? null,
+      // A hall's doors come and go: gone meanwhile, it is said, and nobody is taken through another.
+      enter: () => (hallOfGate.get(gt)?.doorOf(gt) === door ? void goHall(gt) : controls.say("That door isn't here any more.")),
+    });
+  };
   const pointer = new THREE.Vector2(2, 2);
   let dragging = false;
   let lastX = 0;
@@ -1986,11 +2060,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     pointer.set(0, 0);
     raycaster.setFromCamera(pointer, camera);
     const onPanel = panels?.pick(raycaster);
-    // The kit's one rule (`pressOf`): a panel, then someone's picture over their head, and nothing else. Moving the
+    // The kit's one rule (`pressOf`): a panel, someone's picture over their head, a door's title, and nothing else. Moving the
     // intense way, a door is gone through by walking into it and no other way.
-    const press = pressOf("use", { ...(onPanel ? { panel: true } : {}), ...(presence.personAt(raycaster) ? { person: true } : {}) });
+    const press = pressOf("use", { ...(onPanel ? { panel: true } : {}), ...(presence.personAt(raycaster) ? { person: true } : {}), ...titleHit(anyTitleAt()) });
     if (press.does === "panel") return void panels!.press(onPanel!);
     if (press.does === "person") return void presence.pressAt(raycaster);
+    if (press.does === "title") return aboutDoor(press.door);
     // The one item they followed a link to see, under the dot and in reach: its card says to press it, so a press takes
     // it this way of moving too, from anywhere it may stand by the arrival. Not while they hold it, nor while what they hold is used by the same press;
     // nor by the click that takes the mouse, which may be meant for nothing else: taking it signs their bag.
@@ -2084,6 +2159,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const onPanel = panels?.pick(raycaster);
     const meant = onPanel ? null : meantAt();
     const doorHit = anyDoorAt(raycaster.intersectObjects(targets, false)[0]?.object);
+    const titleAt = anyTitleAt();
     const way: PressWay = e.pointerType === "touch" ? "touch" : "click";
     const heldMs = performance.now() - downAt;
     const hit: PressHit = {
@@ -2092,6 +2168,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       ...(presence.play?.does?.use ? { item: { heldMs } } : {}),
       ...(presence.personAt(raycaster) ? { person: true } : {}),
       ...(doorHit >= 0 ? { door: { door: doorHit, far: doorFar(doorHit) } } : {}),
+      ...titleHit(titleAt),
       ...(gateAimedFar() !== null ? { gate: { far: gateAimedFar()! } } : {}),
       floor: true,
     };
@@ -2108,6 +2185,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       press = pressOf(way, rest);
     }
     if (press.does === "person") return void presence.pressAt(raycaster);
+    if (press.does === "title") return aboutDoor(press.door);
     if (press.does === "door") return void go(press.door);
     if (press.does === "gate") return pressGate();
     if (press.does === "towards-door") {
@@ -2116,7 +2194,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // door's press threw).
       allGates()[press.door]!.group.getWorldPosition(gateAt);
       camera.getWorldPosition(headAt);
-      return void stroll.to(...reachOf(headAt.x, headAt.z, gateAt.x, gateAt.z));
+      const [x, z] = reachOf(headAt.x, headAt.z, gateAt.x, gateAt.z);
+      if (titleAt !== press.door) return void stroll.to(x, z);
+      // Its title: never through the door. They stop just inside reach, where the title can be pressed.
+      const far = Math.max(1e-6, floorFar(headAt, gateAt));
+      const go = Math.min(hypot(x - headAt.x, z - headAt.z), far - PRESS.doorReach * 0.9) / far;
+      return void stroll.to(headAt.x + (gateAt.x - headAt.x) * go, headAt.z + (gateAt.z - headAt.z) * go);
     }
     const spot = floorUnder();
     if (spot) stepTo(spot);
@@ -2197,6 +2280,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return into;
   };
   const metDoor = keptHit();
+  const metTitle = keptHit();
   const metGate = keptHit();
   const metPlane = new THREE.Plane();
   let lookTick = 0;
@@ -2243,7 +2327,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     guide.visible = true;
   };
   /** What hand `i`'s trigger would meet, for `pressOf`: the press itself and the line that shows it ask the same. */
-  const triggerHit = (i: number, panel: boolean, meant: ReturnType<typeof meantAt>, person: boolean, doorHit: number): PressHit => {
+  const triggerHit = (i: number, panel: boolean, meant: ReturnType<typeof meantAt>, person: boolean, doorHit: number, title: number): PressHit => {
     const gate = gateAimedFar();
     return {
       ...(panel ? { panel: true } : {}),
@@ -2251,6 +2335,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       ...(presence.play?.does?.use ? { item: { hand: i === presence.holdingHand } } : {}),
       ...(person ? { person: true } : {}),
       ...(doorHit >= 0 ? { door: { door: doorHit, far: doorFar(doorHit) } } : {}),
+      ...titleHit(title),
       ...(gate !== null ? { gate: { far: gate } } : {}),
       floor: true,
     };
@@ -2355,19 +2440,20 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const meant = on ? null : meantAt();
       // The same rule as a click (`pressOf`): the console and the keyboard are a panel, and the hand that holds
       // something that does something has its trigger taken by it, on anything but a panel.
-      const hit = triggerHit(i, !!on, meant, !!presence.personAt(raycaster), doorHit);
+      const hit = triggerHit(i, !!on, meant, !!presence.personAt(raycaster), doorHit, on ? -1 : anyTitleAt());
       let press = pressOf("trigger", hit);
       if (press.does === "item") {
         if (itemControls?.trigger(i)) return void input?.pulse(i, 0.4, 25);
         const { item: _notTaken, ...rest } = hit;
         press = pressOf("trigger", rest);
       }
-      if (press.does === "panel" || press.does === "person" || press.does === "door" || press.does === "gate") input?.pulse(i, 0.5, 30);
+      if (press.does === "panel" || press.does === "person" || press.does === "title" || press.does === "door" || press.does === "gate") input?.pulse(i, 0.5, 30);
       if (press.does === "mean") {
         if (meanThere(meant!)) input?.pulse(i, 0.5, 30);
       } else if (press.does === "panel") {
         menus.press(on!);
       } else if (press.does === "person") presence.pressAt(raycaster);
+      else if (press.does === "title") aboutDoor(press.door);
       else if (press.does === "door") void go(press.door);
       else if (press.does === "gate") pressGate();
       else if (press.does === "towards-door") {
@@ -2430,6 +2516,53 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // The visitor's own panels, as in every world: a note, a picture or a video of theirs, hung where they like.
   addPanelControls(controls, panels, { presenting: () => renderer.xr.isPresenting });
   hooks.panels = panels;
+  details = createDoorDetails({
+    panels,
+    camera,
+    flat: () => !renderer.xr.isPresenting,
+    cover: () => ({ top: Math.max(controls.cover().top, handle.barBelow?.() ?? 0) / innerHeight, bottom: controls.cover().bottom / innerHeight }),
+    accent: `#${accent.getHexString()}`,
+    ink: cfg.palette.text,
+    relays: sites.relays,
+    say: (line) => controls.say(line),
+    // A door's own picture is in this world's folder too, by its hash (sites.json's previews): from there where it is,
+    // so that a world whose rules let it ask no other site shows it as well. Checked by the same hash either way.
+    fetch: async (file, use) => {
+      const own = Object.values(previews).some((p) => p.sha256 === file.sha256) ? await fetchWorldFile({ ...file, url: `${location.origin}/previews/${file.sha256}.webp` }, use) : null;
+      return own?.bytes ? own : fetchWorldFile(file, use);
+    },
+  });
+  hooks.titles = () =>
+    allGates().map((gt, i) => {
+      if (!gt.title) return null;
+      const at = gt.title.getWorldPosition(new THREE.Vector3());
+      const mid = at.clone().project(camera);
+      return { label: gates[i]?.door.label ?? hallOfGate.get(gt)?.doorOf(gt)?.label ?? "", lit: gt.titleAimed === 1, at: at.toArray(), screen: mid.z > 1 ? null : [Math.round(((mid.x + 1) / 2) * innerWidth), Math.round(((1 - mid.y) / 2) * innerHeight)] };
+    });
+  hooks.details = () => {
+    const open = details!.current;
+    if (!open) return null;
+    const { layout, view } = open.view();
+    return { title: view.details.title, whose: view.details.whose, standing: view.standing ?? null, shots: [...view.shots], page: view.page, boxes: layout.boxes.map((b) => ({ id: b.id, lines: b.lines })), at: open.panel.place() };
+  };
+  // Where a button of the panel is, for a trial's own hand or mouse to go to.
+  hooks.detailsButton = (id) => {
+    const open = details!.current;
+    // The cross in the panel's own top bar, and not a button of the page's.
+    const cross = id === "cross" ? open?.panel.group.children.find((c) => c.name.endsWith(":close")) : null;
+    if (cross) {
+      const at = cross.getWorldPosition(new THREE.Vector3());
+      const mid = at.clone().project(camera);
+      return { at: at.toArray(), screen: [Math.round(((mid.x + 1) / 2) * innerWidth), Math.round(((1 - mid.y) / 2) * innerHeight)] };
+    }
+    const b = open?.view().layout.boxes.find((x) => x.id === id);
+    const body = open?.panel.group.children.find((c) => c.name.endsWith(":body"));
+    if (!open || !b || !body) return null;
+    const { layout } = open.view();
+    const at = body.localToWorld(new THREE.Vector3((b.x + b.w / 2) / layout.width - 0.5, 0.5 - (b.y + b.h / 2) / layout.height, 0));
+    const mid = at.clone().project(camera);
+    return { at: at.toArray(), screen: [Math.round(((mid.x + 1) / 2) * innerWidth), Math.round(((1 - mid.y) / 2) * innerHeight)] };
+  };
   hooks.pointedAt = (slot) => {
     const door = aimFrom(controllers[slot]!);
     const key = panels?.keyboard.pick(raycaster);
@@ -2740,8 +2873,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   doorRatings.onChange(paintRatings);
   // The halls of doors this world stands (`kit.useHall`): followed, their doorways walked into, aimed at and listed
   // as this world's own are, with what is said of each place only what the kit checked (follow-hall.ts).
-  const follow = (h: { hall: DoorHall; section?: string }) =>
-    followHall(h.hall, {
+  const follow = (h: { hall: DoorHall; section?: string }) => {
+    const followed = followHall(h.hall, {
       add: (gt) => {
         hallGates.push(gt);
         hallOfGate.set(gt, h.hall);
@@ -2754,6 +2887,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         retarget();
       },
       travel: (gt) => void goHall(gt),
+      about: (gt) => aboutDoor(allGates().indexOf(gt)),
       controls,
       ...(h.section ? { section: h.section } : {}),
       ratings: {
@@ -2761,6 +2895,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         counted: () => (signedInHere() && worldSigner().more.includes("follows") ? worldPeople().follows() : null),
       },
     });
+    followedHalls.set(h.hall, followed);
+    return followed;
+  };
   for (const h of halls) follow(h);
   followLater = follow;
   // The door to the visitor's main place (Cyberspace, under BitPortal), placed by the kit where the world placed none
@@ -3430,6 +3567,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     });
     // Set by the steps below (as casts, so the checker doesn't take them for null after a step that set them).
     let aimed = -1;
+    let titled = -1;
     let tile = null as { door: number; offer: Offer } | null;
     let panelAimed = null as string | null;
     let hover = null as [number, number] | null;
@@ -3467,7 +3605,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       }
       let seen = null as MenuSeen | null;
       // What each hand asked is on of the world's. Both may be asked: only what the hand that has it is on is lit.
-      const onWorld: { door: number; tile: typeof tile; spot: { x: number; z: number } | null }[] = [];
+      const onWorld: { door: number; title: number; tile: typeof tile; spot: { x: number; z: number } | null }[] = [];
       guard("pointing at the menu", () => {
         seen = menus.update(dt, camera, order.map((hand) => ({ hand, side: handSide[hand]!, down: triggerDown[hand]! })), {
           ray: (hand) => (rayFrom(controllers[hand]!), raycaster),
@@ -3475,16 +3613,21 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           world: (hand) => {
             let found = null as { hit?: RayHit | null; what: string } | null;
             let doorHit = -1;
+            let titleMet = -1;
             guard("pointing at doors and the floor", () => {
               // The doors are cast at once for each hand: near enough to choose, and for the pointer whatever the distance.
               doorHit = aimDoorFrom(controllers[hand]!);
               if (doorHit >= 0) keepHit(metDoor);
               const door = doorHit >= 0 && doorLit(doorFar(doorHit)) ? doorHit : -1;
+              // As a door does, it lights with the menu up too: a press beside the menu is still a press on it.
+              titleMet = crossing.state !== "none" ? -1 : anyTitleAt();
+              if (titleMet >= 0) keepHit(metTitle);
+              const title = titleNear(titleMet);
               const offer = offerAt();
-              const spot = editorPointers || door >= 0 ? null : floorUnder();
-              onWorld[hand] = { door, tile: offer, spot: spot && { x: spot.x, z: spot.z } };
+              const spot = editorPointers || door >= 0 || title >= 0 ? null : floorUnder();
+              onWorld[hand] = { door, title, tile: offer, spot: spot && { x: spot.x, z: spot.z } };
               // With a menu up, a hand on the floor behind it is on nothing.
-              if (offer || door >= 0 || (spot && !menuUp)) found = { what: door >= 0 ? "door" : offer ? "offer" : "floor" };
+              if (offer || door >= 0 || title >= 0 || (spot && !menuUp)) found = { what: title >= 0 ? "title" : door >= 0 ? "door" : offer ? "offer" : "floor" };
             });
             guard("what is pointed at by a hand", () => {
               // In an editor the trigger is the tool's everywhere but on a panel.
@@ -3494,10 +3637,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
               const person = menuUp ? null : personFor(hand);
               const gate = !menuUp && gateAimedFar() !== null;
               if (gate) keepHit(metGate);
-              if (!thing && !person && !gate && doorHit < 0) return;
-              const press = pressOf("trigger", triggerHit(hand, false, thing?.on ?? null, !!person, doorHit));
+              if (!thing && !person && !gate && doorHit < 0 && titleMet < 0) return;
+              const press = pressOf("trigger", triggerHit(hand, false, thing?.on ?? null, !!person, doorHit, titleMet));
               const does = press.does;
-              const hit = does === "mean" ? thing?.hit : does === "door" ? metDoor : does === "gate" ? metGate : does === "person" ? person?.hit : null;
+              const hit = does === "mean" ? thing?.hit : does === "title" ? metTitle : does === "door" ? metDoor : does === "gate" ? metGate : does === "person" ? person?.hit : null;
               // A hand by something it could take has the ring there, and not the line and dot as well.
               if (hit && !input?.marking(hand) && pointsTo({ press, menuOpen: menuUp, speed: rigSpeed })) found = { hit, what: does };
             });
@@ -3517,6 +3660,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const its = on || seen?.hand == null ? undefined : onWorld[seen.hand];
       if (its) {
         aimed = its.door;
+        titled = its.title;
         tile = its.tile;
         if (its.spot) {
           reticle.position.set(its.spot.x, 0.02, its.spot.z);
@@ -3564,19 +3708,21 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         raycaster.setFromCamera(pointer, camera);
         panelAimed = panels!.pick(raycaster);
         aimed = panelAimed ? -1 : doorAt(raycaster.intersectObjects(targets, false)[0]?.object);
-        tile = panelAimed || aimed >= 0 ? null : offerAt();
+        titled = panelAimed ? -1 : titleNear(anyTitleAt());
+        if (titled >= 0) aimed = -1;
+        tile = panelAimed || aimed >= 0 || titled >= 0 ? null : offerAt();
         // A thing the world said a meaning of, under a pointer that hovers: its words beside the controls.
         // Looked for every third frame, as the floor's ring is: a big world may name hundreds of things.
-        if (fps!.enabled || panelAimed || aimed >= 0 || tile || currentForm() === "touch") thingKept = null;
+        if (fps!.enabled || panelAimed || aimed >= 0 || titled >= 0 || tile || currentForm() === "touch") thingKept = null;
         else if (thingTick++ % 3 === 0) thingKept = meantAt();
         thingAimed = thingKept;
         // The line of a conversation under a mouse is marked, as a hand's is in a headset.
         if (!fps!.enabled && !panelAimed && currentForm() !== "touch") for (const talk of openTalks()) talk.aim(talk.pick(raycaster));
         // Moving the intense way, the pointer's picture is the kit's to hide: the middle of the view is what points.
-        if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || panelAimed || thingAimed ? "pointer" : "grab";
+        if (!fps!.enabled) renderer.domElement.style.cursor = aimed >= 0 || titled >= 0 || panelAimed || thingAimed ? "pointer" : "grab";
         // The casual way, with a pointer that hovers: a ring on the floor where a press would take them. With a finger
         // there is nothing to hover with, so only where they are going is marked.
-        const mayHover = !handle.editingCanvas?.() && !fps!.enabled && !dragging && !panelAimed && aimed < 0 && !tile && !thingAimed && Math.abs(pointer.x) <= 1 && Math.abs(pointer.y) <= 1 && currentForm() !== "touch";
+        const mayHover = !handle.editingCanvas?.() && !fps!.enabled && !dragging && !panelAimed && aimed < 0 && titled < 0 && !tile && !thingAimed && Math.abs(pointer.x) <= 1 && Math.abs(pointer.y) <= 1 && currentForm() !== "touch";
         if (!mayHover) hoverKept = null;
         else if (hoverTick++ % 3 === 0) {
           // Looked for every third frame: finding what is in the way means looking at everything in the place.
@@ -3626,6 +3772,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     });
     guard("what is pointed at", () => {
       const at = gates[aimed];
+      const titleOf = titled < 0 ? null : (gates[titled]?.door.label ?? hallOfGate.get(allGates()[titled]!)?.doorOf(allGates()[titled]!)?.label ?? "");
       // A hall's doorway, pointed at: as its sign says it.
       const hallAt = aimed >= gates.length ? hallGates[aimed - gates.length] : undefined;
       const hallDoor = hallAt ? hallOfGate.get(hallAt)?.doorOf(hallAt) : null;
@@ -3633,7 +3780,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // A tile pointed at says what it means: in the card on a flat screen, and in front of its door in a headset.
       const tileGate = tile ? allGates()[tile.door] : undefined;
       const besideLabel = !tile ? null : tile.door < gates.length ? gates[tile.door]!.door.label : tileGate ? (hallOfGate.get(tileGate)?.doorOf(tileGate)?.label ?? null) : null;
-      if (tile && besideLabel) controls.setTarget(`${tile.offer.name}: ${besideLabel}`, [tile.offer.words]);
+      if (titleOf !== null) controls.setTarget(`${titleOf}: ${DOOR_ABOUT.toLowerCase()}`, []);
+      else if (tile && besideLabel) controls.setTarget(`${tile.offer.name}: ${besideLabel}`, [tile.offer.words]);
       else if (hallAt && hallAt === mainDoorGate && mainPlace) controls.setTarget(`${mainPlace.title}, at ${host(mainPlace.url)}`, []);
       else if (hallDoor) controls.setTarget(`${hallDoor.label}${hallDoor.destination.url ? `, at ${host(hallDoor.destination.url)}` : ""}`, hallDoor.why ? [hallDoor.why] : []);
       // A thing the world said a meaning of: its words ("Take the ball"), or the meaning's own.
@@ -3646,17 +3794,20 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       gates.forEach((g, i) => {
         g.gate.offers.point(tile && tile.door === i ? tile.offer : null, renderer.xr.isPresenting);
         g.gate.aimed = i === aimed ? 1 : 0;
+        g.gate.titleAimed = i === titled ? 1 : 0;
         g.gate.update(t, dt);
       });
       // A hall's doorways: pointed at and lit as these are; each hall steps its own, by where the visitor is.
       hallGates.forEach((gt, k) => {
         gt.offers.point(tile && tile.door === gates.length + k ? tile.offer : null, renderer.xr.isPresenting);
         gt.aimed = gates.length + k === aimed ? 1 : 0;
+        gt.titleAimed = gates.length + k === titled ? 1 : 0;
       });
       // The main door is in no hall: it steps itself (its tunnel, its light).
       mainDoorGate?.update(t, dt);
       camera.getWorldPosition(head);
       for (const h of halls) h.hall.update(dt, head);
+      details?.update(head);
     });
     if (wormhole) guard("door plane", () => {
       // Reconcile the final rig and gates after the last hall change and before either eye draws.

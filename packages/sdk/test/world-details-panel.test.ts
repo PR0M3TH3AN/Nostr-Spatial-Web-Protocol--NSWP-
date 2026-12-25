@@ -3,7 +3,7 @@
 import { buildWorldEvent, parseWorldEvent, worldDetails, type Listing, type WorldDetails, type WorldInput } from "@nswp/core";
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { costWords, createDetailsPanel, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, layDetails, markdownToText, priceWords, type DetailsFetch } from "../src/world-details-panel.js";
+import { costWords, createDetailsPanel, DETAILS, DETAILS_PAID_INSIDE, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, layDetails, markdownToText, priceWords, type DetailsFetch } from "../src/world-details-panel.js";
 import type { Panels } from "../src/panels.js";
 
 let taking = false;
@@ -242,10 +242,43 @@ describe("the panel in the world", () => {
     const { panels } = standIn();
     const dp = createDetailsPanel({ panels, fetch: async () => ({ bytes: null, why: "failed" }), measure });
     const access = [`30078:${K}:day`];
-    const h = dp.open(details({ access }), { onEnter: () => {} });
+    const h = dp.open(details({ access }), { onEnter: () => {}, onBuy: () => {} });
     expect(h.view().layout.boxes.some((b) => b.id === "buy")).toBe(false);
     h.update(details({ access }, { listings: [listing("day", 500, 86400)] }));
     expect(h.view().layout.boxes.some((b) => b.id === "buy")).toBe(true);
+  });
+
+  it("no Buy where nothing can be bought from here, whatever it costs", () => {
+    const { panels } = standIn();
+    const dp = createDetailsPanel({ panels, fetch: async () => ({ bytes: null, why: "failed" }), measure });
+    const access = [`30078:${K}:day`];
+    const h = dp.open(details({ access }, { listings: [listing("day", 500, 86400)] }), { onEnter: () => {} });
+    const said = () => h.view().layout.boxes.find((b) => b.id === "cost")!.lines.join(" ");
+    expect(h.view().layout.boxes.some((b) => b.id === "buy")).toBe(false);
+    expect(said()).toBe("500 sats for a day");
+    h.update(details({ access }));
+    expect(said()).toBe(DETAILS_PAID_INSIDE);
+  });
+
+  it("details read after it opened: said to be read, then all of them, and their pictures are asked for only then", async () => {
+    const { panels } = standIn();
+    const asked: string[] = [];
+    const dp = createDetailsPanel({ panels, fetch: async (f) => (asked.push(f.url), { bytes: null, why: "failed" }), measure });
+    const bare = { ...details(), gallery: [], summary: "" };
+    const h = dp.open(bare, { onEnter: () => {}, standing: "Reading…" });
+    const ids = () => h.view().layout.boxes.map((b) => b.id);
+    expect(ids()).not.toContain("cost");
+    expect(ids()).toContain("enter");
+    await flush();
+    expect(asked).toEqual([]);
+    h.update(details());
+    expect(ids()).toEqual(expect.arrayContaining(["gallery", "summary", "cost"]));
+    expect(h.view().view.shots).toHaveLength(details().gallery.length);
+    await flush();
+    expect(asked.length).toBeGreaterThan(0);
+    // Closed: a late answer draws nothing more.
+    h.close();
+    expect(() => h.update(details())).not.toThrow();
   });
 });
 
@@ -273,6 +306,24 @@ describe("where the panel opens", () => {
     const turned = detailsFlatPlace(cam(1100 / 700, Math.PI / 2));
     expect(turned.yaw).toBeCloseTo(90, 5);
     expect(turned.position[0]).toBeCloseTo(-1, 5);
+  });
+
+  it("looking up at a door's title, with a bar along the bottom: square to the view, and all of it over the bar", () => {
+    const c = cam(1100 / 700, 0.7);
+    c.rotation.set(0.3, 0.7, 0, "YXZ");
+    c.updateMatrixWorld(true);
+    c.updateProjectionMatrix();
+    const cover = { top: 0.08, bottom: 0.17 };
+    const p = detailsFlatPlace(c, 1, cover);
+    expect(p.pitch).toBeCloseTo(THREE.MathUtils.radToDeg(0.3), 4);
+    const o = new THREE.Object3D();
+    o.position.set(...p.position);
+    o.rotation.set(THREE.MathUtils.degToRad(p.pitch), THREE.MathUtils.degToRad(p.yaw), 0, "YXZ");
+    o.updateMatrixWorld(true);
+    const half = tallOf(p.width) / 2;
+    const edge = (y: number) => (1 - new THREE.Vector3(0, y, 0).applyMatrix4(o.matrixWorld).project(c).y) / 2;
+    expect(edge(half)).toBeGreaterThan(cover.top);
+    expect(edge(-half)).toBeLessThan(1 - cover.bottom);
   });
 
   it("in a headset, 1.1 m ahead, 0.75 m wide, just below the eyes", () => {

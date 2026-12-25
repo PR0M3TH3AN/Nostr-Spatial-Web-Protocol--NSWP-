@@ -35,6 +35,24 @@ describe("pressOf: the kit's one order", () => {
     expect(pressOf("use", { item, door: near, floor: true })).toEqual({ does: "nothing" });
   });
 
+  it("a door's title is about its world, near enough to press the door, and never goes through", () => {
+    for (const way of ["click", "touch", "trigger", "use"] as const) {
+      expect(pressOf(way, { title: near, floor: true })).toEqual({ does: "title", door: 2 });
+      // Met before a door behind it: still the title's.
+      expect(pressOf(way, { title: near, door: { door: 5, far: 1 }, floor: true })).toEqual({ does: "title", door: 2 });
+    }
+    // Too far off: towards that door, as a press on the door itself, never another door behind it.
+    for (const way of ["click", "touch", "trigger"] as const) expect(pressOf(way, { title: far, door: { door: 5, far: 1 }, floor: true })).toEqual({ does: "towards-door", door: 2 });
+    expect(pressOf("use", { title: far })).toEqual({ does: "nothing" });
+    // A panel, a thing with a meaning, what is held and a person all come before it.
+    expect(pressOf("click", { panel: true, title: near })).toEqual({ does: "panel" });
+    expect(pressOf("click", { meant: { meaning: "take", far: 1 }, title: near })).toEqual({ does: "mean", walk: false });
+    expect(pressOf("trigger", { item: { hand: true }, title: near })).toEqual({ does: "item" });
+    expect(pressOf("click", { person: true, title: near })).toEqual({ does: "person" });
+    // One it can't read is nothing.
+    expect(pressOf("click", { title: { door: -1, far: 1 } } as PressHit)).toEqual({ does: "nothing" });
+  });
+
   it("goes in order: panel, meant, item, person, near door, near gate, far door, floor", () => {
     const all: PressHit = { panel: true, meant: { meaning: "take", far: 1 }, item: { heldMs: 0, hand: true }, person: true, door: near, gate: { far: 1 }, floor: true };
     const steps: [PressHit, PressWay, string][] = [

@@ -41,6 +41,17 @@ describe("a door's details in the menu", () => {
     expect(taken).toEqual(["grove"]);
   });
 
+  it('"More about this world" stands under "Travel here" where the page can show it, and takes nobody anywhere', async () => {
+    const asked: string[] = [];
+    const { controls, doors, taken, travel } = setUp({ about: (d) => asked.push(d.id) });
+    doors.choose("listed");
+    expect(travel().items.filter((i) => i.kind !== "line").map((i) => i.label)).toEqual(["Travel here", "More about this world", "Back to every door"]);
+    controls.run("door-about");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect([asked, taken]).toEqual([["listed"], []]);
+  });
+
   it("what it offers is the same list in the same words as the tiles beside it, as lines to read", () => {
     const { doors, travel } = setUp();
     doors.choose("grove");

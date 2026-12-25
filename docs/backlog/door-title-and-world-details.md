@@ -29,3 +29,7 @@
 - **State (2026-12-24):** the panel is in the kit, and no door opens it yet: the wiring was left lying since 2026-12-16. The owner asked for the paid
   world's page again. Next for the builder: the door's title and "More about this world" on the door card open it, at a desk, on a phone and in VR;
   how a paid world's page looks comes from [the mockup](buying-and-tipping-mockup.md).
+- **State (2026-12-24, night):** wired in our worlds' page (branch `more-about-this-world`; docs/world-details.md, "From a door"): the title lights and is
+  pressed, and "More about this world" stands under "Travel here", moving either way at a desk, on a phone and in a made-up headset
+  (`trials/door-title.mjs`). Next: the same in the template once a kit with it is out; how it looks, from the mockup; Buy with selling; Save and Rate; the title
+  over the way to the main place, which has no announcement to show; engines' own doors (Godot).

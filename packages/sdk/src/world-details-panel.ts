@@ -130,7 +130,14 @@ export interface DetailsView {
   aboutPage: number;
   /** Whether the logo has loaded. */
   logo: boolean;
+  /** Said in place of everything its announcement would say, while that is read or where it couldn't be. */
+  standing?: string;
+  /** Nothing can be bought here: no Buy, whatever it costs. */
+  noBuy?: boolean;
 }
+
+/** What it costs, where nothing can be bought from here and its price wasn't read. */
+export const DETAILS_PAID_INSIDE = "Walking in is free. Part of this world is paid.";
 
 export type DetailsTarget = "enter" | "buy" | "close" | "prev" | "next" | "play" | "reveal" | "about" | "back" | "page-prev" | "page-next";
 
@@ -168,7 +175,7 @@ export function layDetails(v: DetailsView, measure: Measure): DetailsLayout {
   // The foot: Enter, Buy where it can be bought, Close. Always there, on every page.
   const footY = H - P - DETAILS.button;
   const foot: DetailsBox[] = [{ id: "enter", x: 0, y: footY, w: 0, h: DETAILS.button, lines: ["Enter"], lead: true }];
-  if (!d.cost.free && d.cost.known) foot.push({ id: "buy", x: 0, y: footY, w: 0, h: DETAILS.button, lines: ["Buy"] });
+  if (!d.cost.free && d.cost.known && !v.noBuy && !v.standing) foot.push({ id: "buy", x: 0, y: footY, w: 0, h: DETAILS.button, lines: ["Buy"] });
   foot.push({ id: "close", x: 0, y: footY, w: 0, h: DETAILS.button, lines: ["Close"] });
   const bw = (inner - G * (foot.length - 1)) / foot.length;
   foot.forEach((b, i) => Object.assign(b, { x: P + i * (bw + G), w: bw }));
@@ -182,6 +189,10 @@ export function layDetails(v: DetailsView, measure: Measure): DetailsLayout {
   const whose = text("whose", d.whose, detailsFont("label"), tx, title.y + title.h + 2, W - P - tx, 2);
   y = Math.max(whose.y + whose.h, hasLogo ? y + DETAILS.logo.h : 0) + G;
   const aboutPages: string[][] = [];
+  if (v.standing) {
+    text("summary", v.standing, detailsFont("text"), P, y, inner, DETAILS.summaryLines);
+    return { width: W, height: H, boxes, aboutPages };
+  }
   if (v.page === "about") {
     const back: DetailsBox = { id: "back", x: P, y, w: 110, h: 40, lines: ["Back"] };
     boxes.push(back);
@@ -224,7 +235,7 @@ export function layDetails(v: DetailsView, measure: Measure): DetailsLayout {
     const s = text("summary", d.summary, detailsFont("text"), P, y, inner, DETAILS.summaryLines);
     y = s.y + s.h + G;
   }
-  const cost = text("cost", costWords(d), detailsFont("button"), P, y, inner, 2);
+  const cost = text("cost", v.noBuy && !d.cost.free && !d.cost.known ? DETAILS_PAID_INSIDE : costWords(d), detailsFont("button"), P, y, inner, 2);
   y = cost.y + cost.h + G / 2;
   for (const f of detailsFacts(d)) {
     if (y + detailsLineH(detailsFont("fact")) > footY - G - 44 - G) break;
@@ -386,6 +397,8 @@ export interface DetailsPanelOptions {
    */
   camera?: THREE.PerspectiveCamera;
   flat?: () => boolean;
+  /** What the page's own bars cover of a flat screen now, as shares of its height: the panel opens clear of them. */
+  cover?: () => DetailsCover;
   accent?: string;
   ink?: string;
   glass?: string;
@@ -403,14 +416,16 @@ export interface DetailsOpen {
   /** Buying one of its listings (the cheapest, as shown). */
   onBuy?(price: DetailsPrice, d: WorldDetails): void;
   onClose?(): void;
+  /** Said in place of its details while they are read: `update` puts it away. */
+  standing?: string;
 }
 
 export interface DetailsHandle {
   readonly panel: Panel;
   /** What is drawn, for a test to read: the layout and the gallery's states. */
   readonly view: () => { layout: DetailsLayout; view: DetailsView };
-  /** New details for the same world: a price read late, say. */
-  update(d: WorldDetails): void;
+  /** New details for the same world: a price read late, say. `standing`: said in their place (see `DetailsOpen`). */
+  update(d: WorldDetails, standing?: string): void;
   /** Press a target, as a visitor would: for a test, and for a page's own keys. */
   press(t: DetailsTarget): void;
   close(): void;
@@ -445,15 +460,28 @@ export function detailsHeadsetPlace(camera: THREE.PerspectiveCamera): DetailsPla
   return { position: [head.x + dir.x * 1.1, head.y - 0.1, head.z + dir.z * 1.1], yaw, pitch: 0, width: 0.75 };
 }
 
-/** Where the panel goes on a flat screen: a metre ahead at eye height, facing the visitor, all of it in view. */
-export function detailsFlatPlace(camera: THREE.PerspectiveCamera, distance = 1): DetailsPlace {
-  const { head, dir, yaw } = detailsAhead(camera);
-  const v = THREE.MathUtils.degToRad(camera.fov) / 2;
-  const h = Math.atan(Math.tan(v) * camera.aspect);
-  const wide = 2 * distance * Math.tan(h) * 0.96;
-  const tall = 2 * distance * Math.tan(v) * 0.92;
-  const width = Math.min(wide, tall / (DETAILS.height / DETAILS.width + DETAILS_FRAME));
-  return { position: [head.x + dir.x * distance, head.y, head.z + dir.z * distance], yaw, pitch: 0, width };
+/** How much of each edge of the screen the page's own bars cover, as a share of it (0 to 1). */
+export interface DetailsCover {
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Where the panel goes on a flat screen: a metre along the view, square to it whether they look level, up at a door's
+ * title or down, and as large as the part of the screen no bar covers lets all of it be seen.
+ */
+export function detailsFlatPlace(camera: THREE.PerspectiveCamera, distance = 1, cover: DetailsCover = { top: 0, bottom: 0 }): DetailsPlace {
+  const { head, yaw } = detailsAhead(camera);
+  const looks = new THREE.Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
+  const pitch = THREE.MathUtils.radToDeg(Math.asin(Math.min(1, Math.max(-1, looks.y)))) || 0;
+  const v = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  // A bar over more than a third of the screen is a menu that is up: not made room for.
+  const top = Math.min(0.34, Math.max(0, cover.top));
+  const bottom = Math.min(0.34, Math.max(0, cover.bottom));
+  const free = 1 - top - bottom;
+  const width = Math.min(2 * distance * v * camera.aspect * 0.96, (2 * distance * v * free * 0.92) / (DETAILS.height / DETAILS.width + DETAILS_FRAME));
+  const at = new THREE.Vector3(0, distance * v * (bottom - top), -distance).applyEuler(new THREE.Euler(THREE.MathUtils.degToRad(pitch), THREE.MathUtils.degToRad(yaw), 0, "YXZ"));
+  return { position: [head.x + at.x, head.y + at.y, head.z + at.z], yaw, pitch, width };
 }
 
 const detailsDecode = async (bytes: Uint8Array, mime: string): Promise<Drawable | null> => {
@@ -486,7 +514,7 @@ export function createDetailsPanel(o: DetailsPanelOptions): DetailsPanel {
     current?.close();
     let d = details;
     let closed = false;
-    const view: DetailsView = { details: d, page: "main", shot: 0, shots: d.gallery.map(() => "loading"), revealed: false, aboutPage: 0, logo: false };
+    const view: DetailsView = { details: d, page: "main", shot: 0, shots: d.gallery.map(() => "loading"), revealed: false, aboutPage: 0, logo: false, ...(on.standing ? { standing: on.standing } : {}), ...(on.onBuy ? {} : { noBuy: true }) };
     const shots = view.shots as ShotState[];
     const decoded = new Map<number, Drawable>();
     const clips = new Map<number, string>();
@@ -501,29 +529,44 @@ export function createDetailsPanel(o: DetailsPanelOptions): DetailsPanel {
     };
     // Each thing of the gallery, loaded when it is first up (and the next one, so stepping on is quick).
     const loading = new Set<number>();
+    // Which gallery these are of: another announcement's may come (`update`), and what was on its way is then not for it.
+    let galleryOf = 0;
     const load = (i: number) => {
+      const mine = galleryOf;
       const s = d.gallery[i];
       if (!s || loading.has(i) || (d.heldBehindPress && !view.revealed)) return;
       loading.add(i);
       const file = detailsFileOf(s);
       void fetchFile(file, "media").then(async (got) => {
-        if (closed) return;
+        if (closed || mine !== galleryOf) return;
         if (!got.bytes) shots[i] = got.why;
         else if (s.kind === "clip") {
           clips.set(i, URL.createObjectURL(new Blob([got.bytes as BlobPart], { type: DETAILS_MIME[file.type] ?? "video/mp4" })));
           shots[i] = "ready";
         } else {
           const img = await decode(got.bytes, DETAILS_MIME[file.type] ?? "image/webp");
-          if (closed) return;
+          if (closed || mine !== galleryOf) return;
           if (img) decoded.set(i, img);
           shots[i] = img ? "ready" : "failed";
         }
         draw();
       });
     };
+    let logoAsked = false;
+    const loadLogo = () => {
+      if (logoAsked || !d.logo || d.logo.type === "glb") return;
+      logoAsked = true;
+      const file = d.logo;
+      void fetchFile(file, "logo").then(async (got) => {
+        if (closed || !got.bytes) return;
+        logo = await decode(got.bytes, DETAILS_MIME[file.type] ?? "image/png");
+        view.logo = !!logo;
+        draw();
+      });
+    };
     const showShot = (i: number) => {
       const n = d.gallery.length;
-      if (!n) return;
+      if (!n) return draw();
       view.shot = ((i % n) + n) % n;
       load(view.shot);
       load((view.shot + 1) % n);
@@ -553,15 +596,29 @@ export function createDetailsPanel(o: DetailsPanelOptions): DetailsPanel {
           on.onClose?.();
         },
       },
-      { keep: false, ...(o.camera ? { place: (o.flat?.() ?? true) ? detailsFlatPlace(o.camera) : detailsHeadsetPlace(o.camera) } : {}) },
+      { keep: false, ...(o.camera ? { place: (o.flat?.() ?? true) ? detailsFlatPlace(o.camera, 1, o.cover?.()) : detailsHeadsetPlace(o.camera) } : {}) },
     );
     const handle: DetailsHandle = {
       panel,
       view: () => ({ layout, view }),
-      update(next) {
+      update(next, standing) {
+        if (closed) return;
+        const files = (w: WorldDetails) => w.gallery.map((s) => detailsFileOf(s).sha256).join();
+        if (files(next) !== files(d)) {
+          galleryOf++;
+          loading.clear();
+          decoded.clear();
+          for (const u of clips.values()) URL.revokeObjectURL(u);
+          clips.clear();
+          shots.splice(0, shots.length, ...next.gallery.map(() => "loading" as const));
+          view.shot = 0;
+        }
         d = next;
         view.details = next;
-        draw();
+        if (standing) view.standing = standing;
+        else delete view.standing;
+        loadLogo();
+        showShot(view.shot);
       },
       press(t) {
         if (closed) return;
@@ -608,15 +665,8 @@ export function createDetailsPanel(o: DetailsPanelOptions): DetailsPanel {
       },
     };
     current = handle;
-    if (d.logo && d.logo.type !== "glb") {
-      void fetchFile(d.logo, "logo").then(async (got) => {
-        if (closed || !got.bytes) return;
-        logo = await decode(got.bytes, DETAILS_MIME[d.logo!.type] ?? "image/png");
-        view.logo = !!logo;
-        draw();
-      });
-    }
     showShot(0);
+    loadLogo();
     return handle;
   }
 
