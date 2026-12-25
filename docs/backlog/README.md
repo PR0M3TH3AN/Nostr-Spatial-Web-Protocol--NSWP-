@@ -1,5 +1,7 @@
 # The backlog
 
+**Before anything here is built:** [as the person uses it](../plans/as-the-person-uses-it.md), five answers at the top of every plan.
+
 Every feature the owner asks for is written here the day it is asked, in
 their own words, before anyone builds it. A session's memory is summarized
 and forgotten; this folder is not. (The owner, 2026-11-21: "I want to make
@@ -211,6 +213,7 @@ urgent (a live fault), it goes first.
 | [books-and-shelves](books-and-shelves.md) | Books bound to Nostr long-form notes, read page by page with the same pages for everyone; shelves with a fixed number of places; a world's keeper placing things that stay | design first (kit) | asked |
 | [ads-on-billboards](ads-on-billboards.md) | Billboards: paid ads in worlds that want them, through the owner's AdZap, paying the world's owner per click | design first (kit, AdZap, BitPortal) | asked; a future possibility |
 | [creators-earn-one-experience](../plans/creators-earn-one-experience.md) | One way to sell worlds, items, skins, subscriptions, directors, skills, materials and meshes; splits, tips, and a creator's public Home room (asked 2026-12-24) | BitRoad leads; BitLogin, BitUnlock, NSWP builder, BitPortal | approved ("Yes to all"); pretend sats first; makers are the named sellers, every app pays through BitLogin and BitUnlock |
+| [as-the-person-uses-it](../plans/as-the-person-uses-it.md) | Before anything is built, the plan is read as the person who will use it: five answers and the signs that it's wrong (asked 2026-12-24) | orchestrator; every session | in force since 2026-12-24; the first round's five changes are with BitLogin, BitUnlock, BitPortal and BitRoad |
 | [buying-and-tipping-mockup](buying-and-tipping-mockup.md) | A mockup to press through: the wallet in the menu, tips for worlds, players and creators, buying in a world, several publishers, a paid world's details (asked 2026-12-24) | BitRoad; BitLogin, BitPortal, BitUnlock; then NSWP builder | the owner said yes on 2026-12-24; small mends, then the room in the playground and the build page |
 | [bitunlock-revenue-splits](bitunlock-revenue-splits.md) | Revenue splits through BitUnlock, for paid worlds, items and skins | BitUnlock, BitLogin, the kit, BitPortal | decided 2026-12-03, changed 2026-12-24 (`docs/plans/selling-in-its-final-form.md`, section 13): ecash by default, the maker the seller, BitPortal the place; stages 1 and 2 briefed; AdZap after |
 | [said-lines-and-a-screen-reader](said-lines-and-a-screen-reader.md) | Whether a screen reader reads a said line twice when the menu moves it into or out of its sheet | to be tried with a screen reader; then the NSWP builder | not known; nothing to build until tried |
