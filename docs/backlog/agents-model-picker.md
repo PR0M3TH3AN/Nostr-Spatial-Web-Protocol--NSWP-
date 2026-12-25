@@ -6,6 +6,12 @@
   that? Maybe our current method is best? I keep thinking about T3 code and they went with model picker per response in
   the chat bar."
 - **Who:** BitAgents (host and panel). **State:** planned, after the reply-visibility fix and the D353 slice; the plan is below.
+- **Asked again:** 2026-12-25, by the owner: "Is switching from Claud to codex supported yet in agents?" and "Will i t have all
+  the Same context."
+- **Decided 2026-12-25:** first a small step: the window to go on opens with the other AI chosen, the same computer and project,
+  the recent messages filled in, and says what stays behind. Then a button at the box that changes the AI inside the same
+  chat: nothing starts before Send, the same folder, never two AIs in one folder, never looser permissions, a brief plus the
+  last messages, the whole earlier chat readable, and a way back.
 - **Related:** [agents-t3-code-and-simpler](agents-t3-code-and-simpler.md), [bitagents-everywhere](bitagents-everywhere.md).
 
 ## How to think about it (the orchestrator's recommendation, 2026-12-21)
