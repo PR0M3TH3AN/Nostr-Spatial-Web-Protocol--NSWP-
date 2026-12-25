@@ -25,6 +25,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a thing made in the Studio has a name.** **What is it called?** stands above the button that publishes. Without a name, that button asks for one first,
   in a headset with the keyboard. The item, its file and the button carry it, where everything was called "Woodland lantern" before. The name isn't part of the
   model (`sites/forge/src/studio-names.ts`), so worlds and older drafts open as they did, and a thing already published is renamed, not doubled.
+- **Forge, in a headset: a press just beside the map still draws** (`sites/forge/src/late-press.ts`). The line begins where the ray first lands on the map, if the
+  trigger is still held and went in less than a second before. "Point at the ground to sculpt it" comes only if it never lands. A press that crossed a
+  menu begins nothing, and a sign, a light or a model still needs a press on the map itself. Not yet tried on a Quest.
 
 ## 0.183.0
 
