@@ -775,6 +775,32 @@ test("a full account that has less room than at the yes: no earlier day goes unt
   expect([earlierMayGo(await older(), 50_000_000), lessRoom(await older(), 2_000_000)]).toEqual([true, true]);
 });
 
+test("a page just opened after the room got smaller lets nothing go, also where its save lands in a free place", async () => {
+  const seen: unknown[] = [];
+  // What BitRelay says to this save, and whether the page knows the smaller size from the one before.
+  for (const [says, knows] of [["100 MB", false], ["10 MB", false], ["storage", false], ["storage", true]] as const) {
+    const { a, day, listed, net, rows, drawn } = await days();
+    net.says = net.says.replace("2 MB", "100 MB");
+    const first = await day();
+    await a().makeRoom(new Set(), first.roomSize);
+    net.says = net.says.replace("100 MB", says);
+    const before = (await listed()).length, c = a();
+    if (knows) c.roomSize = 10_000_000;
+    now += DAY;
+    const doc = await draw(drawn.get(rows()[0]!.root)!, now, large(36));
+    drawn.set(doc.info.root, doc);
+    await c.save(doc, rows());
+    seen.push([says, knows, c.bitrelay, c.inPlace, c.madeWay, before + 1 - (await listed()).length]);
+  }
+  // One goes for the next save where the room is as large as at the yes, or nobody knows that it isn't.
+  expect(seen).toEqual([
+    ["100 MB", false, undefined, true, true, 1],
+    ["10 MB", false, undefined, true, false, 0],
+    ["storage", false, undefined, true, true, 1],
+    ["storage", true, undefined, true, false, 0],
+  ]);
+});
+
 test("a full account: a yes from before the size was asked, or from before it was full, lets no earlier day go", async () => {
   const { a, day, listed, older } = await days();
   // Agreed while there was room: that is about versions beyond the usual ones only.
