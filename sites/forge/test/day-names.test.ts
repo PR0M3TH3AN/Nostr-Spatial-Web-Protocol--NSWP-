@@ -15,10 +15,10 @@ test("a world nobody named is called by its day and time of day", () => {
 test("the second of a name says its date, and more on that day are counted", () => {
   const names: string[] = [];
   for (let i = 0; i < 4; i++) names.push(dayName(at(31, 19), (n) => names.includes(n)));
-  expect(names).toEqual(["Thursday evening", "Thursday evening, 31 December", "Thursday evening, 31 December 2", "Thursday evening, 31 December 3"]);
+  expect(names).toEqual(["Thursday evening", "Thursday evening, 31 December", "Thursday evening 2, 31 December", "Thursday evening 3, 31 December"]);
   expect(dayName(new Date(2027, 0, 1, 1).getTime(), (n) => n === "Thursday night")).toBe("Thursday night, 31 December");
   // The longest one fits a world's name.
-  expect("Wednesday afternoon, 30 September 99".length).toBeLessThanOrEqual(36);
+  expect("Wednesday afternoon 99, 30 September".length).toBeLessThanOrEqual(36);
 });
 
 test("the day belongs to one drawing alone", () => {

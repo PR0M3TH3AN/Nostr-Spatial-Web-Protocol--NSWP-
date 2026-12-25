@@ -85,7 +85,7 @@ try {
   const three = await somebody();
   for (const [when, x] of [["before", 480], ["thursday", 560], ["thursday", 680]]) { const w = await visit(when, "", three); await w.room(x); await w.save(); await w.page.close(); }
   v = await visit("friday", "", three);
-  check("three evenings are told apart", (await v.names()).slice().sort().join("|") === "Thursday evening|Thursday evening, 31 December|Thursday evening, 31 December 2", await v.names());
+  check("three evenings are told apart", (await v.names()).slice().sort().join("|") === "Thursday evening|Thursday evening 2, 31 December|Thursday evening, 31 December", await v.names());
   if (SHOTS) {
     await v.press("Worlds"); await v.page.waitForTimeout(1200); await v.page.screenshot({ path: join(SHOTS, "names-desk.png") });
     await v.page.setViewportSize({ width: 390, height: 844 }); await v.page.waitForTimeout(1200); await v.page.screenshot({ path: join(SHOTS, "names-phone.png") });
