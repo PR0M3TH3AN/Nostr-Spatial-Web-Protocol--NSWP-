@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`nswp publish` says where a note is and where it isn't.** It ends with how many relays took it, and names those that didn't ("On 4 of 5 relays. Not on
+  wss://nos.lol."), and warns where only one did. It waits for every relay, BitRelay too, which it could leave unmentioned until now. The usual relays are as
+  they were, BitRelay first. The guides for a site of your own no longer send its announcement to two relays only.
 - **The first note in a headset no longer closes the menu under somebody's hand** (`packages/sdk/src/comfort-controls.ts`). "How you move" still goes by itself, menu and all, after 15 seconds where nobody touches it. Once a visitor has pressed or scrolled anything there, the menu stays until they put it away. And a way of moving they chose in that menu meanwhile is kept: it used to go back to smooth as the note went. The same in Godot worlds.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape

@@ -76,7 +76,7 @@ Name the file by its SHA-256 (`sha256sum picture.webp`), serve it with `Access-C
       "airlock": "https://portal.bitblocks.network/go/"
     }
   },
-  "relays": ["wss://nos.lol", "wss://relay.primal.net"]
+  "relays": ["wss://relay.bitblocks.network", "wss://nos.lol", "wss://relay.primal.net"]
 }
 ```
 
@@ -99,8 +99,10 @@ node vendor/nswp/nswp-cli.js validate announcement.json
 **HUMAN: publish.** Public, and for good.
 
 ```sh
-node vendor/nswp/nswp-cli.js publish announcement.json --relays wss://nos.lol,wss://relay.primal.net
+node vendor/nswp/nswp-cli.js publish announcement.json
 ```
+
+It sends to the usual relays, BitRelay first, or to those named with `--relays`. Read its last lines: they say how many relays took it and which didn't. On one relay alone the site is hard to find, so it is published again.
 
 **You: check.** It reads the manifest, finds the announcement on the relays, and ends with `Verified world.` when the two agree. It also says how old the site's kit is.
 
