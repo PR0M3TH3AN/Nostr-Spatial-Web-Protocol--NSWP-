@@ -22,7 +22,7 @@ import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
 import { ICONS, type IconName } from "./icons.js";
 import type { FieldFits } from "../keys.js";
-import { createRowsNow, type RowNowView, type RowsNow } from "./row-now.js";
+import { createRowsNow, type RowIs, type RowNowView, type RowsNow } from "./row-now.js";
 import { sayWorldLook } from "../client-frame.js";
 import { onOwnLookChange, ownLookOn, setOwnLook } from "./own-look.js";
 import { DEFAULT_THEME, resolveTheme, saveVisitorTheme, loadVisitorTheme, UI_PRESETS, type UiTheme } from "./theme.js";
@@ -76,6 +76,8 @@ export interface UiAction {
   mark?: IconName | (() => IconName | null);
   /** A tile drawn greyed: not the visitor's yet (offered here). Still pressable: grey is never "unavailable". */
   faint?: () => boolean;
+  /** Drawn faded while it takes no press yet: for the moment after it came up under a finger. */
+  waits?: () => boolean;
   /** Put it in the row of things always at hand. Keep that row to six. */
   hotbar?: boolean;
   /**
@@ -195,6 +197,8 @@ export interface UiCard {
    * draws the menu may ignore this and list them as usual.
    */
   acts?: string[];
+  /** In place of a picture: the sign for how what it is about stands (ui/row-now.ts), and "ask" for a question. */
+  sign?: RowIs | "ask";
 }
 
 /** Optional local canvas layout for a world's own XR tools. Never sent over the menu bridge. */
@@ -338,6 +342,8 @@ export interface UiItemView {
   mark: IconName | null;
   /** A tile drawn greyed, and still pressable. */
   faint: boolean;
+  /** It takes no press yet, and is drawn faded. */
+  waits?: true;
   /** A tile's picture, asked for as it is drawn. Not part of what is written out as text. */
   picture?: () => CanvasImageSource | null;
   /** A thing the visitor keeps on their bar themselves (`UiAction.kept`): drawn there as its picture. */
@@ -1230,7 +1236,7 @@ export function createControls(opts: ControlsOptions): Controls {
         const slot = bar.indexOf(a);
         // How it stands, where it waits or says what came of it: whoever draws no more than a label shows those words.
         const now = rowsNow.of(a.id);
-        return { id: a.id, label: now ? [now.words, now.small].filter(Boolean).join(/[.…]$/.test(now.words) ? " " : " · ") : read(a.label), ...(now ? { now } : {}), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(!now && a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "field" && a.holds !== undefined ? { holds: read(a.holds) } : {}), ...(a.kind === "field" && a.fits ? { fits: a.fits } : {}), ...(a.kind === "field" && a.does !== undefined ? { does: read(a.does) } : {}), ...(a.kind === "field" && a.about !== undefined ? { about: read(a.about) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.careful !== undefined ? { careful: a.careful } : {}), ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
+        return { id: a.id, label: now ? [now.words, now.small].filter(Boolean).join(/[.…]$/.test(now.words) ? " " : " · ") : read(a.label), ...(now ? { now } : {}), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(!now && a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "field" && a.holds !== undefined ? { holds: read(a.holds) } : {}), ...(a.kind === "field" && a.fits ? { fits: a.fits } : {}), ...(a.kind === "field" && a.does !== undefined ? { does: read(a.does) } : {}), ...(a.kind === "field" && a.about !== undefined ? { about: read(a.about) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.waits?.() ? { waits: true as const } : {}), ...(a.careful !== undefined ? { careful: a.careful } : {}), ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
       };
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }) as UiSection);

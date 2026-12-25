@@ -8,6 +8,10 @@
  */
 import { CHECKING_PAID } from "../pay-answer.js";
 
+/** The tab their sign-in address's question is drawn in (ui/vr-way.ts), there only while one is up. */
+// Twelve letters at most, as a client's menu takes a tab's id (core menu.ts, `TAB_NAME`): "bl" for BitLogin.
+export const VR_ASKS_TAB = "bl-asks";
+
 /** `held`: the browser held the window back. `no`: a payment that was not made, by their sign-in address's own word. */
 export type RowIs = "asking" | "held" | "working" | "done" | "no" | "failed" | "unknown";
 
@@ -107,6 +111,14 @@ export interface RowsNow {
   answerFirst(): boolean;
   held(name: string): boolean;
   here(as?: string, still?: () => boolean): RowHandle;
+  /** Said in a headset for as long as it is set: a question waits at a wrist that isn't up (console.ts). */
+  waits: string;
+  /** What a row last said of itself, and when: for a question drawn in the menu, which is about the same thing. */
+  told(): { is: RowIs; words: string; small: string; at: number } | null;
+  /** Press the row pressed last once more, for a question that came of it. Null where that was too long ago. */
+  again(): (() => void) | null;
+  /** Press "Look again" on the row that last said nobody knows. False where none does. */
+  lookAgain(): boolean;
 }
 
 /** What a sign-in address is called on a row and in a line: "BitLogin", or the address of any other. */
@@ -130,6 +142,7 @@ export function createRowsNow(changed: () => void, tellThem: (words: string) => 
   let last: { id: string; again: () => void; at: number; was: string; still: () => boolean } | null = null;
   /** The window that is up for a question, and whose row it is. */
   let open: { id: string; win: RowWindow } | null = null;
+  let lastTold: ReturnType<RowsNow["told"]> = null;
   const here = (id: string): Standing | null => {
     const s = standing.get(id);
     return s && s.still() ? s : null;
@@ -183,7 +196,8 @@ export function createRowsNow(changed: () => void, tellThem: (words: string) => 
     },
     running(id, by, again, label, act) {
       const outer = acting;
-      if (by === null) {
+      // A press on a question is about whatever was pressed before it.
+      if (by === null && !id.startsWith("bitlogin-asks-")) {
         const was = label();
         last = { id, again, at: Date.now(), was, still: () => label() === was };
         rowsAsked(rows);
@@ -243,6 +257,7 @@ export function createRowsNow(changed: () => void, tellThem: (words: string) => 
       // What this press opens is shown on the row named, where it isn't the one pressed.
       if (last && last.id === acting) last = { ...last, id, still: about };
       const tell = (s: Omit<Standing, "since" | "still" | "was">, said: string, stays?: number): string => {
+        lastTold = { is: s.is, words: s.words, small: s.small ?? "", at: Date.now() };
         if (id) put(id, { ...s, was, still: about }, stays);
         return id && seen(id) ? "" : said;
       };
@@ -256,6 +271,18 @@ export function createRowsNow(changed: () => void, tellThem: (words: string) => 
         unknown: (small, look, said) => tell({ is: "unknown", words: "We don't know yet.", small, buttons: [ok, button(id, "Look again", look, true)] }, said ?? both("We don't know yet.", small)),
         clear: () => drop(id),
       };
+    },
+    waits: "",
+    told: () => lastTold,
+    // Not from inside the press that asks for it: what it opens and says is the row's own.
+    again: () => {
+      const by = recent();
+      return by && (() => void setTimeout(by.again, 0));
+    },
+    lookAgain() {
+      const s = [...standing.values()].reverse().find((one) => one.is === "unknown" && one.still());
+      s?.buttons.find((b) => b.main)?.act();
+      return !!s;
     },
   };
   return rows;

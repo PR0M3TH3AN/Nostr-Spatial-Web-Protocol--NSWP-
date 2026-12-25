@@ -42,6 +42,7 @@ import type { AskWords } from "./menu-press.js";
 import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, type Controls, type UiView } from "./ui/model.js";
 import { createSaidLine, SAID_MORE } from "./said-line.js";
+import { VR_ASKS_TAB } from "./ui/row-now.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
@@ -242,6 +243,9 @@ export function createConsole(
   let unfold = 1;
   let sinceRead = 0;
   let placed = false;
+  /** Their menu is the arm's: they have hands or controllers, tracked just now or not. */
+  let armVisitor = false;
+  const hasWrist = (): boolean => armVisitor || (controls.theme.wrist !== "off" && controls.presence !== "hidden" && controls.hud !== "own" && handsCame);
   let settling = false;
   // Seconds in the headset this time, and whether a hand or controller has come in it (`ARM_MENU.waitS`).
   let presentFor = 0;
@@ -423,12 +427,49 @@ export function createConsole(
     }
     // Something pressed in the menu that needs the room clear (comment-tool.ts).
     if (name === "closeMenu") return void (open && setOpen(false, mount));
+    // The question they were shown is over: back to where they were, unless they have gone to another tab since.
+    if (name === `away:${VR_ASKS_TAB}`) {
+      asksAtWrist(false);
+      const by = cameBy;
+      cameBy = null;
+      if (!by || !open || sm.section !== VR_ASKS_TAB) return;
+      sm.section = by.section;
+      sm.scrolled = by.at;
+      if (!by.open) setOpen(false, mount);
+      return;
+    }
     if (!name.startsWith("show:") || !opts.renderer.xr.isPresenting) return;
+    if (name === `show:${VR_ASKS_TAB}`) {
+      if (!(open && sm.section === VR_ASKS_TAB)) cameBy = { open, section: sm.section, at: sm.scrolled };
+      // Where their menu is, if it is up. Else on the wrist, once they turn it up: never by itself in front of the face.
+      if (!open && !arm && hasWrist()) return asksAtWrist(true);
+      if (open) {
+        controls.menuOf = "kit";
+        sm.section = VR_ASKS_TAB;
+        return;
+      }
+    }
     const tab = controls.view().sections.find((x) => x.id === name.slice(5));
     controls.menuOf = tab?.world ? "world" : "kit";
     sm.section = name.slice(5);
     setOpen(true, arm ? "wrist" : "floating");
   });
+  /** Where they were as a question came up in the menu (ui/vr-way.ts). */
+  let cameBy: { open: boolean; section: string; at: number } | null = null;
+  /** A question waits for the wrist to be turned up, and a line says so. */
+  let askWaits = false;
+  const asksAtWrist = (next: boolean) => {
+    askWaits = next;
+    if (controls.rowsNow) controls.rowsNow.waits = next ? "BitLogin is asking. Look at your wrist." : "";
+  };
+  /** Closed by a press of theirs, and not as an arm went down: on a question that is a no (ui/vr-way.ts). */
+  const closePressed = () => {
+    if (open && sm.section === VR_ASKS_TAB) {
+      cameBy = null;
+      controls.signal(`closed:${VR_ASKS_TAB}`);
+    }
+    setOpen(false, mount);
+  };
   const setOpen = (next: boolean, where: "wrist" | "floating" = "floating") => {
     if (open === next && mount === where) return;
     if (!next) sm.away();
@@ -456,13 +497,13 @@ export function createConsole(
     const w = controls.view().world;
     // The arch, worn as the game's tile while BitPortal's menu is open: back to the game, as Close puts the menu away
     // (the game hears menuClose; its press would toggle its own menu).
-    if (which === "kit" && backToGame()) return setOpen(false, mount);
+    if (which === "kit" && backToGame()) return closePressed();
     if (which === "world" && w?.press) {
       controls.worldTile?.press?.();
       return;
     }
     if (which === "world" && !w) return;
-    if (open && controls.menuOf === which) return setOpen(false, mount);
+    if (open && controls.menuOf === which) return closePressed();
     controls.menuOf = which;
     sm.section = which === "world" ? (w?.tabs[0] ?? "") : "";
     if (open) sm.paint("floating");
@@ -614,7 +655,7 @@ export function createConsole(
       if (hit === "world") return openMenu("world");
       if (!open || hit === "pane") return;
       controls.signal("menuUsed");
-      if (sm.press(hit) === "close") setOpen(false, mount);
+      if (sm.press(hit) === "close") closePressed();
       sinceRead = 1;
     },
     update(dt, camera, presenting) {
@@ -650,7 +691,7 @@ export function createConsole(
       // A visitor with hands or controllers, whose poses may not be tracked yet: their menu is the arm's, and its size.
       // Nothing tracked for the first seconds after a crossing is a Quest's hands still on their way, not a visitor
       // without hands (the owner's Quest, 2026-12-16: the menu opened then came up full size, 1 m ahead, and stayed).
-      const armVisitor = armsOn && (handsCame || presentFor < ARM_MENU.waitS);
+      armVisitor = armsOn && (handsCame || presentFor < ARM_MENU.waitS);
       let nowUp: "left" | "right" | "" = "";
       if (armsOn) {
         const seen: ArmHand[] = tracked.map((g) => {
@@ -670,7 +711,11 @@ export function createConsole(
       }
       const step = armKeeper.frame(dt, nowUp);
       arm = step.arm;
-      if (step.dropped && open && mount === "wrist" && !sm.writing) setOpen(!!pinned, pinned ? "floating" : "wrist");
+      if (step.dropped && open && mount === "wrist" && !sm.writing) {
+        // An arm that goes down answers nothing: the question is there again as it comes up.
+        if (sm.section === VR_ASKS_TAB && !pinned) asksAtWrist(true);
+        setOpen(!!pinned, pinned ? "floating" : "wrist");
+      }
       const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : undefined;
       if (arm && !armGrip) {
         if (pinned && !sm.writing) setOpen(true, "floating");
@@ -692,6 +737,12 @@ export function createConsole(
       const flat = hypot(facing.x, facing.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
       gameAnchor.visible = !!onForearm && !open;
+      if (askWaits && onForearm && !open) {
+        asksAtWrist(false);
+        controls.menuOf = "kit";
+        sm.section = VR_ASKS_TAB;
+        setOpen(true, "wrist");
+      }
       // Opened before a forearm was there to hold it, at the arm's size: once one turns up, it goes on to it.
       const typing = open && sm.writing;
       if (open && mount === "floating" && armVisitor && onForearm && !typing) setOpen(true, "wrist");
@@ -744,7 +795,8 @@ export function createConsole(
           settling = false;
         } else if (open) {
           // Open, it stays where it opened, so it can be aimed at. Walk away and it closes.
-          if (hypot(head.x - group.position.x, head.z - group.position.z) > 2.6) setOpen(false);
+          // A question of BitLogin's, or what came of it, comes along instead.
+          if (hypot(head.x - group.position.x, head.z - group.position.z) > 2.6) sm.section === VR_ASKS_TAB ? (placed = false) : setOpen(false);
           else if (homing) {
             group.position.lerp(want, Math.min(1, dt * 14));
             homing = group.position.distanceTo(want) > 0.01;

@@ -71,6 +71,22 @@ export interface CommentSessionsLine {
   onChange(fn: () => void): () => void;
 }
 
+/** How a question drawn here ended, after their yes. `unheard`: nothing certain came. `refused`: it didn't do it, in its `words` where it gave any. */
+export interface VrAnswered {
+  confirm: string;
+  is: "done" | "refused" | "unheard";
+  words: string;
+}
+/** Whether a question is about money: how it ended is then never guessed. */
+export const vrMoney = (c: Pick<VrConfirm, "what">): boolean => c.what === "pay" || c.what === "buy" || c.what === "take";
+const howAnswered = (c: VrConfirm, reply: SignerReply | null): VrAnswered => {
+  const how = (is: VrAnswered["is"], words = ""): VrAnswered => ({ confirm: c.confirm, is, words });
+  if (!reply) return how("unheard");
+  if (reply.t !== "refused") return how("done");
+  // It says no without a word of why: of money that is nothing certain.
+  return reply.why === "unclear" || (vrMoney(c) && !reply.words && reply.why !== "declined") ? how("unheard") : how("refused", reply.words);
+};
+
 export interface WorldSigner {
   /** Sending a comment straight to a session of the visitor's; null where their signer doesn't offer it to this world, or to a guest. */
   readonly commentLine: CommentSessionsLine | null;
@@ -123,6 +139,11 @@ export interface WorldSigner {
    * minute, is not sent: false. What was asked then finishes as BitLogin's answer says.
    */
   confirm(yes: boolean, file?: string, account?: number): boolean;
+  /**
+   * Told once for each question they said yes to here (`confirm`), as soon as it is known how that ended, for whoever
+   * drew it. Returns how to stop being told.
+   */
+  onAnswered?(fn: (how: VrAnswered) => void): () => void;
   /** The VR way off for this world, at once, from the visitor's press. On again only at a pairing, on their phone. */
   vrOff(): void;
   /**
@@ -696,8 +717,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
    * it is answered. `up`: whether its page is still on the screen. `past`: another question was let by. `before`: the
    * questions asked before it, which end once the signer takes this one up. `closed`: a payment's page was closed with
    * nothing said, so whoever asked is told that much, and the answer is still listened for. `saving`: files are.
+   * `heard`: the answer as it came.
    */
-  type Put = { whole?: boolean; no?: boolean; yes?: boolean; unpaid?: boolean; since?: number; money?: boolean; past?: boolean; before?: string[]; at?: "drawn" | "page"; up?: Page; closed?: () => void; saving?: boolean; shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void; progress?: (done: number, total: number) => void };
+  type Put = { whole?: boolean; no?: boolean; yes?: boolean; unpaid?: boolean; since?: number; money?: boolean; past?: boolean; before?: string[]; at?: "drawn" | "page"; up?: Page; closed?: () => void; saving?: boolean; heard?: SignerReply; shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void; progress?: (done: number, total: number) => void };
   const put = new Map<string, Put>();
   let state: SignerState = "none";
   let pubkey: string | null = null;
@@ -725,6 +747,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   /** The press on a question, by its own id: which careful ask it answers. */
   const answering = new Map<string, string>();
   const wordsHeard = new Set<(words: string) => void>();
+  const answeredHeard = new Set<(how: VrAnswered) => void>();
   const heard = (words: string | undefined): void => {
     if (!words || !vr.length) return;
     for (const fn of [...wordsHeard]) fn(words);
@@ -1173,6 +1196,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         changed();
         return;
       }
+      personal.heard = reply;
       // What isn't known of a payment is said by whatever asked for it.
       if (reply.t === "refused" && reply.why !== "unclear") heard(reply.words);
       // A refusal that says why (a look's) goes to the question, to be said; any other is no answer.
@@ -1498,7 +1522,15 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       const personal = put.get(c.ask);
       if (personal) {
         personal.no = !yes;
-        if (yes) personal.yes = true;
+        if (yes) {
+          personal.yes = true;
+          const { finish } = personal;
+          personal.finish = (reply) => {
+            const how = howAnswered(c, personal.heard ?? null);
+            for (const fn of [...answeredHeard]) fn(how);
+            finish(reply);
+          };
+        }
         personal.since = Date.now();
         clearTimeout(personal.timer);
         personal.timer = setTimeout(() => {
@@ -1527,6 +1559,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       confirming = null;
       changed();
       tell({ t: "vrOff", id: `o${++n}` });
+    },
+    onAnswered(fn) {
+      answeredHeard.add(fn);
+      return () => void answeredHeard.delete(fn);
     },
     onRefusedWords(fn) {
       wordsHeard.add(fn);

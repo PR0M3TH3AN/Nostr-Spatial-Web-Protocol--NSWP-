@@ -24,7 +24,7 @@ import { MENU_LIMITS, MENU_SHOW_KEEP_MS, menuFileKind, type MenuFileKind } from 
 import { onClientSignIn, setMenuPlace } from "../client-frame.js";
 import { plainPress } from "../means.js";
 import { placeAll, rowsKept } from "./rows-kept.js";
-import { createListHold, type RowNowView } from "./row-now.js";
+import { VR_ASKS_TAB, createListHold, type RowNowView } from "./row-now.js";
 import { createChatBox, readersOf } from "./chat-box.js";
 import { signerKeyNow } from "./identity.js";
 import { keysKept } from "./bar-keys.js";
@@ -462,6 +462,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .now .does button { position: relative; min-height: ${LOOK.now.button.height}px; padding: 0 ${LOOK.now.button.padX}px; border-radius: ${LOOK.now.button.corners}px; border: 1px solid rgba(var(--ink), ${a(LOOK.foot.close.edge)}); background: rgba(var(--ink), ${a(LOOK.row.fill)}); pointer-events: auto; }
 .now .does button.main { background: rgba(var(--accent), ${a(LOOK.row.primaryFill)}); border-color: rgba(var(--accent), ${a(LOOK.row.primaryEdge)}); font-weight: ${LOOK.row.primaryWeight}; }
 .now .does button:not(:disabled):hover { border-color: rgba(var(--accent), ${a(LOOK.row.hoverEdge)}); background: rgba(var(--accent), ${a(LOOK.row.hoverFill)}); }
+.row.waits { opacity: ${a(LOOK.now.off)}; }
 .now .does button:disabled { opacity: ${a(LOOK.now.off)}; cursor: default; }
 /* A finger's press just beside it is its own. */
 .now .does button::after { content: ""; position: absolute; inset: -6px -3px; }
@@ -1269,7 +1270,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // The rows drawn last time, by what each shows: one that shows the same is the same element (`rows-kept.ts`).
   const kept = rowsKept<HTMLElement>();
   const keepRow = (item: UiItemView, make: () => HTMLElement, also = ""): HTMLElement =>
-    measuringOnly ? make() : kept.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", item.now ?? 0, also]), make);
+    measuringOnly ? make() : kept.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", item.now ?? 0, item.waits ?? 0, also]), make);
   /** How tall each row was before it began to wait, and what waits in the list now. */
   const rowTall = new Map<string, number>();
   let waitsFor = "";
@@ -1285,8 +1286,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const ALONE: ReadonlySet<UiItemView["kind"]> = new Set(["button", "copy", "save", "file", "field"]);
   const stopSeen = controls.rowsNow?.seenBy((id) => open && !host.hidden && !!controls.view().sections.find((s) => s.id === section)?.items.some((i) => i.id === id && ALONE.has(i.kind)));
   /** The parts of a row that waits, for the row and for the strip: its sign, its words, its buttons. */
+  const signOf = (is: RowNowView["is"], own: IconName | null): Node | null => (is === "held" || is === "no" ? icon(own) : el("span", { class: "mark", "aria-hidden": "true" }, is === "done" ? icon("check") : is === "failed" ? "!" : is === "unknown" ? "?" : ""));
   const nowParts = (id: string, now: RowNowView, own: IconName | null): (Node | null)[] => {
-    const sign = now.is === "held" || now.is === "no" ? icon(own) : el("span", { class: "mark", "aria-hidden": "true" }, now.is === "done" ? icon("check") : now.is === "failed" ? "!" : now.is === "unknown" ? "?" : "");
+    const sign = signOf(now.is, own);
     const does = now.buttons.map((button, n) => {
       const b = el("button", { type: "button", ...(button.main && now.is !== "asking" ? { class: "main" } : {}), ...(now.ready ? {} : { disabled: "" }) }, button.label);
       b.addEventListener("click", (e) => {
@@ -1418,7 +1420,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
 
   /** The card at the head of a section. Every word is set as text; the picture is fetched the kit's way and drawn. */
   const drawCard = (card: UiCard, acts: (HTMLElement | string)[] = [], onlyMeasured = false): HTMLElement => {
-    const face = el("span", { class: "face", "aria-hidden": "true" }, [...card.title][0]?.toUpperCase() ?? "");
+    const face = card.sign ? el("span", { class: `face now ${card.sign}`, "aria-hidden": "true" }, card.sign === "ask" ? icon("key") : signOf(card.sign, null)) : el("span", { class: "face", "aria-hidden": "true" }, [...card.title][0]?.toUpperCase() ?? "");
     if (card.color) face.style.setProperty("--c", card.color);
     // A card laid out only to be measured (`sizeSheet`) is the same shape with nothing in its picture's place: a
     // tab that isn't up paints nothing, and fetches nobody's picture.
@@ -2463,7 +2465,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       const b = el(
         "button",
         // A world's row says whose it is to someone who can't see its look.
-        { "data-row": item.id, class: `row ${item.tone}${item.world ? " world" : ""}`, type: "button", ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
+        { "data-row": item.id, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...(item.waits ? { "aria-disabled": "true" } : {}), ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
         icon(item.icon),
         el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
         item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
@@ -2627,6 +2629,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // for a short while (`MENU_SHOW_KEEP_MS`): the menu comes up where it last was, and goes to the tab when it
   // arrives, unless the visitor has chosen a tab meanwhile or put the menu away.
   let wanted: { id: string; until: number } | null = null;
+  /** Where they were as a question came up in the menu (ui/vr-way.ts): the menu goes back there once that is over. */
+  let cameBy: { open: boolean; section: string; chose: boolean; at: number } | null = null;
   const setOpen = (next: boolean, at?: string) => {
     // With only the chat's pane there is no menu here to bring up: the client above has it.
     if (chatOnly) return;
@@ -2634,6 +2638,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (!next) {
       wanted = null;
       if (up && archSwaps(controls.view())) up = false;
+      cameBy = null;
+      if (open && section === VR_ASKS_TAB) controls.signal(`closed:${VR_ASKS_TAB}`);
     }
     // Asked for by name: that section, whether the menu is up already or not.
     if (next && at) {
@@ -3042,6 +3048,20 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   };
   addEventListener("focus", onPageFocus);
   const stopAsking = controls.onSignal((name) => {
+    if (name === `show:${VR_ASKS_TAB}` && !(open && section === VR_ASKS_TAB)) cameBy = { open, section, chose, at: rows.scrollTop };
+    if (name === `away:${VR_ASKS_TAB}` && cameBy) {
+      const by = cameBy;
+      cameBy = null;
+      // Not where they have gone to another tab since.
+      if (open && section === VR_ASKS_TAB) {
+        section = by.section;
+        chose = by.chose;
+        if (by.open) {
+          draw();
+          rows.scrollTop = by.at;
+        } else setOpen(false);
+      }
+    }
     if (name.startsWith("show:") && !host.hidden) setOpen(true, name.slice(5));
     // A button of the world's own for the console (`controls.openMenu`): this page's own, where it draws it.
     if (name === "openMenu" && !host.hidden && !open) setOpen(true);

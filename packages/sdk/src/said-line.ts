@@ -250,7 +250,7 @@ export function createSaidLine(controls: Controls): SaidLine {
   let asks = false;
   const asking = (): string => {
     const now = controls.rowsNow?.asks();
-    return now?.is === "asking" ? `${now.words}.` : "";
+    return now?.is === "asking" ? `${now.words}.` : (controls.rowsNow?.waits ?? "");
   };
 
   const hits: THREE.Intersection[] = [];

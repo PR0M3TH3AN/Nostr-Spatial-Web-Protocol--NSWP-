@@ -1141,6 +1141,7 @@ function drawKeys(g: G, L: WritingPlaces, draw: DrawOptions, p: Paint, width: nu
 const hexOf = (n: number): string => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, "0");
 
 /** The sign at the head of a row that waits: a ring, a tick, "!" or "?", or the row's own icon. The ring stands still: a picture drawn anew each frame costs a headset too much. */
+const signEdge = (is: RowNowView["is"] | "ask", p: Pick<Paint, "acc" | "warn">) => (n: number): string => (is === "done" ? `${LOOK.now.done}${hexOf(n)}` : is === "unknown" ? `${LOOK.now.unknown}${hexOf(n)}` : is === "failed" ? p.warn(n) : p.acc(n));
 function drawSign(g: G, is: RowNowView["is"], own: IconName | null, x: number, y: number, size: number, p: Pick<Paint, "ink" | "glass" | "textAt" | "scale"> & { edge: (n: number) => string }): void {
   if (is === "held" || is === "no") return iconAt(g, own, x, y, size, p.ink(1));
   const waits = is === "asking" || is === "working";
@@ -1188,13 +1189,15 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
   /** A row's frame and words, `h` tall, from `b`'s top. */
   const row = (item: UiItemView, h: number) => {
     const primary = item.tone === "primary";
+    // It takes no press yet.
+    if (item.waits) g.globalAlpha = LOOK.now.off;
     box(b.x, b.y, b.w, h, R.corners);
     g.fillStyle = primary ? acc(R.primaryFill) : ink(R.fill);
     g.fill();
     g.lineWidth = 1;
     g.strokeStyle = primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
     g.stroke();
-    if (hot) lightAimed(g, box, ink, { ...b, h }, R.corners);
+    if (hot && !item.waits) lightAimed(g, box, ink, { ...b, h }, R.corners);
     const color = item.tone === "warn" ? p.warn(1) : ink(1);
     const parts = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
     const detailLH = R.detail * S * scale * LH;
@@ -1230,12 +1233,13 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
     parts.lines.forEach((line, i) => textAt(line, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, primary ? font(scale, 1, R.primaryWeight) : font(scale), color));
     const under = mid - textH / 2 + parts.lines.length * S * scale * LH + detailAt;
     parts.detail.forEach((line, i) => textAt(line, left, under + (i + 0.5) * detailLH, font(scale, R.detail), ink(R.detailInk)));
+    g.globalAlpha = 1;
   };
   switch (b.kind) {
     case "now": {
       const now = b.item!.now!;
       const N = LOOK.now;
-      const edge = (n: number) => (now.is === "done" ? `${N.done}${hexOf(n)}` : now.is === "unknown" ? `${N.unknown}${hexOf(n)}` : now.is === "failed" ? p.warn(n) : acc(n));
+      const edge = signEdge(now.is, p);
       box(b.x, b.y, b.w, b.h, R.corners);
       g.fillStyle = ink(R.fill);
       g.fill();
@@ -1487,6 +1491,17 @@ function drawCard(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): voi
     const shown = o.picture?.("card") ?? card.draw();
     if (shown) g.drawImage(shown, left + 8, top + 8, size - 16, size - 16);
     words = left + size + 14;
+  } else if (card.sign) {
+    // BitLogin's mark on a question, and the same signs as a row that waits has on what came of it.
+    const edge = signEdge(card.sign, p);
+    g.beginPath();
+    g.arc(left + C.face / 2, top + C.face / 2, C.face / 2, 0, Math.PI * 2);
+    g.fillStyle = edge(0.16);
+    g.fill();
+    const size = C.face * 0.62;
+    const [sx, sy] = [left + (C.face - size) / 2, top + (C.face - size) / 2];
+    if (card.sign === "ask") iconAt(g, "key", sx, sy, size, edge(1));
+    else drawSign(g, card.sign, null, sx, sy, size, { ink, edge, glass, textAt, scale: scale * 1.4 });
   } else {
     g.beginPath();
     g.arc(left + C.face / 2, top + C.face / 2, C.face / 2, 0, Math.PI * 2);

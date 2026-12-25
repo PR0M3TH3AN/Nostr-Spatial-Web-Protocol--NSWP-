@@ -14,12 +14,13 @@
 import { VR_CONFIRM, type VrConfirm, type VrPart } from "@nswp/core";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 import { paymentIsOpen, worldSigner } from "./identity.js";
+import { NOT_PAID } from "../pay-answer.js";
 import { PAYMENT_FIRST } from "../refused.js";
+import { vrMoney } from "../signer.js";
+import { ROW_GUARD_MS, VR_ASKS_TAB } from "./row-now.js";
 import { outOfVr, whenScreenGone, windowsShownInVr, type Opened, type VrAsideWhy } from "./vr-aside.js";
 
-/** The tab a question is drawn in, there only while one is up. */
-// Twelve letters at most, as a client's menu takes a tab's id (core menu.ts, `TAB_NAME`): "bl" for BitLogin.
-export const VR_ASKS_TAB = "bl-asks";
+export { VR_ASKS_TAB } from "./row-now.js";
 /** What BitLogin says where something is done only on its own page. */
 export const OWN_PAGE_WORDS = "Do this on BitLogin's own page.";
 
@@ -164,16 +165,67 @@ function vrFace(picture: string | undefined, decoded?: () => void): HTMLImageEle
 const vrAsideFor = (what: VrConfirm["what"] | null): VrAsideWhy => (what === "pay" || what === "take" ? "wallet" : what === "save" || what === "pick" ? "files" : what === "buy" || what === "have" ? "buy" : "allow");
 
 /**
+ * What stands in the question's place once it was answered (docs/controls-kit.md, "A row that waits"): it is being done,
+ * it is done, it failed, nobody knows, or BitLogin's own words for not doing it (`said`).
+ */
+interface VrStands {
+  c: VrConfirm;
+  is: "working" | "done" | "failed" | "unknown" | "said";
+  words: string;
+  at: number;
+  /** Press what they pressed once more, where that is known. */
+  again: (() => void) | null;
+}
+let vrStands: VrStands | null = null;
+/** The question drawn last, until its place is given back (`leave`): a menu's tab is there as long as it is on it. */
+let vrAsked: (VrConfirm & { shown: number }) | null = null;
+/** When the question last came into sight: a press sooner than 0.9 s after that isn't taken. */
+let vrSeenAt = 0;
+/** So many of the plain lines of an Allow are in sight at first. */
+const VR_PLAIN_LINES = 3;
+/** A done one goes by itself after this long; a payment's a little later. */
+const VR_DONE_MS = [2000, 3000] as const;
+/** Anything but money that BitLogin says nothing of for this long after the yes has failed; it still counts if it comes. */
+const VR_SILENT_MS = 20_000;
+const VR_DOING: Record<VrConfirm["what"], [doing: string, done: string, not: string]> = {
+  allow: ["Allowing…", "Allowed", "Nothing was allowed."],
+  pay: ["Paying…", "Paid", ""],
+  buy: ["Paying…", "Paid", ""],
+  take: ["Taking it…", "Taken", ""],
+  save: ["Saving…", "Saved", "Nothing was saved."],
+  pick: ["Fetching it…", "Chosen", "Nothing was given to this world."],
+  have: ["Showing it…", "Shown", "Nothing was shown."],
+  list: ["Changing it…", "Changed", "Nothing was changed."],
+  sign: ["Signing…", "Signed", "Nothing was signed."],
+} as Record<VrConfirm["what"], [string, string, string]>;
+
+/** The card in the question's place. `told`: what the row they pressed says of the same thing. */
+function vrStandsCard(s: VrStands, told: { is: string; words: string; small: string; at: number } | null): UiCard {
+  const { c } = s;
+  const [doing, done, not] = VR_DOING[c.what] ?? VR_DOING.sign;
+  const money = vrMoney(c);
+  const about = told?.small || (money ? satsWords(c.sats) : "");
+  const card = (title: string, sub: string, text = ""): UiCard => ({ title, tag: "BitLogin", proven: false, sub, copy: "", text, picture: "", color: "", now: [], sign: s.is === "said" ? "failed" : s.is, acts: ["bitlogin-asks-close", "bitlogin-asks-again"] });
+  if (s.is === "working") return card(doing, about);
+  if (s.is === "done") return card(done, told?.is === "done" && told.at >= s.at ? told.words : about);
+  if (s.is === "said") return card("BitLogin's answer", "", s.words);
+  if (s.is === "failed") return card("That didn't work", "", s.words || `BitLogin didn't answer. ${not}`);
+  return card("We don't know yet", about, money ? `Your ${satsWords(c.sats)} may have gone. Look before you try again.` : "It may have been saved. Look in your files before you try again.");
+}
+
+/**
  * The tab BitLogin's question is drawn in: its heading and amounts on a card, with the two presses. For an Allow the
  * card is the account it would be allowed as: its picture where BitLogin sent one that fits, else its colour.
  * `redraw` is called when such a picture has been decoded.
  */
-export const vrWaySection = (redraw?: () => void): UiSection => ({
+export const vrWaySection = (redraw?: () => void, told?: () => ReturnType<NonNullable<Controls["rowsNow"]>["told"]>): UiSection => ({
   id: VR_ASKS_TAB,
   label: "BitLogin asks",
   icon: "key",
   card: (): UiCard | null => {
-    const c = worldSigner().confirming;
+    const up = worldSigner().confirming;
+    if (!up && vrStands) return vrStandsCard(vrStands, told?.() ?? null);
+    const c = up ?? vrAsked;
     if (!c) return null;
     const as = c.what === "allow" ? c.accounts?.find((a) => a.n === allowingAs(c)) : undefined;
     const face = as ? vrFace(as.picture, redraw) : null;
@@ -188,14 +240,16 @@ export const vrWaySection = (redraw?: () => void): UiSection => ({
       ...(face ? { face } : {}),
       color: as?.color ?? "#f2a33a",
       now: [],
-      acts: c.what === "pick" ? ["bitlogin-asks-no"] : ["bitlogin-asks-yes", "bitlogin-asks-no"],
+      ...(as ? {} : { sign: "ask" as const }),
+      acts: ["bitlogin-asks-no", "bitlogin-asks-yes"],
     };
   },
   note: () => {
     const signer = worldSigner();
-    if (!signer.confirming) return "";
+    const what = signer.confirming?.what ?? vrStands?.c.what;
+    if (!what) return "";
     // An Allow asked in VR because BitLogin lets every world ask one so, where the visitor never chose the VR way.
-    if (signer.confirming.what === "allow" && !signer.vr.length) return "In BitLogin's own words, asked inside VR, where BitLogin's own page can't be seen: a world could show you anything here.";
+    if (what === "allow" && !signer.vr.length) return "In BitLogin's own words, asked inside VR, where BitLogin's own page can't be seen: a world could show you anything here.";
     return "In BitLogin's own words. You chose to answer BitLogin inside VR in this world: a world you let in could show you anything here.";
   },
 });
@@ -212,6 +266,76 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
   let lastWhat: VrConfirm["what"] | null = null;
   let ownPageUntil = 0;
   const up = () => signer.confirming;
+  const moment = () => controls.say("A moment: press again.");
+  /** The rest of what an Allow would allow is in sight. */
+  let moreOpen = false;
+  /** What they pressed that this came of. */
+  let again: (() => void) | null = null;
+  const redraw = () => controls.signal("signer");
+  /** Whether what stands there now, a question or what came of it, takes a press. */
+  const takes = (): boolean => Date.now() - Math.max(vrSeenAt, up()?.shown ?? 0, vrStands?.at ?? 0) >= ROW_GUARD_MS;
+  /** Drawn again as its buttons begin to count. */
+  const drawnReady = () => void setTimeout(redraw, ROW_GUARD_MS + 20);
+  const stand = (is: VrStands["is"], c: VrConfirm, words = ""): void => {
+    const mine: VrStands = { c, is, words, at: Date.now(), again };
+    vrStands = mine;
+    redraw();
+    if (is !== "done") drawnReady();
+    if (is === "done") setTimeout(() => vrStands === mine && leave(), VR_DONE_MS[vrMoney(c) ? 1 : 0]);
+    if (is === "working" && !vrMoney(c) && c.what !== "save") setTimeout(() => vrStands === mine && stand("failed", c), VR_SILENT_MS);
+  };
+  /** Back to where they were: the tab and the row they pressed, or no menu where there was none. */
+  const leave = (): void => {
+    controls.signal(`away:${VR_ASKS_TAB}`);
+    vrStands = vrAsked = null;
+    redraw();
+  };
+  /** Their yes, at once in sight as it is pressed, with BitLogin's answer to come. */
+  const yes = (file?: string): void => {
+    const c = up();
+    if (!c || !takes()) return moment();
+    // Where the signer never says how it ended, the question goes as it is answered.
+    if (signer.onAnswered) stand("working", c);
+    if (signer.confirm(true, file, c.what === "allow" ? allowingAs(c) : undefined)) return signer.onAnswered ? undefined : leave();
+    vrStands = null;
+    redraw();
+    moment();
+  };
+  const no = (): void => {
+    const c = up();
+    if (!c) return;
+    const allowing = c.what === "allow";
+    signer.confirm(false, undefined, allowing ? allowingAs(c) : undefined);
+    // Of a payment the row they pressed says so.
+    if (!vrMoney(c)) controls.say(allowing ? "Nothing was allowed." : "Nothing was done.");
+    else if (!again) controls.say(NOT_PAID);
+    leave();
+  };
+  signer.onAnswered?.((how) => {
+    const s = vrStands;
+    // Put away meanwhile, or another question is up: the row they pressed says how it ended.
+    if (!s || s.c.confirm !== how.confirm || up()) return;
+    if (how.is === "done") return stand("done", s.c);
+    if (how.is === "unheard") return stand(vrMoney(s.c) || s.c.what === "save" ? "unknown" : "failed", s.c);
+    // What it does only on its own page is a row of the You tab (below).
+    if (how.words === OWN_PAGE_WORDS) return leave();
+    if (vrMoney(s.c) || how.words) return stand("said", s.c, how.words || NOT_PAID);
+    stand("failed", s.c, `BitLogin said no. ${(VR_DOING[s.c.what] ?? VR_DOING.sign)[2]}`);
+  });
+  controls.onSignal((name) => {
+    // In sight again, such as at a wrist that was turned up for it: its moment begins again.
+    if (name === "menuOpen" && up()) {
+      vrSeenAt = Date.now();
+      redraw();
+      drawnReady();
+    }
+    if (name !== `closed:${VR_ASKS_TAB}`) return;
+    // The menu closed on a question is a no. Once they have said yes, it only puts away what stands there.
+    if (up()) no();
+    else if (vrStands) leave();
+  });
+  // What the row they pressed would say is said by the card in its place.
+  controls.rowsNow?.seenBy(() => !!vrStands);
   /** The rows that change with each question: its lines, and a pick's files. */
   const lay = (): void => {
     const c = up();
@@ -220,7 +344,20 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
     shown = now;
     for (const id of rows) controls.remove(id);
     rows = [];
-    if (!c) return;
+    if (!c) {
+      // It went with no press on it: its minute was over, or it was asked no more.
+      if (vrAsked && !vrStands) {
+        if (!vrMoney(vrAsked) && Date.now() - vrAsked.shown >= VR_CONFIRM.withinMs - 1000) controls.say(`BitLogin stopped asking. ${(VR_DOING[vrAsked.what] ?? VR_DOING.sign)[2]}`);
+        leave();
+      }
+      return;
+    }
+    vrAsked = c;
+    vrStands = null;
+    moreOpen = false;
+    vrSeenAt = Date.now();
+    again = controls.rowsNow?.again() ?? null;
+    drawnReady();
     lastWhat = c.what;
     const lines = c.what === "allow" ? [] : vrQuestionLines(c);
     lines.forEach((words, i) => {
@@ -251,12 +388,35 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
           });
         });
       }
-      const allow = [...(c.warning ? [{ heading: false, words: c.warning, sensitive: true }] : []), ...vrAllowRows(c), ...(c.more ? [{ heading: false, words: c.more, sensitive: false }] : [])];
+      const all = vrAllowRows(c);
+      const plain = all.filter((r) => !r.heading && !r.sensitive);
+      // A long list is shown in part, with the rest a press away. What is sensitive is always in sight, and said to be.
+      const folded = plain.length > VR_PLAIN_LINES + 1 ? new Set<VrAllowRow>(plain.slice(VR_PLAIN_LINES)) : new Set<VrAllowRow>();
+      all.forEach((r, i) => {
+        if (!r.heading) return;
+        const next = all.findIndex((x, j) => j > i && x.heading);
+        if (all.slice(i + 1, next < 0 ? undefined : next).every((x) => folded.has(x))) folded.add(r);
+      });
+      const allow = [...(c.warning ? [{ heading: false, words: c.warning, sensitive: true }] : []), ...all, ...(c.more ? [{ heading: false, words: c.more, sensitive: false }] : [])];
       allow.forEach((r, i) => {
         const id = `bitlogin-asks-allow-${i}`;
         rows.push(id);
-        controls.add({ id, section: VR_ASKS_TAB, kind: "line", icon: r.heading ? "list" : r.sensitive ? "key" : "check", ...(r.sensitive ? { tone: "warn" as const } : {}), label: r.words, act: () => {} });
+        controls.add({ id, section: VR_ASKS_TAB, kind: "line", icon: r.heading ? "list" : r.sensitive ? "key" : "check", ...(r.sensitive ? { tone: "warn" as const } : {}), label: r.words, ...(folded.has(r) ? { hidden: () => !moreOpen } : {}), act: () => {} });
       });
+      if (folded.size) {
+        rows.push("bitlogin-asks-more");
+        controls.add({
+          id: "bitlogin-asks-more",
+          section: VR_ASKS_TAB,
+          icon: "list",
+          label: () => (moreOpen ? "Less" : "More info"),
+          detail: () => (moreOpen ? "" : `And ${plain.length - VR_PLAIN_LINES} more it could do`),
+          act: () => {
+            moreOpen = !moreOpen;
+            redraw();
+          },
+        });
+      }
     }
     (c.files ?? []).forEach((file, i) => {
       const id = `bitlogin-asks-file-${i}`;
@@ -267,9 +427,8 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
         icon: "list",
         label: `${file.name} · ${sizeWords(file.size)}${file.folder ? ` · ${file.folder}` : ""}${file.private ? "" : " · public"}`,
         // A press sooner than 0.9 s after the question came up isn't taken: it may have been meant for what was there.
-        act: () => {
-          if (!signer.confirm(true, file.id)) controls.say("A moment: press again.");
-        },
+        waits: () => !takes(),
+        act: () => yes(file.id),
       });
     });
     controls.signal(`show:${VR_ASKS_TAB}`);
@@ -287,11 +446,20 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       controls.signal("signer");
     }
   });
-  const ready = (): boolean => {
-    const c = up();
-    return !!c && Date.now() - c.shown >= VR_CONFIRM.guardMs;
-  };
   return [
+    // Both there from the first, each in its own place, so that neither answer moves: one coming in later would stand where the
+    // other had been, under a press meant for that. The yes isn't taken sooner than 0.9 s after the question came up.
+    {
+      id: "bitlogin-asks-no",
+      section: VR_ASKS_TAB,
+      icon: "close",
+      label: () => {
+        const c = up();
+        return c ? vrNoWords(c) : "";
+      },
+      hidden: () => !up(),
+      act: no,
+    },
     {
       id: "bitlogin-asks-yes",
       section: VR_ASKS_TAB,
@@ -304,28 +472,34 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
         const c = up();
         return c ? vrYesWords(c) : "";
       },
-      // There from the first, beside the no, so that neither answer moves: one coming in later would stand where the no had been,
-      // under a press meant for it. Not taken sooner than 0.9 s after the question came up.
       hidden: () => !up() || up()!.what === "pick",
-      act: () => {
-        const c = up();
-        if (!ready() || !signer.confirm(true, undefined, c?.what === "allow" ? allowingAs(c) : undefined)) controls.say("A moment: press again.");
-      },
+      waits: () => !takes(),
+      act: () => yes(),
     },
     {
-      id: "bitlogin-asks-no",
+      id: "bitlogin-asks-close",
       section: VR_ASKS_TAB,
       icon: "close",
-      label: () => {
-        const c = up();
-        return c ? vrNoWords(c) : "";
-      },
-      hidden: () => !up(),
+      label: "Close",
+      hidden: () => !!up() || !vrStands || vrStands.is === "done",
+      waits: () => !takes(),
+      act: () => (takes() ? leave() : moment()),
+    },
+    {
+      id: "bitlogin-asks-again",
+      section: VR_ASKS_TAB,
+      tone: "primary",
+      icon: () => (vrStands?.is === "unknown" ? "receipt" : "forward"),
+      label: () => (vrStands?.is === "unknown" ? "Look again" : "Try again"),
+      // Never to pay once more: only to look. And only where what they pressed is known.
+      hidden: () => !!up() || !vrStands || !(vrStands.is === "unknown" ? vrMoney(vrStands.c) : vrStands.is === "failed" && vrStands.again),
+      waits: () => !takes(),
       act: () => {
-        const c = up();
-        const allowing = c?.what === "allow";
-        signer.confirm(false, undefined, allowing ? allowingAs(c) : undefined);
-        controls.say(allowing ? "Nothing was allowed." : "Nothing was done.");
+        if (!takes() || !vrStands) return moment();
+        const { is, again: press } = vrStands;
+        leave();
+        if (is === "unknown") controls.rowsNow?.lookAgain();
+        else press?.();
       },
     },
     {
