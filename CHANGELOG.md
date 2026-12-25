@@ -93,6 +93,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   there under such a name stay as they are.
 - Forge: with the tools out on a shared world, the line beside its name says that some tools need a copy of your own, with **Save a full
   copy** beside it.
+- **The Forge, on a phone: Health and Stamina stand below the tools while you play.** They lay over the left half of them and covered the
+  words on how to walk. Upright and lying down, however many rows the tools take. "Signed in as …" stands
+  below them too, and lay over them before. Tried in a made-up phone.
 
 ## 0.183.0
 
