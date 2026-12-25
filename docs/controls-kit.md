@@ -1362,6 +1362,12 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
 - `nobody` is the sentence for when there is nobody to send to. Show it as it is. Where the person has no computer connected
   it reads "No computers found. If you've added one, open BitPortal once.", and only after a look at their own press:
   call `look(true)` from the press, and `look()` everywhere else. Most people have no computer, so they aren't told unasked.
+- `send(comment, build)` gives the session leave to build in your world along with the comment
+  ([NSWP-19](../protocol/19-spatial-comments.md), "Leave to build"). **Call it so only from the person's own press for that**, on
+  a button that says it: neither the kit nor BitLogin can see the press, so your world has to hold it, best with a test. With a
+  `step`, `build` in the result is `true` or `false`: whether the leave went along. Read it again with `standing` after
+  `onChange`, where one left out means `false`. `refused: "build"` means it was wrong or over and the comment didn't go: make a new
+  one at their next press.
 
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 
