@@ -53,10 +53,10 @@ export const COMMENT_CHOICE_SAYS = {
   notThere: "That computer isn't there now, so no chat was started.",
   tooLate: "It came too late, so no chat was started.",
   manyChats: "No chat was started: that's many new ones at once. Try again in a few minutes.",
-  /** The computer has as many at work as it takes: waiting a little doesn't help, one of them has to end. */
-  enoughBuild: "Enough agents are building already. Send one away first.",
+  /** The computer has as many at work as it takes. One is sent away only in the world it builds in, so the place is named. */
+  enoughBuild: "Enough agents are building already. Send one away in the world it builds in, or wait until it's done.",
   /** The leave to build given with the same comment before still stands. */
-  sameBuild: "An agent is still building that comment. End that first, then send it again.",
+  sameBuild: "An agent is still building that comment. Send that agent away first, then send the comment again.",
   /** Where it isn't known which of them it was. */
   noneStarted: "No chat was started: there are too many new ones just now.",
   startUnsure: "It may have started. Look again in a moment.",
