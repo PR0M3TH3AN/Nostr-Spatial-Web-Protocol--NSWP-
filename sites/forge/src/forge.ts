@@ -483,7 +483,7 @@ export class Forge {
       try{
         if(!await this.replace(r,r.edits,[],"load",false)){
           stream.editing=false;
-          throw Error("Could not restore regional draft.");
+          throw Error("What you built here couldn't be put back on this world.");
         }
         stream.overlay=r.edits.slice(-strokes.length);
         this.requested=this.strokes;

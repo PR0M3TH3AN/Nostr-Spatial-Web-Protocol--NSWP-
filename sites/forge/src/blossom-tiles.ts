@@ -251,7 +251,7 @@ export class BlossomTiles {
       throw Error(SCULPT_LIMIT);
     const prior=this.index.parts.reduce((sum,p)=>sum+(p.subtree?.decoded??p.decoded),0);
     const extra=new TextEncoder().encode(JSON.stringify(strokes.map(s=>["edits",s.id,s]))).length;
-    if(prior + extra > MAX_BYTES-4096)throw Error("Regional draft is full. Save a full copy before continuing.");
+    if(prior + extra > MAX_BYTES-4096)throw Error("No more strokes fit on this shared world. Save a full copy to go on.");
   }
   withOverlay(source:Recipe,strokes=this.overlay){
     if(!Array.isArray(strokes))throw Error("Invalid regional strokes.");

@@ -109,7 +109,6 @@ try {
   check("2 the large one opens in pieces from the list", !s.late, s);
   await v.page.waitForFunction(() => window.__nswpTest.state.forge.exploring);
   await v.run("fg-explore");
-  await v.until((s) => s.note.includes("Regional sculpt"));
   await v.page.waitForFunction(() => window.__nswpTest.state.forge.ready && !window.__nswpTest.state.forge.exploring);
   const before = await v.forge();
   const draw = async () => {

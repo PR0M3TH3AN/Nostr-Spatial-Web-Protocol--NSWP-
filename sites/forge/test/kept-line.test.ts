@@ -110,12 +110,22 @@ async function shared(page: Awaited<ReturnType<typeof open>>, recipe: ReturnType
   const f = page.f, load = f.load.bind(f), root = "cd".repeat(32);
   f.load = async (r: unknown, prefix: string, valid: unknown, stream: unknown) => { f.stream = stream; await load(r, prefix); f.unwritten = full; };
   f.stream = {
-    editing: true, spatial: true, bundled: true, allPins: [], cancel() {}, draftKey: (prefix: string) => prefix + "regions:" + root + ":", editable: async () => recipe,
+    editing: true, overlay: [{ id: 4 }], spatial: true, bundled: true, allPins: [], cancel() {}, draftKey: (prefix: string) => prefix + "regions:" + root + ":", editable: async () => recipe,
     index: { info: { root, world: "ab".repeat(12), name: "Lantern Tarn", seed: 5, count: 1, date: 1, parent: null, thumb: thumbnail([]) } },
   };
   return prefix + "regions:" + root + ":last";
 }
 const inAccount = async () => { const { Cloud } = await import("../src/cloud.js"), cloud = new Cloud(signer as any); return Promise.all((await cloud.index()).map(async (r) => [r.name, (await cloud.exact(r.event!)).recipe.edits.length])); };
+
+test("a shared world with the tools out and nothing built says what a copy is for, and makes one", async () => {
+  const page = await ready();
+  await shared(page, strokes(4));
+  page.f.stream.overlay = [];
+  expect(page.f.keeping.said()).toEqual({ name: "Lantern Tarn", line: "A shared world", more: "You're building on a shared world. Some tools need a copy of your own.", presses: ["full-copy"], warn: false });
+  page.f.keeping.press("full-copy");
+  expect(await page.until(() => line(page)![1] === "Only in this browser so far"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
+  expect([line(page)![0], page.f.stream, await inAccount()]).toEqual(["Lantern Tarn copy", undefined, []]);
+}, 60_000);
 
 for (const room of [true, false]) test("strokes in a shared world " + (room ? "" : "on a full device ") + "go to the account with one press", async () => {
   const page = await ready(), at = await shared(page, strokes(4));

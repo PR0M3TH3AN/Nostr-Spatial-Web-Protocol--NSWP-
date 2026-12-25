@@ -79,7 +79,7 @@ import { stampOf, type Made, type Table } from "./lasting-table.js";
 import { Lasting, Lost, retrieve as retrieveOf, tableFor, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
 import { isUnsure, UNREACHED, UNREAD } from "./streamed.js";
 import { dayName } from "./day-names.js";
-import { ONLY_HERE_ONCE, standing, type Said } from "./standing.js";
+import { ON_SHARED, ONLY_HERE_ONCE, standing, type Said } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
 
 import { browser } from "./browse.js";
@@ -595,7 +595,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   function whereKept(): Said | undefined {
     if (isTestMap(f.performanceSample?.test) || (f.team?.active && !f.team.hosting)) return;
-    const theirs = theirWorld(), root = f.root;
+    const theirs = theirWorld(), root = f.root, author = f.stream?.post?.pubkey;
+    // The tools are out, and nothing is built yet. It stands here and not in a message: that would still be up once the copy is open.
+    if (f.stream?.editing && !f.stream.overlay.length) return { name: f.stream.index.info.name, line: author && makers.get(author) ? "Made by " + makers.get(author) : "A shared world", more: ON_SHARED, presses: ["full-copy"], warn: false };
     if (theirs) return theirs.maker ? standing({ ...theirs, account: signed(), built: true, kept: true }) : { name: theirs.name, line: "", more: "Yours once you change it.", presses: [], warn: false };
     const built = !!f.stream || !!active || !untouched(f.recipe());
     // Those of this world that are in the account, up to the one that is open.
@@ -626,6 +628,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         if (f.stream) { openedAs = ""; await fullCopy().finally(() => { openedAs = undefined; }); }
         if (!f.stream) await save();
       });
+      // On this device alone: whether it goes to the account is another press.
+      if (p === "full-copy") return void soon(() => fullCopy());
       if (p === "download") return void c.run("fg-download");
       if (p === "sign-in") {
         if (signer.device) return say("Device-only pairing. Sign in fully for saves.");
@@ -1540,13 +1544,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const owner=who,key=stream.draftKey(f.prefix);
     f.hydrating=true;
     stream.cancel();
-    return run("Checking regional draft…",async()=>{
+    return run("Getting your tools ready…",async()=>{
       await device.prepare(key);
       const strokes=JSON.parse(device.getItem(key+"last")??"[]");
       check(owner);
       if(stream!==f.stream||!f.ready)throw Error("Landscape changed. Try again.");
       await f.startRegionalEdit(strokes);
-      if(!quietly)say("Regional sculpt · Undo and redo locally. Worlds → Save full copy unlocks every tool.");
     }).finally(()=>{f.hydrating=false;});
   };
   const retrieve = (row: Entry, seen?: Recipe) => {
@@ -1999,7 +2002,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before " + doing + ".");
     const stream = f.stream;
     if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
-      throw Error("Save a full copy of the regional draft before leaving.");
+      throw Error("Your last stroke here isn't kept yet. Save a full copy before leaving.");
     await preserveDraft(who, f.root);
     if (test) carry(test);
     openForgePage(path, f.inXR);

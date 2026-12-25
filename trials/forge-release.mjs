@@ -402,7 +402,7 @@ async function regionTrial(){
   }
   assert.equal(stats.resident,1);
   assert.equal(reads,before+(hierarchical?3:2));
-  await guest.run("fg-explore",null,s=>s.note?.includes("Regional sculpt"));
+  assert.ok(await page.evaluate(()=>window.__nswpTest.controls.run("fg-explore")));
   await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&!window.__nswpTest.state.forge.exploring);
   if(await page.locator("#forge-welcome button").isVisible())await page.locator("#forge-welcome button").click({timeout:5000});
   await page.getByLabel("Forge workspace").locator('[data-tool="Raise"]').click({timeout:5000});

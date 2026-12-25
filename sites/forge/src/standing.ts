@@ -24,9 +24,10 @@ export interface Standing {
   /** In a headset nothing can be downloaded. */
   inXR?: boolean;
 }
-export type Press = "sign-in" | "save" | "download" | "open-newer" | "open-account" | "keep-own";
+export type Press = "sign-in" | "save" | "download" | "open-newer" | "open-account" | "keep-own" | "full-copy";
 export const PRESSES: Record<Press, string> = {
   "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "open-account": "Open the one from your account", "keep-own": "Keep this as a world of its own",
+  "full-copy": "Save a full copy",
 };
 export interface Said {
   name: string;
@@ -47,6 +48,8 @@ export function clock(at: number, now = Date.now(), locale?: string): string {
 
 /** The moment a change couldn't be written. What to do then stands beside the world's name. */
 export const NOT_WRITTEN = "This device couldn't keep your last changes.";
+/** Somebody else's world, open in pieces, with the tools out. */
+export const ON_SHARED = "You're building on a shared world. Some tools need a copy of your own.";
 /** Told once, by itself: nothing stands above it that says where the world is. */
 export const ONLY_HERE_ONCE = "Only in this browser, which may forget it. Make this your account to keep it.";
 
