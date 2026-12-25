@@ -826,7 +826,8 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
 - **The wrist is the question's second way** (`wrist: ({ asks, ready, answer }) => {}`): the page puts it in its menu, draws "Pay"
   only while `ready()`, and gives the press to `answer`. Asked for where `clear` finds no free place beside the thing, once they are
   more than 3 m from the question, and for a purchase begun in the menu (`{ wrist: true }` as the card is opened). `wristAt` says
-  where the menu shows it: the 0.9 seconds begin again as it comes into view there. Take it out of the menu at the next press.
+  where the menu shows it: the 0.9 seconds begin again as it comes into view there. Tell the menu when `ready()` changes
+  (`controls.signal`), and take the question out of it at the next press.
   Walking away pays nothing and refuses nothing. Out of VR before an answer is a "no".
 - **What a press means:** "buy": look for an order they began before, then have that address ask. "pay" comes only from its question.
 - **"It's yours"** says where the thing is and where they find it again: "In your hand. You'll find it again under Yours." It goes by

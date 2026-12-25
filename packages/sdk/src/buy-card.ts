@@ -229,6 +229,8 @@ export const BUY_CARD = {
   leaves: 3,
   /** Degrees from the middle of the view: a card within this is in view, and what pays begins its wait. */
   view: 40,
+  /** The same for the menu on the arm: so near the eyes, its middle is far to the side of where the head points. */
+  viewWorn: 50,
   /** How long the question can be answered, and how long "It's yours" stays once seen, in milliseconds. */
   lasts: 60_000,
   stays: 6000,
@@ -615,11 +617,11 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
   let up: { panel: Panel; thing: BuyThing; at: THREE.Vector3; show: BuyShow; layout: BuyCardLayout; said: string; since: number; waited: boolean; seen: boolean; beside: boolean; until: number; from: THREE.Vector3; lit: BuyPress | null; onPress: (press: BuyPress) => void } | null = null;
   const waits = (b: BuyButton) => !!up && ((!!b.spends && !up.seen) || now() - up.since < (b.spends ? BUY_CARD.waits : BUY_CARD.settles));
   /** Whether the card is in front of the eyes. On a flat screen it opens on the screen. */
-  const inView = (at: THREE.Object3D | THREE.Vector3) => {
+  const inView = (at: THREE.Object3D | THREE.Vector3, within: number = BUY_CARD.view) => {
     if (o.flat()) return true;
     o.camera.updateWorldMatrix(true, false);
     const to = ("isVector3" in at ? at.clone() : at.getWorldPosition(new THREE.Vector3())).sub(new THREE.Vector3().setFromMatrixPosition(o.camera.matrixWorld));
-    return to.angleTo(new THREE.Vector3(0, 0, -1).transformDirection(o.camera.matrixWorld)) < THREE.MathUtils.degToRad(BUY_CARD.view);
+    return to.angleTo(new THREE.Vector3(0, 0, -1).transformDirection(o.camera.matrixWorld)) < THREE.MathUtils.degToRad(within);
   };
   /** The question while it is at the wrist: since when it can be read there, and until when it is asked at all. */
   let worn: { asks: BuyQuestion; since: number | null; until: number; onPress: (press: BuyPress) => void } | null = null;
@@ -758,7 +760,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
       if (worn) {
         const { onPress } = worn;
         const at = worn.since === null ? o.wristAt?.() : null;
-        if (at && inView(at)) worn.since = now();
+        if (at && inView(at, BUY_CARD.viewWorn)) worn.since = now();
         const over = o.flat() ? "no" : now() >= worn.until ? "ran-out" : null;
         if (over) {
           worn = null;

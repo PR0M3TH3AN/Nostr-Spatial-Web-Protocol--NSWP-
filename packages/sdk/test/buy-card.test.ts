@@ -369,7 +369,9 @@ describe("pressing it", () => {
     menu = new THREE.Vector3(0, 1.3, 3);
     s.wait(5000);
     expect([q.ready(), q.answer("pay")]).toEqual([false, false]);
-    menu = new THREE.Vector3(0, 1.4, 1.5);
+    // On the arm, as somebody looks down at it: its middle is 42 degrees from where the head points.
+    menu = new THREE.Vector3(-0.198, 1.317, 1.882);
+    s.camera.rotation.x = -(40 * Math.PI) / 180;
     s.wait(16);
     s.wait(BUY_CARD.waits - 1);
     expect([q.ready(), q.answer("pay")]).toEqual([false, false]);
