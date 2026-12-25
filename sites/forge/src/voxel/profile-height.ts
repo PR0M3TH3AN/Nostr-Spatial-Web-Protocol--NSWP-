@@ -5,7 +5,7 @@ import { bedAt, cutBed } from "./basins.js";
 import { foundations, gradeAt } from "./foundations.js";
 import { columnFrom, hillsHeight, laterLift, sculptedBasin, strokeBox, verticalReach, type Waves } from "./field.js";
 import { pathContact } from "./path-contact.js";
-import { BAND, FEW, STEP, UNKNOWN, type KeptHeights } from "./kept-heights.js";
+import { BAND, COARSE, FAR, FEW, STEP, UNKNOWN, type KeptHeights } from "./kept-heights.js";
 import type { Recipe, Stroke } from "./recipe.js";
 
 type Entry = { s: Stroke; box: ReturnType<typeof strokeBox> };
@@ -116,7 +116,7 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
     let known = p.done[c]!==UNKNOWN, end = -1;
     // Whole millimetres, as every step of the ground is.
     if (!known) p.base[c] = hillsHeight(r,u,v);
-    const base = p.base[c]!, P = c*depth, B = c*BAND;
+    const base = p.base[c]!, P = c*depth, B = c*BAND, F = c*FAR;
     // What older strokes left here gets the ones that came since, all but the newest.
     if (known) for (let n=p.done[c]!; n<older; n++) {
       p.done[c] = n+1;
@@ -124,6 +124,7 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
       const lift = late[0]!+late[1]!, far = late[4]!, w = late[2]!, delta = late[3]!;
       for (let i=0; i<depth; i++) p.found[P+i] = apply(p.found[P+i]!,bottom+p.at[P+i]!*STEP-late[0]!-late[1]!,far,w,delta);
       for (let i=0; i<p.wide[c]!; i++) p.band[B+i] = apply(p.band[B+i]!,bottom+(p.from[c]!+i)*STEP-late[0]!-late[1]!,far,w,delta);
+      for (let i=0; i<FAR; i++) p.far[F+i] = apply(p.far[F+i]!,bottom+(p.farFrom[c]!+i)*COARSE*STEP-late[0]!-late[1]!,far,w,delta);
       p.low[c] = Math.min(p.low[c]!,Math.floor(lift-far-1)); p.high[c] = Math.max(p.high[c]!,Math.ceil(lift+far+1));
     }
     let newest = (!known || p.done[c]!<total) && put(one(older),u,v,late,0);
@@ -171,6 +172,8 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
         if (i<depth && p.at[P+i]===k) return p.found[P+i]!;
         const n = k-p.from[c]!;
         if (n>=0 && n<p.wide[c]!) return p.band[B+n]!;
+        const m = k/COARSE-p.farFrom[c]!;
+        if (Number.isInteger(m) && m>=0 && m<FAR) return p.far[F+m]!;
         const y = bottom+k*STEP;
         if (y<=p.low[c]! || y>=p.high[c]!) return clamp(y-base);
         missing = true;
@@ -190,6 +193,8 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
         const many = again ? BAND : FEW, from = p.from[c] = Math.max(0,lo-many/2+1);
         p.wide[c] = many;
         for (let i=0; i<many; i++) p.band[B+i] = found(from+i);
+        const coarse = p.farFrom[c] = Math.max(0,Math.round(lo/COARSE)-(FAR>>1));
+        for (let i=0; i<FAR; i++) p.far[F+i] = found((coarse+i)*COARSE);
       }
       const from = bottom+lo*STEP;
       return a>=0 ? from : b<0 ? bottom+hi*STEP : from+STEP*a/(a-b);

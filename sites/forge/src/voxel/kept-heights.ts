@@ -6,6 +6,8 @@ import type { Recipe, Stroke } from "./recipe.js";
 
 /** Steps between two heights of the search, in mm, and how many of them are kept around the ground: at first, and for a column asked for again. */
 export const STEP = 250, BAND = 16, FEW = 4;
+/** Every sixteenth step round the ground, four metres apart: where ground crosses a round height, the search goes there by other ones. */
+export const COARSE = 16, FAR = 9;
 /** Nothing known of this column. */
 export const UNKNOWN = 65535;
 const LIMIT = 6 * 1024 * 1024, LETTERS = 4_000_000, SIDE = 35, GRID = SIDE * SIDE;
@@ -21,8 +23,10 @@ export class Piece {
   at!: Int16Array; found!: Int16Array;
   /** The first height of the band, how many it has, and its answers. */
   from!: Int16Array; wide!: Uint8Array; band!: Int16Array;
+  /** The first coarse height, in fours of metres, and the answers. */
+  farFrom!: Int16Array; far!: Int16Array;
   constructor(private readonly x: number, private readonly z: number, private readonly gap: number, readonly depth: number) { this.grow(GRID + 200); }
-  get bytes() { return this.size * (17 + 4 * this.depth + 2 * BAND); }
+  get bytes() { return this.size * (19 + 4 * this.depth + 2 * BAND + 2 * FAR); }
   private grow(size: number) {
     const more = <T extends Uint8Array | Uint16Array | Int16Array | Int32Array>(next: T, old?: T) => { if (old) next.set(old as never); return next; }, old = this.size;
     this.done = more(new Uint16Array(size), this.done).fill(UNKNOWN, old);
@@ -34,6 +38,8 @@ export class Piece {
     this.wide = more(new Uint8Array(size), this.wide);
     this.from = more(new Int16Array(size), this.from);
     this.band = more(new Int16Array(size * BAND), this.band);
+    this.farFrom = more(new Int16Array(size), this.farFrom);
+    this.far = more(new Int16Array(size * FAR), this.far);
     this.size = size;
   }
   /** Where a column stands in the lists: the piece's own points and one around them by place, the few others of a seam as they come. */
