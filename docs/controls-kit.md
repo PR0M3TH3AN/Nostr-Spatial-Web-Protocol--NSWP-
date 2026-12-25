@@ -817,10 +817,13 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
   pressed. It asks nobody, pays nothing and keeps nothing: the page does that through the visitor's sign-in address, whose
   question it draws in that address's own words and sums.
   "buy" means: look for an order they began before, then have that address ask. "pay" comes only from its question.
+- **No answer after paying:** remember it at the thing, and open the card there with `{ is: "no-answer" }` until it is known,
+  also when they closed the card or walked away and came back. "Buy" there meanwhile could make a second order.
 - **It stands still** from the first press to the last, and "Pay" is where "Buy" was. What buys or pays can't be pressed for
   the card's first 0.9 seconds, and is drawn waiting so long, so nobody pays by pressing twice in haste.
 - **Where:** in a headset 1.1 m ahead, to the side of the hand `free` names, clear of the thing, with buttons 7 cm high. At
-  a desk beside the thing, on an upright phone over it, and clear of the menu's bars where `cover` says what they cover. The thing's own sign steps back while the card is up.
+  a desk beside the thing, on an upright phone over it, and clear of the menu's bars where `cover` says what they cover. The thing's own sign steps back while the card is up. The
+  lines the menu says stand above the card, never over it.
 
 ### A library of the visitor's own
 

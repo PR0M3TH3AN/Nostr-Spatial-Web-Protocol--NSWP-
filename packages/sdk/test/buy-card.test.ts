@@ -2,8 +2,9 @@
 import { SELLING_OPEN } from "@nswp/core";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BUY_CARD, BUY_PRETEND, buyCardPlace, buyCardSpec, createBuyCard, layBuyCard, type BuyPress, type BuyShow, type BuyThing } from "../src/buy-card.js";
+import { BUY_CARD, BUY_PRETEND, buyCardBox, buyCardPlace, buyCardSpec, createBuyCard, layBuyCard, type BuyPress, type BuyShow, type BuyThing } from "../src/buy-card.js";
 import { createPanels } from "../src/panels.js";
+import { viewCovers } from "../src/view-covers.js";
 
 const g = globalThis as Record<string, unknown>;
 const pen: object = new Proxy(function () {}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "canvas" ? { width: 1, height: 1 } : () => pen), set: () => true, apply: () => pen });
@@ -53,6 +54,16 @@ describe("what the card says", () => {
 
   it("marks everything that buys or pays as spending", () => {
     for (const s of shows) for (const b of buttons(s)) expect(!!b.spends, `${s.is}: ${b.label}`).toBe(b.id === "buy" || b.id === "pay");
+  });
+});
+
+describe("how large its words are", () => {
+  it("has its smallest in a headset larger than the smallest of the kit's own card on a crossing", () => {
+    // A small line's letters, in degrees, from where the card stands.
+    const letter = (BUY_CARD.size.small * BUY_CARD.metres) / BUY_CARD.width;
+    const far = Math.hypot(BUY_CARD.ahead, BUY_CARD.aside, BUY_CARD.under);
+    const crossing = Math.atan((44 / 1024) * (0.82 / 2.5)) * (180 / Math.PI);
+    expect(Math.atan(letter / far) * (180 / Math.PI)).toBeGreaterThan(crossing * 1.4);
   });
 });
 
@@ -121,6 +132,53 @@ describe("where it stands", () => {
     const phone = buyCardPlace(camera(390 / 844, 80), { thing: at, flat: true, screen: 844, shape: 0.8 });
     expect(phone.position[0]).toBeCloseTo(0);
     expect(phone.position[1]).toBeGreaterThan(1.4);
+  });
+});
+
+describe("what it covers of a flat page", () => {
+  const eye = () => Object.assign(new THREE.PerspectiveCamera(60, 16 / 9), {});
+  const view = { w: 1280, h: 720 };
+  const at = (x: number, y: number, z = -1) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.scale.setScalar(0.4);
+    return g;
+  };
+  it("is its own box on the page, for the menu's lines to stand above", () => {
+    const [box] = buyCardBox(eye(), at(0, -0.2), 0.5, view);
+    // One metre ahead the page is 2 tan 30° high.
+    const px = 720 / (2 * Math.tan(Math.PI / 6));
+    expect(box!.x).toBeCloseTo(640 - 0.2 * px, 3);
+    expect(box!.y).toBeCloseTo(360 + 0.1 * px, 3);
+    expect(box!.width).toBeCloseTo(0.4 * px, 3);
+    expect(box!.height).toBeCloseTo(0.2 * px, 3);
+  });
+  it("is nothing behind the eyes, off the page, or high in the view", () => {
+    for (const g of [at(0, 0, 1), at(3, -0.2), at(0, 0.3)]) expect(buyCardBox(eye(), g, 0.5, view)).toEqual([]);
+  });
+  it("is said only while the card is up on a flat page, and never moves what is held", () => {
+    const w = globalThis as Record<string, unknown>;
+    w.innerWidth = 1280;
+    w.innerHeight = 720;
+    try {
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(60, 16 / 9);
+      let flat = true;
+      const card = createBuyCard({ panels: createPanels({ scene, camera }), camera, flat: () => flat, pretend: true, measure });
+      expect(viewCovers(["card"])).toEqual([]);
+      card.open(thing, new THREE.Vector3(0, -0.8, -2), { is: "sale" }, () => {});
+      expect(viewCovers(["card"])).toHaveLength(1);
+      expect(viewCovers()).toEqual([]);
+      flat = false;
+      expect(viewCovers(["card"])).toEqual([]);
+      flat = true;
+      card.close();
+      expect(viewCovers(["card"])).toEqual([]);
+      card.dispose();
+    } finally {
+      delete w.innerWidth;
+      delete w.innerHeight;
+    }
   });
 });
 

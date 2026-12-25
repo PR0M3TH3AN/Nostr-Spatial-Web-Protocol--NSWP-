@@ -21,6 +21,7 @@ import type { Panel, Panels } from "./panels.js";
 import { markIcon } from "./price-sign.js";
 import { takingMouse } from "./fps.js";
 import { SHEET_LOOK } from "./ui/sheet-look.js";
+import { addViewCover, type ViewBox } from "./view-covers.js";
 import { wrapWhole } from "./wrap-whole.js";
 
 /** What is for sale, in the words its own note gives. */
@@ -66,6 +67,10 @@ export type BuyShow =
   | { is: "yours"; where: string; does?: string }
   /** Theirs from before. */
   | { is: "owned"; keeps: string; does?: string }
+  /**
+   * Nobody knows whether it was paid. This stands at the thing until it is known, also when they closed it or walked on
+   * and come back: never "sale" meanwhile, whose "Buy" could make a second order.
+   */
   | { is: "no-answer" }
   | { is: "looking" }
   | { is: "no-payment" }
@@ -146,9 +151,9 @@ export function buyCardSpec(t: BuyThing, show: BuyShow, pretend = false): BuyCar
     case "no-payment":
       return card("calm", title("No payment seen", true), soft(priced), text("We looked and see no payment yet. If your wallet says it's paid, don't pay again: look again in a minute."), row(b("buy", "Buy", { spends: true }), b("look", "Look again", { main: true })));
     case "paused":
-      return card("calm", title("Not on sale right now", true), soft(t.name), text("It may be back later. Nothing was charged."), row(b("close", "Close")));
+      return card("calm", title("Not on sale right now", true), soft(t.name), text("It may be back later."), row(b("close", "Close")));
     case "over":
-      return card("wait", title("Over your limit", true), soft(priced), text(`In VR your limit is ${show.most} at once. On the flat screen you can pay this, and one press brings you back here.`), row(b("no", "Don't buy"), b("flat", "Pay on the flat screen", { main: true })));
+      return card("wait", title("Over your limit", true), soft(priced), text(`In VR your limit is ${show.most} at a time. On the flat screen you can pay this, and one press brings you back here.`), row(b("no", "Don't buy"), b("flat", "Pay on the flat screen", { main: true })));
     case "tip":
       return { ...card("accent", title(`Send ${show.to} a tip`), text(`All of it goes to ${show.to}.`), row(...show.sums.map((n) => b(`sum-${n}`, buySats(n))))), cross: true };
     case "tipped":
@@ -435,6 +440,27 @@ export function buyCardPlace(camera: THREE.PerspectiveCamera, at: BuyCardAt): Bu
   return { position: p.toArray() as [number, number, number], yaw: deg(e.y) || 0, pitch: deg(e.x) || 0, width };
 }
 
+/**
+ * Where a card stands on a flat screen, in the page's CSS pixels: nothing where it is out of sight, or so high in the view
+ * that the lines the menu says, at the view's foot, are clear of it.
+ */
+export function buyCardBox(camera: THREE.PerspectiveCamera, group: THREE.Object3D, shape: number, view: { w: number; h: number }): ViewBox[] {
+  camera.updateWorldMatrix(true, false);
+  group.updateWorldMatrix(true, false);
+  const inverse = camera.matrixWorld.clone().invert();
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] as const) {
+    const p = group.localToWorld(new THREE.Vector3(x, y * shape, 0)).applyMatrix4(inverse);
+    if (p.z > -0.05) return [];
+    p.applyMatrix4(camera.projectionMatrix);
+    xs.push(((p.x + 1) / 2) * view.w);
+    ys.push(((1 - p.y) / 2) * view.h);
+  }
+  const [left, right, top, foot] = [Math.max(0, Math.min(...xs)), Math.min(view.w, Math.max(...xs)), Math.max(0, Math.min(...ys)), Math.min(view.h, Math.max(...ys))];
+  return right > left && foot > top && foot > (view.h * 2) / 3 ? [{ x: left, y: top, width: right - left, height: foot - top }] : [];
+}
+
 export interface BuyCardOptions {
   panels: Panels;
   camera: THREE.PerspectiveCamera;
@@ -514,6 +540,8 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
     if (b.id === "close") api.close();
     on(b.id);
   };
+  // Nothing the menu says lies over a card about sats: its lines stand above the card while it is up.
+  const uncover = addViewCover(() => (up && o.flat() && typeof innerWidth === "number" ? buyCardBox(o.camera, up.panel.group, up.layout.height / up.layout.width, { w: innerWidth, h: innerHeight }) : []), "card");
   const api: BuyCard = {
     open(thing, at, show, onPress, more = {}) {
       if (!SELLING_OPEN && !o.pretend) return false;
@@ -582,6 +610,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
     },
     dispose() {
       api.close();
+      uncover();
       texture.dispose();
     },
     get showing() {
