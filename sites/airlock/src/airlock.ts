@@ -68,6 +68,9 @@ function el(tag: string, attrs: Record<string, string> = {}, ...children: (Node 
   return e;
 }
 
+/** An address that may go on to the next line after a dot, so that a narrow screen doesn't cut a name in two. */
+const atDots = (host: string): (Node | string)[] => host.split(/(?<=\.)/).flatMap((part) => [part, document.createElement("wbr")]);
+
 function chip(text: string, kind: "ok" | "warn" | "bad" | "plain" = "plain"): HTMLElement {
   return el("span", { class: `chip ${kind}` }, text);
 }
@@ -202,7 +205,7 @@ async function render(): Promise<void> {
   if (atDoor === "note") doors.doorsNoted = true;
   writeJson(DOORS, doors);
 
-  const host = el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain));
+  const host = el("p", { class: "host" }, el("span", { class: "prefix" }, ...atDots(a.hostPrefix)), el("strong", {}, ...atDots(a.domain)));
   const status = verified
     ? chip("Verified for this site", "ok")
     : a.world

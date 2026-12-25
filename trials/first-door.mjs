@@ -52,6 +52,19 @@ await page.locator("#continue").waitFor({ timeout: 30_000 });
 const shown = await page.locator("section.card:not(#landing)").innerText();
 check("two sentences: where it goes, and who they go as", shown.includes("This door goes to The Cathedral, at cathedral.bitblocks.network. You go as a guest."), shown);
 check("the address stands by itself too", (await page.locator(".host").innerText()) === "cathedral.bitblocks.network");
+const lines = await page.locator(".host").evaluate((host) => {
+  const range = document.createRange();
+  const out = [];
+  const texts = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  for (let n; (n = texts.nextNode()); ) for (let i = 0; i < n.data.length; i++) {
+    range.setStart(n, i), range.setEnd(n, i + 1);
+    const top = Math.round(range.getBoundingClientRect().top);
+    if (!out.length || out.at(-1).top !== top) out.push({ top, text: "" });
+    out.at(-1).text += n.data[i];
+  }
+  return out.map((l) => l.text);
+});
+check("and where it takes two lines, it goes on after a dot", lines.length > 1 && lines.slice(0, -1).every((l) => l.endsWith(".")), lines.join(" / "));
 check("the way in is Go in, beside Go back", (await page.locator(".actions").innerText()).replace(/\s+/g, " ") === "Go back Go in", await page.locator(".actions").innerText());
 check("nothing else is in the way", !/Verified|Anonymous|Ask at each door|Checked in/.test(shown), shown);
 check("it all fits on a phone", (await page.locator("section.card:not(#landing)").boundingBox()).height < 500);
