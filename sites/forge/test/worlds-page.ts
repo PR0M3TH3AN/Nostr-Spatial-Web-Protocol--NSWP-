@@ -66,7 +66,16 @@ export async function open(start: Recipe) {
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),
     press: (id: string, value?: unknown) => actions.find((x) => x.id === id).act(value),
     async draw(recipe: Recipe) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; },
-    async until(ok: () => unknown, ms = 15_000) { for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 10))) if (ok()) return true; return false; },
+    /** So long in real time. A stop of the whole computer (heat, sleep) counts as a tenth of a second: nothing here went on meanwhile. */
+    async until(ok: () => unknown, ms = 15_000) {
+      for (let left = ms, was = Date.now(); left > 0; ) {
+        if (ok()) return true;
+        await new Promise((r) => setTimeout(r, 10));
+        left -= Math.min(100, Date.now() - was);
+        was = Date.now();
+      }
+      return !!ok();
+    },
     async openWorld(name: string) {
       await page.until(() => [0, 1, 2, 3].some((i) => label("fg-tile-" + i).startsWith(name + " ·")));
       const i = [0, 1, 2, 3].find((i) => label("fg-tile-" + i).startsWith(name + " ·"));

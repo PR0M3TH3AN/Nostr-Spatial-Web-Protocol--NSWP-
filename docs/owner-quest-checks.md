@@ -111,6 +111,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
+- **152. The stars keep moving between two worlds** (three minutes; once the next kit release is live): walk through five doors in a
+  row in BitBrowser. See 152 below.
 - **149. The Forge: the bunker, with its own materials** (two minutes; live since 2026-12-24, Forge 5fb8172a): walk through the first
   bunker, and say whether the picture stands still as its walls come into view. See 149 below.
 - **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
@@ -2953,6 +2955,22 @@ space sucks", and "it should look like and intigrate with the bitportal menus." 
 
 **Say:** whether the keys are the right size and at the right distance, whether a letter ever came out wrong, and whether Speak got
 your words right.
+
+## 152. The stars keep moving between two worlds (three minutes; once the next kit release is live)
+
+You wrote on 24 December: "there's like a pause and a glitch where it just kind of goes dark for a second and the hyperspace
+animation does not continue to play". This is the kit's half: the world you leave and the world you arrive at. What BitBrowser shows
+between the two is its own next step, so a short change there is still expected. Not tried on a Quest.
+
+1. In BitBrowser, in VR, walk through a door to another world. **Right:** the stars close round you and keep moving until the page
+   changes. They no longer stand still.
+2. Watch the first moment of the new world. **Right:** the same stars, not a plain dark blue room. They can still stop for a moment
+   while the page is busy building its world. We know that; count how long.
+   "Arriving at …" stands under the middle of them, where the card with the world's name stood as you left, and is easy to read.
+3. Go through four more doors, two of them back to worlds you have just been in.
+
+**Say:** how long the stars stood still at most, and in which world; whether the pace feels gentle or too fast; and whether
+any of it made you feel unwell.
 
 ## 149. The Forge: the bunker, with its own materials (two minutes; live since 2026-12-24, Forge 5fb8172a)
 
