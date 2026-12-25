@@ -68,7 +68,7 @@ export function addAchievementControls(controls: Controls, opts: AchievingOption
         earned.length === 0
           ? "Nothing earned here yet"
           : guest
-            ? `Secure this account to show the ${earned.length} you have earned`
+            ? `Make this your account to show the ${earned.length} you have earned`
             : !opts.signedIn()
             ? `Sign in to show the ${earned.length} you have earned`
             : waiting === 0

@@ -691,6 +691,14 @@ describe("the menu coming up and going, keys, and words for a moment", () => {
     c.from({ nswp: "menu", world: described() });
     c.from({ nswp: "menu", say: "Saved to your bag." });
     expect(said).toEqual(["The Gallery: Saved to your bag."]);
+    // Where the menu went is this page's own to say: the sign is drawn here, in this corner. An older world's words too.
+    said.length = 0;
+    c.from({ nswp: "menu", world: { ...described(), corner: "top-right" } });
+    c.from({ nswp: "menu", say: "Playing: your controls are behind the mark." });
+    c.from({ nswp: "menu", world: { ...described(), corner: "bottom-left" } });
+    c.from({ nswp: "menu", say: "Your menu is behind this sign, top right." });
+    c.from({ nswp: "menu", say: "Your menu is behind this sign, press me." });
+    expect(said).toEqual(["Your menu is behind this sign, top right.", "Your menu is behind this sign.", "The Gallery: Your menu is behind this sign, press me."]);
   });
 
   it("says a setting down when the visitor changes one here, and not when nothing changed", () => {

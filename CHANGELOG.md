@@ -4,6 +4,17 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A guest is told what is true of every browser, and the kit says one word for one thing** (docs/plans/our-words.md). As they arrive: "You're a guest, and
+  this browser may forget you. Make this your account to keep your name and your things." Their card says "Only in this browser". Nothing tells a guest any
+  more that they are the same in every world: a world on another domain meets another guest, and some browsers forget theirs when they are quit. **Make this
+  your account** takes the place of "Secure this account" and "Keep this guest as your account", **Comment to your agents** that of "Comment to an agent", and
+  the short name of "Your pictures and video" is **Pictures**. A world that names one of these rows in its own words or tests changes them with this kit;
+  the rows' ids are as they were.
+- **As a round begins, a line beside the sign says where the menu went: "Your menu is behind this sign, top right."** (`controls.setPlaying(true)`). It stands
+  by the sign itself with a tail that points at it, for some four seconds, in place of "Playing: your controls are behind the mark." at the other end of the
+  view. It names the place only where the sign is at the top right. A page that is worked in and not played, an editor, leaves it out with
+  `controls.setPlaying(true, { say: false })`. In a headset it isn't said, since the menu is on the wrist, and it comes with no sound. A client says it of its
+  own sign for a world in its frame, in these words for older worlds too.
 - **The first note in a headset no longer closes the menu under somebody's hand** (`packages/sdk/src/comfort-controls.ts`). "How you move" still goes by itself, menu and all, after 15 seconds where nobody touches it. Once a visitor has pressed or scrolled anything there, the menu stays until they put it away. And a way of moving they chose in that menu meanwhile is kept: it used to go back to smooth as the note went. The same in Godot worlds.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape

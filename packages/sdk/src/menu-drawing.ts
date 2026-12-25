@@ -16,7 +16,7 @@ import { shifted, type Layer } from "./keys.js";
 import { carefulRow, type PressBox } from "./press-boxes.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
-import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
+import { isSignLine, sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 import { wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
@@ -1574,6 +1574,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
   let saysRest = "";
   let saysOpened = false;
   controls.onSay((text, rest) => {
+    if (isSignLine(String(text ?? ""))) return;
     says = String(text ?? "");
     saysRest = String(rest ?? "").trim();
     saysOpened = false;

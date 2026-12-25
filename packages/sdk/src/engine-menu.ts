@@ -873,7 +873,7 @@ export function presence(level: string): void {
 /**
  * A round is being played ("1" or "true"), or is over: while it is, the bar
  * and the world's name step aside, and one small mark in the corner opens
- * everything else; they are back the moment it ends (spec §21.3, the SDK's
+ * everything else, as a line beside it says; they are back the moment it ends (spec §21.3, the SDK's
  * `setPlaying`). On a phone the bar stays, and in a headset the wrist. For
  * the length of a round only, never a whole visit.
  */

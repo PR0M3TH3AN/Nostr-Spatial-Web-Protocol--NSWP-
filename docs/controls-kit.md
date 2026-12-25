@@ -1334,7 +1334,7 @@ told `{ type: "agents" }`, to call `NSWP.agents(state)`.
 
 ### A comment to their agents
 
-`addViewControls` also adds **"Comment to an agent"** under Travel (`addCommentTool`, packages/sdk/src/comment-tool.ts). It
+`addViewControls` also adds **"Comment to your agents"** under Travel (`addCommentTool`, packages/sdk/src/comment-tool.ts). It
 closes the menu, and then the pen has the presses:
 
 - **At a desk and by touch:** a press is a pin, a press held and moved a line. The other mouse button looks round; so does
@@ -1633,14 +1633,14 @@ kit's own Achievements and Scores tabs use it while something waits on
 signing in. And a press of the kit's that needs signing in, made signed out
 (Follow, Write, Show, Post, joining a room only for people who are signed
 in), says why and starts the sign-in there and then.
-For a guest account the same row and the same presses say "Secure this account"
+For a guest account the same row and the same presses say "Make this your account"
 (first), and open the sign-in address's page on it (`"secure"`), where the
 visitor's client draws it.
 **The You tab** (docs/backlog/you-menu-overhaul.md) is the same in every mode,
 at a desk, on a phone and in a headset:
 
-- **Its card says who you are first:** "Guest" with "Saved on this device
-  only", your name and short key, or "Not signed in" (`youCard()`). At a desk
+- **Its card says who you are first:** "Guest" with "Only in this browser",
+  your name and short key, or "Not signed in" (`youCard()`). At a desk
   "Change how you look" sits inside the card (`UiCard.acts`).
 - **One main button**, for a guest or someone signed out: **Sign in with your
   phone** (`signerAction`; `signer.signInFromPhone()`, whose `done` is true
@@ -1648,8 +1648,8 @@ at a desk, on a phone and in a headset:
   VR for a moment, and "Back into VR" is one press.
 - **Under it, smaller, each saying what it does** (a row's `detail`):
   **Other ways to sign in** (`otherSignInAction`: the sign-in address's own
-  page, in the client's panel or its window) and, for a guest, **Keep this
-  guest as your account** (`keepGuestAction`: the page's `"secure"` in the
+  page, in the client's panel or its window) and, for a guest, **Make this
+  your account** (`keepGuestAction`: the page's `"secure"` in the
   panel at a desk; in a headset BitLogin's window where the browser shows one,
   else `signer.createFromPhone()`).
 - **Signed in:** **Sign out** and **Switch account** (`switchAccountAction`),
@@ -2591,7 +2591,9 @@ controls.setPresence("quiet");  // a game: the same console, the keyboard the wo
 controls.setPresence("hidden"); // a cutscene, or a world that draws these itself
 
 controls.setPlaying(true);      // a round begins: the bar steps aside, one mark in the corner
+                                // and a line beside it, once: "Your menu is behind this sign, top right."
                                 // (a second and a half later where no press of theirs began it, so a press on its way still lands)
+controls.setPlaying(true, { say: false }); // the same without that line: an editor, which is worked in and not played
 controls.setPlaying(false);     // the round is over: the bar is back at once
 ```
 
@@ -2603,6 +2605,8 @@ controls.setPlaying(false);     // the round is over: the bar is back at once
 | While a round is played (`setPlaying(true)`, any level but hidden), or `"quiet"`, or the mouse taken | What the kit does, in every world: only the faint mark in the chosen corner. The summons (`~`) brings the whole HUD up in its own places, lets the mouse go and leaves full screen alone; Enter, the arrows or a click move between its menus and the number keys press its bar; `~` or Escape puts it all away. With a free mouse, moving it into the mark's corner does the same. On a phone the mark floats alone, smaller, with no tile behind it: a tap brings the HUD up, a tap on the game puts it away. A world with a tile of its own has its menu opened first, the arch at the head of its tabs; the first time, a line says "BitPortal's menu: the arch, or ← then Enter." | The arch on a forearm turned palm up; select it |
 
 **A game with its own menu** follows [the game standard](world-owned-interface.md) on top of that. Keep the Arch clear. The menu key and two-finger hold summon the game's UI (its `worldMenu`, with `press` for a menu the game draws itself). Only activating the Arch opens the visitor interface, and the Arch is a toggle: while that is up, the game's mark is in the Arch's spot and goes back to the game ("The Arch is a toggle" in the game standard): `worldMenu({ name, icon, press, toggle: true })` ("The world's tile"). The kit's own renderer can expand on hover and show a full bar, so check both behaviours when adapting it for a game.
+
+As a round begins, a line stands beside the mark for some four seconds and points at it: "Your menu is behind this sign, top right." It names the place only where the mark is at the top right; in any other corner it is "Your menu is behind this sign." It keeps below a world's own buttons along the top, and where it has no room there it is said where every line is. Said while the menu is up, it waits until that is put away. In a headset it isn't said, since the menu is on the wrist. In a frame, the client says it beside its own mark.
 
 The menu's button is the mark in every form: a lit doorway in a glass tile, in the world's colours, with no words. Its name, "Menu", is read aloud, and its key opens it; with a mouse, a hint says both on hover. `markSvg()` (from `nswp-sdk/ui`) gives the same mark as a picture, from the same numbers, for a page's or an app's icon: `markSvg({ accent: "#4fd08b" })` in a place's own colour, `markSvg({ tile: false })` for the doorway alone. The kit's own pictures of it are in `packages/sdk/assets/mark/` (`mark.svg`, `mark-tile.svg`, and the tile at 180, 192 and 512, and 512 maskable), made by `sh scripts/heavy.sh npx tsx scripts/make-mark.mjs`; `--accent '#rrggbb' --out <dir>` makes a set in another colour. Each reference site's page has the mark as its icon, in its own accent, and the tile for a phone's home screen.
 

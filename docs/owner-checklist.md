@@ -31,7 +31,7 @@ You never type an address on the Quest: each step names the menu or button.
   3. **The same with You → Files and You → Wallet,** signed in. Your room may flash up for a moment and should then close by itself. If it
      stays, tell the orchestrator.
 - [ ] **2c. A comment from a world to your agents** (Quest check 143, three minutes; live in our worlds since 2026-12-24, kit 0.181.0). In the
-  Gallery, in VR: menu, **Travel**, **Comment to an agent**. Mark a spot, say what it is about, press Send. Then open BitAgents: the
+  Gallery, in VR: menu, **Travel**, **Comment to your agents**. Mark a spot, say what it is about, press Send. Then open BitAgents: the
   comment waits there with **Send here**. The Forge has its own check, 5m.
 - [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
   press Leave room on your wrist. The line should come up above the board, not on its words.

@@ -628,7 +628,7 @@ export async function addViewControls(
     monitor?: PerformanceMonitor | false;
     /** A session carried through a door was turned to face the room, by this many degrees (`faceAsMeant`). */
     onFaced?: (degrees: number) => void;
-    /** "Comment to an agent" (comment-tool.ts): in every world unless this is false. Or what the world says of itself in one. */
+    /** "Comment to your agents" (comment-tool.ts): in every world unless this is false. Or what the world says of itself in one. */
     comments?: false | CommentToolWorld;
   },
 ): Promise<boolean> {

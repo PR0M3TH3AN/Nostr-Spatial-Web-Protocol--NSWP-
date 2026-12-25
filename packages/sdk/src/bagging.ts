@@ -28,6 +28,7 @@ import type { Keyboard } from "./keyboard.js";
 import { allowScript, scriptAllowed } from "./hold.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 import type { Controls, UiAction } from "./ui/model.js";
+import { guestHere } from "./ui/sign-in-here.js";
 
 export interface BaggingOptions {
   bag: Bag;
@@ -229,6 +230,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   /** The thing being taken in hand just now: fetched and checked, which can take a moment. */
   let taking = "";
   const say = (text: string) => controls.say(text);
+  /** Whether what is kept is met in every world: an account's is, and a guest may be another one at the next address. */
+  const everywhere = () => !guestHere(controls);
   /**
    * Things to ask about, marked as rows are built and as "Your look" is drawn: never asked from inside a draw, but
    * once each by one queued task after it. The store answers a thing not found from what it kept for a while
@@ -816,7 +819,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
             const chosen = { ...bag.tints(item), [tint.slot]: next.color };
             bag.setTints(item, chosen);
             opts.tinted?.(item, chosen);
-            say(`${tint.label}: ${next.name}. ${bag.canChange() ? "It goes with it to every world." : "For this place. Choose it at your home to keep it everywhere."}`);
+            say(`${tint.label}: ${next.name}. ${bag.canChange() ? everywhere() ? "It goes with it to every world." : "Kept with it." : "For this place. Choose it at your home to keep it everywhere."}`);
             refresh();
           },
         });
@@ -834,7 +837,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           if (onBar) setPinned((pinned ?? []).filter((i) => i !== item));
           else if (barFull) return say(`Take a thing off your bar to keep ${titleOf(item)} on it: ${PINNED_ITEMS_MOST} at most.`);
           else setPinned([...(pinned ?? []), item]);
-          say(onBar ? `${titleOf(item)} is off your bar.` : `${titleOf(item)} is on your bar, in every world: one press there holds it.`);
+          say(onBar ? `${titleOf(item)} is off your bar.` : `${titleOf(item)} is on your bar${everywhere() ? ", in every world" : ""}: one press there holds it.`);
           refresh();
         },
       });

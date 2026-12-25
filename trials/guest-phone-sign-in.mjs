@@ -1,7 +1,7 @@
 // A guest signs in to their real account from their phone (packages/sdk/src/signer.ts, `signInFromPhone`; ui/vr-way.ts,
 // the row "sign-in-from-phone"), in a made-up Quest 3 (iwer). In the Grove, signed in as the family's guest, in a
 // headset session started by a real mouse press:
-//   - You has both of BitLogin's paths for a guest: "Sign in with your phone" and "Keep this guest as your account";
+//   - You has both of BitLogin's paths for a guest: "Sign in with your phone" and "Make this your account";
 //   - "Sign in with your phone" pressed, BitLogin's /headset/ page (not #create) opens as a window of its own, and the
 //     session ends for it;
 //   - the page closed after pairing, the signer says the real account has taken the guest's place, and the world says
@@ -120,7 +120,7 @@ try {
   const rows = await you();
   const phoneRow = rows.find((r) => r.id === "signer");
   check("in a headset, a guest's You has Sign in with your phone", phoneRow?.label === "Sign in with your phone", rows);
-  check("and Keep this guest as your account under it", rows.some((r) => r.id === "keep-guest" && r.label === "Keep this guest as your account"), rows);
+  check("and Make this your account under it", rows.some((r) => r.id === "keep-guest" && r.label === "Make this your account"), rows);
 
   // The press: a real mouse press on the row where the flat menu draws it while presenting, else the menu's own run.
   let how = "run";

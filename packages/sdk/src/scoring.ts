@@ -78,7 +78,7 @@ export function addScoreControls(controls: Controls, opts: ScoringOptions): Scor
           best === null
             ? `${many}No score of yours yet`
             : guest
-              ? `${many}Your best: ${scores.words(b.id, best)}. Secure this account to post it`
+              ? `${many}Your best: ${scores.words(b.id, best)}. Make this your account to post it`
               : !opts.signedIn()
               ? `${many}Your best: ${scores.words(b.id, best)}. Sign in to post it`
               : best === posted

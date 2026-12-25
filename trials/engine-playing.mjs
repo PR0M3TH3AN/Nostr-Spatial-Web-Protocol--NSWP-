@@ -88,20 +88,20 @@ try {
     // The world's name and address, on the title card in the HUD's corner: what steps aside with the bar. (A bare page
     // has no keys on its bar, so the card is what shows the step aside here.)
     const shown = () => hud.getByText("hall.test", { exact: true }).evaluateAll((all) => all.filter((b) => b.checkVisibility()).length);
-    check("alone: the engine script has playing()", await v.world().evaluate(() => typeof window.NSWP.playing === "function" && window.NSWP.VERSION === 21));
+    check("alone: the engine script has playing()", await v.world().evaluate(() => typeof window.NSWP.playing === "function" && window.NSWP.VERSION >= 21));
     const before = { presence: (await v.view()).presence, buttons: await shown() };
     await v.page.screenshot({ path: join(shots, "1-alone-before-a-round.png") });
     await v.world().evaluate(() => window.NSWP.playing("1"));
     const during = await v.until(async () => ((await v.view()).presence === "quiet" ? { presence: "quiet", buttons: await shown() } : null), 5000);
     const marks = await hud.getByRole("button").evaluateAll((all) => all.filter((b) => b.checkVisibility()).length);
-    const line = await hud.getByText("Playing: your controls are behind the mark.").first().isVisible().catch(() => false);
+    const line = await hud.getByText("Your menu is behind this sign").first().isVisible().catch(() => false);
     await v.page.screenshot({ path: join(shots, "2-alone-while-a-round-is-played.png") });
     await v.world().evaluate(() => window.NSWP.playing("0"));
     const after = await v.until(async () => ((await v.view()).presence === "full" ? { presence: "full", buttons: await shown() } : null), 5000);
     await v.page.screenshot({ path: join(shots, "3-alone-after-the-round.png") });
     results["alone: drawn as, and buttons shown, before, during and after a round"] = { before, during, after };
     check("alone: while a round is played the world's name steps aside with the bar, and a mark stays", before.presence === "full" && before.buttons === 1 && !!during && during.buttons === 0 && marks >= 1, { before, during, marks });
-    check("alone: a line says the controls are behind the mark", line);
+    check("alone: a line says the menu is behind the sign", line);
     check("alone: the moment the round ends the bar is back", !!after && after.buttons === before.buttons, { before, after });
     check("alone: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();

@@ -21,7 +21,7 @@
  * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
  */
 import * as THREE from "three";
-import { sayStays, sayWhole, type Controls } from "./ui/model.js";
+import { isSignLine, sayStays, sayWhole, type Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { hypot } from "@nswp/core";
 import { noteHit } from "./press-pointer.js";
@@ -222,7 +222,8 @@ export function createSaidLine(controls: Controls): SaidLine {
 
   controls.onSay((text, rest) => {
     const next = String(text ?? "").trim();
-    if (!next) return;
+    // Not where the menu went on a flat screen: here it is on the wrist.
+    if (!next || isSignLine(next)) return;
     // The newest in place of the last: where it is, if one is up.
     if (!words) placed = false;
     if (!words || next !== words) since = now();

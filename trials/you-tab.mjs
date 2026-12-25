@@ -5,7 +5,7 @@
 //
 //   card     who you are, first: "Guest", your name, or "Not signed in";
 //   next     one clear next step: "Sign in with your phone" as the main button for a guest or someone signed out, with
-//            "Other ways to sign in" (and for a guest "Keep this guest as your account") under it; signed in, "Sign
+//            "Other ways to sign in" (and for a guest "Make this your account") under it; signed in, "Sign
 //            out" and "Switch account", and no main button;
 //   icons    no two rows share an icon;
 //   host     no row names the sign-in address: it is said once, in the tab's note;
@@ -125,7 +125,7 @@ try {
         row.rows = await youRows();
         row.card = await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.card?.title ?? null);
         const labels = row.rows.map((r) => r.label);
-        const want = { guest: { card: "Guest", rows: ["Sign in with your phone", "Other ways to sign in", "Keep this guest as your account", "Account", "Files", "Purchases", "Wallet"], primary: "Sign in with your phone" }, signed: { card: "Ada", rows: ["Sign out", "Switch account", "Account", "Files", "Purchases", "Wallet"], primary: null }, out: { card: "Not signed in", rows: ["Sign in with your phone", "Other ways to sign in"], primary: "Sign in with your phone" } }[state];
+        const want = { guest: { card: "Guest", rows: ["Sign in with your phone", "Other ways to sign in", "Make this your account", "Account", "Files", "Purchases", "Wallet"], primary: "Sign in with your phone" }, signed: { card: "Ada", rows: ["Sign out", "Switch account", "Account", "Files", "Purchases", "Wallet"], primary: null }, out: { card: "Not signed in", rows: ["Sign in with your phone", "Other ways to sign in"], primary: "Sign in with your phone" } }[state];
         const wrong = [];
         if (row.card !== want.card) wrong.push(`card "${row.card}", not "${want.card}"`);
         for (const w of want.rows) if (!labels.includes(w)) wrong.push(`no "${w}"`);

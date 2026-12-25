@@ -11,6 +11,6 @@ send; nothing goes out by itself. Not in private rooms or one's own room. In a h
 words, the spot, a picture if they want. It says who gets it before it goes, and a maker can switch it off. Half a page comes first: how a maker is
 kept from being flooded, and where the message lies for them.
 
-**Comment to your agents.** The row now says "Comment to an agent". It names whose they are.
+**Comment to your agents.** Built on 25 December: the row said "Comment to an agent" before. It names whose they are.
 
 **Done looks like:** three rows a newcomer can tell apart without help.

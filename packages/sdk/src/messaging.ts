@@ -116,7 +116,7 @@ export function addMessagingControls(controls: Controls, opts: MessagingOptions)
         !me
           ? "Sign in to read and send private messages."
           : guestHere(controls)
-            ? "Secure this account to read and send private messages."
+            ? "Make this your account to read and send private messages."
           : !allowed
             ? "Private messages are between you and one other person. This place hasn't been let send or read yours: say so below, and your sign-in address asks you once."
             : state === "looking"

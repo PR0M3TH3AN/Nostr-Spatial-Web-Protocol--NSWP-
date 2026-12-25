@@ -10,7 +10,7 @@
 //             its forearm, and the world's own tile where it gives one;
 //   you       the You tab's sign-in rows as this browser should show them (packages/sdk/src/ui/identity.ts and
 //             docs/backlog/you-menu-overhaul.md): signed out at a desk and on a phone, "Sign in with your phone" and
-//             "Other ways to sign in"; a guest in a headset, "Sign in with your phone" and "Keep this guest as your account"
+//             "Other ways to sign in"; a guest in a headset, "Sign in with your phone" and "Make this your account"
 //             (BitBrowser's "Sign In" in VR is trials/vr-sign-in-window.mjs's);
 //   overlap   desk and phone, as the visitor arrives: no nearer text sign (the welcome sign among them) over more
 //             than 15% of a further one, the bar or the tiles; no line said over the bar. Judged only where both
@@ -305,15 +305,15 @@ async function sweep(world, view) {
         await page.waitForTimeout(1200);
         const rows = await until(async () => {
           const r = await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items.filter((i) => i.kind !== "line" && !i.hidden).map((i) => String(i.label)) ?? null);
-          return r && r.some((l) => /^Keep this guest/.test(l)) ? r : null;
+          return r && r.some((l) => /^Make this your account/.test(l)) ? r : null;
         }, 10000) ?? (await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items.filter((i) => i.kind !== "line" && !i.hidden).map((i) => String(i.label)) ?? []));
         const youFaults = [];
-        for (const w of ["Sign in with your phone", "Keep this guest as your account"]) if (!rows.includes(w)) youFaults.push(`no "${w}"`);
+        for (const w of ["Sign in with your phone", "Make this your account"]) if (!rows.includes(w)) youFaults.push(`no "${w}"`);
         const sheet = await described();
         row.you_sheet = { open: sheet.open, mount: sheet.mount, section: sheet.section, buttons: sheet.buttons };
         const drawnRows = sheet.buttons;
         if (!sheet.open || sheet.section !== "you") youFaults.push(`the headset's menu didn't open on You (open ${sheet.open}, ${sheet.mount}, on "${sheet.section}")`);
-        for (const want of ["Sign in with your phone", "Keep this guest as your account"]) if (rows.includes(want) && !drawnRows.includes(want)) youFaults.push(`"${want}" not drawn on the headset's sheet`);
+        for (const want of ["Sign in with your phone", "Make this your account"]) if (rows.includes(want) && !drawnRows.includes(want)) youFaults.push(`"${want}" not drawn on the headset's sheet`);
         row.you = youFaults.length ? youFaults.join("; ") : "ok";
         row.you_rows = rows;
         await shot("you");

@@ -89,3 +89,19 @@ it("a line too long for its rows still ends in the word to press", () => {
     expect(y + h).toBeLessThan(1);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("says nothing of a sign on a flat screen: in a headset the menu is on the wrist", () => {
+  const controls = createControls({ title: "Arcade", corner: "top-right" });
+  const context = new Proxy({ measureText: (s: string) => ({ width: s.length * 8 }) }, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) });
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
+  try {
+    const line = createSaidLine(controls);
+    const menu = new Group();
+    menu.add(line.object);
+    const shown = () => (line.update(0.02, new Vector3(0, 1.6, 0), new Vector3(0, 0, -1), menu, true, null), line.object.visible);
+    controls.setPlaying(true);
+    expect(shown()).toBe(false);
+    controls.say("Saved.");
+    expect(shown()).toBe(true);
+  } finally { vi.unstubAllGlobals(); }
+});

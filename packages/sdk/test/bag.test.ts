@@ -1,3 +1,4 @@
+import { offerSignIn } from "../src/ui/sign-in-here.js";
 import { BAG_KIND, bagIn, buildItem, changeBag, finalizeEvent, getPublicKey, type Filter, type NostrEvent } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
@@ -569,6 +570,23 @@ describe("the Bag tab, as it is laid out", () => {
     } finally {
       setShowsItems(true);
     }
+  });
+
+  it("tells a guest nothing of every world as a thing goes on their bar: at another address they may be another guest", async () => {
+    for (const guest of [true, false]) {
+      resetSettings();
+      const { bag } = set({ had: bagEvent([LANTERN]), readOnly: true });
+      const m = menu();
+      offerSignIn(m.controls, { guest: () => guest, label: () => "Sign in", wanted: () => false, press: () => {}, secure: () => {} });
+      const items = { known: () => null, describe: async () => null } as unknown as Parameters<typeof addBagControls>[1]["items"];
+      const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => "allowed", holding: () => "", hold: async () => ({ ok: true, said: "" }) } as unknown as Parameters<typeof addBagControls>[1]);
+      await bag.load();
+      bagging.refresh();
+      await m.press(tile);
+      await m.press("bag-keep");
+      expect(m.said.at(-1)).toBe(`brass-lantern is on your bar${guest ? "" : ", in every world"}: one press there holds it.`);
+    }
+    resetSettings();
   });
 
   it("keeps a thing on the bar from its card, where one press holds it and another puts it away, in every world", async () => {

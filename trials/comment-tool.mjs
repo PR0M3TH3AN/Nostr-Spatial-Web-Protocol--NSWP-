@@ -1,4 +1,4 @@
-// "Comment to an agent" (packages/sdk/src/comment-tool.ts; protocol/19-spatial-comments.md), seen and pressed in this
+// "Comment to your agents" (packages/sdk/src/comment-tool.ts; protocol/19-spatial-comments.md), seen and pressed in this
 // checkout's Gallery, as a visitor meets it:
 //
 //   1. At a desk (1280 x 800): the menu, Travel, its row. A pin on a plinth, a line across the floor, Undo, another
@@ -45,7 +45,7 @@ mkdirSync(SHOTS, { recursive: true });
 const HTML = "text/html; charset=utf-8";
 const TYPES = { ".html": HTML, ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".wasm": "application/wasm", ".webp": "image/webp", ".jpg": "image/jpeg", ".ktx2": "image/ktx2", ".hdr": "application/octet-stream", ".woff2": "font/woff2" };
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
-const ROW = "Comment to an agent";
+const ROW = "Comment to your agents";
 const SIGN_IN_FIRST = "Sign in to send this to an agent.";
 const KEPT = "Waiting in BitAgents. Open it to send.";
 const AMBER = "#ffbb32";

@@ -497,7 +497,7 @@ tried with BitLogin's real pages and the real room in a made-up headset, never w
 - Say: whether the window opened on the first press each time, or needed a second.
 - Say: whether the words on the Allow screen and on the phone were clear about what BitPortal gets.
 - Say: whether Wallet and Files were there before the Allow, after it, and after leaving and coming back.
-- Say: anything that said "Guest" or "Secure this account" once you were signed in.
+- Say: anything that said "Guest" or "Make this your account" once you were signed in.
 
 ## 15. The water on the doors (two minutes; live since kit 0.100.0)
 
@@ -1878,7 +1878,7 @@ is used here. Don't choose "Arrive unseen" in Room first, or there's no notice.
 
 4. Open the Gallery. When the notice comes, tap **More** on it.
    - Expect: the rest, in place, above the bar.
-5. Open the menu while the notice is still up (two fingers held still, or the mark top right), and go to **You**.
+5. Open the menu while the notice is still up (two fingers held still, or the sign top right), and go to **You**.
    - Expect: the menu the size it always is, the notice one line in its strip, and **Sign in** in sight with no
      scrolling.
 
@@ -2882,7 +2882,7 @@ The steps are in point 5m of [the short list](owner-checklist.md). Tried with a 
   also sends a comment you made earlier.
 - **It keeps your view:** where you stood, which way you looked, and the drawing go along, so the agent knows what you were looking at. No picture goes along.
 - **The first time,** your sign-in may ask once whether the Forge may use your messages. Say yes there, then press send again.
-- **In our other worlds** it is under **Travel → Comment to an agent**: check 143.
+- **In our other worlds** it is under **Travel → Comment to your agents**: check 143.
 
 **Say:** whether it understood you, whether the pin stood where you pointed, and what the Forge said if a comment didn't go.
 
@@ -2942,7 +2942,7 @@ It has been tried with your account in a browser on a computer, and in a made-up
 
 **Getting there, with nothing to type.** Open BitPortal in the headset, signed in, go to the Gallery, and enter VR.
 
-1. Open the menu, then **Travel**, then **Comment to an agent**. Point at a sculpture and pull the trigger; or hold it and draw.
+1. Open the menu, then **Travel**, then **Comment to your agents**. Point at a sculpture and pull the trigger; or hold it and draw.
    - **Right:** a pin or a line stands where you pointed. The world itself hears none of these presses.
 2. Press **Done**, say or type a few words, and press **Send to an agent**.
    - **Right:** a line says that it waits in BitAgents.

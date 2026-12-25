@@ -145,7 +145,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
         !me
           ? "Sign in to see who you follow."
           : guestHere(controls)
-            ? "Secure this account to follow people. Who you follow is yours, public, and the same in every Nostr app."
+            ? "Make this your account to follow people. Who you follow is yours, public, and the same in every Nostr app."
           : !allowed
             ? "Who you follow is yours, and the same in every Nostr app. This place hasn't been let see to it: say so below, and your sign-in address asks you once."
             : follows === null

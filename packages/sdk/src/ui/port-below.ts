@@ -19,7 +19,7 @@ import { type MenuRoomWord, cleanMenuSettings, cleanUi, UI_SKIN, LEAVE_MS, MENU_
 import { download } from "../save-file.js";
 import { changeSettings, currentSettings } from "../settings.js";
 import { ICONS, type IconName } from "./icons.js";
-import { BAR_FIRST, STANDARD_TABS, standardTab, type Controls, type UiAction, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./model.js";
+import { BAR_FIRST, isSignLine, signLine, STANDARD_TABS, standardTab, type Controls, type UiAction, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./model.js";
 import type { WorldPort } from "./port.js";
 import { sheetOf } from "./sheet-box.js";
 import { clientLogRows, type ClientLog } from "./client-log.js";
@@ -847,6 +847,11 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     }
     // Shown under the world's name: a world's words are never put in the client's mouth.
     if (word.what === "say") {
+      // But where the menu went is this page's to say: the sign is its own, and so are the words and the corner.
+      if (isSignLine(word.say)) {
+        for (const fn of [...sayers]) fn(signLine(port.view().corner));
+        return;
+      }
       const text = `${world?.title || new URL(origin).host}: ${word.say}`;
       for (const fn of [...sayers]) fn(text, word.more);
       return;
@@ -1173,7 +1178,7 @@ export function signInRows(below: Pick<MenuBelow, "world" | "signOut">, opts: { 
       section: "you",
       icon: "keep",
       hidden: () => !guest() || !opts.secure,
-      label: "Keep this guest as your account",
+      label: "Make this your account",
       detail: "It becomes a real account, with everything it has",
       short: "Keep",
       act: () => opts.secure?.(),
