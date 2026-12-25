@@ -986,7 +986,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       f.panel = "terrain";
       browse.close();
       f.closeWorlds?.();
-      active = info && !copy && !stream ? info : undefined;
+      // Its save may have reached the account while it was being opened.
+      active = info && !copy && !stream ? rows.find((r) => r.event && key(r) === key(info)) ?? info : undefined;
       lasting = names && { world: info!.world, names };
       together = kept && !copy ? f.root : null;
       if (active) {
