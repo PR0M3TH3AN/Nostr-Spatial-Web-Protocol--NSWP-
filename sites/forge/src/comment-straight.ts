@@ -17,7 +17,7 @@ import { id, validId } from "./library.js";
 const SITE = "the Forge";
 
 /** The way to shut it again at once: then a comment is laid ready in BitAgents, as ever. */
-export const straight = { agentCard: true };
+export const straight = { agentCard: false };
 
 /** What the kit's own card is told in a published world visited here: it is open and shut with this panel. */
 export const visitedCard = (): CommentToolWorld => ({ siteName: SITE, ...(straight.agentCard ? {} : { toSession: false }) });
