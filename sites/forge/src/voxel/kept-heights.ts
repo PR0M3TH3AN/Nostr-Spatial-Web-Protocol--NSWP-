@@ -1,7 +1,7 @@
 // What the older strokes made of each column of a surface piece, so that a small stroke on top is worked out alone.
 // The search for a height halves the same range every time, so it asks at the same heights again and again. Kept for a
-// column: what the older strokes left at the heights asked for, and close to the ground at every one of them. The newest
-// stroke, water and floors are never in it. The heights stay the same to the last bit, which test/kept-heights.test.ts holds.
+// column: what the older strokes left at the heights asked for, and at a few or all heights close to the ground. The
+// stroke under the hand, water and floors are never in it. The heights stay the same to the last bit, which test/kept-heights.test.ts holds.
 import type { Recipe, Stroke } from "./recipe.js";
 
 /** Steps between two heights of the search, in mm, and how many of them are kept around the ground: at first, and for a column asked for again. */
