@@ -18,6 +18,7 @@ import { arrival, namedHere, portal, signerRetry, type GoOptions, type StayedWhy
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
 import { createPeople, type People } from "../people.js";
 import { leavingOnPurpose } from "../leaving.js";
+import { publishWithRoom } from "../relay-room.js";
 import { createSaves, OTHER_SAVES, type Saves } from "../saves.js";
 import { createWorldSigner, type WorldSigner } from "../signer.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
@@ -449,6 +450,14 @@ let kept: Saves | null = null;
 export function worldSaves(): Saves {
   return (kept ??= createSaves({ signer: () => (signerNamed() ? worldSigner() : null), onNews: (words) => (savesSay ? savesSay(words) : void savesNews.push(words)) }));
 }
+/**
+ * The `publish` for what this page sends for its visitor (a score, an achievement, their bag), with the room their
+ * account has on BitRelay (relay-room.ts): `createScores({ …, publish: worldPublish() })`. Saves have it by themselves.
+ */
+export function worldPublish(): ReturnType<typeof publishWithRoom> {
+  return (sends ??= publishWithRoom(() => (signerNamed() ? worldSigner() : null)));
+}
+let sends: ReturnType<typeof publishWithRoom> | null = null;
 /** What the visitor should hear about their saves, until the menu is there to say it. */
 const savesNews: string[] = [];
 let savesSay: ((words: string) => void) | null = null;

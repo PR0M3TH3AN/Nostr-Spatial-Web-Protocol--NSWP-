@@ -159,8 +159,6 @@ export function createSaves(opts: SavesOptions = {}): Saves {
   const query = opts.query ?? queryRelays;
   const usual = () => opts.relays ?? DEFAULT_RELAYS;
   const signer = () => (typeof opts.signer === "function" ? opts.signer() : opts.signer) ?? null;
-  // On BitRelay a save counts towards the room of the account it is for, where they have claimed it.
-  const publish = publishWithRoom(signer, opts.publish ?? publishEvent);
   const store = (() => {
     if (opts.storage !== undefined) return opts.storage;
     try {
@@ -169,6 +167,8 @@ export function createSaves(opts: SavesOptions = {}): Saves {
       return null;
     }
   })();
+  // On BitRelay a save counts towards the room of the account it is for, where they have claimed it.
+  const publish = publishWithRoom(signer, opts.publish ?? publishEvent, { ...(opts.query ? { query } : {}), usual, storage: store });
   /** A device's copy is kept apart for each person who has signed in on it, and for a guest. */
   const keyFor = (who: string | null, slot: string) => `nswp:save:${who ?? "guest"}:${slot}`;
   const time = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);

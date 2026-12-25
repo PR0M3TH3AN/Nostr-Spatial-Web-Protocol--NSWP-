@@ -2,7 +2,7 @@ import { BITRELAY, finalizeEvent, getPublicKey, learnRelays, publishEvent, signe
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HAND_OVER_MS, publishWithRoom } from "../src/relay-room.js";
+import { FINISH_AFTER_MS, HAND_OVER_MS, publishWithRoom, savesOwed } from "../src/relay-room.js";
 import { forgetRelays } from "../src/relay-book.js";
 import { createSaves } from "../src/saves.js";
 import type { WorldSigner } from "../src/signer.js";
@@ -216,6 +216,155 @@ describe("room on BitRelay for a signed-in person's records", () => {
   });
 });
 
+describe("a save left halfway, at the next visit", () => {
+  const save = (d: string, at = 1_800_100_000 + ++n): NostrEvent => finalizeEvent({ kind: 37304, created_at: at, tags: [["d", d]], content: "" }, KEY);
+  /** One device: what it keeps, and visits to the world on it. `has` is what the person's other relays have. */
+  const device = () => {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+    const has = new Map<string, NostrEvent>();
+    const asked: string[][] = [];
+    let silent = false;
+    const visit = (answer: (e: NostrEvent) => Promise<RelayPublished | null> = async () => ({ ok: true }), who: string | null = me) => {
+      const handed: string[] = [];
+      const changes: (() => void)[] = [];
+      const signer = {
+        pubkey: who,
+        canRelayPublish: true,
+        onChange: (fn: () => void) => (changes.push(fn), () => {}),
+        relayPublish: async (e: NostrEvent) => (handed.push(e.id), answer(e)),
+      };
+      const publish = (async (to: string[], e: NostrEvent) => {
+        if (to.includes(OTHER)) has.set(e.tags[0]![1]!, e);
+        return { relays: Object.fromEntries(to.map((r) => [r, r === BITRELAY ? ASKS : "ok"])) };
+      }) as typeof publishEvent;
+      const query = (async (urls: string[], filter: { ids?: string[] }) => {
+        if (!filter.ids) return { events: [], relays: Object.fromEntries(urls.map((u) => [u, "eose"])) };
+        asked.push(filter.ids);
+        return { events: silent ? [] : [...has.values()].filter((e) => filter.ids!.includes(e.id)), relays: Object.fromEntries(urls.map((u) => [u, silent ? "timeout" : "eose"])) };
+      }) as never;
+      const send = publishWithRoom(() => signer as unknown as WorldSigner, publish, { query, usual: () => [BITRELAY, OTHER], storage });
+      return { send, handed, signer, changed: () => changes.forEach((fn) => fn()) };
+    };
+    return { visit, kept, has, asked, storage, owed: () => savesOwed(me, storage), quiet: (is: boolean) => void (silent = is) };
+  };
+  const never = () => new Promise<null>(() => {});
+  /** Three of six reach BitRelay, and the page is closed. */
+  const halfway = async (t: ReturnType<typeof device>) => {
+    let left = 3;
+    const v = t.visit(() => (left-- > 0 ? Promise.resolve({ ok: true }) : never()));
+    const six = Array.from({ length: 6 }, (_, i) => save(`piece-${i}`));
+    for (const e of six) void v.send([BITRELAY, OTHER], e);
+    await vi.advanceTimersByTimeAsync(700);
+    return six.map((e) => e.id);
+  };
+
+  it("hands over the rest, a while after the world has loaded, and remembers nothing more", async () => {
+    const t = device();
+    const ids = await halfway(t);
+    expect(t.owed()).toEqual(new Set(ids.slice(3)));
+    const v = t.visit();
+    await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS - 100);
+    expect(v.handed).toEqual([]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(new Set(v.handed)).toEqual(new Set(ids.slice(3)));
+    expect(t.owed().size).toBe(0);
+    expect(t.kept.size).toBe(0);
+    // And with nothing owed, nothing is asked of anyone.
+    t.asked.length = 0;
+    const third = t.visit();
+    await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+    expect([third.handed, t.asked]).toEqual([[], []]);
+  });
+
+  it("waits for a sign-in, and never hands over somebody else's", async () => {
+    const t = device();
+    await halfway(t);
+    const v = t.visit(undefined, "f".repeat(64));
+    await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+    expect(v.handed).toEqual([]);
+    v.signer.pubkey = me;
+    v.changed();
+    await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+    expect(v.handed).toHaveLength(3);
+  });
+
+  it("keeps what may go another time, and drops what never will", async () => {
+    for (const [answer, left, asked] of [
+      [{ ok: false, why: "not-ours" }, 0, 3],
+      [{ ok: false, said: "blocked: deleted by its author" }, 0, 3],
+      [{ ok: false, why: "full" }, 0, 3],
+      [{ ok: false, said: "rate-limited: too many older saves this hour" }, 3, 1],
+      [{ ok: false, why: "limited" }, 3, 1],
+      [{ ok: false, why: "unclaimed" }, 3, 1],
+      [{ ok: false, why: "offline" }, 3, 2],
+      [null, 3, 1],
+    ] as [RelayPublished | null, number, number][]) {
+      const t = device();
+      await halfway(t);
+      const v = t.visit(async () => answer);
+      await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+      expect([v.handed.length, t.owed().size], JSON.stringify(answer)).toEqual([asked, left]);
+    }
+  });
+
+  it("too many older saves this hour doesn't keep what is saved now from going", async () => {
+    const t = device();
+    await halfway(t);
+    const older = t.owed();
+    const v = t.visit(async (e) => (older.has(e.id) ? { ok: false, said: "rate-limited: too many older saves this hour" } : { ok: true }));
+    await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+    expect((await v.send([BITRELAY, OTHER], save("new"))).relays[BITRELAY]).toBe("ok");
+  });
+
+  it("a save made meanwhile waits ten seconds at most for an older one", async () => {
+    const t = device();
+    await halfway(t);
+    const older = t.owed();
+    const v = t.visit((e) => (older.has(e.id) ? never() : Promise.resolve({ ok: true })));
+    await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 100);
+    const late = vi.fn();
+    const e = save("new");
+    void v.send([BITRELAY, OTHER], e, undefined, { onLate: late });
+    await vi.advanceTimersByTimeAsync(HAND_OVER_MS + 100);
+    expect(late).toHaveBeenLastCalledWith({ [BITRELAY]: "ok" });
+    expect(t.owed().has(e.id)).toBe(false);
+  });
+
+  it("forgets one that a newer save stands in for, and one no relay has; not one the relays were silent about", async () => {
+    const t = device();
+    const ids = await halfway(t);
+    const v = t.visit(never);
+    void v.send([BITRELAY, OTHER], save("piece-3"));
+    await vi.advanceTimersByTimeAsync(700);
+    expect(t.owed().has(ids[3]!)).toBe(false);
+    expect(t.owed().size).toBe(3);
+    t.quiet(true);
+    t.visit();
+    await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+    expect(t.owed().size).toBe(3);
+    t.quiet(false);
+    t.has.clear();
+    t.visit();
+    await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+    expect(t.owed().size).toBe(0);
+  });
+
+  it("notes only saves, and nothing where the sign-in address can't send them", async () => {
+    const t = device();
+    const v = t.visit(never);
+    void v.send([BITRELAY, OTHER], record(1));
+    await vi.advanceTimersByTimeAsync(700);
+    v.signer.canRelayPublish = false;
+    await v.send([BITRELAY, OTHER], save("x"));
+    expect(t.owed().size).toBe(0);
+  });
+
+  it("a note on the device that isn't one is read as none", () => {
+    for (const bad of ["x", "[]", "null", "{\"a\":1}", JSON.stringify({ [me]: { d: ["short", 1, 2] } })]) expect(savesOwed(me, { getItem: () => bad }).size).toBe(0);
+  });
+});
+
 describe("a save, from the world to BitRelay", () => {
   /** Stand-in sockets: BitRelay asks for a sign-in, every other relay takes what it is sent. Every frame sent is kept. */
   const sockets = () => {
@@ -290,9 +439,10 @@ describe("a save, from the world to BitRelay", () => {
 });
 
 describe("what BitRelay says of one account", () => {
-  it("doesn't count against BitRelay, and no refusal closes it for a week", () => {
+  it("doesn't count against BitRelay: only a full room of the person's own sets it aside", () => {
     const now = 1_800_000_000_000;
-    for (const said of [ASKS, "rejected: restricted: your 10 MB on BitRelay is full.", "rejected: restricted: storage-full", "rejected: rate-limited: 1,000 new records today on BitRelay; more after 00:00 UTC"]) expect(learnRelays({}, { [BITRELAY]: said }, now)).toEqual({});
+    for (const said of [ASKS, "rejected: rate-limited: 1,000 new records today on BitRelay; more after 00:00 UTC"]) expect(learnRelays({}, { [BITRELAY]: said }, now)).toEqual({});
+    for (const said of ["rejected: restricted: your 10 MB on BitRelay is full.", "rejected: restricted: storage-full"]) expect(learnRelays({}, { [BITRELAY]: said }, now)[BITRELAY]!.closed).toEqual({ write: now });
     expect(learnRelays({}, { [BITRELAY]: "rejected: restricted: the relay is full for today; try again tomorrow" }, now)[BITRELAY]).toEqual({ ok: 0, failed: 1, at: now });
     expect(learnRelays({}, { [OTHER]: "rejected: restricted: members only" }, now)[OTHER]!.closed).toEqual({ write: now });
   });

@@ -5433,7 +5433,7 @@ var NSWP = (() => {
       const clean3 = cleanRelayUrl(url);
       if (!clean3)
         continue;
-      if (clean3 === BITRELAY && /^rejected: (auth-required:|rate-limited:|restricted: (your |storage-full))/.test(said3))
+      if (clean3 === BITRELAY && /^rejected: (auth-required|rate-limited):/.test(said3))
         continue;
       const had = next[clean3] && now - next[clean3].at <= RELAY_PICK.staleMs ? next[clean3] : { ok: 0, failed: 0, at: now };
       let { ok, failed: failed2 } = had;
@@ -5448,7 +5448,7 @@ var NSWP = (() => {
       const closed = { ...had.closed ?? {} };
       if (/^closed: (auth-required|restricted):/.test(said3))
         closed.read = now;
-      if (clean3 !== BITRELAY && /^rejected: (auth-required|restricted):/.test(said3))
+      if ((clean3 !== BITRELAY || /^rejected: restricted: (your |storage-full)/.test(said3)) && /^rejected: (auth-required|restricted):/.test(said3))
         closed.write = now;
       next[clean3] = { ok, failed: failed2, at: now, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
     }
@@ -9062,7 +9062,7 @@ ${roomName}`)));
     const behaviors = ITEM_BEHAVIORS.filter((b) => getTags(event, "behavior").some((t) => t[1] === b));
     const fitsTag = tag2("fits")?.slice(1) ?? [];
     const colliders = getTags(event, "collider").slice(0, ITEM_LIMITS.colliders).map(readCollider).filter((c) => c !== null);
-    const sends = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s) => s !== null);
+    const sends2 = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s) => s !== null);
     const itemSounds = Object.fromEntries(getTags(event, "sound").slice(0, ITEM_LIMITS.sounds).map((t) => [t[1], cleanFile(t[2], t[3])]).filter((s) => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null));
     const rounds = [];
     for (const t of getTags(event, "rounds").slice(0, ITEM_LIMITS.sends)) {
@@ -9072,7 +9072,7 @@ ${roomName}`)));
         if (key === "reload" || key === "every")
           r[key] = Number(value);
       }
-      if (sends.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r))
+      if (sends2.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r))
         rounds.push(r);
     }
     const plays = {};
@@ -9104,7 +9104,7 @@ ${roomName}`)));
       // Named, and run by nothing yet: where it runs, and what it may ask for, is protocol/17-items.md.
       script: sc ? cleanFile(sc[1], sc[2]) : null,
       sounds: itemSounds,
-      sends,
+      sends: sends2,
       rounds,
       plays,
       effects: getTags(event, "effect").slice(0, ITEM_LIMITS.sends).map((t) => {
@@ -9116,7 +9116,7 @@ ${roomName}`)));
       tints: getTags(event, "tint").slice(0, ITEM_LIMITS.tints).map((t) => ({ slot: t[1] ?? "", label: cleanLine(t[2], ITEM_LIMITS.label), color: t[3] ?? "" })).filter((t, i, all) => PLAIN.test(t.slot) && t.label !== "" && HEX2.test(t.color) && all.findIndex((x) => x.slot === t.slot) === i),
       grips,
       carry: ITEM_CARRIES.includes(carryWord ?? "") ? carryWord : null,
-      muzzle: muzzle && itemPoint(muzzle) && nearItemBox(muzzle, box) && sends.length > 0 ? muzzle : null,
+      muzzle: muzzle && itemPoint(muzzle) && nearItemBox(muzzle, box) && sends2.length > 0 ? muzzle : null,
       license: cleanLine(tag2("license")?.[1], 40),
       at: Number.isInteger(event.created_at) ? event.created_at : 0
     };
@@ -9135,14 +9135,14 @@ ${roomName}`)));
     const width = max[0] - min[0];
     const height = max[1] - min[1];
     const length = max[2] - min[2];
-    const sends = (item.sends?.length ?? 0) > 0;
-    const saidMuzzle = sends ? item.muzzle ?? null : null;
-    const muzzle = sends ? saidMuzzle ?? [heldMm(cx), heldMm(min[1] + height * 0.7), heldMm(min[2])] : null;
+    const sends2 = (item.sends?.length ?? 0) > 0;
+    const saidMuzzle = sends2 ? item.muzzle ?? null : null;
+    const muzzle = sends2 ? saidMuzzle ?? [heldMm(cx), heldMm(min[1] + height * 0.7), heldMm(min[2])] : null;
     const saidGrips = (item.grips ?? []).slice(0, 2);
     if (saidGrips.length) {
       const grips = saidGrips.map((g) => ({ ...g, closed: closedOf(g) }));
       const carry = item.carry ?? (item.aim ? "aimed" : grips.length === 2 ? "front" : "side");
-      return { grips, carry, muzzle, guessed: !item.carry || sends && !saidMuzzle };
+      return { grips, carry, muzzle, guessed: !item.carry || sends2 && !saidMuzzle };
     }
     if (item.aim) {
       const long = length > 0.45;
@@ -18206,7 +18206,7 @@ ${e.o.says}`;
   var handedBy = (signer) => {
     let mine = handing.get(signer);
     if (!mine) {
-      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve() };
+      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve(), finished: null };
       handing.set(signer, mine = made);
       signer.onChange(() => {
         if (made.asked !== signer.pubkey) made.asked = null;
@@ -18217,7 +18217,142 @@ ${e.o.says}`;
     return mine;
   };
   var pause = (ms) => new Promise((done) => setTimeout(() => done(null), ms));
-  function publishWithRoom(signer, publish = publishEvent) {
+  var OWED_KEY = "nswp:bitrelay-owed";
+  var OWED = { most: 300, forMs: 30 * DAY_MS };
+  var deviceStore = () => {
+    try {
+      return globalThis.localStorage ?? null;
+    } catch {
+      return null;
+    }
+  };
+  var readOwed = (store2) => {
+    const all = {};
+    try {
+      const kept3 = JSON.parse(store2?.getItem(OWED_KEY) ?? "null");
+      for (const [who2, theirs] of Object.entries(kept3 && typeof kept3 === "object" ? kept3 : {})) {
+        if (!isHex64(who2) || !theirs || typeof theirs !== "object") continue;
+        const good = Object.entries(theirs).filter((e) => Array.isArray(e[1]) && isHex64(e[1][0]) && Number.isFinite(e[1][1]) && Number.isFinite(e[1][2]));
+        if (good.length) all[who2] = Object.fromEntries(good);
+      }
+    } catch {
+    }
+    return all;
+  };
+  var changeOwed = (store2, who2, change2) => {
+    const all = readOwed(store2);
+    const theirs = all[who2] ?? {};
+    if (!store2 || !change2(theirs)) return;
+    const left = Object.entries(theirs).filter(([, o]) => Date.now() - o[2] < OWED.forMs).sort((a, b) => b[1][2] - a[1][2]).slice(0, OWED.most);
+    if (left.length) all[who2] = Object.fromEntries(left);
+    else delete all[who2];
+    try {
+      if (Object.keys(all).length) store2.setItem(OWED_KEY, JSON.stringify(all));
+      else store2.removeItem(OWED_KEY);
+    } catch {
+    }
+  };
+  var owe = (store2, e) => changeOwed(store2, e.pubkey, (theirs) => {
+    const d = getTagValue(e, "d") ?? "";
+    const had = theirs[d];
+    if (had && (had[0] === e.id || had[1] > e.created_at)) return false;
+    theirs[d] = [e.id, e.created_at, Date.now()];
+    return true;
+  });
+  var paid = (store2, who2, id2) => changeOwed(store2, who2, (theirs) => {
+    const d = Object.keys(theirs).find((k) => theirs[k][0] === id2);
+    if (d === void 0) return false;
+    delete theirs[d];
+    return true;
+  });
+  var settles = (said3) => said3 === "ok" || /^rejected: (restricted|blocked|invalid):/.test(said3) && !/\btoday\b/i.test(said3);
+  function savesOwed(who2, store2 = deviceStore()) {
+    return new Set(Object.values(readOwed(store2)[who2] ?? {}).map((o) => o[0]));
+  }
+  var FINISH_AFTER_MS = 15e3;
+  var FETCH = { saves: 6, relays: 4, most: 12, ms: 8e3 };
+  async function finishSaves(s, publish, o) {
+    const who2 = s.pubkey;
+    if (!who2 || !s.canRelayPublish) return;
+    const mine = handedBy(s);
+    if (mine.finished === who2) return;
+    mine.finished = who2;
+    const goOn = () => s.pubkey === who2 && s.canRelayPublish && mine.unclaimed !== who2 && !(mine.spent?.who === who2 && Date.now() < mine.spent.until);
+    const ids = [...savesOwed(who2, o.store)].filter((id2) => !mine.records.has(id2));
+    if (!ids.length || !goOn()) return;
+    const own2 = await relaysOf(who2, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
+    const from = [...new Set([...own2, ...o.usual()].map((r) => cleanRelayUrl(r)).filter((r) => !!r && r !== BITRELAY))].slice(0, FETCH.most);
+    let unreached = 0;
+    for (let i = 0; i < ids.length && from.length; i += FETCH.saves) {
+      const some = ids.slice(i, i + FETCH.saves);
+      const found2 = /* @__PURE__ */ new Map();
+      const said3 = {};
+      for (const urls of [from.slice(0, FETCH.relays), from.slice(FETCH.relays)]) {
+        const left = some.filter((id2) => !found2.has(id2));
+        if (!left.length || !urls.length || !goOn()) continue;
+        const got = await o.query(urls, { ids: left, authors: [who2], kinds: [SAVE_KIND], limit: left.length }, FETCH.ms).catch(() => null);
+        for (const e of got?.events ?? []) if (left.includes(e.id) && e.pubkey === who2 && e.kind === SAVE_KIND && verifyEvent(e)) found2.set(e.id, e);
+        Object.assign(said3, got?.relays);
+      }
+      for (const id2 of some) {
+        if (!goOn()) return;
+        const event = found2.get(id2);
+        if (!event) {
+          if (surelyNone(said3, Date.now())) paid(o.store, who2, id2);
+          continue;
+        }
+        const turn2 = mine.last.then(async () => {
+          if (!goOn()) return null;
+          if (mine.records.has(id2)) return "elsewhere";
+          const now = { times: 1, said: mine.words };
+          mine.records.set(id2, now);
+          const answer2 = await s.relayPublish(event).catch(() => null);
+          if (answer2?.ok) now.said = "ok";
+          return answer2;
+        });
+        mine.last = Promise.race([turn2, pause(HAND_OVER_MS)]);
+        const answer = await turn2;
+        if (!answer) return;
+        if (answer === "elsewhere") continue;
+        if (answer.ok || answer.why === "full" || answer.why === "not-ours") paid(o.store, who2, id2);
+        else if (answer.why === "unclaimed") return void (s.pubkey === who2 && (mine.unclaimed = who2));
+        else if (answer.why === "limited") return void (s.pubkey === who2 && (mine.spent = { who: who2, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
+        else if (answer.said?.startsWith("rate-limited:")) return;
+        else if (answer.why === "offline") {
+          if (++unreached > 1) return;
+        } else if (answer.said && settles(`rejected: ${answer.said}`)) paid(o.store, who2, id2);
+      }
+    }
+  }
+  function publishWithRoom(signer, publish = publishEvent, room3 = {}) {
+    const store2 = room3.storage !== void 0 ? room3.storage : deviceStore();
+    const send = sendWithRoom(signer, publish);
+    if (Object.keys(readOwed(store2)).length && (room3.query || typeof document !== "undefined")) {
+      const later = (fn) => void setTimeout(fn, FINISH_AFTER_MS).unref?.();
+      later(() => {
+        const s = signer();
+        if (!s) return;
+        const go2 = () => void finishSaves(s, send, { query: room3.query ?? queryRelays, usual: room3.usual ?? (() => DEFAULT_RELAYS), store: store2 }).catch(() => {
+        });
+        go2();
+        let known = s.pubkey;
+        s.onChange(() => {
+          if (s.pubkey !== known && (known = s.pubkey)) later(go2);
+        });
+      });
+    }
+    return async (relays, event, timeoutMs, o = {}) => {
+      const s = signer();
+      const url = relays.find((r) => cleanRelayUrl(r) === BITRELAY);
+      if (!url || event.kind !== SAVE_KIND || !s?.canRelayPublish || s.pubkey !== event.pubkey) return send(relays, event, timeoutMs, o);
+      owe(store2, event);
+      const hear = (said3) => void (said3[url] !== void 0 && settles(said3[url]) && paid(store2, event.pubkey, event.id));
+      const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
+      hear(sent.relays);
+      return sent;
+    };
+  }
+  function sendWithRoom(signer, publish) {
     return async (relays, event, timeoutMs, o = {}) => {
       const url = relays.find((r) => cleanRelayUrl(r) === BITRELAY);
       const s = signer();
@@ -18300,7 +18435,6 @@ ${e.o.says}`;
     const query = opts.query ?? queryRelays;
     const usual = () => opts.relays ?? DEFAULT_RELAYS;
     const signer = () => (typeof opts.signer === "function" ? opts.signer() : opts.signer) ?? null;
-    const publish = publishWithRoom(signer, opts.publish ?? publishEvent);
     const store2 = (() => {
       if (opts.storage !== void 0) return opts.storage;
       try {
@@ -18309,6 +18443,7 @@ ${e.o.says}`;
         return null;
       }
     })();
+    const publish = publishWithRoom(signer, opts.publish ?? publishEvent, { ...opts.query ? { query } : {}, usual, storage: store2 });
     const keyFor = (who2, slot) => `nswp:save:${who2 ?? "guest"}:${slot}`;
     const time = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : void 0;
     const readLocal = (who2, slot) => {
@@ -20095,6 +20230,10 @@ ${e.o.says}`;
   function worldSaves() {
     return kept ?? (kept = createSaves({ signer: () => signerNamed() ? worldSigner() : null, onNews: (words2) => savesSay ? savesSay(words2) : void savesNews.push(words2) }));
   }
+  function worldPublish() {
+    return sends ?? (sends = publishWithRoom(() => signerNamed() ? worldSigner() : null));
+  }
+  var sends = null;
   var savesNews = [];
   var savesSay = null;
   var USE_OTHER_MS = 2e4;
@@ -20868,7 +21007,7 @@ ${e.o.says}`;
     let unwatch = null;
     let seeking2 = 0;
     let seekTimer;
-    let paid = false;
+    let paid2 = false;
     let lists2 = null;
     let listState = "none";
     let ownerBlocked = [];
@@ -20969,9 +21108,9 @@ ${e.o.says}`;
         if (!signer || !buyer) return shut(signer ? "signed-out" : "no-signer");
         if (inviteState === "reading" || listState === "reading") return;
         if (!isInvited(buyer)) return shut("not-invited");
-        if (!paid) return set("open", "");
+        if (!paid2) return set("open", "");
       }
-      if (!paid) {
+      if (!paid2) {
         if (lists2 && buyer && listState === "reading") return;
         return set("open", "");
       }
@@ -21093,7 +21232,7 @@ ${e.o.says}`;
       listings = cleanAccess(opts.listings ? [...opts.listings] : access.listings, access.sellers);
       const named2 = file?.worlds?.[access.d]?.access;
       const meant = opts.listings ? opts.listings.length > 0 : Array.isArray(named2) ? named2.length > 0 : named2 !== void 0;
-      paid = meant;
+      paid2 = meant;
       byInvitation = access.byInvitation;
       if ((access.keepers || byInvitation) && access.sellers.length) {
         lists2 = { root: access.keepers, subjects: access.sellers.map((key) => worldSubject(key, access.d)) };
@@ -21134,7 +21273,7 @@ ${e.o.says}`;
         if (inviteState === "unanswered" && !invited.length) return "This world is by invitation, and its owner's list of who is invited couldn't be read just now. It is being asked for again.";
         return "This world is by invitation, and its owner hasn't invited you.";
       }
-      if (byInvitation && (reason === "signed-out" || reason === "no-signer") && !paid) return reason === "signed-out" ? "This world is by invitation. Sign in, so it can see whether you are invited." : "This world is by invitation, and sign-in is done at a sign-in address: this world was given none for you.";
+      if (byInvitation && (reason === "signed-out" || reason === "no-signer") && !paid2) return reason === "signed-out" ? "This world is by invitation. Sign in, so it can see whether you are invited." : "This world is by invitation, and sign-in is done at a sign-in address: this world was given none for you.";
       const list = offerList();
       const firstUnread = [...unread.values()][0];
       const sale = list.length ? `Past here is for people who have bought it: ${list.map((o) => `${o.name}, ${o.words}`).join("; or ")}.` : `Past here is for people who have bought it. ${firstUnread ? unreadWords(firstUnread) : "What it costs is being read."}`;
@@ -21162,7 +21301,7 @@ ${e.o.says}`;
         return offerList();
       },
       get read() {
-        return !paid || offers3.size > 0 || unread.size > 0;
+        return !paid2 || offers3.size > 0 || unread.size > 0;
       },
       get until() {
         return state === "open" && held2 ? held2.expiresAt : null;
@@ -24456,7 +24595,7 @@ ${e.o.says}`;
         changed();
       }, Math.max(0, Math.min(2147e6, (ends - now()) * 1e3 + 50)));
     };
-    const paid = (thing) => {
+    const paid2 = (thing) => {
       if (!open3) return false;
       const note = o.note(thing);
       if (!note) return false;
@@ -24474,9 +24613,9 @@ ${word}`;
       return got;
     };
     return {
-      paid,
+      paid: paid2,
       shows(member, thing) {
-        if (!paid(thing)) return true;
+        if (!paid2(thing)) return true;
         const holder = member.identity;
         if (!holder) return false;
         const at = now();
@@ -65712,8 +65851,8 @@ void main() {
         if (said4 && o.me()) o.tell(said4);
         return;
       }
-      const sends = ask.ask === "send" ? item.sends.find((s) => s.name === ask.name) : void 0;
-      if (ask.ask !== "send" || !sends) return;
+      const sends2 = ask.ask === "send" ? item.sends.find((s) => s.name === ask.name) : void 0;
+      if (ask.ask !== "send" || !sends2) return;
       const r = item.rounds.find((x) => x.of === ask.name);
       const heldLoad = r ? loads.get(r.of) : void 0;
       if (r && heldLoad) {
@@ -65731,8 +65870,8 @@ void main() {
         moment("empty");
         return;
       }
-      const { from, dir } = aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
-      const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(sends.speed ?? ask.speed).toArray(), stick: sends.stick ?? ask.stick };
+      const { from, dir } = aim(sends2.lift ?? ask.lift, sends2.spread ?? ask.spread);
+      const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(sends2.speed ?? ask.speed).toArray(), stick: sends2.stick ?? ask.stick };
       const said3 = buildShot(shot);
       const read6 = said3 ? parseShot(said3) : null;
       if (!said3 || !read6) return;
@@ -67078,15 +67217,15 @@ void main() {
     let myHat = null;
     let wearTurn = Promise.resolve();
     const told = (item) => {
-      const paid = item ? d.ownPaid?.(item) : null;
-      if (!paid) return item;
-      return paid.proof && d.showsBought?.() !== false ? item : "";
+      const paid2 = item ? d.ownPaid?.(item) : null;
+      if (!paid2) return item;
+      return paid2.proof && d.showsBought?.() !== false ? item : "";
     };
     const sayProofs = () => {
       const proofs = [];
       for (const item of [mine, myHat?.item ?? ""]) {
-        const paid = item ? d.ownPaid?.(item) : null;
-        if (paid?.proof && told(item)) proofs.push(paid.proof);
+        const paid2 = item ? d.ownPaid?.(item) : null;
+        if (paid2?.proof && told(item)) proofs.push(paid2.proof);
       }
       session2?.setProofs(proofs);
     };
@@ -77081,7 +77220,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       overlay: makeOverlay(),
       presses: null
     };
-    const bag = createBag({ me, ...relays?.length ? { relays } : {} });
+    const bag = createBag({ me, publish: worldPublish(), ...relays?.length ? { relays } : {} });
     const selling = SELLING_OPEN ? createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null, me, open: true }) : void 0;
     setEngineSelling(selling ?? null);
     const bagging = addBagControls2(controls2, {

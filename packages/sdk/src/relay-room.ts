@@ -13,8 +13,12 @@
  *   first only. Full counts for that record: one that replaces an older one may still go. No more today is not asked
  *   again before midnight UTC, BitRelay's own day.
  * - One record at a time. Nothing waits for it where another relay has the record: what comes later goes to `onLate`.
+ * - A save that BitRelay hasn't said it has is remembered on the device, by its id, until it has. Where the page was
+ *   closed halfway, the next visit finds it on the person's other relays and hands it over, a while after the world has
+ *   loaded, saying nothing to anyone (`finishSaves`). `savesOwed` says which those are.
  */
-import { BITRELAY, cleanRelayUrl, publishEvent, RELAY_PICK, WRAP_KIND, type NostrEvent } from "@nswp/core";
+import { BITRELAY, cleanRelayUrl, DEFAULT_RELAYS, getTagValue, isHex64, publishEvent, queryRelays, RELAY_PICK, SAVE_KIND, verifyEvent, WRAP_KIND, type NostrEvent } from "@nswp/core";
+import { relaysOf, surelyNone } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
 
 /** How long one handed-over record holds up the next (and the answer, where nothing else took it). A later answer still counts. */
@@ -45,13 +49,15 @@ interface HandedOver {
   records: Map<string, { times: number; said: string }>;
   /** The record before this one, once it has been answered or given up on. */
   last: Promise<unknown>;
+  /** Whose saves of an earlier visit have been looked after in this one. */
+  finished: string | null;
 }
 /** One row for each signer, whoever sends: saves and a page's own records take turns in it. */
 const handing = new WeakMap<WorldSigner, HandedOver>();
 const handedBy = (signer: WorldSigner): HandedOver => {
   let mine = handing.get(signer);
   if (!mine) {
-    const made: HandedOver = { asked: null, words: ASKED, unclaimed: null, spent: null, records: new Map(), last: Promise.resolve() };
+    const made: HandedOver = { asked: null, words: ASKED, unclaimed: null, spent: null, records: new Map(), last: Promise.resolve(), finished: null };
     handing.set(signer, (mine = made));
     // Signed out, or someone else: what was learned was theirs.
     signer.onChange(() => {
@@ -64,11 +70,192 @@ const handedBy = (signer: WorldSigner): HandedOver => {
 };
 const pause = (ms: number) => new Promise<null>((done) => setTimeout(() => done(null), ms));
 
+// ---- The saves BitRelay hasn't said it has, on this device: by person, and by the save's address, the newest there.
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+/** One owed: its id, its own time (s), and when it was noted (ms). */
+type Owed = [id: string, at: number, noted: number];
+const OWED_KEY = "nswp:bitrelay-owed";
+/** The most that are remembered for a person, the latest noted; and for how long. */
+const OWED = { most: 300, forMs: 30 * DAY_MS } as const;
+const deviceStore = (): Store | null => {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+const readOwed = (store: Store | null): Record<string, Record<string, Owed>> => {
+  const all: Record<string, Record<string, Owed>> = {};
+  try {
+    const kept = JSON.parse(store?.getItem(OWED_KEY) ?? "null") as unknown;
+    for (const [who, theirs] of Object.entries(kept && typeof kept === "object" ? kept : {})) {
+      if (!isHex64(who) || !theirs || typeof theirs !== "object") continue;
+      const good = Object.entries(theirs as Record<string, unknown>).filter((e): e is [string, Owed] => Array.isArray(e[1]) && isHex64(e[1][0]) && Number.isFinite(e[1][1]) && Number.isFinite(e[1][2]));
+      if (good.length) all[who] = Object.fromEntries(good);
+    }
+  } catch {
+    /* none that can be read */
+  }
+  return all;
+};
+/** Read afresh each time: another tab of this world writes here too. */
+const changeOwed = (store: Store | null, who: string, change: (theirs: Record<string, Owed>) => boolean): void => {
+  const all = readOwed(store);
+  const theirs = all[who] ?? {};
+  if (!store || !change(theirs)) return;
+  const left = Object.entries(theirs)
+    .filter(([, o]) => Date.now() - o[2] < OWED.forMs)
+    .sort((a, b) => b[1][2] - a[1][2])
+    .slice(0, OWED.most);
+  if (left.length) all[who] = Object.fromEntries(left);
+  else delete all[who];
+  try {
+    if (Object.keys(all).length) store.setItem(OWED_KEY, JSON.stringify(all));
+    else store.removeItem(OWED_KEY);
+  } catch {
+    /* no room to note it in: the other relays have it */
+  }
+};
+const owe = (store: Store | null, e: NostrEvent) =>
+  changeOwed(store, e.pubkey, (theirs) => {
+    const d = getTagValue(e, "d") ?? "";
+    const had = theirs[d];
+    if (had && (had[0] === e.id || had[1] > e.created_at)) return false;
+    theirs[d] = [e.id, e.created_at, Date.now()];
+    return true;
+  });
+const paid = (store: Store | null, who: string, id: string) =>
+  changeOwed(store, who, (theirs) => {
+    const d = Object.keys(theirs).find((k) => theirs[k]![0] === id);
+    if (d === undefined) return false;
+    delete theirs[d];
+    return true;
+  });
+/**
+ * Whether what BitRelay said of a save settles it. It has it, or it never will as it is: deleted by its author, or not
+ * well made. Full settles it too: the page is told, and making room is the page's to do. What was handed over later by
+ * itself would take the room it made for the next save.
+ */
+const settles = (said: string): boolean => said === "ok" || (/^rejected: (restricted|blocked|invalid):/.test(said) && !/\btoday\b/i.test(said));
+
+/**
+ * The person's saves of this world that BitRelay hasn't said it has, by id: for a page that tells them where a save is.
+ * As this device knows it: one left halfway in an earlier visit is among them until it has been handed over.
+ */
+export function savesOwed(who: string, store: Pick<Storage, "getItem"> | null = deviceStore()): Set<string> {
+  return new Set(Object.values(readOwed(store as Store | null)[who] ?? {}).map((o) => o[0]));
+}
+
+export interface RoomOptions {
+  /** For tests: how relays are asked, which the usual ones are, and where the device's note is kept. */
+  query?: typeof queryRelays;
+  usual?: () => string[];
+  storage?: Store | null;
+}
+
+/** So long after the page began to save, or after they signed in, before an earlier visit's saves are looked after. */
+export const FINISH_AFTER_MS = 15_000;
+/** So many saves are fetched at once, from so many relays first: one can be 45 KB. */
+const FETCH = { saves: 6, relays: 4, most: 12, ms: 8000 } as const;
+
+/** Hand over what BitRelay still lacks of an earlier visit's saves. Ends by itself where asking more would be in vain today. */
+async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { query: typeof queryRelays; usual: () => string[]; store: Store | null }): Promise<void> {
+  const who = s.pubkey;
+  if (!who || !s.canRelayPublish) return;
+  const mine = handedBy(s);
+  if (mine.finished === who) return;
+  mine.finished = who;
+  const goOn = () => s.pubkey === who && s.canRelayPublish && mine.unclaimed !== who && !(mine.spent?.who === who && Date.now() < mine.spent.until);
+  // What this visit sent has its own answer coming.
+  const ids = [...savesOwed(who, o.store)].filter((id) => !mine.records.has(id));
+  if (!ids.length || !goOn()) return;
+  const own = await relaysOf(who, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
+  const from = [...new Set([...own, ...o.usual()].map((r) => cleanRelayUrl(r)).filter((r): r is string => !!r && r !== BITRELAY))].slice(0, FETCH.most);
+  let unreached = 0;
+  for (let i = 0; i < ids.length && from.length; i += FETCH.saves) {
+    const some = ids.slice(i, i + FETCH.saves);
+    const found = new Map<string, NostrEvent>();
+    const said: Record<string, string> = {};
+    for (const urls of [from.slice(0, FETCH.relays), from.slice(FETCH.relays)]) {
+      const left = some.filter((id) => !found.has(id));
+      if (!left.length || !urls.length || !goOn()) continue;
+      const got: Awaited<ReturnType<typeof queryRelays>> | null = await o.query(urls, { ids: left, authors: [who], kinds: [SAVE_KIND], limit: left.length }, FETCH.ms).catch(() => null);
+      for (const e of got?.events ?? []) if (left.includes(e.id) && e.pubkey === who && e.kind === SAVE_KIND && verifyEvent(e)) found.set(e.id, e);
+      Object.assign(said, got?.relays);
+    }
+    for (const id of some) {
+      if (!goOn()) return;
+      const event = found.get(id);
+      if (!event) {
+        // A newer one stands in its place, or no relay ever had it: then the page that made it sends it again itself.
+        if (surelyNone(said, Date.now())) paid(o.store, who, id);
+        continue;
+      }
+      // In the same line as what the person saves now, and holding that up no longer than another would.
+      const turn = mine.last.then(async () => {
+        if (!goOn()) return null;
+        // Handed over meanwhile, by a page that read it: its answer comes there.
+        if (mine.records.has(id)) return "elsewhere" as const;
+        const now = { times: 1, said: mine.words };
+        mine.records.set(id, now);
+        const answer = await s.relayPublish(event).catch(() => null);
+        if (answer?.ok) now.said = "ok";
+        return answer;
+      });
+      mine.last = Promise.race([turn, pause(HAND_OVER_MS)]);
+      const answer = await turn;
+      if (!answer) return;
+      if (answer === "elsewhere") continue;
+      if (answer.ok || answer.why === "full" || answer.why === "not-ours") paid(o.store, who, id);
+      else if (answer.why === "unclaimed") return void (s.pubkey === who && (mine.unclaimed = who));
+      else if (answer.why === "limited") return void (s.pubkey === who && (mine.spent = { who, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
+      // Another time, then: too many this hour, or BitRelay can't be reached.
+      else if (answer.said?.startsWith("rate-limited:")) return;
+      else if (answer.why === "offline") {
+        if (++unreached > 1) return;
+      } else if (answer.said && settles(`rejected: ${answer.said}`)) paid(o.store, who, id);
+    }
+  }
+}
+
 /**
  * `publishEvent`, with BitRelay's room for the person signed in: called the same way and answering the same, so it can
- * be given wherever a `publish` is taken (`sendWell`, `createSaves`).
+ * be given wherever a `publish` is taken (`sendWell`, `createSaves`). A page's own signer is given by `worldPublish()`
+ * (ui/identity.ts).
  */
-export function publishWithRoom(signer: () => WorldSigner | null | undefined, publish: typeof publishEvent = publishEvent): typeof publishEvent {
+export function publishWithRoom(signer: () => WorldSigner | null | undefined, publish: typeof publishEvent = publishEvent, room: RoomOptions = {}): typeof publishEvent {
+  const store = room.storage !== undefined ? room.storage : deviceStore();
+  const send = sendWithRoom(signer, publish);
+  // Nothing is begun, and no signer asked for, where this device owes nothing. Outside a browser only with the caller's
+  // own way to ask: a test or a script reaches no relay by this.
+  if (Object.keys(readOwed(store)).length && (room.query || typeof document !== "undefined")) {
+    const later = (fn: () => void) => void (setTimeout(fn, FINISH_AFTER_MS) as { unref?: () => void }).unref?.();
+    later(() => {
+      const s = signer();
+      if (!s) return;
+      const go = () => void finishSaves(s, send, { query: room.query ?? queryRelays, usual: room.usual ?? (() => DEFAULT_RELAYS), store }).catch(() => {});
+      go();
+      // They sign in, or change who is signed in, after that.
+      let known = s.pubkey;
+      s.onChange(() => {
+        if (s.pubkey !== known && (known = s.pubkey)) later(go);
+      });
+    });
+  }
+  return async (relays, event, timeoutMs, o = {}) => {
+    const s = signer();
+    const url = relays.find((r) => cleanRelayUrl(r) === BITRELAY);
+    if (!url || event.kind !== SAVE_KIND || !s?.canRelayPublish || s.pubkey !== event.pubkey) return send(relays, event, timeoutMs, o);
+    // Noted before it goes: the page may be closed at any moment.
+    owe(store, event);
+    const hear = (said: Record<string, string>) => void (said[url] !== undefined && settles(said[url]!) && paid(store, event.pubkey, event.id));
+    const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
+    hear(sent.relays);
+    return sent;
+  };
+}
+
+function sendWithRoom(signer: () => WorldSigner | null | undefined, publish: typeof publishEvent): typeof publishEvent {
   return async (relays, event, timeoutMs, o = {}) => {
     const url = relays.find((r) => cleanRelayUrl(r) === BITRELAY);
     const s = signer();
