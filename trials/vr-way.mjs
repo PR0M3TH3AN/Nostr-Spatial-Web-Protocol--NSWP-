@@ -3,7 +3,7 @@
 //   - You says "Use BitLogin inside VR: on";
 //   - a careful ask (saving a file) comes back as BitLogin's question, and the flat menu comes up on its own tab,
 //     "BitLogin asks", in BitLogin's words and amounts, with no window opened;
-//   - the press that says yes isn't there for the first 0.9 s; a real mouse press on it afterwards answers, and the
+//   - a yes pressed in the first 0.9 s isn't taken, and neither answer moves; a real mouse press afterwards answers, and the
 //     signer hears `confirmed` no sooner than 0.9 s after it put the question; what it then says is what was asked for;
 //   - BitLogin's words where it says no are said, and "Open BitLogin's own page" is offered;
 //   - in a made-up Quest 3 (iwer), the same ask doesn't end the session: the question is in the headset's menu, and
@@ -153,7 +153,9 @@ try {
     const look = () => {
       const c = signer.confirming;
       const s = window.__nswpTest.controls.view().sections.find((x) => x.id === "bl-asks");
-      if (c && s) window.__seen.push({ after: Date.now() - c.shown, yes: s.items.some((i) => i.label === "Save it") });
+      if (!c || !s) return;
+      window.__seen.push({ after: Date.now() - c.shown, rows: s.items.map((i) => i.id).join() });
+      if (Date.now() - c.shown < 600) window.__nswpTest.controls.run("bitlogin-asks-yes");
     };
     window.__seenTimer = setInterval(look, 25);
     window.__saved = signer.saveFile({ name: "notes.txt", type: "text/plain", bytes: new Uint8Array([1, 2, 3]), private: true });
@@ -161,13 +163,13 @@ try {
   const shown = await until(asksTab, 5000);
   check("the question comes up on its own tab, BitLogin asks", shown?.card?.tag === "BitLogin asks" && shown.card.title === "Save notes.txt to your files", shown);
   check("with BitLogin's amounts as it read them", shown?.card?.sub === "3 bytes · kept private", shown?.card);
-  await until(() => page.evaluate(() => window.__seen.some((x) => x.yes)), 5000);
+  await until(() => page.evaluate(() => window.__seen.some((x) => x.after >= 1000)), 5000);
   const seen = await page.evaluate(() => (clearInterval(window.__seenTimer), window.__seen));
-  check("the press that says yes isn't there at first: offered no sooner than 0.9 s after the question was shown", seen.some((x) => x.yes) && seen.every((x) => !x.yes || x.after >= 900), { soonest: seen.find((x) => x.yes), before: seen.filter((x) => x.after < 900).length });
+  check("a yes pressed sooner than 0.9 s isn't taken, and neither answer comes in later or moves", seen.some((x) => x.after < 600) && seen.some((x) => x.after >= 1000) && new Set(seen.map((x) => x.rows)).size === 1, { rows: [...new Set(seen.map((x) => x.rows))], soonest: seen[0]?.after });
   const yes = hud.getByRole("button", { name: "Save it" }).first();
   check("the flat menu is open on it", await until(() => page.evaluate(() => !!window.__nswpTest.hud && document.querySelector("nswp-hud") !== null), 3000), null);
   const visible = await until(() => yes.isVisible(), 5000);
-  check("after a moment it is, in the flat menu", !!visible, await asksTab());
+  check("it is there, in the flat menu", !!visible, await asksTab());
   const box = await yes.boundingBox();
   if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const press = await until(() => asked.find((a) => a.t === "confirmed"), 5000);

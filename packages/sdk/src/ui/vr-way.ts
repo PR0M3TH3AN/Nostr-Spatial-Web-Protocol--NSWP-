@@ -272,9 +272,7 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
         },
       });
     });
-    // The menu comes up on the question, and the press that says yes is offered once the guard has passed.
     controls.signal(`show:${VR_ASKS_TAB}`);
-    setTimeout(() => controls.signal("signer"), VR_CONFIRM.guardMs + 20);
   };
   signer.onChange(() => {
     lay();
@@ -306,11 +304,12 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
         const c = up();
         return c ? vrYesWords(c) : "";
       },
-      // Not there until 0.9 s after the question came up, and not taken sooner either.
-      hidden: () => !up() || up()!.what === "pick" || !ready(),
+      // There from the first, beside the no, so that neither answer moves: one coming in later would stand where the no had been,
+      // under a press meant for it. Not taken sooner than 0.9 s after the question came up.
+      hidden: () => !up() || up()!.what === "pick",
       act: () => {
         const c = up();
-        if (!signer.confirm(true, undefined, c?.what === "allow" ? allowingAs(c) : undefined)) controls.say("A moment: press again.");
+        if (!ready() || !signer.confirm(true, undefined, c?.what === "allow" ? allowingAs(c) : undefined)) controls.say("A moment: press again.");
       },
     },
     {

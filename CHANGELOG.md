@@ -44,6 +44,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   shows them with name and picture, a press leaves one out, and nothing goes up before you say so. The world that is open keeps its name, and **Save to account** goes
   on with it. **Not now** leaves a quiet row. What you had stays on the device.
 - **Forge: a save right after opening a world goes through**, also when the world's save before that was just reaching the account.
+- **BitLogin's question in the menu: its two answers stay where they are.** The yes stands beside the no from the start. It used to come in after 0.9 seconds and
+  move the no. A yes pressed sooner than that still isn't taken, and the menu says to press again.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.
