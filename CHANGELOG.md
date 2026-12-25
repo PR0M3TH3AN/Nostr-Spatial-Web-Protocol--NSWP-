@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Look at your wrist … to find your menu" isn't said while the menu is open** (`packages/sdk/src/arm-hint.ts`, `console.ts`). On somebody's first visit in
+  a headset the note about moving brings the menu up by itself, and the line on how to find it could show over it. It now waits until the menu has been
+  put away, and goes if a menu opens while it is up. Somebody who opened the menu by the arch still never hears it. In Godot it waits too.
+
 ## 0.183.0
 
 - **The kit's plugin, cut for kit 0.183.0** (`plugins/bitportal-kit/`, version 0.183.0): nothing in it changed since kit 0.182.0, so there is nothing new to publish.

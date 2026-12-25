@@ -433,6 +433,8 @@ export function createConsole(
     if (open === next && mount === where) return;
     if (!next) sm.away();
     if (open !== next) controls.signal(next ? "menuOpen" : "menuClose");
+    // The menu is in front of them: no line on how to find it.
+    if (next) said.hush(FIND_ARM_LINE);
     open = next;
     mount = where;
     staysNear = false;
@@ -533,6 +535,8 @@ export function createConsole(
     }
     const now = performance.now() / 1000;
     lookAtBoards(now);
+    // A menu that came by itself (the first-time note) or by a button: the waiting begins again once it is put away.
+    if (open) return armHint.away();
     if (!armHint.frame(now, !!readBoard, !!said.showing)) return;
     armFound();
     controls.say(FIND_ARM_LINE);

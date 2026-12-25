@@ -143,6 +143,34 @@ describe("in the console", () => {
     expect(kept.get(FOUND_ARM)).toBe("1");
   });
 
+  it("waits while a menu is open that they didn't open by the arch, and comes soon after it is put away", () => {
+    const v = visit(() => []);
+    v.controls.signal("show:moving"); // the first note brings the menu up by itself
+    expect(v.con.open).toBe(true);
+    v.pass(40);
+    expect(v.con.saying).toBe("");
+    expect(kept.has(FOUND_ARM)).toBe(false); // leaving now, it is heard next time
+    v.con.setOpen(false);
+    v.pass(0.3);
+    expect(v.con.saying).toBe("");
+    v.pass(0.7);
+    expect(v.con.saying).toBe(FIND_ARM_LINE);
+  });
+
+  it("goes as a menu opens, however it opens; another line stays", () => {
+    const v = visit(() => []);
+    v.pass(1);
+    expect(v.con.saying).toBe(FIND_ARM_LINE);
+    v.con.setOpen(true);
+    expect(v.con.saying).toBe("");
+    v.pass(0.1);
+    expect(v.line().visible).toBe(false);
+    v.con.setOpen(false);
+    v.controls.say("Saved.");
+    v.con.setOpen(true);
+    expect(v.con.saying).toBe("Saved.");
+  });
+
   /** The painted part's upper edge, and how tall the painted part is at most (three rows), in metres. */
   const upper = (line: THREE.Object3D) => {
     const mesh = line as THREE.Mesh<THREE.PlaneGeometry>;

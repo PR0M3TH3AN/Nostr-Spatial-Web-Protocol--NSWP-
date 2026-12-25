@@ -24100,10 +24100,17 @@ ${e.o.says}`;
   var sayArmBar = (wide) => void (armBar = wide);
   var saidArm = false;
   var handsControls;
+  var menuIsUp = false;
+  var stopHearingMenu;
   function meetHands(controls2, arrivedIntense = false) {
     keeper?.dispose();
     starts.clear();
     handsControls = controls2;
+    stopHearingMenu?.();
+    menuIsUp = false;
+    stopHearingMenu = controls2?.onSignal((name) => {
+      if (name === "menuOpen" || name === "menuClose") menuIsUp = name === "menuOpen";
+    });
     keeper = keepComfort({
       ...controls2 ? { controls: controls2 } : {},
       ...arrivedIntense ? { arrivedIntense: true } : {},
@@ -24197,7 +24204,7 @@ ${e.o.says}`;
     return JSON.stringify(answer);
   }
   function tellOfArm() {
-    if (saidArm || !handsControls) return;
+    if (saidArm || menuIsUp || !handsControls) return;
     saidArm = true;
     try {
       if (localStorage.getItem(FOUND_ARM)) return;
