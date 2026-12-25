@@ -108,7 +108,9 @@ button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-spa
 button small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: .85em; font-weight: 500; color: var(--soft); }
 button.main { font-weight: 650; border-color: var(--strong); }
 button:hover:not(:disabled), button:focus-visible, textarea:focus-visible { border-color: var(--ink); outline: 0; box-shadow: 0 0 0 1px var(--ink); }
-button:disabled { opacity: .45; cursor: default; }`;
+button:disabled { opacity: .45; cursor: default; }
+/* A small phone: no more than half of it is the card's. The box still grows by its corner. */
+@media (max-height: 700px) { section { gap: 6px; } textarea { height: 48px; min-height: 48px; } }`;
   // A constructed stylesheet, not a <style> element: a strict content security policy refuses inline styles, and the
   // card then stands unseen behind the world while the pen has the presses (BitPortal's own room, kit 0.181.0).
   try {

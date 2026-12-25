@@ -633,8 +633,9 @@ const parts = {
     await v.tap([700, 330]);
     check("desk, intense: a press is a pin, and the mouse stays free", (await v.comments()).kept.length === 1 && !(await holds()), await v.comments());
     await v.pressCard("Throw away");
+    await v.page.waitForTimeout(700); // the second half of a double press ends nothing
     await v.page.mouse.click(400, 300);
-    check("desk, intense: put away, the next press on the view takes the mouse again", !!(await v.until(holds)), null);
+    check("desk, intense: thrown away, the next press on the view takes the mouse again", !!(await v.until(holds)), null);
     v.clean();
     await v.ctx.close();
   },
