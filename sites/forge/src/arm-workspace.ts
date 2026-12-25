@@ -304,7 +304,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         const k = i.id;
         if (skip.test(k) || isStepRow(k)) continue;
         if (k === "fg-continue" || k === "fg-blank") {
-          add("Draft", i);
+          add("Last time", i);
           continue;
         }
         if (root) {
@@ -348,7 +348,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         add(group, i);
       }
       const order = [
-        "Draft",
+        "Last time",
         ...skyGroups,
         riverGroup,
         pondGroup,
