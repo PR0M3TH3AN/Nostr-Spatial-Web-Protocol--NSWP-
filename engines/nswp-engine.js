@@ -14871,6 +14871,8 @@ ${e.o.says}`;
     } catch {
     }
   }
+  var SAYS_KEPT = 6;
+  var SAYS_OF_PRESS = 5e3;
   var LOADING_WORDS = 80;
   var SAY_STAYS = { least: 4200, most: 1e4, easy: 60, each: 70 };
   var sayWhole = (text2, more) => {
@@ -15051,6 +15053,22 @@ ${e.o.says}`;
     let menuOf = "kit";
     const worldTabs = () => worldTile && !worldTile.press ? worldTile.tabs ?? [] : [];
     let offers3 = null;
+    let saysHeld = 0;
+    let running = 0;
+    let pressedAt = 0;
+    let keptSays = [];
+    let nextSay = null;
+    const sayKept = () => {
+      if (nextSay !== null || saysHeld > 0) return;
+      const next = keptSays.shift();
+      if (!next) return;
+      for (const fn of sayers) fn(next.text, next.more, next.how);
+      if (!keptSays.length) return;
+      nextSay = setTimeout(() => {
+        nextSay = null;
+        sayKept();
+      }, sayStays(sayWhole(next.text, next.more)));
+    };
     const controls2 = {
       get theme() {
         return theme;
@@ -15175,15 +15193,35 @@ ${e.o.says}`;
         detail = next;
         changed();
       },
-      say(text2, more) {
-        for (const fn of sayers) fn(text2, more || void 0);
+      say(text2, more, how) {
+        if (saysHeld > 0 && !how?.now && !(running > 0 && performance.now() - pressedAt < SAYS_OF_PRESS)) {
+          const same = (x) => x.text === text2 && x.more === more;
+          keptSays = [...keptSays.filter((x) => !same(x)), { text: text2, ...more ? { more } : {}, ...how ? { how } : {} }].slice(-SAYS_KEPT);
+          return;
+        }
+        for (const fn of sayers) fn(text2, more || void 0, how);
+      },
+      holdSays() {
+        saysHeld++;
+        let held2 = true;
+        return () => {
+          if (!held2) return;
+          held2 = false;
+          saysHeld--;
+          sayKept();
+        };
       },
       run(id2, typed, file) {
         const a = actions.find((x) => x.id === id2);
         if (!a || a.hidden?.() || a.kind === "line") return false;
         for (const fn of signals) fn("press");
+        running++;
+        pressedAt = performance.now();
         void Promise.resolve().then(() => a.kind === "file" ? a.act(void 0, file) : a.act(a.kind === "field" || a.kind === "slider" ? typed : void 0)).catch(() => {
-        }).finally(changed);
+        }).finally(() => {
+          running--;
+          changed();
+        });
         return true;
       },
       setTheme(patch, keep8 = false) {
@@ -68619,6 +68657,10 @@ void main() {
         swapTo(heldSide === "right" ? "left" : "right");
       },
       holdOwn(thing, how, does = {}) {
+        const item = mine;
+        const tints = mineTints;
+        const world2 = own3;
+        const before = !does.back || !item && !world2 ? null : { name: item && d.items?.known(item)?.title || "" };
         if (mine) void this.setHolding("");
         releaseOwn();
         const mineNow = { thing, how, does };
@@ -68631,8 +68673,16 @@ void main() {
           get side() {
             return heldSide;
           },
-          release() {
-            if (own3 === mineNow) releaseOwn();
+          before,
+          release: () => {
+            if (own3 !== mineNow) return;
+            releaseOwn();
+            if (!before) return;
+            if (item) return void this.setHolding(item, tints);
+            own3 = world2;
+            inHand = -2;
+            placeMine();
+            changed();
           }
         };
       },
@@ -70572,7 +70622,7 @@ void main() {
       view: () => controls2.view(),
       subscribe: (fn) => controls2.subscribe(fn),
       run: (id2, typed, file) => controls2.run(id2, typed, file),
-      say: (text2, more) => controls2.say(text2, more),
+      say: (text2, more, how) => controls2.say(text2, more, how),
       onSay: (fn) => controls2.onSay(fn),
       signal: (name2) => controls2.signal(name2),
       onSignal: (fn) => controls2.onSignal(fn),
@@ -78286,9 +78336,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     let reloadingForMic = false;
     let last = offline ? "This workspace is private." : invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
-    const tell2 = (text2, more) => {
+    const tell2 = (text2, more, how) => {
       last = sayWhole(text2, more);
-      controls2.say(text2, more);
+      controls2.say(text2, more, how);
     };
     const status = () => {
       const s = presence3.session;
@@ -78744,7 +78794,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         });
       }
       for (const m of here) {
-        if (m.recording && !recorders.has(m.pubkey)) controls2.say(`${m.name} is recording what they see.`);
+        if (m.recording && !recorders.has(m.pubkey)) controls2.say(`${m.name} is recording what they see.`, void 0, { now: true });
         if (m.recording) recorders.add(m.pubkey);
         else recorders.delete(m.pubkey);
       }
@@ -79168,7 +79218,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const early2 = 2500 - performance.now();
           if (early2 > 0) await new Promise((done) => setTimeout(done, early2));
           const said3 = carriedLine(carriedSaid(carried2, word, lent), heard);
-          tell2(said3.line, said3.more);
+          tell2(said3.line, said3.more, heard ? { now: true } : void 0);
         } catch (err) {
           const why = `${carried2.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
           if (/Sign in, then join\.$/.test(why)) {

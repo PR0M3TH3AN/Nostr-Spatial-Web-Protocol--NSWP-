@@ -535,7 +535,13 @@ export interface Controls {
    * press beside it that shows the rest in place (the room's notice: "You are in the room", and More). So a long
    * notice takes one line of the menu's strip, and never pushes a tab's rows out of sight.
    */
-  say(text: string, more?: string): void;
+  say(text: string, more?: string, how?: SayHow): void;
+  /**
+   * Keep the lines said back while something that must be read is up (a purchase, buy-card.ts): what is said meanwhile
+   * is said once every hold is let go, each for as long as it always is. At once all the same: what a press of theirs
+   * in the menu brings, and what is marked `now`. Returns how to let go.
+   */
+  holdSays(): () => void;
   /**
    * The world is still loading, though the visitor is in it: a slim line in the HUD and the headset console says so,
    * in the world's own words (plain text, at most 80 characters) and with how far along it is (0 to 1) where it can
@@ -613,7 +619,7 @@ export interface Controls {
   /** Be told when something changed: a new action, the theme, the target. Returns how to stop being told. */
   subscribe(fn: () => void): () => void;
   /** Be told when there is something to say: the line, and the rest behind More where there is one. */
-  onSay(fn: (text: string, more?: string) => void): () => void;
+  onSay(fn: (text: string, more?: string, how?: SayHow) => void): () => void;
   /**
    * Say that something happened, by a short name: a control was pressed
    * (`press`, which `run` says itself), the menu opened, a room was joined.
@@ -780,6 +786,19 @@ function savePins(pins: string[]): void {
   }
 }
 
+/** How a line is said (`Controls.say`). */
+export interface SayHow {
+  /** What they need at once: their microphone came on, somebody records. Said also while lines are held back (`holdSays`). */
+  now?: true;
+  /** In a headset, in letters as large as a card's: that something they paid for is theirs. */
+  large?: true;
+}
+
+/** The most lines kept back while they are held: the newest. */
+const SAYS_KEPT = 6;
+/** For how long after a press of theirs in the menu a line counts as its answer, in milliseconds. */
+const SAYS_OF_PRESS = 5000;
+
 /** The most a world's words about what is loading may be: they share a line with how far along it is. */
 const LOADING_WORDS = 80;
 /** A world's word that it is still loading, as the console shows it: plain text, one line, a fraction or none. */
@@ -869,7 +888,7 @@ export function createControls(opts: ControlsOptions): Controls {
   for (const s of opts.sections ?? []) addSection(s);
   const actions: UiAction[] = [];
   const listeners = new Set<() => void>();
-  const sayers = new Set<(text: string, more?: string) => void>();
+  const sayers = new Set<(text: string, more?: string, how?: SayHow) => void>();
   const signals = new Set<(name: string) => void>();
   let covered: ControlsCover = { top: 0, bottom: 0, left: 0, right: 0 };
   let movingAs: ControlsMoving = "casual";
@@ -1042,6 +1061,24 @@ export function createControls(opts: ControlsOptions): Controls {
 
   /** The place's offers, made the first time one is (offer.ts). */
   let offers: ((o: PlaceOffer) => PlaceOffered) | null = null;
+  // Lines said while they are held back (`holdSays`), oldest first; and how many of the menu's own presses are under way.
+  let saysHeld = 0;
+  let running = 0;
+  let pressedAt = 0;
+  let keptSays: { text: string; more?: string; how?: SayHow }[] = [];
+  let nextSay: ReturnType<typeof setTimeout> | null = null;
+  /** One after the other: in a headset a new line takes the last one's place. */
+  const sayKept = () => {
+    if (nextSay !== null || saysHeld > 0) return;
+    const next = keptSays.shift();
+    if (!next) return;
+    for (const fn of sayers) fn(next.text, next.more, next.how);
+    if (!keptSays.length) return;
+    nextSay = setTimeout(() => {
+      nextSay = null;
+      sayKept();
+    }, sayStays(sayWhole(next.text, next.more)));
+  };
   const controls: Controls = {
     get theme() {
       return theme;
@@ -1169,18 +1206,38 @@ export function createControls(opts: ControlsOptions): Controls {
       detail = next;
       changed();
     },
-    say(text, more) {
-      for (const fn of sayers) fn(text, more || undefined);
+    say(text, more, how) {
+      if (saysHeld > 0 && !how?.now && !(running > 0 && performance.now() - pressedAt < SAYS_OF_PRESS)) {
+        const same = (x: (typeof keptSays)[number]) => x.text === text && x.more === more;
+        keptSays = [...keptSays.filter((x) => !same(x)), { text, ...(more ? { more } : {}), ...(how ? { how } : {}) }].slice(-SAYS_KEPT);
+        return;
+      }
+      for (const fn of sayers) fn(text, more || undefined, how);
+    },
+    holdSays() {
+      saysHeld++;
+      let held = true;
+      return () => {
+        if (!held) return;
+        held = false;
+        saysHeld--;
+        sayKept();
+      };
     },
     run(id, typed, file) {
       const a = actions.find((x) => x.id === id);
       // A line is read, never pressed: nothing runs it, by a key, a click or a ray.
       if (!a || a.hidden?.() || a.kind === "line") return false;
       for (const fn of signals) fn("press");
+      running++;
+      pressedAt = performance.now();
       void Promise.resolve()
         .then(() => (a.kind === "file" ? a.act(undefined, file) : a.act(a.kind === "field" || a.kind === "slider" ? typed : undefined)))
         .catch(() => {})
-        .finally(changed);
+        .finally(() => {
+          running--;
+          changed();
+        });
       return true;
     },
     setTheme(patch, keep = false) {

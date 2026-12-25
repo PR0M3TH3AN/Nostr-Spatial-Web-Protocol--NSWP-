@@ -77,6 +77,26 @@ describe("a world's own held thing", () => {
     expect(reloads).toEqual([1]);
   });
 
+  it("gives back what they held before as a thing they only tried is let go, and nothing where they let it go themselves", async () => {
+    const presence = await make();
+    const empty = presence.holdOwn(new THREE.Group(), how, { back: true });
+    expect(empty.before).toBeNull();
+    empty.release();
+    expect(presence.holdsAnything).toBe(false);
+    const lantern = presence.holdOwn(new THREE.Group(), how, { second: "Put it away" });
+    // Only where it is asked for: another thing taken for good takes the hand.
+    expect(lantern.before).toBeNull();
+    const tried = presence.holdOwn(new THREE.Group(), how, { second: "Put it back", back: true });
+    expect([tried.before, presence.heldDoes?.second]).toEqual([{ name: "" }, "Put it back"]);
+    tried.release();
+    expect([presence.holdsAnything, presence.heldDoes?.second]).toEqual([true, "Put it away"]);
+    // It is the lantern's own hold again.
+    tried.release();
+    expect(presence.holdsAnything).toBe(true);
+    lantern.release();
+    expect(presence.holdsAnything).toBe(false);
+  });
+
   it("says nothing of presses it hasn't got, and a second hold lets the first go", async () => {
     const presence = await make();
     const lantern = presence.holdOwn(new THREE.Group(), how);

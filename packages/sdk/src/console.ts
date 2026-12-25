@@ -45,7 +45,7 @@ import { createSaidLine, SAID_MORE } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
-import { ARM_MENU, ARM_TILE, ARM_UP, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
+import { ARM_MENU, ARM_TILE, ARM_UP, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace, type Forearm } from "./arm-up.js";
 import { noteHit } from "./press-pointer.js";
 import type { PressBoard } from "./press-boxes.js";
 import { createArmHint } from "./arm-hint.js";
@@ -59,6 +59,8 @@ export interface XrConsole {
   /** Visible sheet and panel bounds for an editor aim guide. Exclude the supporting wrist. */
   guideSheet?(slot: number): Pick<SheetMenu, "surface" | "layout"> | null;
   grabSlider?(hit: string): SliderGrab | null;
+  /** Their forearms, for a card that stands there alone in the menu's place (buy-card.ts). */
+  readonly forearm: Forearm;
   /** Add this to the scene (not to the camera or the rig). */
   group: THREE.Group;
   readonly open: boolean;
@@ -342,7 +344,7 @@ export function createConsole(
     palmOf(grip, side, palm);
     gripZ.set(0, 0, 1).applyQuaternion(turned);
     if (armSeenOn !== side) armSeen = undefined;
-    const place = armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head.x, head.y, head.z], armSeen, open ? armBar() : undefined);
+    const place = armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head.x, head.y, head.z], armSeen, lent ?? (open ? armBar() : undefined));
     armSeen = { seen: place.seen, edge: place.edge, aside: place.aside };
     armSeenOn = side;
     return place;
@@ -415,19 +417,29 @@ export function createConsole(
 
   // Something asks for the controls on one of their sections ("show:<section>": the kit's first-time question,
   // someone's picture pressed): in a headset the menu opens there, floating, as the flat menu does on a screen.
+  const showTab = (id: string) => {
+    const tab = controls.view().sections.find((x) => x.id === id);
+    controls.menuOf = tab?.world ? "world" : "kit";
+    sm.section = id;
+    setOpen(true, arm ? "wrist" : "floating");
+  };
+  /** The arm is a card's (`Forearm.lend`), and the section asked for meanwhile. */
+  let lent: number | null = null;
+  let askedWhileLent = "";
+  let armWas: "left" | "right" = "left";
+  let lies: ArmPlace["menu"] | null = null;
   controls.onSignal((name) => {
     // Put away again by what brought it up ("hide:<section>": the first-time note, gone by itself), if it is still there.
     if (name.startsWith("hide:")) {
       if (open && sm.section === name.slice(5)) setOpen(false, mount);
+      if (askedWhileLent === name.slice(5)) askedWhileLent = "";
       return;
     }
     // Something pressed in the menu that needs the room clear (comment-tool.ts).
     if (name === "closeMenu") return void (open && setOpen(false, mount));
     if (!name.startsWith("show:") || !opts.renderer.xr.isPresenting) return;
-    const tab = controls.view().sections.find((x) => x.id === name.slice(5));
-    controls.menuOf = tab?.world ? "world" : "kit";
-    sm.section = name.slice(5);
-    setOpen(true, arm ? "wrist" : "floating");
+    if (lent !== null) return void (askedWhileLent = name.slice(5));
+    showTab(name.slice(5));
   });
   const setOpen = (next: boolean, where: "wrist" | "floating" = "floating") => {
     if (open === next && mount === where) return;
@@ -452,6 +464,7 @@ export function createConsole(
   };
   /** The arch pressed: BitPortal's menu. The world's tile: the world's own, or its press. Pressed again, put away. */
   const openMenu = (which: "kit" | "world") => {
+    if (lent !== null) return;
     if (!armHint.done) armFound();
     const w = controls.view().world;
     // The arch, worn as the game's tile while BitPortal's menu is open: back to the game, as Close puts the menu away
@@ -541,6 +554,28 @@ export function createConsole(
 
   const con: XrConsole = {
     group, gameAnchor,
+    forearm: {
+      get at() {
+        return lies;
+      },
+      get side() {
+        return arm || armWas;
+      },
+      get has() {
+        return handsCame;
+      },
+      lend(wide) {
+        const again = lent !== null;
+        lent = wide;
+        if ((wide !== null) === again) return;
+        // Where it lies is settled anew, for the card or for the menu.
+        if (armSeen) armSeen = { ...armSeen, aside: null };
+        if (wide !== null) return void (open && setOpen(false, mount));
+        const next = askedWhileLent;
+        askedWhileLent = "";
+        if (next && opts.renderer.xr.isPresenting) showTab(next);
+      },
+    },
     guideSheet(slot) {
       if (!open || !group.visible || (mount === "wrist" && arm && !sm.writing && grips[slot]?.hand === arm)) return null;
       return sm;
@@ -629,6 +664,7 @@ export function createConsole(
           arm = "";
           setOpen(false);
         }
+        lies = null;
         presentFor = 0;
         handsCame = false;
         return;
@@ -644,7 +680,7 @@ export function createConsole(
       // it goes, and the menu with it if it was opened there. A hidden console answers to nothing but the world, and
       // so does a HUD of the world's own, until the world calls it.
       const own = controls.hud === "own";
-      const armsOn = t.wrist !== "off" && presence !== "hidden" && !own;
+      const armsOn = lent !== null || (t.wrist !== "off" && presence !== "hidden" && !own);
       const tracked = grips.filter((g) => g.hand && g.grip.visible);
       if (grips.some((g) => g.hand)) handsCame = true;
       // A visitor with hands or controllers, whose poses may not be tracked yet: their menu is the arm's, and its size.
@@ -670,6 +706,7 @@ export function createConsole(
       }
       const step = armKeeper.frame(dt, nowUp);
       arm = step.arm;
+      if (arm) armWas = arm;
       if (step.dropped && open && mount === "wrist" && !sm.writing) setOpen(!!pinned, pinned ? "floating" : "wrist");
       const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : undefined;
       if (arm && !armGrip) {
@@ -680,7 +717,7 @@ export function createConsole(
 
       // Nothing tracked at all (gaze and pinch): the arch floats low in front, the one way to the menu there.
       const floats = tracked.length === 0 && presence !== "hidden" && !own;
-      const showTiles = !!armGrip || (floats && !open);
+      const showTiles = lent === null && (!!armGrip || (floats && !open));
       arch.mesh.visible = showTiles;
       // A toggle has no tile beside the arch: the arch wears it while BitPortal's menu is open.
       // Read from the world's tile itself, not from `controls.view()`: this runs every frame in a headset, and the whole
@@ -691,7 +728,8 @@ export function createConsole(
 
       const flat = hypot(facing.x, facing.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
-      gameAnchor.visible = !!onForearm && !open;
+      lies = onForearm?.menu ?? null;
+      gameAnchor.visible = !!onForearm && !open && lent === null;
       // Opened before a forearm was there to hold it, at the arm's size: once one turns up, it goes on to it.
       const typing = open && sm.writing;
       if (open && mount === "floating" && armVisitor && onForearm && !typing) setOpen(true, "wrist");

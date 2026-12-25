@@ -349,12 +349,16 @@ export interface OwnHeldDoes {
   onSecond?(): void;
   /** The thing went into the other hand (the free hand took it, or "Swap hands"): draw it on that side at a desk. */
   onSide?(side: "left" | "right"): void;
+  /** What they held before comes back to the hand as this is let go: for a thing tried for a minute. */
+  back?: true;
 }
 
 /** A world's own thing held as a Bag item is (`Presence.holdOwn`). */
 export interface OwnHold {
   /** The hand it is in now. */
   readonly side: "left" | "right";
+  /** With `back`: what they held before, by its name where it has one, or null where the hand was empty. */
+  readonly before: { name: string } | null;
   /** Let it go: the hand opens, and the thing is taken out of the palm (put it where you keep it). */
   release(): void;
 }
@@ -2621,6 +2625,10 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     holdOwn(thing, how, does = {}) {
       // What is in the Bag's hand is put away first, as taking another thing from the Bag would.
+      const item = mine;
+      const tints = mineTints;
+      const world = own;
+      const before = !does.back || (!item && !world) ? null : { name: (item && d.items?.known(item)?.title) || "" };
       if (mine) void this.setHolding("");
       releaseOwn();
       const mineNow = { thing, how, does };
@@ -2633,8 +2641,17 @@ export function createPresence(d: PresenceOptions): Presence {
         get side() {
           return heldSide;
         },
-        release() {
-          if (own === mineNow) releaseOwn();
+        before,
+        release: () => {
+          if (own !== mineNow) return;
+          releaseOwn();
+          if (!before) return;
+          if (item) return void this.setHolding(item, tints);
+          // The world's own again, in the hand it is in now: its own `release` lets it go as ever.
+          own = world;
+          inHand = -2;
+          placeMine();
+          changed();
         },
       };
     },

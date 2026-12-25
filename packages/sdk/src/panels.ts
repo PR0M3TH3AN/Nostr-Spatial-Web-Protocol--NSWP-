@@ -48,9 +48,12 @@ export { PANEL_LOOKS } from "./panel-store.js";
  * time, so a page that draws its picture anew has nothing to tell. A press still
  * comes to `onPress`, with where. A press just beside a button counts as its own only where that says `careful: false`:
  * say it of one that only shows or changes something the same press puts back.
+ * `onAim`: the page lights its buttons itself, in its own drawing: told the one pointed at now, and null once none is.
+ * `bare`: the picture alone, see-through where it is, with no bar, frame or buttons of the kit's: for a card with its own
+ * way to close (buy-card.ts). It stays where it was put, and "Hide your panels" leaves it up.
  */
 export type PanelButton = PressBox;
-export type PanelContent = PanelSource | { kind: "custom"; title: string; texture: THREE.Texture; aspect: number; onPress?: (x: number, y: number) => void; buttons?: () => readonly PanelButton[]; onClose?: () => void };
+export type PanelContent = PanelSource | { kind: "custom"; title: string; texture: THREE.Texture; aspect: number; onPress?: (x: number, y: number) => void; buttons?: () => readonly PanelButton[]; onAim?: (button: string | null) => void; onClose?: () => void; bare?: boolean };
 
 export interface PanelsOptions {
   scene: THREE.Scene;
@@ -85,6 +88,13 @@ export interface Panel {
    */
   readonly pin: V3 | null;
   setPinned(on: boolean): void;
+  /** A page's own picture (`custom`) has another shape now: as wide as before, its lower edge where it was. */
+  reshape(aspect: number): void;
+  /**
+   * On a forearm now, as the menu is there: drawn over the room, whatever is nearer, and under the hands. The way to it is
+   * shown from the other hand. Null: hanging in the room, as before.
+   */
+  wear(arm: "left" | "right" | null): void;
   close(): void;
 }
 
@@ -240,6 +250,9 @@ function barTexture(title: string, ink: string): THREE.CanvasTexture {
 
 // ---------------------------------------------------------------------- panels
 
+/** The narrowest a page's own bare card is, in metres: on a forearm it is near the eyes. */
+const BARE_LEAST = 0.1;
+
 interface Live extends Panel {
   record: PanelRecord | null; // null when it isn't kept
   body: THREE.Mesh;
@@ -254,6 +267,8 @@ interface Live extends Panel {
   /** The shader's own copy of how much of the dark parts is left. */
   dark: { value: number };
   pinAt: V3 | null;
+  /** The arm it is on (`wear`). */
+  worn: "left" | "right" | null;
   release?: () => void;
   blobUrl?: string;
 }
@@ -353,20 +368,23 @@ export function createPanels(o: PanelsOptions): Panels {
       p.group.rotation.set((place.pitch ?? now.pitch) * DEG, (place.yaw ?? now.yaw) * DEG, 0, "YXZ");
     }
     if (place.width !== undefined) {
-      p.width = Math.min(PANEL_LIMITS.maxWidth, Math.max(PANEL_LIMITS.minWidth, place.width));
+      p.width = Math.min(PANEL_LIMITS.maxWidth, Math.max(isBare(p) ? BARE_LEAST : PANEL_LIMITS.minWidth, place.width));
       layout(p);
     }
   };
 
+  const isBare = (p: Live) => p.source.kind === "custom" && p.source.bare === true;
   // ---------------------------------------------------------------- see-through
   const applyLook = (p: Live) => {
     const material = p.body.material as THREE.MeshBasicMaterial;
-    const solid = p.seeThrough.opacity >= 1 && p.seeThrough.dark >= 1;
+    const solid = p.seeThrough.opacity >= 1 && p.seeThrough.dark >= 1 && !isBare(p);
     material.opacity = p.seeThrough.opacity;
     material.transparent = !solid;
     material.depthWrite = solid;
     p.dark.value = p.seeThrough.dark;
-    p.body.renderOrder = solid ? 0 : 2;
+    // On an arm, where the menu comes in the order of drawing (`MENU_ORDER`, console.ts).
+    material.depthTest = !p.worn;
+    p.body.renderOrder = p.worn ? 30 : solid ? 0 : 2;
     // The slab behind the picture would show through it. A see-through panel is its picture and its bar.
     const frame = p.group.getObjectByName("frame");
     if (frame) frame.visible = solid;
@@ -429,7 +447,7 @@ export function createPanels(o: PanelsOptions): Panels {
     if (p.video) p.video.src = "";
     if (p.blobUrl) URL.revokeObjectURL(p.blobUrl);
     if (glow.parent === p.group) glow.removeFromParent();
-    root.remove(p.group);
+    p.group.removeFromParent();
     p.bar.removeFromParent();
     for (const mesh of [p.body, p.bar]) {
       mesh.geometry.dispose();
@@ -449,7 +467,8 @@ export function createPanels(o: PanelsOptions): Panels {
     const source = content.kind === "custom" ? content : cleanSource(content);
     if (!source) throw new Error("nswp-sdk: a panel needs something to show (a note with words, or a picture or video with an address).");
     // Never make room by throwing one of the visitor's away.
-    if (live.size >= PANEL_LIMITS.count && !(opts.id && live.has(opts.id))) throw new Error(`nswp-sdk: ${PANEL_LIMITS.count} panels are open. Put one away first.`);
+    const bare = source.kind === "custom" && source.bare === true;
+    if (!bare && live.size >= PANEL_LIMITS.count && !(opts.id && live.has(opts.id))) throw new Error(`nswp-sdk: ${PANEL_LIMITS.count} panels are open. Put one away first.`);
     const id = opts.id ?? newId();
     live.get(id)?.close();
     const group = new THREE.Group();
@@ -477,8 +496,15 @@ export function createPanels(o: PanelsOptions): Panels {
     const dark = { value: 1 };
     seeThroughDark(body.material as THREE.MeshBasicMaterial, dark);
     if (source.kind === "video") button("play", "play");
-    group.add(frame, body, bar);
-    root.add(group);
+    if (bare) {
+      // The bar and the buttons stay out of the scene: nothing draws, finds or presses them.
+      group.clear();
+      group.add(body);
+      o.scene.add(group);
+    } else {
+      group.add(frame, body, bar);
+      root.add(group);
+    }
 
     const p: Live = {
       id,
@@ -493,6 +519,7 @@ export function createPanels(o: PanelsOptions): Panels {
       width: source.kind === "note" ? 0.8 : 1.1,
       ready: false,
       held: false,
+      worn: null,
       seeThrough: cleanLook(opts.look),
       dark,
       pinAt: null,
@@ -520,6 +547,20 @@ export function createPanels(o: PanelsOptions): Panels {
       moveTo(place) {
         setPlace(p, place);
         save();
+      },
+      reshape(aspect) {
+        if (source.kind !== "custom") return;
+        const foot = group.localToWorld(new THREE.Vector3(0, -0.5 / p.aspect, 0));
+        p.aspect = Math.min(4, Math.max(0.25, aspect));
+        layout(p);
+        const now = group.localToWorld(new THREE.Vector3(0, -0.5 / p.aspect, 0));
+        group.position.add(foot.sub(now));
+        group.updateMatrixWorld(true);
+      },
+      wear(arm) {
+        if (arm === p.worn) return;
+        p.worn = arm;
+        applyLook(p);
       },
       close: () => close(p),
     };
@@ -591,7 +632,7 @@ export function createPanels(o: PanelsOptions): Panels {
     if (given.yaw === undefined) turnToFace(p);
 
     // By its bar, with a grip or a pinch. From across the room it stays where it is and moves from there.
-    if (o.input) {
+    if (o.input && !bare) {
       p.release = o.input.grabbable(bar, {
         reach: 0.12,
         pull: false,
@@ -635,7 +676,9 @@ export function createPanels(o: PanelsOptions): Panels {
   })();
 
   // ------------------------------------------------------------- interaction
-  const targets = () => [...live.values()].flatMap((p) => [p.body, ...(p.held ? [] : [p.bar]), ...p.buttons.values()]);
+  /** Those up now: with the panels hidden, only the bare ones. */
+  const upNow = () => [...live.values()].filter((p) => (root.visible || isBare(p)) && p.group.visible);
+  const targets = () => upNow().flatMap((p) => (isBare(p) ? [p.body] : [p.body, ...(p.held ? [] : [p.bar]), ...p.buttons.values()]));
   let aimed: string | null = null;
   let pointed: { name: string; x: number; y: number } | null = null;
   let drag: { p: Live; far: number; moved: boolean } | null = null;
@@ -653,9 +696,19 @@ export function createPanels(o: PanelsOptions): Panels {
   glow.name = "nswp-panel-lit";
   glow.renderOrder = 3;
   glow.raycast = () => {};
+  /** The panel that lights its own, and which of its buttons it was last told of. */
+  let ownLit: { p: Live; id: string } | null = null;
   const shine = (hit: string | null) => {
-    const on = namedIn(hit);
-    if (!on || on.button.off) return void glow.removeFromParent();
+    const found = namedIn(hit);
+    const on = found?.button.off ? null : found;
+    const own = on?.p.source.kind === "custom" && on.p.source.onAim ? { p: on.p, id: on.button.id } : null;
+    if (own?.p !== ownLit?.p || own?.id !== ownLit?.id) {
+      const was = ownLit;
+      ownLit = own;
+      if (was && was.p !== own?.p && live.get(was.p.id) === was.p && was.p.source.kind === "custom") was.p.source.onAim?.(null);
+      if (own?.p.source.kind === "custom") own.p.source.onAim?.(own.id);
+    }
+    if (!on || own) return void glow.removeFromParent();
     const { p, button: b } = on;
     const h = 1 / p.aspect;
     if (glow.parent !== p.group) p.group.add(glow);
@@ -703,7 +756,6 @@ export function createPanels(o: PanelsOptions): Panels {
       // The keyboard is in front of everything while it is up, then the library's board, then the panels.
       const above = keyboard.pick(raycaster) ?? library.pick(raycaster);
       if (above) return above;
-      if (!root.visible) return null;
       const hit = raycaster.intersectObjects(targets(), false)[0];
       if (hit) noteHit(raycaster, hit);
       // Where on the picture, for a panel that wants to know.
@@ -731,13 +783,12 @@ export function createPanels(o: PanelsOptions): Panels {
     },
     boards() {
       const all = [...keyboard.boards(), ...library.boards()];
-      if (!root.visible) return all;
       const whole = (mesh: THREE.Mesh, careful = false): PressBoard => ({ surface: mesh, width: 1, height: 1, boxes: [{ id: mesh.name, x: 0, y: 0, w: 1, h: 1, ...(careful ? { careful } : {}) }], menu: false });
-      for (const p of live.values()) {
-        for (const [part, mesh] of p.buttons) all.push(whole(mesh, part === "close"));
+      for (const p of upNow()) {
+        if (!isBare(p)) for (const [part, mesh] of p.buttons) all.push(whole(mesh, part === "close"));
         // A video's picture plays and pauses it, and a world's own may take a press; a note or a picture is only looked at.
         const named = namedOn(p);
-        if (named.length) all.push({ surface: p.body, width: 1, height: 1, boxes: named.map(({ careful, ...b }) => ({ ...b, id: `${p.body.name}#${b.id}`, ...(careful === false ? {} : { careful: true }) })), menu: false });
+        if (named.length) all.push({ surface: p.body, width: 1, height: 1, boxes: named.map(({ careful, ...b }) => ({ ...b, id: `${p.body.name}#${b.id}`, ...(careful === false ? {} : { careful: true }) })), menu: !!p.worn, ...(p.worn ? { worn: p.worn } : {}) });
         else if (p.video || (p.source.kind === "custom" && p.source.onPress)) all.push(whole(p.body));
       }
       return all;
@@ -766,7 +817,7 @@ export function createPanels(o: PanelsOptions): Panels {
     pointer(phase, raycaster) {
       if (phase === "down") {
         if (keyboard.pick(raycaster) ?? library.pick(raycaster)) return false; // those are pressed, not dragged
-        const hit = root.visible ? raycaster.intersectObjects(targets(), false)[0] : undefined;
+        const hit = raycaster.intersectObjects(targets(), false)[0];
         const found = hit ? find(hit.object.name) : null;
         if (!found || found[1] !== "bar") return false;
         drag = { p: found[0], far: hit!.distance, moved: false };
@@ -829,6 +880,7 @@ export function createPanels(o: PanelsOptions): Panels {
       // Going away with the page is not the visitor putting their panels away: nothing kept is touched.
       for (const p of live.values()) {
         p.release?.();
+        if (isBare(p)) p.group.removeFromParent();
         p.video?.pause();
         if (p.blobUrl) URL.revokeObjectURL(p.blobUrl);
       }
@@ -955,7 +1007,7 @@ export function addPanelControls(controls: Controls, panels: Panels, o: { presen
       id: "panel-hide",
       section: "panels",
       icon: "exit",
-      hidden: () => panels.list().length === 0,
+      hidden: () => panels.list().every((p) => p.source.kind === "custom" && p.source.bare === true),
       on: () => !panels.visible,
       label: () => (panels.visible ? "Hide your panels" : "Show your panels"),
       short: "Hide",

@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A price on a thing, and one card that sells it** (`createPriceSign`, `createBuyCard` in `nswp-sdk/three`). The sign says by its shape and its words whether a
+  thing costs sats, is free or is yours, and can be read from four metres. The card beside the thing goes from Buy to "It's yours" without moving, on a phone, at
+  a desk and in a headset, and nothing that pays can be pressed in its first 0.9 seconds. In a headset the question can also stand
+  on the forearm, in the menu's place; after paying the card says only what is known; and the menu's own lines wait until it is over (`controls.holdSays`). Selling is still
+  closed: the card opens only as a trial, and says so.
+- **A page's own panel can be the picture alone** (`bare`), light its buttons itself (`onAim`) and take another shape while it is open (`reshape`).
 - **The first note in a headset no longer closes the menu under somebody's hand** (`packages/sdk/src/comfort-controls.ts`). "How you move" still goes by itself, menu and all, after 15 seconds where nobody touches it. Once a visitor has pressed or scrolled anything there, the menu stays until they put it away. And a way of moving they chose in that menu meanwhile is kept: it used to go back to smooth as the note went. The same in Godot worlds.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
