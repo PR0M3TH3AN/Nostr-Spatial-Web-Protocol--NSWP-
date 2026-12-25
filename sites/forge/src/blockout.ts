@@ -1,5 +1,6 @@
 import type { ChosenWater } from "./water-choice.js";
-import { ceiling, flora, isLow, realScale } from "./flora.js";
+import { ceiling, flora, isLow, realScale, species } from "./flora.js";
+import { rootStride } from "./prepared-roots.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
 import { drawnPond, untangle } from "./voxel/pond.js";
@@ -478,6 +479,8 @@ export class Blockout {
     }else if(this.mask)this.mask.needsUpdate=true;
   }
   private waterDirty=false;
+  /** While a landing refreshes: it changed no water, nor how deep it is anywhere. */
+  waterStays=false;
   /** Reads a large map's exact ground for the shore, where the worker has not. */
   shore?:Land;
   private shoreSolid=true;
@@ -585,8 +588,24 @@ export class Blockout {
       const p=prepared.plants[i];
       heights.set(p.x*1048576+p.z,prepared.heights[i]);
     }
+    // What the worker learned while planting, for the next stroke: without it that one would plant the whole map again.
+    const probes=prepared.probes,decisions:typeof this.decisions=[];
+    if(probes?.whole){
+      const {at,top,tried:{rows,specimens},decided}=probes;
+      for(let i=0;i<at.length;i++){if(i && i%512===0)yield;heights.set(at[i],top[i]);}
+      for(let i=0;i<decided.length;i++){
+        if(i && i%512===0)yield;
+        const scale=rows[4*i+3],p={x:rows[4*i],z:rows[4*i+1],kind:species[rows[4*i+2]]};
+        decisions.push({p:specimens.get(i)??(scale<0?p:{...p,scale}),accepted:!!decided[i]});
+      }
+    }
     const install=yield* this.planting.stagePlants(prepared.roots,s.paint??original);
-    return ()=>{this.completeProbes=false;this.plantHeights=heights;install();};
+    return ()=>{
+      this.plantHeights=heights;install();
+      this.completeProbes=!!probes?.whole && this.halfExtent>32000 && decisions.length<probeLimit;
+      this.decisions=this.completeProbes?decisions:[];
+      this.supportsAllRoots=this.completeProbes && prepared.roots!.rows.length/rootStride===prepared.plants.length;
+    };
   }
   refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps,stroke?:"resettle"|"retain"){
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
@@ -625,7 +644,8 @@ export class Blockout {
       if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
       if(!resettle && this.bed){
         const changed=terrainChanged?keys:[], solid=this.state.motion?.ground!==false;
-        if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.water.shoreFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
+        if(this.waterStays && !this.waterDirty && changed && solid===this.shoreSolid && this.water.coast.goOn(this.plan,changed)){/* Nothing to work out. */}
+        else if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.water.shoreFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
         else this.water.coast.update(this.plan,this.bed,this.water.shoreFX,this.waterDirty?undefined:changed);
         this.shoreSolid=solid;
         this.water.settle();
@@ -1294,11 +1314,15 @@ export class Blockout {
       light.intensity=this.gains[i]*l.power*scale*scale;
     }
   }
+  /** How many lamps the shaders count for this layout, beyond those they count now. */
+  moreLights(s:Studio){return Math.max(0,this.lightCount(s,true)-this.lights.length);}
+  // A new count changes the lighting shaders. On large maps keep the
+  // four slots once a bulb arrives, even through an unlit page.
+  private lightCount(s:Studio,region:boolean){
+    return this.halfExtent===320000 && (s.lights.length || region && this.lights.length) ? MAX_LIGHTS : Math.min(s.lights.length,MAX_LIGHTS);
+  }
   private updateLights(s:Studio,changed:boolean,region=false) {
-    // A new count changes the lighting shaders. On large maps keep the
-    // four slots once a bulb arrives, even through an unlit page.
-    const count=this.halfExtent===320000 && (s.lights.length || region && this.lights.length)
-      ? MAX_LIGHTS : Math.min(s.lights.length,MAX_LIGHTS);
+    const count=this.lightCount(s,region);
     while(this.lights.length>count)this.lights.pop()!.removeFromParent();
     while(this.lights.length<count){
       const light = new THREE.PointLight();

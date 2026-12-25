@@ -12,6 +12,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a panel in front of you has the presses on it, at a desk too.** With a tool out, or in the view from above, a click on a panel hanging in the
   world used to go to the ground behind it. Now it is the panel's, and no brush shows behind one. The wheel over a panel leaves the map alone, and a door's details open
   below the Forge's toolbar.
+
+## 0.183.0
+
+- **The kit's plugin, cut for kit 0.183.0** (`plugins/bitportal-kit/`, version 0.183.0): nothing in it changed since kit 0.182.0, so there is nothing new to publish.
 - **Forge: worlds with smoothed cave walls and ceilings can be read** (format 24). No tool makes such a stroke yet; that comes at least one release
   later, so nobody is given a world their page can't open.
 - **The stars keep moving between two worlds** (`packages/sdk/src/hyperspace.ts`, `docs/wormhole-crossing.md`). Walk through a door in a headset and they keep moving round you for as long as the crossing lasts, at one gentle pace. The world you arrive at draws the same ones from its first frame, where it showed a plain dark room. While the arriving page is busy building its world, they wait with it. The card with the world's name keeps one place and one width on the whole way, under the far end instead of over it. They stand still for anyone who asked for less motion. A page of your own changes nothing: it needs `style: "wormhole"` on `arriveImmersive` and `createCrossing`, as before. New for a page that wants more: `motion` on `arriveImmersive`, and `nswp-sdk/stars`, the same stars as a small drawing with no three.js, for a page of your own or a worker.
