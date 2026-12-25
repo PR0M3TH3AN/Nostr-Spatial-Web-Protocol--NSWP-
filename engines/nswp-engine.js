@@ -11796,7 +11796,7 @@ postMessage({ t: "started" });
   var PERFORMANCE_SECONDS_MOST = 4 * 3600;
 
   // packages/core/dist/where-it-ran.js
-  var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+  var HEADSET_BROWSERS = /\b(?:OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
   function numbers3(said3) {
     const parts4 = [];
     for (const p of (said3 ?? "").split(".").slice(0, 4)) {

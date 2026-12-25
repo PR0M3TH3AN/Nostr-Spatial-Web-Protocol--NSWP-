@@ -4,7 +4,7 @@ import { keep, kept, outboxRows, type Result } from "../src/outbox.js";
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 
 const stored = new Map<string, string>(), KEY = "forge:unsent-tests";
-const bit = "Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36";
+const bit = "Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Wolvic/1.5-2026-12-22-overlap Safari/537.36";
 beforeEach(() => {
   stored.clear();
   const page = {};
