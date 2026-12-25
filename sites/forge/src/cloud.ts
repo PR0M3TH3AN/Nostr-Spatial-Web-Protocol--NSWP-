@@ -3,6 +3,7 @@ import {verifyDoorMedia} from "./release.js";
 import type { Address } from "./atlas-editor.js";
 import { assetId } from "./studio-assets.js";
 import { decodeDraft, type Model } from "./studio-model.js";
+import { cleanName } from "./studio-names.js";
 const studioSlot = "forge-studio-lantern-v1";
 import { decode as decodeFile, LAYERED, TREE, SPATIAL, TILED, RELEASE, readRelease, type Pin } from "./release-codec.js";
 import { openRelease, readPublicPin, releaseOf } from "./release.js";
@@ -265,18 +266,19 @@ export class Cloud {
     const data = JSON.parse((await this.opened(e, studioSlot)).data);
     const model = decodeDraft(JSON.stringify(data.model));
     if (data.format !== "forge-studio/1" || data.hash !== assetId(model)) throw Error("The private model failed verification.");
-    return { id: e.id, model, hash: data.hash as string };
+    return { id: e.id, model, hash: data.hash as string, name: cleanName(data.name) };
   }
-  async studioSave(model: Model, expected: string | null) {
+  /** The name goes beside the model: an older Forge opens the draft and passes over it. */
+  async studioSave(model: Model, expected: string | null, name = "") {
     const copy = decodeDraft(JSON.stringify(model)),
       hash = assetId(copy);
     const latest = await this.studioRead();
-    if (latest?.hash === hash) return latest;
+    if (latest?.hash === hash && latest.name === name) return latest;
     if ((latest?.id ?? null) !== expected)
       throw Error("Another draft is saved. Save your copy on this device, then open the account draft first.");
-    const data = JSON.stringify({ format: "forge-studio/1", hash, model: copy });
+    const data = JSON.stringify({ format: "forge-studio/1", hash, model: copy, ...(name ? { name } : {}) });
     const e = await this.put(studioSlot, data);
-    return { id: e.id, model: copy, hash };
+    return { id: e.id, model: copy, hash, name };
   }
   /** The most pages one look reads. */
   stretch = MOST_PAGES;

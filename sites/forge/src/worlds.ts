@@ -74,6 +74,7 @@ import type { Draft } from "./drafts.js";
 import { stampOf, type Made, type Table } from "./lasting-table.js";
 import { Lasting, retrieve as retrieveOf, tableFor, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
 import { isUnsure, UNREACHED, UNREAD } from "./streamed.js";
+import { dayName } from "./day-names.js";
 import { draftSearch } from "./draft-search.js";
 
 import { browser } from "./browse.js";
@@ -224,12 +225,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     shared = "";
   if (who) f.prefix = localPrefix(who);
   const initial = f.recipe();
-  let suggested: string | null = null;
+  /** The world last built in here. */
+  let suggested: Entry | null = null, seeking = {};
+  /** It is from a newer Forge; "said" once it was pressed. */
+  let fromNewer: "there" | "said" | undefined;
   if (offerDraft && !link && !level) {
     f.startOffer = {
       visible: () => !!suggested && !busy && !f.exploring && !f.editing && !f.team?.active && f.recipe() === initial,
+      name: () => suggested?.name ?? "",
+      picture: () => suggested && image(suggested),
+      newer: () => fromNewer === "said" ? (suggested?.name ?? "It") + " was made with a newer Forge. Reload this page to open it." : "",
       resume() {
-        if (suggested && this.visible()) void resume(suggested);
+        if (!suggested || !this.visible()) return;
+        if (fromNewer === "said") { leavingOnPurpose(); return location.reload(); }
+        if (fromNewer) { fromNewer = "said"; return c.add(); }
+        void resume(suggested.root);
       },
       dismiss() { offerDraft = false; suggested = null; c.add(); },
     };
@@ -267,6 +277,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     page = Math.max(0, Math.min(page, Math.ceil(count() / pageSize) - 1));
     c.add();
   }
+  // What a guest had made before signing in counts as theirs (the welcome card asks).
+  let hadWorlds = false;
+  f.hasWorlds = () => hadWorlds || living(rows, marks).length > 0 || (who === account(signer) && (listed || !who) ? false : undefined);
   let pendingRefresh = false;
   // Returning to the same public key never revives a previous public review.
   let accountSession = Symbol();
@@ -312,11 +325,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     marks = library().marks();
     if (offerDraft && f.startOffer && f.recipe() === initial) {
       const last = device.getItem(localPrefix(owner) + "last");
-      suggested = last && last !== f.root && living(rows, marks).some(r => r.root === last) ? last : null;
+      void offerLast((last && last !== f.root && living(rows, marks).find(r => r.root === last)) || null);
     }
     reset();
-    if (suggested && !await opens(owner)) suggested = null;
-    check(owner);
     display();
     // Another account's drawings, or none, until this one's are read.
     drafts = [];
@@ -348,18 +359,29 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         ? "Device-only pairing. Sign in fully for saves."
         : guestWords(living(rows, marks).length);
   }
-  /** Whether the last world can be opened from here: this device has it, or the account does. A world from a newer Forge is named instead. */
-  async function opens(owner: string | null) {
-    const prefix = localPrefix(owner), root = device.getItem(prefix + "last"), row = living(rows, marks).find((r) => r.root === root);
-    try {
-      const kept: unknown = JSON.parse(await device.body(prefix + root) ?? "null");
-      if (kept && !needsNewer(kept)) return true;
-      if (kept && row && owner === who) c.say(row.name + " was made with a newer Forge. Reload this page to open it.");
-      if (kept) return false;
-    } catch {
-      /* Damaged, or the store can't be read just now. */
-    }
-    return !!row?.event;
+  /** The rows whose file this device doesn't have any more, or not whole. */
+  const lost = new Set<string>();
+  /** What this device has of a version. "unread": its storage says nothing just now. */
+  async function hereOf(row: Entry): Promise<"whole" | "newer" | "lost" | "unread"> {
+    const lib = library();
+    const got = await lib.get(row).then((doc) => doc ? "whole" as const : "lost" as const, (e) => e instanceof Closed ? "unread" as const : /newer Forge/.test(String(e)) ? "newer" as const : "lost" as const);
+    if (lib.who === who) { if (got === "lost") lost.add(row.root); else lost.delete(row.root); }
+    return got;
+  }
+  /** Offers the last world once it's known to open. Read when the page has nothing else to do: nobody waits for it, and what stands there once stays. */
+  async function offerLast(row: Entry | null) {
+    if (row?.root === suggested?.root) return;
+    suggested = null;
+    if (!row) return;
+    const owner = who, last = (seeking = {});
+    await new Promise<void>((done) => { setTimeout(done, 1500); globalThis.requestIdleCallback?.(() => done()); });
+    const still = () => owner === who && last === seeking && offerDraft && f.recipe() === initial;
+    if (!still()) return;
+    const got = await hereOf(row);
+    if (!still() || (got !== "whole" && got !== "newer" && !row.event)) return;
+    suggested = row;
+    fromNewer = got === "newer" ? "there" : undefined;
+    c.add();
   }
   /** The account's saves, with what this device knows of older versions. */
   function connect() {
@@ -543,6 +565,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     reset();
     c.run("fg-share");
   };
+  /** For what nobody has named yet. */
+  const unnamed = () => dayName(f.begun ?? Date.now(), (name) => rows.some((r) => r.name === name));
   function snapshot(name?: string): Document {
     if (f.team?.blocked) throw Error("Wait for the host to confirm changes.");
     const { root, recipe, thumb } = f.snapshot();
@@ -551,7 +575,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const apart = isShut() && root !== active!.root;
     const label = copy
       ? title(name)
-      : apart ? title(Array.from(active!.name).slice(0, 29).join("") + " copy") : active?.name || (level && level.root === root ? level.name + " copy" : "Landscape " + recipe.seed);
+      : apart ? title(Array.from(active!.name).slice(0, 29).join("") + " copy") : active?.name || (level && level.root === root ? level.name + " copy" : unnamed());
     if (!label) throw Error("Enter a name for your copy.");
     const world = (!copy && !apart && active?.world) || id(), made = namesOf(recipe, world);
     return {
@@ -591,6 +615,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     f.prefix = lib.prefix;
     rows = merge(rows, lib.list());
     active = rows.find((r) => key(r) === key(doc.info))!;
+    f.begun = undefined;
   }
   function save(name?: string) {
     if(f.stream)return fullCopy(name);
@@ -1296,6 +1321,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   const none = () => !selected || removing,
     main = () => makingRoom || !!selected || !!history || bin || loose || !!confirm || !!reviewAfterLogin;
+  /** Nothing opens this one: its file isn't on this device any more, and the account never had it. */
+  const closed = () => none() || (lost.has(selected!.root) && !selected!.event);
   const back = () => {
     reviewAfterLogin = undefined;
     if (removing) removing = false;
@@ -1572,7 +1599,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         ? "Save a co-op copy"
         : (who ? "Save to account" : "Save locally") +
           " · " +
-          (active?.name ?? (level && level.root === f.root ? level.name + " copy" : "Landscape " + f.recipe().seed)),
+          (active?.name ?? (level && level.root === f.root ? level.name + " copy" : unnamed())),
     act: () => save(),
   });
   // Immutable local atlas heads are independent of ordinary account saves.
@@ -1742,6 +1769,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       hidden: () => makingRoom || !!selected || bin || loose || !!confirm || !row(),
       act() {
         selected = row();
+        // Its file may be gone from this device: then it says so before somebody tries.
+        if (selected) void hereOf(selected).then(() => c.add());
       },
     });
     const gone = () => bin ? binned()[page * pageSize + i] : undefined;
@@ -1798,29 +1827,37 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act() {},
   });
   add({
+    id: "fg-lost",
+    kind: "line",
+    tone: "warn",
+    label: () => "This device no longer has this world." + (selected?.event ? " It opens from your account." : ""),
+    hidden: () => none() || !lost.has(selected!.root),
+    act() {},
+  });
+  add({
     id: "fg-open",
     icon: "play",
     tone: "primary",
     label: "Open world",
-    hidden: () => none() || !!history,
+    hidden: () => closed() || !!history,
     act: () => open(),
   });
   add({
     id: "fg-play-save",
     icon: "step",
     label: "Playtest a copy",
-    hidden: none,
+    hidden: closed,
     act() {
       const row = selected!;
       return load(() => retrieve(row), true, true);
     },
   });
-  add({ id: "fg-skybox", icon: "look", label: "Use as 3D skybox", hidden: none, act: skybox });
+  add({ id: "fg-skybox", icon: "look", label: "Use as 3D skybox", hidden: closed, act: skybox });
   add({
     id: "fg-copy",
     icon: "repeat",
     label: () => (history ? "Restore as a copy" : "Open as a copy"),
-    hidden: none,
+    hidden: closed,
     act: () => open(true),
   });
   add({
@@ -1916,23 +1953,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const prefix = localPrefix(who);
       const root = device.getItem(prefix + "last");
       if (!root || (expected && expected !== root)) throw Error("Draft changed. Refresh My Worlds.");
-      const info = living(rows, marks).find((r) => r.root === root), text = await device.body(prefix + root);
-      let recipe: Recipe | undefined, newer = false;
-      try {
-        const kept: unknown = JSON.parse(text ?? "null");
-        newer = needsNewer(kept);
-        recipe = checked(kept);
-        if ((await stateRoot(recipe)) !== root) recipe = undefined;
-      } catch {
-        recipe = undefined;
-      }
-      if (newer) throw Error(newerWords(1));
-      // Not here any more, or not whole: the account may have it.
-      if (!recipe) {
-        if (!info?.event) throw Error((info?.name ?? "Your last drawing") + " can't be opened. This browser doesn't have all of it any more.");
-        return { ...await complete(info, await retrieve(info)), info };
-      }
-      return info ? { ...await complete(info, await retrieve(info, recipe)), info } : { recipe };
+      const info = living(rows, marks).find((r) => r.root === root);
+      // One that My Worlds has: from this device, or from the account where this device doesn't have all of it any more.
+      if (info) return { ...await complete(info, await retrieve(info)), info };
+      const text = await device.body(prefix + root).catch(() => null);
+      let kept: unknown;
+      try { kept = JSON.parse(text ?? "null"); } catch { /* Not whole. */ }
+      if (kept && needsNewer(kept)) throw Error(newerWords(1));
+      const recipe = await Promise.resolve().then(() => checked(kept)).then(async (r) => await stateRoot(r) === root ? r : undefined).catch(() => undefined);
+      if (!recipe) throw Error("This device no longer has this world.");
+      return { recipe };
     });
   }
   function hasDraft() {
@@ -2437,9 +2467,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     tries = 0;
     currentAtlas=undefined;
     heads=undefined;
+    hadWorlds = !previous && living(rows, marks).length > 0;
     who = next;
     f.pen.reviews.restore(signer);
     suggested = null;
+    lost.clear();
     active = undefined;
     priorDoor=undefined;
     shared = "";

@@ -56,7 +56,7 @@ export async function retrieve(lib: Library, row: Entry, exact: (event: string) 
   let wrong: unknown;
   const here = await lib.get(row).catch((e) => void (wrong = e)), of = (doc: Document | { recipe: Recipe }): Document => ({ ...doc, info: row });
   if (here && (!row.event || (!isUnsure(here.lacks) && (here.made || here.lacks || lib.has(row))) || (here.lacks === UNREAD && lib.has(row) && lib.bare(row)))) return of(here);
-  if (!row.event) { if (seen) return { ...of({ recipe: seen }), ...(wrong instanceof Closed ? { lacks: UNREAD } : {}) }; throw wrong ?? Error("No local recipe. Refresh your account."); }
+  if (!row.event) { if (seen) return { ...of({ recipe: seen }), ...(wrong instanceof Closed ? { lacks: UNREAD } : {}) }; throw wrong instanceof Closed || /newer Forge/.test(String(wrong)) ? wrong : Error("This device no longer has this world."); }
   return tableFor(row, seen ?? here?.recipe, exact, look);
 }
 /** A version of the account with its table, or with why that isn't here. `recipe`: its content, where this device has it. */

@@ -1,3 +1,4 @@
+import { whole } from "./day-names.js";
 import { draggingElevation, elevationRow, watchRelief } from "./elevation-controls.js";
 import type { WorldKit } from "../../shared/world.js";
 
@@ -41,7 +42,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
  .world[data-id=fg-terrain-preview] canvas{width:42%}
  main:has([data-elevation]) .world[data-id=fg-terrain-preview]{position:sticky;bottom:0;background:#293336;box-shadow:0 -4px 8px #16161655}
  main:has([data-elevation]) .world[data-id=fg-terrain-preview] canvas{width:28%}
- .world span{font-size:15px;font-weight:600;min-width:0}
+ .world span{font-size:15px;font-weight:600;min-width:0;text-wrap:balance}
  .world small{display:block;font-size:12px;font-weight:450;opacity:.78;margin-top:5px}
  .world[data-id=fg-details]{flex-direction:column;gap:7px}
  .world[data-id=fg-details] canvas{width:min(100%,192px)}
@@ -183,7 +184,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
       if (b.className === "world") {
         const title = document.createElement("span");
         const split = row.id.startsWith("fg-tile-") ? row.label.lastIndexOf(" · ") : -1;
-        title.textContent = split < 0 ? row.label : row.label.slice(0,split);
+        title.textContent = whole(split < 0 ? row.label : row.label.slice(0,split));
         if(split >= 0) {
           const date = document.createElement("small");
           date.textContent = row.label.slice(split+3);

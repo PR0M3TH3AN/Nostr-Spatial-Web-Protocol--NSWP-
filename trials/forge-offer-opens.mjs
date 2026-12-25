@@ -1,5 +1,5 @@
-// The empty map offers the last world only where it can be opened: not when its file is gone, damaged or from a newer Forge, unless the
-// account has it. No outside network, a disposable account. After building Forge: node --import tsx trials/forge-offer-opens.mjs     (DIST=<folder>, SHOTS=<folder>)
+// The empty map offers the last world only where it can be opened: not when its file is gone or damaged, unless the account has it. One from
+// a newer Forge says so at the press, with "Reload". What was offered once stays. No outside network, a disposable account. After building Forge: node --import tsx trials/forge-offer-opens.mjs     (DIST=<folder>, SHOTS=<folder>)
 import { readFileSync, existsSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -12,7 +12,7 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".json": "applic
 let bad = 0;
 const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : JSON.stringify(got)); if (!ok) bad++; };
 const until = async (what, ok = Boolean, ms = 15000) => { const end = performance.now() + ms; for (;;) { const got = await Promise.resolve().then(what).catch(() => undefined); if (ok(got) || performance.now() > end) return got; await new Promise((r) => setTimeout(r, 100)); } };
-const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] }), errors = [];
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] }), errors = [], seen = [];
 
 /** A browser with one world of two rooms, "Island", kept or in the account, and then visited again. */
 async function somebody(account) {
@@ -28,13 +28,17 @@ async function somebody(account) {
   if (account) await simulateAccount(ctx);
   const visit = async () => {
     const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a);
+    await page.addInitScript(() => { window.offered = ""; const look = () => { const bar = document.querySelector('[aria-label="Forge workspace"]')?.shadowRoot ?? document.querySelector('[aria-label="Forge workspace"]'), el = bar?.querySelector(".resume"); const now = el && !el.hidden ? "1" : "0"; if (!window.offered.endsWith(now)) window.offered += now; requestAnimationFrame(look); }; requestAnimationFrame(look); });
     page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => void d.accept().catch(() => {}));
     await page.goto(origin + "/"); await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 });
     const hello = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }); if (await hello.isVisible().catch(() => false)) await hello.click();
-    // My Worlds has read the device, and the account where there is one.
-    await page.waitForTimeout(account ? 3000 : 1200);
+    // My Worlds has read the device, and the account where there is one, and the page has looked at the file.
+    await page.waitForTimeout(account ? 5000 : 3000);
+    seen.push(await ev(() => window.offered));
     const dock = page.getByLabel("Forge workspace"), forge = () => ev(() => window.__nswpTest.state.forge);
-    return { page, ev, dock, forge, offer: dock.getByRole("button", { name: /^(Continue your world|Go on with )/ }),
+    const panel = page.getByLabel("Forge worlds", { exact: true });
+    const row = async () => { await dock.getByRole("button", { name: "Worlds", exact: true }).click(); await panel.getByRole("button", { name: /^Island ·/ }).first().click(); };
+    return { page, ev, dock, forge, panel, row, offer: dock.getByRole("button", { name: /^(Continue your world|Go on with )/ }),
       says: (words) => page.getByText(words).first().isVisible(), shot: async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, name + ".png") }); } };
   };
   const v = await visit();
@@ -68,21 +72,29 @@ try {
   check("a world that is here is offered", await until(() => v.offer.isVisible())); await v.offer.click();
   check("and opens", (await until(v.forge, (f) => f.root === s.root))?.blocks === 2, (await v.forge()).blocks); await v.page.close();
   check("a file from a newer Forge", (await s.change("newer")) > 0); v = await s.visit();
-  check("isn't offered", !(await v.offer.isVisible()));
-  check("and it says which world, and what to do", await until(() => v.says("Island was made with a newer Forge. Reload this page to open it."), Boolean, 4000)); await v.shot("offer-newer"); await v.page.close();
+  check("is offered", await until(() => v.offer.isVisible())); await v.offer.click();
+  const reload = v.dock.getByRole("button", { name: "Reload", exact: true });
+  check("and says at the press which world, and what to do", await until(() => v.says("Island was made with a newer Forge. Reload this page to open it.")) && await reload.isVisible()); await v.page.waitForTimeout(400); await v.shot("offer-newer");
+  await v.page.setViewportSize({ width: 390, height: 844 }); await v.page.waitForTimeout(500); await v.shot("offer-newer-phone"); await v.page.setViewportSize({ width: 1280, height: 900 });
+  await v.ev(() => { window.before = true; }); await reload.click();
+  check("Reload loads the page again", (await until(() => v.ev(() => !window.before && !!window.__nswpTest?.state["forge-ready"]), Boolean, 60000)) === true); await v.page.close();
   await s.change("damaged"); v = await s.visit();
   check("a damaged one isn't offered", !(await v.offer.isVisible())); await v.shot("offer-damaged");
   await v.ev(() => window.__nswpTest.controls.run("fg-draft"));
-  check("asked for by hand, it says so in plain words", await until(() => v.says("Island can't be opened. This browser doesn't have all of it any more."), Boolean, 4000)); await v.shot("offer-damaged-asked"); await v.page.close();
+  check("asked for by hand, it says so in plain words", await until(() => v.says("This device no longer has this world."), Boolean, 4000)); await v.shot("offer-damaged-asked");
+  await v.row(); check("My Worlds keeps its row and says it there, with nothing to press that opens nothing", await until(async () => await v.panel.getByText("This device no longer has this world.", { exact: true }).isVisible() && !(await v.panel.getByRole("button", { name: /^(Open world|Open as a copy|Playtest a copy|Use as 3D skybox)$/ }).count()))); await v.shot("row-damaged"); await v.page.close();
   await s.change("gone"); v = await s.visit();
   check("one that is gone isn't offered", !(await v.offer.isVisible()) && (await v.forge()).ready); await v.page.close(); await s.ctx.close();
 
   for (const how of ["gone", "damaged"]) {
     s = await somebody(true); check("signed in, its file " + how, (await s.change(how)) > 0); v = await s.visit();
     check("it is offered, because the account has it", await until(() => v.offer.isVisible()));
+    await v.row(); check("My Worlds says that it opens from the account", await until(async () => await v.panel.getByText("This device no longer has this world. It opens from your account.", { exact: true }).isVisible() && await v.panel.getByRole("button", { name: "Open world", exact: true }).isVisible())); await v.shot("row-account-" + how);
+    await v.panel.getByRole("button", { name: "Close", exact: true }).click(); await v.page.waitForTimeout(300);
     await v.offer.click(); check("and opens from there", (await until(v.forge, (f) => f.root === s.root, 25000))?.blocks === 2, [s.root, (await v.forge()).root, (await v.forge()).blocks]); await v.shot("offer-account-" + how);
     await v.page.close(); await s.ctx.close();
   }
+  check("the offer came once in a visit, or not at all, and never went by itself", seen.length > 6 && seen.includes("01") && seen.every((s) => s === "0" || s === "01"), seen);
   check("no page errors", !errors.length, errors);
 } catch (e) { bad++; console.log("STOPPED", String(e.stack ?? e).slice(0, 900)); }
 finally { await browser.close(); }
