@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: less room at BitRelay than before lets no older version go unasked** (`sites/forge/src/older.ts`, `cloud.ts`). The yes that older versions may
+  make room now holds for the size BitRelay named then. In less room, for example after a plan has ended, nothing more goes for lack of room, and the page
+  says after a save that this version is on your other relays, but not on BitRelay. Agreeing before the account is full covers only versions beyond the usual
+  ones; the earlier days are asked about once it is. Where letting versions go hasn't made enough room, it says that, and no longer that the next save takes their place.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.

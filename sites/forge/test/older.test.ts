@@ -3,8 +3,8 @@ import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicK
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
-import { allThatMayGo, daysLeft, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
-import { Full, saysAllowance, saysFull, saysMine, saysToday, Signings, Today, Unsent } from "../src/sending.js";
+import { allThatMayGo, daysLeft, earlierMayGo, lessRoom, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
+import { Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Signings, Today, Unsent } from "../src/sending.js";
 import { newRecipe, normalizeEdits, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 
 const origin = "https://forge.bitblocks.network", DAY = 86400_000, noon = new Date(2027, 0, 20, 12).getTime();
@@ -122,7 +122,7 @@ test("the five newest stay, the last one of each of five earlier days, what was 
 });
 
 test("the list of older versions comes back as it was, and one that isn't understood lets nothing go", async () => {
-  const o: Older = { agreed: 5, earlier: 7, full: 6, limit: 9, kept: [], gone: [{ event: "b".repeat(16), at: 3 }], free: [{ event: "b".repeat(64), base: "c".repeat(24), n: 7, by: "d".repeat(24), at: 3 }] };
+  const o: Older = { agreed: 5, earlier: 7, room: 2_000_000, full: 6, limit: 9, kept: [], gone: [{ event: "b".repeat(16), at: 3 }], free: [{ event: "b".repeat(64), base: "c".repeat(24), n: 7, by: "d".repeat(24), at: 3 }] };
   expect(await unpackOlder(await packOlder(o))).toEqual(o);
   await expect(unpackOlder("fg2:abc")).rejects.toThrow("Unknown list");
   await expect(unpackOlder(await packOlder({ ...o, free: [{ ...o.free[0]!, base: "x" }] }))).rejects.toThrow("Damaged list");
@@ -748,6 +748,61 @@ test("a full account: who said yes to the words before these is asked again, and
   expect((await older()).earlier).toBeGreaterThan(0);
 });
 
+test("a full account that has less room than at the yes: no earlier day goes until its owner agrees again", async () => {
+  const { a, day, listed, older, net, size, drawn } = await days();
+  net.says = net.says.replace("2 MB", "100 MB");
+  const first = await day();
+  expect([first.bitrelay, first.roomSize]).toEqual(["full", 100_000_000]);
+  expect(await a().makeRoom(new Set(), first.roomSize)).toBe(1);
+  expect((await older()).room).toBe(100_000_000);
+  // As large as before: the days go on making room, and nobody is asked.
+  await day(2);
+  expect((await listed()).slice(0, 2)).toEqual([4, 5]);
+  // The plan has ended.
+  net.room = Math.round(size() * 0.6);
+  net.says = net.says.replace("100 MB", "10 MB");
+  // The place that was free already is still used.
+  await day();
+  const before = await listed(), c = await day(), o = await older();
+  expect([c.bitrelay, c.roomSize, c.madeWay, earlierMayGo(o, c.roomSize), lessRoom(o, c.roomSize)]).toEqual(["full", 10_000_000, false, false, true]);
+  const more = await day();
+  expect((await listed()).filter((d) => before.includes(d))).toEqual(before);
+  await whole(a(), drawn);
+  // Yes, for the smaller room.
+  expect(await a().makeRoom(new Set(), more.roomSize)).toBe(1);
+  expect([(await older()).room, earlierMayGo(await older(), 10_000_000)]).toEqual([10_000_000, true]);
+  // More room later, full again: that is what counts from then on.
+  expect([earlierMayGo(await older(), 50_000_000), lessRoom(await older(), 2_000_000)]).toEqual([true, true]);
+});
+
+test("a full account: a yes from before the size was asked, or from before it was full, lets no earlier day go", async () => {
+  const { a, day, listed, older } = await days();
+  // Agreed while there was room: that is about versions beyond the usual ones only.
+  await a().makeRoom(new Set());
+  expect([(await older()).earlier, (await older()).agreed > 0]).toEqual([0, true]);
+  await day(2);
+  expect(await listed()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  // As a Forge before this one leaves it.
+  const c = a();
+  await c.index();
+  await (c as unknown as { writeOlder: (f: (o: Older) => Older) => Promise<void> }).writeOlder((o) => ({ ...o, earlier: 5, room: 0 }));
+  expect((await day()).madeWay).toBe(false);
+  expect(await listed()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  // Full, and nobody said how large: that yes holds, and takes the size it hears of next.
+  await a().makeRoom(new Set(), true);
+  expect((await older()).room).toBe(1);
+  await day(2);
+  expect((await older()).room).toBe(2_000_000);
+});
+
+test("how large the room is, where BitRelay says so, and what is asked then", () => {
+  const says = (s: string) => saysRoom("rejected: restricted: your " + s + " on BitRelay is full. Delete old records at https://relay.bitblocks.network/account");
+  expect([says("2 MB"), says("1.5 MB"), says("1,000 MB"), says("storage")]).toEqual([2_000_000, 1_500_000, 1_000_000_000, undefined]);
+  expect([saysRoom("restricted: the relay is full; we're adding room"), saysRoom("restricted: 4 MB is full")]).toEqual([undefined, undefined]);
+  expect(roomQuestion([entry(1, noon)])).not.toContain("storage is full");
+  expect(roomQuestion([entry(1, noon)], true)).toContain("While your storage is full, the earlier days go too.");
+});
+
 test("a full account: named ones, open ones and the five newest never give way, and then nothing does", async () => {
   const { a, day, listed, rows } = await days();
   await day();
@@ -763,9 +818,15 @@ test("a full account: named ones, open ones and the five newest never give way, 
   expect(await listed()).toEqual([1, 3, 4, 5, 6, 7]);
 });
 
+/** They agreed while it was full, and it has had room since. */
+async function agreedOnce(c: Cloud) {
+  await c.index();
+  await (c as unknown as { writeOlder: (f: (o: Older) => Older) => Promise<void> }).writeOlder((o) => ({ ...o, agreed: now, earlier: now, room: 1 }));
+}
+
 test("only an account that is full lets earlier days go: not a full relay, not a day's limit, and not without a word", async () => {
   const { a, day, net, listed, on } = await days();
-  await a().makeRoom(new Set());
+  await agreedOnce(a());
   for (const [says, is] of [["rejected: restricted: the relay is full; we're adding room", "relay"], ["rejected: rate-limited: 200 new records today on BitRelay; more after 00:00 UTC", "today"]] as const) {
     net.says = says;
     expect((await day()).bitrelay).toBe(is);
@@ -786,7 +847,7 @@ test("only an account that is full lets earlier days go: not a full relay, not a
 
 test("no relay takes any more: after the yes the save tries again soon, in the place of the oldest day", async () => {
   const { a, day, net, listed, drawn, rows } = await days();
-  await a().makeRoom(new Set());
+  await agreedOnce(a());
   net.refuse = (relay, _slot, isNew) => (relay !== BITRELAY || isNew ? net.says : undefined);
   now += DAY;
   const doc = await draw((await a().exact(rows()[0]!.event!)));
