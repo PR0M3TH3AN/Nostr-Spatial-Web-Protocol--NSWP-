@@ -1623,6 +1623,14 @@ its window is closed or its time has run out. If your world opens the sign-in
 address some way of its own, ask `signer.paymentFirst()` at the press, and do
 nothing where it is true: the line is already being said.
 
+**Buy pressed too often** (after kit 0.183.0). A sign-in address takes only a
+few questions a minute from one site. A press on Buy beyond that is never put to
+the visitor, so `buyAnswer` gives `{ is: "refused", why: "slow", words }`, and
+the words are "Not paid. Your sats are still yours. Wait a minute and try
+again." A thing for sale and a paid entrance say so by themselves, and Buy can
+be pressed again. An entrance you draw yourself has the words in
+`gate.refusal`, "" after any other end.
+
 A tab of yours that says to sign in can have the same press right there:
 `controls.add(signInHere(controls, "my-tab"))` (from `nswp-sdk/ui`), before
 the tab's other rows, puts a **Sign in, at bitlogin.network** row at its top,

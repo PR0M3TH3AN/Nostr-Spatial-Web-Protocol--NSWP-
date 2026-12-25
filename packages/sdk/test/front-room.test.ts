@@ -381,6 +381,25 @@ describe("the one control", () => {
     }
   });
 
+  it("asked too often: says that nothing was paid and to wait, and Buy stays; any other end is said as before", async () => {
+    const words = "Not paid. Your sats are still yours. Wait a minute and try again.";
+    const answers = [{ is: "refused", why: "slow", words }, { is: "unanswered" }];
+    const signer = Object.assign(standIn(), { buyAnswer: vi.fn(async () => answers.shift()!) });
+    const gate = await settled(signer as never);
+    const c = consoleFor(gate);
+    const press = async () => {
+      c.controls.run("gate-buy");
+      await pass(0);
+      await pass(0);
+    };
+    await press();
+    expect([c.said.at(-1), gate.refusal, gate.buying]).toEqual([words, words, false]);
+    expect(c.labels()).toEqual(["Go home", "Buy An hour here: 500 sats, for 1 hour"]);
+    await press();
+    expect(c.said.at(-1)).toMatch(/^That didn't finish, and the way is still shut\. If you did pay/);
+    expect([gate.refusal, signer.buyAnswer.mock.calls.length]).toEqual(["", 2]);
+  });
+
   it("offers sign-in first to someone who isn't signed in, and asks nobody to buy", async () => {
     const signer = standIn({ state: "locked", pubkey: null });
     const gate = await settled(signer);

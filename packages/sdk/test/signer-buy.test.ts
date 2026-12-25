@@ -135,6 +135,52 @@ describe("buying a listing, and asking what is held", () => {
     expect(await plain).toBeNull();
   });
 
+  const TOO_OFTEN = { is: "refused", why: "slow", words: "Not paid. Your sats are still yours. Wait a minute and try again." };
+  const theirs = "This was asked too often just now. Nothing was paid. Try again in a minute.";
+
+  it("asked too often, it was never put to them: not paid for certain, no page comes up, and Buy works again", async () => {
+    // A question put before it still stands at the sign-in address, and is still answered.
+    const earlier = signer.pickFile();
+    say({ t: "asking", id: last("file-pick").id });
+    opened.mockClear();
+    const answer = signer.buyAnswer(LISTING);
+    say({ t: "refused", id: last("buy").id, why: "slow", words: theirs });
+    expect(await answer).toEqual(TOO_OFTEN);
+    expect(opened).not.toHaveBeenCalled();
+    say({ t: "file", id: last("file-pick").id, name: "a.txt", type: "text/plain", bytes: new Uint8Array([1]) } as unknown as Parameters<typeof say>[0]);
+    expect(await earlier).toMatchObject({ name: "a.txt" });
+    // Nothing is left open: the next press is asked as any other.
+    expect(signer.paymentFirst()).toBe(false);
+    const again = signer.buyAnswer(LISTING);
+    say({ t: "asking", id: last("buy").id });
+    say({ t: "bought", id: last("buy").id, receipt: receipt() });
+    expect((await again).is).toBe("bought");
+  });
+
+  it("the same word once the question was taken up is nothing certain, nor is any other no before it", async () => {
+    const taken = signer.buyAnswer(LISTING);
+    say({ t: "asking", id: last("buy").id });
+    say({ t: "refused", id: last("buy").id, why: "slow", words: theirs });
+    expect(await taken).toEqual({ is: "unanswered" });
+    for (const why of [undefined, "unclear", "something new"]) {
+      const answer = signer.buyAnswer(LISTING);
+      say({ t: "refused", id: last("buy").id, ...(why ? { why } : {}) } as Parameters<typeof say>[0]);
+      expect(await answer, String(why)).toEqual({ is: "unanswered" });
+    }
+    // In VR, after a Yes pressed on the question drawn here.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    say({ t: "state", unlocked: true, pubkey: me, vr: ["buy"] });
+    const lines: string[] = [];
+    signer.onRefusedWords((words) => lines.push(words));
+    const drawn = signer.buyAnswer(LISTING);
+    say({ t: "confirm", id: last("buy").id, confirm: "a".repeat(24), what: "buy", title: "A lantern", sats: 600 } as unknown as Parameters<typeof say>[0]);
+    vi.setSystemTime(Date.now() + 1000);
+    expect(signer.confirm(true)).toBe(true);
+    say({ t: "refused", id: last("confirmed").id, why: "slow", words: theirs });
+    expect(await drawn).toEqual({ is: "unanswered" });
+    expect(lines).toEqual([]);
+  });
+
   it("in VR, a No pressed on the question drawn here is a certain no; a Yes that then fails is not", async () => {
     say({ t: "state", unlocked: true, pubkey: me, vr: ["buy"] });
     const drawn = async (yes: boolean) => {

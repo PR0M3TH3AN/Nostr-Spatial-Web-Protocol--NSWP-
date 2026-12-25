@@ -203,6 +203,8 @@ export function createSelling(o: SellingOptions): Selling {
       if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
       // Said only of a no that is certain, and before any payment. Of something paid toward before, that nothing more was.
       if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. Press Buy again when you want to finish it.` : `Not bought: nothing was charged for ${sale.name}.` };
+      // Never put to them, so as certain. Of something paid toward before, their sats aren't all still theirs.
+      if (answer.is === "refused" && answer.why === "slow" && unfinished.has(k)) return { ok: false, said: `Nothing more was paid for ${sale.name}. Wait a minute and try again.` };
       // Their sign-in address's own words, where it gives any: it knows what was paid, and this page doesn't.
       return { ok: false, said: answer.is === "refused" ? answer.words : UNSURE };
     },
