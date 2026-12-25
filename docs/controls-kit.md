@@ -824,7 +824,7 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
   says "BitLogin is asking" (`{ is: "asking", who: "BitLogin" }`; a `pay` shown there becomes that). "reopen", its "Open BitLogin
   again", brings that page back in front of a window somebody lost behind the world. "no" is a real no: tell that address, so that it
   stops asking. Where it is closed without an answer and says that nothing was paid, show `{ is: "sale", unpaid: true }`: the price
-  again, with "Nothing was paid." The same for somebody in a headset who chose to step out to that address each time, with a way
+  again, with "Nothing was paid." (a tip jar's sums take `unpaid` too). The same for somebody in a headset who chose to step out to that address each time, with a way
   there: `{ is: "asking", who: "BitLogin", out: true }`, and "flat" is the press.
 - **Their arm is the question's second place** (`arm: () => xrConsole.forearm`): the same card with the same words and buttons, on the
   forearm they turn up, where the menu would be. The menu gives way for as long: no tabs and no bar round a question about sats.

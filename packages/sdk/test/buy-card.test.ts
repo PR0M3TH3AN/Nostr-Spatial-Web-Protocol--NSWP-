@@ -100,6 +100,7 @@ describe("what the card says", () => {
     expect(buttons({ is: "asking", who: "BitLogin", out: true }).map((b) => b.id)).toEqual(["no", "flat"]);
     expect(words(thing, { is: "sale", unpaid: true })).toContain("Nothing was paid.");
     expect(words(thing, { is: "sale" })).not.toContain("Nothing was paid.");
+    expect(words(tip, { is: "tip", to: "Ada", sums: [21], unpaid: true })).toContain("Nothing was sent.");
   });
 
   it("says that what they held is safe while they try another, by its name where it has one", () => {

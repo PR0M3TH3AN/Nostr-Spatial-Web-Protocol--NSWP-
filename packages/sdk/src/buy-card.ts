@@ -133,7 +133,7 @@ export type BuyShow =
   /** Dearer than they let themselves pay in VR. */
   | { is: "over"; most: string }
   /** A tip: one of these sums, all of it for `to`. */
-  | { is: "tip"; to: string; sums: readonly number[] }
+  | { is: "tip"; to: string; sums: readonly number[]; unpaid?: true }
   | { is: "tipped"; to: string; sats: number };
 
 /**
@@ -226,7 +226,7 @@ export function buyCardSpec(t: BuyThing, show: BuyShow, pretend = false): BuyCar
     case "over":
       return card("wait", title("Over your limit", true), soft(priced), text(`In VR your limit is ${show.most} at a time. On the flat screen you can pay this, and one press brings you back here.`), row(b("no", "Don't buy"), b("flat", "Pay on the flat screen", { main: true })));
     case "tip":
-      return { ...card("accent", title(`Send ${show.to} a tip`), text(`All of it goes to ${show.to}.`), row(...show.sums.map((n) => b(`sum-${n}`, buySats(n))))), cross: true };
+      return { ...card("accent", title(`Send ${show.to} a tip`), text(show.unpaid ? "Nothing was sent." : `All of it goes to ${show.to}.`), row(...show.sums.map((n) => b(`sum-${n}`, buySats(n))))), cross: true };
     case "tipped":
       return card("good", title(`${buySats(show.sats)} went to ${show.to}`, true), row(b("close", "Close")));
   }
