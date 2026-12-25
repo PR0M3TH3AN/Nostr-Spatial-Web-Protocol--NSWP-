@@ -104,6 +104,18 @@ describe("where it stands", () => {
     }
   });
 
+  it("stands clear of the menu's bars on a flat screen, however low the thing is", () => {
+    const low = new THREE.Vector3(0, 0.3, -1.5);
+    for (const [aspect, fov, screen] of [[16 / 9, 60, 720], [390 / 844, 80, 844]] as const) {
+      const eye = camera(aspect, fov);
+      const cover = { top: 64, bottom: 110 };
+      const p = buyCardPlace(eye, { thing: low, flat: true, screen, shape: 0.9, cover });
+      const onPage = (y: number) => ((1 - new THREE.Vector3(p.position[0], y, p.position[2]).project(eye).y) / 2) * screen;
+      expect(onPage(p.position[1] - (p.width * 0.9) / 2)).toBeLessThanOrEqual(screen - cover.bottom);
+      expect(onPage(p.position[1] + (p.width * 0.9) / 2)).toBeGreaterThanOrEqual(cover.top);
+    }
+  });
+
   it("on a flat screen is beside the thing, and over it on a narrow one", () => {
     expect(buyCardPlace(camera(16 / 9, 60), { thing: at, flat: true, screen: 720, shape: 0.8 }).position[0]).toBeGreaterThan(0.2);
     const phone = buyCardPlace(camera(390 / 844, 80), { thing: at, flat: true, screen: 844, shape: 0.8 });

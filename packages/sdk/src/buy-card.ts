@@ -383,6 +383,8 @@ export interface BuyCardAt {
   flat: boolean;
   /** The page's own height in CSS pixels, on a flat screen: the card is as large as it would be on the page. */
   screen?: number;
+  /** What the menu's bars cover of the page, in CSS pixels (`controls.cover()`): the card stays clear of them. */
+  cover?: { top: number; bottom: number };
   /** Its height to its width, so that its middle is meant and not its foot. */
   shape: number;
 }
@@ -413,18 +415,21 @@ export function buyCardPlace(camera: THREE.PerspectiveCamera, at: BuyCardAt): Bu
   const h = v * camera.aspect;
   const px = (2 * v) / Math.max(200, at.screen ?? 800);
   // As wide as on a page, or as the screen lets it be: its middle in units of the view, one metre ahead.
-  const width = Math.min(BUY_CARD.width * 0.9 * px, 2 * h * 0.94, (2 * v * 0.62) / at.shape);
+  // The lowest and the highest it may reach: clear of the page's edge, and of the menu's bars.
+  const low = Math.max(-v * 0.92, -v + ((at.cover?.bottom ?? 0) + BUY_CARD.gap) * px);
+  const high = Math.min(v * 0.92, v - ((at.cover?.top ?? 0) + BUY_CARD.gap) * px);
+  const width = Math.min(BUY_CARD.width * 0.9 * px, 2 * h * 0.94, Math.min(2 * v * 0.62, Math.max(v * 0.5, high - low)) / at.shape);
   const seen = at.thing.clone().applyMatrix4(camera.matrixWorld.clone().invert());
   const tx = seen.z < -0.05 ? THREE.MathUtils.clamp(seen.x / -seen.z, -h, h) : 0;
   const ty = seen.z < -0.05 ? seen.y / -seen.z : 0;
   const mostX = Math.max(0, h * 0.97 - width / 2);
-  const mostY = Math.max(0, v * 0.92 - (width * at.shape) / 2);
   const gap = width * 0.72;
   // To the side with room; on a screen too narrow for a side, over the thing.
   const wants = tx + side * gap;
   const x = Math.abs(wants) <= mostX ? wants : Math.abs(tx - side * gap) <= mostX ? tx - side * gap : THREE.MathUtils.clamp(tx, -mostX, mostX);
   const beside = Math.abs(x - tx) > width / 2;
-  const y = THREE.MathUtils.clamp(beside ? ty : ty + (width * at.shape) / 2 + 0.12 * v, -mostY, mostY);
+  const half = (width * at.shape) / 2;
+  const y = Math.max(low + half, Math.min(high - half, beside ? ty : ty + half + 0.12 * v));
   const p = new THREE.Vector3(x, y, -1).applyMatrix4(camera.matrixWorld);
   const e = new THREE.Euler().setFromRotationMatrix(camera.matrixWorld, "YXZ");
   return { position: p.toArray() as [number, number, number], yaw: deg(e.y) || 0, pitch: deg(e.x) || 0, width };
@@ -437,6 +442,8 @@ export interface BuyCardOptions {
   flat: () => boolean;
   /** Which hand holds nothing now. */
   free?: () => "left" | "right" | undefined;
+  /** What the menu's bars cover of a flat page: `() => controls.cover()`. */
+  cover?: () => { top: number; bottom: number };
   /** The page's sounds: "It's yours" is heard. */
   sounds?: { play(cue: "notice"): void };
   /** A buzz in the hand that pressed, or both. */
@@ -523,7 +530,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
       const layout = lay(thing, show);
       const shape = layout.height / layout.width;
       const free = o.free?.();
-      const place = buyCardPlace(o.camera, { thing: at, flat: o.flat(), shape, ...(free ? { free } : {}), ...(typeof innerHeight === "number" ? { screen: innerHeight } : {}) });
+      const place = buyCardPlace(o.camera, { thing: at, flat: o.flat(), shape, ...(free ? { free } : {}), ...(typeof innerHeight === "number" ? { screen: innerHeight } : {}), ...(o.cover ? { cover: o.cover() } : {}) });
       const panel = o.panels.open(
         {
           kind: "custom",

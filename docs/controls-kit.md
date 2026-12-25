@@ -805,7 +805,7 @@ const sign = createPriceSign({ name: "Little trefoil", mark: { is: "costs", pric
 sign.object.position.set(0, 1.42, 0);   // its foot: it grows upwards
 scene.add(sign.object);
 
-const card = createBuyCard({ panels, camera, flat: () => !renderer.xr.isPresenting, sounds });
+const card = createBuyCard({ panels, camera, flat: () => !renderer.xr.isPresenting, cover: () => controls.cover(), sounds });
 card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Yours to keep" }, thing.position,
   { is: "sale", tries: true }, (press) => { /* "buy": ask the sign-in address, then card.show({ is: "pay", asks }) */ }, { sign });
 // each frame:   card.update();
@@ -820,7 +820,7 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
 - **It stands still** from the first press to the last, and "Pay" is where "Buy" was. What buys or pays can't be pressed for
   the card's first 0.9 seconds, and is drawn waiting so long, so nobody pays by pressing twice in haste.
 - **Where:** in a headset 1.1 m ahead, to the side of the hand `free` names, clear of the thing, with buttons 7 cm high. At
-  a desk beside the thing, on an upright phone over it. The thing's own sign steps back while the card is up.
+  a desk beside the thing, on an upright phone over it, and clear of the menu's bars where `cover` says what they cover. The thing's own sign steps back while the card is up.
 
 ### A library of the visitor's own
 
