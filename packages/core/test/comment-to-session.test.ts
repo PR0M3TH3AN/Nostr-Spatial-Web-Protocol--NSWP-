@@ -44,6 +44,10 @@ it("reads the new sessions a computer can start, each handle once, and only of a
   ] })!;
   expect(got.computers[0]!.starts).toEqual([{ id: handle(9), kind: "claude" }]);
   for (const c of got.computers.slice(1)) expect(c).not.toHaveProperty("starts");
+  // That they are still to be asked is said by `true` alone.
+  const asks = (ask: unknown) => readCommentSessions({ computers: [{ name: "Desk", sessions: [], starts: [start(9, { ask })] }] })!.computers[0]!.starts;
+  expect(asks(true)).toEqual([{ id: handle(9), kind: "claude", ask: true }]);
+  for (const ask of [false, "true", 1, null, {}]) expect(asks(ask)).toEqual([{ id: handle(9), kind: "claude" }]);
   // The comment's answer names the one it started, by a handle and nothing else.
   expect(readCommentStanding({ id, step: "given", session: handle(5) })).toEqual({ id, step: "given", session: handle(5) });
   expect(readCommentStanding({ id, step: "given", session: "new" })).toEqual({ id, step: "given" });
@@ -62,7 +66,8 @@ it("never reads a step it doesn't know as sent, nor as not sent", () => {
 
 it("goes there and back through the signer's own readers", () => {
   const c = comment();
-  for (const ask of [{ t: "agents", id: "g1" }, { t: "agentsAllow", id: "g2" }, { t: "agentsSend", id: "g3", to: handle(1), comment: c, points: 900 }, { t: "agentsComments", id: "g4", ids: [id] }] as const) expect(readSignerRequest(signerMessage(ask as never))).toEqual(ask);
+  for (const ask of [{ t: "agents", id: "g1" }, { t: "agentsAllow", id: "g2" }, { t: "agentsAllow", id: "g2", start: true }, { t: "agentsSend", id: "g3", to: handle(1), comment: c, points: 900 }, { t: "agentsComments", id: "g4", ids: [id] }] as const) expect(readSignerRequest(signerMessage(ask as never))).toEqual(ask);
+  for (const start of [false, "yes", 1]) expect(readSignerRequest(signerMessage({ t: "agentsAllow", id: "g2", start } as never))).toEqual({ t: "agentsAllow", id: "g2" });
   expect(readSignerRequest(signerMessage({ t: "agentsSend", id: "g3", to: "me", comment: c }))).toBeNull();
   expect(readSignerRequest(signerMessage({ t: "agentsComments", id: "g4", ids: Array(21).fill(id) }))).toBeNull();
   const replies: SignerReply[] = [

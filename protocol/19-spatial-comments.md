@@ -111,7 +111,7 @@ an account is signed in, not a guest.
 | Ask | Answer |
 |---|---|
 | `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds?, buildsIn? }], starts? }] }` |
-| `{ t: "agentsAllow", id }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
+| `{ t: "agentsAllow", id, start? }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
 | `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build?, session?, why? } }` |
 | `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build?, session?, why? }] }` |
 
@@ -123,7 +123,7 @@ an account is signed in, not a guest.
   known, and a world never reads that as a no.
 - **`buildsIn`** is the world a session was started for (`starts`): `{ site, name, id?, address? }`, as the comment had them. A signer
   hands it only to that site. There, a world can offer the same session again instead of a new one each time.
-- **`starts`** is there where a computer can start a new session for a comment: `[{ id, kind: "claude" }]`, `id` a handle like
+- **`starts`** is there where a computer can start a new session for a comment: `[{ id, kind: "claude", ask? }]`, `id` a handle like
   a session's. A world starts one by sending a comment `to` it, at the visitor's own choice of it, and never by itself.
   - Sent again, the same comment never starts a second one.
   - `session` in the comment's answers is the handle of the one it started. It comes once that stands in the list, and
@@ -136,6 +136,10 @@ an account is signed in, not a guest.
   - One that has started and never comes to stand in the list keeps its step, `given` say, without `session`: a world doesn't
     wait for another.
   - `unsure` where nobody can tell whether one started: a world offers to look again, not to send a new comment.
+  - `ask: true` on one: the visitor let this site send comments, and hasn't said yet that it may start a session. The press that
+    is to start one then sends `agentsAllow` with `start: true` first. Until they said yes, a comment `to` it is refused with
+    `not-allowed`, and nothing else changes: comments to sessions that are there go as before. Left out, or anything but `true`,
+    there is nothing to ask.
   - Leave to build (below) can go with that first comment, so one press does both, on a button that says both. It then has no
     `of`. Where the answer's `build` is `false`, the leave goes `to` the handle in `session`, as to any other session.
 - **`agentsAllow` goes only from the visitor's press,** since the signer may need to open its page. In a headset that

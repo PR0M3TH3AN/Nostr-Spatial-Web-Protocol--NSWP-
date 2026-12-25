@@ -1236,6 +1236,70 @@ describe("straight to a session of theirs", () => {
       }
     });
 
+    it("is asked for once, straight from the press that starts it, where the list says so; the sessions that are there go on meanwhile", async () => {
+      const asking = withStart([1, "Forge", 9]);
+      asking.computers[0]!.starts![0]!.ask = true;
+      const l = lineOf(asking);
+      const allows: unknown[][] = [];
+      let answer: CommentStanding["step"] | CommentSessionNo = { refused: "not-allowed" };
+      const line: CommentSessionsLine = {
+        ...l.line,
+        allow: async (...args) => (allows.push(args), l.may),
+        send: async (to, c) => (l.sent.push([to, c]), to === handle(1) ? { id: c.id, step: "sent" } : typeof answer === "string" ? { id: c.id, step: answer } : answer),
+      };
+      const c = createCommentChoice({ line: () => line, who: () => "a" });
+      await c.look();
+      expect([c.starts[0]!.ask, c.targets[0]!]).toEqual([true, expect.not.objectContaining({ ask: true })]);
+      c.choose(handle(90));
+      // Sent before they were asked: not allowed, and nothing else changes, nor is the list read again.
+      const { looks } = l;
+      expect(await c.send(comment())).toEqual({ went: false, step: null, said: COMMENT_CHOICE_SAYS.notAllowed, refused: "not-allowed" });
+      await settled();
+      expect([c.state, c.targets.length, c.starts.length, c.chosen?.id, l.looks]).toEqual(["ready", 1, 1, handle(90), looks]);
+      // A no leaves all as it was.
+      l.may = false;
+      expect(await c.allow({ start: true })).toBe(false);
+      expect([c.state, c.chosen?.id, c.starts[0]!.ask]).toEqual(["ready", handle(90), true]);
+      // A comment to a session that is there never asks.
+      c.choose(handle(1));
+      expect(await c.send(comment())).toMatchObject({ went: true, step: "sent" });
+      expect(allows.length).toBe(1);
+      // A yes: asked within the press, what is known stays up, and then the list is read again.
+      c.choose(handle(90));
+      l.may = true;
+      const states: string[] = [];
+      c.onChange(() => states.push(c.state));
+      const may = c.allow({ start: true });
+      expect(allows).toEqual([[{ start: true }], [{ start: true }]]);
+      l.got = withStart([1, "Forge", 9]);
+      expect(await may).toBe(true);
+      expect(new Set(states)).toEqual(new Set(["ready"]));
+      expect(c.chosen).toMatchObject({ id: handle(90), starts: true });
+      expect(c.chosen).not.toHaveProperty("ask");
+      answer = "sent";
+      expect(await c.send(comment())).toMatchObject({ went: true, said: COMMENT_CHOICE_SAYS.starting });
+      // The first yes of all is asked for as before.
+      await c.allow();
+      expect(allows.at(-1)).toEqual([]);
+      c.dispose();
+    });
+
+    it("refused though the list didn't say they are to be asked: the list is read again, and says which yes is missing", async () => {
+      const l = lineOf(withStart([1, "Forge", 9]));
+      const t = choiceOf(l);
+      await t.c.look();
+      t.c.choose(handle(90));
+      t.reply = { refused: "not-allowed" };
+      l.got = withStart([1, "Forge", 9]);
+      l.got.computers[0]!.starts![0]!.ask = true;
+      expect(await t.c.send(comment())).toMatchObject({ went: false, refused: "not-allowed" });
+      await settled();
+      expect([t.c.state, t.c.chosen?.id, t.c.chosen?.ask]).toEqual(["ready", handle(90), true]);
+      l.got = { refused: "not-allowed" };
+      await t.c.look();
+      expect([t.c.state, t.c.targets, t.c.starts]).toEqual(["ask", [], []]);
+    });
+
     it("a reason changes nothing in what is said of a comment to a session that is there", () => {
       const to = { name: "Forge" };
       expect(commentStandingSaid("limited", to, false, "many")).toBe(commentStandingSaid("limited", to));

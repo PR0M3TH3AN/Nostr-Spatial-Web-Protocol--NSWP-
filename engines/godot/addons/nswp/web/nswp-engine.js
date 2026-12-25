@@ -8487,7 +8487,7 @@ ${roomName}`)));
         if (!isBag2(s) || !isCommentSession(s.id) || seen2.has(s.id) || s.kind !== "claude")
           continue;
         seen2.add(s.id);
-        starts3.push({ id: s.id, kind: s.kind });
+        starts3.push({ id: s.id, kind: s.kind, ...s.ask === true ? { ask: true } : {} });
       }
       computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed), ...starts3.length ? { starts: starts3 } : {} });
     }
@@ -19319,10 +19319,10 @@ ${e.o.says}`;
     const commentLine = {
       // The signer gives computers a moment to answer afresh, and may have relays to reach first.
       sessions: () => (agentsHere && frame2 ? askAbout({ t: "agents", id: `ag${++n}` }, (reply) => reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply), 15e3) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
-      async allow() {
+      async allow(o) {
         if (!agentsHere || !frame2) return false;
         const id2 = `aa${++n}`;
-        const answer = putToThem({ t: "agentsAllow", id: id2 }, (reply) => reply.t === "agents-allowed", { within: 15e3 });
+        const answer = putToThem({ t: "agentsAllow", id: id2, ...o?.start ? { start: true } : {} }, (reply) => reply.t === "agents-allowed", { within: 15e3 });
         const asked2 = put.get(id2);
         const yes = await answer ?? false;
         if (yes && asked2?.up && Date.now() - (asked2.since ?? 0) < YES_READ_MS) asked2.up.shut?.();

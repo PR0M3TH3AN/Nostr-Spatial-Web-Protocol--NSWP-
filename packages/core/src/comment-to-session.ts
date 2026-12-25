@@ -33,6 +33,8 @@ export const SESSION_STATE_WORDS = { working: "Working", waiting: "Needs you", i
 export interface CommentStart {
   id: string;
   kind: "claude";
+  /** The person let this world send comments, and hasn't yet said that it may start a session: asked once, from their press (`agentsAllow` with `start`). */
+  ask?: true;
 }
 
 export interface CommentComputer {
@@ -137,7 +139,7 @@ export function readCommentSessions(raw: unknown): CommentSessions | null {
       // A kind this kit doesn't know is left out: it couldn't say what the person would start.
       if (!isBag(s) || !isCommentSession(s.id) || seen.has(s.id) || s.kind !== "claude") continue;
       seen.add(s.id);
-      starts.push({ id: s.id, kind: s.kind });
+      starts.push({ id: s.id, kind: s.kind, ...(s.ask === true ? { ask: true as const } : {}) });
     }
     computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed), ...(starts.length ? { starts } : {}) });
   }
