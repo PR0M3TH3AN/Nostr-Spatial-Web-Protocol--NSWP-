@@ -84,18 +84,19 @@ Asked by BitPortal and BitBrowser on 2026-12-24, agreed between the two. The fir
 - **The arriving world held its own stars up: now built in pieces.** In a headset a page draws its own frames, so while it built its world in
   one go the stars stood still. The start now gives them a frame after every 90 ms of work (`pauseForStars`, `packages/sdk/src/arrive.ts`).
   Measured on 2026-12-24 on the laptop, with its graphics, a made-up headset, a processor slowed four times and no programs made in the
-  background (`AS_HEADSET=1 GPU=1` in `trials/arrive-immersive.mjs`), old and new in turn, medians of five runs (the Forge: four):
+  background (`AS_HEADSET=1 GPU=1` in `trials/arrive-immersive.mjs`), old and new in turn, medians of five runs each:
 
   | from the session's beginning | Grove | Cathedral | Forge |
   | --- | --- | --- | --- |
-  | longest standstill behind the stars | 0.71 → 0.15 s | 0.91 → 0.15 s | 0.44 → 0.28 s |
-  | the world stands | 0.77 → 0.92 s | 0.97 → 1.15 s | 0.51 → 0.65 s |
-  | last hold over 0.1 s ends | 1.48 → 1.41 s | 3.10 → 2.96 s | 1.50 → 1.56 s |
+  | longest standstill behind the stars | 0.71 → 0.15 s | 0.91 → 0.15 s | 0.50 → 0.19 s |
+  | the world stands | 0.77 → 0.92 s | 0.97 → 1.15 s | 0.58 → 0.79 s |
+  | last hold over 0.1 s ends | 1.48 → 1.41 s | 3.10 → 2.96 s | 1.67 → 1.90 s |
 
-  The mark was 0.1 s, and an arrival at most a tenth longer. Neither is quite met: about 0.05 s is missing, and the world stands a fifth to
-  a quarter later. The picture is calm at the same time as before. A real Quest's times aren't measured.
-- **What is still one piece.** The Forge's start after its own building (`restInOneGo`: its loading counts on all of it standing). The
-  Cathedral's choir as it is made (about 0.15 s slowed), and its Docent being dressed (about 0.15 s). A world's first own frame, 0.15 to
+  The mark was 0.1 s, and an arrival at most a tenth longer. Neither is quite met: 0.05 to 0.1 s is missing, and the world stands a fifth
+  (the Forge a third) later. The picture is calm at about the same time in the Grove and the Cathedral, 0.2 s later in the Forge, whose ground
+  is ready as early as before. A real Quest's times aren't measured.
+- **A world that loads by itself** waits for `kit.stands` before it touches the main door, the menu or the hands, as the Forge does.
+- **What is still one piece.** The Cathedral's choir as it is made (about 0.15 s slowed), and its Docent being dressed (about 0.15 s). A world's first own frame, 0.15 to
   0.25 s, after the stars.
 - **A world made in another engine** (the Godot addon) covers its start with a still drawing in HTML
   (`packages/sdk/src/engine-crossing.ts`): still on a screen too, on the old dark ground.

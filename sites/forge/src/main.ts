@@ -96,8 +96,6 @@ void startWorld({
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
   // Leave the visitor's mix alone. Only an explicit preview or authored cue starts the playlist.
   manualMusic: true,
-  // Its ground comes in by itself, and counts on the main door, the hands and the menu standing by then.
-  restInOneGo: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
     markBeside(kit.controls);
@@ -251,7 +249,8 @@ void startWorld({
     let failed = false;
     let offeredRetry = false;
     let stage = "world data";
-    void load
+    // It loads at once, and goes on when the main door, the menu and the hands stand: a start behind the stars pauses.
+    void load.finally(() => kit.stands)
       .then(async (o) => {
         stage = "scene";
         forge = new Forge(kit, o.recipe, hands);

@@ -1154,7 +1154,8 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     sends up the pictures in sight one by one. The environment's skyline has
     `horizonLater` and `raiseHorizon(pauseForStars)`, and `createSounds`
     has `setAcousticsInTurns(acoustics, pauseForStars)`. The kit's own worlds
-    have it as `kit.pause()` in an `async build(kit)`.
+    have it as `kit.pause()` in an `async build(kit)`, and `kit.stands` for
+    what a world loads by itself: fulfilled once every part round it is made.
   - **What comes after the warm, held until its programs are made**
     (`holdUntilWarm(object)`, from `nswp-sdk/three`). What a scene gains once
     it is standing (a hall's doorways as they arrive, the doors' shared draws,

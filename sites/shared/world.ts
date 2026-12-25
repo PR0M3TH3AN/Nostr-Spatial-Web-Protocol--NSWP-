@@ -159,6 +159,13 @@ export interface WorldKit {
    * headset (`pauseForStars`). Settled at once anywhere else. A `build` that awaits it is `async`.
    */
   pause(): Promise<void>;
+  /**
+   * Fulfilled once everything round the world stands (its doors, the menu, the hands), before its first frame. A world that
+   * loads something by itself waits for it before it touches any of those: the start may pause for the stars in between.
+   */
+  readonly stands: Promise<void>;
+  /** What the world is drawn with, there before its first frame: for making its own programs ahead of it. */
+  readonly drawnWith?: { renderer: THREE.WebGLRenderer; camera: THREE.Camera };
   /** Leave a note for tests: it shows up in `__nswpTest.state`. */
   note(key: string, value: unknown): void;
   /**
@@ -435,11 +442,6 @@ export interface WorldConfig {
     veil: { position: V3; rotation?: number; width: number; height?: number };
   };
   build(kit: WorldKit): WorldHandle | void | Promise<WorldHandle | void>;
-  /**
-   * What follows `build` (the doors, the menu, the hands, the room) stands without a pause for the stars: for a world
-   * that loads by itself, and counts on the main door, the controllers and the menu standing when that comes in.
-   */
-  restInOneGo?: boolean;
 }
 
 type TestHooks = {
@@ -830,6 +832,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let allStand = false;
   let stands = () => {};
   const allThere = new Promise<void>((resolve) => (stands = () => ((allStand = true), resolve())));
+  /** Every part is made (`WorldKit.stands`): the world's programs are still to come. */
+  let partsThere = () => {};
+  const partsStand = new Promise<void>((resolve) => (partsThere = resolve));
   // And no key or press reaches the page while the stars are held: it would find a door before the visitor has seen the
   // world. Without the stars every press goes through, and the start has no pause one could come in. (They may come after this line.)
   const presses = ["pointerdown", "pointermove", "pointerup", "click", "dblclick", "contextmenu", "wheel", "touchstart", "touchmove", "touchend", "keydown", "keyup"];
@@ -1281,6 +1286,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       return halo;
     },
     pause: pauseForStars,
+    stands: partsStand,
+    drawnWith: { renderer, camera },
     note(key, value) {
       state[key] = value;
     },
@@ -1328,9 +1335,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   await pauseForStars();
   const building = cfg.build(kit);
   const handle = (building instanceof Promise ? await building : building) ?? {};
-  /** The same pause, for what follows: none in a world that wants it whole. */
-  const pause = cfg.restInOneGo ? () => Promise.resolve() : pauseForStars;
-  await pause();
+  await pauseForStars();
   {
     const built = builder.build(alloy());
     if (cfg.cutAcross === undefined) scene.add(built);
@@ -1396,7 +1401,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       })();
     }
   }
-  await pause();
+  await pauseForStars();
   // A world that names no spot for its welcome sign has it hung at the first of a few, ahead of where a visitor
   // arrives, that covers no door's name and no other sign as they see it from there. Read whole, with what is next
   // to read beside it. Where every spot covers something, the one that covers least.
@@ -2543,7 +2548,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
 
   // ------------------------------------------------------------- the room
-  await pause();
+  await pauseForStars();
   // Other visitors appear only after someone presses Join (spec §9.4).
   let refreshRoom = () => {};
   let itemControls: ItemControls | null = null;
@@ -2745,7 +2750,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (nearest.distanceTo(at) <= 1.5) ripplePortal(w, at);
     }
   });
-  await pause();
+  await pauseForStars();
   // What someone has done here goes on their card, where this world keeps score or marks anything.
   const about = scores || achievements ? worldPersonLines({ scores, achievements }) : null;
   about?.onChange(() => refreshRoom());
@@ -2859,7 +2864,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Their bag, and the one thing in their hand (protocol/17-items.md). It is looked through here, and changed
   // at their home. In a world that draws nothing carried, it says so.
   // For a client that draws the menu: what is in hand, the rule here for what is carried, and who is in the room.
-  await pause();
+  await pauseForStars();
   facts.items = activeRule();
   facts.holding = () => presence.holding ?? "";
   facts.room = () => {
@@ -3359,6 +3364,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Every program the world's first frame draws, made now rather than inside that frame (kit warm.ts): where the browser
   // compiles on its own threads the page keeps running meanwhile. On BitPortal's Cyberspace arrival that first frame
   // spent 260 to 420 ms compiling (2026-12-15).
+  partsThere();
   await warmPrograms(renderer, scene, camera);
   crossing.warm(renderer);
   renderer.xr.addEventListener("sessionstart", () => doorWalk.reset());
