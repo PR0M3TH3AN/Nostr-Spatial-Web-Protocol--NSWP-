@@ -4,6 +4,8 @@
 // up here; nothing reaches a real one, and there is no outside network. The page keeps this shut until it is said to open, so the trial
 // opens it for itself. After building Forge:
 //   node --import tsx trials/forge-agent-seat.mjs [headset] [desk]     (DIST=<folder>, SHOTS=<folder>, --vulkan)
+// With --new: "Build here with a new Claude" instead, from the press to the first thing built; two at work already, the same chat for the next
+// comment, a computer that is off, and a leave that brought nobody and ends before a new Claude gets one.
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -63,8 +65,23 @@ function agent({ page, seat }) {
 }
 
 // ---- BitLogin's half, and a computer behind it.
-const sent = [];
+const sent = [], fresh = process.argv.includes("--new");
+/** With --new: the chats this computer has, whether it can start one, and why it doesn't. `open`: a page's inbox that must be shut by the next send. */
+const FORGE = "1".repeat(32), HOUSE = "2".repeat(32), START = "3".repeat(32), desk = { chats: [], on: true, why: "", first: "", shut: undefined };
+const begins = () => Object.assign(desk, { chats: [{ id: FORGE, name: "Forge", builds: "no" }], on: true, why: "", first: "", shut: undefined });
+const started = (d) => {
+  if (d.t === "agents") return { t: "agents", asOf: now(), count: 1, computers: [{ name: "Desktop", heard: now() - (desk.on ? 3 : 86400), starts: [{ id: START, kind: "claude" }],
+    sessions: desk.chats.map((c, n) => ({ kind: "claude", state: "idle", lastUsed: now() - 60 - n, ...c })) }] };
+  if (d.t === "agentsComments") return { t: "agents-comments", comments: sent.filter((s) => s.step && d.ids.includes(s.comment.id)).map((s) => ({ id: s.comment.id, step: s.step, ...(s.build ? { build: true } : {}), ...(s.to === START ? { session: HOUSE } : {}) })) };
+  if (d.t !== "agentsSend") return { t: "refused", why: "not-allowed" };
+  if (d.build && !readCommentBuild(d.build, now())) return { t: "refused", why: "build" };
+  const { to } = d, step = desk.why ? "limited" : "given";
+  if (desk.first) desk.shut = !relay.inboxes.has(desk.first);
+  sent.push({ ...d, to, step });
+  return { t: "agents-sent", comment: { id: d.comment.id, step, ...(desk.why ? { why: desk.why } : { ...(d.build ? { build: true } : {}), ...(to === START ? { session: HOUSE } : {}) }) } };
+};
 kept.agents = (d) => {
+  if (fresh) return started(d);
   if (d.t === "agents") return { t: "agents", asOf: now(), count: 1, computers: [{ name: "Desktop", heard: now() - 3, sessions: [{ id: "1".repeat(32), name: "Claude", kind: "claude", state: "idle", lastUsed: now() - 60 }] }] };
   if (d.t === "agentsComments") return { t: "agents-comments", comments: sent.filter((s) => d.ids.includes(s.comment.id)).map((s) => ({ id: s.comment.id, step: arrived ? "given" : "sent", ...(s.build ? { build: true } : {}) })) };
   if (d.t !== "agentsSend") return { t: "refused", why: "not-allowed" };
@@ -86,7 +103,7 @@ async function visit(mode, browser) {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => void d.accept().catch(() => {}));
   let n = 0;
-  const picture = (what) => shots && page.screenshot({ path: join(shots, "seat-" + mode + "-" + ++n + "-" + what + ".png") });
+  const picture = (what) => shots && page.screenshot({ path: join(shots, (fresh ? "new-" : "seat-") + mode + "-" + ++n + "-" + what + ".png") });
   const ahead = async (s) => { later += s; await ev((s) => window.__later(s), later); };
   /** BitLogin says that something changed at the computers. */
   const news = () => page.frames().find((f) => f.url().includes("bitlogin.network"))?.evaluate((o) => parent.postMessage({ nswp: "nswp-signer", v: 1, t: "agents-changed" }, o), origin);
@@ -96,7 +113,7 @@ async function visit(mode, browser) {
     await ev(() => { if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });
     await sleep(600);
     const url = await ev(() => { let best; window.__nswpTest.console.group.traverse((o) => { const c = o.material?.map?.image; if (c?.toDataURL && (!best || c.width * c.height > best.width * best.height)) best = c; }); return best?.toDataURL("image/png"); });
-    if (url) (await import("node:fs")).writeFileSync(join(shots, "seat-" + mode + "-" + ++n + "-" + what + ".png"), Buffer.from(url.split(",")[1], "base64"));
+    if (url) (await import("node:fs")).writeFileSync(join(shots, (fresh ? "new-" : "seat-") + mode + "-" + ++n + "-" + what + ".png"), Buffer.from(url.split(",")[1], "base64"));
   };
   const rows = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => /^fg-(comment|agent|wrist-tools)/.test(i.id) && !is(i.hidden)).map((i) => [i.id.slice(3), String(is(i.label) ?? ""), String(is(i.detail) ?? "")]); });
   const row = async (id) => (await rows()).find(([i]) => i === id)?.slice(1) ?? [];
@@ -234,7 +251,115 @@ async function visit(mode, browser) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await sleep(600);
   }
+  async function newClaude() {
+    begins();
+    const NEW = "Build here with a new Claude", LETS = "Send, and let Claude build here", who = async () => (await rows()).filter(([i]) => i.startsWith("comment-who-"));
+    const chooses = async (id) => { await press("comment-other"); await until(who, (r) => r?.length > 1, 8000); await sleep(600); if (id) await press(id); };
+    const sits = async (n) => {
+      const it = readCommentBuild((await until(() => sent[n], Boolean, 15000))?.build, now());
+      if (!it) throw Error("no invitation in send " + n + " of " + sent.length);
+      const a = agent(it); a.sit(); await until(() => a.got.find((o) => o.commands));
+      return { a, it };
+    };
+    await open();
+    await comment("Build a hut here with a door.");
+    await says("comment-to-agent", "Send to: Forge", "a plain Send is still for an ordinary chat");
+    await chooses();
+    const list = await who();
+    check(name("building with a new Claude is the first in the list"), list[0]?.[1] === NEW && list[0][2] === "On Desktop. Knows this world, not your other chats.", list);
+    await wrist("the-list");
+    await press("comment-who-new");
+    await says("comment-to-agent", LETS, "Send then says what it does");
+    const about = (await rows()).filter(([i]) => /^comment-let-in-\d/.test(i)).map(([, l]) => l).join(" ");
+    check(name("with the words of the yes under it"), /^In .* only, for one hour\. It can also change or remove what's there\. .* is kept as it is now, so you can go back\. Claude can't save or publish\.$/.test(about), about);
+    await sleep(1500);
+    check(name("and choosing it has sent nothing"), !sent.length, sent);
+    await wrist("send-and-let-it-build");
+    const before = await blocks();
+    desk.why = "building";
+    await press("comment-to-agent");
+    await says("comment-sent", "Enough agents are building already. Send one away in the world it builds in, or wait until it's done.", "two at work already: it says why no chat was started");
+    await sleep(2000);
+    check(name("nobody is awaited, and it doesn't go again by itself"), sent.length === 1 && !(await rows()).some(([i, l]) => i.startsWith("agent-") && l), [sent.length, await rows()]);
+    await wrist("two-at-work");
+    desk.why = "";
+    const from = performance.now();
+    await press("comment-to-agent");
+    const { a, it: i } = await sits(1);
+    check(name("one press: the comment and the leave go together to a new chat"), sent.length === 2 && sent[1].to === START && !i.of && sent[1].comment.id === sent[0].comment.id && sent[1].comment.text === "Build a hut here with a door.", sent);
+    check(name("this version was kept first"), await ev(() => JSON.stringify(Object.entries(localStorage)).includes(" before Claude")));
+    await state(BUILDS, "it is here, and it says how long it may build");
+    const { x, z } = i.place, ground = await a.run("ground", { x, z: z - 6, w: 8, d: 8 }), y = Math.ceil((ground?.result?.highest ?? 0) * 100) / 100 + 0.05;
+    const hut = { do: "place", kind: "room", set: { x, z: z - 6, w: 5, d: 4, h: 3, y, door: "+Z", style: "timber", roof: "gable" } };
+    const built = await a.run("build", { job: "hut", steps: [hut] });
+    check(name("the first thing stands"), built?.ok && await blocks() === before + 1, built);
+    console.log("     " + name("from the press to the first thing built, with an agent that answers at once: " + Math.round(performance.now() - from) + " ms"));
+    await wrist("is-building");
+    if (xr) { await ev(() => window.__nswpTest.console.setOpen(false)); await sleep(900); await picture("the-hut"); }
+    if (xr) { await ev(() => window.__nswpTest.controls.signal("show:forge")); await press("agent-stop"); } else await page.locator('[data-id="forge-building"] .stop').click({ timeout: 5000 }).catch(() => {});
+    check(name("Stop reaches a chat begun this way"), !!await a.told("paused"), a.got.slice(-3));
+    const no = await a.run("build", { job: "more", steps: [{ ...hut, set: { ...hut.set, x: x + 9 } }] });
+    check(name("and nothing more is built"), no?.error === "paused" && await blocks() === before + 1, no);
+    await wrist("stopped");
+    await press("agent-away");
+    check(name("Send Claude away: it is told, and what it built stays"), !!await a.told("sent-away") && await blocks() === before + 1, a.got.slice(-3));
+
+    // The next comment: the same chat, which knows what was built. The computer says for which world it was started.
+    desk.chats.unshift({ id: HOUSE, name: "House", builds: "yes", buildsIn: { site: origin, name: sent[1].comment.world?.name ?? i.world, ...(sent[1].comment.world?.id ? { id: sent[1].comment.world.id } : {}) } });
+    await news();
+    await comment("Now a small tower here.");
+    if (xr) await ev(() => window.__nswpTest.controls.signal("show:forge"));
+    await chooses();
+    check(name("the chat that built here comes first, and a new one last"), /^Claude · builds in /.test((await who())[0]?.[1] ?? "") && (await who()).some(([, l]) => l === NEW), await who());
+    await wrist("the-same-chat-again");
+    await press("comment-who-new");
+    await says("comment-to-agent", LETS, "it is let in by the same press");
+    await press("comment-to-agent");
+    const second = await sits(2);
+    check(name("and it is that chat, with a leave of its own"), sent[2].to === HOUSE && second.it.seat !== i.seat, sent[2]);
+    await state(BUILDS, "it builds again");
+    if (xr) await press("agent-stop"); else await page.locator('[data-id="forge-building"] .stop').click({ timeout: 5000 }).catch(() => {});
+    await press("agent-away");
+    await second.a.told("sent-away");
+
+    // The computer is off.
+    desk.on = false;
+    await news();
+    await comment("And a bench here.");
+    if (xr) await ev(() => window.__nswpTest.controls.signal("show:forge"));
+    await chooses();
+    check(name("a computer that is off offers nobody to build"), !(await who()).some(([, l]) => /build/i.test(l)) && (await who()).some(([, l]) => l === "Forge"), await who());
+    await wrist("the-computer-is-off");
+    desk.on = true;
+
+    // An ordinary chat is let in and never comes.
+    desk.chats = [{ id: FORGE, name: "Forge" }];
+    await news();
+    await until(who, (r) => r?.some(([, l]) => l === NEW), 8000);
+    await press("comment-who-1");
+    await says("comment-to-agent", "Send to: Forge", "a plain Send again");
+    await press("comment-to-agent");
+    await says("comment-let-in", "Let Forge build here", "it may be let in");
+    await press("comment-let-in");
+    const none = readCommentBuild((await until(() => sent[4], Boolean, 15000))?.build, now());
+    if (!none) throw Error("no leave for the ordinary chat");
+    desk.first = none.page;
+    check(name("its leave is open"), await until(() => relay.inboxes.has(none.page)) === true, [...relay.inboxes.keys()].length);
+    await ahead(62);
+    await says("comment-let-new", "Let a new Claude build here", "after a minute a new one can come instead");
+    await wrist("it-has-not-come");
+    await press("comment-let-new");
+    const last = await sits(5);
+    check(name("the first leave had ended before the second went out"), desk.shut === true && last.it.page !== none.page && last.it.of === sent[3].comment.id && sent[5].to === START, [desk.shut, sent.slice(3)]);
+    await state(BUILDS, "and the new one is here");
+    agent(none).sit();
+    await sleep(2500);
+    check(name("the first can't come in any more"), sent.length === 6 && last.a.got.every((o) => o.event !== "closed"), last.a.got.slice(-3));
+    await wrist("the-new-one-is-here");
+    check(name("no page errors"), !errors.length, errors);
+  }
   try {
+    if (fresh) return await newClaude();
     await open();
     await comment("Build a hut here with a door.");
     await says("comment-to-agent", "Send to: Claude", "there is one Send");

@@ -655,8 +655,8 @@ it("their computer has two at work, or many were started: no chat, it says why, 
     const l = made(able(TWO)), { p, guest } = await chooses(l);
     l.answer = "limited"; l.why = why;
     await p.press("who-new"); await later(); await p.press("step-send"); await later();
-    expect([l.sent.length, guest.taken, p.row("sent")!.label]).toEqual([1, false, words]);
-    expect(p.said).toContain(words);
+    expect([l.sent.length, guest.taken, guest.state(), p.row("sent")!.label]).toEqual([1, false, "", words]);
+    expect(p.said.filter((s) => s === words).length).toBe(1);
     await later(180_000);
     expect(l.sent.length).toBe(1);
     // The same comment under the same id: it never starts a second.
@@ -682,7 +682,8 @@ it("it went off, and the computer says later that no chat was started: nobody is
   await p.press("who-new"); await later(); await p.press("step-send"); await later();
   expect(guest.taken).toBe(true);
   l.why = "building"; l.stands.set(l.sent[0]![1].id, "limited"); l.change(); await later();
-  expect([guest.taken, guest.state(), l.sent.length]).toEqual([false, SAYS.enoughBuild, 1]);
+  expect([guest.taken, guest.state(), p.row("sent")!.label, l.sent.length]).toEqual([false, "", SAYS.enoughBuild, 1]);
+  expect(p.said.filter((s) => s === SAYS.enoughBuild).length).toBe(1);
 });
 
 it("there is no room to keep this version: no chat is started", async () => {

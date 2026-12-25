@@ -230,7 +230,7 @@ export class Straight {
       // Left out, it is a no: another BitLogin, or its computer couldn't use it.
       if (!invited || invited !== this.invited || one.id !== invited.as) continue;
       // A chat that wasn't started: the computer says why.
-      if (invited.starts && COMMENT_NOT_GONE.includes(one.step)) this.drop(commentStandingSaid(one.step, { name: CLAUDE, starts: true }, false, one.why));
+      if (invited.starts && COMMENT_NOT_GONE.includes(one.step)) this.drop(invited.first ? "" : commentStandingSaid(one.step, { name: CLAUDE, starts: true }, false, one.why));
       else this.host.leave?.(invited.of, one.step, one.build === true);
     }
   }
@@ -265,7 +265,7 @@ export class Straight {
   // ---- The presses.
   /** The press that lets an agent in, while its comment is on its way; and the invitation that went last. */
   private yes?: Yes;
-  private invited?: { of: string; as: string; to: string; starts?: true };
+  private invited?: { of: string; as: string; to: string; starts?: true; first?: true };
   private clock?: ReturnType<typeof setTimeout>;
   /** One of the list, or a new one, as somebody who builds here. */
   private asMaker(t: Target): Maker {
@@ -383,7 +383,7 @@ export class Straight {
     const { starts } = yes;
     if (sent.went && sent.step) {
       this.yes = undefined;
-      this.invited = { of: yes.c.id, as: yes.as, to: yes.to, ...(starts ? { starts } : {}) };
+      this.invited = { of: yes.c.id, as: yes.as, to: yes.to, ...(starts ? { starts } : {}), ...(yes.first ? { first: true as const } : {}) };
       if (yes.first) {
         this.toBuild = false;
         const to = sent.session ?? (starts ? undefined : yes.to);
@@ -401,10 +401,12 @@ export class Straight {
     this.fell(yes, sent.said);
   }
   private fell(yes: Yes, why: string) {
-    // Its card has Send again, so the reason stands there as well.
-    if (yes.first) this.note = { of: yes.c.id, line: why };
     this.turn();
-    this.drop(why);
+    if (!yes.first) return this.drop(why);
+    // Its card has Send again, so the reason stands there, and only there.
+    this.drop();
+    this.tell(yes.c.id, why);
+    this.host.say(why);
   }
   /** To this session, whoever else is chosen for the next comment. */
   private async sendTo(to: string, comment: Parameters<CommentChoice["send"]>[0], build: CommentBuild): Promise<CommentResult> {
