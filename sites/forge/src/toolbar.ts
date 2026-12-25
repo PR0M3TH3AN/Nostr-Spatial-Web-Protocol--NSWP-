@@ -4,6 +4,7 @@ import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
 import { chosen } from "./delete-chosen.js";
+import { belowTools } from "./below-tools.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
@@ -640,6 +641,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   }, true);
   wide.addEventListener("change", () => { layout(); dirty = true; });
   document.body.append(host);
+  belowTools(host, wide.media);
   let busy = false;
   let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget;
   let previousArrival = f.arrival, justArrived = false;
