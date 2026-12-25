@@ -101,8 +101,10 @@ during which the laptop stopped for heat don't count. The crowded map has 450 st
   438 → 135 ms (six strokes each), Lantern Tarn 237 → 122 (24 each). On the crowded map's twin with few strokes nothing changes. How soon the ground is
   finished is not certainly better, and behind the hand it is the same. Sharing the shore's and the plants' questions among all three helpers gave no
   shorter time, so that was left out.
-- **Who still asks on the page:** the brush's aim, 84 to 196 ms once after each stroke on Lantern Tarn, nearly all of it the river beds of the whole map,
-  worked out again though the stroke reached few of them. Keep the pages of the bed that a stroke doesn't reach: own step.
+- **River beds on a 640 m map: done.** After each stroke every bed was worked out again. Now only those are that the stroke reaches, or that lie below it on
+  the same stream. The first aim after a large stroke on Lantern Tarn, in the middle on this laptop: 92 → 18 ms, at most 26.
+- **River beds on a 320 m map: open, a step of its own.** All its water is one bed there. It can't simply be cut into pages: the shore's rim is worked out
+  point by point from neighbours that have already changed, so pages could come out slightly different.
 - **Next, in this order:** the hillsides on high
   ground: keep something for the pieces a new broad stroke doesn't reach (that mends the small brush there), and make the hillsides themselves
   quicker (the large brush needs that); then a quicker answer where many strokes lie over each other (`top` in `field.ts`, which the shore uses too). Pieces worked out ahead: not now, the first stroke isn't slower than the ones after it.
