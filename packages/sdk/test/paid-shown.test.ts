@@ -25,7 +25,7 @@ const T = 1_800_000_000;
 const note = (d: string, sold: boolean): NostrEvent => {
   const words = buildItem({ d, title: d, model: { url: "https://x.example/a.glb", sha256: "a".repeat(64) }, size: [0.2, 0.1, 0.2], behaviors: ["holdable", "wearable"], fits: ["head", "hand-right"], now: T })!;
   const sale = sold
-    ? [["price", "1000", "SAT"], ["br:status", "active"], ["br:delivery", "seller-unlock-service-v1"], ["br:delivery-mode", "access"], ["br:unlock-service", "https://unlock.test"], ["br:unlock-service-pubkey", SERVICE], ["nswp:platform", PLATFORM], ["nswp:share", PLATFORM, "800", "platform"], ["nswp:share", MAKER, "9200", "maker"]]
+    ? [["price", "1000", "SAT"], ["br:status", "active"], ["br:delivery", "seller-unlock-service-v1"], ["br:delivery-mode", "access"], ["br:unlock-service", "https://unlock.test"], ["br:unlock-service-pubkey", SERVICE], ["nswp:platform", PLATFORM, "800"], ["nswp:share", "platform", "800", "platform"], ["nswp:share", MAKER, "9200", "maker"]]
     : [];
   return finalizeEvent({ ...words, tags: [...words.tags, ...sale] }, MAKER_KEY);
 };

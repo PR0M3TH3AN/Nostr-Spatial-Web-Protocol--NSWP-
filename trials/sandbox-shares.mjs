@@ -71,7 +71,7 @@ want("4b each sees their own record, and only their own", [mine.status, mine.jso
 // Rules the kit and the service must agree on, at registration.
 const wrong = async (name, tags) => { const res = await register(listing(name, PRICE, tags)); return [res.status, readShares(tags, SELLER).ok ? "kit: ok" : `kit: ${readShares(tags, SELLER).why}`]; };
 want("5 parts that don't add up: refused by both", await wrong("nswp-test:not whole", [["nswp:share", SELLER, "8500"], ["nswp:share", MAKER, "1000"]]), [422, "kit: not-whole"]);
-want("5b the seller left out: refused by both", await wrong("nswp-test:no seller", [["nswp:share", MAKER, "9500"], ["nswp:share", "client", "500"]]), [422, "kit: no-seller"]);
+want("5b the seller left out: refused by both", await wrong("nswp-test:no seller", [["nswp:share", MAKER, "9500"], ["nswp:share", "client", "500"]]), [422, "kit: no-author"]);
 const tooSmall = await register(listing("nswp-test:too small", 150, shareTags));
 want("5c a price where the client's 5% is 7 sats: refused by both", [tooSmall.status, splitPrice(150, read.shares, SELLER, { client: CLIENT, charge: 10 }).why], [422, "too-small"]);
 
@@ -97,7 +97,7 @@ async function buy(label, who_, secret, clientKey) {
   // The kit's own answer, with the client where the service could pay one.
   const kit = splitPrice(PRICE, read.shares, SELLER, { ...(clientKey ? { client: clientKey } : {}), charge: fee });
   const kitNoClient = splitPrice(PRICE, read.shares, SELLER, { charge: fee });
-  const asKit = (s) => (s.ok ? s.parts.map((p) => [p.seller ? "seller" : who(p.to), p.sats]) : s.why);
+  const asKit = (s) => (s.ok ? s.parts.map((p) => [p.author ? "seller" : who(p.to), p.sats]) : s.why);
   // The service's legs, less its own, in the kit's order: shares as given (smallest first), the seller last.
   const service = [...plan.legs.filter((l) => l.role === "share").map((l) => [who(l.recipientPubkey), l.amountSats]), ["seller", plan.legs.find((l) => l.role === "seller").amountSats]];
   r[`${label} legs`] = legsOf(plan);

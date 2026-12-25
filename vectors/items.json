@@ -5467,7 +5467,7 @@
     },
     {
       "name": "for_sale_through_a_platform",
-      "why": "For sale through a platform, from its terms: 1,000 sats for 30 days, a shop offered 10%. The sale's tags come after the licence and before `alt`: the price, the service, the platform and every share, the maker's (82%) under `maker`, the key that signs it.",
+      "why": "For sale through a platform, from its terms: 1,000 sats for 30 days, the world it is bought in offered 10%. The sale's tags come after the licence and before `alt`: the price, the service, the platform and every share, the maker's (82%) under `maker`, the key that signs it.",
       "input": {
         "d": "tin-mug-for-sale",
         "title": "Tin mug for sale",
@@ -5484,9 +5484,12 @@
         "sale": {
           "sats": 1000,
           "term": 2592000,
-          "shop": 1000,
-          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-          "rate": 800,
+          "platforms": [
+            {
+              "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+              "rate": 800
+            }
+          ],
           "service": "https://unlock.test",
           "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
           "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
@@ -5555,24 +5558,19 @@
         ],
         [
           "nswp:platform",
-          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "800"
         ],
         [
           "nswp:share",
-          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "platform",
           "800",
           "platform"
         ],
         [
           "nswp:share",
-          "place",
-          "1000",
-          "shop"
-        ],
-        [
-          "nswp:share",
           "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
-          "8200",
+          "9200",
           "maker"
         ],
         [
@@ -5583,7 +5581,7 @@
     },
     {
       "name": "for_sale_for_good",
-      "why": "For sale for good, with no shop offered a share: no `nswp:term` and no shop's share.",
+      "why": "For sale for good, with no world offered a share: no `nswp:term` and no `place`.",
       "input": {
         "d": "tin-mug",
         "title": "Tin mug",
@@ -5598,8 +5596,12 @@
         ],
         "sale": {
           "sats": 2500,
-          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-          "rate": 800,
+          "platforms": [
+            {
+              "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+              "rate": 800
+            }
+          ],
           "service": "https://unlock.test",
           "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
           "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
@@ -5660,11 +5662,12 @@
         ],
         [
           "nswp:platform",
-          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "800"
         ],
         [
           "nswp:share",
-          "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "platform",
           "800",
           "platform"
         ],
@@ -5704,7 +5707,7 @@
     },
     {
       "name": "a_sale_that_leaves_the_maker_nothing",
-      "why": "The platform's and a shop's shares the whole price: refused, as the terms would never make it.",
+      "why": "The platform's and a world's shares the whole price: refused, as the terms would never make it.",
       "input": {
         "d": "tin-mug",
         "title": "Tin mug",
@@ -5720,12 +5723,16 @@
         "sale": {
           "sats": 1000,
           "term": 2592000,
-          "shop": 9200,
-          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-          "rate": 800,
+          "platforms": [
+            {
+              "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+              "rate": 800
+            }
+          ],
           "service": "https://unlock.test",
           "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
-          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1",
+          "place": 9200
         }
       },
       "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",

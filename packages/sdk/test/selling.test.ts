@@ -30,7 +30,7 @@ const T = 1_800_000_000;
 const hatNote = (sold: boolean, more: string[][] = []): NostrEvent => {
   const words = buildItem({ d: "a-hat", title: "A hat", model: { url: "https://x.example/a.glb", sha256: "a".repeat(64) }, size: [0.2, 0.1, 0.2], behaviors: ["holdable", "wearable"], fits: ["head", "hand-right"], now: T })!;
   const sale = sold
-    ? [["price", "1000", "SAT"], ["br:status", "active"], ["br:delivery", "seller-unlock-service-v1"], ["br:delivery-mode", "access"], ["br:unlock-service", "https://unlock.test"], ["br:unlock-service-pubkey", SERVICE], ["nswp:platform", PLATFORM], ["nswp:share", PLATFORM, "800", "platform"], ["nswp:share", MAKER, "9200", "maker"]]
+    ? [["price", "1000", "SAT"], ["br:status", "active"], ["br:delivery", "seller-unlock-service-v1"], ["br:delivery-mode", "access"], ["br:unlock-service", "https://unlock.test"], ["br:unlock-service-pubkey", SERVICE], ["nswp:platform", PLATFORM, "800"], ["nswp:share", "platform", "800", "platform"], ["nswp:share", MAKER, "9200", "maker"]]
     : [];
   return finalizeEvent({ ...words, tags: [...words.tags, ...sale, ...more] }, MAKER_KEY);
 };
@@ -39,7 +39,7 @@ const receiptFor = (holder: string, o: { thing?: string; until?: number } = {}):
   const fulfillmentId = `fulfillment_test_${holder.slice(0, 8)}`;
   const doc = {
     schemaVersion: 2, protocolVersion: "seller-unlock-service-v1", accessPolicy: o.until ? { kind: "term-v1", expiresAt: o.until } : "perpetual-v1", status: "active", acquired: "bought", paidBy: "ecash",
-    holderPubkey: holder, tenantId: "tenant_test_000001", sellerPubkey: PLATFORM, makerPubkey: MAKER, platformTerms: "7".repeat(64), productCoordinate: o.thing ?? HAT,
+    holderPubkey: holder, tenantId: "tenant_test_000001", sellerPubkey: MAKER, makerPubkey: MAKER, shopPubkey: PLATFORM, platformTerms: "7".repeat(64), productCoordinate: o.thing ?? HAT,
     orderId: "order_test_0000000001", fulfillmentId, claimEpoch: 1, shareMarks: ["a".repeat(64)], issuedAt: T,
   };
   return finalizeEvent({ kind: 30078, created_at: T, tags: [["d", `bitunlock:entitlement:v2:${fulfillmentId}`]], content: JSON.stringify(doc) }, SERVICE_KEY);

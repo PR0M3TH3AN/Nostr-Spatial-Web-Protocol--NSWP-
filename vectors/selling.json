@@ -1,10 +1,15 @@
 {
-  "description": "Selling a thing through a platform (selling-terms.ts; BitUnlock's PLATFORM_SELLING_SHAPES.md, sections 2 and 3.1; NSWP-10, \"A maker's own note as the listing\"). `terms`: a platform's terms note (kind 30078, `d` `bitunlock:platform-terms:v1`) read by `readPlatformTerms`. `making`: a sale made from terms by `saleFromTerms` (a price in whole sats, 1 or more; a term in days; a shop's percent), the tags `thingForSaleTags` writes for the maker, the sale in words, and the least price a service can sell it at over Lightning today (`leastSalePrice`: every payment at least 10 sats, the service's fee of 1%, one sat at least, out of the platform's part). `notes`: each sale's tags on a maker's signed note, read by `readThingForSale` as a buyer's kit reads it; the generator also checks that the sale read rebuilds the same tags. Signed by TEST keys (`keys`); the test receipt service is passed in as the one believed. Nothing here can sign as BitUnlock or BitPortal.",
+  "description": "Selling a thing through platforms (selling-terms.ts, listing.ts; NSWP-10, \"A maker's own note as the listing\"). Made once, sold in every shop its maker allows; the maker is the seller. `terms`: a platform's terms note (kind 30078, `d` `bitunlock:platform-terms:v1`) read by `readPlatformTerms`. `charges`: a selling service's own policy note, and the charge `readServiceCharge` reads from it; `chargedOn`: what that charge comes to on a price (`chargeOn`). `making`: a sale made by `saleFromTerms` from the terms named, a price in whole sats, a term in days, a world's percent and that charge; the tags `thingForSaleTags` writes for the maker, the sale in words, and the least price every platform named can sell it at (`leastSalePrice`); too low a price is refused with that least. `notes`: each sale's tags on a maker's signed note, read by `readThingForSale`; the generator also checks that the sale read rebuilds the same tags. `through`: one hat's note read by whoever sells through `platform` (left out, none asked for): for sale there, or for sale and not there (`other-platform`, with where it is), or not read. Signed by TEST keys (`keys`); the test service is passed in as the one believed. Nothing here can sign as BitUnlock or BitPortal.",
   "keys": {
     "platform": {
       "label": "nswp test vector platform",
       "secretKey": "4347e9082175cedeb50428a16eb6c53d65653429c264219d6fedb650d917de2a",
       "pubkey": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+    },
+    "second": {
+      "label": "nswp test vector second platform",
+      "secretKey": "b90c40a1a54651ff375c6cec9c49ed4559810544cc46ebd81122a1c548d86a26",
+      "pubkey": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e"
     },
     "maker": {
       "label": "nswp test vector maker",
@@ -48,10 +53,10 @@
             "open"
           ]
         ],
-        "content": "A test platform: sells makers' things at 8%.",
+        "content": "A test platform: makers' things are sold through it at 8%.",
         "pubkey": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-        "id": "3aa9f645082fe6c9503d513ec0c985bd57358d3e37a8423ced7a6511d98f91d6",
-        "sig": "db7c3c06dd37011f15906dc64fcaf8b106414ac6415027dce9c13c6b4ea2b6d35f2dcce82916e89a9b5c2b6ec8c1dc6f808ef16a1442f4a15911006009a7b3c4"
+        "id": "229b8428350723533a969de0cb38cdebd4db1daa1ac61110bfe96d14315e3004",
+        "sig": "4e5b0ef91ce75170cede1b9283e66119914ccfbc31701aded15f968ac053c0c6907c6c0f3c02c7b3c639b6008fb0ed3515cba7e0e7683d7c06619a3b55fe88b3"
       },
       "expect": {
         "ok": true,
@@ -63,8 +68,8 @@
       }
     },
     {
-      "name": "terms_with_a_shop_most",
-      "description": "Terms that let a shop be offered 5% at most.",
+      "name": "terms_with_a_most_for_a_world",
+      "description": "Terms that let a world be offered 5% at most.",
       "event": {
         "kind": 30078,
         "created_at": 1796300000,
@@ -94,16 +99,100 @@
             "500"
           ]
         ],
-        "content": "A test platform: sells makers' things at 8%.",
+        "content": "A test platform: makers' things are sold through it at 8%.",
         "pubkey": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-        "id": "e03fa5a5ecd898935c0d22ae8327d1c0bda61dcc1a55f90ebddc21a7264d3b1b",
-        "sig": "25a1e7533ab571b613b103eebea10af822805c2d1fac800cdb45dd4b9fe9a9d7e5bbccb9814d812dd9d543e1270615730852cddfa839a71ca486b0c8780adc1a"
+        "id": "8c9eedd91ecb954afad93292b70eec54163b33ed7be7fac620bcfbcb34cf4073",
+        "sig": "6fa88498b0cd9114315f9b6b50f297af7051628811ee310960b23a5a4032f11a30cfa8c75956f3c23da6795ac737c45e0d0b484f609123004badc85f2f7b4934"
       },
       "expect": {
         "ok": true,
         "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
         "rate": 800,
         "placeMax": 500,
+        "service": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+      }
+    },
+    {
+      "name": "a_second_platform",
+      "description": "Another platform's terms, at the same rate.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:platform-terms:v1"
+          ],
+          [
+            "br:platform-rate",
+            "800"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:makers",
+            "open"
+          ]
+        ],
+        "content": "A test platform: makers' things are sold through it at 8%.",
+        "pubkey": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+        "id": "1ad68a497ab968b23bd65c9fa9e885424331bfc7842423b673711f7c2aa42f15",
+        "sig": "51f261d2648bdd1fa81aeea4b943acbfc331cb811faad86e460eee5815515bb2f4d2700b628daa15328ec2182bcb73063967352506cb1daa8d24c7a787a624e5"
+      },
+      "expect": {
+        "ok": true,
+        "platform": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+        "rate": 800,
+        "placeMax": null,
+        "service": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+      }
+    },
+    {
+      "name": "a_second_platform_at_5_percent",
+      "description": "Another platform's terms, at a lower rate.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:platform-terms:v1"
+          ],
+          [
+            "br:platform-rate",
+            "500"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:makers",
+            "open"
+          ]
+        ],
+        "content": "A test platform: makers' things are sold through it at 5%.",
+        "pubkey": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+        "id": "097305826a0d3553fdc118d318c8a386ae21d2610344df3c8b1869536aa6ae18",
+        "sig": "54a729e560cf890cf75d4b65a2f32a3567a437e977549d6aa5f825be22e8fe05fa6aa1ea82bb7ced1e5b4a5b717c50c69ccc6bbbf2a91a3271a18fbdeec63034"
+      },
+      "expect": {
+        "ok": true,
+        "platform": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+        "rate": 500,
+        "placeMax": null,
         "service": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
         "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
       }
@@ -140,10 +229,10 @@
             "withdrawn"
           ]
         ],
-        "content": "A test platform: sells makers' things at 8%.",
+        "content": "A test platform: makers' things are sold through it at 8%.",
         "pubkey": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-        "id": "7188cc8fdcb5fa981a27d178836d1bf84c100cae8b8a0dcd1b9b03995a3e851e",
-        "sig": "e824101ff166b3fd4569de4c861ef71c27439c563b8ebdbc694a08405526f0576c00278e3040111c843b778bdbaae9db417f8564d5dc9b0fb851502179594b01"
+        "id": "44e56992bdfa2f47df19622a83e53c2b5fe54f75ed89e6e0db1e217949bb2c7a",
+        "sig": "f568216697fc5a7e4221445072248f730aab056ec38709ec63bbe0a6c3534c75b2f09bed0369c13df0fcdc417dd7aabd431f65e49e5c14612cd7bfa0a32c021c"
       },
       "expect": {
         "ok": false,
@@ -219,11 +308,213 @@
       }
     }
   ],
+  "charges": [
+    {
+      "name": "policy",
+      "description": "A service's policy: 1%, 10 sats at least and 5,000 at most.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:service-policy:v1"
+          ],
+          [
+            "br:status",
+            "active"
+          ]
+        ],
+        "content": "{\"schemaVersion\":1,\"status\":\"active\",\"policyVersion\":\"test-1\",\"feePolicy\":{\"policyVersion\":\"test-1\",\"feeBps\":100,\"minimumSats\":10,\"maximumSats\":5000,\"effectiveAt\":1796300000}}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "8d51dcb2b12fc97e18f9e515d3a85bc88656791799cd5476d2c3ee73e8834e82",
+        "sig": "045b5937b11e15e87260dc6b47134111ca95ea98e2652fa4e0a09a817a602abc6c73ec1d886015e7b083a3a35165840933b68a4edae2f970c05707d33c2ba173"
+      },
+      "expect": {
+        "ok": true,
+        "charge": {
+          "bps": 100,
+          "least": 10,
+          "most": 5000
+        }
+      }
+    },
+    {
+      "name": "a_policy_with_no_charge",
+      "description": "A policy that says no charge gives none, and none is guessed.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:service-policy:v1"
+          ],
+          [
+            "br:status",
+            "active"
+          ]
+        ],
+        "content": "{\"schemaVersion\":1,\"status\":\"active\",\"policyVersion\":\"test-1\"}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "72221d12111c93c1dcc44a2ec3e0beb2cba350230c9cb5b724b3b362dbef1370",
+        "sig": "2bf61bf3f1311d2409fd695c0ee99642fa7bf21956f6a0e42aa429c2f75369fa85ea49d70b00b4dcca56524e758809079897f0ff70805d9ef0e52c50f6e601ff"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-policy"
+      }
+    },
+    {
+      "name": "a_charge_in_words",
+      "description": "Nor is one read out of words.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:service-policy:v1"
+          ],
+          [
+            "br:status",
+            "active"
+          ]
+        ],
+        "content": "{\"schemaVersion\":1,\"status\":\"active\",\"policyVersion\":\"test-1\",\"feePolicy\":{\"policyVersion\":\"test-1\",\"feeBps\":100,\"minimumSats\":\"10\",\"maximumSats\":5000,\"effectiveAt\":1796300000}}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "6dc3e5db346814dbb8c9ffe1cb5fed45f0d2aa7056fef035245a098bc6768cf4",
+        "sig": "ddc2f42e28cc0ada0d02ae2bcb5757802637ab2b35d8349e31f8cfa799f6a0a580f7c71abe937c19f78e257ca11a8fee7b2814c946842819f15267e063a14125"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-policy"
+      }
+    },
+    {
+      "name": "a_most_under_the_least",
+      "description": "Nor one that contradicts itself.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:service-policy:v1"
+          ],
+          [
+            "br:status",
+            "active"
+          ]
+        ],
+        "content": "{\"schemaVersion\":1,\"status\":\"active\",\"policyVersion\":\"test-1\",\"feePolicy\":{\"policyVersion\":\"test-1\",\"feeBps\":100,\"minimumSats\":10,\"maximumSats\":5,\"effectiveAt\":1796300000}}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "a2cd3aa7274e7068b4c851d2669537c4ce72921b8e7658ac88265cfc2e4f3802",
+        "sig": "d09edc3a4c26fda7c56601b8a77119524371b1be7636daa0c3594c8fe0feb84e31579fed2a2440a32b189e792474a2bb169b7d0fe3454cb7b2cebd601165824a"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-policy"
+      }
+    },
+    {
+      "name": "a_policy_not_in_force",
+      "description": "A policy its service took out of force.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:service-policy:v1"
+          ],
+          [
+            "br:status",
+            "retired"
+          ]
+        ],
+        "content": "{\"schemaVersion\":1,\"status\":\"active\",\"policyVersion\":\"test-1\",\"feePolicy\":{\"policyVersion\":\"test-1\",\"feeBps\":100,\"minimumSats\":10,\"maximumSats\":5000,\"effectiveAt\":1796300000}}",
+        "pubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "id": "bfb283e8bf15295108664dd2b76c8ec32b1e7aa997078f18b1f01480513cc278",
+        "sig": "684ac01f6f08fd6d38738dc0716cec7837afcdcc486ddaf2e8ab0732474f1507d4d4740afbb9909ff8a24fbd3813e39b89e331723dea0436e5c352d37937e2c1"
+      },
+      "expect": {
+        "ok": false,
+        "why": "not-a-policy"
+      }
+    },
+    {
+      "name": "a_policy_of_no_service_believed",
+      "description": "A policy signed by anyone else.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:service-policy:v1"
+          ],
+          [
+            "br:status",
+            "active"
+          ]
+        ],
+        "content": "{\"schemaVersion\":1,\"status\":\"active\",\"policyVersion\":\"test-1\",\"feePolicy\":{\"policyVersion\":\"test-1\",\"feeBps\":100,\"minimumSats\":10,\"maximumSats\":5000,\"effectiveAt\":1796300000}}",
+        "pubkey": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+        "id": "ea8887282bec361dd01af212379592915e9223d6db1879405f5da579b5f9312d",
+        "sig": "ffa433f645d66b5fa9d626552ea4bffdf39210a3065759f6dccfdc0424b77b3e72b57f9fd4328b1e7060fa78d2eb34efee1d3cc26f32d06eecfc2ccf21cfa060"
+      },
+      "expect": {
+        "ok": false,
+        "why": "unknown-service"
+      }
+    }
+  ],
+  "chargedOn": [
+    {
+      "sats": 1,
+      "expect": 10
+    },
+    {
+      "sats": 250,
+      "expect": 10
+    },
+    {
+      "sats": 999,
+      "expect": 10
+    },
+    {
+      "sats": 1000,
+      "expect": 10
+    },
+    {
+      "sats": 1099,
+      "expect": 10
+    },
+    {
+      "sats": 1100,
+      "expect": 11
+    },
+    {
+      "sats": 50000,
+      "expect": 500
+    },
+    {
+      "sats": 500000,
+      "expect": 5000
+    },
+    {
+      "sats": 9000000,
+      "expect": 5000
+    }
+  ],
   "making": [
     {
       "name": "for_good",
       "description": "1,000 sats, bought for good.",
-      "terms": "terms",
+      "terms": [
+        "terms"
+      ],
       "ask": {
         "sats": 1000
       },
@@ -231,8 +522,12 @@
         "ok": true,
         "sale": {
           "sats": 1000,
-          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-          "rate": 800,
+          "platforms": [
+            {
+              "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+              "rate": 800
+            }
+          ],
           "service": "https://unlock.test",
           "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
           "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
@@ -273,11 +568,12 @@
           ],
           [
             "nswp:platform",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
           ],
           [
             "nswp:share",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "platform",
             "800",
             "platform"
           ],
@@ -289,13 +585,15 @@
           ]
         ],
         "words": "for sale through f2f6\u2026, 1,000 sats: you keep 92%",
-        "leastPrice": 138
+        "leastPrice": 250
       }
     },
     {
       "name": "for_thirty_days",
       "description": "1,000 sats for 30 days.",
-      "terms": "terms",
+      "terms": [
+        "terms"
+      ],
       "ask": {
         "sats": 1000,
         "days": 30
@@ -305,8 +603,12 @@
         "sale": {
           "sats": 1000,
           "term": 2592000,
-          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-          "rate": 800,
+          "platforms": [
+            {
+              "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+              "rate": 800
+            }
+          ],
           "service": "https://unlock.test",
           "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
           "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
@@ -351,11 +653,12 @@
           ],
           [
             "nswp:platform",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
           ],
           [
             "nswp:share",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "platform",
             "800",
             "platform"
           ],
@@ -367,24 +670,30 @@
           ]
         ],
         "words": "for sale through f2f6\u2026, 1,000 sats for 30 days: you keep 92%",
-        "leastPrice": 138
+        "leastPrice": 250
       }
     },
     {
-      "name": "with_a_shop",
-      "description": "A shop offered 10%: the maker keeps 82%.",
-      "terms": "terms",
+      "name": "with_a_world",
+      "description": "The world it is bought in offered 10%: the maker keeps 82%.",
+      "terms": [
+        "terms"
+      ],
       "ask": {
         "sats": 1000,
-        "shopPercent": 10
+        "placePercent": 10
       },
       "expect": {
         "ok": true,
         "sale": {
           "sats": 1000,
-          "shop": 1000,
-          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-          "rate": 800,
+          "place": 1000,
+          "platforms": [
+            {
+              "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+              "rate": 800
+            }
+          ],
           "service": "https://unlock.test",
           "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
           "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
@@ -425,11 +734,12 @@
           ],
           [
             "nswp:platform",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
           ],
           [
             "nswp:share",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "platform",
             "800",
             "platform"
           ],
@@ -437,7 +747,7 @@
             "nswp:share",
             "place",
             "1000",
-            "shop"
+            "world"
           ],
           [
             "nswp:share",
@@ -446,23 +756,34 @@
             "maker"
           ]
         ],
-        "words": "for sale through f2f6\u2026, 1,000 sats: you keep 82%, a shop that sells it 10%",
-        "leastPrice": 138
+        "words": "for sale through f2f6\u2026, 1,000 sats: you keep 82%, the world it is bought in 10%",
+        "leastPrice": 250
       }
     },
     {
-      "name": "a_price_of_one_sat",
-      "description": "One sat is a price: under what a service can sell over Lightning today, which is said and not refused.",
-      "terms": "terms",
+      "name": "through_two",
+      "description": "Made once, sold through two platforms at the same rate: each stands with its own rate, and one share is written for the word `platform`.",
+      "terms": [
+        "terms",
+        "a_second_platform"
+      ],
       "ask": {
-        "sats": 1
+        "sats": 1000
       },
       "expect": {
         "ok": true,
         "sale": {
-          "sats": 1,
-          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-          "rate": 800,
+          "sats": 1000,
+          "platforms": [
+            {
+              "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+              "rate": 800
+            },
+            {
+              "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+              "rate": 800
+            }
+          ],
           "service": "https://unlock.test",
           "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
           "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
@@ -470,7 +791,7 @@
         "tags": [
           [
             "price",
-            "1",
+            "1000",
             "SAT"
           ],
           [
@@ -503,11 +824,17 @@
           ],
           [
             "nswp:platform",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "800"
           ],
           [
             "nswp:share",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "platform",
             "800",
             "platform"
           ],
@@ -518,14 +845,215 @@
             "maker"
           ]
         ],
-        "words": "for sale through f2f6\u2026, 1 sat: you keep 92%",
-        "leastPrice": 138
+        "words": "for sale through f2f6\u2026 and 0eae\u2026, 1,000 sats: you keep 92%",
+        "leastPrice": 250
+      }
+    },
+    {
+      "name": "through_two_at_different_rates",
+      "description": "Two at 8% and 5%: the share is written at the highest, 8%, and through the other the maker keeps 95%.",
+      "terms": [
+        "terms",
+        "a_second_platform_at_5_percent"
+      ],
+      "ask": {
+        "sats": 1000
+      },
+      "expect": {
+        "ok": true,
+        "sale": {
+          "sats": 1000,
+          "platforms": [
+            {
+              "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+              "rate": 800
+            },
+            {
+              "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+              "rate": 500
+            }
+          ],
+          "service": "https://unlock.test",
+          "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        },
+        "tags": [
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "500"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "words": "for sale through f2f6\u2026 and 0eae\u2026, 1,000 sats: you keep 92% through f2f6\u2026, 95% through 0eae\u2026",
+        "leastPrice": 400
+      }
+    },
+    {
+      "name": "the_least_at_8_percent",
+      "description": "250 sats at 8%: the platform's part is 20, of which the service takes 10.",
+      "terms": [
+        "terms"
+      ],
+      "ask": {
+        "sats": 250
+      },
+      "expect": {
+        "ok": true,
+        "sale": {
+          "sats": 250,
+          "platforms": [
+            {
+              "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+              "rate": 800
+            }
+          ],
+          "service": "https://unlock.test",
+          "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        },
+        "tags": [
+          [
+            "price",
+            "250",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "words": "for sale through f2f6\u2026, 250 sats: you keep 92%",
+        "leastPrice": 250
+      }
+    },
+    {
+      "name": "one_sat_under_the_least",
+      "description": "249 is refused, and the least that isn't is said.",
+      "terms": [
+        "terms"
+      ],
+      "ask": {
+        "sats": 249
+      },
+      "expect": {
+        "ok": false,
+        "why": "too-small",
+        "least": 250
+      }
+    },
+    {
+      "name": "the_least_at_5_percent",
+      "description": "Every platform named must be able to sell it: with one at 5% among them the least is 400.",
+      "terms": [
+        "terms",
+        "a_second_platform_at_5_percent"
+      ],
+      "ask": {
+        "sats": 399
+      },
+      "expect": {
+        "ok": false,
+        "why": "too-small",
+        "least": 400
       }
     },
     {
       "name": "no_price",
       "description": "A price is a whole number of sats, 1 or more.",
-      "terms": "terms",
+      "terms": [
+        "terms"
+      ],
       "ask": {
         "sats": 0
       },
@@ -537,9 +1065,11 @@
     {
       "name": "a_fraction_of_a_sat",
       "description": "Nor a fraction.",
-      "terms": "terms",
+      "terms": [
+        "terms"
+      ],
       "ask": {
-        "sats": 10.5
+        "sats": 300.5
       },
       "expect": {
         "ok": false,
@@ -547,33 +1077,57 @@
       }
     },
     {
-      "name": "a_shop_over_the_terms",
-      "description": "A shop's share over what the terms let it be.",
-      "terms": "terms_with_a_shop_most",
+      "name": "a_world_over_the_terms",
+      "description": "A world's share over what the terms let it be.",
+      "terms": [
+        "terms_with_a_most_for_a_world"
+      ],
       "ask": {
         "sats": 1000,
-        "shopPercent": 10
+        "placePercent": 10
       },
       "expect": {
         "ok": false,
-        "why": "shop-over-terms"
+        "why": "place-over-terms"
       }
     },
     {
-      "name": "a_shop_within_the_terms",
-      "description": "A shop's share within them.",
-      "terms": "terms_with_a_shop_most",
+      "name": "a_world_over_one_of_two",
+      "description": "Over what any one of the platforms lets it be.",
+      "terms": [
+        "a_second_platform",
+        "terms_with_a_most_for_a_world"
+      ],
       "ask": {
         "sats": 1000,
-        "shopPercent": 5
+        "placePercent": 10
+      },
+      "expect": {
+        "ok": false,
+        "why": "place-over-terms"
+      }
+    },
+    {
+      "name": "a_world_within_the_terms",
+      "description": "A world's share within them.",
+      "terms": [
+        "terms_with_a_most_for_a_world"
+      ],
+      "ask": {
+        "sats": 1000,
+        "placePercent": 5
       },
       "expect": {
         "ok": true,
         "sale": {
           "sats": 1000,
-          "shop": 500,
-          "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-          "rate": 800,
+          "place": 500,
+          "platforms": [
+            {
+              "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+              "rate": 800
+            }
+          ],
           "service": "https://unlock.test",
           "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
           "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
@@ -614,11 +1168,12 @@
           ],
           [
             "nswp:platform",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
           ],
           [
             "nswp:share",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "platform",
             "800",
             "platform"
           ],
@@ -626,7 +1181,7 @@
             "nswp:share",
             "place",
             "500",
-            "shop"
+            "world"
           ],
           [
             "nswp:share",
@@ -635,21 +1190,50 @@
             "maker"
           ]
         ],
-        "words": "for sale through f2f6\u2026, 1,000 sats: you keep 87%, a shop that sells it 5%",
-        "leastPrice": 200
+        "words": "for sale through f2f6\u2026, 1,000 sats: you keep 87%, the world it is bought in 5%",
+        "leastPrice": 250
       }
     },
     {
       "name": "nothing_left_for_the_maker",
-      "description": "A shop's share that would leave the maker nothing.",
-      "terms": "terms",
+      "description": "A world's share that would leave the maker nothing.",
+      "terms": [
+        "terms"
+      ],
       "ask": {
         "sats": 1000,
-        "shopPercent": 92
+        "placePercent": 92
       },
       "expect": {
         "ok": false,
         "why": "no-maker-share"
+      }
+    },
+    {
+      "name": "one_platform_twice",
+      "description": "A platform is named once.",
+      "terms": [
+        "terms",
+        "terms"
+      ],
+      "ask": {
+        "sats": 1000
+      },
+      "expect": {
+        "ok": false,
+        "why": "platform-twice"
+      }
+    },
+    {
+      "name": "no_platform",
+      "description": "And there is one at least.",
+      "terms": [],
+      "ask": {
+        "sats": 1000
+      },
+      "expect": {
+        "ok": false,
+        "why": "no-platform"
       }
     }
   ],
@@ -718,11 +1302,12 @@
           ],
           [
             "nswp:platform",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
           ],
           [
             "nswp:share",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "platform",
             "800",
             "platform"
           ],
@@ -735,17 +1320,22 @@
         ],
         "content": "",
         "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
-        "id": "b74be1a9da11457c646cd740b1a6dd38575a6f8fdda0d6fff20423241afe16d9",
-        "sig": "88242a5f89df65dda41c69a175bb6ab2b017e77a807b4e85e1dc446b12eb56a357db56655be2c90be81e517c109bf859dad847d736105f1640c61a503007951f"
+        "id": "da01f3042fb382301dfba5c7b52e5543b96ee7be44e580aa386c341b8a45b7f0",
+        "sig": "8c896c02962d54bf4150d973bb51ab15b9e58f3147897c072eae9eb6971626f006d3ef25aeb46931bc622d16786e23d86beab2187fa8cf4e3f2426da41c12142"
       },
       "expect": {
         "sats": 1000,
         "term": null,
-        "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          }
+        ],
         "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
         "shares": [
           {
-            "to": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "to": "platform",
             "parts": 800,
             "label": "platform"
           },
@@ -825,11 +1415,12 @@
           ],
           [
             "nswp:platform",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
           ],
           [
             "nswp:share",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "platform",
             "800",
             "platform"
           ],
@@ -842,17 +1433,22 @@
         ],
         "content": "",
         "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
-        "id": "121de9bff6e007171398739ea5de5225f5258065e3caa6eee991c34fb952570e",
-        "sig": "c2500846af09e3c16e025153f958b7baa8ccb9d19a4f880fd0af6056746800fa8dff8d6c704dd5fb5787b650c3bb21fc7a77e84ab54f5cb42d6da0a057cc34d7"
+        "id": "26353991b81ead68bb58db83d864e4c2628f44e9acdecc234fcae95c7cb34da9",
+        "sig": "6decd8fd2ec991e30912f94f27ed07f854972fec45bdf59936ac2b44289ee9a7961b0ade332a28c54ce7d58d5d69379be4d52c5ed8099c2b67debcc37e680d56"
       },
       "expect": {
         "sats": 1000,
         "term": 2592000,
-        "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          }
+        ],
         "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
         "shares": [
           {
-            "to": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "to": "platform",
             "parts": 800,
             "label": "platform"
           },
@@ -865,15 +1461,15 @@
       }
     },
     {
-      "name": "with_a_shop",
-      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:thing-with-a-shop",
+      "name": "with_a_world",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:thing-with-a-world",
       "event": {
         "kind": 37303,
         "created_at": 1796300000,
         "tags": [
           [
             "d",
-            "thing-with-a-shop"
+            "thing-with-a-world"
           ],
           [
             "title",
@@ -928,11 +1524,12 @@
           ],
           [
             "nswp:platform",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
           ],
           [
             "nswp:share",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "platform",
             "800",
             "platform"
           ],
@@ -940,7 +1537,7 @@
             "nswp:share",
             "place",
             "1000",
-            "shop"
+            "world"
           ],
           [
             "nswp:share",
@@ -951,24 +1548,29 @@
         ],
         "content": "",
         "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
-        "id": "765b7eb920c8c15d03235bc371d3693bdf5c4442372289d137b564eb29970986",
-        "sig": "9e19c101d8e4b659956c1dd38014cab7ff6f78075b8c19c82492e5527ce4ddf517c92edfbd3a8938da3f588ea345d1aca9506e4e8ea9641c3258dd08da0e565a"
+        "id": "f2dadc07c22e0f3ffe613dc117aa0e5ec6ab85028eb5b360d255dfe22eb78f72",
+        "sig": "d4eed81461aa512cde7e4d3ea8c1e3043e31c13bb3902ce71c06d61e8931f87e99298b5aaf7208cdc958e53928c43ac70f61249f7db85713c3230a6508324bca"
       },
       "expect": {
         "sats": 1000,
         "term": null,
-        "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          }
+        ],
         "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
         "shares": [
           {
-            "to": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "to": "platform",
             "parts": 800,
             "label": "platform"
           },
           {
             "to": "place",
             "parts": 1000,
-            "label": "shop"
+            "label": "world"
           },
           {
             "to": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
@@ -979,118 +1581,15 @@
       }
     },
     {
-      "name": "a_price_of_one_sat",
-      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:thing-a-price-of-one-sat",
+      "name": "through_two",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:thing-through-two",
       "event": {
         "kind": 37303,
         "created_at": 1796300000,
         "tags": [
           [
             "d",
-            "thing-a-price-of-one-sat"
-          ],
-          [
-            "title",
-            "A thing"
-          ],
-          [
-            "model",
-            "https://files.example/a.glb",
-            "glb",
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-          ],
-          [
-            "size",
-            "0.2 0.2 0.2"
-          ],
-          [
-            "alt",
-            "Item: A thing"
-          ],
-          [
-            "price",
-            "1",
-            "SAT"
-          ],
-          [
-            "br:status",
-            "active"
-          ],
-          [
-            "br:delivery",
-            "seller-unlock-service-v1"
-          ],
-          [
-            "br:delivery-mode",
-            "access"
-          ],
-          [
-            "br:unlock-service",
-            "https://unlock.test"
-          ],
-          [
-            "br:unlock-service-pubkey",
-            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
-          ],
-          [
-            "br:unlock-policy",
-            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
-          ],
-          [
-            "br:claim-epoch",
-            "1"
-          ],
-          [
-            "nswp:platform",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
-          ],
-          [
-            "nswp:share",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-            "800",
-            "platform"
-          ],
-          [
-            "nswp:share",
-            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
-            "9200",
-            "maker"
-          ]
-        ],
-        "content": "",
-        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
-        "id": "afbc0521883533ff72c6115456c735abdfb8d5299277ce5bd9c3695ed74d6ea2",
-        "sig": "66689324dbfa7050a2d2eb960e85e51b9848def773e78d81a2d16680ee96bce0a2ccb69839f4adb12820cbdadfc5807d5a5302a3e163bb41aa7d88db0faca303"
-      },
-      "expect": {
-        "sats": 1,
-        "term": null,
-        "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-        "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
-        "shares": [
-          {
-            "to": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
-            "parts": 800,
-            "label": "platform"
-          },
-          {
-            "to": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
-            "parts": 9200,
-            "label": "maker"
-          }
-        ]
-      }
-    },
-    {
-      "name": "a_shop_within_the_terms",
-      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:thing-a-shop-within-the-terms",
-      "event": {
-        "kind": 37303,
-        "created_at": 1796300000,
-        "tags": [
-          [
-            "d",
-            "thing-a-shop-within-the-terms"
+            "thing-through-two"
           ],
           [
             "title",
@@ -1145,11 +1644,357 @@
           ],
           [
             "nswp:platform",
-            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "800"
           ],
           [
             "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "514e0ea53b9b632e7cca858f6b8d58adb792dd41b3eb2c8e3f6f802bc1e74e65",
+        "sig": "d4ddac7aa3ba411077e4b296169d1bf4baf6026146f543953b79d75038daf3ef73b396810c034e2e79ff38c3e580bd9e21672371d3a351a40ec3f2a29abaaad9"
+      },
+      "expect": {
+        "sats": 1000,
+        "term": null,
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          },
+          {
+            "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "rate": 800
+          }
+        ],
+        "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "shares": [
+          {
+            "to": "platform",
+            "parts": 800,
+            "label": "platform"
+          },
+          {
+            "to": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "parts": 9200,
+            "label": "maker"
+          }
+        ]
+      }
+    },
+    {
+      "name": "through_two_at_different_rates",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:thing-through-two-at-different-rates",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "thing-through-two-at-different-rates"
+          ],
+          [
+            "title",
+            "A thing"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A thing"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
             "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "500"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "99ec9e5cee904c5848e8391dbf2df19b9a529899f23709810ca6c694d766a8ed",
+        "sig": "e4cf2782372fb599c26299af2f4f2fbfcfea66120cafc2eb2c38f971d65522a3f8195a7bae43e5bc07911b71ef4516445e55d3efa9626cfe87bfa13977ea4017"
+      },
+      "expect": {
+        "sats": 1000,
+        "term": null,
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          },
+          {
+            "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "rate": 500
+          }
+        ],
+        "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "shares": [
+          {
+            "to": "platform",
+            "parts": 800,
+            "label": "platform"
+          },
+          {
+            "to": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "parts": 9200,
+            "label": "maker"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the_least_at_8_percent",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:thing-the-least-at-8-percent",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "thing-the-least-at-8-percent"
+          ],
+          [
+            "title",
+            "A thing"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A thing"
+          ],
+          [
+            "price",
+            "250",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "a2e5c19fccdb204602e8906f3f0f7efb914c8225c8f48bae72f28080e3505999",
+        "sig": "81e49ce746aa6e9abd9b2ca0312962324339059b40ea8162f59159e0cd7374402909c8780f8c6a321bb634681f5076d9a3b8bd1acf61134e1bebbd586ca71369"
+      },
+      "expect": {
+        "sats": 250,
+        "term": null,
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          }
+        ],
+        "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "shares": [
+          {
+            "to": "platform",
+            "parts": 800,
+            "label": "platform"
+          },
+          {
+            "to": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "parts": 9200,
+            "label": "maker"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a_world_within_the_terms",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:thing-a-world-within-the-terms",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "thing-a-world-within-the-terms"
+          ],
+          [
+            "title",
+            "A thing"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A thing"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:share",
+            "platform",
             "800",
             "platform"
           ],
@@ -1157,7 +2002,7 @@
             "nswp:share",
             "place",
             "500",
-            "shop"
+            "world"
           ],
           [
             "nswp:share",
@@ -1168,24 +2013,29 @@
         ],
         "content": "",
         "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
-        "id": "e5a88ceb4bb321297d414a03d069d89453c3964bc5e1adc9555e72eeaef9947c",
-        "sig": "db297381d7e4d970362f29241bdbe947e05065d406f4f44a0b77fb38b3ff86eae5eda22d52ec868e53b252ad9bc0eff8754ea8cb71567e461e6307eb614781ba"
+        "id": "8aed6388261aa855869b48a47c362d2e168fb3dbffe3de0989a472c657d1a826",
+        "sig": "302b8088036de2a1023533fb20d3a4e3324a62836652f7637e0ce124022bd27e0403131eed5bfa8e0bcfaa46ab5af1eff3dcb18b414f00d5b75a1668ab06db2c"
       },
       "expect": {
         "sats": 1000,
         "term": null,
-        "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          }
+        ],
         "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
         "shares": [
           {
-            "to": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "to": "platform",
             "parts": 800,
             "label": "platform"
           },
           {
             "to": "place",
             "parts": 500,
-            "label": "shop"
+            "label": "world"
           },
           {
             "to": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
@@ -1193,6 +2043,933 @@
             "label": "maker"
           }
         ]
+      }
+    }
+  ],
+  "through": [
+    {
+      "name": "through_the_first",
+      "description": "A hat for sale through two platforms, read by one that sells through the first.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "a-hat"
+          ],
+          [
+            "title",
+            "A hat"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A hat"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "800"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "0aa3decfeae6c02209ec11c253e5c594ebc50f06319954e4efc1b8ec949d51c3",
+        "sig": "d6e80bc0c2fab7ad190f614500d3484cb7232cba8bdb167ce54d8e29ac5e5e244f1010bd24658025ba49f1d91adf06f1823e1a8b1052c9611c76ae56bd90976d"
+      },
+      "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:a-hat",
+      "expect": {
+        "ok": true,
+        "sats": 1000,
+        "platform": {
+          "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+          "rate": 800
+        },
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          },
+          {
+            "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "through_the_second",
+      "description": "The same note, through the second: the order they stand in says nothing.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "a-hat"
+          ],
+          [
+            "title",
+            "A hat"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A hat"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "800"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "0aa3decfeae6c02209ec11c253e5c594ebc50f06319954e4efc1b8ec949d51c3",
+        "sig": "d6e80bc0c2fab7ad190f614500d3484cb7232cba8bdb167ce54d8e29ac5e5e244f1010bd24658025ba49f1d91adf06f1823e1a8b1052c9611c76ae56bd90976d"
+      },
+      "platform": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:a-hat",
+      "expect": {
+        "ok": true,
+        "sats": 1000,
+        "platform": {
+          "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+          "rate": 800
+        },
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          },
+          {
+            "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "through_one_it_does_not_name",
+      "description": "Through a third it is for sale, and not there. It is never free.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "a-hat"
+          ],
+          [
+            "title",
+            "A hat"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A hat"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "800"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "0aa3decfeae6c02209ec11c253e5c594ebc50f06319954e4efc1b8ec949d51c3",
+        "sig": "d6e80bc0c2fab7ad190f614500d3484cb7232cba8bdb167ce54d8e29ac5e5e244f1010bd24658025ba49f1d91adf06f1823e1a8b1052c9611c76ae56bd90976d"
+      },
+      "platform": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:a-hat",
+      "expect": {
+        "ok": false,
+        "why": "other-platform",
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          },
+          {
+            "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "signed_again_without_the_first",
+      "description": "Its maker signs it again and no longer names the first: off sale there.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300100,
+        "tags": [
+          [
+            "d",
+            "a-hat"
+          ],
+          [
+            "title",
+            "A hat"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A hat"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "800"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "7d23c3f4a716596b2a284cdc29d6f891283885df51e7e9aa775823f9374e27dc",
+        "sig": "7eb97bc2d5cbfa41008be246e553dd50b84231849afc22d7d9e4e97a423909e0170c765c0580be8a947336b4909bbb9095f57f36e0dd59a144b4d47f29a51efe"
+      },
+      "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:a-hat",
+      "expect": {
+        "ok": false,
+        "why": "other-platform",
+        "platforms": [
+          {
+            "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "signed_again_and_still_in_the_second",
+      "description": "And in the second it goes on as it was.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300100,
+        "tags": [
+          [
+            "d",
+            "a-hat"
+          ],
+          [
+            "title",
+            "A hat"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A hat"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "800"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "7d23c3f4a716596b2a284cdc29d6f891283885df51e7e9aa775823f9374e27dc",
+        "sig": "7eb97bc2d5cbfa41008be246e553dd50b84231849afc22d7d9e4e97a423909e0170c765c0580be8a947336b4909bbb9095f57f36e0dd59a144b4d47f29a51efe"
+      },
+      "platform": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:a-hat",
+      "expect": {
+        "ok": true,
+        "sats": 1000,
+        "platform": {
+          "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+          "rate": 800
+        },
+        "platforms": [
+          {
+            "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "whoever_asks_names_none",
+      "description": "Read with no platform named, it says where it is for sale, and none is chosen.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "a-hat"
+          ],
+          [
+            "title",
+            "A hat"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A hat"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "800"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "0aa3decfeae6c02209ec11c253e5c594ebc50f06319954e4efc1b8ec949d51c3",
+        "sig": "d6e80bc0c2fab7ad190f614500d3484cb7232cba8bdb167ce54d8e29ac5e5e244f1010bd24658025ba49f1d91adf06f1823e1a8b1052c9611c76ae56bd90976d"
+      },
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:a-hat",
+      "expect": {
+        "ok": true,
+        "sats": 1000,
+        "platform": null,
+        "platforms": [
+          {
+            "key": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "rate": 800
+          },
+          {
+            "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "a_platform_with_no_rate",
+      "description": "A platform with no rate beside its key, as notes once were: not read.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "a-hat"
+          ],
+          [
+            "title",
+            "A hat"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A hat"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "5d3acd1df02d82eadea4fd271c5868a94ca7c4072434fa7944462163ba3c707b",
+        "sig": "436d1b7cf348906397bb4264677ecce89cbbf8c59a5c4c13b1f8ba32e239fc104c871e53b086fbe3f19067af084ad679aed67b40af8891eb6a99a9a2576eb3e0"
+      },
+      "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:a-hat",
+      "expect": {
+        "ok": false,
+        "why": "shares"
+      }
+    },
+    {
+      "name": "the_first_way_of_writing_it",
+      "description": "The share under the platform's own key, as notes once were: not read, so that nobody is paid who didn't sell it.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "a-hat"
+          ],
+          [
+            "title",
+            "A hat"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A hat"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "800"
+          ],
+          [
+            "nswp:share",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "92386a8f7138bd911d231d0da812775b4662ebffd878af8128b48a34c09fdde3",
+        "sig": "24c3091b1d0ca598667d1e190f5040760fd61eb66d5f83f55dd2272a5423f184827394646ef63cc1a1c65ca890ed1b24b9236d2580baea0f55303085b73a95ab"
+      },
+      "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:a-hat",
+      "expect": {
+        "ok": false,
+        "why": "shares"
+      }
+    },
+    {
+      "name": "a_share_under_the_highest_rate",
+      "description": "The one share and the highest of the rates differ: not read.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "a-hat"
+          ],
+          [
+            "title",
+            "A hat"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A hat"
+          ],
+          [
+            "price",
+            "1000",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+            "800"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "900"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "800",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9200",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "a1b12dc1f3df091af22ddbc85e3b44c872256e12d529601a6b5843c6b5176bed",
+        "sig": "fa4b31d7477ffc7a582d9b42c0db0295a7ec45e5443b8b0eb830fddd3ced57560387d6342acbce78eeb97dfa41d101dfbcebb8e0d35a212be03f3b61af7baeb7"
+      },
+      "platform": "f2f66ec772d55d4ff89dd251e9379f8476270e25adf03fb22a49e75e6e7025d9",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:a-hat",
+      "expect": {
+        "ok": false,
+        "why": "shares"
       }
     }
   ]

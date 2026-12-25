@@ -1,5 +1,5 @@
 {
-  "description": "Shares (docs/plans/paying-for-things.md, section 8; protocol/10-identity.md, \"Shares\"). WRITTEN DOWN AND NOT IN FORCE: nothing pays a share yet. `reading`: what a listing's tags give for a listing sold by `seller` (`readShares`): its shares, none, or why it has none it can be sold with. `splitting`: what a `price` in sats comes to for those `shares`, where `client` is the key of the client that brought the buyer and can be paid (left out where none did, or where the selling service can't pay it: so one listing and one client have two right answers, with and without) and `charge` is what the selling service takes, in sats, out of the seller's part (`splitPrice`): the payments in the order they are made, smallest first and the seller last, or why it can't be sold this way. The parts of every split add up to the price less the charge. Where a case names an `author` (whoever signed the listing; left out, the seller), the author is paid what is left: their own parts, any share not paid, and what rounding down left over; everyone else, the seller too, is paid exactly their parts rounded down, the charge out of the seller's. `place` is the key of the world the buyer stood in, where it can be paid as a shop (the share word `place`), and `buyer` the buyer's: a place that is the buyer, the seller or the author isn't paid, and its share is the author's. `platforms`: which platforms a maker's own note names as ones that may sell it (`nswp:platform`, `readPlatforms`). `stocking`: whether a `world` (its world.json, or what its announcement says) stocks each thing (`stock`, `stocks`), with its stock as read (`cleanStock`). `fromBitUnlock`: BitUnlock's own example of a maker's note sold through a platform and the split it makes of it (its main bfd3ae2, test-vectors/platform-selling-v1.json), copied as they are, beside what the kit's rule reads and splits from the same note: the two splits are the same.",
+  "description": "Shares (protocol/10-identity.md, \"Shares\"). WRITTEN DOWN AND NOT IN FORCE: nothing pays a share yet. `reading`: what a listing's tags give for a listing signed by `author` (`readShares`): its shares and the platforms it names, none, or why it has none it can be sold with. `platforms`: which platforms a maker's own note names as ones that may sell it (`nswp:platform`, `readPlatforms`), each with its rate, the most it may ever take. `splitting`: what a `price` in sats comes to (`splitPrice`): the payments in the order they are made, smallest first and the author last, or why it can't be sold this way. The author signed the listing and is its seller; they are paid what is left, and everyone else exactly their parts rounded down. `platform` is the one that sold it, among `platforms`, and `rate` the rate it took, where the purchase names one (left out, its signed rate). `charge` is what the selling service takes, in sats, out of that platform's part, or out of the author's where no platform sold it (`charged`). `client` is the client that brought the buyer and `place` the world they stood in, each where it can be paid: neither is paid where it is the `buyer`, the author or the platform that sold it. So one listing has several right answers, with and without them. The parts of every split add up to the price less the charge. `rates`: the rate a platform sells at, from the one `signed` and the one it takes `now` (`platformRateFor`). `stocking`: whether a `world` (its world.json, or what its announcement says) stocks each thing (`stock`, `stocks`), with its stock as read (`cleanStock`). `fromBitUnlock`: BitUnlock's own example of a maker's note sold through a platform (its main bfd3ae2, test-vectors/platform-selling-v1.json), copied as it is, which is in the first way of writing it and no longer read; and the same note written this way, whose split gives everyone what BitUnlock gave them.",
   "testKeys": {
     "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
     "key1": {
@@ -20,6 +20,7 @@
   },
   "limits": {
     "most": 4,
+    "platforms": 16,
     "whole": 10000,
     "least": 10,
     "label": 32
@@ -39,10 +40,11 @@
           "SAT"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": true,
-        "shares": []
+        "shares": [],
+        "platforms": []
       }
     },
     {
@@ -67,7 +69,7 @@
           "500"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": true,
         "shares": [
@@ -86,12 +88,13 @@
             "parts": 500,
             "label": "client"
           }
-        ]
+        ],
+        "platforms": []
       }
     },
     {
       "name": "words_left_out",
-      "description": "A share with no word is called by what it is: seller, client, or share.",
+      "description": "A share with no word is called by what it is: seller for the author's, client, or share.",
       "tags": [
         [
           "nswp:share",
@@ -109,7 +112,7 @@
           "500"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": true,
         "shares": [
@@ -128,7 +131,8 @@
             "parts": 500,
             "label": "client"
           }
-        ]
+        ],
+        "platforms": []
       }
     },
     {
@@ -146,15 +150,15 @@
           "1000"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "not-whole"
       }
     },
     {
-      "name": "seller_left_out",
-      "description": "The seller must be among them.",
+      "name": "author_left_out",
+      "description": "The author, whose listing it is, must be among them.",
       "tags": [
         [
           "nswp:share",
@@ -167,10 +171,10 @@
           "500"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
-        "why": "no-seller"
+        "why": "no-author"
       }
     },
     {
@@ -193,7 +197,7 @@
           "1000"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "twice"
@@ -219,7 +223,7 @@
           "500"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "twice"
@@ -240,7 +244,7 @@
           "500"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "not-a-share"
@@ -261,7 +265,7 @@
           "499.5"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "not-a-share"
@@ -269,7 +273,7 @@
     },
     {
       "name": "not_a_key",
-      "description": "Who is a key, or the word client.",
+      "description": "Who is a key, or one of the words.",
       "tags": [
         [
           "nswp:share",
@@ -282,7 +286,7 @@
           "500"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "not-a-share"
@@ -304,7 +308,7 @@
           "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "not-a-share"
@@ -326,7 +330,7 @@
           "maker\u202e"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "not-a-share"
@@ -334,7 +338,7 @@
     },
     {
       "name": "four",
-      "description": "Four at most, the seller among them: this many is allowed.",
+      "description": "Four at most, the author among them: this many is allowed.",
       "tags": [
         [
           "nswp:share",
@@ -357,7 +361,7 @@
           "1000"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": true,
         "shares": [
@@ -381,7 +385,8 @@
             "parts": 1000,
             "label": "share"
           }
-        ]
+        ],
+        "platforms": []
       }
     },
     {
@@ -414,7 +419,7 @@
           "1000"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "too-many"
@@ -437,25 +442,180 @@
           "more"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "not-a-share"
       }
     },
     {
-      "name": "platform_maker_place",
-      "description": "A maker's own note sold by a platform (the seller here): the platform's share, the maker's, and a shop's, for the world the buyer stood in.",
+      "name": "one_shop",
+      "description": "A maker's own note that one platform may sell: its key with its rate, and a share for the word `platform`.",
       "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "platform",
+          "800"
+        ],
         [
           "nswp:share",
           "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "9200",
+          "maker"
+        ]
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "expect": {
+        "ok": true,
+        "shares": [
+          {
+            "to": "platform",
+            "parts": 800,
+            "label": "platform"
+          },
+          {
+            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "parts": 9200,
+            "label": "maker"
+          }
+        ],
+        "platforms": [
+          {
+            "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "two_shops",
+      "description": "Two platforms at one rate: still one share.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "platform",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "9200",
+          "maker"
+        ]
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "expect": {
+        "ok": true,
+        "shares": [
+          {
+            "to": "platform",
+            "parts": 800,
+            "label": "platform"
+          },
+          {
+            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "parts": 9200,
+            "label": "maker"
+          }
+        ],
+        "platforms": [
+          {
+            "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "rate": 800
+          },
+          {
+            "key": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "two_shops_at_different_rates",
+      "description": "Two at 8% and 5%: the share is at the highest.",
+      "tags": [
+        [
+          "nswp:platform",
+          "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "500"
+        ],
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "platform",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "9200",
+          "maker"
+        ]
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "expect": {
+        "ok": true,
+        "shares": [
+          {
+            "to": "platform",
+            "parts": 800,
+            "label": "platform"
+          },
+          {
+            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "parts": 9200,
+            "label": "maker"
+          }
+        ],
+        "platforms": [
+          {
+            "key": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+            "rate": 500
+          },
+          {
+            "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "a_shop_and_a_place",
+      "description": "With a share for the world the buyer stands in.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "platform",
           "800",
           "platform"
         ],
         [
           "nswp:share",
-          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
           "8200",
           "maker"
         ],
@@ -463,43 +623,54 @@
           "nswp:share",
           "place",
           "1000",
-          "shop"
+          "world"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": true,
         "shares": [
           {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "to": "platform",
             "parts": 800,
             "label": "platform"
           },
           {
-            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
             "parts": 8200,
             "label": "maker"
           },
           {
             "to": "place",
             "parts": 1000,
-            "label": "shop"
+            "label": "world"
+          }
+        ],
+        "platforms": [
+          {
+            "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "rate": 800
           }
         ]
       }
     },
     {
       "name": "place_word_left_out",
-      "description": "A place's share with no word is called place.",
+      "description": "A platform's or a place's share with no word is called by that word.",
       "tags": [
         [
-          "nswp:share",
-          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
           "800"
         ],
         [
           "nswp:share",
-          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "platform",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
           "8200"
         ],
         [
@@ -508,24 +679,30 @@
           "1000"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": true,
         "shares": [
           {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "to": "platform",
             "parts": 800,
-            "label": "seller"
+            "label": "platform"
           },
           {
-            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
             "parts": 8200,
-            "label": "share"
+            "label": "seller"
           },
           {
             "to": "place",
             "parts": 1000,
             "label": "place"
+          }
+        ],
+        "platforms": [
+          {
+            "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "rate": 800
           }
         ]
       }
@@ -537,12 +714,7 @@
         [
           "nswp:share",
           "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-          "800"
-        ],
-        [
-          "nswp:share",
-          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
-          "7200"
+          "8000"
         ],
         [
           "nswp:share",
@@ -555,36 +727,719 @@
           "1000"
         ]
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "expect": {
         "ok": false,
         "why": "twice"
+      }
+    },
+    {
+      "name": "a_share_under_the_highest_rate",
+      "description": "The share and the highest of the rates say one number twice. Where they differ, none is right.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "900"
+        ],
+        [
+          "nswp:share",
+          "platform",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "9200"
+        ]
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "expect": {
+        "ok": false,
+        "why": "platform-rate"
+      }
+    },
+    {
+      "name": "a_share_over_the_highest_rate",
+      "description": "Nor may the share be more.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "500"
+        ],
+        [
+          "nswp:share",
+          "platform",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "9200"
+        ]
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "expect": {
+        "ok": false,
+        "why": "platform-rate"
+      }
+    },
+    {
+      "name": "shops_and_no_share_for_them",
+      "description": "Platforms named, and no share for the one that sells it.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "10000"
+        ]
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "expect": {
+        "ok": false,
+        "why": "platform-rate"
+      }
+    },
+    {
+      "name": "shops_and_no_shares_at_all",
+      "description": "Nor with no shares at all: it isn't the author's alone to sell.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ]
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "expect": {
+        "ok": false,
+        "why": "platform-rate"
+      }
+    },
+    {
+      "name": "a_share_for_a_shop_and_none_named",
+      "description": "A share for a platform where none is named.",
+      "tags": [
+        [
+          "nswp:share",
+          "platform",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "9200"
+        ]
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "expect": {
+        "ok": false,
+        "why": "platform-rate"
+      }
+    },
+    {
+      "name": "the_first_way_of_writing_it",
+      "description": "The platform's share under its own key and no rate beside it, as notes once were: refused.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87"
+        ],
+        [
+          "nswp:share",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800",
+          "platform"
+        ],
+        [
+          "nswp:share",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "9200",
+          "maker"
+        ]
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "the_first_way_and_this_one_mixed",
+      "description": "One platform with a rate, one without: refused whole, so that nobody is paid who didn't sell it.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87"
+        ],
+        [
+          "nswp:platform",
+          "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "8400"
+        ]
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    }
+  ],
+  "platforms": [
+    {
+      "name": "one",
+      "description": "One platform that may sell it, and the most it may take.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ]
+      ],
+      "expect": {
+        "ok": true,
+        "platforms": [
+          {
+            "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "two",
+      "description": "Two, in the order given.",
+      "tags": [
+        [
+          "nswp:platform",
+          "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "500"
+        ],
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ]
+      ],
+      "expect": {
+        "ok": true,
+        "platforms": [
+          {
+            "key": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+            "rate": 500
+          },
+          {
+            "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "none",
+      "description": "None at all: sold by nobody but its author.",
+      "tags": [
+        [
+          "d",
+          "a-hat"
+        ]
+      ],
+      "expect": {
+        "ok": true,
+        "platforms": []
+      }
+    },
+    {
+      "name": "one_twice",
+      "description": "Nobody twice, at one rate or two.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "platform-twice"
+      }
+    },
+    {
+      "name": "no_rate",
+      "description": "A platform with no rate, as notes once were: none is read, and nothing guessed.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87"
+        ],
+        [
+          "nswp:platform",
+          "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "800"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "a_name",
+      "description": "A platform is a key, never a name.",
+      "tags": [
+        [
+          "nswp:platform",
+          "BitPortal",
+          "800"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "an_uppercase_key",
+      "description": "In lowercase.",
+      "tags": [
+        [
+          "nswp:platform",
+          "AE4C0D1DFF35BD95C437638053B62BF30E0F3AF1E230B8AEFE2883C479C4CC87",
+          "800"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "a_piece_more",
+      "description": "Three pieces, and no more.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "800",
+          "more"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "a_rate_of_\"0\"",
+      "description": "A rate is 1 to 9999, in digits, with no leading zero.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "0"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "a_rate_of_\"10000\"",
+      "description": "A rate is 1 to 9999, in digits, with no leading zero.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "10000"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "a_rate_of_\"0800\"",
+      "description": "A rate is 1 to 9999, in digits, with no leading zero.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "0800"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "a_rate_of_\"8%\"",
+      "description": "A rate is 1 to 9999, in digits, with no leading zero.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "8%"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "a_rate_of_\"8.5\"",
+      "description": "A rate is 1 to 9999, in digits, with no leading zero.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "8.5"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "a_rate_of_\"-1\"",
+      "description": "A rate is 1 to 9999, in digits, with no leading zero.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "-1"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "a_rate_of_\"\"",
+      "description": "A rate is 1 to 9999, in digits, with no leading zero.",
+      "tags": [
+        [
+          "nswp:platform",
+          "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          ""
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "not-a-platform"
+      }
+    },
+    {
+      "name": "sixteen",
+      "description": "Sixteen at most: this many is allowed.",
+      "tags": [
+        [
+          "nswp:platform",
+          "8a05799f52fe53ab21fbcc3f1b7b24ce1b5841f928e078cdb49326baa92ce1e3",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "f4e8be7e01ded8a936213233ba3a67c778f64084a885e5fb9b7a7e8aef281804",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "34711179d65ab65a62e510154ba4e98d09850b363f5031cd9df386bdf2630d5b",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "6780de0f673107ccbd3e08fac33edbd2efbd5b5c2bee0020d77521bad432819b",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "14bbdc17c0694497709d747809f3098cb1672366af0bd9d69c9d9ecdf4312927",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "0492ef7d96e0bcca60c79f1b40d3df5619652f6076282f936c19ce235d0fb1a8",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "2dcd7fc4dbb044c7b552f9065317fe887f5c6ef17c3c8d82555928117557ec50",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "630d12b45b0a87eefc3b8bbadc4e682c5f63e759af269dc6215b38fcaf2cbb5f",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "e4f597d73038ad18b813fd2a70f6c449edb86cb5ee66da8aa727378b6e58884c",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "4864cc833f837a35341bc874aa8b7da2aa0c88d15f38978412d22a92f12eb7b0",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "e597154165100618b3b861419d4eb909c3b62a795657d0cb0034b827454358f1",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "9107482d8a5be410b43f83122c51108a32a763d7694b9683a3e2273c68953a30",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "6c7fc60610b2d058775d73881322283b9485d46a48aa29fc0fa480e127c13951",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "39060373327f50f928c903ccf06d16f8ab5b22aeae52e8025ad4880f53c4441a",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "f5f83f7fc448c3b1808d06d39a6da0170a0c603487a6f344433c9b78bec1929f",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "9bb4182da5a4675c140dbb2728c879e069cc4401bdc8c113c89d76f0129bdd31",
+          "800"
+        ]
+      ],
+      "expect": {
+        "ok": true,
+        "platforms": [
+          {
+            "key": "8a05799f52fe53ab21fbcc3f1b7b24ce1b5841f928e078cdb49326baa92ce1e3",
+            "rate": 800
+          },
+          {
+            "key": "f4e8be7e01ded8a936213233ba3a67c778f64084a885e5fb9b7a7e8aef281804",
+            "rate": 800
+          },
+          {
+            "key": "34711179d65ab65a62e510154ba4e98d09850b363f5031cd9df386bdf2630d5b",
+            "rate": 800
+          },
+          {
+            "key": "6780de0f673107ccbd3e08fac33edbd2efbd5b5c2bee0020d77521bad432819b",
+            "rate": 800
+          },
+          {
+            "key": "14bbdc17c0694497709d747809f3098cb1672366af0bd9d69c9d9ecdf4312927",
+            "rate": 800
+          },
+          {
+            "key": "0492ef7d96e0bcca60c79f1b40d3df5619652f6076282f936c19ce235d0fb1a8",
+            "rate": 800
+          },
+          {
+            "key": "2dcd7fc4dbb044c7b552f9065317fe887f5c6ef17c3c8d82555928117557ec50",
+            "rate": 800
+          },
+          {
+            "key": "630d12b45b0a87eefc3b8bbadc4e682c5f63e759af269dc6215b38fcaf2cbb5f",
+            "rate": 800
+          },
+          {
+            "key": "e4f597d73038ad18b813fd2a70f6c449edb86cb5ee66da8aa727378b6e58884c",
+            "rate": 800
+          },
+          {
+            "key": "4864cc833f837a35341bc874aa8b7da2aa0c88d15f38978412d22a92f12eb7b0",
+            "rate": 800
+          },
+          {
+            "key": "e597154165100618b3b861419d4eb909c3b62a795657d0cb0034b827454358f1",
+            "rate": 800
+          },
+          {
+            "key": "9107482d8a5be410b43f83122c51108a32a763d7694b9683a3e2273c68953a30",
+            "rate": 800
+          },
+          {
+            "key": "6c7fc60610b2d058775d73881322283b9485d46a48aa29fc0fa480e127c13951",
+            "rate": 800
+          },
+          {
+            "key": "39060373327f50f928c903ccf06d16f8ab5b22aeae52e8025ad4880f53c4441a",
+            "rate": 800
+          },
+          {
+            "key": "f5f83f7fc448c3b1808d06d39a6da0170a0c603487a6f344433c9b78bec1929f",
+            "rate": 800
+          },
+          {
+            "key": "9bb4182da5a4675c140dbb2728c879e069cc4401bdc8c113c89d76f0129bdd31",
+            "rate": 800
+          }
+        ]
+      }
+    },
+    {
+      "name": "too_many",
+      "description": "And one more is too many.",
+      "tags": [
+        [
+          "nswp:platform",
+          "8a05799f52fe53ab21fbcc3f1b7b24ce1b5841f928e078cdb49326baa92ce1e3",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "f4e8be7e01ded8a936213233ba3a67c778f64084a885e5fb9b7a7e8aef281804",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "34711179d65ab65a62e510154ba4e98d09850b363f5031cd9df386bdf2630d5b",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "6780de0f673107ccbd3e08fac33edbd2efbd5b5c2bee0020d77521bad432819b",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "14bbdc17c0694497709d747809f3098cb1672366af0bd9d69c9d9ecdf4312927",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "0492ef7d96e0bcca60c79f1b40d3df5619652f6076282f936c19ce235d0fb1a8",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "2dcd7fc4dbb044c7b552f9065317fe887f5c6ef17c3c8d82555928117557ec50",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "630d12b45b0a87eefc3b8bbadc4e682c5f63e759af269dc6215b38fcaf2cbb5f",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "e4f597d73038ad18b813fd2a70f6c449edb86cb5ee66da8aa727378b6e58884c",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "4864cc833f837a35341bc874aa8b7da2aa0c88d15f38978412d22a92f12eb7b0",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "e597154165100618b3b861419d4eb909c3b62a795657d0cb0034b827454358f1",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "9107482d8a5be410b43f83122c51108a32a763d7694b9683a3e2273c68953a30",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "6c7fc60610b2d058775d73881322283b9485d46a48aa29fc0fa480e127c13951",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "39060373327f50f928c903ccf06d16f8ab5b22aeae52e8025ad4880f53c4441a",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "f5f83f7fc448c3b1808d06d39a6da0170a0c603487a6f344433c9b78bec1929f",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "9bb4182da5a4675c140dbb2728c879e069cc4401bdc8c113c89d76f0129bdd31",
+          "800"
+        ],
+        [
+          "nswp:platform",
+          "3cf4d7f605116cc7ce99e1b0022efa3d26cc459e0db6f3b0accabd3483bef60e",
+          "800"
+        ]
+      ],
+      "expect": {
+        "ok": false,
+        "why": "too-many-platforms"
       }
     }
   ],
   "splitting": [
     {
       "name": "no_shares",
-      "description": "No shares: the seller is paid the price, less the service's charge.",
-      "price": 500,
+      "description": "No shares, sold by its author alone: they are paid the price, less the service's charge.",
+      "price": 1000,
       "shares": [],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "charge": 10,
       "expect": {
         "ok": true,
         "parts": [
           {
             "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-            "sats": 490,
+            "sats": 990,
             "label": "seller",
-            "seller": true
+            "author": true,
+            "charged": true
           }
         ]
       }
     },
     {
       "name": "three_with_a_client",
-      "description": "A client brought the buyer: three payments, smallest first, the seller last. The charge comes out of the seller's part only.",
+      "description": "A client brought the buyer: three payments, smallest first, the author last. With no platform the charge comes out of the author's part.",
       "price": 2100,
       "shares": [
         {
@@ -603,7 +1458,7 @@
           "label": "client"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "client": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
       "charge": 21,
       "expect": {
@@ -613,26 +1468,29 @@
             "to": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
             "sats": 105,
             "label": "client",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 210,
             "label": "maker",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
             "sats": 1764,
             "label": "world",
-            "seller": true
+            "author": true,
+            "charged": true
           }
         ]
       }
     },
     {
       "name": "three_and_no_client",
-      "description": "Nobody brought the buyer: the client's share is the seller's.",
+      "description": "Nobody brought the buyer: the client's share is the author's.",
       "price": 2100,
       "shares": [
         {
@@ -651,7 +1509,7 @@
           "label": "client"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "charge": 21,
       "expect": {
         "ok": true,
@@ -660,20 +1518,22 @@
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 210,
             "label": "maker",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
             "sats": 1869,
             "label": "world",
-            "seller": true
+            "author": true,
+            "charged": true
           }
         ]
       }
     },
     {
-      "name": "the_client_is_the_seller",
-      "description": "A seller who is their own client is paid once.",
+      "name": "the_client_is_the_author",
+      "description": "An author who is their own client is paid once.",
       "price": 2100,
       "shares": [
         {
@@ -692,7 +1552,7 @@
           "label": "client"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "client": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "charge": 21,
       "expect": {
@@ -702,13 +1562,15 @@
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 210,
             "label": "maker",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
             "sats": 1869,
             "label": "world",
-            "seller": true
+            "author": true,
+            "charged": true
           }
         ]
       }
@@ -734,7 +1596,7 @@
           "label": "client"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "client": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
       "charge": 21,
       "expect": {
@@ -744,20 +1606,67 @@
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 315,
             "label": "maker",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
             "sats": 1764,
             "label": "world",
-            "seller": true
+            "author": true,
+            "charged": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "the_client_is_the_buyer",
+      "description": "A buyer who is their own client is not paid a share of what they buy: it is the author's.",
+      "price": 2100,
+      "shares": [
+        {
+          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "parts": 8500,
+          "label": "world"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 1000,
+          "label": "maker"
+        },
+        {
+          "to": "client",
+          "parts": 500,
+          "label": "client"
+        }
+      ],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "client": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "buyer": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "charge": 21,
+      "expect": {
+        "ok": true,
+        "parts": [
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 210,
+            "label": "maker",
+            "author": false,
+            "charged": false
+          },
+          {
+            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "sats": 1869,
+            "label": "world",
+            "author": true,
+            "charged": true
           }
         ]
       }
     },
     {
       "name": "rounded_down",
-      "description": "Each other part is rounded down to a whole sat, and what is left over is the seller's.",
+      "description": "Each other part is rounded down to a whole sat, and what is left over is the author's.",
       "price": 999,
       "shares": [
         {
@@ -776,7 +1685,7 @@
           "label": "client"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "client": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
       "charge": 10,
       "expect": {
@@ -786,19 +1695,22 @@
             "to": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
             "sats": 49,
             "label": "client",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 99,
             "label": "maker",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
             "sats": 841,
             "label": "world",
-            "seller": true
+            "author": true,
+            "charged": true
           }
         ]
       }
@@ -824,7 +1736,7 @@
           "label": "client"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "client": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
       "charge": 10,
       "expect": {
@@ -834,7 +1746,7 @@
     },
     {
       "name": "the_same_and_no_client",
-      "description": "The same listing sells where nobody brought the buyer, since that part is then the seller's.",
+      "description": "The same listing sells where nobody brought the buyer, since that part is then the author's.",
       "price": 150,
       "shares": [
         {
@@ -853,7 +1765,7 @@
           "label": "client"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "charge": 10,
       "expect": {
         "ok": true,
@@ -862,20 +1774,22 @@
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 15,
             "label": "maker",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
             "sats": 125,
             "label": "world",
-            "seller": true
+            "author": true,
+            "charged": true
           }
         ]
       }
     },
     {
-      "name": "the_charge_eats_the_seller",
-      "description": "A seller whose part doesn't cover the service's charge and the least payment: refused.",
+      "name": "the_charge_eats_the_author",
+      "description": "An author whose part doesn't cover the service's charge and the least payment: refused.",
       "price": 200,
       "shares": [
         {
@@ -889,7 +1803,7 @@
           "label": "maker"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "charge": 15,
       "expect": {
         "ok": false,
@@ -917,7 +1831,7 @@
           "label": "host"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "charge": 10,
       "expect": {
         "ok": true,
@@ -926,79 +1840,680 @@
             "to": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
             "sats": 100,
             "label": "host",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 100,
             "label": "maker",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
             "sats": 790,
             "label": "seller",
-            "seller": true
+            "author": true,
+            "charged": true
           }
         ]
       }
     },
     {
-      "name": "the_author_is_the_seller",
-      "description": "Naming the author changes nothing where it is the seller: every listing sold by its own author.",
-      "price": 2100,
+      "name": "sold_in_a_shop",
+      "description": "A 1,000-sat hat sold through a platform at 8%: the platform's 80, less the service's charge of 10, and the maker the rest, 920.",
+      "price": 1000,
       "shares": [
         {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-          "parts": 8500,
-          "label": "world"
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
         },
         {
           "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
-          "parts": 1000,
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "expect": {
+        "ok": true,
+        "parts": [
+          {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 920,
+            "label": "maker",
+            "author": true,
+            "charged": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "sold_in_the_first_of_two",
+      "description": "The same hat, for sale in two shops: the one that sold it is paid, and the other nothing.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        },
+        {
+          "key": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "expect": {
+        "ok": true,
+        "parts": [
+          {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 920,
+            "label": "maker",
+            "author": true,
+            "charged": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "sold_in_the_second_of_two",
+      "description": "And in the second the same, the other way round. The maker has 920 wherever it is bought.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        },
+        {
+          "key": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "rate": 800
+        }
+      ],
+      "platform": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "expect": {
+        "ok": true,
+        "parts": [
+          {
+            "to": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 920,
+            "label": "maker",
+            "author": true,
+            "charged": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "sold_in_a_shop_signed_at_a_lower_rate",
+      "description": "Two shops signed at 8% and 5%, sold in the second: 50 less the charge, and what the share doesn't take is the maker's, 950.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        },
+        {
+          "key": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "rate": 500
+        }
+      ],
+      "platform": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "expect": {
+        "ok": true,
+        "parts": [
+          {
+            "to": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+            "sats": 40,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 950,
+            "label": "maker",
+            "author": true,
+            "charged": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a_shop_that_became_cheaper",
+      "description": "Signed at 8%, and the shop takes 5% now (`rate`, as the purchase names it): the difference is the maker's.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "rate": 500,
+      "expect": {
+        "ok": true,
+        "parts": [
+          {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 40,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 950,
+            "label": "maker",
+            "author": true,
+            "charged": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a_rate_over_the_signed_one",
+      "description": "A shop that became dearer is never paid more than its maker signed for: refused.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "rate": 900,
+      "expect": {
+        "ok": false,
+        "why": "not-the-rate"
+      }
+    },
+    {
+      "name": "a_rate_over_its_own",
+      "description": "Nor more than was signed for that very shop, though another in the note has a higher rate.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        },
+        {
+          "key": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "rate": 500
+        }
+      ],
+      "platform": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "rate": 800,
+      "expect": {
+        "ok": false,
+        "why": "not-the-rate"
+      }
+    },
+    {
+      "name": "sold_in_a_shop_not_named",
+      "description": "Through a platform the note doesn't name, it isn't sold.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "expect": {
+        "ok": false,
+        "why": "no-platform"
+      }
+    },
+    {
+      "name": "sold_in_no_shop",
+      "description": "Nor through none: such a note is sold only through a platform it names.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "expect": {
+        "ok": false,
+        "why": "no-platform"
+      }
+    },
+    {
+      "name": "a_shop_on_a_listing_with_none",
+      "description": "And a listing that names no platform is not sold through one.",
+      "price": 1000,
+      "shares": [],
+      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "platforms": [],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "charge": 10,
+      "expect": {
+        "ok": false,
+        "why": "no-platform"
+      }
+    },
+    {
+      "name": "the_least_at_8_percent",
+      "description": "250 sats: the shop's 8% is 20, of which the service takes 10. The least that can be sold at 8%.",
+      "price": 250,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "expect": {
+        "ok": true,
+        "parts": [
+          {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 10,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 230,
+            "label": "maker",
+            "author": true,
+            "charged": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "one_sat_under_the_least",
+      "description": "249 sats: the shop's 8% is 19, and 9 would be left. Refused before anything is paid.",
+      "price": 249,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "expect": {
+        "ok": false,
+        "why": "too-small"
+      }
+    },
+    {
+      "name": "the_least_and_the_lower_rate",
+      "description": "At 250 sats a shop that takes 5% now would have 2 left after the charge: refused at that rate, so the signed one counts (`rates`).",
+      "price": 250,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "rate": 500,
+      "expect": {
+        "ok": false,
+        "why": "too-small"
+      }
+    },
+    {
+      "name": "the_maker_is_the_shop",
+      "description": "A maker who sells through their own platform is one person, paid once, with the charge out of that.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 9200,
+          "label": "maker"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "rate": 800
+        }
+      ],
+      "platform": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "expect": {
+        "ok": true,
+        "parts": [
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 990,
+            "label": "maker",
+            "author": true,
+            "charged": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "a_second_maker",
+      "description": "A hat two people made: the second is paid their own share whichever shop sold it.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 7200,
           "label": "maker"
         },
         {
-          "to": "client",
-          "parts": 500,
-          "label": "client"
+          "to": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+          "parts": 2000,
+          "label": "artist"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "client": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
-      "author": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "charge": 21,
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        },
+        {
+          "key": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "rate": 800
+        }
+      ],
+      "platform": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "expect": {
+        "ok": true,
+        "parts": [
+          {
+            "to": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
+            "to": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+            "sats": 200,
+            "label": "artist",
+            "author": false,
+            "charged": false
+          },
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 720,
+            "label": "maker",
+            "author": true,
+            "charged": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a_second_maker_is_the_shop",
+      "description": "And where the second is the platform that sold it, they are one person, paid once.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 7200,
+          "label": "maker"
+        },
+        {
+          "to": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+          "parts": 2000,
+          "label": "artist"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+          "rate": 800
+        }
+      ],
+      "platform": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
       "expect": {
         "ok": true,
         "parts": [
           {
             "to": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
-            "sats": 105,
-            "label": "client",
-            "seller": false
+            "sats": 270,
+            "label": "platform",
+            "author": false,
+            "charged": true
           },
           {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
-            "sats": 210,
+            "sats": 720,
             "label": "maker",
-            "seller": false
-          },
-          {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-            "sats": 1764,
-            "label": "world",
-            "seller": true
+            "author": true,
+            "charged": false
           }
         ]
       }
     },
     {
-      "name": "a_hat_sold_in_a_shop",
-      "description": "A 1,000-sat hat, a maker's own note sold by a platform, bought in a world that stocks it: the shop 100, the maker 820, and the platform its 80 less the service's charge, paid last.",
+      "name": "bought_in_a_world",
+      "description": "Bought in a world that stocks it, offered 10%: the shop 70, the world 100, the maker 820, last.",
       "price": 1000,
       "shares": [
         {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "to": "platform",
           "parts": 800,
           "label": "platform"
         },
@@ -1010,45 +2525,54 @@
         {
           "to": "place",
           "parts": 1000,
-          "label": "shop"
+          "label": "world"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "place": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
-      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "charge": 10,
+      "place": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
       "expect": {
         "ok": true,
         "parts": [
           {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
             "to": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
             "sats": 100,
-            "label": "shop",
-            "seller": false
+            "label": "world",
+            "author": false,
+            "charged": false
           },
           {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 820,
             "label": "maker",
-            "seller": false
-          },
-          {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-            "sats": 70,
-            "label": "platform",
-            "seller": true
+            "author": true,
+            "charged": false
           }
         ]
       }
     },
     {
-      "name": "a_hat_sold_nowhere_that_stocks_it",
-      "description": "Bought where no shop can be paid: the shop's share is the author's, the maker's, and not the platform's.",
+      "name": "bought_in_no_world_that_stocks_it",
+      "description": "Bought where no world can be paid: that share is the maker's, and not the shop's.",
       "price": 1000,
       "shares": [
         {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "to": "platform",
           "parts": 800,
           "label": "platform"
         },
@@ -1060,38 +2584,46 @@
         {
           "to": "place",
           "parts": 1000,
-          "label": "shop"
+          "label": "world"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "charge": 10,
       "expect": {
         "ok": true,
         "parts": [
           {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 920,
             "label": "maker",
-            "seller": false
-          },
-          {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-            "sats": 70,
-            "label": "platform",
-            "seller": true
+            "author": true,
+            "charged": false
           }
         ]
       }
     },
     {
       "name": "the_place_is_the_buyer",
-      "description": "A buyer standing in a world of their own is not paid a share of what they buy: it is the author's.",
+      "description": "A buyer standing in a world of their own is not paid a share of what they buy: it is the maker's.",
       "price": 1000,
       "shares": [
         {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "to": "platform",
           "parts": 800,
           "label": "platform"
         },
@@ -1103,28 +2635,36 @@
         {
           "to": "place",
           "parts": 1000,
-          "label": "shop"
+          "label": "world"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "place": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
-      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "charge": 10,
+      "place": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "expect": {
         "ok": true,
         "parts": [
           {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 920,
             "label": "maker",
-            "seller": false
-          },
-          {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-            "sats": 70,
-            "label": "platform",
-            "seller": true
+            "author": true,
+            "charged": false
           }
         ]
       }
@@ -1135,7 +2675,7 @@
       "price": 1000,
       "shares": [
         {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "to": "platform",
           "parts": 800,
           "label": "platform"
         },
@@ -1147,39 +2687,47 @@
         {
           "to": "place",
           "parts": 1000,
-          "label": "shop"
+          "label": "world"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "place": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
-      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "charge": 10,
+      "place": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
       "expect": {
         "ok": true,
         "parts": [
           {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 920,
             "label": "maker",
-            "seller": false
-          },
-          {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-            "sats": 70,
-            "label": "platform",
-            "seller": true
+            "author": true,
+            "charged": false
           }
         ]
       }
     },
     {
-      "name": "the_place_is_the_platform",
-      "description": "Nor is the platform paid the shop's share: it is the author's.",
+      "name": "the_place_is_the_shop",
+      "description": "A shop is paid no second share in its own worlds: that one is the maker's.",
       "price": 1000,
       "shares": [
         {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "to": "platform",
           "parts": 800,
           "label": "platform"
         },
@@ -1191,39 +2739,110 @@
         {
           "to": "place",
           "parts": 1000,
-          "label": "shop"
+          "label": "world"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "place": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "charge": 10,
+      "place": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
       "expect": {
         "ok": true,
         "parts": [
           {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 920,
             "label": "maker",
-            "seller": false
-          },
+            "author": true,
+            "charged": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the_place_is_the_other_shop",
+      "description": "A world of a platform that didn't sell it is a world like any other.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 8200,
+          "label": "maker"
+        },
+        {
+          "to": "place",
+          "parts": 1000,
+          "label": "world"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        },
+        {
+          "key": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "place": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+      "expect": {
+        "ok": true,
+        "parts": [
           {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
             "sats": 70,
             "label": "platform",
-            "seller": true
+            "author": false,
+            "charged": true
+          },
+          {
+            "to": "57cd846f17a7126b0a535b5834af0f1e4c4415ea9e729cc19cf7434cb88c9cad",
+            "sats": 100,
+            "label": "world",
+            "author": false,
+            "charged": false
+          },
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 820,
+            "label": "maker",
+            "author": true,
+            "charged": false
           }
         ]
       }
     },
     {
       "name": "a_hat_rounded",
-      "description": "At 999 sats everyone but the author is paid exactly their parts rounded down, the platform too (79, less the charge); the author is paid what is left.",
+      "description": "At 999 sats everyone but the maker is paid exactly their parts rounded down, the shop too (79, less the charge); the maker is paid what is left.",
       "price": 999,
       "shares": [
         {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "to": "platform",
           "parts": 800,
           "label": "platform"
         },
@@ -1235,45 +2854,54 @@
         {
           "to": "place",
           "parts": 1000,
-          "label": "shop"
+          "label": "world"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "place": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
-      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "charge": 10,
+      "place": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
       "expect": {
         "ok": true,
         "parts": [
           {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 69,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
             "to": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
             "sats": 99,
-            "label": "shop",
-            "seller": false
+            "label": "world",
+            "author": false,
+            "charged": false
           },
           {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 821,
             "label": "maker",
-            "seller": false
-          },
-          {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-            "sats": 69,
-            "label": "platform",
-            "seller": true
+            "author": true,
+            "charged": false
           }
         ]
       }
     },
     {
       "name": "a_client_and_a_place",
-      "description": "A client that brought the buyer and the world they stood in: both paid, smallest first.",
+      "description": "A client that brought the buyer and the world they stood in: both paid.",
       "price": 1000,
       "shares": [
         {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "to": "platform",
           "parts": 800,
           "label": "platform"
         },
@@ -1285,7 +2913,7 @@
         {
           "to": "place",
           "parts": 1000,
-          "label": "shop"
+          "label": "world"
         },
         {
           "to": "client",
@@ -1293,12 +2921,18 @@
           "label": "client"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
       "client": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
       "place": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
-      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
-      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
-      "charge": 10,
       "expect": {
         "ok": true,
         "parts": [
@@ -1306,36 +2940,40 @@
             "to": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
             "sats": 50,
             "label": "client",
-            "seller": false
+            "author": false,
+            "charged": false
+          },
+          {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
           },
           {
             "to": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
             "sats": 100,
-            "label": "shop",
-            "seller": false
+            "label": "world",
+            "author": false,
+            "charged": false
           },
           {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 770,
             "label": "maker",
-            "seller": false
-          },
-          {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-            "sats": 70,
-            "label": "platform",
-            "seller": true
+            "author": true,
+            "charged": false
           }
         ]
       }
     },
     {
-      "name": "a_client_and_a_place_unpaid",
-      "description": "Neither paid: both shares are the author's.",
+      "name": "the_client_is_the_shop",
+      "description": "The shop as the client that brought the buyer is paid as the shop alone.",
       "price": 1000,
       "shares": [
         {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "to": "platform",
           "parts": 800,
           "label": "platform"
         },
@@ -1347,7 +2985,7 @@
         {
           "to": "place",
           "parts": 1000,
-          "label": "shop"
+          "label": "world"
         },
         {
           "to": "client",
@@ -1355,150 +2993,178 @@
           "label": "client"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
+      "charge": 10,
+      "client": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "place": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
+      "expect": {
+        "ok": true,
+        "parts": [
+          {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
+            "to": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
+            "sats": 100,
+            "label": "world",
+            "author": false,
+            "charged": false
+          },
+          {
+            "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+            "sats": 820,
+            "label": "maker",
+            "author": true,
+            "charged": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "a_client_and_a_place_unpaid",
+      "description": "Neither paid: both shares are the maker's.",
+      "price": 1000,
+      "shares": [
+        {
+          "to": "platform",
+          "parts": 800,
+          "label": "platform"
+        },
+        {
+          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+          "parts": 7700,
+          "label": "maker"
+        },
+        {
+          "to": "place",
+          "parts": 1000,
+          "label": "world"
+        },
+        {
+          "to": "client",
+          "parts": 500,
+          "label": "client"
+        }
+      ],
+      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "charge": 10,
       "expect": {
         "ok": true,
         "parts": [
           {
+            "to": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
             "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
             "sats": 920,
             "label": "maker",
-            "seller": false
-          },
-          {
-            "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-            "sats": 70,
-            "label": "platform",
-            "seller": true
+            "author": true,
+            "charged": false
           }
         ]
       }
     },
     {
       "name": "an_author_with_no_share",
-      "description": "An author who isn't the seller must have a share of their own: refused.",
+      "description": "The author must have a share of their own: refused.",
       "price": 1000,
       "shares": [
         {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-          "parts": 9000,
+          "to": "platform",
+          "parts": 800,
           "label": "platform"
         },
         {
           "to": "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f",
-          "parts": 1000,
+          "parts": 9200,
           "label": "share"
         }
       ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
       "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+      "platforms": [
+        {
+          "key": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+          "rate": 800
+        }
+      ],
+      "platform": "ae4c0d1dff35bd95c437638053b62bf30e0f3af1e230b8aefe2883c479c4cc87",
+      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
       "charge": 10,
       "expect": {
         "ok": false,
         "why": "no-author"
       }
-    },
-    {
-      "name": "the_charge_eats_the_platform",
-      "description": "At 100 sats the platform's 8% is 8 sats, which doesn't cover the service's charge: refused.",
-      "price": 100,
-      "shares": [
-        {
-          "to": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-          "parts": 800,
-          "label": "platform"
-        },
-        {
-          "to": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
-          "parts": 8200,
-          "label": "maker"
-        },
-        {
-          "to": "place",
-          "parts": 1000,
-          "label": "shop"
-        }
-      ],
-      "seller": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-      "place": "b40450cb6863e30b3647e2fea6d169930edb55033340fbf4246d3026a6280b3e",
-      "buyer": "9fdcec7a70aff6f81a5e1c4b701fec5b58fa50f87081cc51a5fb021f860df0a1",
-      "author": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
-      "charge": 10,
-      "expect": {
-        "ok": false,
-        "why": "too-small"
-      }
     }
   ],
-  "platforms": [
+  "rates": [
     {
-      "name": "one",
-      "description": "One platform that may sell it.",
-      "tags": [
-        [
-          "nswp:platform",
-          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
-        ]
-      ],
-      "expect": [
-        "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
-      ]
+      "name": "the_same",
+      "description": "Signed at 8%, and still 8%.",
+      "price": 1000,
+      "signed": 800,
+      "now": 800,
+      "charge": 10,
+      "expect": 800
     },
     {
-      "name": "two_and_one_twice",
-      "description": "Two, in the order given, each once.",
-      "tags": [
-        [
-          "nswp:platform",
-          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
-        ],
-        [
-          "nswp:platform",
-          "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
-        ],
-        [
-          "nswp:platform",
-          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6"
-        ]
-      ],
-      "expect": [
-        "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-        "23a35533eaea86ba656ca56746e877f082945ca174e2ec13e52ad1815840461f"
-      ]
+      "name": "cheaper",
+      "description": "A shop that takes 5% now takes 5%, at once.",
+      "price": 1000,
+      "signed": 800,
+      "now": 500,
+      "charge": 10,
+      "expect": 500
     },
     {
-      "name": "not_a_key",
-      "description": "A name, an uppercase key or a tag with more in it names no platform.",
-      "tags": [
-        [
-          "nswp:platform",
-          "BitPortal"
-        ],
-        [
-          "nswp:platform",
-          "01B5370E39784301C3E347B0130266EBB005C5C6141BE582E32CDA7C367285C6"
-        ],
-        [
-          "nswp:platform",
-          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
-          "more"
-        ]
-      ],
-      "expect": []
+      "name": "dearer",
+      "description": "One that takes 10% now goes on at the 8% the maker signed for.",
+      "price": 1000,
+      "signed": 800,
+      "now": 1000,
+      "charge": 10,
+      "expect": 800
     },
     {
-      "name": "none",
-      "description": "None at all: sold by nobody but its maker.",
-      "tags": [
-        [
-          "d",
-          "a-hat"
-        ]
-      ],
-      "expect": []
+      "name": "cheaper_and_too_little",
+      "description": "At 250 sats 5% is 12, which leaves 2 after the charge: the signed 8% counts, so that nothing drops out of a shop because it became cheaper.",
+      "price": 250,
+      "signed": 800,
+      "now": 500,
+      "charge": 10,
+      "expect": 800
+    },
+    {
+      "name": "cheaper_and_just_enough",
+      "description": "At 400 sats 5% is 20: just enough, and the lower rate counts.",
+      "price": 400,
+      "signed": 800,
+      "now": 500,
+      "charge": 10,
+      "expect": 500
     }
   ],
   "stocking": [
@@ -1755,8 +3421,8 @@
   ],
   "fromBitUnlock": [
     {
-      "name": "a_hat_bitunlock_registers",
-      "description": "BitUnlock's own maker's note (a hat, kind 37303, sold through a platform with a co-maker's share) and the split BitUnlock makes of it at its price with its fee: the kit reads the same platform and shares, and splits it the same way.",
+      "name": "a_hat_with_a_co_maker",
+      "description": "BitUnlock's own maker's note (a hat, kind 37303, with a co-maker's share), signed in the first way of writing it: no longer read (`first`). `tags` are the same note's written this way, and `expect` their split at its price with its fee: everyone has what BitUnlock gave them (`split`), and the maker is paid last.",
       "note": {
         "kind": 37303,
         "created_at": 1796300100,
@@ -1826,29 +3492,72 @@
         "id": "4127e697bf1466287ec1a211241a7e13012fd0d6f54d93488aaa253013baa07b",
         "sig": "76d29e5f21f593400278c0c109086ea6005139073997b87bf864e707538320fa8ea377084ba19e0c2467116605dc8938ab8f6a01a746ee48ef5c4703b20773da"
       },
-      "platforms": [
-        "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a"
-      ],
-      "shares": {
-        "ok": true,
-        "shares": [
-          {
-            "to": "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
-            "parts": 800,
-            "label": "platform"
-          },
-          {
-            "to": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
-            "parts": 7200,
-            "label": "maker"
-          },
-          {
-            "to": "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
-            "parts": 2000,
-            "label": "artist"
-          }
-        ]
+      "first": {
+        "ok": false,
+        "why": "not-a-platform"
       },
+      "tags": [
+        [
+          "d",
+          "hat-001"
+        ],
+        [
+          "price",
+          "1000",
+          "SAT"
+        ],
+        [
+          "br:status",
+          "active"
+        ],
+        [
+          "br:delivery",
+          "seller-unlock-service-v1"
+        ],
+        [
+          "br:delivery-mode",
+          "access"
+        ],
+        [
+          "br:unlock-service",
+          "https://api.bitunlock.example"
+        ],
+        [
+          "br:unlock-service-pubkey",
+          "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb"
+        ],
+        [
+          "br:unlock-policy",
+          "30078:774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb:bitunlock:service-policy:v1"
+        ],
+        [
+          "br:claim-epoch",
+          "1"
+        ],
+        [
+          "nswp:platform",
+          "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+          "800"
+        ],
+        [
+          "nswp:share",
+          "platform",
+          "800",
+          "platform"
+        ],
+        [
+          "nswp:share",
+          "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
+          "7200",
+          "maker"
+        ],
+        [
+          "nswp:share",
+          "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
+          "2000",
+          "artist"
+        ]
+      ],
       "split": {
         "priceSats": 1000,
         "feeSats": 10,
@@ -1876,22 +3585,25 @@
         "ok": true,
         "parts": [
           {
+            "to": "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
+            "sats": 70,
+            "label": "platform",
+            "author": false,
+            "charged": true
+          },
+          {
             "to": "499fdf9e895e719cfd64e67f07d38e3226aa7b63678949e6e49b241a60e823e4",
             "sats": 200,
             "label": "artist",
-            "seller": false
+            "author": false,
+            "charged": false
           },
           {
             "to": "f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8",
             "sats": 720,
             "label": "maker",
-            "seller": false
-          },
-          {
-            "to": "d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a",
-            "sats": 70,
-            "label": "platform",
-            "seller": true
+            "author": true,
+            "charged": false
           }
         ]
       }

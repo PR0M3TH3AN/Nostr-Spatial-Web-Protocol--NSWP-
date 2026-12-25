@@ -40,12 +40,12 @@ const T = Math.floor(Date.now() / 1000);
 const mug = JSON.parse(readFileSync(join(NSWP, "sites", "items", "items.json"), "utf8")).find((i) => i.d === "tin-mug");
 const MUG_FILE = join(NSWP, "sites", "items", "models", `${mug.model.sha256}.glb`);
 const words = core.buildItem({ d: "a-paid-mug", title: "A paid mug", model: mug.model, size: mug.size, behaviors: ["holdable"], fits: ["hand-right", "hand-left", "place"], now: T - 60 });
-const sale = [["price", "1000", "SAT"], ["br:status", "active"], ["br:delivery", "seller-unlock-service-v1"], ["br:delivery-mode", "access"], ["br:unlock-service", ISSUER.service], ["br:unlock-service-pubkey", SERVICE], ["nswp:platform", PLATFORM], ["nswp:share", PLATFORM, "800", "platform"], ["nswp:share", MAKER, "9200", "maker"]];
+const sale = [["price", "1000", "SAT"], ["br:status", "active"], ["br:delivery", "seller-unlock-service-v1"], ["br:delivery-mode", "access"], ["br:unlock-service", ISSUER.service], ["br:unlock-service-pubkey", SERVICE], ["nswp:platform", PLATFORM, "800"], ["nswp:share", "platform", "800", "platform"], ["nswp:share", MAKER, "9200", "maker"]];
 const note = core.finalizeEvent({ ...words, tags: [...words.tags, ...sale] }, MAKER_KEY);
 const PAID = `37303:${MAKER}:a-paid-mug`;
 const receiptFor = (listing) => {
   const fulfillmentId = `fulfillment_trial_${Date.now()}`;
-  const doc = { schemaVersion: 2, protocolVersion: "seller-unlock-service-v1", accessPolicy: "perpetual-v1", status: "active", acquired: "bought", paidBy: "ecash", holderPubkey: VISITOR, tenantId: "tenant_trial_000001", sellerPubkey: PLATFORM, makerPubkey: MAKER, platformTerms: "7".repeat(64), productCoordinate: listing, orderId: "order_trial_0000000001", fulfillmentId, claimEpoch: 1, shareMarks: ["a".repeat(64)], issuedAt: T };
+  const doc = { schemaVersion: 2, protocolVersion: "seller-unlock-service-v1", accessPolicy: "perpetual-v1", status: "active", acquired: "bought", paidBy: "ecash", holderPubkey: VISITOR, tenantId: "tenant_trial_000001", sellerPubkey: MAKER, makerPubkey: MAKER, shopPubkey: PLATFORM, platformTerms: "7".repeat(64), productCoordinate: listing, orderId: "order_trial_0000000001", fulfillmentId, claimEpoch: 1, shareMarks: ["a".repeat(64)], issuedAt: T };
   return core.finalizeEvent({ kind: 30078, created_at: T, tags: [["d", `bitunlock:entitlement:v2:${fulfillmentId}`]], content: JSON.stringify(doc) }, SERVICE_KEY);
 };
 

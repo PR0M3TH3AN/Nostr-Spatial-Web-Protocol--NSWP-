@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Made once, for sale in every shop its maker allows: the rule** (NSWP-10, "Shares"; `vectors/shares.json`, `selling.json`, `receipts.json`). Selling
+  isn't open, and nothing is paid by it yet. A maker's note names each platform with the most it may take, `["nswp:platform", <key>, "800"]`, and has one
+  share for the word `platform`. The one that sold a thing is paid, the others nothing, and the maker is the seller. A cheaper platform counts at once; a
+  dearer one never takes more than was signed for. The selling service's charge is read from its own signed policy (`readServiceCharge`). A receipt may name
+  the shop (`shopPubkey`) and the note that was bought (`listingEventId`); older ones read as before.
+  `make-item --price` refuses too low a price with the reason and the least, takes several platforms' terms (`--terms one.json,another.json`), and calls a
+  world's share `--place` (it was `--shop`). For code that reads these notes: `readPlatforms`, `readShares`, `splitPrice`, `ThingForSale` and `ItemSale`
+  changed their shape, and `PLATFORM_SALE_FEE` is gone. Notes written the first way aren't read any more.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.

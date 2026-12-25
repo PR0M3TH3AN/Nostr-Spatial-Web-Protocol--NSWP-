@@ -110,9 +110,10 @@ describe("nswp sign-item and nswp address", () => {
 
 describe("nswp make-item --price: selling a thing through a platform", () => {
   // A test platform's terms and a test selling service (vectors/selling.json): passed as a sandbox's, as a trial does.
-  const sell = JSON.parse(readFileSync(join(root, "vectors", "selling.json"), "utf8")) as { keys: { service: { pubkey: string; service: string }; platform: { pubkey: string } }; terms: { name: string; event: unknown }[] };
+  const sell = JSON.parse(readFileSync(join(root, "vectors", "selling.json"), "utf8")) as { keys: { service: { pubkey: string; service: string }; platform: { pubkey: string }; second: { pubkey: string } }; terms: { name: string; event: unknown }[]; charges: { event: unknown }[] };
   const sandbox = ["--issuer", sell.keys.service.pubkey, "--service", sell.keys.service.service];
   const terms = (name: string) => (writeFileSync(join(dir, `${name}.json`), JSON.stringify(sell.terms.find((t) => t.name === name)!.event)), `${name}.json`);
+  const policy = () => (writeFileSync(join(dir, "policy.json"), JSON.stringify({ signed: true, event: sell.charges[0]!.event })), ["--policy", "policy.json"]);
   const make = (...more: string[]) => nswp("make-item", "mug.glb", "--title", "My mug", "--host", "https://me.example/items/", "--out", "sold.json", ...more);
 
   it("is closed while selling is: refused with words, and nothing written; a service the kit believes is never a sandbox", () => {
@@ -126,30 +127,52 @@ describe("nswp make-item --price: selling a thing through a platform", () => {
   });
 
   it("writes the sale from the platform's terms, says it, and what is still to do; sign-item signs it, and validate reads it", () => {
-    const r = make("--price", "1000", "--shop", "10", "--terms", terms("terms"), ...sandbox);
+    const r = make("--price", "1000", "--place", "10", "--terms", terms("terms"), ...policy(), ...sandbox);
     expect(r.status, said(r)).toBe(0);
-    expect(r.stdout).toContain(`for sale through ${sell.keys.platform.pubkey.slice(0, 4)}…, 1,000 sats: you keep 82%, a shop that sells it 10%`);
+    expect(r.stdout).toContain(`for sale through ${sell.keys.platform.pubkey.slice(0, 4)}…, 1,000 sats: you keep 82%, the world it is bought in 10%`);
     expect(r.stdout).toMatch(/isn't for sale until it is registered/);
     expect(r.stdout).toMatch(/Signing it again changes its note/);
-    expect(JSON.parse(readFileSync(join(dir, "sold.json"), "utf8")).sale).toMatchObject({ sats: 1000, shop: 1000, rate: 800, platform: sell.keys.platform.pubkey });
-    expect(nswp("validate", "sold.json").stdout).toMatch(/you keep 82%, a shop that sells it 10%/);
+    expect(JSON.parse(readFileSync(join(dir, "sold.json"), "utf8")).sale).toMatchObject({ sats: 1000, place: 1000, platforms: [{ key: sell.keys.platform.pubkey, rate: 800 }] });
+    expect(nswp("validate", "sold.json").stdout).toMatch(/you keep 82%, the world it is bought in 10%/);
     const signed = nswp("sign-item", "sold.json", "--key-file", "k.key", "--out", "sold.event.json");
     expect(signed.status, said(signed)).toBe(0);
     const event = JSON.parse(readFileSync(join(dir, "sold.event.json"), "utf8")) as { pubkey: string; tags: string[][] };
-    expect(event.tags.filter((t) => t[0] === "nswp:share").map((t) => t.slice(1))).toEqual([[sell.keys.platform.pubkey, "800", "platform"], ["place", "1000", "shop"], [event.pubkey, "8200", "maker"]]);
-    expect(nswp("validate", "sold.event.json", ...sandbox).stdout).toMatch(/for sale through .*1,000 sats: you keep 82%, a shop that sells it 10%/);
+    expect(event.tags.filter((t) => t[0] === "nswp:share").map((t) => t.slice(1))).toEqual([["platform", "800", "platform"], ["place", "1000", "world"], [event.pubkey, "8200", "maker"]]);
+    expect(nswp("validate", "sold.event.json", ...sandbox).stdout).toMatch(/for sale through .*1,000 sats: you keep 82%, the world it is bought in 10%/);
     // Read through the services the kit itself believes, it has a price but isn't for sale: its service is a test one.
     expect(nswp("validate", "sold.event.json").stdout).toMatch(/has a price, but a buyer's kit doesn't read it as for sale: unknown-service/);
   });
 
-  it("says a price too small to sell over Lightning today, and refuses a shop over the terms and a price that isn't one", () => {
-    const small = make("--price", "1", "--terms", terms("terms"), ...sandbox);
-    expect(small.status, said(small)).toBe(0);
-    expect(small.stdout).toMatch(/may refuse a price this small until ecash: over Lightning today it sells at 138 sats or more/);
-    const over = make("--price", "1000", "--shop", "10", "--terms", terms("terms_with_a_shop_most"), ...sandbox);
+  it("sells one thing through several platforms, each named with its rate, and signs it once", () => {
+    const r = make("--price", "1000", "--terms", `${terms("terms")},${terms("a_second_platform")}`, ...policy(), ...sandbox);
+    expect(r.status, said(r)).toBe(0);
+    expect(r.stdout).toContain(`for sale through ${sell.keys.platform.pubkey.slice(0, 4)}… and ${sell.keys.second.pubkey.slice(0, 4)}…, 1,000 sats: you keep 92%`);
+    expect(nswp("sign-item", "sold.json", "--key-file", "k.key", "--out", "sold.event.json").status).toBe(0);
+    const event = JSON.parse(readFileSync(join(dir, "sold.event.json"), "utf8")) as { tags: string[][] };
+    expect(event.tags.filter((t) => t[0] === "nswp:platform").map((t) => t.slice(1))).toEqual([[sell.keys.platform.pubkey, "800"], [sell.keys.second.pubkey, "800"]]);
+    expect(event.tags.filter((t) => t[0] === "nswp:share" && t[1] === "platform")).toHaveLength(1);
+    expect(make("--price", "1000", "--terms", `${terms("terms")},${terms("terms")}`, ...policy(), ...sandbox).stdout).toMatch(/names one platform twice/);
+  });
+
+  it("refuses a price too low to be sold at, with the reason and the least, read from the service's own policy", () => {
+    const small = make("--price", "249", "--terms", terms("terms"), ...policy(), ...sandbox);
+    expect(small.status).toBe(1);
+    expect(small.stdout).toMatch(/249 sats is too low a price: .*charge \(1%, 10 sats at least\).* The least here is 250 sats\./);
+    expect(make("--price", "250", "--terms", terms("terms"), ...policy(), ...sandbox).status).toBe(0);
+    // A policy that can't be believed is refused, never guessed past.
+    writeFileSync(join(dir, "policy.json"), JSON.stringify(sell.terms[0]!.event));
+    expect(make("--price", "250", "--terms", terms("terms"), "--policy", "policy.json", ...sandbox).stdout).toMatch(/isn't a selling service's policy in force/);
+    // The service asked and not there (a test name that leads nowhere): said, and not guessed.
+    const asked = make("--price", "249", "--terms", terms("terms"), ...sandbox);
+    expect(asked.status, said(asked)).toBe(0);
+    expect(asked.stdout).toMatch(/charges couldn't be read, so whether this price is high enough isn't checked here: https:\/\/unlock\.test\/\.well-known\/bitunlock\.json didn't answer/);
+  }, 30_000);
+
+  it("refuses a world's share over the terms and a price that isn't one", () => {
+    const over = make("--price", "1000", "--place", "10", "--terms", terms("terms_with_a_most_for_a_world"), ...policy(), ...sandbox);
     expect(over.status).toBe(1);
-    expect(over.stdout).toMatch(/more than the platform's terms let a shop be offered \(5%\)/);
-    expect(make("--price", "0", "--terms", terms("terms"), ...sandbox).stdout).toMatch(/whole number of sats, 1 or more/);
+    expect(over.stdout).toMatch(/more than the platform's terms let a world be offered \(5%\)/);
+    expect(make("--price", "0", "--terms", terms("terms"), ...policy(), ...sandbox).stdout).toMatch(/whole number of sats, 1 or more/);
     expect(make("--price", "1000", "--terms", terms("withdrawn"), ...sandbox).stdout).toMatch(/withdrawn by its platform/);
   });
 });

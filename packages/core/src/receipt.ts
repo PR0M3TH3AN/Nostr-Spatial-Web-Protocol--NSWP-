@@ -25,7 +25,10 @@ export const RECEIPT_KIND = 30078;
  * - The first (`v1`): a thing sold by its seller, who is the key in its listing's coordinate.
  * - The second (`v2`, BitUnlock main 60b05ed, `schemas/entitlement-v2.schema.json`): how it was come by (`bought` or
  *   `granted`), who has it (`holderPubkey`), what paid (`lightning` or `ecash`), and for a sale through a platform the
- *   maker beside the seller (`makerPubkey`, `platformTerms`), its coordinate then being the maker's own note.
+ *   maker (`makerPubkey`, `platformTerms`), its coordinate then being the maker's own note. Such a sale names the
+ *   platform that sold it as `shopPubkey`, its seller being the maker; one signed before that field names the platform
+ *   as its seller. Both read the same here (`maker`, `shop`). It may name the very note that was bought
+ *   (`listingEventId`).
  */
 const RECEIPT_FORMS = { 1: "bitunlock:entitlement:v1", 2: "bitunlock:entitlement:v2" } as const;
 const RECEIPT_PROTOCOL = "seller-unlock-service-v1";
@@ -81,7 +84,7 @@ export interface Receipt {
   readonly listing: string;
   /** Whose it is: who bought it, in the first form; who has it (`holderPubkey`), in the second. */
   readonly buyer: string;
-  /** Who sold it: the seller account. For a sale through a platform, the platform. */
+  /** Who sold it, as the receipt says it. For a sale through a platform the maker, or, before `shopPubkey`, the platform. */
   readonly seller: string;
   /** Which form it is in: 1 or 2. */
   readonly form: 1 | 2;
@@ -91,6 +94,10 @@ export interface Receipt {
   readonly paidBy: "lightning" | "ecash" | null;
   /** The maker, for a sale through a platform (the second form): the key in the coordinate. Null otherwise. */
   readonly maker: string | null;
+  /** The platform (the shop) it was sold through, beside `maker`. Null otherwise. Never the world: that is no part of it. */
+  readonly shop: string | null;
+  /** The note that was bought, by its event id, where the receipt names it (the second form). Null otherwise. */
+  readonly listingEvent: string | null;
   /** The platform terms note it was sold under, by its event id, beside `maker`. Null otherwise. */
   readonly platformTerms: string | null;
   /** Who paid for a gift, only where they chose to be named. Null otherwise. */
@@ -154,6 +161,8 @@ export function readReceipt(event: unknown, expect: { listing?: string; buyer?: 
   let paidBy: Receipt["paidBy"] = null;
   let maker: string | null = null;
   let platformTerms: string | null = null;
+  let shop: string | null = null;
+  let listingEvent: string | null = null;
   let giftFrom: string | null = null;
   let grantedBy: string | null = null;
   if (form === 2) {
@@ -179,6 +188,16 @@ export function readReceipt(event: unknown, expect: { listing?: string; buyer?: 
       if (!isHex64(d.makerPubkey) || !isHex64(d.platformTerms)) return no("not-a-receipt");
       maker = d.makerPubkey;
       platformTerms = d.platformTerms;
+      shop = maker === d.sellerPubkey ? null : d.sellerPubkey;
+    }
+    // The platform named by itself: only beside a maker, who is then the seller.
+    if (d.shopPubkey !== undefined) {
+      if (!isHex64(d.shopPubkey) || !maker || d.sellerPubkey !== maker) return no("not-a-receipt");
+      shop = d.shopPubkey;
+    }
+    if (d.listingEventId !== undefined) {
+      if (!isHex64(d.listingEventId)) return no("not-a-receipt");
+      listingEvent = d.listingEventId;
     }
   }
   // The key in its coordinate is whose note was sold: the maker's, for a sale through a platform, and otherwise the
@@ -198,7 +217,7 @@ export function readReceipt(event: unknown, expect: { listing?: string; buyer?: 
   if (expect.listing !== undefined && listing !== expect.listing) return no("other-listing");
   if (expect.buyer !== undefined && holder !== expect.buyer) return no("other-buyer");
   if (expiresAt !== null && (expect.now ?? Math.floor(Date.now() / 1000)) >= expiresAt) return no("run-out");
-  return { ok: true, receipt: { issuer, listing, buyer: holder, seller: d.sellerPubkey as string, issuedAt, expiresAt, fulfillment: d.fulfillmentId as string, form, acquired, paidBy, maker, platformTerms, giftFrom, grantedBy } };
+  return { ok: true, receipt: { issuer, listing, buyer: holder, seller: d.sellerPubkey as string, issuedAt, expiresAt, fulfillment: d.fulfillmentId as string, form, acquired, paidBy, maker, shop, listingEvent, platformTerms, giftFrom, grantedBy } };
 }
 
 /** A lightning address, as one: `name@host`, lower case. "" for anything else. Public: typing or showing one gives nothing away. */

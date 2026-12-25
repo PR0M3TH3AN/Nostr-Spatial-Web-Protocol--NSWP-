@@ -115,7 +115,7 @@ is checked against its own rule and lists when it is built and signed.
 
 ### What a world stocks
 
-A world may sell paid things as a shop: a maker may offer a share of a
+A world may be where paid things are bought: a maker may offer a share of a
 sale to the world the buyer stood in (the `place` share, [NSWP-10](10-identity.md),
 "Shares"). What it stocks is a list of its own, `stock` in its world.json,
 and its announcement carries it as one tag for each entry, beside its lists
@@ -145,7 +145,7 @@ The rules:
   ignores whatever comes past the 64th.
 
 Being stocked is one of the things the place's share needs, not all of
-them: the platform's terms must also let the world be a shop, and the world
+them: the platform's terms must also let the world be paid, and the world
 must be able to be paid (NSWP-10). It is signed by the world's own key,
 since it is in its announcement, so a selling service can read it from the
 relays ahead of time and never needs to ask the world during a sale.

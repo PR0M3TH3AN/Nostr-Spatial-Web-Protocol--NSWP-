@@ -13,12 +13,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { readPlatforms, readShares, splitPrice, type Share } from "../packages/core/src/shares.js";
+import { platformRateFor, readPlatforms, readShares, splitPrice, type PlatformRate, type Share } from "../packages/core/src/shares.js";
 import { cleanStock, stocks } from "../packages/core/src/stock.js";
 import { readReceipt, type ReceiptIssuer } from "../packages/core/src/receipt.js";
 import { cancelledAnswer, cancelledMark, readCancelled, type CancelledRead } from "../packages/core/src/cancelled.js";
 import { proofMessage, readProof, signProof, type ProofCheck } from "../packages/core/src/proof.js";
-import { leastSalePrice, readPlatformTerms, saleFromTerms, saleWords, thingForSaleTags, type ItemSale } from "../packages/core/src/selling-terms.js";
+import { chargeOn, leastSalePrice, readPlatformTerms, readServiceCharge, saleFromTerms, saleWords, thingForSaleTags, type ItemSale } from "../packages/core/src/selling-terms.js";
 import { LEAST_PRICE_SATS, readListing, readThingForSale, termWords } from "../packages/core/src/listing.js";
 import { changeOwnerList, listD, OWNER_LIST_LIMITS, ownerListTemplate, readOwnerList, resolveOwnerList, worldSubject, type ListScope, type OwnerListChange } from "../packages/core/src/owner-lists.js";
 import { createHash } from "node:crypto";
@@ -2177,7 +2177,7 @@ const files: Record<string, unknown> = {
   const SALE_SERVICE: ReceiptIssuer = { name: "A test service", service: "https://unlock.test", pubkey: getPublicKey(sha256(utf8ToBytes("nswp test vector receipt service"))) };
   const SALE_MAKER = getPublicKey(sha256(utf8ToBytes("nswp test vector maker")));
   const saleTerms = { platform: getPublicKey(sha256(utf8ToBytes("nswp test vector platform"))), rate: 800, placeMax: null, service: SALE_SERVICE, policy: `30078:${SALE_SERVICE.pubkey}:bitunlock:service-policy:v1`, eventId: "" };
-  const saleOf = (ask: { sats: number; days?: number; shopPercent?: number }): ItemSale => {
+  const saleOf = (ask: { sats: number; days?: number; placePercent?: number }): ItemSale => {
     const made = saleFromTerms(saleTerms, ask);
     if (!made.ok) throw new Error(`items/building sale: ${made.why}`);
     return made.sale;
@@ -2249,11 +2249,11 @@ const files: Record<string, unknown> = {
     { name: "refused", why: "Each word it needs, wrong: no tags at all, and a signer refuses it (`why` `item`).", input: { d: "Tin Mug", title: "  ", model: { url: "http://items.example/m.glb", sha256: H("a") }, size: [0.1, 5, 0.1] } },
     {
       name: "for_sale_through_a_platform",
-      why: "For sale through a platform, from its terms: 1,000 sats for 30 days, a shop offered 10%. The sale's tags come after the licence and before `alt`: the price, the service, the platform and every share, the maker's (82%) under `maker`, the key that signs it.",
+      why: "For sale through a platform, from its terms: 1,000 sats for 30 days, the world it is bought in offered 10%. The sale's tags come after the licence and before `alt`: the price, the service, the platform and every share, the maker's (82%) under `maker`, the key that signs it.",
       input: { ...good, d: "tin-mug-for-sale", title: "Tin mug for sale", license: "CC-BY-4.0", sale: forSale },
       maker: SALE_MAKER,
     },
-    { name: "for_sale_for_good", why: "For sale for good, with no shop offered a share: no `nswp:term` and no shop's share.", input: { ...good, sale: saleOf({ sats: 2500 }) }, maker: SALE_MAKER },
+    { name: "for_sale_for_good", why: "For sale for good, with no world offered a share: no `nswp:term` and no `place`.", input: { ...good, sale: saleOf({ sats: 2500 }) }, maker: SALE_MAKER },
     {
       name: "a_sale_with_no_platform",
       why: "A sale is always through a platform: one that names none (only a price) is no sale, and the description is refused, never signed without its sale.",
@@ -2262,8 +2262,8 @@ const files: Record<string, unknown> = {
     },
     {
       name: "a_sale_that_leaves_the_maker_nothing",
-      why: "The platform's and a shop's shares the whole price: refused, as the terms would never make it.",
-      input: { ...good, sale: { ...forSale, shop: 9200 } },
+      why: "The platform's and a world's shares the whole price: refused, as the terms would never make it.",
+      input: { ...good, sale: { ...forSale, place: 9200 } },
       maker: SALE_MAKER,
     },
   ];
@@ -2391,11 +2391,19 @@ const files: Record<string, unknown> = {
   const signed = (doc: Record<string, unknown>, d = `bitunlock:entitlement:v${doc.schemaVersion}:${String(doc.fulfillmentId)}`) => finalizeEvent({ kind: 30078, created_at: 1796300000, tags: [["d", d]], content: JSON.stringify(doc) }, ISSUER_KEY, AUX);
   const without = (doc: Record<string, unknown>, ...keys: string[]) => Object.fromEntries(Object.entries(doc).filter(([k]) => !keys.includes(k)));
   const sale = BITUNLOCK.platformLightningSale as unknown as Record<string, unknown>;
+  const byMaker: Record<string, unknown> = { ...sale, sellerPubkey: sale.makerPubkey, shopPubkey: sale.sellerPubkey, listingEventId: "8".repeat(64) };
   const gift = BITUNLOCK.ecashGift as unknown as Record<string, unknown>;
   const grant = BITUNLOCK.grant as unknown as Record<string, unknown>;
   const cases = [
     { name: "first_form", description: "The first form: a thing sold by its seller, whose key is in its coordinate.", event: signed(firstForm) },
     { name: "a_platform_sale_over_lightning", description: "BitUnlock's own example: a hat sold through a platform over Lightning. The seller is the platform; the coordinate is the hat's own (37303) under the maker's key, since the thing's own note is the listing.", event: signed(sale) },
+    { name: "sold_by_its_maker_through_a_shop", description: "The same sale as it is signed from now on: the seller is the maker, the platform that sold it stands by itself (`shopPubkey`), and the very note that was bought is named (`listingEventId`).", event: signed(byMaker) },
+    { name: "sold_by_its_maker_through_their_own_shop", description: "A maker who is also the platform: one key in all three places.", event: signed({ ...byMaker, shopPubkey: byMaker.makerPubkey }) },
+    { name: "a_note_named_on_an_older_sale", description: "The note bought may be named on any receipt of the second form.", event: signed({ ...sale, listingEventId: "8".repeat(64) }) },
+    { name: "a_shop_beside_another_seller", description: "Where the shop is named by itself, the maker is the seller: anything else says two things, and is no receipt.", event: signed({ ...sale, shopPubkey: "2".repeat(64) }) },
+    { name: "a_shop_with_no_maker", description: "A shop is named only beside a maker.", event: signed({ ...grant, shopPubkey: "2".repeat(64) }) },
+    { name: "a_shop_that_is_no_key", description: "Nor by a name.", event: signed({ ...byMaker, shopPubkey: "BitPortal" }) },
+    { name: "a_note_that_is_no_event", description: "The note bought is named by its event id.", event: signed({ ...byMaker, listingEventId: "the newest" }) },
     { name: "an_ecash_gift_for_a_time", description: "BitUnlock's own example: a skin given as a gift, paid in ecash, for a time. Its holder is who it was given to, and who gave it is named.", event: signed(gift) },
     { name: "a_grant", description: "BitUnlock's own example: an invitation, granted with no price.", event: signed(grant) },
     { name: "the_gift_run_out", description: "The gift, read after its time is up.", event: signed(gift), now: 1798892000 },
@@ -2412,6 +2420,13 @@ const files: Record<string, unknown> = {
   ].map((v) => ({ ...v, now: v.now ?? NOW, expect: readReceipt(v.event, { issuers: [issuer], now: v.now ?? NOW }) }));
   const by = (name: string) => cases.find((v) => v.name === name)!.expect;
   const good = (name: string) => by(name) as { ok: true; receipt: Record<string, unknown> };
+  const sold = (name: string) => { const x = good(name).receipt; return [x.seller, x.maker, x.shop, x.listingEvent]; };
+  const [SHOP, HATTER] = ["2".repeat(64), "4".repeat(64)];
+  expectEqual("receipts/sold_by_its_maker_through_a_shop", sold("sold_by_its_maker_through_a_shop"), [HATTER, HATTER, SHOP, "8".repeat(64)]);
+  expectEqual("receipts/sold_by_its_maker_through_their_own_shop", sold("sold_by_its_maker_through_their_own_shop"), [HATTER, HATTER, HATTER, "8".repeat(64)]);
+  expectEqual("receipts/an older sale's shop is its seller", sold("a_platform_sale_over_lightning"), [SHOP, HATTER, SHOP, null]);
+  expectEqual("receipts/a_grant has no shop", sold("a_grant"), [SHOP, null, null, null]);
+  for (const name of ["a_shop_beside_another_seller", "a_shop_with_no_maker", "a_shop_that_is_no_key", "a_note_that_is_no_event"]) expectEqual(`receipts/${name}`, by(name), { ok: false, why: "not-a-receipt" });
   expectEqual("receipts/first_form", good("first_form").receipt.form, 1);
   expectEqual("receipts/a_platform_sale_over_lightning", [good("a_platform_sale_over_lightning").receipt.seller, good("a_platform_sale_over_lightning").receipt.maker, good("a_platform_sale_over_lightning").receipt.paidBy, good("a_platform_sale_over_lightning").receipt.buyer], ["2".repeat(64), "4".repeat(64), "lightning", "3".repeat(64)]);
   expectEqual("receipts/an_ecash_gift_for_a_time", [good("an_ecash_gift_for_a_time").receipt.giftFrom, good("an_ecash_gift_for_a_time").receipt.expiresAt], ["5".repeat(64), 1798892000]);
@@ -2828,11 +2843,15 @@ const files: Record<string, unknown> = {
   const PLATFORM = getPublicKey(PLATFORM_KEY);
   const MAKER = getPublicKey(MAKER_KEY);
   const POLICY = `30078:${service.pubkey}:bitunlock:service-policy:v1`;
-  const termsNote = (more: string[][] = [], key = PLATFORM_KEY) =>
-    finalizeEvent({ kind: 30078, created_at: 1796300000, content: "A test platform: sells makers' things at 8%.", tags: [["d", "bitunlock:platform-terms:v1"], ["br:platform-rate", "800"], ["br:unlock-service-pubkey", service.pubkey], ["br:unlock-policy", POLICY], ["br:makers", "open"], ...more] }, key, AUX);
+  const SECOND_KEY = sha256(utf8ToBytes("nswp test vector second platform"));
+  const SECOND = getPublicKey(SECOND_KEY);
+  const termsNote = (more: string[][] = [], key = PLATFORM_KEY, rate = "800") =>
+    finalizeEvent({ kind: 30078, created_at: 1796300000, content: `A test platform: makers' things are sold through it at ${Number(rate) / 100}%.`, tags: [["d", "bitunlock:platform-terms:v1"], ["br:platform-rate", rate], ["br:unlock-service-pubkey", service.pubkey], ["br:unlock-policy", POLICY], ["br:makers", "open"], ...more] }, key, AUX);
   const readTerms = [
     { name: "terms", description: "A platform's terms: its rate, its service and the policy it accepted.", event: termsNote() },
-    { name: "terms_with_a_shop_most", description: "Terms that let a shop be offered 5% at most.", event: termsNote([["br:place-max", "500"]]) },
+    { name: "terms_with_a_most_for_a_world", description: "Terms that let a world be offered 5% at most.", event: termsNote([["br:place-max", "500"]]) },
+    { name: "a_second_platform", description: "Another platform's terms, at the same rate.", event: termsNote([], SECOND_KEY) },
+    { name: "a_second_platform_at_5_percent", description: "Another platform's terms, at a lower rate.", event: termsNote([], SECOND_KEY, "500") },
     { name: "withdrawn", description: "Terms its platform withdrew: no new things.", event: termsNote([["status", "withdrawn"]]) },
     { name: "a_rate_in_percent", description: "A rate is parts in ten thousand, digits only.", event: finalizeEvent({ kind: 30078, created_at: 1796300000, content: "", tags: [["d", "bitunlock:platform-terms:v1"], ["br:platform-rate", "8%"], ["br:unlock-service-pubkey", service.pubkey], ["br:unlock-policy", POLICY]] }, PLATFORM_KEY, AUX) },
     { name: "a_service_not_believed", description: "Terms binding a service the reader doesn't believe.", event: finalizeEvent({ kind: 30078, created_at: 1796300000, content: "", tags: [["d", "bitunlock:platform-terms:v1"], ["br:platform-rate", "800"], ["br:unlock-service-pubkey", "9".repeat(64)], ["br:unlock-policy", POLICY]] }, PLATFORM_KEY, AUX) },
@@ -2845,21 +2864,49 @@ const files: Record<string, unknown> = {
     if (!r.ok) throw new Error(`selling/${name} should read`);
     return r.terms;
   };
-  const making = [
-    { name: "for_good", description: "1,000 sats, bought for good.", terms: "terms", ask: { sats: 1000 } },
-    { name: "for_thirty_days", description: "1,000 sats for 30 days.", terms: "terms", ask: { sats: 1000, days: 30 } },
-    { name: "with_a_shop", description: "A shop offered 10%: the maker keeps 82%.", terms: "terms", ask: { sats: 1000, shopPercent: 10 } },
-    { name: "a_price_of_one_sat", description: "One sat is a price: under what a service can sell over Lightning today, which is said and not refused.", terms: "terms", ask: { sats: 1 } },
-    { name: "no_price", description: "A price is a whole number of sats, 1 or more.", terms: "terms", ask: { sats: 0 } },
-    { name: "a_fraction_of_a_sat", description: "Nor a fraction.", terms: "terms", ask: { sats: 10.5 } },
-    { name: "a_shop_over_the_terms", description: "A shop's share over what the terms let it be.", terms: "terms_with_a_shop_most", ask: { sats: 1000, shopPercent: 10 } },
-    { name: "a_shop_within_the_terms", description: "A shop's share within them.", terms: "terms_with_a_shop_most", ask: { sats: 1000, shopPercent: 5 } },
-    { name: "nothing_left_for_the_maker", description: "A shop's share that would leave the maker nothing.", terms: "terms", ask: { sats: 1000, shopPercent: 92 } },
+  // What the service charges, from its own signed policy: read, never fixed.
+  const policyNote = (fee: unknown, o: { key?: Uint8Array; status?: string; d?: string } = {}) =>
+    finalizeEvent({ kind: 30078, created_at: 1796300000, content: JSON.stringify({ schemaVersion: 1, status: "active", policyVersion: "test-1", ...(fee === undefined ? {} : { feePolicy: fee }) }), tags: [["d", o.d ?? "bitunlock:service-policy:v1"], ["br:status", o.status ?? "active"]] }, o.key ?? SERVICE_KEY, AUX);
+  const FEE = { policyVersion: "test-1", feeBps: 100, minimumSats: 10, maximumSats: 5000, effectiveAt: 1796300000 };
+  const charges = [
+    { name: "policy", description: "A service's policy: 1%, 10 sats at least and 5,000 at most.", event: policyNote(FEE) },
+    { name: "a_policy_with_no_charge", description: "A policy that says no charge gives none, and none is guessed.", event: policyNote(undefined) },
+    { name: "a_charge_in_words", description: "Nor is one read out of words.", event: policyNote({ ...FEE, minimumSats: "10" }) },
+    { name: "a_most_under_the_least", description: "Nor one that contradicts itself.", event: policyNote({ ...FEE, maximumSats: 5 }) },
+    { name: "a_policy_not_in_force", description: "A policy its service took out of force.", event: policyNote(FEE, { status: "retired" }) },
+    { name: "a_policy_of_no_service_believed", description: "A policy signed by anyone else.", event: policyNote(FEE, { key: PLATFORM_KEY }) },
   ].map((v) => {
-    const made = saleFromTerms(terms(v.terms), v.ask);
+    const read = readServiceCharge(v.event, { issuers: [service] });
+    return { ...v, expect: read.ok ? { ok: true, charge: read.charge } : read };
+  });
+  const policy = readServiceCharge(charges[0]!.event, { issuers: [service] });
+  if (!policy.ok) throw new Error("selling/policy should read");
+  const charge = policy.charge;
+  const chargedOn = [1, 250, 999, 1000, 1099, 1100, 50_000, 500_000, 9_000_000].map((sats) => ({ sats, expect: chargeOn(sats, charge) }));
+  expectEqual("selling/charges", charges.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "not-a-policy", "not-a-policy", "not-a-policy", "not-a-policy", "unknown-service"]);
+  expectEqual("selling/charged_on", chargedOn.map((c) => c.expect), [10, 10, 10, 10, 10, 11, 500, 5000, 5000]);
+  const making = [
+    { name: "for_good", description: "1,000 sats, bought for good.", terms: ["terms"], ask: { sats: 1000 } },
+    { name: "for_thirty_days", description: "1,000 sats for 30 days.", terms: ["terms"], ask: { sats: 1000, days: 30 } },
+    { name: "with_a_world", description: "The world it is bought in offered 10%: the maker keeps 82%.", terms: ["terms"], ask: { sats: 1000, placePercent: 10 } },
+    { name: "through_two", description: "Made once, sold through two platforms at the same rate: each stands with its own rate, and one share is written for the word `platform`.", terms: ["terms", "a_second_platform"], ask: { sats: 1000 } },
+    { name: "through_two_at_different_rates", description: "Two at 8% and 5%: the share is written at the highest, 8%, and through the other the maker keeps 95%.", terms: ["terms", "a_second_platform_at_5_percent"], ask: { sats: 1000 } },
+    { name: "the_least_at_8_percent", description: "250 sats at 8%: the platform's part is 20, of which the service takes 10.", terms: ["terms"], ask: { sats: 250 } },
+    { name: "one_sat_under_the_least", description: "249 is refused, and the least that isn't is said.", terms: ["terms"], ask: { sats: 249 } },
+    { name: "the_least_at_5_percent", description: "Every platform named must be able to sell it: with one at 5% among them the least is 400.", terms: ["terms", "a_second_platform_at_5_percent"], ask: { sats: 399 } },
+    { name: "no_price", description: "A price is a whole number of sats, 1 or more.", terms: ["terms"], ask: { sats: 0 } },
+    { name: "a_fraction_of_a_sat", description: "Nor a fraction.", terms: ["terms"], ask: { sats: 300.5 } },
+    { name: "a_world_over_the_terms", description: "A world's share over what the terms let it be.", terms: ["terms_with_a_most_for_a_world"], ask: { sats: 1000, placePercent: 10 } },
+    { name: "a_world_over_one_of_two", description: "Over what any one of the platforms lets it be.", terms: ["a_second_platform", "terms_with_a_most_for_a_world"], ask: { sats: 1000, placePercent: 10 } },
+    { name: "a_world_within_the_terms", description: "A world's share within them.", terms: ["terms_with_a_most_for_a_world"], ask: { sats: 1000, placePercent: 5 } },
+    { name: "nothing_left_for_the_maker", description: "A world's share that would leave the maker nothing.", terms: ["terms"], ask: { sats: 1000, placePercent: 92 } },
+    { name: "one_platform_twice", description: "A platform is named once.", terms: ["terms", "terms"], ask: { sats: 1000 } },
+    { name: "no_platform", description: "And there is one at least.", terms: [], ask: { sats: 1000 } },
+  ].map((v) => {
+    const made = saleFromTerms(v.terms.map(terms), { ...v.ask, charge });
     if (!made.ok) return { ...v, expect: made };
     const tags = thingForSaleTags(made.sale, MAKER);
-    return { ...v, expect: { ok: true, sale: made.sale, tags, words: saleWords(made.sale), leastPrice: leastSalePrice(made.sale) } };
+    return { ...v, expect: { ok: true, sale: made.sale, tags, words: saleWords(made.sale), leastPrice: leastSalePrice(made.sale, charge) } };
   });
   // Both ways: each sale's tags on a maker's signed note read back as that sale, and the sale read rebuilds the same tags.
   const notes = making.flatMap((v) => {
@@ -2871,23 +2918,58 @@ const files: Record<string, unknown> = {
     const read = readThingForSale(event, coordinate, { issuers: [service] });
     if (!read.ok) throw new Error(`selling/${v.name}: ${read.why}`);
     const t = read.thing;
-    const parts = (to: string) => t.shares.find((x) => x.to === to)?.parts;
-    const back: ItemSale = { sats: t.sats, ...(t.term !== null ? { term: t.term } : {}), ...(parts("place") !== undefined ? { shop: parts("place")! } : {}), platform: t.platform, rate: parts(t.platform)!, service: t.issuer.service, servicePubkey: t.issuer.pubkey, policy: POLICY };
+    const place = t.shares.find((x) => x.to === "place")?.parts;
+    const back: ItemSale = { sats: t.sats, ...(t.term !== null ? { term: t.term } : {}), ...(place !== undefined ? { place } : {}), platforms: [...t.platforms], service: t.issuer.service, servicePubkey: t.issuer.pubkey, policy: POLICY };
     expectEqual(`selling/${v.name} reads back as the sale`, back, sale);
     expectEqual(`selling/${v.name} rebuilds the same tags`, thingForSaleTags(back, MAKER), thingForSaleTags(sale, MAKER));
-    return [{ name: v.name, coordinate, event, expect: { sats: t.sats, term: t.term, platform: t.platform, maker: t.maker, shares: t.shares } }];
+    return [{ name: v.name, coordinate, event, expect: { sats: t.sats, term: t.term, platforms: t.platforms, maker: t.maker, shares: t.shares } }];
   });
-  expectEqual("selling/terms", readTerms.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "withdrawn", "not-terms", "unknown-service"]);
-  expectEqual("selling/making", making.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "ok", "ok", "not-a-price", "not-a-price", "shop-over-terms", "ok", "no-maker-share"]);
-  expectEqual("selling/least_price_at_8_percent", leastSalePrice({ rate: 800, platform: PLATFORM }), 138);
-  expectEqual("selling/words_with_a_shop", (making.find((v) => v.name === "with_a_shop")!.expect as { words: string }).words, `for sale through ${PLATFORM.slice(0, 4)}…, 1,000 sats: you keep 82%, a shop that sells it 10%`);
+  // One note, read by whoever sells through one platform: the first signed for two, the second signed again without one.
+  const twoShops = saleFromTerms([terms("terms"), terms("a_second_platform")], { sats: 1000 });
+  const oneShop = saleFromTerms(terms("a_second_platform"), { sats: 1000 });
+  if (!twoShops.ok || !oneShop.ok) throw new Error("selling/through should make both");
+  const hatFor = (tags: string[][], at: number) => {
+    const words = buildItem({ d: "a-hat", title: "A hat", model: { url: "https://files.example/a.glb", sha256: "a".repeat(64) }, size: [0.2, 0.2, 0.2], now: at })!;
+    return finalizeEvent({ ...words, tags: [...words.tags, ...tags] }, MAKER_KEY, AUX);
+  };
+  const bothTags = thingForSaleTags(twoShops.sale, MAKER);
+  const HAT = `37303:${MAKER}:a-hat`;
+  const both = hatFor(bothTags, 1796300000);
+  const again = hatFor(thingForSaleTags(oneShop.sale, MAKER), 1796300100);
+  const instead = (from: (t: string[]) => boolean, to: (t: string[]) => string[][]) => hatFor(bothTags.flatMap((t) => (from(t) ? to(t) : [t])), 1796300000);
+  const isPlatform = (t: string[]) => t[0] === "nswp:platform";
+  const isTheirs = (t: string[]) => t[0] === "nswp:share" && t[1] === "platform";
+  const through = [
+    { name: "through_the_first", description: "A hat for sale through two platforms, read by one that sells through the first.", event: both, platform: PLATFORM },
+    { name: "through_the_second", description: "The same note, through the second: the order they stand in says nothing.", event: both, platform: SECOND },
+    { name: "through_one_it_does_not_name", description: "Through a third it is for sale, and not there. It is never free.", event: both, platform: service.pubkey },
+    { name: "signed_again_without_the_first", description: "Its maker signs it again and no longer names the first: off sale there.", event: again, platform: PLATFORM },
+    { name: "signed_again_and_still_in_the_second", description: "And in the second it goes on as it was.", event: again, platform: SECOND },
+    { name: "whoever_asks_names_none", description: "Read with no platform named, it says where it is for sale, and none is chosen.", event: both },
+    { name: "a_platform_with_no_rate", description: "A platform with no rate beside its key, as notes once were: not read.", event: instead(isPlatform, (t) => [t.slice(0, 2)]), platform: PLATFORM },
+    { name: "the_first_way_of_writing_it", description: "The share under the platform's own key, as notes once were: not read, so that nobody is paid who didn't sell it.", event: instead(isTheirs, (t) => [["nswp:share", PLATFORM, "800", "platform"]]), platform: PLATFORM },
+    { name: "a_share_under_the_highest_rate", description: "The one share and the highest of the rates differ: not read.", event: instead((t) => isPlatform(t) && t[1] === SECOND, () => [["nswp:platform", SECOND, "900"]]), platform: PLATFORM },
+  ].map((v) => {
+    const read = readThingForSale(v.event, HAT, { issuers: [service], ...(v.platform ? { platform: v.platform } : {}) });
+    return { ...v, coordinate: HAT, expect: read.ok ? { ok: true, sats: read.thing.sats, platform: read.thing.platform, platforms: read.thing.platforms } : read };
+  });
+  expectEqual("selling/through", through.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "other-platform", "other-platform", "ok", "ok", "shares", "shares", "shares"]);
+  expectEqual("selling/terms", readTerms.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "ok", "ok", "withdrawn", "not-terms", "unknown-service"]);
+  expectEqual("selling/making", making.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "ok", "ok", "ok", "ok", "too-small", "too-small", "not-a-price", "not-a-price", "place-over-terms", "place-over-terms", "ok", "no-maker-share", "platform-twice", "no-platform"]);
+  const least = (...rates: number[]) => leastSalePrice({ platforms: rates.map((rate, i) => ({ key: [PLATFORM, SECOND][i]!, rate })) }, charge);
+  expectEqual("selling/least_prices", [least(800), least(500), least(800, 500)], [250, 400, 400]);
+  expectEqual("selling/one_sat_under_the_least", making.find((v) => v.name === "one_sat_under_the_least")!.expect, { ok: false, why: "too-small", least: 250 });
+  expectEqual("selling/words_with_a_world", (making.find((v) => v.name === "with_a_world")!.expect as { words: string }).words, `for sale through ${PLATFORM.slice(0, 4)}…, 1,000 sats: you keep 82%, the world it is bought in 10%`);
   files["selling.json"] = {
     description:
-      "Selling a thing through a platform (selling-terms.ts; BitUnlock's PLATFORM_SELLING_SHAPES.md, sections 2 and 3.1; NSWP-10, \"A maker's own note as the listing\"). `terms`: a platform's terms note (kind 30078, `d` `bitunlock:platform-terms:v1`) read by `readPlatformTerms`. `making`: a sale made from terms by `saleFromTerms` (a price in whole sats, 1 or more; a term in days; a shop's percent), the tags `thingForSaleTags` writes for the maker, the sale in words, and the least price a service can sell it at over Lightning today (`leastSalePrice`: every payment at least 10 sats, the service's fee of 1%, one sat at least, out of the platform's part). `notes`: each sale's tags on a maker's signed note, read by `readThingForSale` as a buyer's kit reads it; the generator also checks that the sale read rebuilds the same tags. Signed by TEST keys (`keys`); the test receipt service is passed in as the one believed. Nothing here can sign as BitUnlock or BitPortal.",
-    keys: { platform: { label: "nswp test vector platform", secretKey: bytesToHex(PLATFORM_KEY), pubkey: PLATFORM }, maker: { label: "nswp test vector maker", secretKey: bytesToHex(MAKER_KEY), pubkey: MAKER }, service: { ...service, label: "nswp test vector receipt service", secretKey: bytesToHex(SERVICE_KEY) } },
+      "Selling a thing through platforms (selling-terms.ts, listing.ts; NSWP-10, \"A maker's own note as the listing\"). Made once, sold in every shop its maker allows; the maker is the seller. `terms`: a platform's terms note (kind 30078, `d` `bitunlock:platform-terms:v1`) read by `readPlatformTerms`. `charges`: a selling service's own policy note, and the charge `readServiceCharge` reads from it; `chargedOn`: what that charge comes to on a price (`chargeOn`). `making`: a sale made by `saleFromTerms` from the terms named, a price in whole sats, a term in days, a world's percent and that charge; the tags `thingForSaleTags` writes for the maker, the sale in words, and the least price every platform named can sell it at (`leastSalePrice`); too low a price is refused with that least. `notes`: each sale's tags on a maker's signed note, read by `readThingForSale`; the generator also checks that the sale read rebuilds the same tags. `through`: one hat's note read by whoever sells through `platform` (left out, none asked for): for sale there, or for sale and not there (`other-platform`, with where it is), or not read. Signed by TEST keys (`keys`); the test service is passed in as the one believed. Nothing here can sign as BitUnlock or BitPortal.",
+    keys: { platform: { label: "nswp test vector platform", secretKey: bytesToHex(PLATFORM_KEY), pubkey: PLATFORM }, second: { label: "nswp test vector second platform", secretKey: bytesToHex(SECOND_KEY), pubkey: SECOND }, maker: { label: "nswp test vector maker", secretKey: bytesToHex(MAKER_KEY), pubkey: MAKER }, service: { ...service, label: "nswp test vector receipt service", secretKey: bytesToHex(SERVICE_KEY) } },
     terms: readTerms,
+    charges,
+    chargedOn,
     making,
     notes,
+    through,
   };
 }
 
@@ -2898,80 +2980,134 @@ const files: Record<string, unknown> = {
   const SELLER = PK1;
   const MAKER = PK2;
   const CLIENT = PK3;
+  const SHOP = bytesToHex(sha256(utf8ToBytes("share shop")));
+  const OTHER_SHOP = bytesToHex(sha256(utf8ToBytes("share other shop")));
+  const platform = (key: string, rate?: string) => ["nswp:platform", key, ...(rate === undefined ? [] : [rate])];
   const tag = (to: string, parts: string, label?: string) => ["nswp:share", to, parts, ...(label === undefined ? [] : [label])];
   const reading = [
     { name: "none", description: "A listing with no share at all: the seller is paid everything.", tags: [["d", "a-lantern"], ["price", "500", "SAT"]] as string[][] },
     { name: "seller_maker_client", description: "Three shares, adding up to the whole.", tags: [tag(SELLER, "8500", "world"), tag(MAKER, "1000", "maker"), tag("client", "500")] },
-    { name: "words_left_out", description: "A share with no word is called by what it is: seller, client, or share.", tags: [tag(SELLER, "9000"), tag(MAKER, "500"), tag("client", "500")] },
+    { name: "words_left_out", description: "A share with no word is called by what it is: seller for the author's, client, or share.", tags: [tag(SELLER, "9000"), tag(MAKER, "500"), tag("client", "500")] },
     { name: "not_whole", description: "Parts that don't add up to ten thousand: no shares at all, and nothing is made to fit.", tags: [tag(SELLER, "8500"), tag(MAKER, "1000")] },
-    { name: "seller_left_out", description: "The seller must be among them.", tags: [tag(MAKER, "9500"), tag("client", "500")] },
+    { name: "author_left_out", description: "The author, whose listing it is, must be among them.", tags: [tag(MAKER, "9500"), tag("client", "500")] },
     { name: "someone_twice", description: "Nobody is named twice.", tags: [tag(SELLER, "8000"), tag(MAKER, "1000"), tag(MAKER, "1000")] },
     { name: "two_clients", description: "Nor the client.", tags: [tag(SELLER, "9000"), tag("client", "500"), tag("client", "500")] },
     { name: "parts_not_digits", description: "Parts are whole numbers in digits, with no leading zero.", tags: [tag(SELLER, "09500"), tag(MAKER, "500")] },
     { name: "parts_with_a_point", description: "No fractions.", tags: [tag(SELLER, "9500.5"), tag(MAKER, "499.5")] },
-    { name: "not_a_key", description: "Who is a key, or the word client.", tags: [tag(SELLER, "9500"), tag("alice@example.com", "500")] },
+    { name: "not_a_key", description: "Who is a key, or one of the words.", tags: [tag(SELLER, "9500"), tag("alice@example.com", "500")] },
     { name: "a_word_too_long", description: "A word of at most 32 characters.", tags: [tag(SELLER, "9500"), tag(MAKER, "500", "x".repeat(33))] },
     { name: "a_hidden_mark_in_a_word", description: "Nothing unseen in a word.", tags: [tag(SELLER, "9500"), tag(MAKER, "500", "maker\u202e")] },
-    { name: "four", description: "Four at most, the seller among them: this many is allowed.", tags: [tag(SELLER, "7000"), ...[1, 2, 3].map((n) => tag(bytesToHex(sha256(utf8ToBytes(`share ${n}`))), "1000"))] },
+    { name: "four", description: "Four at most, the author among them: this many is allowed.", tags: [tag(SELLER, "7000"), ...[1, 2, 3].map((n) => tag(bytesToHex(sha256(utf8ToBytes(`share ${n}`))), "1000"))] },
     { name: "too_many", description: "And one more is too many.", tags: [tag(SELLER, "6000"), ...[1, 2, 3, 4].map((n) => tag(bytesToHex(sha256(utf8ToBytes(`share ${n}`))), "1000"))] },
     { name: "an_extra_piece", description: "A share is three pieces or four, and no more.", tags: [tag(SELLER, "9500"), [...tag(MAKER, "500", "maker"), "more"]] },
-    { name: "platform_maker_place", description: "A maker's own note sold by a platform (the seller here): the platform's share, the maker's, and a shop's, for the world the buyer stood in.", tags: [tag(SELLER, "800", "platform"), tag(MAKER, "8200", "maker"), tag("place", "1000", "shop")] },
-    { name: "place_word_left_out", description: "A place's share with no word is called place.", tags: [tag(SELLER, "800"), tag(MAKER, "8200"), tag("place", "1000")] },
-    { name: "two_places", description: "Nobody twice: nor the place.", tags: [tag(SELLER, "800"), tag(MAKER, "7200"), tag("place", "1000"), tag("place", "1000")] },
-  ].map((v) => ({ ...v, seller: SELLER, expect: readShares(v.tags, SELLER) }));
+    { name: "one_shop", description: "A maker's own note that one platform may sell: its key with its rate, and a share for the word `platform`.", tags: [platform(SHOP, "800"), tag("platform", "800"), tag(SELLER, "9200", "maker")] },
+    { name: "two_shops", description: "Two platforms at one rate: still one share.", tags: [platform(SHOP, "800"), platform(OTHER_SHOP, "800"), tag("platform", "800"), tag(SELLER, "9200", "maker")] },
+    { name: "two_shops_at_different_rates", description: "Two at 8% and 5%: the share is at the highest.", tags: [platform(OTHER_SHOP, "500"), platform(SHOP, "800"), tag("platform", "800"), tag(SELLER, "9200", "maker")] },
+    { name: "a_shop_and_a_place", description: "With a share for the world the buyer stands in.", tags: [platform(SHOP, "800"), tag("platform", "800", "platform"), tag(SELLER, "8200", "maker"), tag("place", "1000", "world")] },
+    { name: "place_word_left_out", description: "A platform's or a place's share with no word is called by that word.", tags: [platform(SHOP, "800"), tag("platform", "800"), tag(SELLER, "8200"), tag("place", "1000")] },
+    { name: "two_places", description: "Nobody twice: nor the place.", tags: [tag(SELLER, "8000"), tag("place", "1000"), tag("place", "1000")] },
+    { name: "a_share_under_the_highest_rate", description: "The share and the highest of the rates say one number twice. Where they differ, none is right.", tags: [platform(SHOP, "800"), platform(OTHER_SHOP, "900"), tag("platform", "800"), tag(SELLER, "9200")] },
+    { name: "a_share_over_the_highest_rate", description: "Nor may the share be more.", tags: [platform(SHOP, "500"), tag("platform", "800"), tag(SELLER, "9200")] },
+    { name: "shops_and_no_share_for_them", description: "Platforms named, and no share for the one that sells it.", tags: [platform(SHOP, "800"), tag(SELLER, "10000")] },
+    { name: "shops_and_no_shares_at_all", description: "Nor with no shares at all: it isn't the author's alone to sell.", tags: [platform(SHOP, "800")] },
+    { name: "a_share_for_a_shop_and_none_named", description: "A share for a platform where none is named.", tags: [tag("platform", "800"), tag(SELLER, "9200")] },
+    { name: "the_first_way_of_writing_it", description: "The platform's share under its own key and no rate beside it, as notes once were: refused.", tags: [platform(SHOP), tag(SHOP, "800", "platform"), tag(SELLER, "9200", "maker")] },
+    { name: "the_first_way_and_this_one_mixed", description: "One platform with a rate, one without: refused whole, so that nobody is paid who didn't sell it.", tags: [platform(SHOP), platform(OTHER_SHOP, "800"), tag(SHOP, "800"), tag(OTHER_SHOP, "800"), tag(SELLER, "8400")] },
+  ].map((v) => ({ ...v, author: SELLER, expect: readShares(v.tags, SELLER) }));
   const three: Share[] = [{ to: SELLER, parts: 8500, label: "world" }, { to: MAKER, parts: 1000, label: "maker" }, { to: "client", parts: 500, label: "client" }];
-  const split = (name: string, description: string, price: number, shares: Share[], o: { client?: string; place?: string; buyer?: string; author?: string; charge?: number } = {}) => ({ name, description, price, shares, seller: SELLER, ...o, expect: splitPrice(price, shares, SELLER, o) });
-  // Under a platform (selling-in-its-final-form, section 13): the platform is the seller, the maker the note's author.
+  type SplitAsk = { platforms?: PlatformRate[]; platform?: string; rate?: number; client?: string; place?: string; buyer?: string; author?: string; charge?: number };
+  const split = (name: string, description: string, price: number, shares: Share[], { author = SELLER, ...o }: SplitAsk = {}) => ({ name, description, price, shares, author, ...o, expect: splitPrice(price, shares, author, o) });
+  // Sold through a platform: the maker is the author and the seller, and the platform that sold it is paid its rate.
   const PLACE = bytesToHex(sha256(utf8ToBytes("share place")));
   const BUYER = bytesToHex(sha256(utf8ToBytes("share buyer")));
-  const hat: Share[] = [{ to: SELLER, parts: 800, label: "platform" }, { to: MAKER, parts: 8200, label: "maker" }, { to: "place", parts: 1000, label: "shop" }];
-  const hatAndClient: Share[] = [{ to: SELLER, parts: 800, label: "platform" }, { to: MAKER, parts: 7700, label: "maker" }, { to: "place", parts: 1000, label: "shop" }, { to: "client", parts: 500, label: "client" }];
+  const theirs: Share = { to: "platform", parts: 800, label: "platform" };
+  const hat: Share[] = [theirs, { to: MAKER, parts: 9200, label: "maker" }];
+  const hatAndPlace: Share[] = [theirs, { to: MAKER, parts: 8200, label: "maker" }, { to: "place", parts: 1000, label: "world" }];
+  const hatAndClient: Share[] = [theirs, { to: MAKER, parts: 7700, label: "maker" }, { to: "place", parts: 1000, label: "world" }, { to: "client", parts: 500, label: "client" }];
+  const hatOfTwo: Share[] = [theirs, { to: MAKER, parts: 7200, label: "maker" }, { to: CLIENT, parts: 2000, label: "artist" }];
+  const one: PlatformRate[] = [{ key: SHOP, rate: 800 }];
+  const two: PlatformRate[] = [{ key: SHOP, rate: 800 }, { key: OTHER_SHOP, rate: 800 }];
+  const cheaper: PlatformRate[] = [{ key: SHOP, rate: 800 }, { key: OTHER_SHOP, rate: 500 }];
+  const inShop = { platforms: one, platform: SHOP, buyer: BUYER, author: MAKER, charge: 10 };
   const splitting = [
-    split("no_shares", "No shares: the seller is paid the price, less the service's charge.", 500, [], { charge: 10 }),
-    split("three_with_a_client", "A client brought the buyer: three payments, smallest first, the seller last. The charge comes out of the seller's part only.", 2100, three, { client: CLIENT, charge: 21 }),
-    split("three_and_no_client", "Nobody brought the buyer: the client's share is the seller's.", 2100, three, { charge: 21 }),
-    split("the_client_is_the_seller", "A seller who is their own client is paid once.", 2100, three, { client: SELLER, charge: 21 }),
+    split("no_shares", "No shares, sold by its author alone: they are paid the price, less the service's charge.", 1000, [], { charge: 10 }),
+    split("three_with_a_client", "A client brought the buyer: three payments, smallest first, the author last. With no platform the charge comes out of the author's part.", 2100, three, { client: CLIENT, charge: 21 }),
+    split("three_and_no_client", "Nobody brought the buyer: the client's share is the author's.", 2100, three, { charge: 21 }),
+    split("the_client_is_the_author", "An author who is their own client is paid once.", 2100, three, { client: SELLER, charge: 21 }),
     split("the_client_is_the_maker", "A client who is also named in the listing is one person, paid once.", 2100, three, { client: MAKER, charge: 21 }),
-    split("rounded_down", "Each other part is rounded down to a whole sat, and what is left over is the seller's.", 999, three, { client: CLIENT, charge: 10 }),
+    split("the_client_is_the_buyer", "A buyer who is their own client is not paid a share of what they buy: it is the author's.", 2100, three, { client: CLIENT, buyer: CLIENT, charge: 21 }),
+    split("rounded_down", "Each other part is rounded down to a whole sat, and what is left over is the author's.", 999, three, { client: CLIENT, charge: 10 }),
     split("a_part_too_small", "At 150 sats the client's 5% is 7 sats, under the least a payment may be: this can't be sold with shares.", 150, three, { client: CLIENT, charge: 10 }),
-    split("the_same_and_no_client", "The same listing sells where nobody brought the buyer, since that part is then the seller's.", 150, three, { charge: 10 }),
-    split("the_charge_eats_the_seller", "A seller whose part doesn't cover the service's charge and the least payment: refused.", 200, [{ to: SELLER, parts: 1000, label: "seller" }, { to: MAKER, parts: 9000, label: "maker" }], { charge: 15 }),
+    split("the_same_and_no_client", "The same listing sells where nobody brought the buyer, since that part is then the author's.", 150, three, { charge: 10 }),
+    split("the_charge_eats_the_author", "An author whose part doesn't cover the service's charge and the least payment: refused.", 200, [{ to: SELLER, parts: 1000, label: "seller" }, { to: MAKER, parts: 9000, label: "maker" }], { charge: 15 }),
     split("two_the_same", "Two parts of the same size go in the order of their keys, so everyone computes one order.", 1000, [{ to: SELLER, parts: 8000, label: "seller" }, { to: MAKER, parts: 1000, label: "maker" }, { to: CLIENT, parts: 1000, label: "host" }], { charge: 10 }),
-    split("the_author_is_the_seller", "Naming the author changes nothing where it is the seller: every listing sold by its own author.", 2100, three, { client: CLIENT, author: SELLER, charge: 21 }),
-    split("a_hat_sold_in_a_shop", "A 1,000-sat hat, a maker's own note sold by a platform, bought in a world that stocks it: the shop 100, the maker 820, and the platform its 80 less the service's charge, paid last.", 1000, hat, { place: PLACE, buyer: BUYER, author: MAKER, charge: 10 }),
-    split("a_hat_sold_nowhere_that_stocks_it", "Bought where no shop can be paid: the shop's share is the author's, the maker's, and not the platform's.", 1000, hat, { buyer: BUYER, author: MAKER, charge: 10 }),
-    split("the_place_is_the_buyer", "A buyer standing in a world of their own is not paid a share of what they buy: it is the author's.", 1000, hat, { place: BUYER, buyer: BUYER, author: MAKER, charge: 10 }),
-    split("the_place_is_the_maker", "A maker selling in their own world is paid once, as the maker.", 1000, hat, { place: MAKER, buyer: BUYER, author: MAKER, charge: 10 }),
-    split("the_place_is_the_platform", "Nor is the platform paid the shop's share: it is the author's.", 1000, hat, { place: SELLER, buyer: BUYER, author: MAKER, charge: 10 }),
-    split("a_hat_rounded", "At 999 sats everyone but the author is paid exactly their parts rounded down, the platform too (79, less the charge); the author is paid what is left.", 999, hat, { place: PLACE, buyer: BUYER, author: MAKER, charge: 10 }),
-    split("a_client_and_a_place", "A client that brought the buyer and the world they stood in: both paid, smallest first.", 1000, hatAndClient, { client: CLIENT, place: PLACE, buyer: BUYER, author: MAKER, charge: 10 }),
-    split("a_client_and_a_place_unpaid", "Neither paid: both shares are the author's.", 1000, hatAndClient, { buyer: BUYER, author: MAKER, charge: 10 }),
-    split("an_author_with_no_share", "An author who isn't the seller must have a share of their own: refused.", 1000, [{ to: SELLER, parts: 9000, label: "platform" }, { to: CLIENT, parts: 1000, label: "share" }], { author: MAKER, charge: 10 }),
-    split("the_charge_eats_the_platform", "At 100 sats the platform's 8% is 8 sats, which doesn't cover the service's charge: refused.", 100, hat, { place: PLACE, buyer: BUYER, author: MAKER, charge: 10 }),
+    split("sold_in_a_shop", "A 1,000-sat hat sold through a platform at 8%: the platform's 80, less the service's charge of 10, and the maker the rest, 920.", 1000, hat, inShop),
+    split("sold_in_the_first_of_two", "The same hat, for sale in two shops: the one that sold it is paid, and the other nothing.", 1000, hat, { ...inShop, platforms: two }),
+    split("sold_in_the_second_of_two", "And in the second the same, the other way round. The maker has 920 wherever it is bought.", 1000, hat, { ...inShop, platforms: two, platform: OTHER_SHOP }),
+    split("sold_in_a_shop_signed_at_a_lower_rate", "Two shops signed at 8% and 5%, sold in the second: 50 less the charge, and what the share doesn't take is the maker's, 950.", 1000, hat, { ...inShop, platforms: cheaper, platform: OTHER_SHOP }),
+    split("a_shop_that_became_cheaper", "Signed at 8%, and the shop takes 5% now (`rate`, as the purchase names it): the difference is the maker's.", 1000, hat, { ...inShop, rate: 500 }),
+    split("a_rate_over_the_signed_one", "A shop that became dearer is never paid more than its maker signed for: refused.", 1000, hat, { ...inShop, rate: 900 }),
+    split("a_rate_over_its_own", "Nor more than was signed for that very shop, though another in the note has a higher rate.", 1000, hat, { ...inShop, platforms: cheaper, platform: OTHER_SHOP, rate: 800 }),
+    split("sold_in_a_shop_not_named", "Through a platform the note doesn't name, it isn't sold.", 1000, hat, { ...inShop, platform: OTHER_SHOP }),
+    split("sold_in_no_shop", "Nor through none: such a note is sold only through a platform it names.", 1000, hat, { platforms: one, buyer: BUYER, author: MAKER, charge: 10 }),
+    split("a_shop_on_a_listing_with_none", "And a listing that names no platform is not sold through one.", 1000, [], { platforms: [], platform: SHOP, charge: 10 }),
+    split("the_least_at_8_percent", "250 sats: the shop's 8% is 20, of which the service takes 10. The least that can be sold at 8%.", 250, hat, inShop),
+    split("one_sat_under_the_least", "249 sats: the shop's 8% is 19, and 9 would be left. Refused before anything is paid.", 249, hat, inShop),
+    split("the_least_and_the_lower_rate", "At 250 sats a shop that takes 5% now would have 2 left after the charge: refused at that rate, so the signed one counts (`rates`).", 250, hat, { ...inShop, rate: 500 }),
+    split("the_maker_is_the_shop", "A maker who sells through their own platform is one person, paid once, with the charge out of that.", 1000, hat, { ...inShop, platforms: [{ key: MAKER, rate: 800 }], platform: MAKER }),
+    split("a_second_maker", "A hat two people made: the second is paid their own share whichever shop sold it.", 1000, hatOfTwo, { ...inShop, platforms: two, platform: OTHER_SHOP }),
+    split("a_second_maker_is_the_shop", "And where the second is the platform that sold it, they are one person, paid once.", 1000, hatOfTwo, { ...inShop, platforms: [{ key: CLIENT, rate: 800 }], platform: CLIENT }),
+    split("bought_in_a_world", "Bought in a world that stocks it, offered 10%: the shop 70, the world 100, the maker 820, last.", 1000, hatAndPlace, { ...inShop, place: PLACE }),
+    split("bought_in_no_world_that_stocks_it", "Bought where no world can be paid: that share is the maker's, and not the shop's.", 1000, hatAndPlace, inShop),
+    split("the_place_is_the_buyer", "A buyer standing in a world of their own is not paid a share of what they buy: it is the maker's.", 1000, hatAndPlace, { ...inShop, place: BUYER }),
+    split("the_place_is_the_maker", "A maker selling in their own world is paid once, as the maker.", 1000, hatAndPlace, { ...inShop, place: MAKER }),
+    split("the_place_is_the_shop", "A shop is paid no second share in its own worlds: that one is the maker's.", 1000, hatAndPlace, { ...inShop, place: SHOP }),
+    split("the_place_is_the_other_shop", "A world of a platform that didn't sell it is a world like any other.", 1000, hatAndPlace, { ...inShop, platforms: two, place: OTHER_SHOP }),
+    split("a_hat_rounded", "At 999 sats everyone but the maker is paid exactly their parts rounded down, the shop too (79, less the charge); the maker is paid what is left.", 999, hatAndPlace, { ...inShop, place: PLACE }),
+    split("a_client_and_a_place", "A client that brought the buyer and the world they stood in: both paid.", 1000, hatAndClient, { ...inShop, client: CLIENT, place: PLACE }),
+    split("the_client_is_the_shop", "The shop as the client that brought the buyer is paid as the shop alone.", 1000, hatAndClient, { ...inShop, client: SHOP, place: PLACE }),
+    split("a_client_and_a_place_unpaid", "Neither paid: both shares are the maker's.", 1000, hatAndClient, inShop),
+    split("an_author_with_no_share", "The author must have a share of their own: refused.", 1000, [theirs, { to: CLIENT, parts: 9200, label: "share" }], inShop),
   ];
   const by = (name: string) => splitting.find((v) => v.name === name)!.expect;
-  expectEqual("shares/three_with_a_client", by("three_with_a_client"), { ok: true, parts: [{ to: CLIENT, sats: 105, label: "client", seller: false }, { to: MAKER, sats: 210, label: "maker", seller: false }, { to: SELLER, sats: 1764, label: "world", seller: true }] });
-  expectEqual("shares/three_and_no_client", by("three_and_no_client"), { ok: true, parts: [{ to: MAKER, sats: 210, label: "maker", seller: false }, { to: SELLER, sats: 1869, label: "world", seller: true }] });
-  expectEqual("shares/rounded_down", by("rounded_down"), { ok: true, parts: [{ to: CLIENT, sats: 49, label: "client", seller: false }, { to: MAKER, sats: 99, label: "maker", seller: false }, { to: SELLER, sats: 841, label: "world", seller: true }] });
-  expectEqual("shares/a_part_too_small", by("a_part_too_small"), { ok: false, why: "too-small" });
-  expectEqual("shares/no_shares", by("no_shares"), { ok: true, parts: [{ to: SELLER, sats: 490, label: "seller", seller: true }] });
-  expectEqual("shares/the_author_is_the_seller", by("the_author_is_the_seller"), by("three_with_a_client"));
-  expectEqual("shares/a_hat_sold_in_a_shop", by("a_hat_sold_in_a_shop"), { ok: true, parts: [{ to: PLACE, sats: 100, label: "shop", seller: false }, { to: MAKER, sats: 820, label: "maker", seller: false }, { to: SELLER, sats: 70, label: "platform", seller: true }] });
-  expectEqual("shares/a_hat_sold_nowhere_that_stocks_it", by("a_hat_sold_nowhere_that_stocks_it"), { ok: true, parts: [{ to: MAKER, sats: 920, label: "maker", seller: false }, { to: SELLER, sats: 70, label: "platform", seller: true }] });
-  for (const name of ["the_place_is_the_buyer", "the_place_is_the_maker", "the_place_is_the_platform"]) expectEqual(`shares/${name}`, by(name), by("a_hat_sold_nowhere_that_stocks_it"));
-  expectEqual("shares/a_hat_rounded", by("a_hat_rounded"), { ok: true, parts: [{ to: PLACE, sats: 99, label: "shop", seller: false }, { to: MAKER, sats: 821, label: "maker", seller: false }, { to: SELLER, sats: 69, label: "platform", seller: true }] });
-  expectEqual("shares/a_client_and_a_place_unpaid", by("a_client_and_a_place_unpaid"), by("a_hat_sold_nowhere_that_stocks_it"));
-  expectEqual("shares/an_author_with_no_share", by("an_author_with_no_share"), { ok: false, why: "no-author" });
-  expectEqual("shares/the_charge_eats_the_platform", by("the_charge_eats_the_platform"), { ok: false, why: "too-small" });
-  // Which platforms a maker's own note names (`nswp:platform`): each a key, in order, each once; a malformed tag names none.
+  const who = new Map([[SELLER, "seller"], [MAKER, "maker"], [CLIENT, "client"], [SHOP, "shop"], [OTHER_SHOP, "other"], [PLACE, "place"], [BUYER, "buyer"]]);
+  /** What a split comes to, said short: who and how much, in order, `*` for the one the charge came out of; or why not. */
+  const said = (name: string) => { const x = by(name); return x.ok ? x.parts.map((p) => `${who.get(p.to)}${p.charged ? "*" : ""} ${p.sats}`).join(", ") : x.why; };
+  for (const [name, want] of Object.entries({
+    no_shares: "seller* 990", three_with_a_client: "client 105, maker 210, seller* 1764", three_and_no_client: "maker 210, seller* 1869", the_client_is_the_author: "maker 210, seller* 1869",
+    the_client_is_the_maker: "maker 315, seller* 1764", the_client_is_the_buyer: "maker 210, seller* 1869", rounded_down: "client 49, maker 99, seller* 841", a_part_too_small: "too-small", the_charge_eats_the_author: "too-small",
+    sold_in_a_shop: "shop* 70, maker 920", sold_in_the_first_of_two: "shop* 70, maker 920", sold_in_the_second_of_two: "other* 70, maker 920", sold_in_a_shop_signed_at_a_lower_rate: "other* 40, maker 950",
+    a_shop_that_became_cheaper: "shop* 40, maker 950", a_rate_over_the_signed_one: "not-the-rate", a_rate_over_its_own: "not-the-rate", sold_in_a_shop_not_named: "no-platform", sold_in_no_shop: "no-platform", a_shop_on_a_listing_with_none: "no-platform",
+    the_least_at_8_percent: "shop* 10, maker 230", one_sat_under_the_least: "too-small", the_least_and_the_lower_rate: "too-small", the_maker_is_the_shop: "maker* 990",
+    a_second_maker: "other* 70, client 200, maker 720", a_second_maker_is_the_shop: "client* 270, maker 720",
+    bought_in_a_world: "shop* 70, place 100, maker 820", bought_in_no_world_that_stocks_it: "shop* 70, maker 920", the_place_is_the_buyer: "shop* 70, maker 920", the_place_is_the_maker: "shop* 70, maker 920", the_place_is_the_shop: "shop* 70, maker 920",
+    the_place_is_the_other_shop: "shop* 70, other 100, maker 820", a_hat_rounded: "shop* 69, place 99, maker 821", a_client_and_a_place: "client 50, shop* 70, place 100, maker 770", the_client_is_the_shop: "shop* 70, place 100, maker 820",
+    a_client_and_a_place_unpaid: "shop* 70, maker 920", an_author_with_no_share: "no-author",
+  })) expectEqual(`shares/${name}`, said(name), want);
+  // The rate a shop sells at: its present one where that is lower, never over the signed one, and the signed one where the lower leaves too little.
+  const rates = [
+    { name: "the_same", description: "Signed at 8%, and still 8%.", price: 1000, signed: 800, now: 800, charge: 10 },
+    { name: "cheaper", description: "A shop that takes 5% now takes 5%, at once.", price: 1000, signed: 800, now: 500, charge: 10 },
+    { name: "dearer", description: "One that takes 10% now goes on at the 8% the maker signed for.", price: 1000, signed: 800, now: 1000, charge: 10 },
+    { name: "cheaper_and_too_little", description: "At 250 sats 5% is 12, which leaves 2 after the charge: the signed 8% counts, so that nothing drops out of a shop because it became cheaper.", price: 250, signed: 800, now: 500, charge: 10 },
+    { name: "cheaper_and_just_enough", description: "At 400 sats 5% is 20: just enough, and the lower rate counts.", price: 400, signed: 800, now: 500, charge: 10 },
+  ].map((v) => ({ ...v, expect: platformRateFor(v.price, v) }));
+  expectEqual("shares/rates", rates.map((v) => v.expect), [800, 500, 800, 800, 500]);
+  // Which platforms a maker's own note names (`nswp:platform`): each a key and its rate, in order. All right, or none read.
   const platforms = [
-    { name: "one", description: "One platform that may sell it.", tags: [["nswp:platform", SELLER]] },
-    { name: "two_and_one_twice", description: "Two, in the order given, each once.", tags: [["nswp:platform", SELLER], ["nswp:platform", CLIENT], ["nswp:platform", SELLER]] },
-    { name: "not_a_key", description: "A name, an uppercase key or a tag with more in it names no platform.", tags: [["nswp:platform", "BitPortal"], ["nswp:platform", SELLER.toUpperCase()], ["nswp:platform", SELLER, "more"]] },
-    { name: "none", description: "None at all: sold by nobody but its maker.", tags: [["d", "a-hat"]] },
+    { name: "one", description: "One platform that may sell it, and the most it may take.", tags: [platform(SHOP, "800")] },
+    { name: "two", description: "Two, in the order given.", tags: [platform(OTHER_SHOP, "500"), platform(SHOP, "800")] },
+    { name: "none", description: "None at all: sold by nobody but its author.", tags: [["d", "a-hat"]] },
+    { name: "one_twice", description: "Nobody twice, at one rate or two.", tags: [platform(SHOP, "800"), platform(SHOP, "800")] },
+    { name: "no_rate", description: "A platform with no rate, as notes once were: none is read, and nothing guessed.", tags: [platform(SHOP), platform(OTHER_SHOP, "800")] },
+    { name: "a_name", description: "A platform is a key, never a name.", tags: [platform("BitPortal", "800")] },
+    { name: "an_uppercase_key", description: "In lowercase.", tags: [platform(SHOP.toUpperCase(), "800")] },
+    { name: "a_piece_more", description: "Three pieces, and no more.", tags: [[...platform(SHOP, "800"), "more"]] },
+    ...["0", "10000", "0800", "8%", "8.5", "-1", ""].map((rate) => ({ name: `a_rate_of_${JSON.stringify(rate)}`, description: "A rate is 1 to 9999, in digits, with no leading zero.", tags: [platform(SHOP, rate)] })),
+    { name: "sixteen", description: "Sixteen at most: this many is allowed.", tags: Array.from({ length: 16 }, (_, n) => platform(bytesToHex(sha256(utf8ToBytes(`shop ${n}`))), "800")) },
+    { name: "too_many", description: "And one more is too many.", tags: Array.from({ length: 17 }, (_, n) => platform(bytesToHex(sha256(utf8ToBytes(`shop ${n}`))), "800")) },
   ].map((v) => ({ ...v, expect: readPlatforms(v.tags) }));
-  expectEqual("shares/platforms/two_and_one_twice", platforms.find((v) => v.name === "two_and_one_twice")!.expect, [SELLER, CLIENT]);
-  expectEqual("shares/platforms/not_a_key", platforms.find((v) => v.name === "not_a_key")!.expect, []);
+  expectEqual("shares/platforms", platforms.map((v) => (v.expect.ok ? v.expect.platforms.length : v.expect.why)), [1, 2, 0, "platform-twice", ...Array<string>(4).fill("not-a-platform"), ...Array<string>(7).fill("not-a-platform"), 16, "too-many-platforms"]);
   // What a world stocks as a shop (stock.ts): whether it does, for one thing.
   const HAT = `37303:${MAKER}:a-hat`;
   const OTHER_HAT = `37303:${MAKER}:another-hat`;
@@ -2999,7 +3135,8 @@ const files: Record<string, unknown> = {
   expectEqual("shares/stocking/no_items_here", stocking[3]!.expect, { [HAT]: false, [LATER]: true });
   expectEqual("shares/stocking/a_malformed_entry", stocking[5]!.read, { stock: [MAKER], skipped: 2, over: 0 });
   expectEqual("shares/not_whole", reading.find((v) => v.name === "not_whole")!.expect, { ok: false, why: "not-whole" });
-  expectEqual("shares/none", reading.find((v) => v.name === "none")!.expect, { ok: true, shares: [] });
+  expectEqual("shares/none", reading.find((v) => v.name === "none")!.expect, { ok: true, shares: [], platforms: [] });
+  expectEqual("shares/reading/platforms", reading.slice(reading.findIndex((v) => v.name === "one_shop")).map((v) => (v.expect.ok ? v.expect.platforms.length : v.expect.why)), [1, 2, 2, 1, 1, "twice", "platform-rate", "platform-rate", "platform-rate", "platform-rate", "platform-rate", "not-a-platform", "not-a-platform"]);
   expectEqual("shares/four", (reading.find((v) => v.name === "four")!.expect as { ok: boolean }).ok, true);
   expectEqual("shares/too_many", reading.find((v) => v.name === "too_many")!.expect, { ok: false, why: "too-many" });
   for (const v of splitting) if (v.expect.ok) expectEqual(`shares/${v.name} adds up`, v.expect.parts.reduce((sum, p) => sum + p.sats, 0), v.price - (v.charge ?? 0));
@@ -3106,26 +3243,31 @@ const files: Record<string, unknown> = {
       ]
     }
   } as const;
-  const buShares = readShares(BU.makerNote.tags, BU.keys.platform);
+  // BitUnlock's own note in the first way of writing it, and the split it made of it. Kept as what is refused now, and
+  // the same hat written this way, split as BitUnlock's own example is but for its order: the author is paid last.
+  const buNew = BU.makerNote.tags.flatMap((x): string[][] => (x[0] === "nswp:platform" ? [["nswp:platform", BU.keys.platform, "800"]] : x[0] === "nswp:share" && x[1] === BU.keys.platform ? [["nswp:share", "platform", "800", "platform"]] : [[...x]]));
+  const buRead = readShares(buNew, BU.makerNote.pubkey);
+  const buSplit = buRead.ok ? splitPrice(BU.split.priceSats, buRead.shares, BU.makerNote.pubkey, { platforms: buRead.platforms, platform: BU.keys.platform, charge: BU.split.feeSats }) : buRead;
   const fromBitUnlock = {
-    name: "a_hat_bitunlock_registers",
-    description: "BitUnlock's own maker's note (a hat, kind 37303, sold through a platform with a co-maker's share) and the split BitUnlock makes of it at its price with its fee: the kit reads the same platform and shares, and splits it the same way.",
+    name: "a_hat_with_a_co_maker",
+    description: "BitUnlock's own maker's note (a hat, kind 37303, with a co-maker's share), signed in the first way of writing it: no longer read (`first`). `tags` are the same note's written this way, and `expect` their split at its price with its fee: everyone has what BitUnlock gave them (`split`), and the maker is paid last.",
     note: BU.makerNote,
-    platforms: readPlatforms(BU.makerNote.tags),
-    shares: buShares,
+    first: readShares(BU.makerNote.tags, BU.makerNote.pubkey),
+    tags: buNew,
     split: BU.split,
-    expect: buShares.ok ? splitPrice(BU.split.priceSats, buShares.shares, BU.keys.platform, { author: BU.split.author, charge: BU.split.feeSats }) : buShares,
+    expect: buSplit,
   };
-  expectEqual("shares/a_hat_bitunlock_registers/platforms", fromBitUnlock.platforms, [BU.keys.platform]);
-  expectEqual("shares/a_hat_bitunlock_registers/split", fromBitUnlock.expect.ok ? fromBitUnlock.expect.parts.map((x) => [x.to, x.sats, x.label]) : fromBitUnlock.expect, BU.split.parts.map((x) => [x.to, x.sats, x.label]));
+  expectEqual("shares/from_bitunlock/first", fromBitUnlock.first, { ok: false, why: "not-a-platform" });
+  expectEqual("shares/from_bitunlock/split", buSplit.ok ? buSplit.parts.map((x) => [x.to, x.sats, x.label]).sort() : buSplit, BU.split.parts.map((x) => [x.to, x.sats, x.label]).sort());
   files["shares.json"] = {
     description:
-      "Shares (docs/plans/paying-for-things.md, section 8; protocol/10-identity.md, \"Shares\"). WRITTEN DOWN AND NOT IN FORCE: nothing pays a share yet. `reading`: what a listing's tags give for a listing sold by `seller` (`readShares`): its shares, none, or why it has none it can be sold with. `splitting`: what a `price` in sats comes to for those `shares`, where `client` is the key of the client that brought the buyer and can be paid (left out where none did, or where the selling service can't pay it: so one listing and one client have two right answers, with and without) and `charge` is what the selling service takes, in sats, out of the seller's part (`splitPrice`): the payments in the order they are made, smallest first and the seller last, or why it can't be sold this way. The parts of every split add up to the price less the charge. Where a case names an `author` (whoever signed the listing; left out, the seller), the author is paid what is left: their own parts, any share not paid, and what rounding down left over; everyone else, the seller too, is paid exactly their parts rounded down, the charge out of the seller's. `place` is the key of the world the buyer stood in, where it can be paid as a shop (the share word `place`), and `buyer` the buyer's: a place that is the buyer, the seller or the author isn't paid, and its share is the author's. `platforms`: which platforms a maker's own note names as ones that may sell it (`nswp:platform`, `readPlatforms`). `stocking`: whether a `world` (its world.json, or what its announcement says) stocks each thing (`stock`, `stocks`), with its stock as read (`cleanStock`). `fromBitUnlock`: BitUnlock's own example of a maker's note sold through a platform and the split it makes of it (its main bfd3ae2, test-vectors/platform-selling-v1.json), copied as they are, beside what the kit's rule reads and splits from the same note: the two splits are the same.",
+      "Shares (protocol/10-identity.md, \"Shares\"). WRITTEN DOWN AND NOT IN FORCE: nothing pays a share yet. `reading`: what a listing's tags give for a listing signed by `author` (`readShares`): its shares and the platforms it names, none, or why it has none it can be sold with. `platforms`: which platforms a maker's own note names as ones that may sell it (`nswp:platform`, `readPlatforms`), each with its rate, the most it may ever take. `splitting`: what a `price` in sats comes to (`splitPrice`): the payments in the order they are made, smallest first and the author last, or why it can't be sold this way. The author signed the listing and is its seller; they are paid what is left, and everyone else exactly their parts rounded down. `platform` is the one that sold it, among `platforms`, and `rate` the rate it took, where the purchase names one (left out, its signed rate). `charge` is what the selling service takes, in sats, out of that platform's part, or out of the author's where no platform sold it (`charged`). `client` is the client that brought the buyer and `place` the world they stood in, each where it can be paid: neither is paid where it is the `buyer`, the author or the platform that sold it. So one listing has several right answers, with and without them. The parts of every split add up to the price less the charge. `rates`: the rate a platform sells at, from the one `signed` and the one it takes `now` (`platformRateFor`). `stocking`: whether a `world` (its world.json, or what its announcement says) stocks each thing (`stock`, `stocks`), with its stock as read (`cleanStock`). `fromBitUnlock`: BitUnlock's own example of a maker's note sold through a platform (its main bfd3ae2, test-vectors/platform-selling-v1.json), copied as it is, which is in the first way of writing it and no longer read; and the same note written this way, whose split gives everyone what BitUnlock gave them.",
     testKeys,
-    limits: { most: 4, whole: 10000, least: 10, label: 32 },
+    limits: { most: 4, platforms: 16, whole: 10000, least: 10, label: 32 },
     reading,
-    splitting,
     platforms,
+    splitting,
+    rates,
     stocking,
     fromBitUnlock: [fromBitUnlock],
   };
@@ -3252,14 +3394,21 @@ const files: Record<string, unknown> = {
   const buIssuer = { name: "BitUnlock's example service", service: BU_SALE.serviceEndpoint, pubkey: BU_SALE.keys.service };
   const HAT_AT = `37303:${BU_SALE.keys.maker}:hat-001`;
   const saleTags = BU_SALE.makerNote.tags as unknown as string[][];
-  /** The example's tags, changed, under a test maker's key: PK1's `37303:<PK1>:hat-001`. */
-  const remade = (change: (tags: string[][]) => string[][]) => sign({ kind: 37303, created_at: T0, tags: change(saleTags.map((t) => (t[0] === "nswp:share" && t[1] === BU_SALE.keys.maker ? ["nswp:share", PK1, t[2]!, t[3]!] : [...t]))), content: BU_SALE.makerNote.content });
+  /**
+   * The example's tags as a note is written now (the platform with its rate, and its share for the word `platform`),
+   * changed, under a test maker's key: PK1's `37303:<PK1>:hat-001`.
+   */
+  const written = (t: string[]): string[] =>
+    t[0] === "nswp:platform" ? [...t, "800"] : t[0] !== "nswp:share" ? [...t] : [t[0], t[1] === BU_SALE.keys.platform ? "platform" : t[1] === BU_SALE.keys.maker ? PK1 : t[1]!, t[2]!, t[3]!];
+  const remade = (change: (tags: string[][]) => string[][] = (t) => t) => sign({ kind: 37303, created_at: T0, tags: change(saleTags.map(written)), content: BU_SALE.makerNote.content });
   const MINE = `37303:${PK1}:hat-001`;
   const thingsForSale = [
-    { name: "bitunlock_hat", description: "BitUnlock's own example: a hat sold through a platform, 1,000 sats, the platform's 8%, the maker's 72% and a co-maker's 20%.", event: BU_SALE.makerNote, coordinate: HAT_AT, issuers: [buIssuer] },
-    { name: "a_service_the_kit_doesnt_believe", description: "The same, read by a kit that believes only the services it ships with.", event: BU_SALE.makerNote, coordinate: HAT_AT, issuers: undefined },
-    { name: "another_platform_asked_for", description: "Asked for a platform its note doesn't name.", event: BU_SALE.makerNote, coordinate: HAT_AT, issuers: [buIssuer], platform: PK2 },
-    { name: "another_name", description: "Asked for a coordinate it isn't.", event: BU_SALE.makerNote, coordinate: `37303:${BU_SALE.keys.maker}:hat-002`, issuers: [buIssuer] },
+    { name: "a_hat", description: "A hat sold through a platform, 1,000 sats: the platform's 8%, the maker's 72% and a co-maker's 20%.", event: remade(), coordinate: MINE, issuers: [buIssuer] },
+    { name: "the_platform_asked_for", description: "Asked for the platform its note names: that one, with its rate.", event: remade(), coordinate: MINE, issuers: [buIssuer], platform: BU_SALE.keys.platform },
+    { name: "a_service_the_kit_doesnt_believe", description: "The same, read by a kit that believes only the services it ships with.", event: remade(), coordinate: MINE, issuers: undefined },
+    { name: "another_platform_asked_for", description: "Asked for a platform its note doesn't name: for sale, and not there. Where it is comes with it.", event: remade(), coordinate: MINE, issuers: [buIssuer], platform: PK2 },
+    { name: "another_name", description: "Asked for a coordinate it isn't.", event: remade(), coordinate: `37303:${PK1}:hat-002`, issuers: [buIssuer] },
+    { name: "bitunlock_hat_in_the_first_form", description: "BitUnlock's own signed example, in the first way of writing it (the platform named with no rate, its share under its own key): no longer read.", event: BU_SALE.makerNote, coordinate: HAT_AT, issuers: [buIssuer] },
     { name: "the_things_own_status_is_not_for_sale", description: "A thing's own `status` is never BitUnlock's word: without br:status active it isn't for sale.", event: remade((t) => t.map((x) => (x[0] === "br:status" ? ["status", "active"] : x))), coordinate: MINE, issuers: [buIssuer] },
     { name: "br_status_withdrawn", description: "br:status other than active: not for sale.", event: remade((t) => t.map((x) => (x[0] === "br:status" ? ["br:status", "withdrawn"] : x))), coordinate: MINE, issuers: [buIssuer] },
     { name: "no_platform_named", description: "A note that names no platform is sold by nobody but its maker: not through a platform.", event: remade((t) => t.filter((x) => x[0] !== "nswp:platform")), coordinate: MINE, issuers: [buIssuer] },
@@ -3267,13 +3416,19 @@ const files: Record<string, unknown> = {
     { name: "for_a_time", description: "A thing for a time says how long, in seconds.", event: remade((t) => [...t, ["nswp:term", "2592000"]]), coordinate: MINE, issuers: [buIssuer] },
   ].map((v) => ({ ...v, expect: readThingForSale(v.event, v.coordinate, { ...(v.issuers ? { issuers: v.issuers } : {}), ...(v.platform ? { platform: v.platform } : {}) }) }));
   const thingBy = (name: string) => thingsForSale.find((v) => v.name === name)!.expect;
-  const hatRead = thingBy("bitunlock_hat") as { ok: true; thing: { sats: number; platform: string; maker: string; name: string; shares: unknown[]; eventId: string } };
-  expectEqual("listings/things/bitunlock_hat", [hatRead.ok, hatRead.thing?.sats, hatRead.thing?.platform, hatRead.thing?.maker, hatRead.thing?.name, hatRead.thing?.shares.length, hatRead.thing?.eventId], [true, 1000, BU_SALE.keys.platform, BU_SALE.keys.maker, "A hat", 3, BU_SALE.makerNote.id]);
-  for (const [name, why] of [["a_service_the_kit_doesnt_believe", "unknown-service"], ["another_platform_asked_for", "no-platform"], ["another_name", "other-listing"], ["the_things_own_status_is_not_for_sale", "not-for-sale"], ["br_status_withdrawn", "not-for-sale"], ["no_platform_named", "no-platform"], ["the_maker_has_no_share", "shares"]] as const) expectEqual(`listings/things/${name}`, thingBy(name), { ok: false, why });
+  const hatRead = (name: string) => {
+    const read = thingBy(name);
+    return read.ok ? [read.thing.sats, read.thing.platform, read.thing.platforms, read.thing.maker, read.thing.name, read.thing.shares.length] : read.why;
+  };
+  const inShop = { key: BU_SALE.keys.platform, rate: 800 };
+  expectEqual("listings/things/a_hat", hatRead("a_hat"), [1000, null, [inShop], PK1, "A hat", 3]);
+  expectEqual("listings/things/the_platform_asked_for", hatRead("the_platform_asked_for"), [1000, inShop, [inShop], PK1, "A hat", 3]);
+  expectEqual("listings/things/another_platform_asked_for", thingBy("another_platform_asked_for"), { ok: false, why: "other-platform", platforms: [inShop] });
+  for (const [name, why] of [["a_service_the_kit_doesnt_believe", "unknown-service"], ["bitunlock_hat_in_the_first_form", "shares"], ["another_name", "other-listing"], ["the_things_own_status_is_not_for_sale", "not-for-sale"], ["br_status_withdrawn", "not-for-sale"], ["no_platform_named", "no-platform"], ["the_maker_has_no_share", "shares"]] as const) expectEqual(`listings/things/${name}`, thingBy(name), { ok: false, why });
   expectEqual("listings/things/for_a_time", (thingBy("for_a_time") as { thing?: { term: number } }).thing?.term, 2592000);
   files["listings.json"] = {
     description:
-      "Listings (protocol/10-identity.md, \"A listing\"): a thing for sale, as its seller signed it. `reading`: what `readListing` makes of each `event` when asked for `coordinate`, believing the services in `issuers` (the kit as shipped believes BitUnlock alone, and reads these as `unknown-service`): the listing, or the first reason it is not shown for sale. `words`: how long a `term` in seconds lasts, as it is put after a price (`termWords`); null is something bought for good. `thingsForSale`: what `readThingForSale` makes of a maker's own note sold through a platform (the thing's own note is its listing), asked for `coordinate`, believing `issuers` (left out, the kit's own) and, where given, for `platform`: the thing for sale, or the first reason it isn't. The first is BitUnlock's own signed example (its main 13cdb11); the refusals are its tags changed and re-signed by a test key.",
+      "Listings (protocol/10-identity.md, \"A listing\"): a thing for sale, as its seller signed it. `reading`: what `readListing` makes of each `event` when asked for `coordinate`, believing the services in `issuers` (the kit as shipped believes BitUnlock alone, and reads these as `unknown-service`): the listing, or the first reason it is not shown for sale. `words`: how long a `term` in seconds lasts, as it is put after a price (`termWords`); null is something bought for good. `thingsForSale`: what `readThingForSale` makes of a maker's own note sold through a platform (the thing's own note is its listing), asked for `coordinate`, believing `issuers` (left out, the kit's own) and, where given, for `platform`: the thing for sale, or the first reason it isn't. `other-platform` is one that is for sale, and not through the platform asked for. They are the tags of BitUnlock's own signed example (its main 13cdb11), written as notes are now, changed, and signed by a test key; the example itself, in the first way of writing it, is there as one no longer read.",
     testKeys,
     issuers,
     least: LEAST_PRICE_SATS,
