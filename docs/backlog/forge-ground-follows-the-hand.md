@@ -156,6 +156,15 @@ smoothing and other terrain tools to work like 10x faster on complex maps like t
 3. **Next:** the first touch at a place, which still works through every older stroke, and the large brush, which throws away
    everything that is kept. Then showing the finished ground as soon as its pieces are there, and Smooth's own look at the heights.
 
+**Live since 2026-12-25 (Forge e66c95d5, NSWP 2565):** the kept ground beside caves, water and buildings. On the desktop, on `crowdedCave()`, with the
+small brush and Smooth, from the hand to the ground behind it: beside a room 445 and 437 → 31 and 31 ms, over a tunnel 113 and 110 → 27 and 28,
+at the river 39 and 40 → 33 and 33. Finished after letting go: 565 and 576 → 209 and 202, 423 and 401 → 144 and 139, 255 and 256 → 188 and 185.
+Not measured on a Quest.
+
+**What got worse with it, cause not known yet:** the large brush at the wood with the river on the crowded map. The finished ground comes after
+2645 and 2716 ms instead of 1914 and 1947. On the crowded hills the middle stayed (2798 and 2760 → 2696 and 2645), but the slowest single line
+took longer (3056 and 2913 → 4590 and 3574). **First goal of the next step:** back to 1.9 and 2.8 s at least, then towards 300 ms.
+
 **Goals, on the crowded map and on one with ten times as many strokes:** the ground behind the hand in under 50 ms, finished in under
 300 ms after letting go.
 
