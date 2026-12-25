@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A thing for sale is never treated as free** (`saysForSale` in the core; `createSelling`, `createPaidShown`, the Bag, "Your look"). Where a thing's
+  note says any word of a sale and this kit can't sell it, whether it can't read that sale or sells nothing itself, the Bag says "This world can't sell
+  this yet." It can be looked at, and tried on the preview, and only someone who has it holds or wears it. On others it is drawn beside a proof, as paid
+  things are. A thing with no such words is free, as before. Worlds and engines get this without a line of their own. For a page that uses the answers:
+  `SaleAnswer` has `not-here`, `yours` may have no `thing`, and `createPaidShown` no longer takes `open` or `platform`.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.

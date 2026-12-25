@@ -23,7 +23,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
+import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type Selling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -2523,11 +2523,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   /** A hold tried by a trial in place of the kit's, or null (`hooks.heldHold`). */
   let trialHold: ViewHold | null = null;
   // Paid things others hold or wear (paid-shown.ts): drawn on them only beside a proof that checks out, against the
-  // services' lists of cancelled receipts. Closed while the kit's SELLING_OPEN is false, as all selling is: then every
-  // thing is drawn as it always was. A trial on this machine may open it against a sandbox (`__nswpTrial.selling`).
+  // services' lists of cancelled receipts, whether or not this world sells anything itself. A trial on this machine may
+  // hand in the services believed and their lists (`__nswpTrial.selling`).
   const trialSelling = isLocalHost(location.hostname) ? window.__nswpTrial?.selling : undefined;
-  const cancelledLists = SELLING_OPEN || trialSelling ? createCancelled({ ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}), ...(trialSelling?.cancelled ? { source: trialSelling.cancelled } : {}) }) : undefined;
-  const paidShown = cancelledLists ? createPaidShown({ note: (thing) => items.note(thing), cancelled: cancelledLists, open: true, ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}) }) : undefined;
+  const cancelledLists = createCancelled({ ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}), ...(trialSelling?.cancelled ? { source: trialSelling.cancelled } : {}) });
+  const paidShown = createPaidShown({ note: (thing) => items.note(thing), cancelled: cancelledLists, ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}) });
   // ---- Sitting on the world's seats (docs/plans/seats.md, part 3). A press on a seat walks them to its front, from its
   // sitting side, then the view fades and they are on it, facing out; seated, the view is lower at a desk and on a phone
   // (a headset's is their own), and everyone is told they are seated. "Stand up", or any walk, stands them in front of
@@ -2650,7 +2650,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.talks = () => [...talks].map((t) => ({ ...t.describe(), speaking: typeof talkFaces.get(t)?.isSpeaking === "boolean" ? talkFaces.get(t)!.isSpeaking! : null }));
   hooks.talkLine = (i, line) => [...talks][i]?.whereIs(line) ?? null;
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
-  const presence = (presenceNow = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
+  /** Things for sale, to this visitor: made below, once their Bag is. */
+  let selling: Selling | null = null;
+  const presence = (presenceNow = createPresence({ paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
     for (const fn of [...landedFns]) fn(l);
     if(cfg.localImpact && l.on==="world" && l.object && l.how==="flown" && l.by===(meNow()??"") && activeRule()!=="none")
       cfg.localImpact(l.object,new THREE.Vector3(...l.at));
@@ -2838,25 +2840,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     : createBag({ me: visitor, addOne: adding.addOne, mayAdd: adding.mayAdd });
   // What a thing for sale is to this visitor, and buying it, through their own sign-in address (selling.ts). A trial on
   // this machine may hand in a stand-in and the selling service it believes (`__nswpTrial.selling`), nothing else.
-  // Closed while the kit's SELLING_OPEN is false: then this world sells nothing, and every thing is as it always was.
-  const selling =
-    SELLING_OPEN || trialSelling
-      ? createSelling({
-          note: (thing) => items.note(thing),
-          signer: () => trialSelling?.signer ?? (signedInHere() ? worldSigner() : null),
-          me: visitor,
-          open: true,
-          ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}),
-        })
-      : undefined;
+  // While the kit's SELLING_OPEN is false this world sells nothing, and one for sale is held and worn only by who has it.
+  selling = createSelling({
+    note: (thing) => items.note(thing),
+    signer: () => trialSelling?.signer ?? (signedInHere() ? worldSigner() : null),
+    me: visitor,
+    open: SELLING_OPEN || !!trialSelling,
+    ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}),
+  });
   // A proof that comes with a receipt, and showing what they bought turned on or off: said to the room again.
-  selling?.onChange(() => presence.retellPaid());
+  selling.onChange(() => presence.retellPaid());
   onBoughtChange(() => presence.retellPaid());
   let stowing = false;
   const bagging = addBagControls(controls, {
     bag,
     items,
-    ...(selling ? { selling } : {}),
+    selling,
     me: visitor,
     rule: activeRule,
     itemLists,
