@@ -36,6 +36,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **A comment to an agent's session can carry leave to build** (core `readCommentBuild`, `CommentSessionsLine.send` and `CommentChoice.send`,
+  protocol/19-spatial-comments.md). A world gives it only at the person's own press for it. The answer says whether it went along, and a leave that
+  is wrong or over is refused with `build`, with nothing sent. Without it, a comment goes as before.
 - **Forge: a thing made in the Studio has a name.** **What is it called?** stands above the button that publishes. Without a name, that button asks for one first,
   in a headset with the keyboard. The item, its file and the button carry it, where everything was called "Woodland lantern" before. The name isn't part of the
   model (`sites/forge/src/studio-names.ts`), so worlds and older drafts open as they did, and a thing already published is renamed, not doubled.
@@ -74,6 +77,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge: F answers the person you're talking with.** Beside an air station, F used the station even while a
   conversation was open, though the conversation says to press F. Now F says the lit reply until you're done talking,
   and the station's own hint names only the key that still works, E.
+- **The Forge: a published world can be taken down.** "Take it down…" stands at every published world in My Worlds, in "My published
+  worlds", and in the question before a world is deleted. BitLogin is asked once for every time it was published. Then the Forge asks each
+  relay what it still has and says only that: "Island is taken down.", or how many places still keep it. Those, and any that
+  gave no answer, are sent the same deletion again when the Forge opens, for a week. If an earlier version turns up later, it says so. If the public one is the last copy, it is saved to My Worlds first. Publishing
+  again gives a new link; the old one stays closed. At every question in My Worlds "Keep it" now stands last, under the question. A world with a door stays open. Copies that others made stay, and so do the files
+  of a large world. Tried in a made-up headset, not yet on a Quest.
 - **The Forge: one of your agents can build in the open world with you** (`sites/forge/src/seat.ts`, `agent-guest.ts`). Shut for now, and not tried on a
   Quest. Where it is open, a comment to a session has a second row, **Send · Claude may build here**: for one hour, in this world only, and this
   version is kept first as a world of its own. The agent is a figure with its name; the wrist says what it is doing, with Pause, Send away and Undo all of
