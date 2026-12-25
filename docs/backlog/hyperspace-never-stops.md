@@ -81,12 +81,22 @@ Asked by BitPortal and BitBrowser on 2026-12-24, agreed between the two. The fir
 
 ## Left over from steps 1 and 2
 
-- **The arriving world still holds its own stars up.** In a headset a page draws its own frames, so while it builds its world the
-  stars wait. Measured on 2026-12-24 with a made-up headset and a processor slowed four times, three runs before and after each: the
-  longest standstill is 1.2 s in the Grove and 1.4 s in the Cathedral, the same as before steps 1 and 2. The first one, about 1.0 and
-  1.3 s, is the world being built in one piece of script. The next, just as long, has a first frame of about 0.26 s in it and then
-  about 0.95 s with hardly any script; what fills that isn't known yet. Building in smaller pieces would shorten the first; step 5
-  takes both out of sight. A real Quest's times aren't measured.
+- **The arriving world held its own stars up: now built in pieces.** In a headset a page draws its own frames, so while it built its world in
+  one go the stars stood still. The start now gives them a frame after every 90 ms of work (`pauseForStars`, `packages/sdk/src/arrive.ts`).
+  Measured on 2026-12-24 on the laptop, with its graphics, a made-up headset, a processor slowed four times and no programs made in the
+  background (`AS_HEADSET=1 GPU=1` in `trials/arrive-immersive.mjs`), old and new in turn, medians of five runs (the Forge: four):
+
+  | from the session's beginning | Grove | Cathedral | Forge |
+  | --- | --- | --- | --- |
+  | longest standstill behind the stars | 0.71 → 0.15 s | 0.91 → 0.15 s | 0.44 → 0.28 s |
+  | the world stands | 0.77 → 0.92 s | 0.97 → 1.15 s | 0.51 → 0.65 s |
+  | last hold over 0.1 s ends | 1.48 → 1.41 s | 3.10 → 2.96 s | 1.50 → 1.56 s |
+
+  The mark was 0.1 s, and an arrival at most a tenth longer. Neither is quite met: about 0.05 s is missing, and the world stands a fifth to
+  a quarter later. The picture is calm at the same time as before. A real Quest's times aren't measured.
+- **What is still one piece.** The Forge's start after its own building (`restInOneGo`: its loading counts on all of it standing). The
+  Cathedral's choir as it is made (about 0.15 s slowed), and its Docent being dressed (about 0.15 s). A world's first own frame, 0.15 to
+  0.25 s, after the stars.
 - **A world made in another engine** (the Godot addon) covers its start with a still drawing in HTML
   (`packages/sdk/src/engine-crossing.ts`): still on a screen too, on the old dark ground.
 - **`nswp-sdk/arrive` is meant to be light, and brings about 100 KB of web address endings** that it never uses: `settings.ts`

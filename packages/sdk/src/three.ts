@@ -961,7 +961,7 @@ export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
  * on the page, true after. Returns how to stop. Starting a session while one is on is the caller's to skip.
  */
 export { whenSessionGranted } from "./ui/headset.js";
-export { arriveImmersive, arrivalTimes, sayInputSources, sessionFeatures, sessionInit, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
+export { arriveImmersive, arrivalTimes, pauseForStars, sayInputSources, sessionFeatures, sessionInit, starsHeld, STARS_TURN, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
 export { heldUntilWarm, holdUntilWarm, warmPrograms, WARM, type Warmed } from "./warm.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";

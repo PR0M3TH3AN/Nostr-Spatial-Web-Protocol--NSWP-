@@ -96,6 +96,8 @@ void startWorld({
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
   // Leave the visitor's mix alone. Only an explicit preview or authored cue starts the playlist.
   manualMusic: true,
+  // Its ground comes in by itself, and counts on the main door, the hands and the menu standing by then.
+  restInOneGo: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
     markBeside(kit.controls);

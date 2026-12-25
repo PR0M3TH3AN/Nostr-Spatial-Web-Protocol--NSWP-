@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The stars keep moving while a world is built** (`packages/sdk/src/arrive.ts`, `sites/shared/world.ts`). Coming through a door in a headset, the new
+  world was built in one go and the picture stood still for as long. It is now built in pieces, with a frame of the stars between them: the
+  longest stop fell from 0.7 to 0.15 s in the Grove and from 0.9 to 0.15 s in the Cathedral (a made-up headset, a processor slowed four times). The world
+  stands 0.15 to 0.2 s later, and the picture is calm at the same time as before. On a screen nothing changes. A world of its own does it with
+  `await pauseForStars()` (docs/controls-kit.md), and ours with `kit.pause()` in an `async build`. Shader programs and pictures are made a few at a
+  time then, too. No key or press reaches a world before its visitor sees it. Not yet tried on a Quest (check 155).
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.

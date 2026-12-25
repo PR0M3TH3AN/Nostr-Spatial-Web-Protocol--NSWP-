@@ -23,7 +23,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
+import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, pauseForStars, starsHeld, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -154,6 +154,11 @@ export interface WorldKit {
    * `walls: true`.
    */
   glowWalls(options: Omit<GlowWallsOptions, "motion">): GlowWalls;
+  /**
+   * Between two pieces of a heavy `build`: the stars of an arrival get a frame, where someone waits behind them in a
+   * headset (`pauseForStars`). Settled at once anywhere else. A `build` that awaits it is `async`.
+   */
+  pause(): Promise<void>;
   /** Leave a note for tests: it shows up in `__nswpTest.state`. */
   note(key: string, value: unknown): void;
   /**
@@ -429,7 +434,12 @@ export interface WorldConfig {
     /** Where the gate is drawn while it is shut: a sheet of light across the way. */
     veil: { position: V3; rotation?: number; width: number; height?: number };
   };
-  build(kit: WorldKit): WorldHandle | void;
+  build(kit: WorldKit): WorldHandle | void | Promise<WorldHandle | void>;
+  /**
+   * What follows `build` (the doors, the menu, the hands, the room) stands without a pause for the stars: for a world
+   * that loads by itself, and counts on the main door, the controllers and the menu standing when that comes in.
+   */
+  restInOneGo?: boolean;
 }
 
 type TestHooks = {
@@ -815,6 +825,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // What this world says of the things every place has and only it can run (the description's `state`). Each is
   // filled in further down, as the part that runs it starts: asked before then, it isn't so.
   const facts: { room?: () => MenuState["room"]; named?: () => boolean; guest?: () => boolean; signIn?: () => MenuState["signIn"]; holding?: () => string; items?: ItemsRule; hum?: () => boolean; echo?: () => boolean } = {};
+  // While someone waits in a headset the start is built in pieces, with a frame of the stars between (`pauseForStars`).
+  // A press in their client's menu can then come in between: it is kept until all it leads to stands.
+  let allStand = false;
+  let stands = () => {};
+  const allThere = new Promise<void>((resolve) => (stands = () => ((allStand = true), resolve())));
+  // And no key or press reaches the page while the stars are held: it would find a door before the visitor has seen the
+  // world. Without the stars every press goes through, and the start has no pause one could come in. (They may come after this line.)
+  const presses = ["pointerdown", "pointermove", "pointerup", "click", "dblclick", "contextmenu", "wheel", "touchstart", "touchmove", "touchend", "keydown", "keyup"];
+  const notYet = (e: Event) => {
+    if (starsHeld()) return e.stopImmediatePropagation();
+    if (allStand) for (const type of presses) removeEventListener(type, notYet, { capture: true });
+  };
+  for (const type of presses) addEventListener(type, notYet, { capture: true });
   // The visitor's own music, playing in the client's page above: this world's own steps back while it does. It may
   // be said before this world's sounds are made, so it is kept until they are.
   let musicAbove = false;
@@ -842,7 +865,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     // What this world says of itself in Help. How to move is the client's own to say there.
     help: () => cfg.purpose,
-    home: () => void goHome(),
+    home: () => void allThere.then(() => goHome()),
   });
   // One menu, never two (menu-keeper.ts): this world's own where nobody above has it; none, but for the chat's
   // pane, where its client has; and whichever it is asked again each time this world's own menu arrives, which is a
@@ -895,7 +918,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let worldOpened = () => {};
   const opened = new Promise<void>((resolve) => (worldOpened = resolve));
   // Its sound files (cues, hum, music) are fetched once it is ready: not beside what it needs to be drawn.
-  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", manualMusic: cfg.manualMusic === true, theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}), fetchAfter: opened });
+  // Its room's echo is a tenth of a second's work on a slow device: worked out in pieces while the stars are up.
+  const echoAfter = cfg.acoustics !== undefined && starsHeld();
+  await pauseForStars();
+  const audio = THREE.AudioContext.getContext() as unknown as AudioContext;
+  await pauseForStars();
+  const sounds = createSounds({ context: audio, seed: cfg.title, kit: "/sounds/kit/", manualMusic: cfg.manualMusic === true, theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined && !echoAfter ? { acoustics: cfg.acoustics } : {}), fetchAfter: opened });
   // Where this world's client has the menu, the client's page makes the menu's own sounds, so they aren't made twice.
   const MENU_CUES: readonly string[] = ["press", "menuOpen", "menuClose", "notice"];
   let warning=false;
@@ -929,7 +957,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   }
 
   // ------------------------------------------------------------- the place
-  const environment = createEnvironment(accent, { ground: cfg.palette.ground, ...cfg.environment });
+  if (echoAfter) await sounds.setAcousticsInTurns(cfg.acoustics, pauseForStars);
+  await pauseForStars();
+  const environment = createEnvironment(accent, { ground: cfg.palette.ground, ...cfg.environment, horizonLater: true });
+  await environment.raiseHorizon(pauseForStars);
   scene.add(environment.group);
   const builder = new MeshBuilder();
   builder.tone = metalTone(cfg.palette.ground);
@@ -1249,6 +1280,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       scene.add(halo);
       return halo;
     },
+    pause: pauseForStars,
     note(key, value) {
       state[key] = value;
     },
@@ -1293,7 +1325,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       followLater?.(h);
     },
   };
-  const handle = cfg.build(kit) ?? {};
+  await pauseForStars();
+  const building = cfg.build(kit);
+  const handle = (building instanceof Promise ? await building : building) ?? {};
+  /** The same pause, for what follows: none in a world that wants it whole. */
+  const pause = cfg.restInOneGo ? () => Promise.resolve() : pauseForStars;
+  await pause();
   {
     const built = builder.build(alloy());
     if (cfg.cutAcross === undefined) scene.add(built);
@@ -1359,6 +1396,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       })();
     }
   }
+  await pause();
   // A world that names no spot for its welcome sign has it hung at the first of a few, ahead of where a visitor
   // arrives, that covers no door's name and no other sign as they see it from there. Read whole, with what is next
   // to read beside it. Where every spot covers something, the one that covers least.
@@ -1547,6 +1585,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (line) controls.say(line);
   };
   const go = async (i: number, how: "chosen" | "walked" = "chosen", contact?: Contact) => {
+    if (!allStand) await allThere;
     if (i >= gates.length) return goHall(hallGates[i - gates.length], how, contact);
     const g = gates[i];
     if (!g || state.leaving) return;
@@ -1611,6 +1650,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // where it leads as Home's crossing does: its title and its address's host, so a title can't hide where it goes.
   const mainPlace = arrival.mainPlace();
   const goMain = async (how: "chosen" | "walked" = "chosen", contact?: Contact) => {
+    if (!allStand) await allThere;
     if (!mainPlace || state.leaving) return;
     state.leaving = true;
     state.left = how;
@@ -1633,6 +1673,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * whether it is a world at all. A link that didn't open lets them go on, as a door does, with nothing to step out of.
    */
   const goLink = async (url: string | undefined, title = "a link from the chat", naddr?: string, entryPoint?: string) => {
+    if (!allStand) await allThere;
     if (state.leaving) return;
     state.leaving = true;
     state.left = "chosen";
@@ -2502,6 +2543,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
 
   // ------------------------------------------------------------- the room
+  await pause();
   // Other visitors appear only after someone presses Join (spec §9.4).
   let refreshRoom = () => {};
   let itemControls: ItemControls | null = null;
@@ -2703,6 +2745,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (nearest.distanceTo(at) <= 1.5) ripplePortal(w, at);
     }
   });
+  await pause();
   // What someone has done here goes on their card, where this world keeps score or marks anything.
   const about = scores || achievements ? worldPersonLines({ scores, achievements }) : null;
   about?.onChange(() => refreshRoom());
@@ -2816,6 +2859,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Their bag, and the one thing in their hand (protocol/17-items.md). It is looked through here, and changed
   // at their home. In a world that draws nothing carried, it says so.
   // For a client that draws the menu: what is in hand, the rule here for what is carried, and who is in the room.
+  await pause();
   facts.items = activeRule();
   facts.holding = () => presence.holding ?? "";
   facts.room = () => {
@@ -3204,6 +3248,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // left a headset session to get here, the one thing asked of them is whether to go back into one, and the doors
   // wait for that, so they are seen to open.
   // The same goes for someone whose headset session a refresh ended: the way back in is offered first, and alone.
+  stands();
   const backToHeadset = !!context?.immersive || !!stood?.headset;
   let offered = backToHeadset;
   if (context) {

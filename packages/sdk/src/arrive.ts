@@ -103,6 +103,8 @@ let wanted = false;
 let asked: Promise<XRSession | null> | null = null;
 let taken = false;
 let holding: { stop(): void } | null = null;
+/** Asked for, and not yet answered. */
+let asking = false;
 const times: ArrivalTimes = { called: null, asked: null, given: null, taken: null, why: null };
 /** The browser's first grant on this page has been heard (asked on or not). */
 let granted = false;
@@ -145,9 +147,11 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
   const ask = (why: "grant" | "arrival") => {
     times.asked = performance.now();
     times.why = why;
+    asking = true;
     asked = xr.requestSession("immersive-vr", sessionInit()).then(
       (session) => {
         times.given = performance.now();
+        asking = false;
         session.addEventListener("end", () => {
           holding?.stop();
           holding = null;
@@ -157,6 +161,7 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
         return session;
       },
       () => {
+        asking = false;
         // Asked on the arrival alone, and refused: this browser wants a grant or a press. A grant heard since, or
         // still to come, is asked on as if this had never been, unless the world's view has taken over already.
         if (why === "arrival" && !taken) {
@@ -217,6 +222,90 @@ export function sayInputSources(session: XRSession, heard: Iterable<XRInputSourc
     event = plain();
   }
   session.dispatchEvent(event);
+}
+
+// ---- A frame for the stars between two pieces of a world's start.
+
+/**
+ * How the start gives the held room its frames: after this much work a pause is taken, and one waits this long at most
+ * for a frame (less once one didn't come: a headset taken off gives none, and the start must never hang).
+ */
+export const STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 } as const;
+
+let turnAt = -STARS_TURN.afterMs;
+let turnMissed = false;
+let turnWaiting: (() => void)[] = [];
+let turnPort: MessagePort | null = null;
+let turnNext: (() => void) | null = null;
+let turnFrames = 0;
+/**
+ * The held room has drawn: what waited longest goes on, in a task of its own, so the frame is out first. One for each
+ * frame: two parts of a start waiting side by side (a world's own loading, say) don't then run into one long piece.
+ */
+const turnDrawn = (): void => {
+  turnMissed = false;
+  turnFrames++;
+  if (!turnWaiting.length) return;
+  const next = () => {
+    if (starsHeld()) turnWaiting.shift()?.();
+    else for (const go of turnWaiting.splice(0)) go();
+  };
+  // Ahead of the page's other waiting tasks, where the browser can say so: they held the start up by 40 to 80 ms each.
+  const tasks = (globalThis as { scheduler?: { postTask?: (fn: () => void, o: { priority: string }) => Promise<void> } }).scheduler;
+  if (typeof tasks?.postTask === "function") return void tasks.postTask(next, { priority: "user-blocking" });
+  if (!turnPort) {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => turnNext?.();
+    turnPort = channel.port2;
+  }
+  turnNext = next;
+  turnPort.postMessage(0);
+};
+
+/** Is a carried session asked for or held (`arriveImmersive`), with the world being built behind it? */
+export const starsHeld = (): boolean => holding !== null || asking;
+
+/**
+ * Between two pieces of a world's start: lets the held room draw a frame, so the stars go on while the world is built.
+ *
+ *   buildTheHall();
+ *   await pauseForStars();
+ *   buildTheGarden();
+ *
+ * No session is carried (a flat page): it is settled already, and the start runs on in the same task as without it.
+ * Asked for and not yet given, the page only gets a turn to hear the answer. Called often it costs little: nothing is
+ * waited for until `STARS_TURN.afterMs` of work are done.
+ * What is awaited can hear a message or an answer from the network in between: set up what those need first.
+ */
+export function pauseForStars(): Promise<void> {
+  if (!starsHeld() || performance.now() - turnAt < STARS_TURN.afterMs) return Promise.resolve();
+  if (!holding) {
+    return new Promise((done) => {
+      turnWaiting.push(() => {
+        turnAt = performance.now();
+        done();
+      });
+      turnDrawn();
+    });
+  }
+  return new Promise((done) => {
+    let gone = false;
+    const before = turnFrames;
+    const go = () => {
+      if (gone) return;
+      gone = true;
+      clearTimeout(late);
+      turnAt = performance.now();
+      done();
+    };
+    const late = setTimeout(() => {
+      turnMissed = turnFrames === before;
+      const at = turnWaiting.indexOf(go);
+      if (at >= 0) turnWaiting.splice(at, 1);
+      go();
+    }, turnMissed ? STARS_TURN.againMs : STARS_TURN.waitMs);
+    turnWaiting.push(go);
+  });
 }
 
 /** When each step of arriving came, for a trial or a meter. */
@@ -370,6 +459,7 @@ void main() {
     gl.clear(gl.COLOR_BUFFER_BIT);
     const pose = space ? f.getViewerPose(space) : null;
     if (!pose) return;
+    turnDrawn();
     const moving = !tunnel || (!prefersReducedMotion() && (motion ? motion() : chose));
     if (tunnel) {
       if (!middle) {
@@ -422,6 +512,8 @@ void main() {
     stop() {
       if (stopped) return;
       stopped = true;
+      if (holding === quiet) holding = null;
+      turnDrawn();
       // Let go of its context once the world's own layer has taken its place (or the session ended): never before,
       // so the headset is never shown a layer whose context is gone. A quarter of a second at a time, ten seconds at most.
       let tries = 40;
