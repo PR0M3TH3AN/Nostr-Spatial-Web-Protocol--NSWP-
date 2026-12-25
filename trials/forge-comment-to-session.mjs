@@ -252,6 +252,24 @@ async function visit(mode, browser) {
     const laid = await until(() => kept.comments(), (all) => all?.length > before, 20000);
     check(name("BitAgents still takes it, as before"), laid?.at(-1)?.text === "A lamp by the door" || laid?.some((x) => x.text === "A lamp by the door"), laid?.map((x) => x.text));
     check(name("four presses on Send, and four askings to send"), line.sent.length === 4, line.sent.map((d) => d.comment.text));
+    // Somebody who moves the way that holds the mouse: with the panel up it is free, and exploring has it back at one press.
+    if (mode === "desk") {
+      const holds = () => ev(() => document.pointerLockElement !== null), { width, height } = page.viewportSize();
+      const bar = page.getByLabel("Forge workspace"), forge = () => ev(() => window.__nswpTest.state.forge);
+      if (!await ev(() => window.__nswpTest.fps.enabled)) await ev(() => window.__nswpTest.controls.run("fps"));
+      await page.waitForTimeout(500);
+      check(name("with the panel up the mouse is free"), await inspector.isVisible() && !await holds() && await ev(() => window.__nswpTest.fps.enabled), await forge());
+      for (const round of ["", ", again after coming back to it"]) {
+        await bar.getByRole("button", { name: "Explore", exact: true }).click();
+        await until(forge, (f) => f.exploring && f.ready && !f.overview);
+        await page.waitForTimeout(800); await page.mouse.click(width * .4, height * .6);
+        check(name("exploring after it, one press on the world has the mouse" + round), !!await until(holds), await forge());
+        await page.keyboard.press("F2");
+        await until(forge, (f) => !f.exploring && f.ready);
+        await bar.getByRole("button", { name: "Comments", exact: true }).click();
+        check(name("and the panel has it free" + round), !!await until(async () => await inspector.isVisible() && !await holds()), await forge());
+      }
+    }
     check(name("no page errors"), !errors.length, errors);
   } catch (e) {
     check(name("got to the end"), false, String(e.message ?? e).slice(0, 600));
