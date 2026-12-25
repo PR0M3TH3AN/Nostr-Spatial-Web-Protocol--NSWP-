@@ -138,6 +138,8 @@ export interface PriceSign {
   /** Its foot is at its own place, so that it grows upwards from the thing it stands over. */
   readonly object: THREE.Sprite;
   says(now: PriceSignSays): void;
+  /** Words in place of its price for a while, each sentence a line ("BitLogin asks. Look at your wrist."), and null for what it says itself again. */
+  tells(words: string | null): void;
   dispose(): void;
 }
 
@@ -148,9 +150,20 @@ export function createPriceSign(first: PriceSignSays): PriceSign {
   sprite.center.set(0.5, 0);
   // Read, not pressed: a ray goes on to the thing under it.
   sprite.raycast = () => {};
+  let own = first;
+  let told: string | null = null;
+  const draw = () => void setLabelText(sprite, JSON.stringify(told === null ? own : { name: own.name, lines: told.split(/(?<=\.) /) }));
   return {
     object: sprite,
-    says: (now) => void setLabelText(sprite, JSON.stringify(now)),
+    says(now) {
+      own = now;
+      draw();
+    },
+    tells(words) {
+      if (words === told) return;
+      told = words;
+      draw();
+    },
     dispose() {
       sprite.removeFromParent();
       sprite.material.map?.dispose();

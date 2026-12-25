@@ -2,7 +2,8 @@
 import { SELLING_OPEN, shortNpub, type VrConfirm } from "@nswp/core";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BUY_CARD, BUY_PRETEND, buyCardBox, buyCardPlace, buyCardSpec, buyQuestion, createBuyCard, layBuyCard, type BuyAtWrist, type BuyCardOptions, type BuyPress, type BuyShow, type BuyThing } from "../src/buy-card.js";
+import { BUY_CARD, BUY_PRETEND, buyCardBox, buyCardPlace, buyCardSpec, buyQuestion, createBuyCard, layBuyCard, type BuyCardOptions, type BuyPress, type BuyShow, type BuyThing } from "../src/buy-card.js";
+import type { Forearm } from "../src/arm-up.js";
 import { createPanels } from "../src/panels.js";
 import { viewCovers } from "../src/view-covers.js";
 
@@ -22,11 +23,11 @@ const measure = (t: string, f: string) => t.length * Number.parseFloat(f.split("
 const thing: BuyThing = { name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Yours to keep", words: "Its colours move as you turn it." };
 const asks = { who: "BitLogin", title: "Little trefoil", about: "Sold by Ada", total: "You pay 900 sats", lines: ["and at most 10 to send it"], yes: "Pay 900 sats", no: "Don't buy" };
 const shows: BuyShow[] = [
-  { is: "sale", tries: true }, { is: "sale" }, { is: "trying", left: 42, of: 60 }, { is: "tried", more: 2 }, { is: "tried", more: 0 }, { is: "pay", asks }, { is: "asking", who: "BitLogin" }, { is: "asking", who: "BitLogin", out: true }, { is: "ran-out" }, { is: "paying" }, { is: "paying", late: true }, { is: "paid", then: "In your hand" },
-  { is: "yours", where: "In your hand", does: "Wear it" }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" }, { is: "looking" }, { is: "no-payment" }, { is: "paused" }, { is: "over", most: "1,000 sats" },
+  { is: "sale", tries: true }, { is: "sale" }, { is: "sale", tries: true, unpaid: true }, { is: "trying", left: 42, of: 60 }, { is: "trying", left: 42, of: 60, safe: "Paper lantern" }, { is: "tried", more: 2 }, { is: "tried", more: 0 }, { is: "pay", asks }, { is: "asking", who: "BitLogin" }, { is: "asking", who: "BitLogin", out: true }, { is: "ran-out" }, { is: "paying" }, { is: "paying", late: true }, { is: "paid" },
+  { is: "yours", where: "In your hand", does: "Wear it" }, { is: "yours", where: "In your Bag.", does: "Hold it", shows: true }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" }, { is: "no-answer", sent: "300 sats", looks: true }, { is: "looking" }, { is: "not-paid" }, { is: "paused" }, { is: "over", most: "1,000 sats" },
   { is: "tip", to: "Ada", sums: [21, 100, 500] }, { is: "tipped", to: "Ada", sats: 100 },
 ];
-const words = (t: BuyThing, s: BuyShow, pretend = false) => buyCardSpec(t, s, pretend).parts.flatMap((p) => ("words" in p ? [p.words] : p.is === "steps" ? p.steps.map((x) => x.words) : []));
+const words = (t: BuyThing, s: BuyShow, pretend = false) => buyCardSpec(t, s, pretend).parts.flatMap((p) => ("words" in p ? [p.words] : []));
 const buttons = (s: BuyShow, t = thing) => layBuyCard(buyCardSpec(t, s, true), measure).buttons;
 
 describe("what the card says", () => {
@@ -67,14 +68,44 @@ describe("what the card says", () => {
     for (const c of [sumless, { ...confirm, what: "pay" as const }, { ...confirm, words: ["More to read"] }, { ...confirm, warning: "x".repeat(161) }]) expect(buyQuestion(c)).toBeNull();
   });
 
-  it("offers no way to pay while a payment may be under way, and says not to pay again", () => {
-    for (const s of [{ is: "paying" }, { is: "paid", then: "In your hand" }, { is: "no-answer" }, { is: "looking" }] as BuyShow[]) expect(buttons(s).filter((b) => b.spends), s.is).toEqual([]);
-    for (const s of [{ is: "paying" }, { is: "paid", then: "In your hand" }, { is: "no-answer" }, { is: "no-payment" }] as BuyShow[]) expect(words(thing, s).join(" "), s.is).toMatch(/don't pay again/i);
+  const tip: BuyThing = { name: "Tip jar", price: "", tip: { to: "Ada", sats: 100 } };
+
+  it("offers no way to pay while a payment may be under way or gone, and says what is true of it", () => {
+    for (const t of [thing, tip]) for (const s of [{ is: "paying" }, { is: "paid" }, { is: "no-answer" }, { is: "looking" }] as BuyShow[]) expect(buttons(s, t).filter((b) => b.spends || b.id.startsWith("sum-")), s.is).toEqual([]);
+    expect(words(thing, { is: "no-answer" })).toEqual(["We don't know yet", "Little trefoil · 900 sats", "You pressed Pay, but we can't see yet whether your 900 sats went. Don't pay again. If they went, it's yours."]);
+    expect(buttons({ is: "no-answer" }).map((b) => b.label)).toEqual(["Close", "Look again"]);
+    // That it goes on looking, only where the page says so; and of what they paid now, not of the whole price.
+    expect(words(thing, { is: "no-answer", sent: "300 sats", looks: true }).slice(2)).toEqual([expect.stringContaining("your 300 sats went"), "We keep looking. You can walk on."]);
+    expect(words(thing, { is: "paying" })).toEqual(["Paying…", "Little trefoil · 900 sats", "Nothing more to press."]);
+    expect(words(thing, { is: "paid" })).toEqual(["Paid", "Little trefoil · 900 sats", "Getting your receipt…", "Nothing more to press. You can walk on."]);
   });
 
-  it("leads somebody whose payment wasn't seen to look again, and pays only in the sign-in address's question", () => {
-    expect(buttons({ is: "no-payment" }).map((b) => [b.id, b.label, !!b.main])).toEqual([["buy-again", "Buy", false], ["look", "Look again", true]]);
+  it("has a Buy after Pay on one card alone, which says that nothing went", () => {
+    expect(words(thing, { is: "not-paid" })).toEqual(["Not paid", "Little trefoil · 900 sats", "Your sats are still yours."]);
+    expect(buttons({ is: "not-paid" }).map((b) => [b.id, b.label])).toEqual([["close", "Close"], ["buy-again", "Buy"]]);
     for (const s of shows) if (s.is !== "pay") expect(buttons(s).some((b) => b.id === "pay"), s.is).toBe(false);
+  });
+
+  it("says a tip's sum on each of its cards, and never offers to buy it", () => {
+    for (const s of [{ is: "asking", who: "BitLogin", out: true }, { is: "asking", who: "BitLogin" }, { is: "paying" }, { is: "ran-out" }, { is: "not-paid" }, { is: "no-answer" }] as BuyShow[]) {
+      expect(words(tip, s), s.is).toContain("A tip for Ada · 100 sats");
+      expect(buttons(s, tip).some((b) => /buy/i.test(b.id + b.label)), s.is).toBe(false);
+    }
+    expect(words(tip, { is: "no-answer" }).at(-1)).toBe("We can't see yet whether your 100 sats went to Ada. Don't send them again.");
+    expect(buttons({ is: "asking", who: "BitLogin" }, tip).map((b) => b.label)).toEqual(["Don't send", "Open BitLogin again"]);
+  });
+
+  it("has the way back to the sign-in address's page, and a no that is one", () => {
+    expect(buttons({ is: "asking", who: "BitLogin" }).map((b) => [b.id, b.label, !!b.main])).toEqual([["no", "Don't buy", false], ["reopen", "Open BitLogin again", true]]);
+    expect(buttons({ is: "asking", who: "BitLogin", out: true }).map((b) => b.id)).toEqual(["no", "flat"]);
+    expect(words(thing, { is: "sale", unpaid: true })).toContain("Nothing was paid.");
+    expect(words(thing, { is: "sale" })).not.toContain("Nothing was paid.");
+  });
+
+  it("says that what they held is safe while they try another, by its name where it has one", () => {
+    const safe = (name: string | true) => words(thing, { is: "trying", left: 9, of: 60, safe: name }).at(-1);
+    expect([safe("Paper lantern"), safe("NASA helmet"), safe(true)]).toEqual(["Your paper lantern is safe. You get it back after.", "Your NASA helmet is safe. You get it back after.", "What you held is safe. You get it back after."]);
+    expect(words(thing, { is: "trying", left: 9, of: 60 }).join()).not.toMatch(/safe/);
   });
 
   it("says on every card of a trial that its sats are pretend, and on no other", () => {
@@ -86,7 +117,7 @@ describe("what the card says", () => {
 
   it("marks everything that buys or pays as spending", () => {
     for (const s of shows) for (const b of buttons(s)) expect(!!b.spends, `${s.is}: ${b.label}`).toBe(["buy", "buy-again", "pay"].includes(b.id));
-    // "buy" only where nothing has been paid: after a payment that isn't seen yet, "Buy" is a press of its own.
+    // "buy" only where nothing has been paid: after "Not paid" it is a press of its own, which goes on with the order there is.
     expect([...new Set(shows.filter((s) => buttons(s).some((b) => b.id === "buy")).map((s) => s.is))].sort()).toEqual(["ran-out", "sale", "tried", "trying"]);
   });
 });
@@ -98,6 +129,13 @@ describe("how large its words are", () => {
     const far = Math.hypot(BUY_CARD.ahead, BUY_CARD.aside, BUY_CARD.under);
     const crossing = Math.atan((44 / 1024) * (0.82 / 2.5)) * (180 / Math.PI);
     expect(Math.atan(letter / far) * (180 / Math.PI)).toBeGreaterThan(crossing * 1.4);
+  });
+});
+
+describe("how large it is on an arm", () => {
+  it("has its smallest words at least as large to the eyes as at the thing, with the arm stretched half a metre away", () => {
+    const small = BUY_CARD.size.small / BUY_CARD.width;
+    expect((small * BUY_CARD.worn) / 0.5).toBeGreaterThanOrEqual((small * BUY_CARD.metres) / Math.hypot(BUY_CARD.ahead, BUY_CARD.aside, BUY_CARD.under));
   });
 });
 
@@ -193,6 +231,17 @@ describe("where it stands", () => {
     }
   });
 
+  it("on a flat screen leaves the side of the hand to what is held, before anything is", () => {
+    const scene = new THREE.Scene();
+    const c = new THREE.PerspectiveCamera(70, 1.6, 0.05, 100);
+    c.position.set(0, 1.6, 2);
+    scene.add(c);
+    const card = createBuyCard({ panels: createPanels({ scene, camera: c }), camera: c, flat: () => true, pretend: true, measure });
+    card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "sale" }, () => {});
+    expect(card.panel!.group.position.x).toBeLessThan(0);
+    card.dispose();
+  });
+
   it("on a flat screen is beside the thing, and over it on a narrow one", () => {
     expect(buyCardPlace(camera(16 / 9, 60), { thing: at, flat: true, screen: 720, shape: 0.8 }).position[0]).toBeGreaterThan(0.2);
     const phone = buyCardPlace(camera(390 / 844, 80), { thing: at, flat: true, screen: 844, shape: 0.8 });
@@ -258,9 +307,10 @@ describe("pressing it", () => {
     let time = 10_000;
     const went: BuyPress[] = [];
     const heard: string[] = [];
-    const card = createBuyCard({ panels, camera, flat: () => false, pretend, now: () => time, measure, ...more, sounds: { play: (cue) => void heard.push(cue) }, buzz: () => void heard.push("buzz") });
+    const card = createBuyCard({ panels, camera, flat: () => false, pretend, now: () => time, measure, ...more, sounds: { play: (cue) => void heard.push(cue) }, buzz: (_s, _ms, hand) => void heard.push(`buzz${hand ? ` ${hand}` : ""}`) });
     const at = new THREE.Vector3(0, 1.2, 0);
-    const sign = { object: new THREE.Object3D() };
+    const told: (string | null)[] = [];
+    const sign = { object: new THREE.Object3D(), tells: (w: string | null) => void told.push(w) };
     const open = (s: BuyShow) => card.open(thing, at, s, (p) => void went.push(p), { sign });
     const rayAt = (id: BuyPress) => {
       scene.updateMatrixWorld(true);
@@ -274,8 +324,18 @@ describe("pressing it", () => {
       if (hit) panels.press(hit);
       return hit;
     };
-    return { scene, camera, panels, card, went, heard, sign, open, rayAt, press, wait: (ms: number) => void ((time += ms), card.update()) };
+    return { scene, camera, panels, card, went, heard, told, sign, open, rayAt, press, wait: (ms: number) => void ((time += ms), card.update()) };
   };
+
+  /** A forearm: turned up in front of the eyes, below and to the left, once `up` says so. */
+  const forearm = (up = true) => {
+    const lies = { foot: [-0.1, 1.2, 1.7] as const, right: [1, 0, 0] as const, up: [0, 0.8, -0.6] as const, face: [0, 0.6, 0.8] as const };
+    const arm = { at: up ? lies : null, side: "left" as const, has: true, lent: [] as (number | null)[], lend: (wide: number | null) => void arm.lent.push(wide) } as { -readonly [K in keyof Forearm]: Forearm[K] } & { lent: (number | null)[] };
+    return { arm, turn: (on: boolean) => void (arm.at = on ? lies : null) };
+  };
+  const onArm = (s: ReturnType<typeof stand>, id: BuyPress) => s.panels.press(`${s.card.onArm!.panel.id}:body#${id}`);
+  const askOnArm = (s: ReturnType<typeof stand>) => s.card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "pay", asks }, (p) => void s.went.push(p), { wrist: true, sign: s.sign });
+  const between = (at: THREE.Vector3) => Math.abs(Math.abs(at.x) - 0.5) > 0.06 || at.z > 1.7;
 
   it("stays shut while selling is, but for a trial", () => {
     expect(SELLING_OPEN).toBe(false);
@@ -305,11 +365,12 @@ describe("pressing it", () => {
   });
 
   it("never draws the question on a flat screen, but says who is asking on a page of their own", () => {
-    const s = stand(true, { flat: () => true, wrist: () => expect.fail("there is no wrist") });
+    const { arm } = forearm();
+    const s = stand(true, { flat: () => true, arm: () => arm });
     s.open({ is: "sale" });
     s.card.show({ is: "pay", asks });
     expect(s.card.showing).toBe("asking");
-    expect(s.card.layout!.buttons.map((b) => b.id)).toEqual(["close"]);
+    expect(s.card.layout!.buttons.map((b) => b.id)).toEqual(["no", "reopen"]);
     s.card.close();
     s.open({ is: "pay", asks });
     expect(s.card.showing).toBe("asking");
@@ -326,65 +387,94 @@ describe("pressing it", () => {
     expect(s.card.showing).toBeNull();
   });
 
-  it("puts the question at the wrist between two walls, and other cards over the thing", () => {
-    const put: BuyAtWrist[] = [];
-    const s = stand(true, { clear: (at) => Math.abs(Math.abs(at.x) - 0.5) > 0.06 || at.z > 1.7, wrist: (q) => (expect(q.asks).toEqual(asks), put.push(q)) });
+  it("puts the question on their arm between two walls, alone there, and other cards over the thing", () => {
+    const { arm } = forearm();
+    const s = stand(true, { clear: between, arm: () => arm });
     s.open({ is: "sale" });
     expect(s.card.showing).toBe("sale");
     s.card.show({ is: "pay", asks });
-    expect(s.card.showing).toBeNull();
-    expect(s.sign.object.visible).toBe(true);
-    s.open({ is: "pay", asks });
-    expect(put).toHaveLength(2);
+    expect([s.card.showing, arm.lent, s.heard]).toEqual([null, [BUY_CARD.worn], ["buzz left"]]);
+    // The thing's sign is back, and says where to look.
+    expect([s.sign.object.visible, s.told]).toEqual([true, ["BitLogin asks. Look at your wrist."]]);
+    // The same card, word for word and place for place.
+    expect(s.card.onArm!.layout).toEqual(layBuyCard(buyCardSpec(thing, { is: "pay", asks }, true), measure));
     s.wait(BUY_CARD.waits);
-    // It is asked once: the first is no longer the one.
-    expect([put[0]!.answer("pay"), put[1]!.answer("pay"), put[1]!.answer("pay")]).toEqual([false, true, false]);
-    expect(s.went).toEqual(["pay"]);
+    onArm(s, "pay");
+    expect([s.went, s.card.onArm, arm.lent, s.told.at(-1), s.panels.list()]).toEqual([["pay"], null, [BUY_CARD.worn, null], null, []]);
   });
 
-  it("takes the question along to the wrist for somebody who walks away, answered by nobody", () => {
-    let at = 0;
-    const s = stand(true, { wrist: () => void at++ });
+  it("lies on the forearm as the menu does, over the room, and moves with it", () => {
+    const { arm, turn } = forearm();
+    const s = stand(true, { arm: () => arm });
+    askOnArm(s);
+    const { panel, layout } = s.card.onArm!;
+    const foot = () => panel.group.localToWorld(new THREE.Vector3(0, -layout.height / layout.width / 2, 0));
+    s.scene.updateMatrixWorld(true);
+    expect(foot().distanceTo(new THREE.Vector3(...arm.at!.foot))).toBeLessThan(1e-6);
+    expect(new THREE.Vector3(0, 0, 1).applyQuaternion(panel.group.quaternion).distanceTo(new THREE.Vector3(...arm.at!.face))).toBeLessThan(1e-6);
+    expect(panel.group.scale.x).toBeCloseTo(BUY_CARD.worn);
+    const body = panel.group.children.find((c) => c.name.endsWith(":body")) as THREE.Mesh;
+    expect([body.renderOrder, (body.material as THREE.Material).depthTest]).toEqual([30, false]);
+    // The way to it is shown from the other hand alone.
+    expect(s.panels.boards().map((b) => [b.menu, b.worn])).toEqual([[true, "left"]]);
+    turn(false);
+    s.wait(16);
+    expect([panel.group.visible, s.panels.boards()]).toEqual([false, []]);
+  });
+
+  it("takes the question along to their arm for somebody who walks away, answered by nobody", () => {
+    const { arm } = forearm();
+    const s = stand(true, { arm: () => arm });
     s.open({ is: "pay", asks });
     s.camera.position.z = 2 + BUY_CARD.leaves - 1.2;
     s.wait(16);
-    expect([s.card.showing, at]).toEqual(["pay", 0]);
+    expect([s.card.showing, s.card.onArm]).toEqual(["pay", null]);
     s.camera.position.z = 2 + BUY_CARD.leaves;
     s.wait(16);
-    expect([s.card.showing, at, s.went]).toEqual([null, 1, []]);
+    expect([s.card.showing, !!s.card.onArm, s.went]).toEqual([null, true, []]);
+    s.card.close();
     // Nothing else of the card's goes there.
     s.open({ is: "no-answer" });
     s.camera.position.z = 20;
     s.wait(16);
-    expect([s.card.showing, at]).toEqual(["no-answer", 1]);
+    expect([s.card.showing, s.card.onArm]).toEqual(["no-answer", null]);
   });
 
-  it("begins the wait anew as the question comes into view at the wrist, and tells the page when Pay may be drawn", () => {
-    const put: BuyAtWrist[] = [];
-    let menu: THREE.Vector3 | null = null;
-    const s = stand(true, { wrist: (q) => void put.push(q), wristAt: () => menu });
-    s.card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "pay", asks }, (p) => void s.went.push(p), { wrist: true });
-    expect(s.card.showing).toBeNull();
-    const q = put[0]!;
+  it("stands nowhere in front of somebody whose arm hangs down, and waits anew each time it comes into view", () => {
+    const { arm, turn } = forearm(false);
+    const s = stand(true, { arm: () => arm });
+    askOnArm(s);
+    expect([s.card.showing, s.card.onArm!.panel.group.visible, s.told]).toEqual([null, false, ["BitLogin asks. Look at your wrist."]]);
     s.wait(5000);
-    // Behind them it can't be read.
-    menu = new THREE.Vector3(0, 1.3, 3);
+    onArm(s, "pay");
+    onArm(s, "no");
+    expect(s.went).toEqual([]);
+    // Turned up, but behind where they look: not read yet.
+    turn(true);
+    s.camera.rotation.y = Math.PI;
     s.wait(5000);
-    expect([q.ready(), q.answer("pay")]).toEqual([false, false]);
-    // On the arm, as somebody looks down at it: its middle is 42 degrees from where the head points.
-    menu = new THREE.Vector3(-0.198, 1.317, 1.882);
-    s.camera.rotation.x = -(40 * Math.PI) / 180;
+    onArm(s, "pay");
+    expect([s.went, s.card.onArm!.seen]).toEqual([[], false]);
+    s.camera.rotation.set(-(40 * Math.PI) / 180, 0, 0);
     s.wait(16);
     s.wait(BUY_CARD.waits - 1);
-    expect([q.ready(), q.answer("pay")]).toEqual([false, false]);
+    onArm(s, "pay");
+    // Down and up again.
+    turn(false);
+    s.wait(16);
+    turn(true);
+    s.wait(16);
+    s.wait(BUY_CARD.waits - 1);
+    onArm(s, "pay");
+    expect(s.went).toEqual([]);
     s.wait(1);
-    expect(q.ready()).toBe(true);
-    expect([q.answer("pay"), s.went]).toEqual([true, ["pay"]]);
+    onArm(s, "pay");
+    expect(s.went).toEqual(["pay"]);
   });
 
   it("lets the question run out after its minute, wherever it is, and nothing pays any more", () => {
-    const put: BuyAtWrist[] = [];
-    const s = stand(true, { wrist: (q) => void put.push(q) });
+    const { arm } = forearm();
+    const s = stand(true, { arm: () => arm });
     s.open({ is: "pay", asks });
     s.wait(BUY_CARD.lasts - 1);
     expect(s.card.showing).toBe("pay");
@@ -392,32 +482,75 @@ describe("pressing it", () => {
     expect([s.card.showing, s.went]).toEqual(["ran-out", ["ran-out"]]);
     expect(words(thing, { is: "ran-out" })).toContain("Nothing was paid.");
     s.card.close();
-    // Forty seconds at the stand leave twenty at the wrist.
+    // Forty seconds at the stand leave twenty on the arm.
     s.open({ is: "pay", asks });
     s.wait(40_000);
     s.camera.position.z = 20;
     s.wait(16);
     s.wait(BUY_CARD.lasts - 40_000 - 17);
-    expect(put[0]!.ready()).toBe(true);
+    expect(s.card.onArm).not.toBeNull();
     s.wait(1);
-    expect([put[0]!.answer("pay"), s.went]).toEqual([false, ["ran-out", "ran-out"]]);
+    expect([s.card.onArm, s.went]).toEqual([null, ["ran-out", "ran-out"]]);
   });
 
-  it("is a no out of VR while the question is at the wrist, and nothing once the page has closed it", () => {
+  it("is a no out of VR while the question is on their arm, and nothing once the page has closed it", () => {
     let flat = false;
-    const put: BuyAtWrist[] = [];
-    const s = stand(true, { flat: () => flat, wrist: (q) => void put.push(q) });
-    const ask = () => s.card.open(thing, new THREE.Vector3(), { is: "pay", asks }, (p) => void s.went.push(p), { wrist: true });
-    ask();
+    const { arm } = forearm();
+    const s = stand(true, { flat: () => flat, arm: () => arm });
+    askOnArm(s);
     s.wait(5000);
     flat = true;
     s.wait(16);
-    expect([s.went, put[0]!.answer("pay")]).toEqual([["no"], false]);
+    expect([s.went, s.card.onArm]).toEqual([["no"], null]);
     flat = false;
-    ask();
+    askOnArm(s);
     s.card.close();
     s.wait(5000);
-    expect([s.went, put[1]!.answer("no")]).toEqual([["no"], false]);
+    expect([s.went, s.card.onArm, arm.lent]).toEqual([["no"], null, [BUY_CARD.worn, null, BUY_CARD.worn, null]]);
+  });
+
+  it("counts the time of \"It's yours\" only while the page is in front, and begins it as they are back", () => {
+    let front = false;
+    const s = stand(true, { flat: () => true, inFront: () => front });
+    s.open({ is: "yours", where: "In your hand." });
+    s.wait(60_000);
+    expect(s.card.showing).toBe("yours");
+    front = true;
+    s.wait(BUY_CARD.stays - 1);
+    expect(s.card.showing).toBe("yours");
+    s.wait(1);
+    expect(s.card.showing).toBeNull();
+  });
+
+  it("answers no once from the card that says it is asking on a page of its own, and leads back there as often as they like", () => {
+    const s = stand(true, { flat: () => true });
+    s.open({ is: "asking", who: "BitLogin" });
+    s.wait(BUY_CARD.settles);
+    for (const id of ["reopen", "reopen", "no", "no", "reopen"] as BuyPress[]) s.panels.press(`${s.card.panel!.id}:body#${id}`);
+    expect(s.went).toEqual(["reopen", "reopen", "no"]);
+  });
+
+  it("keeps the menu's lines back from the question until it is theirs, and not at a price or while nobody knows", () => {
+    let held = 0;
+    const { arm } = forearm();
+    const s = stand(true, { arm: () => arm, hush: () => (held++, () => void held--) });
+    const at = (show: BuyShow) => (s.card.showing ? s.card.show(show) : s.open(show), held);
+    expect([at({ is: "sale" }), at({ is: "pay", asks }), at({ is: "paying" }), at({ is: "paid" }), at({ is: "yours", where: "In your hand." })]).toEqual([0, 1, 1, 1, 1]);
+    s.wait(BUY_CARD.stays);
+    expect([s.card.showing, held]).toEqual([null, 0]);
+    askOnArm(s);
+    expect(held).toBe(1);
+    s.card.close();
+    expect([held, at({ is: "no-answer" })]).toEqual([0, 0]);
+  });
+
+  it("tells somebody who has walked on in a line that is heard and felt as the card is", () => {
+    const lines: string[] = [];
+    const s = stand(true, { say: (w) => void lines.push(w) });
+    s.card.tell("Little trefoil is yours.", { good: true });
+    s.card.tell("10 seconds left", { buzz: true });
+    s.card.tell("Your try is over.");
+    expect([lines, s.heard]).toEqual([["Little trefoil is yours.", "10 seconds left", "Your try is over."], ["notice", "buzz", "buzz"]]);
   });
 
   it("puts away that it is theirs after six seconds, or a step away, and never that there was no answer", () => {
@@ -439,7 +572,7 @@ describe("pressing it", () => {
 
   it("keeps that it is theirs until they have seen it, and while a ray is on its button", () => {
     const s = stand();
-    s.open({ is: "paid", then: "In your hand" });
+    s.open({ is: "paid" });
     s.camera.rotation.y = Math.PI;
     s.card.show({ is: "yours", where: "In your hand" });
     s.wait(60_000);
@@ -454,12 +587,15 @@ describe("pressing it", () => {
     expect(s.card.showing).toBeNull();
   });
 
-  it("keeps the question where it is on a page with no menu for the wrist", () => {
-    const s = stand();
-    s.open({ is: "pay", asks });
-    s.camera.position.z = 20;
-    s.wait(16);
-    expect(s.card.showing).toBe("pay");
+  it("keeps the question where it is on a page that says no arm, and for somebody without hands or controllers", () => {
+    const { arm } = forearm();
+    arm.has = false;
+    for (const s of [stand(), stand(true, { arm: () => arm })]) {
+      s.open({ is: "pay", asks });
+      s.camera.position.z = 20;
+      s.wait(16);
+      expect([s.card.showing, s.card.onArm]).toEqual(["pay", null]);
+    }
   });
 
   it("begins the wait before Pay only once the card is in view", () => {
@@ -503,7 +639,7 @@ describe("pressing it", () => {
 
   it("is heard and felt once as the thing becomes theirs", () => {
     const s = stand();
-    s.open({ is: "paid", then: "In your hand" });
+    s.open({ is: "paid" });
     expect(s.heard).toEqual([]);
     s.card.show({ is: "yours", where: "In your hand" });
     s.card.show({ is: "yours", where: "In your hand, and in your Bag" });
@@ -556,13 +692,6 @@ describe("pressing it", () => {
     expect(told).toEqual(["a", null]);
   });
 
-  it("puts the thing's sign back when a question goes straight to the wrist", () => {
-    const s = stand(true, { clear: (at) => Math.abs(Math.abs(at.x) - 0.5) > 0.06 || at.z > 1.7, wrist: () => {} });
-    s.open({ is: "pay", asks });
-    expect(s.card.showing).toBeNull();
-    expect(s.sign.object.visible).toBe(true);
-  });
-
   it("waits anew before Pay when the question itself changes", () => {
     const s = stand();
     s.open({ is: "pay", asks });
@@ -580,12 +709,12 @@ describe("pressing it", () => {
   });
 
   it("answers no for a question at the wrist when another thing's question comes", () => {
-    const put: BuyAtWrist[] = [];
-    const s = stand(true, { wrist: (q) => void put.push(q) });
-    s.card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "pay", asks }, (p) => void s.went.push(p), { wrist: true });
+    const { arm } = forearm();
+    const s = stand(true, { arm: () => arm });
+    askOnArm(s);
     s.wait(BUY_CARD.waits + 10);
     s.card.open({ ...thing, name: "Lantern" }, new THREE.Vector3(1, 1, 0), { is: "pay", asks: { ...asks, title: "Lantern" } }, () => {});
-    expect([s.card.showing, put[0]!.ready(), s.went.join()]).toEqual(["pay", false, "no"]);
+    expect([s.card.showing, s.card.onArm, s.went.join()]).toEqual(["pay", null, "no"]);
   });
 
   it("waits anew before Buy as the price changes, and not as anything else does", () => {
@@ -617,7 +746,7 @@ describe("pressing it", () => {
 
   it("never turns an answer into a no: neither what is under way, nor a yes nobody took up yet", () => {
     const lantern = (s: ReturnType<typeof stand>) => s.card.open({ ...thing, name: "Lantern" }, new THREE.Vector3(1, 1, 0), { is: "sale" }, () => {});
-    for (const now of [{ is: "paying" }, { is: "paid", then: "In your hand" }, { is: "no-answer" }, { is: "looking" }, { is: "yours", where: "In your hand" }] as BuyShow[]) {
+    for (const now of [{ is: "paying" }, { is: "paid" }, { is: "no-answer" }, { is: "looking" }, { is: "yours", where: "In your hand" }] as BuyShow[]) {
       const s = stand();
       s.open({ is: "pay", asks });
       s.wait(BUY_CARD.waits);
@@ -627,7 +756,8 @@ describe("pressing it", () => {
       expect([now.is, ...s.went]).toEqual([now.is, "pay"]);
     }
     let flat = false;
-    const s = stand(true, { flat: () => flat, wrist: () => expect.fail("it was answered") });
+    const { arm } = forearm();
+    const s = stand(true, { flat: () => flat, arm: () => arm });
     s.open({ is: "pay", asks });
     s.wait(BUY_CARD.waits);
     const pay = s.rayAt("pay");
@@ -638,20 +768,19 @@ describe("pressing it", () => {
     flat = true;
     s.wait(16);
     lantern(s);
-    expect(s.went).toEqual(["pay"]);
+    expect([s.went, arm.lent]).toEqual([["pay"], []]);
   });
 
-  it("keeps a question at the wrist by another thing's card, until they buy that one", () => {
-    const put: BuyAtWrist[] = [];
-    const s = stand(true, { wrist: (q) => void put.push(q) });
-    const at = new THREE.Vector3(0.4, 1.2, 0);
-    s.card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "pay", asks }, (p) => void s.went.push(p), { wrist: true });
-    s.card.open({ ...thing, name: "Lantern" }, at, { is: "sale" }, (p) => void s.went.push(`${p}` as BuyPress, "look"));
+  it("keeps a question on their arm by another thing's card, until they buy that one", () => {
+    const { arm } = forearm();
+    const s = stand(true, { arm: () => arm });
+    askOnArm(s);
+    s.card.open({ ...thing, name: "Lantern" }, new THREE.Vector3(0.4, 1.2, 0), { is: "sale" }, (p) => void s.went.push(`${p}` as BuyPress, "look"));
     s.wait(BUY_CARD.waits);
-    expect([s.card.showing, put[0]!.ready(), s.went]).toEqual(["sale", true, []]);
+    expect([s.card.showing, !!s.card.onArm, s.went]).toEqual(["sale", true, []]);
     s.press(s.rayAt("buy"));
     // The first is refused before the second is asked for.
-    expect([put[0]!.ready(), put[0]!.answer("pay"), s.went]).toEqual([false, false, ["no", "buy", "look"]]);
+    expect([s.card.onArm, s.went]).toEqual([null, ["no", "buy", "look"]]);
   });
 
   it("keeps the next card, whatever the page of the one before does as it hears no", () => {
@@ -665,12 +794,12 @@ describe("pressing it", () => {
     expect([s.went, s.card.showing, s.panels.list().length]).toEqual([["no"], "pay", 1]);
   });
 
-  it("goes on with one question for the same thing, at the wrist and back on the card", () => {
-    const put: BuyAtWrist[] = [];
-    const s = stand(true, { wrist: (q) => void put.push(q) });
-    s.card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "pay", asks }, (p) => void s.went.push(p), { wrist: true });
+  it("goes on with one question for the same thing, on their arm and back on the card", () => {
+    const { arm } = forearm();
+    const s = stand(true, { arm: () => arm });
+    askOnArm(s);
     s.wait(BUY_CARD.waits);
     s.open({ is: "pay", asks });
-    expect([s.card.showing, put[0]!.ready(), s.went]).toEqual(["pay", false, []]);
+    expect([s.card.showing, s.card.onArm, s.went, s.panels.list().length]).toEqual(["pay", null, [], 1]);
   });
 });

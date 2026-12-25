@@ -10,10 +10,13 @@ const asks = { who: "BitLogin", title: "Little trefoil", about: "Sold by Ada", t
 const tipAsks = { who: "BitLogin", title: "A tip for Ada", about: "All of it goes to Ada", total: "You send 100 sats", lines: ["and at most 2 to send it"], yes: "Send 100 sats", no: "Don't send" };
 const shows: BuyShow[] = [
   { is: "sale", tries: true }, { is: "sale" }, { is: "trying", left: 42, of: 60 }, { is: "tried", more: 2 }, { is: "tried", more: 0 }, { is: "pay", asks },
-  { is: "paying" }, { is: "paying", late: true }, { is: "paid", then: "In your hand" }, { is: "yours", where: "In your hand. You'll find it again under Yours." }, { is: "yours", where: "In your Bag. You'll find it again under Yours.", does: "Wear it" }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" },
-  { is: "looking" }, { is: "no-payment" }, { is: "paused" }, { is: "over", most: "1,000 sats" }, { is: "tip", to: "Ada", sums: [21, 100, 500] }, { is: "pay", asks: tipAsks }, { is: "tipped", to: "Ada", sats: 100 }, { is: "asking", who: "BitLogin" }, { is: "asking", who: "BitLogin", out: true }, { is: "ran-out" },
+  { is: "paying" }, { is: "paying", late: true }, { is: "paid" }, { is: "yours", where: "In your hand. You'll find it again under Yours." }, { is: "yours", where: "In your Bag. You'll find it again under Yours.", does: "Wear it" }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" },
+  { is: "looking" }, { is: "not-paid" }, { is: "paused" }, { is: "over", most: "1,000 sats" }, { is: "tip", to: "Ada", sums: [21, 100, 500] }, { is: "pay", asks: tipAsks }, { is: "tipped", to: "Ada", sats: 100 }, { is: "asking", who: "BitLogin" }, { is: "asking", who: "BitLogin", out: true }, { is: "ran-out" },
   { is: "pay", asks: { ...asks, about: "Sold by npub1qqqqq…zyxw", total: "You pay 300 sats", lines: ["900 sats in all, 600 paid already", "and at most 10 to send it"], yes: "Pay 300 sats" } },
+  { is: "sale", tries: true, unpaid: true }, { is: "trying", left: 42, of: 60, safe: "Paper lantern" }, { is: "yours", where: "In your Bag.", does: "Hold it", shows: true }, { is: "no-answer", sent: "300 sats", looks: true },
 ];
+const jar: BuyThing = { name: "Tip jar", price: "", tip: { to: "Ada", sats: 100 } };
+const tips: BuyShow[] = [{ is: "asking", who: "BitLogin" }, { is: "asking", who: "BitLogin", out: true }, { is: "paying" }, { is: "ran-out" }, { is: "no-answer" }, { is: "looking" }, { is: "not-paid" }];
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 document.body.style.margin = "0";
@@ -38,9 +41,24 @@ const panels = createPanels({ scene, camera });
 let time = 0;
 let flat = true;
 let free: "left" | "right" | undefined;
+/** A left forearm turned up, as the console finds it (arm-up.ts), 45 cm from the eyes and below them; or hanging down. */
+let armUp = false;
+const lent: (number | null)[] = [];
+const arm = {
+  get at() {
+    if (!armUp) return null;
+    const foot = camera.localToWorld(new THREE.Vector3(-0.02, -0.2, -0.4));
+    const face = camera.position.clone().sub(foot).normalize();
+    const right = new THREE.Vector3(0, 1, 0).cross(face).normalize();
+    return { foot: foot.toArray(), right: right.toArray(), up: face.clone().cross(right).toArray(), face: face.toArray() };
+  },
+  side: "left" as const,
+  has: true,
+  lend: (wide: number | null) => void lent.push(wide),
+};
 const went: BuyPress[] = [];
 const heard: string[] = [];
-const card = createBuyCard({ panels, camera, flat: () => flat, free: () => free, pretend: true, now: () => time, sounds: { play: (cue) => void heard.push(cue) }, buzz: (s, ms) => void heard.push(`buzz ${s} ${ms}`) });
+const card = createBuyCard({ panels, camera, flat: () => flat, free: () => free, arm: () => arm, pretend: true, now: () => time, sounds: { play: (cue) => void heard.push(cue) }, buzz: (s, ms, hand) => void heard.push(`buzz ${s} ${ms}${hand ? ` ${hand}` : ""}`) });
 const signs = [createPriceSign({ name: thing.name, mark: { is: "costs", price: thing.price }, lines: ["Made by Ada"] })];
 signs[0]!.object.position.set(0, 1.42, 0);
 scene.add(signs[0]!.object);
@@ -71,7 +89,7 @@ addEventListener("pointermove", (e) => {
 });
 
 const page = {
-  shows, went, heard, card, camera, panels, BUY_CARD,
+  shows, went, heard, lent, card, camera, panels, BUY_CARD,
   /** Stand `far` from the thing, `side` metres to its right, and look at it, or level where `level`. */
   stand(far: number, o: { side?: number; fov?: number; level?: boolean; eye?: number } = {}) {
     camera.fov = o.fov ?? 70;
@@ -113,12 +131,22 @@ const page = {
     knot.position.set(...at);
     draw();
   },
+  /** The question straight to the arm, which is up or not. */
+  onArm(up: boolean) {
+    flat = false;
+    armUp = up;
+    const opened = card.open(thing, knot.position, { is: "pay", asks }, (p) => void went.push(p), { sign: signs[0]!, wrist: true });
+    draw();
+    return opened;
+  },
+  arm: (up: boolean) => ((armUp = up), draw()),
   /** Where a button is on the page now. */
   at(id: BuyPress) {
-    const L = card.layout;
+    const L = card.onArm?.layout ?? card.layout;
+    const panel = card.onArm?.panel ?? card.panel;
     const b = L?.buttons.find((x) => x.id === id);
-    if (!L || !b || !card.panel) return null;
-    const p = card.panel.group.localToWorld(new THREE.Vector3((b.x + b.w / 2) / L.width - 0.5, (0.5 - (b.y + b.h / 2) / L.height) * (L.height / L.width), 0)).project(camera);
+    if (!L || !b || !panel) return null;
+    const p = panel.group.localToWorld(new THREE.Vector3((b.x + b.w / 2) / L.width - 0.5, (0.5 - (b.y + b.h / 2) / L.height) * (L.height / L.width), 0)).project(camera);
     return [((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight] as const;
   },
   /** The card's corners on the page, and its foot in the world. */
@@ -133,10 +161,10 @@ const page = {
   sheet() {
     renderer.domElement.remove();
     document.body.style.cssText = "margin:0;background:#33475c;display:flex;flex-wrap:wrap;gap:16px;padding:16px;align-items:flex-start";
-    for (const s of shows) {
+    for (const [t, s] of [...shows.map((s) => [thing, s] as const), ...tips.map((s) => [jar, s] as const)]) {
       const c = document.createElement("canvas");
       const g = c.getContext("2d")!;
-      const L = layBuyCard(buyCardSpec(thing, s, true), (t, f) => ((g.font = f), g.measureText(t).width));
+      const L = layBuyCard(buyCardSpec(t, s, true), (t, f) => ((g.font = f), g.measureText(t).width));
       Object.assign(c, { width: L.width * BUY_CARD.scale, height: L.height * BUY_CARD.scale });
       c.style.cssText = `width:${L.width}px;height:${L.height}px`;
       drawBuyCard(g, L, () => false);

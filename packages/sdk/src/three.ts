@@ -931,7 +931,7 @@ export { createFrameGuard, FRAME_GUARD_SAYS, WORLD_PART_STOPPED, type FrameGuard
 export { worldPlay, WORLD_BODIES_MOST, type WorldBody, type WorldLanded, type WorldPlay } from "./world-play.js";
 export { handsOff, heardPad, keepHandsOff } from "./hands-off.js";
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
-export { BUY_CARD, BUY_PRETEND, buyCardPlace, buyCardSpec, buyQuestion, createBuyCard, type BuyAtWrist, type BuyCard, type BuyCardOptions, type BuyCardOver, type BuyPress, type BuyQuestion, type BuyShow, type BuyThing } from "./buy-card.js";
+export { BUY_CARD, BUY_PRETEND, buyCardPlace, buyCardSpec, buyQuestion, createBuyCard, type BuyCard, type BuyCardOptions, type BuyCardOver, type BuyPress, type BuyQuestion, type BuyShow, type BuyThing } from "./buy-card.js";
 export { createPriceSign, markWords, PRICE_SIGN, type PriceMark, type PriceSign, type PriceSignSays } from "./price-sign.js";
 export { addPanelControls, createPanels, type Panel, type PanelButton, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";

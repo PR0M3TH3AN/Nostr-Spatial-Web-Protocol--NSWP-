@@ -796,7 +796,7 @@ for a home: it needs the visitor's signer, which a world is never given.
 ### A price on a thing, and the card that sells it
 
 **Closed, like all selling, while `SELLING_OPEN` is false:** the card then opens only as `pretend`, for a trial of the cards
-themselves, and each one says "Pretend sats. Nothing is paid."
+themselves, and each one says "Pretend sats. None of yours are used."
 
 ```js
 import { createBuyCard, createPriceSign } from "nswp-sdk/three";
@@ -805,7 +805,8 @@ const sign = createPriceSign({ name: "Little trefoil", mark: { is: "costs", pric
 sign.object.position.set(0, 1.42, 0);   // its foot: it grows upwards
 scene.add(sign.object);
 
-const card = createBuyCard({ panels, camera, flat: () => !renderer.xr.isPresenting, cover: () => controls.cover(), sounds });
+const card = createBuyCard({ panels, camera, flat: () => !renderer.xr.isPresenting, cover: () => controls.cover(), sounds,
+  arm: () => xrConsole.forearm, hush: () => controls.holdSays(), say: (words) => controls.say(words, undefined, { now: true, large: true }) });
 card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Yours to keep" }, thing.position,
   { is: "sale", tries: true }, (press) => { /* "buy": have the sign-in address ask; in a headset card.show({ is: "pay", asks }) */ }, { sign });
 // each frame:   card.update();
@@ -820,24 +821,40 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
   start and end of the seller's key where there is no name), both sums where part is paid already, and any warning. It gives null
   for what the card can't say whole: leave that to the menu. It lasts a minute; then the card says "Time ran out. Nothing was paid."
   and the page hears "ran-out". **On a flat screen the card ends at "Buy":** the question stands on the address's own page, and the card
-  says "BitLogin is asking" (`{ is: "asking", who: "BitLogin" }`; a `pay` shown there becomes that). The same for somebody in a
-  headset who chose to step out to that address each time, with a way there: `{ is: "asking", who: "BitLogin", out: true }`, and
-  "flat" is the press.
-- **The wrist is the question's second way** (`wrist: ({ asks, ready, answer }) => {}`): the page puts it in its menu, draws "Pay"
-  only while `ready()`, and gives the press to `answer`. Asked for where `clear` finds no free place beside the thing, once they are
-  more than 3 m from the question, and for a purchase begun in the menu (`{ wrist: true }` as the card is opened). `wristAt` says
-  where the menu shows it: the 0.9 seconds begin again as it comes into view there. Tell the menu when `ready()` changes
-  (`controls.signal`), and take the question out of it at the next press.
+  says "BitLogin is asking" (`{ is: "asking", who: "BitLogin" }`; a `pay` shown there becomes that). "reopen", its "Open BitLogin
+  again", brings that page back in front of a window somebody lost behind the world. "no" is a real no: tell that address, so that it
+  stops asking. Where it is closed without an answer and says that nothing was paid, show `{ is: "sale", unpaid: true }`: the price
+  again, with "Nothing was paid." The same for somebody in a headset who chose to step out to that address each time, with a way
+  there: `{ is: "asking", who: "BitLogin", out: true }`, and "flat" is the press.
+- **Their arm is the question's second place** (`arm: () => xrConsole.forearm`): the same card with the same words and buttons, on the
+  forearm they turn up, where the menu would be. The menu gives way for as long: no tabs and no bar round a question about sats.
+  It goes there where `clear` finds no free place beside the thing, once they are more than 3 m from the question, and for a
+  purchase begun in the menu (`{ wrist: true }` as the card is opened). That arm is buzzed, and the thing's sign says "BitLogin asks.
+  Look at your wrist." in place of its price (a sign of your own: give it `tells(words | null)`). With the arm down, nothing hangs in
+  front of them. The 0.9 seconds before "Pay" begin as they can read it there. Without hands or controllers it stays at the thing.
   Walking away pays nothing and refuses nothing. Out of VR before an answer is a "no".
 - **One question at a time.** Opening another thing's card over an unanswered question gives that question's page a "no", so that
-  whoever asked stops asking. A question at the wrist stays while they look at another thing, and hears "no" as they press "Buy" there
+  whoever asked stops asking. A question on their arm stays while they look at another thing, and hears "no" as they press "Buy" there
   or as that thing's question comes. After their answer it never does: "Paying…" stays what it is.
-- **What a press means:** "buy": look for an order they began before, then have that address ask. "buy-again", the "Buy" beside
-  "Look again" on "No payment seen": go on with the order there is and have that address ask again, never a new order. "pay" comes only from its question.
-- **"It's yours"** says where the thing is and where they find it again: "In your hand. You'll find it again under Yours." It goes by
-  itself after six seconds, or as they step away, and the page hears "close".
-- **No answer after paying:** this never goes by itself. Remember it at the thing, and open the card there with `{ is: "no-answer" }` until it is known,
-  also when they closed the card or walked away and came back. "Buy" there meanwhile could make a second order.
+- **What a press means:** "buy": look for an order they began before, then have that address ask. "buy-again", the "Buy" on
+  "Not paid": go on with the order there is and have that address ask again, never a new order. "pay" comes only from its question.
+- **"It's yours"** says where the thing is, and names the place where they find it again by what its button is called: "In your hand.
+  It's under Bought here in the menu." With `shows: true` it has "Show me", which is the press "where": open that place. It goes by
+  itself after six seconds, or as they step away, and the page hears "close". On a flat screen the six seconds count only while your
+  page is in front: they may still be at the sign-in address's.
+- **Somebody who has walked on** gets a line in place of the card: `card.tell("Paper lantern is yours. It's on its stand.", { good: true })`,
+  in large letters, heard and felt as "It's yours" is. `{ buzz: true }` only buzzes, for "10 seconds left" of a try.
+- **After "Pay" the card says only what is true.** With no answer that is `{ is: "no-answer" }`, "We don't know yet": it has "Look again"
+  and never a "Buy", which could make a second payment. `sent` is what they paid now, where part was paid before; `looks: true` adds
+  "We keep looking. You can walk on.", only where your page does look again by itself. It never goes by itself: remember it at the thing, say it
+  on its sign, and open the card there with it until it is known, also when they closed it and came back. "Not paid. Your sats are
+  still yours." (`not-paid`), with a "Buy", is for the sign-in address's certain word alone, never for a time that ran out.
+- **A tip is the same card:** give the thing `tip: { to: "Ada", sats: 100 }` once a sum is chosen, and each card says "A tip for Ada ·
+  100 sats". Don't show the three sums again before it is known whether the last tip went.
+- **A thing they try** (`{ is: "trying", left, of, safe }`): `presence.holdOwn(thing, how, { back: true })` gives back what they held as the
+  try ends, and its `before` says what that is, for the card's "Your paper lantern is safe. You get it back after."
+- **The menu's own lines wait** (`hush: () => controls.holdSays()`) from the question until "It's yours" has gone, and are said then. What
+  somebody needs at once is said all the same: `controls.say(words, undefined, { now: true })`.
 - **It stands still** from the first press to the last, and "Pay" is where "Buy" was. What buys or pays can't be pressed for
   the card's first 0.9 seconds in view, and is drawn waiting so long, so nobody pays by pressing twice in haste. Where the price or the
   question changes while the card is up, the 0.9 seconds begin again, and so does the question's minute.

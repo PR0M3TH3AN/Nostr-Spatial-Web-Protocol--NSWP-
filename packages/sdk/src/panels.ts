@@ -90,6 +90,11 @@ export interface Panel {
   setPinned(on: boolean): void;
   /** A page's own picture (`custom`) has another shape now: as wide as before, its lower edge where it was. */
   reshape(aspect: number): void;
+  /**
+   * On a forearm now, as the menu is there: drawn over the room, whatever is nearer, and under the hands. The way to it is
+   * shown from the other hand. Null: hanging in the room, as before.
+   */
+  wear(arm: "left" | "right" | null): void;
   close(): void;
 }
 
@@ -245,6 +250,9 @@ function barTexture(title: string, ink: string): THREE.CanvasTexture {
 
 // ---------------------------------------------------------------------- panels
 
+/** The narrowest a page's own bare card is, in metres: on a forearm it is near the eyes. */
+const BARE_LEAST = 0.1;
+
 interface Live extends Panel {
   record: PanelRecord | null; // null when it isn't kept
   body: THREE.Mesh;
@@ -259,6 +267,8 @@ interface Live extends Panel {
   /** The shader's own copy of how much of the dark parts is left. */
   dark: { value: number };
   pinAt: V3 | null;
+  /** The arm it is on (`wear`). */
+  worn: "left" | "right" | null;
   release?: () => void;
   blobUrl?: string;
 }
@@ -358,7 +368,7 @@ export function createPanels(o: PanelsOptions): Panels {
       p.group.rotation.set((place.pitch ?? now.pitch) * DEG, (place.yaw ?? now.yaw) * DEG, 0, "YXZ");
     }
     if (place.width !== undefined) {
-      p.width = Math.min(PANEL_LIMITS.maxWidth, Math.max(PANEL_LIMITS.minWidth, place.width));
+      p.width = Math.min(PANEL_LIMITS.maxWidth, Math.max(isBare(p) ? BARE_LEAST : PANEL_LIMITS.minWidth, place.width));
       layout(p);
     }
   };
@@ -372,7 +382,9 @@ export function createPanels(o: PanelsOptions): Panels {
     material.transparent = !solid;
     material.depthWrite = solid;
     p.dark.value = p.seeThrough.dark;
-    p.body.renderOrder = solid ? 0 : 2;
+    // On an arm, where the menu comes in the order of drawing (`MENU_ORDER`, console.ts).
+    material.depthTest = !p.worn;
+    p.body.renderOrder = p.worn ? 30 : solid ? 0 : 2;
     // The slab behind the picture would show through it. A see-through panel is its picture and its bar.
     const frame = p.group.getObjectByName("frame");
     if (frame) frame.visible = solid;
@@ -507,6 +519,7 @@ export function createPanels(o: PanelsOptions): Panels {
       width: source.kind === "note" ? 0.8 : 1.1,
       ready: false,
       held: false,
+      worn: null,
       seeThrough: cleanLook(opts.look),
       dark,
       pinAt: null,
@@ -543,6 +556,11 @@ export function createPanels(o: PanelsOptions): Panels {
         const now = group.localToWorld(new THREE.Vector3(0, -0.5 / p.aspect, 0));
         group.position.add(foot.sub(now));
         group.updateMatrixWorld(true);
+      },
+      wear(arm) {
+        if (arm === p.worn) return;
+        p.worn = arm;
+        applyLook(p);
       },
       close: () => close(p),
     };
@@ -659,7 +677,7 @@ export function createPanels(o: PanelsOptions): Panels {
 
   // ------------------------------------------------------------- interaction
   /** Those up now: with the panels hidden, only the bare ones. */
-  const upNow = () => [...live.values()].filter((p) => root.visible || isBare(p));
+  const upNow = () => [...live.values()].filter((p) => (root.visible || isBare(p)) && p.group.visible);
   const targets = () => upNow().flatMap((p) => (isBare(p) ? [p.body] : [p.body, ...(p.held ? [] : [p.bar]), ...p.buttons.values()]));
   let aimed: string | null = null;
   let pointed: { name: string; x: number; y: number } | null = null;
@@ -770,7 +788,7 @@ export function createPanels(o: PanelsOptions): Panels {
         if (!isBare(p)) for (const [part, mesh] of p.buttons) all.push(whole(mesh, part === "close"));
         // A video's picture plays and pauses it, and a world's own may take a press; a note or a picture is only looked at.
         const named = namedOn(p);
-        if (named.length) all.push({ surface: p.body, width: 1, height: 1, boxes: named.map(({ careful, ...b }) => ({ ...b, id: `${p.body.name}#${b.id}`, ...(careful === false ? {} : { careful: true }) })), menu: false });
+        if (named.length) all.push({ surface: p.body, width: 1, height: 1, boxes: named.map(({ careful, ...b }) => ({ ...b, id: `${p.body.name}#${b.id}`, ...(careful === false ? {} : { careful: true }) })), menu: !!p.worn, ...(p.worn ? { worn: p.worn } : {}) });
         else if (p.video || (p.source.kind === "custom" && p.source.onPress)) all.push(whole(p.body));
       }
       return all;

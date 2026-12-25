@@ -242,6 +242,23 @@ export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?
   return { wrist, elbow, top, seen, out, edge, aside, tiles, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
 }
 
+/** The visitor's forearms, for a card that is up on one in the menu's place (buy-card.ts). The console has it (`XrConsole.forearm`). */
+export interface Forearm {
+  /** Where the menu lies on the forearm turned up to the eyes now (`ArmPlace.menu`), or null while none is. */
+  readonly at: ArmPlace["menu"] | null;
+  /** The arm it is on, or was last, or the left before any was turned up: the one to buzz. */
+  readonly side: "left" | "right";
+  /** Whether they have hands or controllers at all: without, there is no arm to look at. */
+  readonly has: boolean;
+  /**
+   * While it is lent, the arm is that card's alone: the menu is put away with its tiles, and doesn't come up. What asked
+   * for it meanwhile is opened as the arm is given back. The arm is found also where the menu on it is turned off. `wide`
+   * is how wide the card is, in metres: it goes where the open menu would with a bar as wide, clear of the fingers. Null
+   * gives the arm back.
+   */
+  lend(wide: number | null): void;
+}
+
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */
 export const FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 /** Where it is kept that it was said, so it is said once. */

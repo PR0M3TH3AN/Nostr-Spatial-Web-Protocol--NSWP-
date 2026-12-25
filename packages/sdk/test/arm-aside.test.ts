@@ -131,7 +131,7 @@ async function worn(side: "left" | "right", keys: number, arm: Arm) {
     const along = [0.27, 0.38, 0.5, 0.62, 0.73].map((u) => mesh.localToWorld(new THREE.Vector3(w.min.x + (w.max.x - w.min.x) * u, w.max.y - 0.012, 0)));
     return { at: along[2]!.clone().sub(middle("nswp-arch")).dot(up), hidden: along.filter(hidden).length };
   };
-  return { con, pose, measure, middle, line };
+  return { con, controls, pose, measure, middle, line };
 }
 const ALL = { mount: "wrist", arch: 100, world: 100, eyes: "open,world", keys: 100, seen: true };
 
@@ -180,6 +180,41 @@ describe("the open menu on the side of the hand that presses", () => {
         expect(got.at, `${side} ${arm}`).toBeGreaterThan(0);
         expect(got.at, `${side} ${arm}`).toBeLessThan(0.04);
       }
+  });
+
+  it("gives its place to a card: nothing of the menu is on the arm or comes up, and what asked for it does afterwards", async () => {
+    for (const side of ["left", "right"] as const) {
+      const w = await worn(side, 4, PALM_UP(0.1));
+      const { con } = w;
+      const names = ["nswp-arch", "nswp-world-tile"];
+      const tiles = () => names.map((n) => con.group.getObjectByName(n)!.visible);
+      const at = { ...con.forearm.at! };
+      expect([con.open, con.forearm.has, con.forearm.side, tiles()]).toEqual([true, true, side, [true, true]]);
+      con.forearm.lend(0.27);
+      w.pose(PALM_UP(0.1));
+      expect([con.open, tiles()]).toEqual([false, [false, false]]);
+      // The arm is there as before, and the card's lower edge ends beside the wrist, clear of the fingers.
+      const { foot, right } = con.forearm.at!;
+      expect(new THREE.Vector3(...foot).distanceTo(new THREE.Vector3(...at.foot))).toBeLessThan(0.2);
+      const wrist = new THREE.Vector3().setFromMatrixPosition(gripOf(PALM_UP(0.1), side));
+      const ends = [-0.135, 0.135].map((x) => new THREE.Vector3(...foot).addScaledVector(new THREE.Vector3(...right), x).distanceTo(wrist));
+      expect(Math.min(...ends)).toBeLessThan(0.13);
+      expect(Math.abs(ends[0]! - ends[1]!)).toBeGreaterThan(0.1);
+      con.press("open");
+      con.press("world");
+      w.controls.signal("show:travel");
+      w.pose(PALM_UP(0.1));
+      expect(con.open).toBe(false);
+      con.forearm.lend(null);
+      w.pose(PALM_UP(0.1));
+      expect([con.open, con.describe().mount, tiles()]).toEqual([true, "wrist", [true, true]]);
+      // Hanging down, it is no arm to read from: neither the menu's nor a card's.
+      con.press("open");
+      con.forearm.lend(0.27);
+      w.pose([0.25, -0.85, 0, 0, -80, 0], 3);
+      expect(con.forearm.at).toBeNull();
+      expect(con.forearm.side).toBe(side);
+    }
   });
 
   it("doesn't slide while it is open: not as the bar grows, nor as the arm turns and comes back", async () => {

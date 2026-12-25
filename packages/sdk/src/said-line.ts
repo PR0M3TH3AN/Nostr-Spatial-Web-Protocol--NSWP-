@@ -60,6 +60,8 @@ const SHARP = 2;
 const PAD = [10, 14] as const;
 const TEXT = 15;
 const LINE = TEXT * LOOK.text.line;
+/** The same for a line said `large` (`SayHow`): at least as large to the eye as the small letters of the card that sells (buy-card.ts). */
+export const SAID_LARGE = 21;
 
 export interface SaidLine {
   object: THREE.Mesh;
@@ -128,6 +130,8 @@ export function createSaidLine(controls: Controls): SaidLine {
   /** The rest of the words, behind More, and whether More has been pressed. */
   let more = "";
   let opened = false;
+  /** Its letters, and a row of them. */
+  let [letters, lineHigh] = [TEXT, LINE];
   /** How much of the plane's height the painted box takes, from its top: 0 to 1. */
   let painted = 1;
   /** Where the word More can be pressed, in parts of the plane from its top left. */
@@ -153,7 +157,7 @@ export function createSaidLine(controls: Controls): SaidLine {
     const c = canvas.getContext("2d")!;
     c.setTransform(SHARP, 0, 0, SHARP, 0, 0);
     c.clearRect(0, 0, SAID_LINE.px, canvas.height / SHARP);
-    c.font = `500 ${TEXT}px ${LOOK.text.family}`;
+    c.font = `500 ${letters}px ${LOOK.text.family}`;
     const room = SAID_LINE.px - 2 * PAD[1] - 4;
     const rows: string[] = [];
     let line = "";
@@ -180,7 +184,7 @@ export function createSaidLine(controls: Controls): SaidLine {
     }
     const widest = Math.max(...rows.map((r) => c.measureText(r).width));
     const w = Math.min(SAID_LINE.px, widest + 2 * PAD[1] + 4);
-    const h = PAD[0] * 2 + rows.length * LINE;
+    const h = PAD[0] * 2 + rows.length * lineHigh;
     painted = h / (canvas.height / SHARP);
     // Hung from its top, in the middle: a short line is a short box, a long one wraps downward.
     const x = (SAID_LINE.px - w) / 2;
@@ -200,27 +204,27 @@ export function createSaidLine(controls: Controls): SaidLine {
     c.fillStyle = t.ink;
     c.textBaseline = "middle";
     rows.forEach((r, i) => {
-      const y = PAD[0] + LINE * (i + 0.5);
+      const y = PAD[0] + lineHigh * (i + 0.5);
       const tail = asks && i === rows.length - 1 && r.endsWith("More");
       const head = tail ? r.slice(0, -4) : r;
       c.fillStyle = t.ink;
       c.fillText(head, x + PAD[1] + 4, y);
       if (!tail) return;
       const at = x + PAD[1] + 4 + c.measureText(head).width;
-      c.font = `700 ${TEXT}px ${LOOK.text.family}`;
+      c.font = `700 ${letters}px ${LOOK.text.family}`;
       c.fillStyle = t.accent;
       c.fillText("More", at, y);
       const wide = c.measureText("More").width;
-      c.fillRect(at, y + TEXT * 0.55, wide, 1.5);
-      const [left, top] = [at - MORE_ROUND, y - LINE / 2 - MORE_ROUND];
+      c.fillRect(at, y + letters * 0.55, wide, 1.5);
+      const [left, top] = [at - MORE_ROUND, y - lineHigh / 2 - MORE_ROUND];
       const high = canvas.height / SHARP;
-      moreAt = { x: left / SAID_LINE.px, y: Math.max(0, top / high), w: (wide + 2 * MORE_ROUND) / SAID_LINE.px, h: (LINE + 2 * MORE_ROUND) / high };
-      c.font = `500 ${TEXT}px ${LOOK.text.family}`;
+      moreAt = { x: left / SAID_LINE.px, y: Math.max(0, top / high), w: (wide + 2 * MORE_ROUND) / SAID_LINE.px, h: (lineHigh + 2 * MORE_ROUND) / high };
+      c.font = `500 ${letters}px ${LOOK.text.family}`;
     });
     texture.needsUpdate = true;
   };
 
-  controls.onSay((text, rest) => {
+  controls.onSay((text, rest, how) => {
     const next = String(text ?? "").trim();
     if (!next) return;
     // The newest in place of the last: where it is, if one is up.
@@ -229,6 +233,8 @@ export function createSaidLine(controls: Controls): SaidLine {
     words = next;
     more = String(rest ?? "").trim();
     opened = false;
+    letters = how?.large ? SAID_LARGE : TEXT;
+    lineHigh = letters * LOOK.text.line;
     // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
     until = now() + sayStays(sayWhole(next, more)) / 1000;
     paint();

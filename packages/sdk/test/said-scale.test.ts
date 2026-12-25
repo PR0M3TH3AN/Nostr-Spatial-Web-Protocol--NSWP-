@@ -2,7 +2,8 @@ import { expect, it, vi } from "vitest";
 import { Euler, Group, Quaternion, Vector3, Raycaster } from "three";
 import { createControls } from "../src/ui/model.js";
 import { boardPoint } from "../src/menu-aim.js";
-import { createSaidLine, SAID_LINE } from "../src/said-line.js";
+import { BUY_CARD } from "../src/buy-card.js";
+import { createSaidLine, SAID_LARGE, SAID_LINE } from "../src/said-line.js";
 
 it("keeps a terrain warning readable and its More target aligned across wrist and table scales", () => {
   const controls = createControls({ title: "Forge" });
@@ -87,5 +88,24 @@ it("a line too long for its rows still ends in the word to press", () => {
     const { x, w, y, h } = line.board()!.boxes[0]!;
     expect(x + w).toBeLessThanOrEqual(1);
     expect(y + h).toBeLessThan(1);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("a line said large has letters no smaller to the eye than a card's smallest, on all its rows", () => {
+  const controls = createControls({ title: "Grove" });
+  const at: number[] = [];
+  const canvases: { height: number }[] = [];
+  const context = new Proxy({ font: "", measureText: (s: string) => ({ width: s.length * 11 }), fillText: (_s: string, _x: number, y: number) => void at.push(y) } as Record<string | symbol, unknown>, {
+    get: (target, key) => (key in target ? target[key] : () => {}),
+  });
+  vi.stubGlobal("document", { createElement: () => (canvases.push({ height: 0 }), Object.assign(canvases.at(-1)!, { getContext: () => context })) });
+  try {
+    createSaidLine(controls);
+    controls.say("Paper lantern is yours. It's on its stand, and in the menu, under Bought here, for as long as you are here.", undefined, { large: true });
+    expect(at.length).toBeGreaterThan(1);
+    expect(at.at(-1)! + SAID_LARGE / 2).toBeLessThan(canvases[0]!.height / 2);
+    // Of the card at the thing (buy-card.ts) and of the line, as seen from where each is.
+    const line = (SAID_LARGE / SAID_LINE.px) * (SAID_LINE.wide / SAID_LINE.ahead);
+    expect(line).toBeGreaterThanOrEqual((BUY_CARD.size.small / BUY_CARD.width) * (BUY_CARD.metres / Math.hypot(BUY_CARD.ahead, BUY_CARD.aside, BUY_CARD.under)));
   } finally { vi.unstubAllGlobals(); }
 });

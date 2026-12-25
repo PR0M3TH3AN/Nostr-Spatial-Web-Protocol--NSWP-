@@ -26,6 +26,18 @@ describe("the price sign", () => {
     sign.dispose();
   });
 
+  it("says something else in place of its price for a while, and then what is true of it by then", () => {
+    const sign = createPriceSign({ name: "Little trefoil", mark: { is: "costs", price: "900 sats" }, lines: ["Made by Ada"] });
+    said = [];
+    sign.tells("BitLogin asks. Look at your wrist.");
+    expect(said).toEqual(["Little trefoil", "BitLogin asks.", "Look at your wrist."]);
+    sign.says({ name: "Little trefoil", mark: { is: "yours" } });
+    said = [];
+    sign.tells(null);
+    expect(said).toEqual(["Little trefoil", "Yours"]);
+    sign.dispose();
+  });
+
   it("cuts a name too long for it, and is never wider than it may be", () => {
     const sign = createPriceSign({ name: "x".repeat(300) });
     expect(said[0]).toMatch(/^x+…$/);

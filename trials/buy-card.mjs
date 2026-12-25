@@ -5,6 +5,8 @@
 //     comes does nothing, and the one after it pays;
 //   - on a flat screen no "Pay" of the card's: it says that the sign-in address is asking;
 //   - the card stands still from the first to the last, all of it on the page, and beside the thing where there is room;
+//   - on their arm the question is the same card, alone, over the room; with the arm down there is nothing in front of
+//     them, and the thing's sign says where to look;
 //   - "It's yours" is heard and felt once;
 //   - its buttons are at least 6 cm high in a headset, and it stands to the side of the hand that is free;
 //   - pictures of every card and sign, to SHOTS/buy-card/, to look at.
@@ -132,6 +134,20 @@ for (const [name, viewport, more] of [["desk", { width: 1280, height: 720 }, {}]
   check("headset: the second press, on the same spot, pays", (await page.evaluate(() => trial.went.join())) === "buy,pay", await page.evaluate(() => trial.went));
   await page.evaluate(() => (trial.show(trial.shows[9]), trial.after(400)));
   await v.shot("headset-4-yours");
+  // On their arm. Down first: nothing stands in front of them, and the sign over the thing says where it is.
+  await page.evaluate(() => (trial.card.close(), (trial.went.length = trial.heard.length = 0), trial.stand(3.5, { fov: 60, level: true }), trial.onArm(false), trial.after(3000)));
+  check("headset: with the arm down nothing of the question is up", await page.evaluate(() => trial.card.onArm && !trial.card.onArm.panel.group.visible && trial.card.showing === null && trial.signUp()));
+  check("headset: that arm alone is buzzed, and is the card's", (await page.evaluate(() => [trial.heard.join(), trial.lent.join()].join("; "))) === "buzz 0.5 80 left; 0.27", await page.evaluate(() => [trial.heard, trial.lent]));
+  await v.shot("headset-5-arm-down");
+  await page.evaluate(() => (trial.arm(true), trial.after(100)));
+  await v.shot("headset-5-on-the-arm-waiting");
+  const pay = await page.evaluate(() => trial.at("pay"));
+  await page.mouse.click(pay[0], pay[1]);
+  check("headset: on the arm too, nothing is paid in haste", (await page.evaluate(() => trial.went.length)) === 0, await page.evaluate(() => trial.went));
+  await page.evaluate(() => trial.after(850));
+  await v.shot("headset-5-on-the-arm");
+  await page.mouse.click(pay[0], pay[1]);
+  check("headset: on the arm one press pays, and the arm is the menu's again", (await page.evaluate(() => [trial.went.join(), trial.lent.join(), trial.card.onArm].join("; "))) === "pay; 0.27,; ", await page.evaluate(() => [trial.went, trial.lent]));
   await v.end();
 }
 {

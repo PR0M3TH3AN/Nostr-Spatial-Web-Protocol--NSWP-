@@ -12,18 +12,25 @@
  *  - Nothing that pays or buys can be pressed for the first 0.9 seconds after it appears, and it is drawn waiting so long:
  *    nobody pays by pressing twice in haste.
  *  - It opens to the side of a hand that holds nothing, clear of the thing and of walls.
+ *  - After "Pay" it says only what is true. "We don't know yet" never has a "Buy"; "Not paid" has one, and is said only on
+ *    the sign-in address's certain word, never because no answer came in time.
  *  - The question is drawn here only in a headset. On a flat screen it stands on the sign-in address's own page, and the
- *    card says that it is asking there: never a "Pay" of the world's own.
- *  - In a headset the question is never lost: with no room beside the thing, and for somebody who walks away from it, it
- *    goes to the menu at the wrist (`wrist`). Walking away pays nothing and refuses nothing. It is in one place at a time.
+ *    card says that it is asking there, with the way back to that page and a "Don't buy" that is a no: never a "Pay" of
+ *    the world's own.
+ *  - In a headset the question is never lost: with no room beside the thing, and for somebody who walks away from it, the
+ *    same card stands on the forearm they look at, alone, in the menu's place (`arm`). With no forearm turned up nothing
+ *    stands in front of them: the thing's sign says where to look, and that arm buzzes. Walking away pays nothing and
+ *    refuses nothing. It is in one place at a time.
  *  - One question at a time. One they leave for another thing's hears "no", once, and never after they answered it.
  *  - A question or a price that changes while it stands there is a new one: its 0.9 seconds and its minute begin again.
  *  - The question lasts a minute, as the sign-in address keeps it. Then "Pay" goes, and the card says that time ran out.
- *  - "It's yours" goes by itself. "No answer just now" never does.
+ *  - "It's yours" goes by itself, once it has been in front of them for six seconds. "We don't know yet" never does.
+ *  - From the question until "It's yours" has gone, the menu's own lines wait (`hush`).
  *  - While the kit's `SELLING_OPEN` is false it opens only as `pretend`, and says so on every card.
  */
 import * as THREE from "three";
 import { SELLING_OPEN, shortNpub, type VrConfirm } from "@nswp/core";
+import type { Forearm } from "./arm-up.js";
 import type { Measure } from "./menu-drawing.js";
 import type { Panel, Panels } from "./panels.js";
 import { markIcon } from "./price-sign.js";
@@ -43,6 +50,8 @@ export interface BuyThing {
   term?: string;
   /** Its maker's own line about it. */
   words?: string;
+  /** A tip, once its sum is chosen: whom it goes to and how much. Nothing of it is bought, so no card of it has a "Buy". */
+  tip?: { to: string; sats: number };
 }
 
 /**
@@ -85,9 +94,14 @@ export function buyQuestion(c: VrConfirm, who = "BitLogin"): BuyQuestion | null 
 
 export type BuyShow =
   /** Come near it: the price, "Buy", and "Try it" where it can be tried. */
-  | { is: "sale"; tries?: boolean }
-  /** In the hand for a minute, seen by nobody else. */
-  | { is: "trying"; left: number; of: number }
+  | {
+      is: "sale";
+      tries?: boolean;
+      /** Back at the price from a question that ended without an answer (its window closed): "Nothing was paid." Only once the sign-in address has said so. */
+      unpaid?: true;
+    }
+  /** In the hand for a minute, seen by nobody else. `safe`: what they held before, by its name or `true` where it has none: they get it back. */
+  | { is: "trying"; left: number; of: number; safe?: string | true }
   | { is: "tried"; more: number }
   /** The question, in a headset. Shown on a flat screen it becomes `asking`. */
   | { is: "pay"; asks: BuyQuestion }
@@ -98,21 +112,23 @@ export type BuyShow =
   /** `late`: with a way to walk on. The card says it by itself after `BUY_CARD.late`, should no answer come. */
   | { is: "paying"; late?: boolean }
   /** The sats have certainly gone, and the receipt is on its way. */
-  | { is: "paid"; then: string }
+  | { is: "paid" }
   /**
-   * Said only once its receipt was checked. `where`: where it is now, and where they find it again ("In your hand. You'll
-   * find it again under Yours."). It goes by itself after `BUY_CARD.stays`, or as they step away.
+   * Said only once its receipt was checked. `where`: where it is now, by the name its button has today ("In your Bag.").
+   * `shows`: with "Show me", which opens that place. It goes by itself after `BUY_CARD.stays`, or as they step away.
    */
-  | { is: "yours"; where: string; does?: string }
+  | { is: "yours"; where: string; does?: string; shows?: true }
   /** Theirs from before. */
   | { is: "owned"; keeps: string; does?: string }
   /**
    * Nobody knows whether it was paid. This stands at the thing until it is known, also when they closed it or walked on
-   * and come back: never "sale" meanwhile, whose "Buy" could make a second order.
+   * and come back: never "sale" meanwhile, whose "Buy" could make a second order. `sent`: what they pressed Pay for,
+   * where that isn't the whole price. `looks`: only where the page goes on looking by itself.
    */
-  | { is: "no-answer" }
+  | { is: "no-answer"; sent?: string; looks?: true }
   | { is: "looking" }
-  | { is: "no-payment" }
+  /** Certainly not paid: the sign-in address said so. Never after a time that ran out. */
+  | { is: "not-paid" }
   | { is: "paused" }
   /** Dearer than they let themselves pay in VR. */
   | { is: "over"; most: string }
@@ -122,9 +138,11 @@ export type BuyShow =
 
 /**
  * What was pressed. "buy": look for an order they began before, then have the sign-in address ask. "buy-again", after
- * "No payment seen": go on with the order there is, never a new one. "pay" comes only from that address's own question. "ran-out" and, after "It's yours", "close" also come by themselves.
+ * "Not paid": go on with the order there is, never a new one. "pay" comes only from that address's own question. "no" is
+ * a no to it, also from the card that says it is asking on a page of its own; "reopen" is the way back to that page.
+ * "where": open the place it is in. "ran-out" and, after "It's yours", "close" also come by themselves.
  */
-export type BuyPress = "ran-out" | "try" | "buy" | "buy-again" | "stop" | "pay" | "no" | "close" | "use" | "look" | "flat" | "walk-on" | `sum-${number}`;
+export type BuyPress = "ran-out" | "try" | "buy" | "buy-again" | "stop" | "pay" | "no" | "close" | "use" | "where" | "look" | "flat" | "reopen" | "walk-on" | `sum-${number}`;
 
 type BuyTone = "accent" | "good" | "wait" | "calm" | "asks";
 export interface BuyButton {
@@ -138,7 +156,6 @@ type BuyPart =
   | { is: "text"; words: string; size: "title" | "total" | "text" | "small"; soft?: true; tone?: true; clock?: string; whole?: true }
   | { is: "price"; words: string }
   | { is: "bar"; share: number }
-  | { is: "steps"; steps: readonly { words: string; at: "done" | "now" | "then" }[] }
   | { is: "buttons"; buttons: readonly BuyButton[] };
 export interface BuyCardSpec {
   tone: BuyTone;
@@ -148,9 +165,11 @@ export interface BuyCardSpec {
 }
 
 /** Said at the foot of every card while nothing is sold: the money in it isn't money. */
-export const BUY_PRETEND = "Pretend sats. Nothing is paid.";
+export const BUY_PRETEND = "Pretend sats. None of yours are used.";
 
 const buySats = (n: number) => `${n.toLocaleString("en-US")} sat${n === 1 ? "" : "s"}`;
+/** "Paper lantern" within a sentence: "paper lantern". A name with other capitals stays as it is. */
+const buyLower = (name: string) => (name.slice(1) === name.slice(1).toLowerCase() ? name.charAt(0).toLowerCase() + name.slice(1) : name);
 const buyClock = (s: number) => `${Math.floor(Math.max(0, Math.ceil(s)) / 60)}:${String(Math.max(0, Math.ceil(s)) % 60).padStart(2, "0")} left`;
 
 /** What the card says and offers, for what is going on: words and buttons, nothing drawn. */
@@ -161,14 +180,16 @@ export function buyCardSpec(t: BuyThing, show: BuyShow, pretend = false): BuyCar
   const row = (...buttons: BuyButton[]): BuyPart => ({ is: "buttons", buttons });
   const b = (id: BuyPress, label: string, more: { main?: true; spends?: true } = {}): BuyButton => ({ id, label, ...more });
   const buy = (label: string) => b("buy", label, { main: true, spends: true });
-  const priced = `${t.name} · ${t.price}`;
+  const priced = t.tip ? `A tip for ${t.tip.to} · ${buySats(t.tip.sats)}` : t.price ? `${t.name} · ${t.price}` : t.name;
+  const sells = !!t.price && !t.tip;
+  const no = t.tip ? "Don't send" : "Don't buy";
   const made = t.maker ? [soft(`Made by ${t.maker}`)] : [];
   const card = (tone: BuyTone, ...parts: BuyPart[]): BuyCardSpec => ({ tone, parts: [...parts, ...(pretend ? [soft(BUY_PRETEND)] : [])] });
   switch (show.is) {
     case "sale":
-      return { ...card("accent", title(t.name), ...made, ...(t.words ? [text(t.words)] : []), { is: "price", words: t.price }, ...(t.term ? [soft(t.term)] : []), row(show.tries ? b("try", "Try it") : b("close", "Close"), buy("Buy"))), ...(show.tries ? { cross: true as const } : {}) };
+      return { ...card("accent", title(t.name), ...made, ...(show.unpaid ? [text("Nothing was paid.")] : t.words ? [text(t.words)] : []), { is: "price", words: t.price }, ...(t.term ? [soft(t.term)] : []), row(show.tries ? b("try", "Try it") : b("close", "Close"), buy("Buy"))), ...(show.tries ? { cross: true as const } : {}) };
     case "trying":
-      return card("calm", title("Trying it", true, buyClock(show.left)), { is: "bar", share: Math.min(1, Math.max(0, show.left / Math.max(1, show.of))) }, text(`${t.name}. Only you see it.`), row(b("stop", "Stop"), buy(`Buy ${t.price}`)));
+      return card("calm", title("Trying it", true, buyClock(show.left)), { is: "bar", share: Math.min(1, Math.max(0, show.left / Math.max(1, show.of))) }, text(`${t.name}. Only you see it.`), ...(show.safe ? [soft(`${show.safe === true ? "What you held" : `Your ${buyLower(show.safe)}`} is safe. You get it back after.`)] : []), row(b("stop", "Stop"), buy(`Buy ${t.price}`)));
     case "tried":
       return card("calm", title(show.more ? "That was your try" : "Tried three times today", true), soft(priced), text(show.more ? `You can try it ${show.more === 1 ? "once" : show.more === 2 ? "twice" : `${show.more} times`} more today.` : "Buy it to keep it."), row(b("close", "Close"), buy("Buy")));
     case "pay": {
@@ -176,23 +197,30 @@ export function buyCardSpec(t: BuyThing, show: BuyShow, pretend = false): BuyCar
       return card("asks", soft(`${q.who} asks`), title(q.title), ...(q.about ? [soft(q.about)] : []), ...(q.warning ? [{ ...text(q.warning), whole: true } as BuyPart] : []), { is: "text", words: q.total, size: "total" }, ...(q.lines ?? []).map(soft), row(b("no", q.no), b("pay", q.yes, { main: true, spends: true })));
     }
     case "asking":
-      return card("asks", title(`${show.who} is asking`), ...(t.price ? [soft(priced)] : [soft(t.name)]), text(`Answer on ${show.who}'s own page. Nothing is paid before you say yes there.`), row(b("close", "Close"), ...(show.out ? [b("flat", "Go to the flat screen", { main: true })] : [])));
+      return card("asks", title(`${show.who} is asking`), soft(priced), text(`Answer on ${show.who}'s own page. Nothing is paid before you say yes there.`), row(b("no", no), show.out ? b("flat", "Go to the flat screen", { main: true }) : b("reopen", `Open ${show.who} again`, { main: true })));
     case "ran-out":
-      return card("calm", title("Time ran out", true), soft(t.price ? priced : t.name), text("Nothing was paid."), row(b("close", "Close"), ...(t.price ? [buy("Buy")] : [])));
+      return card("calm", title("Time ran out", true), soft(priced), text("Nothing was paid."), row(b("close", "Close"), ...(sells ? [buy("Buy")] : [])));
     case "paying":
-      return card("wait", title("Paying…", true), soft(priced), { is: "steps", steps: [{ words: "Paying…", at: "now" }, { words: "Getting your receipt", at: "then" }] }, soft(show.late ? "You can walk on. Don't pay again." : "Don't pay again."), ...(show.late ? [row(b("walk-on", "Walk on"))] : []));
+      return card("wait", title("Paying…", true), soft(priced), text(show.late ? "Nothing more to press. You can walk on." : "Nothing more to press."), ...(show.late ? [row(b("walk-on", "Walk on"))] : []));
     case "paid":
-      return card("wait", title("Paid", true), soft(priced), { is: "steps", steps: [{ words: "Your sats have gone", at: "done" }, { words: "Getting your receipt…", at: "now" }, { words: show.then, at: "then" }] }, soft("You can walk on. Don't pay again."), row(b("walk-on", "Walk on")));
+      return card("wait", title("Paid", true), soft(priced), text("Getting your receipt…"), soft("Nothing more to press. You can walk on."), row(b("walk-on", "Walk on")));
     case "yours":
-      return card("good", title("It's yours", true), text(t.term ? `${t.name} · ${t.term.charAt(0).toLowerCase()}${t.term.slice(1)}` : t.name), soft(show.where), row(b("close", "Close"), ...(show.does ? [b("use", show.does, { main: true })] : [])));
+      return card("good", title("It's yours", true), text(t.term ? `${t.name} · ${t.term.charAt(0).toLowerCase()}${t.term.slice(1)}` : t.name), soft(show.where), row(b("close", "Close"), ...(show.shows ? [b("where", "Show me", show.does ? {} : { main: true })] : []), ...(show.does ? [b("use", show.does, { main: true })] : [])));
     case "owned":
       return card("good", title(t.name), ...made, text(show.keeps), row(b("close", "Close"), ...(show.does ? [b("use", show.does, { main: true })] : [])));
     case "no-answer":
-      return card("calm", title("No answer just now", true), soft(priced), text("If you already paid, it still counts: don't pay again."), row(b("close", "Close"), b("look", "Look again", { main: true })));
+      return card(
+        "calm",
+        title("We don't know yet", true),
+        soft(priced),
+        text(t.tip ? `We can't see yet whether your ${buySats(t.tip.sats)} went to ${t.tip.to}. Don't send them again.` : `You pressed Pay, but we can't see yet whether your ${show.sent ?? t.price} went. Don't pay again. If they went, it's yours.`),
+        ...(show.looks ? [soft("We keep looking. You can walk on.")] : []),
+        row(b("close", "Close"), b("look", "Look again", { main: true })),
+      );
     case "looking":
       return card("calm", title("Looking…", true), soft(priced), text("One moment."), row(b("close", "Close")));
-    case "no-payment":
-      return card("calm", title("No payment seen", true), soft(priced), text("We looked and see no payment yet. If your wallet says it's paid, don't pay again: look again in a minute."), row(b("buy-again", "Buy", { spends: true }), b("look", "Look again", { main: true })));
+    case "not-paid":
+      return card("calm", title("Not paid", true), soft(priced), text("Your sats are still yours."), row(b("close", "Close"), ...(sells ? [b("buy-again", "Buy", { main: true, spends: true })] : [])));
     case "paused":
       return card("calm", title("Not on sale right now", true), soft(t.name), text("It may be back later."), row(b("close", "Close")));
     case "over":
@@ -222,6 +250,8 @@ export const BUY_CARD = {
   size: { title: 27, total: 25, text: 19, small: 17, price: 24, button: 19 },
   /** Metres: how wide in a headset, how far ahead, how far under the eyes its middle is, and how far to the side of the thing. */
   metres: 0.6,
+  /** The same on a forearm, half as far from the eyes: its words are at least as large to them there. */
+  worn: 0.27,
   ahead: 1.1,
   under: 0.12,
   aside: 0.47,
@@ -245,6 +275,8 @@ export const BUY_CARD = {
   settles: 300,
   /** The buzz of "It's yours" (strength, ms). */
   buzz: [0.7, 120] as readonly [number, number],
+  /** The buzz in the arm to look at, and for a line about their purchase or their try. */
+  calls: [0.5, 80] as readonly [number, number],
   colours: {
     accent: "#58c7f0", good: "#3ddc91", wait: "#f3b04c", calm: "#8cc4ff", asks: "#6a55b8",
     glass: "rgba(9, 16, 22, 0.96)", asksGlass: "rgba(24, 18, 38, 0.97)", ink: "#eaf2f4", soft: "#a9babf", asksSoft: "#c7bdf0",
@@ -334,7 +366,7 @@ export function layBuyCard(spec: BuyCardSpec, measure: Measure): BuyCardLayout {
     const size = part.is === "text" ? part.size : part.is === "price" ? "price" : "text";
     const lh = buyLine(size);
     const clockW = part.is === "text" && part.clock ? measure(part.clock, buyFont("small")) + 12 : 0;
-    const lines = part.is === "text" ? buyLines(measure, part.words, part.size, inner - clockW - (y < P + cross - 6 ? cross - 6 : 0), part.whole) : part.is === "price" ? [part.words] : part.is === "steps" ? part.steps.map((s) => s.words) : [];
+    const lines = part.is === "text" ? buyLines(measure, part.words, part.size, inner - clockW - (y < P + cross - 6 ? cross - 6 : 0), part.whole) : part.is === "price" ? [part.words] : [];
     const h = part.is === "bar" ? 10 : lines.length * lh;
     parts.push({ part, x: P, y, w: inner, h, lines });
     y += h;
@@ -388,24 +420,6 @@ export function drawBuyCard(g: BuyPen, L: BuyCardLayout, waiting: (b: BuyButton)
     } else if (part.is === "bar") {
       box(p.x, p.y, p.w, p.h, p.h / 2, C.button, undefined, 0);
       if (part.share > 0.03) box(p.x, p.y, p.w * part.share, p.h, p.h / 2, tone, undefined, 0);
-    } else if (part.is === "steps") {
-      const lh = buyLine("text");
-      part.steps.forEach((s, i) => {
-        const y = p.y + (i + 0.5) * lh;
-        g.beginPath();
-        g.arc(p.x + 9, y, 8, 0, Math.PI * 2);
-        g.lineWidth = 2;
-        g.strokeStyle = g.fillStyle = s.at === "done" ? C.good : s.at === "now" ? tone : C.edge;
-        if (s.at === "done") g.fill();
-        else g.stroke();
-        if (s.at === "done") {
-          g.strokeStyle = C.onMain;
-          markIcon(g, "tick", p.x + 3, y - 6, 12);
-        }
-        g.font = s.at === "now" ? buyFont("button") : buyFont("text");
-        g.fillStyle = s.at === "then" ? softInk : C.ink;
-        g.fillText(s.words, p.x + 28, y);
-      });
     }
   }
   for (const b of L.buttons) {
@@ -555,19 +569,26 @@ export interface BuyCardOptions {
   /** In a headset: whether a spot of the world is free of walls. The card opens where it is. */
   clear?: (at: THREE.Vector3) => boolean;
   /**
-   * The question's second way in a headset, the menu at the wrist: where there is no free place beside the thing, once
-   * they have walked away from it, and for what they began there. The card is gone by then. Take it out of the menu at the next
-   * press the page is told of. Left out, the question stays on the card.
+   * The question's second place in a headset, their forearm: `() => xrConsole.forearm`. It stands there where there is no
+   * free place beside the thing, once they have walked away from it, and for what they began in the menu there. Left out,
+   * or for somebody with no hands to see, the question stays at the thing.
    */
-  wrist?: (question: BuyAtWrist) => void;
-  /** Where the menu shows that question, or null while it doesn't: the wait before "Pay" begins as it comes into view. */
-  wristAt?: () => THREE.Vector3 | null;
+  arm?: () => Forearm | null | undefined;
   /** What the menu's bars cover of a flat page: `() => controls.cover()`. */
   cover?: () => { top: number; bottom: number };
+  /** Keep the menu's own lines back while a purchase is up: `() => controls.holdSays()`. It returns how to let go. */
+  hush?: () => () => void;
+  /** Say a line about the purchase, for `tell`: `(words) => controls.say(words, undefined, { now: true, large: true })`. */
+  say?: (words: string) => void;
+  /**
+   * On a flat screen: whether this page is in front of them, not behind the sign-in address's own. "It's yours" goes
+   * after its six seconds there only. Left out, the page is in sight and has the focus.
+   */
+  inFront?: () => boolean;
   /** The page's sounds: "It's yours" is heard. */
   sounds?: { play(cue: "notice"): void };
-  /** A buzz in the hand that pressed, or both. */
-  buzz?: (strength: number, ms: number) => void;
+  /** A buzz in that hand, or in both. */
+  buzz?: (strength: number, ms: number, hand?: "left" | "right") => void;
   /** A trial of the cards themselves: they open while selling is shut, and each says that its sats are pretend. */
   pretend?: boolean;
   /** Milliseconds, for a test. */
@@ -575,31 +596,30 @@ export interface BuyCardOptions {
   measure?: Measure;
 }
 
-/** The question while it is in the menu at the wrist. */
-export interface BuyAtWrist {
-  asks: BuyQuestion;
-  /** Whether "Pay" can be pressed yet: draw it only then. */
-  ready(): boolean;
-  /** Their press. False where it isn't taken: too soon, or no longer asked. */
-  answer(press: "pay" | "no"): boolean;
-}
-
 export interface BuyCardOver {
-  /** The question straight to the wrist: the purchase was begun in the menu there. */
+  /** The question straight to the forearm: the purchase was begun in the menu there. */
   wrist?: true;
-  /** The thing's own price sign: away while the card says the same beside it, and back when the card goes. */
-  sign?: { readonly object: THREE.Object3D };
+  /**
+   * The thing's own price sign (`createPriceSign`): away while the card says the same beside it, and back when the card
+   * goes. While the question is on their arm it says so in place of the price.
+   */
+  sign?: { readonly object: THREE.Object3D; tells?(words: string | null): void };
 }
 
 export interface BuyCard {
   /**
    * Open it at a thing, or go on where it is open: at the same thing it stays where it stands. A question still
-   * unanswered on another thing's card hears "no" first. One at the wrist hears it as another thing's question comes, or as
+   * unanswered on another thing's card hears "no" first. One on the arm hears it as another thing's question comes, or as
    * they press what buys that other thing.
    */
   open(thing: BuyThing, at: THREE.Vector3, show: BuyShow, onPress: (press: BuyPress) => void, more?: BuyCardOver): boolean;
   /** What to show now. Nothing where it isn't open. */
   show(show: BuyShow): void;
+  /**
+   * A line about their purchase or their try, for somebody who has walked on from the card: in large letters, and never
+   * kept back. `good`: heard and felt as the card's "It's yours" is. `buzz`: only felt, for "10 seconds left".
+   */
+  tell(words: string, how?: { good?: true; buzz?: true }): void;
   close(): void;
   /** Each frame. */
   update(): void;
@@ -607,32 +627,89 @@ export interface BuyCard {
   readonly panel: Panel | null;
   /** What is drawn, for a test to read. */
   readonly layout: BuyCardLayout | null;
+  /** The question while it is on their arm, whether or not that arm is turned up now; else null. */
+  readonly onArm: { readonly panel: Panel; readonly layout: BuyCardLayout; readonly seen: boolean } | null;
   dispose(): void;
 }
 
-export function createBuyCard(o: BuyCardOptions): BuyCard {
-  const now = o.now ?? (() => performance.now());
+/** Something about sats is under way while one of these is up: the menu's own lines wait. */
+const BUY_UNDER_WAY: ReadonlySet<BuyShow["is"]> = new Set<BuyShow["is"]>(["pay", "asking", "looking", "paying", "paid", "yours", "tipped", "over"]);
+
+/** A canvas the tallest card fits on, and its picture. */
+function buyFace(): { g: BuyPen | null; texture: THREE.CanvasTexture } {
   const [cw, ch] = [BUY_CARD.width * BUY_CARD.scale, BUY_CARD.tallest * BUY_CARD.scale];
   const canvas: HTMLCanvasElement | OffscreenCanvas | null =
     typeof OffscreenCanvas === "function" ? new OffscreenCanvas(cw, ch) : typeof document !== "undefined" ? Object.assign(document.createElement("canvas"), { width: cw, height: ch }) : null;
-  const g = (canvas?.getContext("2d") ?? null) as BuyPen | null;
-  const measure: Measure = o.measure ?? ((t, f) => (g ? ((g.font = f), g.measureText(t).width) : t.length * Number.parseFloat(f.split(" ")[1]!) * 0.5));
   const texture = new THREE.CanvasTexture(canvas as never);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  let up: { panel: Panel; thing: BuyThing; at: THREE.Vector3; show: BuyShow; layout: BuyCardLayout; said: string; stake: string; since: number; waited: boolean; seen: boolean; beside: boolean; until: number; from: THREE.Vector3; lit: BuyPress | null; answered: boolean; onPress: (press: BuyPress) => void } | null = null;
+  return { g: (canvas?.getContext("2d") ?? null) as BuyPen | null, texture };
+}
+
+/** Paint a card on its face, which shows as much of the canvas as this one is high. */
+function paintBuyFace(face: ReturnType<typeof buyFace>, layout: BuyCardLayout, waiting: (b: BuyButton) => boolean, lit: BuyPress | null): void {
+  if (face.g) drawBuyCard(face.g, layout, waiting, lit);
+  const share = layout.height / BUY_CARD.tallest;
+  face.texture.repeat.set(1, share);
+  face.texture.offset.set(0, 1 - share);
+  face.texture.needsUpdate = true;
+}
+
+/** A card's buttons as its panel is told of them. */
+const buyBoxes = (L: BuyCardLayout, waits: (b: BuyButton) => boolean) =>
+  L.buttons.map((b) => ({ id: b.id, x: b.x / L.width, y: b.y / L.height, w: b.w / L.width, h: b.h / L.height, careful: !!b.spends, ...(b.spends && waits(b) ? { off: true } : {}) }));
+const buyButtonAt = (L: BuyCardLayout, x: number, y: number) => L.buttons.find((q) => x * L.width >= q.x && x * L.width <= q.x + q.w && y * L.height >= q.y && y * L.height <= q.y + q.h);
+
+export function createBuyCard(o: BuyCardOptions): BuyCard {
+  const now = o.now ?? (() => performance.now());
+  const face = buyFace();
+  const { g } = face;
+  const measure: Measure = o.measure ?? ((t, f) => (g ? ((g.font = f), g.measureText(t).width) : t.length * Number.parseFloat(f.split(" ")[1]!) * 0.5));
+  let up: { panel: Panel; thing: BuyThing; at: THREE.Vector3; show: BuyShow; layout: BuyCardLayout; said: string; stake: string; since: number; waited: boolean; seen: boolean; beside: boolean; until: number; from: THREE.Vector3; lit: BuyPress | null; answered: boolean; sign?: BuyCardOver["sign"]; onPress: (press: BuyPress) => void } | null = null;
   const waits = (b: BuyButton) => !!up && ((!!b.spends && !up.seen) || now() - up.since < (b.spends ? BUY_CARD.waits : BUY_CARD.settles));
   /** Whether the card is in front of the eyes. On a flat screen it opens on the screen. */
-  const inView = (at: THREE.Object3D | THREE.Vector3, within: number = BUY_CARD.view) => {
+  const inView = (at: THREE.Object3D, within: number = BUY_CARD.view) => {
     if (o.flat()) return true;
     o.camera.updateWorldMatrix(true, false);
-    const to = ("isVector3" in at ? at.clone() : at.getWorldPosition(new THREE.Vector3())).sub(new THREE.Vector3().setFromMatrixPosition(o.camera.matrixWorld));
+    const to = at.getWorldPosition(new THREE.Vector3()).sub(new THREE.Vector3().setFromMatrixPosition(o.camera.matrixWorld));
     return to.angleTo(new THREE.Vector3(0, 0, -1).transformDirection(o.camera.matrixWorld)) < THREE.MathUtils.degToRad(within);
   };
-  /** The question while it is at the wrist: since when it can be read there, and until when it is asked at all. */
-  let worn: { asks: BuyQuestion; thing: BuyThing; at: THREE.Vector3; since: number | null; until: number; onPress: (press: BuyPress) => void } | null = null;
-  const wornReady = () => !!worn && worn.since !== null && now() - worn.since >= BUY_CARD.waits && now() < worn.until;
+  const inFront = o.inFront ?? (() => typeof document === "undefined" || (document.visibilityState !== "hidden" && (typeof document.hasFocus !== "function" || document.hasFocus())));
   const isAt = (one: { thing: BuyThing; at: THREE.Vector3 }, thing: BuyThing, at: THREE.Vector3) => one.thing.name === thing.name && one.at.distanceTo(at) < 0.01;
+
+  // ---- the menu's lines, kept back while something about sats is up
+  let letGo: (() => void) | null = null;
+  const hush = () => {
+    const wants = !!worn || (!!up && BUY_UNDER_WAY.has(up.show.is));
+    if (wants && !letGo) letGo = o.hush?.() ?? null;
+    else if (!wants && letGo) {
+      const go = letGo;
+      letGo = null;
+      go();
+    }
+  };
+
+  // ---- the question on their arm
+  /** `since`: since when it can be read there, and null while it can't. `until`: until when it is asked at all. */
+  let worn: { asks: BuyQuestion; thing: BuyThing; at: THREE.Vector3; layout: BuyCardLayout; panel: Panel; since: number | null; until: number; waited: boolean; lit: BuyPress | null; moved: number; sign?: BuyCardOver["sign"]; onPress: (press: BuyPress) => void } | null = null;
+  let armFace: ReturnType<typeof buyFace> | null = null;
+  const wornWaits = (b: BuyButton) => !worn || worn.since === null || now() - worn.since < (b.spends ? BUY_CARD.waits : BUY_CARD.settles);
+  const paintWorn = () => {
+    if (!worn || !armFace) return;
+    paintBuyFace(armFace, worn.layout, (b) => !!b.spends && wornWaits(b), worn.lit);
+    worn.waited = worn.layout.buttons.some((b) => b.spends && wornWaits(b));
+  };
+  /** Off the arm, which is the menu's again. */
+  const takeOff = () => {
+    const old = worn;
+    if (!old) return null;
+    worn = null;
+    old.panel.close();
+    old.sign?.tells?.(null);
+    o.arm?.()?.lend(null);
+    return old;
+  };
+  const canWear = () => !o.flat() && !!o.arm?.()?.has;
   let refusing = false;
   /**
    * A question they left for another thing: nothing was paid, and whoever asked stops asking. What its page does with the
@@ -646,29 +723,82 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
       refusing = false;
     }
   };
-  /** Another question comes: the one at the wrist is over. The same thing's goes on in the new one. */
+  /** Another question comes: the one on the arm is over. The same thing's goes on in the new one. */
   const leaveWorn = (thing: BuyThing, at: THREE.Vector3) => {
-    const old = worn;
-    worn = null;
+    const old = takeOff();
     if (old && !isAt(old, thing, at)) refuse(old.onPress);
   };
+  const pressWorn = (x: number, y: number) => {
+    const b = worn && buyButtonAt(worn.layout, x, y);
+    if (!b || wornWaits(b) || now() >= worn!.until) return;
+    const { onPress } = takeOff()!;
+    onPress(b.id);
+    hush();
+  };
+  /** Where it lies on the forearm that is turned up, moving with it, eased, so that a shaky hand doesn't shake it; and out of sight while none is. */
+  const wornFrame = () => {
+    if (!worn) return;
+    const spot = o.arm?.()?.at ?? null;
+    const { group } = worn.panel;
+    const t = now();
+    const step = Math.min(1, ((t - worn.moved) / 1000) * 14);
+    worn.moved = t;
+    if (!spot) {
+      group.visible = false;
+      worn.since = null;
+    } else {
+      const upward = new THREE.Vector3(...spot.up);
+      const half = (BUY_CARD.worn * worn.layout.height) / worn.layout.width / 2;
+      const want = new THREE.Vector3(...spot.foot).addScaledVector(upward, half);
+      const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...spot.right), upward, new THREE.Vector3(...spot.face)));
+      group.position.lerp(want, group.visible ? step : 1);
+      group.quaternion.slerp(turn, group.visible ? step : 1);
+      group.visible = true;
+      worn.panel.wear(o.arm!()!.side);
+      if (worn.since === null && inView(group, BUY_CARD.viewWorn)) {
+        worn.since = t;
+        paintWorn();
+      }
+    }
+    if (worn.waited !== worn.layout.buttons.some((b) => b.spends && wornWaits(b))) paintWorn();
+  };
+  /** The question away from the card and onto their arm, with what is left of its minute. */
+  const toArm = (asks: BuyQuestion, until: number, onPress: (press: BuyPress) => void, thing: BuyThing, at: THREE.Vector3, sign?: BuyCardOver["sign"]) => {
+    up?.panel.close();
+    takeOff();
+    armFace ??= buyFace();
+    const layout = lay(thing, { is: "pay", asks });
+    const panel = o.panels.open(
+      {
+        kind: "custom",
+        title: "Buying",
+        texture: armFace.texture,
+        aspect: layout.width / layout.height,
+        bare: true,
+        onPress: pressWorn,
+        buttons: () => (worn ? buyBoxes(worn.layout, wornWaits) : []),
+        onAim(button) {
+          if (!worn || worn.lit === button) return;
+          worn.lit = button as BuyPress | null;
+          paintWorn();
+        },
+      },
+      { keep: false, place: { position: at.toArray() as [number, number, number], width: BUY_CARD.worn } },
+    );
+    panel.group.visible = false;
+    worn = { asks, thing, at: at.clone(), layout, panel, since: null, until, waited: false, lit: null, moved: now(), ...(sign ? { sign } : {}), onPress };
+    const arm = o.arm!()!;
+    arm.lend(BUY_CARD.worn);
+    paintWorn();
+    sign?.tells?.(`${asks.who} asks. Look at your wrist.`);
+    o.buzz?.(...BUY_CARD.calls, arm.side);
+    wornFrame();
+    hush();
+  };
+
+  // ---- the card at the thing
   /** What a button that buys or pays stands for: with another price or another question it waits anew. */
   const stakes = (thing: BuyThing, show: BuyShow) => JSON.stringify(show.is === "pay" ? show.asks : [thing.price, thing.term]);
-  /** The question away from the card and to the wrist, with what is left of its minute. */
-  const toWrist = (asks: BuyQuestion, until: number, onPress: (press: BuyPress) => void, thing: BuyThing, at: THREE.Vector3) => {
-    up?.panel.close();
-    const mine = (worn = { asks, thing, at: at.clone(), since: o.wristAt ? null : now(), until, onPress });
-    o.wrist!({
-      asks,
-      ready: () => worn === mine && wornReady(),
-      answer(press) {
-        if (worn !== mine || (press === "pay" && !wornReady())) return false;
-        worn = null;
-        onPress(press);
-        return true;
-      },
-    });
-  };
   const head = () => {
     o.camera.updateWorldMatrix(true, false);
     return new THREE.Vector3().setFromMatrixPosition(o.camera.matrixWorld);
@@ -678,31 +808,28 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
   /** Only what spends is drawn waiting: the others' moment is over before anyone sees it. */
   const paint = () => {
     if (!up) return;
-    if (g) drawBuyCard(g, up.layout, (b) => !!b.spends && waits(b), up.lit);
-    // The canvas holds the tallest card: the panel shows as much of it as this one is high.
-    const share = up.layout.height / BUY_CARD.tallest;
-    texture.repeat.set(1, share);
-    texture.offset.set(0, 1 - share);
-    texture.needsUpdate = true;
+    paintBuyFace(face, up.layout, (b) => !!b.spends && waits(b), up.lit);
     up.waited = up.layout.buttons.some((b) => b.spends && waits(b));
   };
   const lay = (thing: BuyThing, show: BuyShow) => layBuyCard(buyCardSpec(thing, show, o.pretend), measure);
-  const felt = (was: BuyShow["is"] | null, is: BuyShow["is"]) => {
-    if (was === is || (is !== "yours" && is !== "tipped")) return;
+  const good = () => {
     o.sounds?.play("notice");
     o.buzz?.(...BUY_CARD.buzz);
   };
+  const felt = (was: BuyShow["is"] | null, is: BuyShow["is"]) => {
+    if (was !== is && (is === "yours" || is === "tipped")) good();
+  };
   const press = (x: number, y: number) => {
     if (!up) return;
-    const [px, py] = [x * up.layout.width, y * up.layout.height];
-    const b = up.layout.buttons.find((q) => px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h);
+    const b = buyButtonAt(up.layout, x, y);
     // Never the click that only brought the mouse back (fps.ts), and never a second press in haste.
     if (!b || waits(b) || (b.spends && takingMouse())) return;
-    if (up.show.is === "pay") {
+    // One answer to a question, here or as the no to the one on the sign-in address's own page.
+    if (up.show.is === "pay" || up.show.is === "asking") {
       if (up.answered) return;
-      up.answered = true;
+      up.answered = up.show.is === "pay" || b.id === "no";
     }
-    // Buying this one: a question for another thing, still at the wrist, is given up for it.
+    // Buying this one: a question for another thing, still on their arm, is given up for it.
     if ((b.spends || b.id.startsWith("sum-")) && worn && !isAt(worn, up.thing, up.at)) leaveWorn(up.thing, up.at);
     const on = up.onPress;
     if (b.id === "close") up.panel.close();
@@ -720,8 +847,8 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
         if (left) refuse(left);
       }
       if (show.is === "pay") leaveWorn(thing, at);
-      if (show.is === "pay" && more.wrist && o.wrist) {
-        toWrist(show.asks, now() + BUY_CARD.lasts, onPress, thing, at);
+      if (show.is === "pay" && more.wrist && canWear()) {
+        toArm(show.asks, now() + BUY_CARD.lasts, onPress, thing, at, more.sign);
         return true;
       }
       if (up) {
@@ -732,13 +859,14 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
       }
       const layout = lay(thing, show);
       const shape = layout.height / layout.width;
-      const free = o.free?.();
+      // On a flat screen what they hold is drawn on the right, unless they changed hands: the card leaves it in sight.
+      const free = o.free?.() ?? (o.flat() ? "left" : undefined);
       const place = buyCardPlace(o.camera, { thing: at, flat: o.flat(), shape, ...(free ? { free } : {}), ...(typeof innerHeight === "number" ? { screen: innerHeight } : {}), ...(o.cover ? { cover: o.cover() } : {}), ...(o.clear ? { clear: o.clear } : {}) });
-      if (show.is === "pay" && !place.beside && o.wrist) {
-        toWrist(show.asks, now() + BUY_CARD.lasts, onPress, thing, at);
+      if (show.is === "pay" && !place.beside && canWear()) {
+        toArm(show.asks, now() + BUY_CARD.lasts, onPress, thing, at, more.sign);
         return true;
       }
-      // Only now: a question gone to the wrist leaves the sign where it is.
+      // Only now: a question gone to their arm leaves the sign where it is.
       const sign = more.sign?.object;
       const signWas = sign?.visible ?? true;
       if (sign) sign.visible = false;
@@ -746,11 +874,11 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
         {
           kind: "custom",
           title: "Buying",
-          texture,
+          texture: face.texture,
           aspect: 1 / shape,
           bare: true,
           onPress: press,
-          buttons: () => (up?.layout.buttons ?? []).map((b) => ({ id: b.id, x: b.x / up!.layout.width, y: b.y / up!.layout.height, w: b.w / up!.layout.width, h: b.h / up!.layout.height, careful: !!b.spends, ...(b.spends && waits(b) ? { off: true } : {}) })),
+          buttons: () => (up ? buyBoxes(up.layout, waits) : []),
           onAim(button) {
             if (!up || up.lit === button) return;
             up.lit = button as BuyPress | null;
@@ -763,16 +891,17 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
         },
         { keep: false, place },
       );
-      up = { panel, thing, at: at.clone(), show, layout, said: JSON.stringify([thing, show]), stake: stakes(thing, show), since: now(), waited: false, seen: inView(panel.group), beside: place.beside, until: now() + BUY_CARD.lasts, from: head(), lit: null, answered: false, onPress };
+      up = { panel, thing, at: at.clone(), show, layout, said: JSON.stringify([thing, show]), stake: stakes(thing, show), since: now(), waited: false, seen: inView(panel.group), beside: place.beside, until: now() + BUY_CARD.lasts, from: head(), lit: null, answered: false, ...(more.sign ? { sign: more.sign } : {}), onPress };
       paint();
       felt(null, show.is);
+      hush();
       return true;
     },
     show(show) {
       if (!up || refusing) return;
       show = drawn(show);
       if (show.is === "pay") leaveWorn(up.thing, up.at);
-      if (show.is === "pay" && !up.beside && !o.flat() && o.wrist) return toWrist(show.asks, now() + BUY_CARD.lasts, up.onPress, up.thing, up.at);
+      if (show.is === "pay" && !up.beside && canWear()) return toArm(show.asks, now() + BUY_CARD.lasts, up.onPress, up.thing, up.at, up.sign);
       // The way to walk on, once there, stays while it is paying.
       if (show.is === "paying" && up.show.is === "paying" && up.show.late) show = up.show;
       const said = JSON.stringify([up.thing, show]);
@@ -796,23 +925,26 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
       if (up.layout.height !== height) up.panel.reshape(up.layout.width / up.layout.height);
       paint();
       felt(was, show.is);
+      hush();
+    },
+    tell(words, how = {}) {
+      o.say?.(words);
+      if (how.good) good();
+      else if (how.buzz) o.buzz?.(...BUY_CARD.calls);
     },
     close() {
       if (refusing) return;
-      worn = null;
+      takeOff();
       up?.panel.close();
+      hush();
     },
     update() {
       if (worn) {
-        const { onPress } = worn;
-        const at = worn.since === null ? o.wristAt?.() : null;
-        if (at && inView(at, BUY_CARD.viewWorn)) worn.since = now();
         const over = o.flat() ? "no" : now() >= worn.until ? "ran-out" : null;
-        if (over) {
-          worn = null;
-          onPress(over);
-        }
+        if (over) takeOff()!.onPress(over);
+        else wornFrame();
       }
+      hush();
       if (!up) return;
       if (up.show.is === "pay" && !up.answered) {
         const { asks } = up.show;
@@ -824,19 +956,22 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
         // Out of VR before they answered: the question isn't drawn on the flat screen, so it is a no.
         if (o.flat()) return void (api.close(), on("no"));
         const away = head().distanceTo(up.panel.group.getWorldPosition(new THREE.Vector3()));
-        if (away > BUY_CARD.leaves && o.wrist) return toWrist(asks, up.until, on, up.thing, up.at);
+        if (away > BUY_CARD.leaves && canWear()) return toArm(asks, up.until, on, up.thing, up.at, up.sign);
       }
       if (!up.seen && inView(up.panel.group)) {
         up.seen = true;
         up.since = now();
         paint();
       }
-      // What says that all is well needs no press to go. Not from under a ray that is on its button.
+      // What says that all is well needs no press to go. Not from under a ray that is on its button, and not before they
+      // are back from the sign-in address's page: its time begins as this page is in front.
       if (up.show.is === "yours" || up.show.is === "tipped") {
+        if (o.flat() && !inFront()) up.since = now();
         const h = head();
         if (Math.hypot(h.x - up.from.x, h.z - up.from.z) > BUY_CARD.steps || (up.seen && !up.lit && now() - up.since >= BUY_CARD.stays)) {
           const on = up.onPress;
           up.panel.close();
+          hush();
           return on("close");
         }
       }
@@ -846,7 +981,8 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
     dispose() {
       api.close();
       uncover();
-      texture.dispose();
+      face.texture.dispose();
+      armFace?.texture.dispose();
     },
     get showing() {
       return up?.show.is ?? null;
@@ -856,6 +992,9 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
     },
     get layout() {
       return up?.layout ?? null;
+    },
+    get onArm() {
+      return worn ? { panel: worn.panel, layout: worn.layout, seen: worn.since !== null } : null;
     },
   };
   return api;

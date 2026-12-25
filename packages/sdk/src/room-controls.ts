@@ -11,7 +11,7 @@ import { CHAT_LIMITS, emojiOnly, cleanLightningAddress, DEFAULT_RELAYS, guestNam
 import { askOwn, relaysOf, sendWell } from "./relay-book.js";
 import { type Member, type RoomSession } from "./room.js";
 
-import { sayWhole, type Controls } from "./ui/model.js";
+import { sayWhole, type Controls, type SayHow } from "./ui/model.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { vrOrAside } from "./ui/vr-way.js";
@@ -219,9 +219,9 @@ export function addRoomControls(
     ? "You were invited to a private room. Joining shows your IP address to the others in it."
     : "Joining lets you see and hear others here. It shows your IP address to them.";
   /** Said for a moment, and kept as the Room row's words until a room's own status takes over: whole there. */
-  const tell = (text: string, more?: string) => {
+  const tell = (text: string, more?: string, how?: SayHow) => {
     last = sayWhole(text, more);
-    controls.say(text, more);
+    controls.say(text, more, how);
   };
   const status = () => {
     const s = presence.session;
@@ -765,7 +765,7 @@ export function addRoomControls(
     }
     // Say it once when someone starts recording: a light alone is easy to miss.
     for (const m of here) {
-      if (m.recording && !recorders.has(m.pubkey)) controls.say(`${m.name} is recording what they see.`);
+      if (m.recording && !recorders.has(m.pubkey)) controls.say(`${m.name} is recording what they see.`, undefined, { now: true });
       if (m.recording) recorders.add(m.pubkey);
       else recorders.delete(m.pubkey);
     }
@@ -1285,7 +1285,8 @@ export function addRoomControls(
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
         const said = carriedLine(carriedSaid(carried, word, lent), heard);
-        tell(said.line, said.more);
+        // Heard from now on: they need to know at once.
+        tell(said.line, said.more, heard ? { now: true } : undefined);
       } catch (err) {
         const why = `${carried.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
         // A world whose rooms are for people who are signed in: signing in starts there, as from Join.
