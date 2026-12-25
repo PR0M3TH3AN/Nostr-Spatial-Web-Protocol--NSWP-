@@ -80,6 +80,7 @@ try {
       const day = /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day (morning|afternoon|evening|night)\b/;
       let there = [];
       for (let i = 0; i < 60 && !there.some((l) => day.test(l)); i++) { there = await rows(); await page.waitForTimeout(250); }
+      console.log("     rows:", there.filter((l) => day.test(l)).join(" | "));
       check(name + ": the unsaved world is in My Worlds afterwards", there.some((l) => day.test(l)), JSON.stringify(there).slice(0, 600));
     }
   }
