@@ -201,7 +201,12 @@ it("on the map the figure stays over its work, as a pin whose words can be read 
     f.update(1 / 72, eye, true);
     expect((board.scale.x * 1.1) / away).toBeCloseTo(0.11, 2);
   }
-  // Down in the world it has its own size again.
+  // Straight above, its words stand up the picture from the piece and not on it.
+  const card = board.children.find((o) => o.visible) as T.Sprite;
+  f.rows(Float32Array.from(box(20, 13, 5, 5, 3, 4)));
+  f.update(1 / 72, new T.Vector3(20, 80, 5), true);
+  expect(-card.center.y * card.scale.y * board.scale.y).toBeGreaterThan(2);
+  // Down in the world it has its own size again, and stands on its light.
   f.update(1 / 72, new T.Vector3(0, 13.6, 0));
-  expect([ball.scale.x, board.scale.x]).toEqual([1, 1]);
+  expect([ball.scale.x, board.scale.x, card.center.y]).toEqual([1, 1, 0]);
 });

@@ -31,6 +31,8 @@ export class Figure implements Show {
   /** Holds the cards, and gives them their size. */
   private readonly board = new T.Group();
   private said = "";
+  /** Half of how far its last piece goes back (m): on the map the card stands clear of it. */
+  private reach = 0;
   private readonly to = new T.Vector3();
   private all = 0;
   private since = 0;
@@ -84,14 +86,16 @@ export class Figure implements Show {
   /** The pieces that come next. */
   rows(rows: Float32Array) {
     const m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), at = new T.Vector3(), size = new T.Vector3(), box = new T.Box3();
-    let n = 0;
+    let n = 0, deep = 0;
     for (let i = 0; i < rows.length && n < MOST; i += ROW) {
       if (rows[i + 7] === GONE) continue;
       at.set(rows[i]!, rows[i + 1]!, rows[i + 2]!);
       size.set(rows[i + 3]!, rows[i + 4]!, rows[i + 5]!).addScalar(0.02);
       this.shapes.setMatrixAt(n++, m.compose(at, q.setFromAxisAngle(up, rows[i + 6]!), size));
       box.expandByPoint(at);
+      deep = Math.max(deep, size.x, size.z);
     }
+    this.reach = n ? (box.max.z - box.min.z + deep) / 2 : 0;
     this.shapes.instanceMatrix.needsUpdate = true;
     this.shapes.count = 0;
     this.all = n;
@@ -120,8 +124,10 @@ export class Figure implements Show {
     if (p.y < this.low + LEAST) p.y = this.low + LEAST;
     const wide = map ? Math.max(1, (away * (this.said ? SPOKEN : NAMED)) / WIDE) : 1;
     this.board.scale.setScalar(wide);
-    // Over the light, however many lines it has.
-    this.board.position.set(p.x, p.y + 0.2 * size + (this.card ? this.card.scale.y / 2 : 0) * wide, p.z);
+    this.board.position.set(p.x, p.y + 0.2 * size, p.z);
+    // Its lower edge is over the light, however many lines it has. Seen from straight above, over the light is on the work: there
+    // it moves up the picture, past the piece, but never far from the light.
+    if (this.card) this.card.center.set(0.5, map ? -Math.min(1.5, (this.reach + 0.2 * size) / Math.max(1e-3, this.card.scale.y * wide)) : 0);
     if (this.shapes.count < this.all) {
       this.since += dt * 1000;
       this.shapes.count = Math.min(this.all, 1 + Math.floor(this.since / EACH_MS));
