@@ -109,7 +109,7 @@ export function checkHallDoor(door: HallDoor): Omit<HallChecked, "vouched"> {
     const list = parseListEvent(door.listedBy, { requireSigned: true });
     if (list.ok && list.value.worlds.includes(coordinate)) listedBy = shortNpub(door.listedBy.pubkey);
   }
-  const offers = world ? worldOffers({ modes: world.modes, capabilities: world.capabilities, ...(world.items ? { items: world.items } : {}), ...(world.access?.length ? { access: world.access } : {}) }) : null;
+  const offers = world ? worldOffers(world) : null;
   return { world, coordinate, offers, listedBy };
 }
 

@@ -341,15 +341,16 @@ export function fileOf(doc: Document) {
 }
 const withoutFormat = ({ schema: _, format: __, ...rest }: Recipe) => rest;
 /**
- * For the account only, where nobody else reads it: with the names. They take nothing of the room a world has. Its format
- * stands at the beginning, so the first part of a save alone says whether there is a table (`Cloud.tableOf`).
+ * For the account only, where nobody else reads it: with the names. They take nothing of the room a world has. `table`
+ * stands at the beginning, so the first part of a save alone says whether there is one, and its format (`Cloud.tableOf`).
  */
 export function privateFile(doc: Document) {
   if (doc.lacks) throw Error(doc.lacks);
   const bytes = fileOf(doc), { made } = doc;
   if (made?.world !== doc.info.world) return bytes;
   const { format, info, recipe } = JSON.parse(new TextDecoder().decode(bytes));
-  return new TextEncoder().encode(JSON.stringify({ format, info, recipe: { schema: recipe.schema, format: Math.max(MADE_FORMAT, recipe.format ?? 0), ...withoutFormat(recipe), made } }));
+  const table = Math.max(MADE_FORMAT, recipe.format ?? 0);
+  return new TextEncoder().encode(JSON.stringify({ format, table, info, recipe: { schema: recipe.schema, format: table, ...withoutFormat(recipe), made } }));
 }
 export const PRIVATE_BYTES = MAX_BYTES + MADE_BYTES;
 export const fromFile = (bytes: Uint8Array) => read(bytes, MAX_BYTES, verify);
@@ -384,11 +385,23 @@ export async function transform(bytes: Uint8Array, compress: boolean, limit = MA
   return out;
 }
 
-/** What the first piece of a packed world begins with, whether the rest is here or not. */
-export async function beginning(text: string) {
-  const { readable, writable } = new DecompressionStream("gzip"), to = writable.getWriter(), first = readable.getReader().read();
-  void to.write(Uint8Array.from(atob(text.slice(0, text.length & ~3)), (c) => c.charCodeAt(0))).then(() => to.close()).catch(() => {});
-  return new TextDecoder().decode((await first).value);
+/**
+ * What the first piece of a packed world begins with, whether the rest is here or not: read on until `enough` says so, the
+ * piece ends or it gets longer than anything that may stand before a world's recipe.
+ */
+export async function beginning(text: string, enough: (start: string) => boolean, most = 65536) {
+  const { readable, writable } = new DecompressionStream("gzip"), to = writable.getWriter(), from = readable.getReader(), words = new TextDecoder();
+  // In small bites, so that a piece cut off in the middle gives what comes before the cut.
+  const bytes = Uint8Array.from(atob(text.slice(0, text.length & ~3)), (c) => c.charCodeAt(0));
+  void (async () => { for (let i = 0; i < bytes.length; i += 4096) await to.write(bytes.subarray(i, i + 4096)); await to.close(); })().catch(() => {});
+  let start = "";
+  while (start.length < most && !enough(start)) {
+    const next = await from.read().catch(() => undefined);
+    if (!next || next.done) break;
+    start += words.decode(next.value, { stream: true });
+  }
+  void from.cancel().catch(() => {});
+  return start;
 }
 export async function pack(bytes: Uint8Array, most = MAX_BYTES) {
   const data = await transform(bytes, true, most);

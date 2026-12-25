@@ -19,7 +19,7 @@ import { createEnvironment } from "./environment.js";
 import { MeshBuilder } from "./mesh.js";
 import { createDoorTitle } from "./door-title.js";
 import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, PORTAL_SIGN_HEIGHT, PORTAL_SPRING as SPRING } from "./gate-size.js";
-import { hyperspaceClocks, leadsToMainPlace, mainDoorDetail, mainDoorGeometry, mainDoorMaterial, mainDoorStill } from "./main-door.js";
+import { leadsToMainPlace, mainDoorDetail, mainDoorGeometry, mainDoorMaterial, mainDoorStill } from "./main-door.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
 import { batchPortalWindows } from "./window-batch.js";
@@ -390,8 +390,6 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   // What fills the opening: the veil, drawn by its scene's one veil for every doorway (door-batch.ts); the main place's
   // door draws its hyperspace with its frame. Either way the opening here is only pointed at and walked into, never drawn.
   const still = main ? mainDoorStill() : null;
-  let hyperTime = 0;
-  if (main) hyperspaceClocks.set(group, () => hyperTime);
   const plane = new THREE.PlaneGeometry(PORTAL_WIDTH, height);
   const target = skipWhileHidden(new THREE.Mesh(plane, main ? new THREE.MeshBasicMaterial({ visible: false }) : DRAWS_NOTHING));
   target.name = "portal";
@@ -537,7 +535,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
         noticeDoor(batched, t);
       }
       if (oneDraw && mainLight) {
-        if (still) oneDraw.uniforms.uHyperTime!.value = hyperTime = still() ? hyperTime : hyperTime + Math.max(0, Math.min(dt, 0.1));
+        if (still && !still()) oneDraw.uniforms.uHyperTime!.value += Math.max(0, Math.min(dt, 0.1));
         oneDraw.uniforms.uAim!.value = aim;
         mainLight.material.uniforms.uAim!.value = aim;
         // The main door's neon pulses on the alloy's clock, as any frame's lights do.
