@@ -34,3 +34,7 @@ its page goes, so that it can be taken up again.
   Not tried: somebody signed in, a Quest, and choosing "stay" when the browser asks.
 - **After that:** the same spot in somebody else's world. The page around has to tell the world that its load follows a reload, which is a
   small addition to the kit's protocol, so each world has it once it takes up that kit.
+- **In a headset, the same way round too** (25 December 2026, found while answering how a new build reaches somebody standing in a world; the
+  orchestrator asked for it). The rig's direction was kept and not the head's, so whoever had turned in their own room came back looking another
+  way. The head's place and direction are kept now, and the first session after the refresh takes them up. Tried with stand-ins only. On a Quest it
+  is part of check 80. Next: the template's page (`src/plumbing/boot.ts`), once a kit has it, and pages with their own `stay.keep`.

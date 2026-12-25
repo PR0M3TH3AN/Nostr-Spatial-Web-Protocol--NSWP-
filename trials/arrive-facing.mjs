@@ -2,7 +2,9 @@
 // the browser's "a session may carry on" (`sessiongranted`) is stood in for by the event itself, with the head turned
 // 90° and then 180° from the way the world faces its arrival place. Each time, the session starts with no press, the
 // rig is turned once about the head by the head's yaw, and the visitor then looks the way the world meant, without
-// moving. A session started by a press is not turned. Pictures in SHOTS/arrive-facing/ (never committed).
+// moving. A session started by a press is not turned. And after a refresh in a headset, with the head turned and a step
+// from the middle of its own room, the visitor stands and looks as before: on the page first, then in the session, whether
+// they press for it or the browser carries it over. Pictures in SHOTS/arrive-facing/ (never committed).
 //
 // Sealed: no host resolves, every request answered here, no relay answered. Real: the Grove as built, the kit.
 // Made up: the headset (iwer, whose local-floor space is its own world's, not turned to the head at a session's
@@ -14,9 +16,9 @@ import { extname, join, normalize } from "node:path";
 import { ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 
 setTimeout(() => {
-  console.error("arrive-facing: gave up after 5 minutes");
+  console.error("arrive-facing: gave up after 8 minutes");
   process.exit(2);
-}, 5 * 60_000).unref();
+}, 8 * 60_000).unref();
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.localhost";
@@ -37,10 +39,10 @@ mkdirSync(shots, { recursive: true });
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 
-/** The Grove in a made-up headset whose head is turned `head` degrees (to the left) before anything starts. */
-const open = async (head) => {
+/** The Grove in a made-up headset whose head is turned `head` degrees (to the left), at `at` in its room, before anything starts. */
+const open = async (head, at = [0, 0]) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
-  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__xr.quaternion.set(0, ${Math.sin((head * Math.PI) / 360)}, 0, ${Math.cos((head * Math.PI) / 360)}); window.__nswpTrial = { gate: true };`);
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); window.__xr.position.set(${at[0]}, 1.6, ${at[1]}); window.__xr.quaternion.set(0, ${Math.sin((head * Math.PI) / 360)}, 0, ${Math.cos((head * Math.PI) / 360)}); window.__nswpTrial = { gate: true };`);
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
@@ -115,6 +117,49 @@ try {
     await page.screenshot({ path: join(shots, "pressed-head-90-not-turned.png") });
     check("pressed: not turned", after.faced === null && Math.abs(angle(after.heading - before.heading)) < 0.5, { before, after });
     check("pressed: nothing thrown", errors.length === 0, errors);
+    await ctx.close();
+  }
+
+  // A refresh in a headset: they stand and look as before.
+  for (const way of ["pressed", "carried"]) {
+    const n = (what) => `refreshed, ${way}: ${what}`;
+    const { ctx, page, errors, until, ev } = await open(60, [0.7, -0.4]);
+    const presenting = () => ev(() => window.__nswpTest.state.xr === "presenting");
+    const now = () => ev(() => window.__nswpTest.headLook());
+    const near = (a, b) => !!a && !!b && Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) < 0.05 && Math.abs(angle(a.yaw - b.yaw)) < 2;
+    // In by a press, so nothing was turned: the head is 60° and a step off the rig's own.
+    const enter = page.locator("nswp-hud").getByRole("button", { name: /^(Enter )?VR\b/ }).first();
+    for (let tries = 0; tries < 3 && !(await presenting()); tries++) {
+      await until(() => enter.isVisible(), 30000);
+      const box = await enter.boundingBox();
+      if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await until(presenting, 20000);
+    }
+    await page.waitForTimeout(1500);
+    const before = await now();
+    const rigs = await ev(() => window.__nswpTest.heading());
+    check(n("in a headset first, looking another way than the rig"), (await presenting()) && Math.abs(angle(before.yaw - rigs)) > 30, { before, rigs });
+
+    await page.reload({ timeout: 60000 });
+    await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.state?.vrSupported !== undefined), 60000);
+    check(n("put back where they stood"), await ev(() => window.__nswpTest.state.stood === true), await ev(() => window.__nswpTest.state));
+    const flat = await now();
+    check(n("the page itself shows what they saw"), near(flat, before), { flat, before });
+    if (way === "pressed") {
+      const launch = page.locator("#nswp-enter-vr");
+      check(n("the way back in is offered"), !!(await until(() => launch.isVisible(), 15000)));
+      const box = await launch.boundingBox();
+      if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    } else await ev(() => navigator.xr.dispatchEvent(new Event("sessiongranted")));
+    check(n("back in a session"), !!(await until(presenting, 20000)), await ev(() => window.__nswpTest.state.xr));
+    await until(() => ev(() => window.__nswpTest.faced() !== null), 10000);
+    await page.waitForTimeout(600);
+    const after = await now();
+    await page.screenshot({ path: join(shots, `refreshed-${way}.png`) });
+    check(n("they stand and look as before"), near(after, before), { after, before });
+    await page.waitForTimeout(1500);
+    check(n("and stay so"), near(await now(), before), await now());
+    check(n("nothing thrown"), errors.length === 0, errors);
     await ctx.close();
   }
 } finally {
