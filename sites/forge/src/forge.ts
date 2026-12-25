@@ -8,7 +8,7 @@
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
 import type { OfferWords } from "./offer.js";
-import { writeDrawing } from "./day-names.js";
+import { drawnFrom, writeDrawing, type From } from "./day-names.js";
 import { begunBefore } from "./library.js";
 import { BOTH, locked, writeStrokes } from "./before.js";
 import type { Keeping } from "./kept-bar.js";
@@ -390,6 +390,8 @@ export class Forge {
   keeping?: Keeping;
   /** When the first thing was built in what is open since it was opened or saved. */
   begun?: number;
+  /** The saved world that what is drawn now goes on from, as My Worlds knows it. */
+  goesOnFrom?: () => From | undefined;
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
   /** Drawing, or the ground of what was drawn is still being made. */
   get unfinished() { return this.busyDrawing || !!this.pending; }
@@ -484,7 +486,7 @@ export class Forge {
       try{
         if(!await this.replace(r,r.edits,[],"load",false)){
           stream.editing=false;
-          throw Error("Could not restore regional draft.");
+          throw Error("What you built here couldn't be put back on this world.");
         }
         stream.overlay=r.edits.slice(-strokes.length);
         this.requested=this.strokes;
@@ -2193,7 +2195,7 @@ export class Forge {
       write:async(root,text)=>{
         const at=this.displayed;
         try{
-          if(this.landing?.keeps!==false){await writeDrawing(device,this.prefix,root,text,this.begun);at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
+          if(this.landing?.keeps!==false){await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.());at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
           this.unwritten=true;
           this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
@@ -2728,7 +2730,8 @@ export class Forge {
     }
     if (save && !this.stream) {
       try {
-        await writeDrawing(device,this.prefix,root,text,this.begun);
+        // One that is opened again keeps the world it came from. What My Worlds names is still the one before.
+        await writeDrawing(device,this.prefix,root,text,this.begun,kind==="load"&&!resizing?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.());
         saved = true;
       } catch {
         this.unwritten = true;

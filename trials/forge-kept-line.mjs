@@ -175,6 +175,11 @@ async function visit(device, account, browser) {
 }
 
 /** Another device of the same account: it has nothing yet, then an older version, then a last world of its own that isn't the newest. */
+/** Whether these words are in sight anywhere on the page, also in the menu and the messages. */
+const inSight = (page, words) => page.evaluate((words) => {
+  const look = (root) => [...root.querySelectorAll("*")].some((e) => (e.shadowRoot && look(e.shadowRoot)) || ([...e.childNodes].some((c) => c.nodeType === 3 && c.data.includes(words)) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 2));
+  return look(document);
+}, words);
 async function second(device, browser) {
   const xr = device === "headset", phone = device === "phone", name = (words) => device + ", a second device: " + words, errors = [];
   kept.db.clear();
@@ -222,7 +227,14 @@ async function second(device, browser) {
   const opens = async (words, want) => { const got = await until(open, (g) => g === want, 30000); check(name(words), got === want, got); };
   /** Every sentence that was told at the bottom, or in the room. */
   const told = () => ev(() => window.__told ?? []);
-  await ctx.addInitScript(() => { window.__told = []; new MutationObserver((all) => { for (const m of all) for (const n of m.addedNodes) if (n.textContent) window.__told.push(n.textContent); }).observe(document, { childList: true, subtree: true, characterData: true }); });
+  // The notes stand in a shadow root, which nothing sees from the page itself.
+  await ctx.addInitScript(() => {
+    window.__told = [];
+    const see = (root) => new MutationObserver((all) => { for (const m of all) for (const n of m.addedNodes) if (n.textContent) window.__told.push(n.textContent); }).observe(root, { childList: true, subtree: true, characterData: true });
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (o) { const root = attach.call(this, o); see(root); return root; };
+    see(document);
+  });
   const asksOne = (filters) => filters.some((f) => f.ids);
   try {
     await come();
@@ -251,15 +263,29 @@ async function second(device, browser) {
     if (!xr && !(await both.isVisible())) await (phone ? bar.tap() : bar.click());
     check(name("with both ways"), JSON.stringify((await ev(() => window.__forge.theForge().keeping.said())).presses) === '["open-account","keep-own"]' && (xr || (await until(() => both.innerText(), (t) => t?.includes("Both stay")) ?? "").includes("Both stay, whichever you choose.")));
     await picture("6-changed-on-both", both);
+    // Never saved, and the page opens again.
+    await come();
+    await expects("what was never saved is offered under its world's name", /^Go on with Harbor\|.*Start new$/);
+    await picture("7-unsaved-again");
+    await press(/^Go on with/, "fg-continue");
+    await opens("and it is still Harbor, changed on both sides", "4,Harbor,Changed here and on another device");
+    await ev(() => window.__forge.theForge().keeping.press("keep-own"));
+    check(name("kept as a world of its own beside it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return s?.name === "Harbor copy" && s.line === "In your account"; }), Boolean, 40000), await ev(() => window.__forge.theForge().keeping.said()));
     // The list itself comes late.
     kept.late = undefined;
     await theirs(5, 5, "Orchard");
     kept.late = () => 4000;
     await come();
-    await expects("the account is slow: this device's own stands there", /^Go on with Harbor\|Start new$/, 3500);
-    check(name("the later one is told once, and moves nothing"), await until(told, (t) => t.some((s) => s.includes("Orchard is newer, from another device. It's first in My Worlds.")), 30000), await told());
-    await expects("the same offer still stands", /^Go on with Harbor\|Start new$/, 100);
-    if (!xr) await picture("4-too-late");
+    await expects("the account is slow: this device's own stands there", /^Go on with Harbor copy\|Start new$/, 3500);
+    // Not only written somewhere: it can be read on the screen, and is looked at while it stands there.
+    const words = "Orchard is newer, from another device. It's first in My Worlds.";
+    if (!xr) {
+      check(name("the later one is said on the screen"), await until(() => inSight(page, words), Boolean, 15000), await ev(() => window.__told.slice(-6)));
+      if (shots) await page.screenshot({ path: join(shots, "second-" + device + "-4-too-late.png") });
+    }
+    const late = (await until(told, (t) => t.some((s) => s.trim() === words), 30000)).filter((s) => s.includes(words));
+    check(name("told once, and moves nothing"), late.filter((s) => s.trim() === words).length === 1, late);
+    await expects("the same offer still stands", /^Go on with Harbor copy\|Start new$/, 100);
     const at = await ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"), is = (v) => (typeof v === "function" ? v() : v); return s.items.map((i) => String(is(i.label))).filter((l) => /Orchard|Harbor/.test(l)); });
     check(name("and it is first in My Worlds"), !!at[0]?.startsWith("Orchard"), at);
     kept.late = undefined;
@@ -305,7 +331,11 @@ async function shared(browser) {
     await page.waitForFunction(() => window.__nswpTest.state.forge.exploring, null, { timeout: 30000 });
     await press("fg-explore");
     await page.waitForFunction(() => window.__nswpTest.state.forge.ready && !window.__nswpTest.state.forge.exploring, null, { timeout: 30000 });
-    const before = await strokes();
+    const before = await strokes(), tools = await until(said, (s) => s?.presses.join() === "full-copy");
+    check(name("with the tools out it says what a copy is for"), tools?.more === "You're building on a shared world. Some tools need a copy of your own." && tools.line === "Made by Ada", tools);
+    await dock.locator("button.kept").click(); await until(() => card.isVisible());
+    if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: join(shots, "kept-desk-shared-2-tools-out.png") }); }
+    await page.keyboard.press("Escape");
     await dock.locator('[data-tool="Raise"]').click();
     await page.mouse.move(640, 460); await page.mouse.down(); await page.mouse.move(700, 480, { steps: 8 }); await page.mouse.up();
     check(name("a stroke stands there"), await until(strokes, (n) => n > before) > before, before);
@@ -317,6 +347,7 @@ async function shared(browser) {
     const got = await until(said, (s) => s?.line === "In your account", 40000);
     check(name("one press, and a copy of their own is in the account"), got?.line === "In your account" && got.name === "Island copy", [got, (await worlds())?.note]);
     check(name("and nobody is told to save what is being saved"), !(await page.getByText("Opened a copy").count()));
+    check(name("and nothing speaks of the shared world any more"), !(await inSight(page, "shared world")) && !(await inSight(page, "Regional")));
     check(name("with everything in it"), await until(strokes, (n) => n > edits.length) > edits.length, await strokes());
     if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: join(shots, "kept-desk-shared-1.png") }); }
     check(name("the account has it, sealed"), [...kept.db.values()].some((e) => e.pubkey !== getPublicKey(ada)), kept.db.size);

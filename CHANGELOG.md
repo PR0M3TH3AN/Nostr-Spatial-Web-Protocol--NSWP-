@@ -68,6 +68,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   strokes made of it, so a small stroke on top is worked out alone and not together with every stroke below it. The ground is the same to the last bit.
   The first stroke in a new place takes a little longer than before, every one after it much less. Large strokes made from the map view are as they were.
   Not yet tried on a Quest.
+- **The Forge: F answers the person you're talking with.** Beside an air station, F used the station even while a
+  conversation was open, though the conversation says to press F. Now F says the lit reply until you're done talking,
+  and the station's own hint names only the key that still works, E.
 - Forge: beside the open world's name it now says where it is kept: only in this browser, in your account, in your account as of
   a time, newer on another device, changed here and there, or not kept, and what to do then. It stands under the bar, on a phone under the tools, and in a
   headset on top of the Editor tab. Somebody without an account is told once, at the first pause, that this browser may forget
@@ -79,6 +82,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   world opens and says so. This device's own no longer waits until every relay has answered: a press opens it at once, and what comes
   later is told and moves nothing. If the account doesn't give it, the version on this device is one press away, and **Start new** works
   the whole time. Not tried on a Quest.
+- Forge: what you drew on a saved world and didn't save comes back under that world's name when the page opens again, and the line beside
+  the name says what isn't in your account. Until now it came back as a world of its own, called by the day. Drawings that already lie
+  there under such a name stay as they are.
+- Forge: with the tools out on a shared world, the line beside its name says that some tools need a copy of your own, with **Save a full
+  copy** beside it.
 - Forge: what somebody built in a large shared world before signing in now has a row of its own in My Worlds, with its picture and day.
   Opening it copies nothing. Beside the name it says that it was built before you signed in, and **Put it back** leaves it as it was.
   Your first stroke or **Save a full copy** makes it yours. If you've built in the same world too, both stay, and neither is written

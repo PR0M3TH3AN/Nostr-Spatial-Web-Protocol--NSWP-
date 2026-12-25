@@ -80,7 +80,7 @@ import { stampOf, type Made, type Table } from "./lasting-table.js";
 import { Lasting, Lost, retrieve as retrieveOf, tableFor, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
 import { isUnsure, UNREACHED, UNREAD } from "./streamed.js";
 import { dayName } from "./day-names.js";
-import { ONLY_HERE_ONCE, standing, type Said } from "./standing.js";
+import { ON_SHARED, ONLY_HERE_ONCE, standing, type Said } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
 
 import { browser } from "./browse.js";
@@ -503,6 +503,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
     }
   }
+  /** The last drawing nobody saved, back in the list. A save of its world that is still on its way doesn't take it along. */
+  async function comeBack(lib: Library, current?: string | null) {
+    const row = await lib.recoverDraft(current);
+    if (row && lib.who) unsent(lib.who).draft(row.world, row.root);
+  }
+  // Only a world of one's own that is saved here. A drawing on anybody else's, or on one that nothing may be saved over, is a world of its own.
+  f.goesOnFrom = () => {
+    if (!active || isShut() || f.stream || f.prefix !== localPrefix(who) || (f.team?.active && !f.team.hosting)) return;
+    const { world, root, event, parent } = active;
+    return { world, root, parent: event ? root : parent, at: Date.now() };
+  };
   async function refresh() {
     const owner = who;
     await device.prepare(localPrefix(owner));
@@ -510,7 +521,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     check(owner);
     if (!level && !active) {
       try {
-        await library().recoverDraft(f.root);
+        await comeBack(library(), f.root);
       } catch {
         /* From a newer Forge, or damaged: it stands under "Not saved yet". */
       }
@@ -598,9 +609,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   function whereKept(): Said | undefined {
     if (isTestMap(f.performanceSample?.test) || (f.team?.active && !f.team.hosting)) return;
-    const theirs = theirWorld(), root = f.root, was = f.stream?.editing && f.stream.overlay.length ? f.stream.before : undefined;
+    const theirs = theirWorld(), root = f.root, was = f.stream?.editing && f.stream.overlay.length ? f.stream.before : undefined, author = f.stream?.post?.pubkey;
     if (was && (was.opened || was.both) && !f.unwritten) return { name: f.stream!.index.info.name, line: FROM_BEFORE, warn: false,
       more: was.both ? BOTH : "Not yours?", presses: [...(was.both ? ["full-copy" as const] : []), ...(was.opened ? ["put-back" as const] : [])] };
+    // The tools are out, and nothing is built yet. It stands here and not in a message: that would still be up once the copy is open.
+    if (f.stream?.editing && !f.stream.overlay.length) return { name: f.stream.index.info.name, line: author && makers.get(author) ? "Made by " + makers.get(author) : "A shared world", more: ON_SHARED, presses: ["full-copy"], warn: false };
     if (theirs) return theirs.maker ? standing({ ...theirs, account: signed(), built: true, kept: true }) : { name: theirs.name, line: "", more: "Yours once you change it.", presses: [], warn: false };
     const built = !!f.stream || !!active || !untouched(f.recipe());
     // Those of this world that are in the account, up to the one that is open.
@@ -1364,7 +1377,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const lib = new Library(device, prefix === "forge:" ? null : owner);
       if (lib.prefix !== prefix) return false;
       const doc = snapshot();
-      await lib.recoverDraft(root);
+      await comeBack(lib, root);
       if (!current()) return false;
       await lib.put(doc.info, doc.recipe, true, doc.made);
       if (lib.who) unsent(lib.who).draft(doc.info.world, doc.info.root);
@@ -1550,13 +1563,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const owner=who,key=readAt(stream,f.prefix);
     f.hydrating=true;
     stream.cancel();
-    return run("Checking regional draft…",async()=>{
+    return run("Getting your tools ready…",async()=>{
       await device.prepare(key);
       const strokes=JSON.parse(device.getItem(key+"last")??"[]");
       check(owner);
       if(stream!==f.stream||!f.ready)throw Error("Landscape changed. Try again.");
       await f.startRegionalEdit(strokes);
-      if(!quietly)say("Regional sculpt · Undo and redo locally. Worlds → Save full copy unlocks every tool.");
     }).finally(()=>{f.hydrating=false;});
   };
   const retrieve = (row: Entry, seen?: Recipe) => {
@@ -2020,7 +2032,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before " + doing + ".");
     const stream = f.stream;
     if (stream?.editing && (device.getItem(readAt(stream, f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
-      throw Error("Save a full copy of the regional draft before leaving.");
+      throw Error("Your last stroke here isn't kept yet. Save a full copy before leaving.");
     await preserveDraft(who, f.root);
     if (test) carry(test);
     openForgePage(path, f.inXR);
@@ -2152,7 +2164,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     icon: "save",
     tone: "primary",
     hidden: () => main() || nothingHere(),
-    label: () => taken?.mine && f.stream?.editing ? "Save a full copy" : f.stream?"Save full copy · Verify all regions":
+    label: () => f.stream ? "Save a full copy" :
       f.team?.active && !f.team.hosting
         ? "Save a co-op copy"
         : (who ? "Save to account" : "Save locally") +
