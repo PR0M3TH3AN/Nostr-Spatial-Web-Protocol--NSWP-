@@ -6,7 +6,8 @@
   prefetch the website until it's completely ready to go while the animation is playing around the player, and then load
   in the next site and have the exit portal open up?"
 - **Who:** the NSWP builder (steps 1 and 2), BitBrowser (steps 3 and 5), BitPortal (step 4).
-- **State (2026-12-24):** the causes were read in the code, not measured on a headset. Nothing is built.
+- **State (2026-12-24):** steps 1 and 2 are built in the kit (`packages/sdk/src/hyperspace.ts`), tried in made-up headsets, not
+  yet on a Quest. The recipe is with BitBrowser for step 3. Steps 4 and 5 are not begun.
 - **Related:** [bitbrowser-crossing-stays-in-vr](bitbrowser-crossing-stays-in-vr.md),
   [arrive-immersive-at-once](arrive-immersive-at-once.md), [doors-straight-through](doors-straight-through.md),
   [the crossing's own page](../wormhole-crossing.md).
@@ -55,6 +56,41 @@ so it is made once for both.
 - A world loading out of sight makes no sound, joins no room, asks for nothing and counts no visit until it is shown.
 - A world that doesn't come, or takes too long, says so among the stars with the way back. Nobody waits without words.
 - Two worlds at once need memory. Where there is too little, step 5 falls back to steps 1 to 3.
+
+## What the kit owes steps 4 and 5
+
+Asked by BitPortal and BitBrowser on 2026-12-24, agreed between the two. The first two are built with steps 1 and 2.
+
+- **The stars as a drawing of their own:** `nswp-sdk/stars`. No three.js, and it runs in a worker.
+- **`motion` on `arriveImmersive`,** for a page that knows the visitor's setting.
+- **A word to the page above as a world leaves by a door,** before the address changes, and one if they stay after all. It says
+  nothing about where to. Without it BitPortal's page hears nothing until the Airlock has loaded.
+- **A world loaded before it is seen,** one way for a frame and for a page loaded ahead:
+  - *it can wait* is a line in the world's manifest, since a client has to know before it loads it;
+  - *not seen yet* and *shown* are `document.prerendering` and `prerenderingchange` in a page loaded ahead, and the client's messages
+    in a frame. One place in the kit knows which, and everything else asks that place;
+  - *ready* is the one new word, said once, after the first whole view is drawn;
+  - until shown it joins no room, makes no sound, asks for nothing, reads no gamepad, asks for no headset session and counts no visit, and
+    "ready" waits for no frame of another site's. *Shown* starts the world's own time. It may never come;
+  - in a frame it holds back until the answer to its `here`, for a short fixed time at most. An answer that says nothing of waiting
+    means shown, so an older client costs a moment and nothing else.
+
+  Its form goes into the protocol, and BitPortal and BitBrowser read it before it is fixed.
+- **One direction all the way in a headset:** each page fixes the way the streaks come from in its own first frame. Somebody who turns
+  their head while the pages change may see the far end jump. If that shows on a Quest, the three agree on a direction to hand over.
+
+## Left over from steps 1 and 2
+
+- **The arriving world still holds its own stars up.** In a headset a page draws its own frames, so while it builds its world the
+  stars wait. Measured on 2026-12-24 with a made-up headset and a processor slowed four times, three runs before and after each: the
+  longest standstill is 1.2 s in the Grove and 1.4 s in the Cathedral, the same as before steps 1 and 2. The first one, about 1.0 and
+  1.3 s, is the world being built in one piece of script. The next, just as long, has a first frame of about 0.26 s in it and then
+  about 0.95 s with hardly any script; what fills that isn't known yet. Building in smaller pieces would shorten the first; step 5
+  takes both out of sight. A real Quest's times aren't measured.
+- **A world made in another engine** (the Godot addon) covers its start with a still drawing in HTML
+  (`packages/sdk/src/engine-crossing.ts`): still on a screen too, on the old dark ground.
+- **`nswp-sdk/arrive` is meant to be light, and brings about 100 KB of web address endings** that it never uses: `settings.ts`
+  is brought in, and with it the whole of `@nswp/core`. Taking them out would let the room stand sooner on a first visit.
 
 ## Done looks like
 

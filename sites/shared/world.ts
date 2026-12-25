@@ -1723,7 +1723,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Its card (`crossing.ask`) is a client's Airlock's, never a world's: this page never asks with it. Its presses are
   // routed here all the same, for a client's page made from this one, and for the trial that stands in for one.
   const crossing = createCrossing({
-    ...(wormhole ? { style: "wormhole" as const, showControls: () => offered, animated: new URLSearchParams(location.search).get("crossing") === "animated" ? true : undefined } : {}),
+    ...(wormhole ? { style: "wormhole" as const, showControls: () => offered, animated: new URLSearchParams(location.search).get("crossing") === "static" ? false : undefined } : {}),
     scene, camera, accent, textColor: cfg.palette.text, motion: () => controls.theme.motion, keep: [rig, xrConsole.group], look: () => controls.theme, session: () => renderer.xr.getSession() });
   hooks.crossing = () => crossing.state;
   // Only where a trial stands in for a client (a local host, as `trialClients`): a live page carries no hook that draws
