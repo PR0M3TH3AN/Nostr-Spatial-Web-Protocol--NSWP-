@@ -128,8 +128,11 @@ export async function simulateAccount(ctx) {
   </script>`,
     }),
   );
-  await ctx.routeWebSocket(/^wss?:/, (ws) =>
+  await ctx.routeWebSocket(/^wss?:/, (ws) => {
+    // `kept.connect`: how long it takes to reach a relay, in ms, before the first word on that connection.
+    const reached = kept.connect ? new Promise((r) => setTimeout(r, kept.connect)) : undefined;
     ws.onMessage(async (raw) => {
+      if (reached) await reached;
       const [t, id, ...filters] = JSON.parse(String(raw));
       const send = (...data) => ws.send(JSON.stringify(data));
       if (t === "EVENT" && [SAVE_KIND, WRAP_KIND].includes(id.kind)) {
@@ -166,8 +169,8 @@ export async function simulateAccount(ctx) {
         )
           send("EVENT", id, e);
       send("EOSE", id);
-    }),
-  );
+    });
+  });
 }
 export async function checkFirstLogin(page) {
   assert.equal(new URL(page.url()).hash, "");
