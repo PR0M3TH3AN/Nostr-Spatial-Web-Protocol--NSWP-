@@ -50,6 +50,24 @@ export interface BagResult {
   said: string;
 }
 
+/** What came of adding several things at once (`addAll`): all that were missing, in one note, or none. */
+export interface BagAddedAll {
+  ok: boolean;
+  /**
+   * `unreachable`: their bag couldn't be read, so it wasn't written over. `full`: they don't all fit, said before
+   * anything is signed. `already`: every one was in it. The rest as `BagResult`'s.
+   */
+  why?: BagResult["why"] | "full";
+  said: string;
+  /** Put in now, and in it already: coordinates, each once. */
+  added: string[];
+  had: string[];
+  /** Not put in: what was asked for and isn't an item (`item`), or, where nothing was added, everything missing (`why`). */
+  left: { item: string; why: "item" | NonNullable<BagResult["why"]> | "full" }[];
+  /** With `full`: how many more things the bag takes. */
+  room?: number;
+}
+
 export interface Bag {
   /** The items in it, as last found. Null while it hasn't been looked for, or for a guest. */
   items(): string[] | null;
@@ -85,6 +103,17 @@ export interface Bag {
   onChange(fn: () => void): () => void;
 }
 
+/** The bag `createBag` makes: one that takes several things at once too. A page's own stand-in for a `Bag` needn't. */
+export interface VisitorsBag extends Bag {
+  /**
+   * Put several things in, in one note (one signature): all that aren't in it yet, or none, so half of them never
+   * arrive. For somebody who brings along what they had as a guest. From the newest bag found now, as `add`, and
+   * stricter: where none of their relays could be read nothing is written, though this device keeps a copy. Where
+   * they have surely no bag, it is their first. Only where this place can change the bag (`canChange`).
+   */
+  addAll(items: readonly string[]): Promise<BagAddedAll>;
+}
+
 const FRESH_MS = 60_000;
 
 /** What a world can truthfully say for each of a signer's reasons not to add a thing (BitLogin's docs/bag-add.md). */
@@ -95,7 +124,7 @@ export const ADD_REFUSED: Record<BagAddRefusal, string> = {
   slow: "Try again later.",
 };
 
-export function createBag(opts: BagOptions): Bag {
+export function createBag(opts: BagOptions): VisitorsBag {
   const now = opts.now ?? (() => Date.now());
   const query = opts.query ?? queryRelays;
   const publish = opts.publish ?? publishEvent;
@@ -270,6 +299,49 @@ export function createBag(opts: BagOptions): Bag {
     return { ok: true, said: done };
   };
 
+  const addAll = async (itemsIn: readonly string[]): Promise<BagAddedAll> => {
+    const who = opts.me();
+    const wanted = [...new Set(itemsIn.map((i) => itemCoordinate(i)).filter(Boolean))];
+    const others: BagAddedAll["left"] = [...new Set(itemsIn.filter((i) => !itemCoordinate(i)))].map((item) => ({ item: String(item), why: "item" }));
+    const things = (n: number) => (n === 1 ? "1 thing" : `${n} things`);
+    let missing = wanted;
+    let had: string[] = [];
+    const none = (why: NonNullable<BagAddedAll["why"]>, said: string, room?: number): BagAddedAll => ({ ok: false, why, said, added: [], had, left: [...others, ...missing.map((item) => ({ item, why }))], ...(room !== undefined ? { room } : {}) });
+    if (!who) return none("signed-out", "No bag is kept on this visit: nothing here holds a key of yours.");
+    if (!opts.hand) return none("read-only", "Your bag is changed at your home, not from here.");
+    if (!wanted.length) return none("refused", "There was nothing to put in your bag.");
+    if (!opts.hand.ready()) return none("not-allowed", "This place hasn't been let change your bag.");
+    await load(true);
+    const at = known && known.who === who ? known : null;
+    if (!at || !at.answered || (!at.bag && !at.none)) return none("unreachable", "Your bag couldn't be read, so nothing was changed. Try again in a moment.");
+    const has = new Set(bagIn(at.bag));
+    had = wanted.filter((i) => has.has(i));
+    missing = wanted.filter((i) => !has.has(i));
+    if (!missing.length) return { ok: true, why: "already", said: had.length === 1 ? "It is already in your bag." : `All ${had.length} are already in your bag.`, added: [], had, left: others };
+    const room = Math.max(0, BAG_LIMITS.items - has.size);
+    if (missing.length > room) return none("full", room ? `Your bag has room for ${room} more ${room === 1 ? "thing" : "things"}, and these are ${missing.length}. Nothing was added.` : "Your bag is full. Nothing was added.", room);
+    // Each put in as `add` puts one in, and the note dated as one change.
+    let made: ReturnType<typeof changeBag> = null;
+    for (const item of missing) made = changeBag(made ?? at.bag, { add: item, now: now() / 1000, fromNothing: !made && !at.bag });
+    if (!made) return none("refused", "It couldn't be put in your bag. Your bag is as it was.");
+    made = { ...made, created_at: Math.max(Math.floor(now() / 1000), at.bag ? at.bag.created_at + 1 : 0) };
+    const signed = await opts.hand.sign(made).catch(() => null);
+    const same = signed && verifyEvent(signed) && signed.pubkey === who && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
+    if (!signed || !same) return none("refused", signed ? "It couldn't be signed. Your bag is as it was." : refusedWords("It couldn't be signed. Your bag is as it was."));
+    keep(signed);
+    known = { who, bag: signed, answered: true, own: at.own, at: now() };
+    changed();
+    const sent = await sendWell(signed, { own: at.own, usual: usual(), publish, query, now }).catch(() => null);
+    markSent(signed, sent?.took ?? 0);
+    const result = { added: missing, had, left: others };
+    if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again.", ...result };
+    const done = `${things(missing.length)} added to your bag${had.length ? `; ${had.length} ${had.length === 1 ? "was" : "were"} in it already` : ""}. Anyone can see what is in it.`;
+    if (sent.took < RELAY_PICK.took) return { ok: true, said: `${done} Only ${sent.took === 1 ? "1 relay has" : `${sent.took} relays have`} it so far; it is sent again the next time your bag is looked at.`, ...result };
+    return { ok: true, said: done, ...result };
+  };
+  /** Several being put in: a second press meanwhile waits, and then finds them in it. */
+  let adding: Promise<BagAddedAll> | null = null;
+
   /** A start under way: a second asked meanwhile waits for it, and then finds the bag it made. */
   let starting: Promise<BagResult> | null = null;
   const start = async (itemsIn: string[]): Promise<BagResult> => {
@@ -357,6 +429,18 @@ export function createBag(opts: BagOptions): Bag {
     canAdd: () => !!opts.hand || (!!opts.addOne && (opts.mayAdd?.() ?? true)),
     add: (item, title = "") => change(item, true, title),
     remove: (item, title = "") => change(item, false, title),
+    addAll(items) {
+      const before = adding;
+      const run = (async () => {
+        if (before) await before.catch(() => null);
+        return addAll(items);
+      })();
+      adding = run;
+      void run.catch(() => null).finally(() => {
+        if (adding === run) adding = null;
+      });
+      return run;
+    },
     start(items) {
       const before = starting;
       const run = (async () => {
