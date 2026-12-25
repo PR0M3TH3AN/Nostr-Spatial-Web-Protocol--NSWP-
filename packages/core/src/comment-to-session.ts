@@ -4,6 +4,7 @@
  * itself and hears what became of it. A world is told names, handles and steps, and never a key, a relay or a chat.
  */
 import { cleanLine } from "./chat.js";
+import { cleanRelayUrl } from "./relay.js";
 import { readSpatialComment, thinComment, writeSpatialComment, type SpatialComment } from "./spatial-comment.js";
 
 /** `bytes`: the most of one comment, as `writeSpatialComment` writes it, in UTF-8. `asked`: the most ids in one question. */
@@ -45,10 +46,41 @@ export interface CommentStanding {
   step: CommentStep;
   /** The session had it before this press. */
   again?: true;
+  /**
+   * Only of a comment sent with leave to build (`CommentBuild`): whether the leave went along with it, and, once its computer
+   * has said so, whether it could be used. It may turn from true to false. Left out, it is false.
+   */
+  build?: boolean;
 }
 
-/** Why the signer said no: `not-allowed` (ask the person), `unread` (its relays couldn't be read now), `no-session`, `unreadable`. */
-export const COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable"] as const;
+/** `chars`: the most of a leave to build, as JSON. `world`: of the world's name. `aheadS`: how far ahead it may end, in seconds. */
+export const COMMENT_BUILD = { chars: 1000, relays: 3, world: 80, aheadS: 61 * 60 } as const;
+
+/**
+ * Leave to build in this world, given along with one comment to one session. The world's page makes it, only at the
+ * person's own press for it: the signer can't see that press, so the page has to hold it.
+ */
+export interface CommentBuild {
+  v: 1;
+  /** A key the page made for this alone (the public half, 64 hex), and the relays it listens on: one to three, `wss://`. */
+  page: string;
+  relays: string[];
+  /** The secret for one seat (32 hex). A second press on the same leave keeps it, and the comment's id. */
+  seat: string;
+  /** The spot, in metres. */
+  place: { x: number; z: number };
+  world: string;
+  /** When it ends, in seconds. */
+  until: number;
+  /** The id of the comment this one repeats, where that went without leave. */
+  of?: string;
+}
+
+/**
+ * Why the signer said no: `not-allowed` (ask the person), `unread` (its relays couldn't be read now), `no-session`,
+ * `unreadable`, `build` (the leave to build isn't as it has to be, or its time is over: the comment didn't go either).
+ */
+export const COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable", "build"] as const;
 export type CommentSessionRefusal = (typeof COMMENT_SESSION_REFUSALS)[number];
 
 type Bag = Record<string, unknown>;
@@ -78,10 +110,28 @@ export function readCommentSessions(raw: unknown): CommentSessions | null {
   return { asOf: seconds(raw.asOf), computers };
 }
 
+const only = (bag: Bag, names: readonly string[]): boolean => Object.keys(bag).every((k) => names.includes(k));
+/** A leave to build, read whole and never mended: null where a part isn't as it has to be, one is too many, or its time is over. */
+export function readCommentBuild(raw: unknown, now = Math.floor(Date.now() / 1000)): CommentBuild | null {
+  if (!isBag(raw) || !only(raw, ["v", "page", "relays", "seat", "place", "world", "until", "of"]) || raw.v !== 1) return null;
+  const { page, relays, seat, place, world, until, of } = raw;
+  if (typeof page !== "string" || !/^[0-9a-f]{64}$/.test(page) || typeof seat !== "string" || !/^[0-9a-f]{32}$/.test(seat)) return null;
+  if (!Array.isArray(relays) || !relays.length || relays.length > COMMENT_BUILD.relays || !relays.every((r): r is string => typeof r === "string" && r.startsWith("wss://") && !!cleanRelayUrl(r))) return null;
+  if (!isBag(place) || !only(place, ["x", "z"]) || !Number.isFinite(place.x) || !Number.isFinite(place.z)) return null;
+  if (typeof world !== "string" || world.length > COMMENT_BUILD.world || /[\p{Cc}\u2028\u2029]/u.test(world)) return null;
+  if (!Number.isSafeInteger(until) || (until as number) <= now || (until as number) > now + COMMENT_BUILD.aheadS) return null;
+  if (of !== undefined && !isCommentId(of)) return null;
+  const build: CommentBuild = { v: 1, page, relays: [...relays], seat, place: { x: place.x as number, z: place.z as number }, world, until: until as number, ...(of !== undefined ? { of } : {}) };
+  return JSON.stringify(build).length <= COMMENT_BUILD.chars ? build : null;
+}
+
 /** One comment's step. A word this kit doesn't know is `unsure`: it is never read as sent, nor as not sent. */
 export function readCommentStanding(raw: unknown): CommentStanding | null {
   if (!isBag(raw) || !isCommentId(raw.id) || typeof raw.step !== "string") return null;
-  return { id: raw.id, step: COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure", ...(raw.again === true ? { again: true as const } : {}) };
+  const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
+  // Where nothing went, no leave did.
+  const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
+  return { id: raw.id, step, ...(raw.again === true ? { again: true as const } : {}), ...build };
 }
 
 /**
