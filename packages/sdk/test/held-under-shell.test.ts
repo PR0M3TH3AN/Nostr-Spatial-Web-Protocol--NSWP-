@@ -5,7 +5,7 @@ import { resetSettings } from "../src/settings.js";
 import { barInOrder, createControls } from "../src/ui/model.js";
 import { portBelow, WORLDS } from "../src/ui/port-below.js";
 import { addViewCover, viewCovers } from "../src/view-covers.js";
-import { SAYS_LIFT_CARD, SAYS_LIFT_MOST, saysLift, saysOverPage } from "../src/ui/says-place.js";
+import { SAYS_LIFT_CARD, SAYS_LIFT_MOST, saysAboveRing, saysLift, saysOverPage } from "../src/ui/says-place.js";
 
 /**
  * The dart blaster under a client's menu on an upright phone (docs/backlog/one-dart-gun-everywhere.md, "Not so under a
@@ -193,5 +193,37 @@ describe("the lines said over a panel of the page's own", () => {
   });
   it("not while the lines have no size, as in a hidden menu", () => {
     expect(saysOverPage({ x: 0, y: 0, w: 0, h: 0 }, [{ x: 0, y: 0, w: 390, h: 844 }])).toBe(false);
+  });
+});
+
+describe("the lines said and the ring a thing goes to, in the middle of a phone's view", () => {
+  // An upright phone, 390 by 844, its lines standing above Fire and Reload as the desktop's picture had them.
+  const PHONE = { h: 844 };
+  const RING = { x: 178, y: 405, w: 34, h: 34 };
+  const three = { x: 62, y: 409, w: 316, h: 169 };
+  const one = { ...three, y: 508, h: 70 };
+  it("stand above it where they would reach it, and where they always stand where they don't", () => {
+    const lift = saysAboveRing(three, RING, PHONE)!;
+    expect(PHONE.h - lift).toBe(RING.y - 8);
+    expect(PHONE.h - lift - three.h).toBeGreaterThan(72);
+    expect(saysAboveRing(one, RING, PHONE)).toBeNull();
+  });
+  it("stay above it while any is there, as the older ones go", () => {
+    expect(saysAboveRing(one, RING, PHONE, true)).toBe(saysAboveRing(three, RING, PHONE));
+  });
+  it("on a small phone, 360 by 640, even the one line that explains the ring", () => {
+    const small = { x: 163, y: 303, w: 34, h: 34 };
+    expect(saysAboveRing({ x: 12, y: 284, w: 288, h: 90 }, small, { h: 640 })).toBe(640 - 303 + 8);
+  });
+  it("lying down they stand beside it, and where there is no room above they stay", () => {
+    expect(saysAboveRing({ x: 12, y: 150, w: 360, h: 100 }, { x: 405, y: 178, w: 34, h: 34 }, { h: 390 })).toBeNull();
+    expect(saysAboveRing({ x: 12, y: 150, w: 420, h: 100 }, { x: 405, y: 178, w: 34, h: 34 }, { h: 390 })).toBeNull();
+  });
+  it("the ring says itself, and what is held doesn't move for it", () => {
+    const stop = addViewCover(() => [{ x: 178, y: 405, width: 34, height: 34 }], "ring");
+    expect(viewCovers(["ring"])).toEqual([RING]);
+    expect(viewCovers()).toEqual([]);
+    stop();
+    expect(viewCovers(["ring"])).toEqual([]);
   });
 });

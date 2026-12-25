@@ -2729,7 +2729,9 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   held under them, its count and its sight. Never higher than half the view
   (`SAYS_LIFT_MOST`, in a world's own menu too), and only for boxes clipped to
   the world's frame: a framed world's word can't take the client's lines out
-  of sight. Nothing for a page to do.
+  of sight. In a world's own menu they keep clear of the ring in the middle of
+  a touch screen too, where a thing goes: where they would reach it, they stand
+  above it until the last of them is gone. Nothing for a page to do.
 - **A panel of your own over the view** (an editor, a list of tools): say it
   once, and the kit makes room for it.
 

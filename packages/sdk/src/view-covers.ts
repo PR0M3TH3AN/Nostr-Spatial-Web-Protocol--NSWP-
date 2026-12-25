@@ -21,9 +21,12 @@ export interface ViewBox {
  * What a cover is: a `bar` (the kit's own bar, a client's menu over the world), `buttons` (an item's thumb buttons, the
  * touch pad), or a page's own thing. Buttons keep above the bars; what is held keeps clear of all of them. A `card`
  * (a comment's, comment-sheet.ts, and a game's own buttons, game-hud.ts) lies over what is held: only the lines said keep
- * clear of it.
+ * clear of it. The same for a `ring`: the kit's own mark in the middle of a touch screen, where a thing goes.
  */
-export type ViewCoverKind = "bar" | "buttons" | "page" | "card";
+export type ViewCoverKind = "bar" | "buttons" | "page" | "card" | "ring";
+
+/** Where that ring is drawn: the middle of the view, as thumb-presses.ts and touch-pad.ts have it. */
+export const middleRing = (): ViewBox => ({ x: innerWidth / 2 - 17, y: innerHeight / 2 - 17, width: 34, height: 34 });
 
 const sources = new Map<() => readonly ViewBox[], ViewCoverKind>();
 
@@ -54,11 +57,11 @@ export function keepAboveBars(apply: (foot: number) => void): () => void {
   return () => void (every && clearInterval(every));
 }
 
-/** Everything over the view just now but a `card`, from every part that said itself, or only those of `kinds`. A part that throws says nothing. */
+/** Everything over the view just now but a `card` or a `ring`, from every part that said itself, or only those of `kinds`. A part that throws says nothing. */
 export function viewCovers(kinds?: readonly ViewCoverKind[]): HeldCover[] {
   const out: HeldCover[] = [];
   for (const [source, kind] of sources) {
-    if (kinds ? !kinds.includes(kind) : kind === "card") continue;
+    if (kinds ? !kinds.includes(kind) : kind === "card" || kind === "ring") continue;
     let boxes: readonly ViewBox[] = [];
     try {
       boxes = source();
