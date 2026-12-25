@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentGuest, guests, NO_ROOM, type GuestPage } from "../src/agent-guest.js";
+import { AgentGuest, asideName, guests, NO_ROOM, type GuestPage } from "../src/agent-guest.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { AgentWorkshop, type Memory } from "../src/workshop.js";
 import { helper, now, Relay, settle, time } from "./seat-relay.js";
@@ -52,9 +52,14 @@ describe("letting an agent in", () => {
     const w = world(), going = w.guest.invite("Claude", spot);
     expect(w.shown()).toEqual(["Keeping this version…"]);
     const i = await going;
-    expect(w.aside).toEqual(["Harbor before Claude"]);
+    expect(w.aside).toEqual(["Claude"]);
+    expect(asideName("Harbor", "Claude")).toBe("Harbor before Claude");
+    expect(asideName("A very long name for a small world", "An agent with a name").length).toBeLessThanOrEqual(36);
+    expect(w.guest.rules("Claude")).toBe("For one hour, in Harbor only. This version is kept first. Claude can't save, publish or delete.");
     expect(i).toMatchObject({ v: 1, world: "Harbor", place: spot });
-    expect(w.shown()).toEqual(["Sent. Claude hasn't come yet.", "Stop waiting"]);
+    expect(w.shown()).toEqual(["On its way to Claude.", "Stop waiting"]);
+    time.now += 61;
+    expect(w.shown()).toEqual(["Claude hasn't come yet.", "Stop waiting"]);
     w.press("Stop waiting");
     expect(w.shown()).toEqual([]);
   });
@@ -77,6 +82,21 @@ describe("letting an agent in", () => {
     guests.open = false;
     expect(await w.guest.invite("Claude", spot)).toBeUndefined();
     expect(w.aside).toHaveLength(1);
+  });
+  it("goes by what their computer says of the leave to build", async () => {
+    const w = world();
+    w.guest.comment = "c1";
+    await w.guest.invite("Claude", spot);
+    w.guest.leave("c1", "given", true);
+    expect(w.shown()[0]).toBe("Claude has it and may build.");
+    w.guest.leave("another", "given", false);
+    expect(w.guest.taken).toBe(true);
+    w.guest.leave("c1", "sent", false);
+    expect(w.shown()).toEqual(["Sent, but it can't build: your computer didn't answer."]);
+    expect(w.guest.taken).toBe(false);
+    await w.guest.invite("Claude", spot);
+    w.guest.leave("c1", "given", false);
+    expect(w.shown()).toEqual(["Claude has the comment, but can't build yet."]);
   });
   it("one at a time", async () => {
     const w = await inside();

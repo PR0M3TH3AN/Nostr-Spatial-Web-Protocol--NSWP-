@@ -1,6 +1,6 @@
 /** A comment straight to a session (comment-to-session.ts): the words between a world and the signer, read strictly, and a comment that fits. */
 import { expect, it } from "vitest";
-import { COMMENT_TO_SESSION, commentForSession, readCommentSessions, readCommentStanding, readSignerReply, readSignerRequest, signerMessage, writeSpatialComment, type SignerReply, type SpatialComment } from "../src/index.js";
+import { COMMENT_TO_SESSION, commentForSession, readBuildInvitation, readCommentSessions, readCommentStanding, readSignerReply, readSignerRequest, signerMessage, writeSpatialComment, type SignerReply, type SpatialComment } from "../src/index.js";
 
 const handle = (n: number) => n.toString(16).padStart(32, "0");
 const id = "a1".repeat(12);
@@ -52,4 +52,24 @@ it("fits any comment in the most bytes one may have, words with many bytes too, 
     expect([got.points, got.comment.text, got.comment.id]).toEqual([12 * 384, text, id]);
   }
   expect(await commentForSession({ type: "x" })).toBeNull();
+});
+
+const invitation = (over: Record<string, unknown> = {}) => ({ v: 1, page: "c".repeat(64), relays: ["wss://relay.example"], seat: handle(7), place: { x: 1, y: 2, z: -3 }, world: "Bellwater", until: 1_800_003_600, ...over });
+it("an invitation to build goes along whole or not at all", () => {
+  expect(readBuildInvitation({ ...invitation(), more: 1 })).toEqual(invitation());
+  expect(readBuildInvitation(invitation({ of: id }))).toEqual(invitation({ of: id }));
+  for (const wrong of [{ v: 2 }, { page: "c" }, { relays: [] }, { relays: ["ws://relay.example"] }, { relays: Array(4).fill("wss://relay.example") }, { seat: "" }, { place: { x: 1 } }, { place: { x: 1, z: Infinity } },
+    { world: "" }, { world: "Bell\nwater" }, { world: "x".repeat(81) }, { until: 1.5 }, { of: "me" }]) expect(readBuildInvitation(invitation(wrong)), JSON.stringify(wrong)).toBeNull();
+  expect(readBuildInvitation(invitation({ relays: Array(3).fill("wss://" + "r".repeat(200)), world: "\u6f22".repeat(80), of: id }))).toBeNull();
+  const ask = (build?: unknown) => readSignerRequest(signerMessage({ t: "agentsSend", id: "g3", to: handle(1), comment: comment(), ...(build ? { build } : {}) } as never));
+  expect(ask(invitation())).toMatchObject({ build: invitation() });
+  expect(ask()).not.toHaveProperty("build");
+  // The person let somebody in: without it the comment doesn't go as if they hadn't.
+  expect(ask(invitation({ seat: "x" }))).toBeNull();
+});
+it("says whether the session got the leave to build, and why an invitation was refused", () => {
+  expect(readCommentStanding({ id, step: "given", build: true })).toEqual({ id, step: "given", build: true });
+  expect(readCommentStanding({ id, step: "given", build: false })).toEqual({ id, step: "given", build: false });
+  expect(readCommentStanding({ id, step: "given", build: "yes" })).toEqual({ id, step: "given" });
+  expect(readSignerReply(signerMessage({ t: "refused", id: "g3", why: "build" } as SignerReply))).toMatchObject({ t: "refused", why: "build" });
 });

@@ -323,7 +323,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         main.append(h);
       }
       for (const row of items) {
-        if (f.panel==="comments" && !/^(fg-comment-|fg-release$|forge-view$)/.test(row.id)) continue;
+        if (f.panel==="comments" && !/^(fg-comment-|fg-agent-|fg-release$|forge-view$)/.test(row.id)) continue;
         if(f.panel==="hud" && !/^(fg-tab-|fg-hud-|fg-explore$|forge-(undo|redo)$)/.test(row.id)) continue;
         if (f.panel === "visit" && f.exploring && !row.id.startsWith("visit-") && row.id !== "fg-explore") continue;
         if (elevationRow(main,row,c)) continue;

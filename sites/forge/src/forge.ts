@@ -16,6 +16,7 @@ import { prepareElevation } from "./elevation-preview.js";
 import { Landscape, waterHeight } from "./landscape.js";
 import { Landing, type Site } from "./landing.js";
 import type { Landed } from "./landing-job.js";
+import type { AgentGuest } from "./agent-guest.js";
 import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
@@ -238,6 +239,7 @@ export class Forge {
   }
   updateEffects(dt:number){
     this.builder?.update(dt);
+    this.guest?.update();
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
     this.bakeStep();
@@ -344,6 +346,12 @@ export class Forge {
   reviewWorld: () => string | null = () => null;
   /** The name of the world that is open, and the versions its list knows. */
   reviewAbout: () => { name: string | null; versions: { root: string; date: number }[] } = () => ({ name: null, versions: [] });
+  /** An agent that builds here with them (agent-guest.ts). */
+  guest?: AgentGuest;
+  /** This version as a world of its own on this device, beside the open one, before this agent is let in. */
+  keepAside: (agent: string) => Promise<void> = async () => { throw Error("There is no device to keep it on."); };
+  saveState: () => { account: boolean; needed: boolean } = () => ({ account: false, needed: false });
+  saveNow: () => void = () => {};
   readonly elevation:ElevationEditor;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
@@ -486,6 +494,7 @@ export class Forge {
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     const r = checked(recipe);
     this.pen.leaving();
+    this.guest?.leaving();
     const keys = r.boundsMm[3]>=160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
     this.switching = true;
     const before = this.prefix;

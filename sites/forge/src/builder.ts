@@ -60,6 +60,21 @@ export class Figure implements Show {
     card.visible = true;
     this.card = card;
   }
+  /** What it says in the world, on its card and, where it names a place, there. The card of what it said before goes. */
+  speak(words: string, at?: { x: number; y?: number; z: number }) {
+    const old = this.spoken && this.cards.get(this.spoken);
+    if (old && this.spoken !== words) {
+      this.cards.delete(this.spoken);
+      if (this.card === old) this.card = undefined;
+      old.removeFromParent();
+      old.material.map?.dispose();
+      old.material.dispose();
+    }
+    this.spoken = words;
+    this.say(words);
+    if (at) this.go(at.x + BESIDE, this.body.position.y, at.z);
+  }
+  private spoken = "";
   /** The pieces that come next. */
   rows(rows: Float32Array) {
     const m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), at = new T.Vector3(), size = new T.Vector3(), box = new T.Box3();

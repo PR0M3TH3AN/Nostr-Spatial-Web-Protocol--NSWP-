@@ -6,6 +6,7 @@
  * Nothing here can save, publish, delete or open a world: those commands don't exist. No drawing here either: the figure is
  * builder.ts, the rows are the panel's.
  */
+import type { BuildInvitation } from "@nswp/core";
 import { openRoad, SEAT_RELAY, type Road, type RoadOptions } from "./seat-road.js";
 import { commands as building, type Answer } from "./workshop.js";
 
@@ -16,8 +17,6 @@ const NOTED_S = 20;
 /** Remembered commands, so that none is carried out twice. */
 const REMEMBERED = 256;
 
-/** What a comment brings the agent's program, as it reads it. */
-export interface Invitation { v: 1; page: string; relays: string[]; seat: string; place: Spot; world: string; until: number }
 export interface Spot { x: number; y?: number; z: number }
 export type SeatState = "waiting" | "open" | "paused" | "over";
 export type Ending = "sent-away" | "closed" | "over" | "gone";
@@ -41,7 +40,7 @@ const hex = (b: Uint8Array) => Array.from(b, (n) => n.toString(16).padStart(2, "
 const bytes = (h: string) => Uint8Array.from(h.match(/../g)!, (s) => parseInt(s, 16));
 const fresh = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 /** Somebody else's words on one line, without what could draw or hide something. */
-const line = (v: unknown, most: number) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu, " ").trim().slice(0, most) : "");
+const line = (v: unknown, most: number) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}\p{Z}]+/gu, " ").trim().slice(0, most).trim() : "");
 const number = (description: string) => ({ type: "number", description });
 
 const say = {
@@ -98,7 +97,8 @@ export class Seat {
   private readonly url: string;
   get until() { return this.kept.until; }
   get world() { return this.kept.world; }
-  get invitation(): Invitation {
+  /** What a comment brings the agent's program. */
+  get invitation(): BuildInvitation {
     const { seat, place, world, until } = this.kept;
     return { v: 1, page: this.road.key, relays: [this.url], seat, place, world, until };
   }

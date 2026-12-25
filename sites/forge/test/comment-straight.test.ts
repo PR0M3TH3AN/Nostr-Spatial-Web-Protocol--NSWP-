@@ -1,9 +1,10 @@
 // The panel's way straight to a session, against a made-up sign-in address with a made-up computer. Nothing leaves this file.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as T from "three";
-import { readSpatialComment, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
+import { readSpatialComment, type BuildInvitation, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
 import { COMMENT_CHOICE_SAYS as SAYS } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
+import { AgentGuest, guests, NO_ROOM } from "../src/agent-guest.js";
 import { CommentPen } from "../src/comment-pen.js";
 import { straight, visitedCard, type StraightWay } from "../src/comment-straight.js";
 import type { Forge } from "../src/forge.js";
@@ -22,6 +23,8 @@ function made(got: CommentSessions | { refused: string } = TWO) {
   const l = {
     got, here: true, who: "ab".repeat(32), window: true, yes: false,
     answer: "sent" as CommentStanding["step"] | { refused: string }, allows: 0,
+    /** What went along with each: leave to build, or nothing. `leave`: what its computer says of it. */
+    builds: [] as (BuildInvitation | undefined)[], leave: undefined as boolean | undefined,
     sent: [] as [string, SpatialComment][], stands: new Map<string, CommentStanding["step"]>(), asked: [] as string[][],
     change() { for (const f of [...hears]) f(); },
     signer() { for (const f of [...signs]) f(); },
@@ -29,11 +32,12 @@ function made(got: CommentSessions | { refused: string } = TWO) {
   const line = {
     sessions: async () => l.got as CommentSessions,
     allow: async () => { l.allows++; if (l.yes) l.got = TWO; return l.yes; },
-    async send(to: string, c: SpatialComment) {
+    async send(to: string, c: SpatialComment, build?: BuildInvitation) {
       l.sent.push([to, c]);
+      l.builds.push(build);
       if (typeof l.answer !== "string") return l.answer as never;
       l.stands.set(c.id, l.answer);
-      return { id: c.id, step: l.answer };
+      return { id: c.id, step: l.answer, ...(build && l.leave !== undefined ? { build: l.leave } : {}) };
     },
     standing: async (ids: readonly string[]) => { l.asked.push([...ids]); return ids.flatMap((id) => (l.stands.has(id) ? [{ id, step: l.stands.get(id)! }] : [])); },
     onChange: (f: () => void) => { hears.add(f); return () => void hears.delete(f); },
@@ -279,4 +283,110 @@ it("the kit's own card in a published world opens with this panel, and not befor
   expect(visitedCard()).toEqual({ siteName: "the Forge" });
   straight.agentCard = false;
   expect(visitedCard()).toEqual({ siteName: "the Forge", toSession: false });
+});
+
+// ---- "May build here": an invitation goes out only after that row's own press.
+class Quiet { readyState = 0; close() {} send() {} }
+function letsIn(p: Awaited<ReturnType<typeof panel>>) {
+  guests.open = true;
+  const aside: string[] = [], it = { root, full: false, slow: 0, busy: undefined as string | undefined };
+  const guest = new AgentGuest({
+    store: { getItem: () => null, setItem() {}, removeItem() {} }, prefix: () => "forge:", root: () => it.root, world: () => ({ name: "Bellwater", id: world }), busy: () => it.busy,
+    async keepAside(who) { if (it.slow) await new Promise((r) => setTimeout(r, it.slow)); if (it.full) throw Error("full"); aside.push(who); },
+    come: () => { throw Error("nobody comes here"); }, saves: () => ({ account: true, needed: true }), save() {}, say: (s) => void p.said.push(s), refresh() {},
+  }, { socket: () => new Quiet() as unknown as WebSocket });
+  (p.f as unknown as { guest: AgentGuest }).guest = guest;
+  return { guest, aside, it };
+}
+afterEach(() => { guests.open = false; });
+
+it("may build here: keeps the version, then sends the comment with an invitation, once", async () => {
+  const l = made(), p = await panel(l), { guest, aside } = letsIn(p);
+  await p.write("Build a hut here.");
+  await later();
+  expect(p.row("step-let-in")).toMatchObject({ label: "Send · Forge may build here", detail: "For one hour, in Bellwater only. This version is kept first. Forge can't save, publish or delete." });
+  void p.press("step-let-in");
+  void p.press("step-let-in");
+  await later();
+  expect(aside).toEqual(["Forge"]);
+  expect(l.sent).toHaveLength(1);
+  expect(l.builds[0]).toMatchObject({ v: 1, world: "Bellwater", place: { x: 1, y: 2, z: 3 } });
+  expect(l.builds[0]).not.toHaveProperty("of");
+  expect(guest.taken).toBe(true);
+  expect(p.row("let-in")).toBeFalsy();
+});
+it("no other press lets anybody in: not Send, not B, not opening or leaving", async () => {
+  const l = made(), p = await panel(l), { guest, aside } = letsIn(p);
+  await p.write("Look at this.");
+  await later();
+  await p.press("step-send");
+  await later();
+  expect(l.builds).toEqual([undefined]);
+  await p.write("And this.");
+  p.pen.finish();
+  await later();
+  p.pen.finish();
+  p.pen.finish();
+  await later();
+  p.pen.close();
+  p.pen.open();
+  await later();
+  expect(l.builds.every((b) => b === undefined)).toBe(true);
+  expect(aside).toEqual([]);
+  expect(guest.taken).toBe(false);
+});
+it("nothing goes out where the version can't be kept, where it took over a minute, or where another would get it", async () => {
+  const l = made(), p = await panel(l), { guest, it: w } = letsIn(p);
+  await p.write("Build a hut here.");
+  await later();
+  w.full = true;
+  await p.press("step-let-in");
+  await later();
+  expect(p.said).toContain(NO_ROOM("Forge"));
+  w.full = false;
+  w.slow = 61_000;
+  await p.press("let-in");
+  await later(62_000);
+  w.slow = 2000;
+  await p.press("let-in");
+  p.pen.straight.open();
+  await later(600);
+  await p.press("who-2");
+  await later(3000);
+  expect(l.sent).toEqual([]);
+  expect(guest.taken).toBe(false);
+});
+it("a comment that arrived plainly may be let in afterwards, under a new id that names the first", async () => {
+  const l = made(), p = await panel(l);
+  letsIn(p);
+  await p.write("A hut would be good here.");
+  await later();
+  await p.press("step-send");
+  await later();
+  // Nobody knows yet that it arrived.
+  expect(p.row("let-in")).toBeFalsy();
+  l.stands.set(l.sent[0]![1].id, "given");
+  l.change();
+  await later();
+  expect(p.row("let-in")).toBeTruthy();
+  await p.press("let-in");
+  await later();
+  expect(l.sent).toHaveLength(2);
+  expect(l.sent[1]![1].id).not.toBe(l.sent[0]![1].id);
+  expect(l.builds[1]).toMatchObject({ of: l.sent[0]![1].id });
+});
+it("closes the seat where the comment didn't go, or its computer gave no leave", async () => {
+  const l = made(), p = await panel(l), { guest } = letsIn(p);
+  await p.write("Build a hut here.");
+  await later();
+  l.answer = { refused: "build" };
+  await p.press("step-let-in");
+  await later();
+  expect(guest.taken).toBe(false);
+  l.answer = "given";
+  l.leave = false;
+  await p.press("let-in");
+  await later();
+  expect(guest.taken).toBe(false);
+  expect(guest.state()).toBe("Forge has the comment, but can't build yet.");
 });

@@ -7,7 +7,8 @@
  * version stands on the device as a world of its own.
  */
 import type { UiAction } from "nswp-sdk/ui";
-import { AWAY_S, Seat, type Invitation, type KeptSeat, type SeatPage, type Spot } from "./seat.js";
+import type { BuildInvitation } from "@nswp/core";
+import { AWAY_S, Seat, type KeptSeat, type SeatPage, type Spot } from "./seat.js";
 import type { RoadOptions } from "./seat-road.js";
 import type { Answer, Memory } from "./workshop.js";
 
@@ -19,6 +20,8 @@ const KEY = "agent-seat";
 const SPOKEN_MS = 15_000, SOON_S = 600;
 /** No picture for so long: the headset was off, or the page was behind another. */
 const GAP_MS = 3000;
+/** After so long it is said that nobody has come yet (s). */
+const SLOW_S = 60;
 /** The memory is written once the world has stood still for so long. */
 const STILL_MS = 1500;
 
@@ -35,11 +38,12 @@ export interface GuestPage {
   store: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   prefix(): string;
   root(): string;
+  /** `name`: as a sentence can say it. */
   world(): { name: string; id: string | null };
   /** Why nobody can build here now. */
   busy(): string | undefined;
-  /** This version as a world of its own on this device. Throws where there is no room. */
-  keepAside(name: string): Promise<void>;
+  /** This version as a world of its own on this device, before this agent comes. Throws where there is no room. */
+  keepAside(agent: string): Promise<void>;
   come(name: string, from?: { tag: string; memory: Memory }): Here;
   /** Its drawing has changes that were never saved, and there is an account to save them to. */
   saves(): { account: boolean; needed: boolean };
@@ -49,7 +53,7 @@ export interface GuestPage {
 }
 interface Stands { seat: KeptSeat; id: string | null; root: string; work?: { tag: string; memory: Memory } }
 
-export const RULES = (world: string, name: string) => `For one hour, in ${world} only. This version is kept first. ${name} can't save, publish or delete.`;
+const RULES = (world: string, name: string) => `For one hour, in ${world} only. This version is kept first. ${name} can't save, publish or delete.`;
 export const NO_ROOM = (name: string) => `There's no room on this device to keep this version first, so ${name} isn't let in.`;
 const short = (s: string, most: number) => Array.from(s).slice(0, most).join("");
 export const asideName = (world: string, name: string) => `${short(world, 18)} before ${short(name, 10)}`;
@@ -69,13 +73,18 @@ export class AgentGuest {
   private spoken = 0;
   private readonly told = new Map<string, { id: string; heard: boolean }>();
   private seen = 0;
-  private still = { root: "", since: 0 };
+  private still = { place: "", since: 0 };
+  private looked = "";
   /** One that stood on the device when this page opened. */
   private left?: Stands;
   private undoing = false;
   constructor(private readonly page: GuestPage, private readonly road: Partial<Pick<RoadOptions, "url" | "socket" | "now">> = {}) {}
   private get now() { return this.road.now?.() ?? Math.floor(Date.now() / 1000); }
 
+  /** The switch, for a trial. */
+  readonly allowed = guests;
+  /** What the press on "may build here" says yes to. */
+  rules(name: string) { return RULES(this.page.world().name, name); }
   get name() { return this.seat?.name || this.asked || "The agent"; }
   /** Somebody is in, on the way, or being let in. */
   get taken() { return this.keeping || (!!this.seat && this.seat.state !== "over"); }
@@ -86,7 +95,7 @@ export class AgentGuest {
 
   // ---- Letting in. Only ever from its own press.
   /** Keeps this version, then makes the invitation. Nothing: nobody is let in, and `line` says why. */
-  async invite(name: string, place: Spot): Promise<Invitation | undefined> {
+  async invite(name: string, place: Spot): Promise<BuildInvitation | undefined> {
     if (!this.welcome) return;
     const { id, name: world } = this.page.world(), root = this.page.root();
     this.end("closed");
@@ -94,14 +103,31 @@ export class AgentGuest {
     this.keeping = true;
     this.note = "";
     this.page.refresh();
-    try { await this.page.keepAside(asideName(world, name)); } catch { this.note = NO_ROOM(name); }
+    try { await this.page.keepAside(name); } catch { this.note = NO_ROOM(name); }
     this.keeping = false;
     // Another world, or a change, while it was kept: what stands aside isn't what stands here.
     if (!this.note && (this.page.root() !== root || this.page.world().id !== id)) this.note = "The world changed meanwhile, so nobody was let in. Press again.";
     this.page.refresh();
     if (this.note) return void this.page.say(this.note);
     this.seat = new Seat(this.linked(), { world, place, root }, this.road);
+    this.since = this.now;
+    this.may = false;
     return this.seat.invitation;
+  }
+  private since = 0;
+  private may = false;
+  /** Which comment brought the one who is awaited, and what its computer said of the leave to build. */
+  comment = "";
+  leave(comment: string, step: string, build: boolean) {
+    if (comment !== this.comment || this.seat?.state !== "waiting") return;
+    this.may = build;
+    if (!build) {
+      const { name } = this;
+      this.end("closed");
+      this.note = step === "sent" ? "Sent, but it can't build: your computer didn't answer." : `${name} has the comment, but can't build yet.`;
+      this.page.say(this.note);
+    }
+    this.page.refresh();
   }
   /** The comment that carried the invitation didn't go. */
   notSent() { if (this.seat?.state === "waiting") this.end("closed"); }
@@ -212,14 +238,16 @@ export class AgentGuest {
 
   /** Each frame. */
   update(now = performance.now()) {
+    const place = this.page.prefix() + this.page.root();
     if (this.words && now - this.spoken > SPOKEN_MS) { this.words = ""; this.here?.speak(""); this.page.refresh(); }
     const gap = this.seen && now - this.seen > GAP_MS;
     this.seen = now;
     if (gap && this.seat && this.seat.state !== "waiting" && this.seat.state !== "over") this.seat.back();
-    if (!this.here) return;
-    const root = this.page.root();
-    if (root !== this.still.root) this.still = { root, since: now };
-    else if (now - this.still.since > STILL_MS) this.remember();
+    if (place !== this.still.place) this.still = { place, since: now };
+    else if (now - this.still.since > STILL_MS && this.looked !== place) {
+      this.looked = place;
+      if (this.here) this.remember(); else this.opened();
+    }
   }
 
   // ---- What stands on the wrist and the card.
@@ -229,7 +257,7 @@ export class AgentGuest {
     if (this.left) return `${this.left.seat.name ?? "The agent"} is still here. Go on?`;
     if (this.undoing) return "Taking it back…";
     if (!seat || seat.state === "over") return this.note;
-    if (seat.state === "waiting") return `Sent. ${name} hasn't come yet.`;
+    if (seat.state === "waiting") return this.now - this.since > SLOW_S ? `${name} hasn't come yet.` : this.may ? `${name} has it and may build.` : `On its way to ${name}.`;
     if (seat.state === "paused") return `${name} is paused.`;
     if (seat.until - this.now < SOON_S) return `${name} can stay ${Math.max(1, Math.ceil((seat.until - this.now) / 60))} more minutes.`;
     if (!seat.asleep) return `${name} is building.`;

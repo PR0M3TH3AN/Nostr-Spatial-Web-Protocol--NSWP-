@@ -1,3 +1,6 @@
+import { AgentGuest } from "./agent-guest.js";
+import { Builder } from "./builder.js";
+import { near } from "./device.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { newKinds } from "./new-kinds.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
@@ -1175,6 +1178,17 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   section = "comments";
   f.pen.sends.ask = (then) => askWorldSigner(c, { presenting: () => f.inXR })("messages", "lay this ready for your agents", then);
   f.pen.straight.controls = c;
+  f.guest = new AgentGuest({
+    store: near, prefix: () => f.prefix, root: () => f.root ?? "", busy: () => f.workshopPage().busy(),
+    world: () => ({ name: f.reviewAbout().name ?? "this world", id: f.reviewWorld() }),
+    keepAside: (agent) => f.keepAside(agent),
+    come(name, from) {
+      const b = new Builder(f, kit, name, undefined, from);
+      return { tag: b.tag, workshop: b.workshop, run: (command, input) => b.run(command, input), speak: (words, at) => b.figure.speak(words, at), gone: () => b.gone() };
+    },
+    saves: () => f.saveState(), save: () => f.saveNow(), say: (words) => c.say(words), refresh: () => c.add(),
+  });
+  f.guest.rows(add);
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
     () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
     () => c.run("messages-setup"));

@@ -3,7 +3,7 @@
 // and the note on this device of what was sent, so that nothing is offered twice after a reload.
 //
 // Nothing here sends by itself: `press` and `leave` run from a press alone.
-import { COMMENT_NOT_GONE, type CommentStanding } from "@nswp/core";
+import { COMMENT_NOT_GONE, type BuildInvitation, type CommentStanding } from "@nswp/core";
 import { COMMENT_CHOICE_SAYS as SAYS, createCommentChoice, outOfVr, worldSigner, type CommentChoice, type CommentResult } from "nswp-sdk/three";
 import type { Controls, UiAction } from "nswp-sdk/ui";
 import { COMMENT_CHOICE, commentStandingSaid } from "../../../packages/sdk/src/comment-choice.js";
@@ -25,6 +25,8 @@ export const visitedCard = (): CommentToolWorld => ({ siteName: SITE, ...(straig
 /** The sessions on one page of the list. */
 export const PAGE = 6;
 const MOST = 200;
+/** A press that lets an agent in is good for so long: what goes out later was never pressed for (ms). */
+const YES_MS = 60_000;
 const KEY = "comment-went";
 
 /** What is written down of one comment. `as`: the id it goes under, once the person chose to send it again. */
@@ -38,6 +40,8 @@ export interface StraightHost {
   inXR(): boolean;
   say(line: string): void;
   refresh(): void;
+  /** Whether the session got the leave to build that went with this comment. */
+  leave?(comment: string, step: CommentStanding["step"], build: boolean): void;
 }
 type Line = Parameters<typeof createCommentChoice>[0];
 /** The sign-in's half, as this page has it. A test gives its own. */
@@ -182,6 +186,7 @@ export class Straight {
       if (this.host.prefix() !== prefix) return;
       const asked = open.get(one.id);
       if (asked) this.stood(asked.of, one.step, false, asked.w);
+      if (asked && one.build !== undefined) this.host.leave?.(asked.of, one.step, one.build);
     }
   }
   /** `was`: what it stood as when it was asked about. Another tab may have heard, and noted, the same already. */
@@ -210,28 +215,52 @@ export class Straight {
   }
 
   // ---- The presses.
+  /** Who gets it, if it could go there at once and take an invitation along. */
+  invites(): string | undefined {
+    const { state, chosen } = this.choice;
+    return this.offered && state === "ready" && chosen && !this.sending ? chosen.name : undefined;
+  }
+  /** It is under way, and nobody knows yet that it arrived: leave to build waits, or the agent would get it twice. */
+  underWay(c?: Comment) { return this.has(c) && !this.went.get(c!.id)!.given && !this.unsure(c); }
+  /** Send, with the yes that the agent may build here. Only ever from a press on that very row. True: it went. */
+  async pressInvited(c: Comment | undefined, about: About, make: (name: string) => Promise<BuildInvitation | undefined>): Promise<boolean> {
+    const name = this.invites(), to = this.choice.chosen?.id, pressed = performance.now();
+    if (!c || !name || this.underWay(c) || this.soon) return false;
+    this.sending = true;
+    const build = await make(name).finally(() => (this.sending = false));
+    // Somebody else would get it by now, or it took too long: that isn't what they pressed.
+    if (!build || this.invites() !== name || this.choice.chosen?.id !== to || performance.now() - pressed > YES_MS) return false;
+    const before = this.went.get(c.id), was = before?.name ? before.as ?? c.id : undefined;
+    // The session has the comment already: it goes again under a new id, and says which one it was.
+    if (was) this.write(c.id, { as: id() });
+    const went = await this.go(c, about, undefined, was ? { ...build, of: was } : build);
+    // It didn't: what they had sent before still stands.
+    if (!went && before && !this.has(c)) this.write(c.id, before);
+    return went;
+  }
   /** Send, or what has to come before it: their yes, or whom. Only ever from a press on it. */
   async press(c: Comment | undefined, about: About, site?: string): Promise<void> {
     if (!c || this.sending || this.has(c) || this.soon) return;
     const { state, chosen, targets } = this.choice;
     if (state === "ask") return this.way.noWindow(this.host.inXR()) ? this.askHere(c) : this.askThem(c);
-    if (chosen) return this.go(c, about, site);
+    if (chosen) return void (await this.go(c, about, site));
     if (targets.length) return this.open();
     return this.lookNow(c);
   }
-  private async go(c: Comment, about: About, site = location.origin) {
+  private async go(c: Comment, about: About, site = location.origin, build?: BuildInvitation): Promise<boolean> {
     const to = this.choice.chosen!, prefix = this.host.prefix(), as = this.went.get(c.id)?.as;
     this.sending = true;
     this.tell(c.id, WORDS.sendingTo);
-    const sent = await this.choice.send({ ...spatialComment(c, about, site), ...(as ? { id: as } : {}) })
+    const sent = await this.choice.send({ ...spatialComment(c, about, site), ...(as ? { id: as } : {}) }, build)
       .catch((): CommentResult => ({ went: false, step: null, said: WORDS.failed }));
     this.sending = false;
     // Signed in as somebody else meanwhile: it isn't theirs to know.
-    if (this.host.prefix() !== prefix) return this.tell(c.id, "");
+    if (this.host.prefix() !== prefix) return this.tell(c.id, ""), false;
     if (!sent.went || !sent.step) {
       this.turn();
       this.tell(c.id, sent.said);
-      return this.host.say(sent.said);
+      this.host.say(sent.said);
+      return false;
     }
     this.note = undefined;
     this.stands.delete(c.id);
@@ -245,6 +274,8 @@ export class Straight {
       }, COMMENT_CHOICE.quietMs));
     }
     this.stood(c.id, sent.step, true);
+    if (sent.build !== undefined) this.host.leave?.(c.id, sent.step, sent.build);
+    return true;
   }
   /** They looked at the chat and it isn't there: a new id, and they still press Send. */
   again(c?: Comment) {

@@ -353,6 +353,8 @@ export class Wrist {
       id === "forge-fit"
     )
       return this.root;
+    // Whoever builds here stands on the first page and with the comments, not behind another tool.
+    if (id.startsWith("fg-agent-")) return this.root || f.panel === "comments";
     if (this.root) return false;
     if(id==="fg-hud-radio-keep"||id==="fg-hud-radio-drop")return true;
     if(f.panel==="entities"&&f.blockout.tool==="effect")return id.startsWith("fg-fx");

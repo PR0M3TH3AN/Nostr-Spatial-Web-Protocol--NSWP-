@@ -74,6 +74,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge: F answers the person you're talking with.** Beside an air station, F used the station even while a
   conversation was open, though the conversation says to press F. Now F says the lit reply until you're done talking,
   and the station's own hint names only the key that still works, E.
+- **The Forge: one of your agents can build in the open world with you** (`sites/forge/src/seat.ts`, `agent-guest.ts`). Shut for now, and not tried on a
+  Quest. Where it is open, a comment to a session has a second row, **Send · Claude may build here**: for one hour, in this world only, and this
+  version is kept first as a world of its own. The agent is a figure with its name; the wrist says what it is doing, with Pause, Send away and Undo all of
+  its work. It can't save, publish or delete, and it is let in by a press on that row and nothing else.
 
 ## 0.183.0
 

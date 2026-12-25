@@ -25,6 +25,7 @@ import { PageReuse } from "./page-reuse.js";
 import { type Pending, type Pin } from "./release-codec.js";
 import { openForgePage, opening } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
+import { asideName } from "./agent-guest.js";
 import { costsSomething, writes } from "./leaving.js";
 import { carry, type Test } from "./carried-test.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
@@ -719,7 +720,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   /** For what nobody has named yet. */
   const unnamed = () => dayName(f.begun ?? Date.now(), (name) => rows.some((r) => r.name === name));
-  function snapshot(name?: string): Document {
+  /** `into`: the world a copy goes to, instead of one of its own. */
+  function snapshot(name?: string, into?: string): Document {
     if (f.team?.blocked) throw Error("Wait for the host to confirm changes.");
     const { root, recipe, thumb } = f.snapshot();
     const copy = name !== undefined;
@@ -729,7 +731,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       ? title(name)
       : apart ? title(Array.from(active!.name).slice(0, 29).join("") + " copy") : active?.name || openGuest?.name || (level && level.root === root ? level.name + " copy" : unnamed());
     if (!label) throw Error("Enter a name for your copy.");
-    const world = (!copy && !apart && active?.world) || id(), made = namesOf(recipe, world);
+    const world = into ?? ((!copy && !apart && active?.world) || id()), made = namesOf(recipe, world);
     return {
       recipe,
       ...(made ? { made } : {}),
@@ -1104,6 +1106,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const safe = () => !busy && !sending && f.ready && !f.hydrating && !f.busyDrawing && !f.placing &&
     !f.team?.active && !f.team?.blocked && !f.stream?.editing && !f.pen.book?.draft &&
     (!f.bench || f.bench.safeToRefresh) && who === account(signer);
+  // Before an agent is let in. The page goes on with the world itself: this only stands beside it on the device.
+  f.keepAside = async (agent) => {
+    const name = asideName(active?.name ?? openGuest?.name ?? unnamed(), agent), lib = library(), root = f.root, mine = living(rows, marks), before = active && mine.find((r) => r.name === name && r.world !== active!.world);
+    const doc = snapshot(name, before?.world), twin = mine.find((r) => r.root === root && r.world !== doc.info.world);
+    if (mine.some((r) => r.world === doc.info.world && r.root === root)) return;
+    // A page that opens finds its world by its content, the newest first: that has to stay the world itself.
+    if (twin) doc.info.date = twin.date - 1000;
+    await lib.put(doc.info, doc.recipe, false, doc.made);
+    check(lib.who);
+    rows = merge(rows, lib.list());
+  };
+  f.saveState = () => ({ account: !!who, needed: !rows.some((r) => r.root === f.root && (!who || r.event)) });
+  f.saveNow = () => save();
   f.leavingCosts = () => costsSomething({
     drawing: f.unfinished,
     unkept: f.unkept && f.root !== active?.root && !rows.some((r) => r.root === f.root),

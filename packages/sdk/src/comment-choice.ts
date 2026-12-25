@@ -6,7 +6,7 @@
  * What a button names never changes under a hand: the session shown stays until another is chosen, however the list
  * changes meanwhile. Where it is gone, none is chosen.
  */
-import { COMMENT_NOT_GONE, SESSION_STATE_WORDS, type CommentSessions, type CommentStanding, type CommentStep, type SpatialComment } from "@nswp/core";
+import { COMMENT_NOT_GONE, SESSION_STATE_WORDS, type BuildInvitation, type CommentSessions, type CommentStanding, type CommentStep, type SpatialComment } from "@nswp/core";
 import type { CommentSessionNo, CommentSessionsLine } from "./signer.js";
 
 export const COMMENT_CHOICE = {
@@ -36,6 +36,7 @@ export const COMMENT_CHOICE_SAYS = {
   late: "It came too late, so your agent didn't get it. Send it again.",
   limited: "That's many comments at once. Try again in a minute.",
   field: "This comment can't be sent from here.",
+  build: "Your agent couldn't be let in, so nothing went. Press again.",
   unanswered: "No answer yet. Press again: it never arrives twice.",
   onItsWay: (name: string) => `On its way to ${name}.`,
   waiting: (name: string) => `Waiting its turn in ${name}.`,
@@ -62,6 +63,8 @@ export interface CommentResult {
   step: CommentStep | null;
   /** One plain sentence for the visitor. */
   said: string;
+  /** Only where leave to build went along: whether the session got it. */
+  build?: boolean;
 }
 
 const agoWords = (s: number): string => {
@@ -116,8 +119,8 @@ export interface CommentChoice {
   look(asked?: boolean): Promise<CommentLooked>;
   /** Ask for their yes, from a press; then the list. */
   allow(): Promise<boolean>;
-  /** Send to the chosen one, from a press. */
-  send(comment: SpatialComment): Promise<CommentResult>;
+  /** Send to the chosen one, from a press. `build`: with leave to build here, from a press that says so. */
+  send(comment: SpatialComment, build?: BuildInvitation): Promise<CommentResult>;
   /** Where these stand now; null where nothing could be asked. */
   standing(ids: readonly string[]): Promise<CommentStanding[] | null>;
   /** Told when the signer has news of the list or of a comment, and when this has changed. */
@@ -163,7 +166,7 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
       [chosen, shown] = [null, true];
       return W.gone;
     }
-    return no === "unreadable" ? W.field : no === "slow" ? W.limited : no === "unread" ? W.unread : W.unanswered;
+    return no === "unreadable" ? W.field : no === "build" ? W.build : no === "slow" ? W.limited : no === "unread" ? W.unread : W.unanswered;
   };
   const choice: CommentChoice = {
     get offered() {
@@ -234,18 +237,18 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
       await choice.look(true);
       return true;
     },
-    async send(comment) {
+    async send(comment, build) {
       const at = line();
       const to = chosen;
       if (!at || !to) return { went: false, step: null, said: W.gone };
-      const said = await at.send(to.id, comment);
+      const said = await at.send(to.id, comment, build);
       if ("refused" in said) {
         const words = refusedAs(said.refused);
         tell();
         return { went: false, step: null, said: words };
       }
       if (said.step === "gone") [chosen, shown] = [null, true];
-      return { went: !COMMENT_NOT_GONE.includes(said.step), step: said.step, said: commentStandingSaid(said.step, { name: to.name, ...(to.off ? { off: true as const } : {}) }) };
+      return { went: !COMMENT_NOT_GONE.includes(said.step), step: said.step, said: commentStandingSaid(said.step, { name: to.name, ...(to.off ? { off: true as const } : {}) }), ...(said.build === undefined ? {} : { build: said.build }) };
     },
     standing: (ids) => line()?.standing(ids) ?? Promise.resolve(null),
     onChange(fn) {
