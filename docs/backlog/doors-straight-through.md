@@ -13,6 +13,12 @@
   The kit's chamber needs nothing more: a kit world's chosen door plays it and hands the visitor's settings to their
   Airlock, which decides.
 
+- **2026-12-24, the first card's words.** To somebody who has never met a door, "Doors that check out now take you
+  straight through" says nothing (user experience audit, "The card at the first door speaks to somebody else"). The card
+  now says where the door goes, with its address, and who they go as, with "Go in"; the rest is under "More" (core
+  `firstDoorWords`, NSWP-02). The reference Airlock draws it so. **Still to do:** BitPortal's `/go/` and its card in VR,
+  and BitBrowser's own, take the words from the core with the kit release that has them.
+
 ## One rule in every part
 
 A visitor should meet the same thing at a door wherever they are: BitBrowser, the portal's room, a kit world in any

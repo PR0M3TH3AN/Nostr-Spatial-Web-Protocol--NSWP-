@@ -12,6 +12,7 @@ import {
   cleanSettings,
   doorsSetting,
   DOORS_NOTE,
+  firstDoorWords,
   DEFAULT_RELAYS,
   fetchManifest,
   fromLocal,
@@ -66,6 +67,9 @@ function el(tag: string, attrs: Record<string, string> = {}, ...children: (Node 
   e.append(...children);
   return e;
 }
+
+/** An address that may go on to the next line after a dot, so that a narrow screen doesn't cut a name in two. */
+const atDots = (host: string): (Node | string)[] => host.split(/(?<=\.)/).flatMap((part) => [part, document.createElement("wbr")]);
 
 function chip(text: string, kind: "ok" | "warn" | "bad" | "plain" = "plain"): HTMLElement {
   return el("span", { class: `chip ${kind}` }, text);
@@ -201,7 +205,7 @@ async function render(): Promise<void> {
   if (atDoor === "note") doors.doorsNoted = true;
   writeJson(DOORS, doors);
 
-  const host = el("p", { class: "host" }, el("span", { class: "prefix" }, a.hostPrefix), el("strong", {}, a.domain));
+  const host = el("p", { class: "host" }, el("span", { class: "prefix" }, ...atDots(a.hostPrefix)), el("strong", {}, ...atDots(a.domain)));
   const status = verified
     ? chip("Verified for this site", "ok")
     : a.world
@@ -245,7 +249,6 @@ async function render(): Promise<void> {
   );
   card.append(identity);
 
-  if (atDoor === "note") card.append(el("p", { class: "note" }, DOORS_NOTE));
   const ask = el("input", { type: "checkbox", id: "ask", ...(doors.doors === "ask" ? { checked: "" } : {}) }) as HTMLInputElement;
   // The visitor's own press, and only that, turns it off.
   ask.addEventListener("change", () => writeJson(DOORS, { ...doors, doors: ask.checked ? "ask" : "through" }));
@@ -275,6 +278,14 @@ async function render(): Promise<void> {
     location.assign(await toLocal(arrival));
   };
   go.addEventListener("click", () => void leave());
+  // The first door, to somebody who has never met one: where it goes, who they go as, and the way in. The rest is
+  // there under "More", and the address is never put away.
+  if (atDoor === "note") {
+    const says = firstDoorWords({ host: new URL(a.url).host, ...(w ? { title: w.title } : {}), ...(w?.contentWarning !== undefined ? { warning: w.contentWarning } : {}) });
+    const rest = el("details", { id: "more" }, el("summary", {}, says.more), el("p", { class: "note" }, DOORS_NOTE), ...[...card.childNodes].filter((n) => n !== host));
+    card.replaceChildren(el("p", { id: "first-door" }, says.where, " ", says.who), host, says.warning ? el("p", {}, chip(says.warning, "bad")) : "", rest);
+    go.textContent = says.go;
+  }
   card.append(el("div", { class: "actions" }, backButton(), go));
 
   // A door that checks out, for a visitor who has seen the note and doesn't ask at each door: straight through. Where
@@ -287,7 +298,7 @@ async function render(): Promise<void> {
 
   const timing = el("p", { class: "muted small" }, `Checked in ${Math.round(performance.now() - started)} ms`);
   if (Object.keys(a.relayStatus).length) timing.append(` · relays: ${Object.entries(a.relayStatus).map(([r, s]) => `${r.replace("wss://", "")} ${s}`).join(", ")}`);
-  card.append(timing);
+  (card.querySelector("#more") ?? card).append(timing);
   main.append(card);
 
   go.focus();
