@@ -1347,6 +1347,20 @@ What isn't sent stays in this browser, for this world, at most 20: pins that onl
 Where the browser's store for the site is full, or it keeps nothing, the sheet says so as soon as the pen is out. **Save for later** then leaves
 the words on the sheet (a second press puts the comment away until they leave), and **Send to an agent** works as ever.
 
+**Straight to a session.** Where the visitor's sign-in address offers it to your world's address, the button reads
+**Send to: <session>**, with the one used last first and the others behind the button beside it. BitLogin asks them once
+whether your world may, on its own page; in a headset without windows they can say yes on their phone, under Sites you allowed. A comment that was
+sent keeps its pin until the session has it, and a press on the pin says where it stands. BitLogin's list holds
+the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhere else, and inside BitPortal's frame, the card is as described above.
+
+**A card of a world's own**, such as the Forge's panel, shows who a comment can go to with `createCommentChoice`
+(packages/sdk/src/comment-choice.ts), and takes its sentences from there too: write none of your own.
+
+- `state`, `targets` and `chosen` say what to draw; `send` gives back what to `said`.
+- `nobody` is the sentence for when there is nobody to send to. Show it as it is. Where the person has no computer connected
+  it reads "No computers found. If you've added one, open BitPortal once.", and only after a look at their own press:
+  call `look(true)` from the press, and `look()` everywhere else. Most people have no computer, so they aren't told unasked.
+
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 
 ```js
@@ -1354,6 +1368,8 @@ await addViewControls(controls, { renderer, rig, camera, comments: false });    
 await addViewControls(controls, { renderer, rig, camera, comments: {
   place: () => level.id,                                                                   // several places on one page
   world: () => ({ id: level.id, name: level.name, revision: level.version }),              // what a comment says of it
+  siteName: "the Forge",                                                                   // "Allow … on your phone": "this site" unless said
+  toSession: false,                                                                        // never straight to a session from here
 } });
 ```
 

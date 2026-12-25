@@ -5,9 +5,16 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Forge: the sculpting test goes on with a crowded map.** After Lantern Tarn a second map opens by itself, made up, with 350 strokes over each other in
-  its middle (`sites/forge/src/crowded.ts`). Three places, three lines each: close up on its hills, across a river in a wood, and with the large brush over the hills. It takes about
-  two minutes more, and **Stop here** ends it with what was drawn. One question at the end goes with both results, and the last line compares the two maps.
+  its middle (`sites/forge/src/crowded.ts`). Three places, three lines each: close up on its hills, across a river in a wood, and with the large brush over
+  the hills. It takes about two minutes more, and **Stop here** ends it with what was drawn. One question at the end goes with both results, and the last
+  line compares the two maps.
   Lantern Tarn's part and its result are as they were. The second result holds the made-up map's name and each place's figures, and nothing of your own maps.
+- **A comment can go straight to an agent's session** (`packages/sdk/src/comment-choice.ts`, `comment-tool.ts`, core `comment-to-session.ts`,
+  protocol/19-spatial-comments.md). Where the visitor's sign-in address offers it to a world, the comment card's button names who gets it, "Send to:
+  <session>": the session used last stands first, the others behind the button beside it. The visitor says yes once for each world, on BitLogin's own page or on
+  their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
+  has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
+  world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
 
 ## 0.183.0
 

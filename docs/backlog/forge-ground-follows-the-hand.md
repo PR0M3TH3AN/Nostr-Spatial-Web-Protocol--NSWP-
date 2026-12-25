@@ -69,7 +69,7 @@ sculpting test level."
   world is likely to have one of these, so that way needs its own answer.
 - **Not known:** how the time divides in such a world, on the laptop or on a Quest. That is measured first.
 - **To see it on a Quest:** the sculpting test goes on with a made-up crowded map (`sites/forge/src/crowded.ts`). The owner's own
-  world is neither opened nor copied for it. It can be released once BitPulse takes its result (v 13).
+  world is neither opened nor copied for it. BitPulse takes its result since 25 December.
 
 Done also means: a stroke in a world with hundreds of strokes, an ocean and painted forests feels like one in the sculpting
 test, with the same ground and the same plants as today.
