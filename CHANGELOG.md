@@ -38,8 +38,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
 - **A comment to an agent's session can carry leave to build** (core `readCommentBuild`, `CommentSessionsLine.send` and `CommentChoice.send`,
   protocol/19-spatial-comments.md). A world gives it only at the person's own press for it. The answer says whether it went along, and a leave that
-  is wrong or over is refused with `build`, with nothing sent. Without it, a comment goes as before. The list says of each session whether it can
-  build at all (`builds`), where that is known.
+  is wrong or over is refused with `build`, with nothing sent. Without it, a comment goes as before.
+- **A world can show which of your agents' sessions can build, and offer a new one** (`builds` and `starts` in core `comment-to-session.ts`,
+  `CommentChoice.starts`, protocol/19-spatial-comments.md). Both only where the visitor's sign-in address says so. A new session is started by one
+  comment, never twice by the same, and what comes after goes to the session it started. The kit's own comment card is as it was.
 - **Forge: a thing made in the Studio has a name.** **What is it called?** stands above the button that publishes. Without a name, that button asks for one first,
   in a headset with the keyboard. The item, its file and the button carry it, where everything was called "Woodland lantern" before. The name isn't part of the
   model (`sites/forge/src/studio-names.ts`), so worlds and older drafts open as they did, and a thing already published is renamed, not doubled.

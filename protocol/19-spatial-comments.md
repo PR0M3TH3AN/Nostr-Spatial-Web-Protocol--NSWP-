@@ -110,10 +110,10 @@ an account is signed in, not a guest.
 
 | Ask | Answer |
 |---|---|
-| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds? }] }] }` |
+| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds? }], starts? }] }` |
 | `{ t: "agentsAllow", id }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
-| `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build? } }` |
-| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build? }] }` |
+| `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build?, session? } }` |
+| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build?, session? }] }` |
 
 `{ t: "agents-changed" }` comes by itself when the list or a comment's step has changed: the world asks again.
 
@@ -121,6 +121,14 @@ an account is signed in, not a guest.
   Never a key, a relay or a word of a chat. A session's `id` is a handle the signer makes for that one site.
 - **`builds`** is `"yes"` or `"no"`: whether the session has the tools to build in a world, given leave to (below). Left out, it isn't
   known, and a world never reads that as a no.
+- **`starts`** is there where a computer can start a new session for a comment: `[{ id, kind: "claude" }]`, `id` a handle like
+  a session's. A world starts one by sending a comment `to` it, at the visitor's own choice of it, and never by itself.
+  - Sent again, the same comment never starts a second one.
+  - `session` in the comment's answers is the handle of the one it started. It comes once that stands in the list, and
+    after `agents-changed`: until then it is left out, also after `given`. Every later comment goes `to` that handle.
+  - It never waits for a computer that is off: the step is then `unreached`, or `late` where it came too late to start one, or
+    `limited` where too many were started. `unsure` where nobody can tell whether one started.
+  - Leave to build (below) comes after `session` is known: a new `id`, with `of` naming the comment that started it.
 - **`agentsAllow` goes only from the visitor's press,** since the signer may need to open its page. In a headset that
   shows no windows a world doesn't send it. It sends `agents`, and where that is refused with `not-allowed` it says that
   the yes can be given on their phone.
