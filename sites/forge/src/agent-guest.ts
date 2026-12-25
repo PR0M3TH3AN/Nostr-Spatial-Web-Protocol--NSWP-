@@ -221,7 +221,7 @@ export class AgentGuest {
       said: (text, at) => {
         this.words = text;
         this.spoken = performance.now();
-        this.question = /\?["”’)\s]*$/.test(text) ? this.here?.workshop.changes ?? 0 : undefined;
+        this.question = /[?？]["”’)\]]*(\s|$)/.test(text) ? this.here?.workshop.changes ?? 0 : undefined;
         this.here?.speak(text, at);
         this.page.refresh();
       },
@@ -349,8 +349,13 @@ export class AgentGuest {
   private quiet() { this.words = ""; this.question = undefined; this.here?.speak(""); this.page.refresh(); }
   /** It has asked something and waits. */
   private get waits() { return this.question !== undefined && !!this.words && !this.left && !this.undoing && !this.back && !this.gone && this.seat?.state === "open"; }
+  /** Its work is done and isn't where it should be: Save, Sign in or Try again is the bright one. */
+  private get unsaved() {
+    if (this.seat?.state !== "open" || this.left || this.undoing || this.back || this.gone || !this.done) return false;
+    return this.keptAs === "device" || (this.tried && this.page.saves().kept === "none");
+  }
   /** It has a bright button of its own: no other beside it is one. */
-  get asks() { return !!this.left || this.back || this.building || (!!this.done && !this.gone && this.keptAs !== "account" && this.keptAs !== "going"); }
+  get asks() { return !!this.left || this.back || this.building || this.waits || (!!this.done && !this.gone && this.keptAs !== "account" && this.keptAs !== "going"); }
   wasTold(comment?: string) { return !!comment && this.told.has(comment); }
 
   /** Each frame. */
@@ -466,7 +471,7 @@ export class AgentGuest {
     // What it asks stands under "… asks:", in its own words alone. Beside any other state its name goes before them.
     const says = () => !this.words ? [] : this.split(this.waits && this.state().endsWith(" asks:") ? this.words : `${this.name}${this.waits ? " asks" : ""}: ${this.words}`);
     for (let n = 0; n < SAYS; n++) row(n ? "words-" + (n + 1) : "words", () => says()[n] ?? "", () => !!says()[n], () => {}, { kind: "line" });
-    row("answer", "Answer", () => this.waits, () => this.page.ask(), { tone: () => (this.building ? "primary" : "normal"), careful: false });
+    row("answer", "Answer", () => this.waits, () => this.page.ask(), { tone: () => (this.unsaved ? "normal" : "primary"), careful: false });
     row("go-on", "Yes, go on", () => !!this.left, () => this.goOn(), { tone: "primary", careful: true });
     row("not-on", "No", () => !!this.left, () => { this.goOn(); this.seat?.end("sent-away"); }, { careful: true });
     row("stop-waiting", "Stop waiting", () => this.wish || is("waiting"), () => { this.page.forget(); this.noMore(); }, { careful: false });

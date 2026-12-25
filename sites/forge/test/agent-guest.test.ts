@@ -212,6 +212,28 @@ describe("while it builds", () => {
     await c.h.put({ event: "asleep" });
     await settle();
     expect(c.shown()).toEqual(["Claude is done. Kept in your account as Harbor.", "Claude asks: Shall the door be wider?", "Answer", "Take back what Claude built", "Send Claude away"]);
+    // Nothing else is waited for, so that is the bright one.
+    expect([c.bright("Answer"), c.bright("Take back what Claude built"), c.guest.asks]).toEqual([true, false, true]);
+
+    // Work that stands on this device alone comes before it.
+    const e = world();
+    e.at.account = false;
+    e.at.kept = "device";
+    const d = await inside(e);
+    await build(d);
+    await ask(d);
+    await d.h.put({ event: "asleep" });
+    await settle();
+    expect([d.bright("Sign in"), d.bright("Answer")]).toEqual([true, false]);
+
+    // The question needn't be the last sentence. A mark inside a word is none.
+    for (const [text, stands] of [["Shall the door be wider? I'd make it 1.2 m.", true], ["“Wider?” is what I'd ask.", true], ["The door is wider.", false], ["See it at ?open=1 now.", false]] as const) {
+      const q = await inside();
+      await build(q);
+      await ask(q, text);
+      q.guest.update(performance.now() + 60_000);
+      expect([text, q.shown().includes("Answer")]).toEqual([text, stands]);
+    }
   });
   it("long words go on in the next row on the wrist, whole", async () => {
     const w = world();
