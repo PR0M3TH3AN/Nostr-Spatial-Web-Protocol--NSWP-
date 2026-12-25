@@ -43,12 +43,13 @@ function setup() {
     return { relays: Object.fromEntries(urls.map((u) => [u, answering.includes(u) ? "eose" : "timeout"])), events: [...new Map(events.map((e) => [e.id, e])).values()] };
   };
   const publish: typeof publishEvent = async (urls, e, _ms, o) => {
-    const relays: Record<string, string> = {}, d = getTagValue(e, "d")!;
+    // Opened once, and not again for each relay.
+    const relays: Record<string, string> = {}, d = getTagValue(e, "d")!, { slot } = read(e)!;
     for (const u of urls) {
       const all = db.get(u), old = all?.get(d);
       const size = (e?: NostrEvent) => (e ? JSON.stringify(e).length : 0);
       const over = u === BITRELAY && size(e) > size(old) && [...all!.values()].reduce((n, e) => n + size(e), size(e) - size(old)) > net.room;
-      const no = !all || net.silent.has(u) ? "timeout" : net.refuse(u, read(e)!.slot, !old) ?? (over ? net.says : undefined);
+      const no = !all || net.silent.has(u) ? "timeout" : net.refuse(u, slot, !old) ?? (over ? net.says : undefined);
       relays[u] = no ?? "ok";
       if (!no && (!old || old.created_at < e.created_at)) all!.set(d, e);
     }
