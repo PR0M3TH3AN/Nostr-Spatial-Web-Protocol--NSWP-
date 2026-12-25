@@ -9,19 +9,19 @@ const version = { file: "v1", sha256: hash, size: 3, at: 9, listed: true };
 
 describe("a site's own folder: what is asked", () => {
   it("a version to keep, whole", () => {
-    const put = { t: "own-put", id: "a", key: "0a1b", name: " Palm Bay ", bytes, type: "application/gzip", open: "v0", checkpoint: "Before the flood", uses: ["v0", "v0", "f-1"], base: "v0" };
+    const put = { t: "own-put", id: "a", key: "0a1b0a1b0a1b0a1b0a1b0a1b", name: " Palm Bay ", bytes, type: "application/gzip", open: "v0", checkpoint: "Before the flood", uses: ["v0", "v0", "f-1"], base: "v0" };
     expect(asked(put)).toEqual({ ...put, name: "Palm Bay", uses: ["v0", "f-1"] });
-    expect(asked({ t: "own-put", id: "a", key: "k", name: "n", bytes, type: "?" })).toEqual({ t: "own-put", id: "a", key: "k", name: "n", bytes, type: "application/octet-stream" });
+    expect(asked({ t: "own-put", id: "a", key: "0a1b0a1b0a1b0a1b0a1b0a1b", name: "n", bytes, type: "?" })).toEqual({ t: "own-put", id: "a", key: "0a1b0a1b0a1b0a1b0a1b0a1b", name: "n", bytes, type: "application/octet-stream" });
   });
 
   it("and nothing at all where a part of it isn't sound: a file left out of `uses` could be cleared away", () => {
-    const put = { key: "k", name: "n", bytes, type: "a/b" };
+    const put = { key: "0a1b0a1b0a1b0a1b0a1b0a1b", name: "n", bytes, type: "a/b" };
     expect(cleanOwnPut(put)).not.toBeNull();
-    for (const bad of [{ key: "a b" }, { key: "" }, { name: "/" }, { bytes: new Uint8Array() }, { bytes: "x" }, { uses: ["ok", "not ok"] }, { uses: "v0" }, { uses: Array.from({ length: OWN_FILES.uses + 1 }, (_, i) => `f${i}`) }, { base: "" }, { base: 3 }, { open: "../x" }, { checkpoint: "" }]) expect(cleanOwnPut({ ...put, ...bad }), JSON.stringify(bad)).toBeNull();
+    for (const bad of [{ key: "a b" }, { key: "" }, { key: "0a1b" }, { key: "0A1B".repeat(6) }, { uses: Array.from({ length: 41 }, (_, i) => `f${i}`) }, { name: "/" }, { bytes: new Uint8Array() }, { bytes: "x" }, { uses: ["ok", "not ok"] }, { uses: "v0" }, { uses: Array.from({ length: OWN_FILES.uses + 1 }, (_, i) => `f${i}`) }, { base: "" }, { base: 3 }, { open: "../x" }, { checkpoint: "" }]) expect(cleanOwnPut({ ...put, ...bad }), JSON.stringify(bad)).toBeNull();
   });
 
   it("lists, a file, a name and the bin", () => {
-    for (const m of [{ t: "own-list", id: "a" }, { t: "own-list", id: "a", key: "k" }, { t: "own-get", id: "a", file: "v1" }, { t: "own-name", id: "a", file: "v1", name: "" }, { t: "own-name", id: "a", file: "v1", name: "Done" }, { t: "own-remove", id: "a", file: "v1" }]) expect(asked(m)).toEqual(m);
+    for (const m of [{ t: "own-list", id: "a" }, { t: "own-list", id: "a", key: "0a1b0a1b0a1b0a1b0a1b0a1b" }, { t: "own-get", id: "a", file: "v1" }, { t: "own-name", id: "a", file: "v1", name: "" }, { t: "own-name", id: "a", file: "v1", name: "Done" }, { t: "own-remove", id: "a", file: "v1" }]) expect(asked(m)).toEqual(m);
     for (const m of [{ t: "own-list", id: "a", key: "a/b" }, { t: "own-get", id: "a" }, { t: "own-name", id: "a", file: "v1" }, { t: "own-name", id: "a", file: "v1", name: "/" }, { t: "own-remove", id: "a", file: "a b" }, { t: "own-else", id: "a" }]) expect(asked(m)).toBeNull();
   });
 
@@ -39,14 +39,14 @@ describe("a site's own folder: what is answered", () => {
   });
 
   it("worlds, and one world's versions with what they came from", () => {
-    const worlds = { t: "own-worlds", id: "a", worlds: [{ key: "k", name: "Palm Bay", versions: 2, size: 6, at: 9 }], room: { used: 5, of: 25 } };
+    const worlds = { t: "own-worlds", id: "a", worlds: [{ key: "0a1b0a1b0a1b0a1b0a1b0a1b", name: "Palm Bay", versions: 2, size: 6, at: 9 }], room: { used: 5, of: 25 } };
     expect(said({ ...worlds, worlds: [...worlds.worlds, { key: "a b" }, null] })).toEqual(worlds);
-    const versions = { t: "own-versions", id: "a", key: "k", name: "Palm Bay", versions: [{ ...version, checkpoint: "Done", uses: ["v0"], base: "v0" }, version], newest: "v1", today: { used: 1, of: 60 } };
+    const versions = { t: "own-versions", id: "a", key: "0a1b0a1b0a1b0a1b0a1b0a1b", name: "Palm Bay", versions: [{ ...version, checkpoint: "Done", uses: ["v0"], base: "v0" }, version], newest: "v1", today: { used: 1, of: 60 } };
     expect(said({ ...versions, versions: [...versions.versions, { ...version, sha256: "?" }] })).toEqual(versions);
   });
 
   it("a key that is named and can't be read is never taken for the person's own", () => {
-    const sealed = (v: unknown) => (said({ t: "own-versions", id: "a", key: "k", name: "", versions: [{ ...version, sealed: v }] }) as { versions: { sealed?: string }[] }).versions[0]!.sealed;
+    const sealed = (v: unknown) => (said({ t: "own-versions", id: "a", key: "0a1b0a1b0a1b0a1b0a1b0a1b", name: "", versions: [{ ...version, sealed: v }] }) as { versions: { sealed?: string }[] }).versions[0]!.sealed;
     expect([sealed("project-1"), sealed({ odd: true }), sealed(""), sealed(undefined)]).toEqual(["project-1", "unknown", "unknown", undefined]);
   });
 

@@ -45,6 +45,14 @@ export function landscapeBounds(bounds: Recipe["boundsMm"], edits: unknown, gene
   return coarse || generated ? [x,-128000,z,X,384000,Z] : [x,-8000,z,X,24000,Z];
 }
 
+/** Which way a surface faces, in thousandths. From one point to the next it turns by less than a right angle. */
+function direction(v: unknown, before?: readonly number[]): [number, number, number] {
+  if (!Array.isArray(v) || v.length !== 3) throw Error("Invalid smooth direction.");
+  const d = v.map((n) => int(n, "smooth direction", -1000, 1000)) as [number, number, number];
+  if (Math.abs(Math.hypot(...d) - 1000) > 2 || before && before[0]! * d[0] + before[1]! * d[1] + before[2]! * d[2] <= 0) throw Error("Invalid smooth direction.");
+  return d;
+}
+
 /** Also used for a stroke-only revision of an already verified landscape. */
 export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], district?: Recipe["district"]): Stroke[] {
   const e = (input ?? []) as unknown[];
@@ -54,7 +62,7 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
   e.forEach((s, i) => {
     const o = s as Record<string, unknown>;
     if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
-    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank", "joins"].includes(k) && !(o.op === "smooth" && k==="strength") && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
+    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank", "joins"].includes(k) && !(o.op === "smooth" && (k==="strength" || k==="along")) && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
     const id = int(o.id, `edits[${i}].id`, 1);
     if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
     lastId = id;
@@ -104,18 +112,22 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
     // the radius plus its normal halo spans an entire 640 m district.
     const reach=strokeReach({op:o.op,profile:weather.profile,radiusMm});
     const margin=district && !weather.flow ? (reach>=DISTRICT_MM?2:1)*DISTRICT_MM : 0;
-    const pointsMm: Stroke["pointsMm"] = [];
+    const pointsMm: Stroke["pointsMm"] = [], along: NonNullable<Stroke["along"]> = [];
+    if (o.along !== undefined && (weather.profile || !Array.isArray(o.along) || !pts.length || o.along.length !== pts.length)) throw Error("Invalid smooth direction.");
     pts.forEach((p, j) => {
       if (!Array.isArray(p) || p.length !== 3) throw new Error(`edits[${i}].pointsMm[${j}]: three whole numbers`);
       const q = p.map((v, k) => int(v, `edits[${i}].pointsMm[${j}][${k}]`, boundsMm[k]!-(k===1?0:margin), boundsMm[k+3]!+(k===1?0:margin))) as [number, number, number];
       const last = pointsMm[pointsMm.length - 1];
-      if (!last || last[0] !== q[0] || last[1] !== q[1] || last[2] !== q[2]) pointsMm.push(q);
+      if (!last || last[0] !== q[0] || last[1] !== q[1] || last[2] !== q[2]) {
+        pointsMm.push(q);
+        if (o.along) along.push(direction((o.along as unknown[])[j], along.at(-1)));
+      }
     });
     // A stroke that changes nothing is not part of the world.
     if (radiusMm === 0 || pointsMm.length === 0) return;
     if (o.bank !== undefined && o.bank !== true) throw Error("Invalid bank setting.");
     if (o.joins !== undefined && o.joins !== true) throw Error("Invalid water setting.");
-    const stroke:Stroke={ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), ...(o.joins ? {joins:true as const} : {}), radiusMm, pointsMm };
+    const stroke:Stroke={ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), ...(o.joins ? {joins:true as const} : {}), ...(o.along ? {along} : {}), radiusMm, pointsMm };
     if(margin && !touchesDistrict(pointsMm,strokeReach(stroke)))throw Error("Stroke misses this district.");
     edits.push(stroke);
   });

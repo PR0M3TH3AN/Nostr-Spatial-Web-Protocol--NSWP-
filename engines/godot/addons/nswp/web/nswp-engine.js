@@ -5254,7 +5254,7 @@ var NSWP = (() => {
     voice: ["You can talk with people here.", "It doesn't say you can talk with people here."],
     saves: ["Your progress is kept for you here.", "It doesn't say it keeps your progress."],
     "by-invitation": ["Only people its owner invited may go in.", "It doesn't say it is by invitation."],
-    paid: ["It costs money to go in.", "It doesn't say it costs anything to go in."],
+    paid: ["Walking in is free. Part of this world is paid.", "It doesn't say that any of it is paid."],
     tips: ["You can tip this place.", "It doesn't say it takes tips."],
     doors: ["It has doors on to other places.", "It doesn't say it has doors on to other places."],
     looks: ["People appear as they chose to look.", "It doesn't say how people appear."],
@@ -5276,7 +5276,8 @@ var NSWP = (() => {
         scores || achievements,
         scores && achievements ? "It keeps scores, and marks what you achieve." : scores ? "It keeps scores." : achievements ? "It marks what you achieve." : "It doesn't say it keeps scores or marks what you achieve."
       ],
-      // What costs money to go into names what is sold (the `access` tag). Saying it takes payments is not that.
+      // A world with a paid part names what is sold (the `access` tag). Its gate stands inside, and everything before it is
+      // free (NSWP-10, "The front room"). Saying it takes payments is not that.
       // Only a listing counts: a list with nothing in it, or nothing in it that is a listing, is a free world.
       // Its announcement says so outright: the tag, and nothing else. A world's manifest saying it is not a door's word.
       "by-invitation": line("by-invitation", world2.byInvitation === true),
@@ -9655,7 +9656,7 @@ ${roomName}`)));
   }
 
   // packages/core/dist/own-files.js
-  var OWN_FILES = { uses: 200, worlds: 300, versions: 200, servers: 10, server: 120, gets: 6 };
+  var OWN_FILES = { uses: 40, reads: 200, worlds: 300, versions: 200, servers: 10, server: 120, gets: 6 };
   var OWN_FILES_REFUSALS = [
     "not-allowed",
     "signed-out",
@@ -9676,10 +9677,10 @@ ${roomName}`)));
   ];
   var OWN_FILE_STEPS = ["sending", "checking", "listing"];
   var isOwnFile = (v2) => typeof v2 === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(v2);
-  var isOwnKey = (v2) => typeof v2 === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v2);
+  var isOwnKey = (v2) => typeof v2 === "string" && /^[0-9a-f]{24}$/.test(v2);
   var ownCount = (v2) => Number.isSafeInteger(v2) && v2 >= 0;
   var ownBag = (v2) => v2 && typeof v2 === "object" ? v2 : {};
-  var ownIds = (v2) => Array.isArray(v2) && v2.length <= OWN_FILES.uses && v2.every(isOwnFile) ? [...new Set(v2)] : null;
+  var ownIds = (v2, most = OWN_FILES.reads) => Array.isArray(v2) && v2.length <= most && v2.every(isOwnFile) ? [...new Set(v2)] : null;
   function readRoom(v2) {
     const r = ownBag(v2);
     if (!ownCount(r.used) || !ownCount(r.of))
@@ -9695,7 +9696,7 @@ ${roomName}`)));
     const p = ownBag(v2);
     const name = cleanFileName(p.name);
     const bytes = cleanFileBytes(p.bytes);
-    const uses = p.uses === void 0 ? [] : ownIds(p.uses);
+    const uses = p.uses === void 0 ? [] : ownIds(p.uses, OWN_FILES.uses);
     const checkpoint = p.checkpoint === void 0 ? "" : cleanFileName(p.checkpoint);
     if (!isOwnKey(p.key) || !name || !bytes || !uses || p.checkpoint !== void 0 && !checkpoint)
       return null;
@@ -9733,7 +9734,7 @@ ${roomName}`)));
     return null;
   }
   function readOwnRefusal(d) {
-    const files2 = Array.isArray(d.files) ? d.files.filter(isOwnFile).slice(0, OWN_FILES.uses) : [];
+    const files2 = Array.isArray(d.files) ? d.files.filter(isOwnFile).slice(0, OWN_FILES.reads) : [];
     return { ...readRoom(d.room), ...readToday(d.today), ...ownCount(d.after) ? { after: d.after } : {}, ...ownCount(d.limit) ? { limit: d.limit } : {}, ...files2.length ? { files: files2 } : {} };
   }
 

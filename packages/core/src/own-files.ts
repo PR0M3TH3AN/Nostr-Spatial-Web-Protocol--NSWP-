@@ -13,8 +13,8 @@ import { cleanLine } from "./chat.js";
 import { cleanFileBytes, cleanFileName, cleanFileType } from "./files.js";
 import { isHex64 } from "./event.js";
 
-/** The most of each that is read or sent. `gets`: files fetched at once, the rest wait their turn. */
-export const OWN_FILES = { uses: 200, worlds: 300, versions: 200, servers: 10, server: 120, gets: 6 } as const;
+/** The most of each that is read or sent. `uses`: sent with one version; `reads`: read of one. `gets`: files fetched at once, the rest wait their turn. */
+export const OWN_FILES = { uses: 40, reads: 200, worlds: 300, versions: 200, servers: 10, server: 120, gets: 6 } as const;
 
 /**
  * Why the signer said no. `missing`: files named in `uses` are gone (`files`), so send a whole one. `newer`: a newer version
@@ -119,11 +119,12 @@ export type OwnFilesReply =
   | { t: "own-done"; id: string; file: string };
 
 export const isOwnFile = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(v);
-export const isOwnKey = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
+/** 24 hex characters: a signer gives any other key no answer at all, so none is ever sent. */
+export const isOwnKey = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{24}$/.test(v);
 const ownCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 const ownBag = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 /** Ids, each once. Null where one isn't an id, or there are too many: a version that names less than it needs could lose it. */
-const ownIds = (v: unknown): string[] | null => (Array.isArray(v) && v.length <= OWN_FILES.uses && v.every(isOwnFile) ? [...new Set(v as string[])] : null);
+const ownIds = (v: unknown, most: number = OWN_FILES.reads): string[] | null => (Array.isArray(v) && v.length <= most && v.every(isOwnFile) ? [...new Set(v as string[])] : null);
 
 function readRoom(v: unknown): { room?: OwnRoom } {
   const r = ownBag(v);
@@ -141,7 +142,7 @@ export function cleanOwnPut(v: unknown): OwnPut | null {
   const p = ownBag(v);
   const name = cleanFileName(p.name);
   const bytes = cleanFileBytes(p.bytes);
-  const uses = p.uses === undefined ? [] : ownIds(p.uses);
+  const uses = p.uses === undefined ? [] : ownIds(p.uses, OWN_FILES.uses);
   const checkpoint = p.checkpoint === undefined ? "" : cleanFileName(p.checkpoint);
   if (!isOwnKey(p.key) || !name || !bytes || !uses || (p.checkpoint !== undefined && !checkpoint)) return null;
   if ((p.open !== undefined && !isOwnFile(p.open)) || (p.base !== undefined && !isOwnFile(p.base))) return null;
@@ -192,6 +193,6 @@ export function readOwnFilesReply(d: Record<string, unknown>, id: string): OwnFi
 
 /** What a refusal says beside its `why`: only what is sound of it. */
 export function readOwnRefusal(d: Record<string, unknown>): OwnRefusalSays {
-  const files = Array.isArray(d.files) ? d.files.filter(isOwnFile).slice(0, OWN_FILES.uses) : [];
+  const files = Array.isArray(d.files) ? d.files.filter(isOwnFile).slice(0, OWN_FILES.reads) : [];
   return { ...readRoom(d.room), ...readToday(d.today), ...(ownCount(d.after) ? { after: d.after } : {}), ...(ownCount(d.limit) ? { limit: d.limit } : {}), ...(files.length ? { files } : {}) };
 }

@@ -92,8 +92,12 @@ it("distributes tiled layers together without changing the requested keys", asyn
     expect(part.filter(k => tiles.get(k)!.cy === 0)).toHaveLength(2);
   }
   expect(meshParts(keys,1,tiles)).toEqual([[...keys]]);
-  const small = [...keys].slice(0,3);
-  expect(meshParts(new Set(small),3,tiles)).toEqual(small.map(k => [k]));
+  // The same worker each time, whatever else is asked for, with or without the plan: it keeps the older strokes' ground.
+  const where = new Map(parts.flatMap((p, n) => p.map((k) => [k, n] as const)));
+  for (const some of [[...keys].slice(0,3), [...keys].slice(5,12), [...keys].reverse()]) for (const plan of [tiles, undefined])
+    meshParts(new Set(some),3,plan).forEach((p, n) => p.forEach((k) => expect(where.get(k), k).toBe(n)));
+  // Anything else goes where the least is waiting.
+  expect(meshParts(new Set(["shore0","shore1","shore2","shore3"]),3).map((p) => p.length)).toEqual([2,1,1]);
 });
 
 it("skips distant neighbours but retains coarse halo samples on either side of Undo",async()=>{

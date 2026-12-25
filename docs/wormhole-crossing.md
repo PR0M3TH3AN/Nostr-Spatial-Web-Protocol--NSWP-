@@ -35,8 +35,9 @@ arrival field or room message. Existing chamber callers retain the old rendering
 The main place's hyperspace and the travel scene share the same streak distribution,
 colour, stars and metric depth calculations. Ordinary doors retain their pictures at
 a distance. Near one, one depth-tested window blends in the field behind that aperture.
-Backing up restores the picture. At the main door the existing material supplies the
-preview and its clock carries over. The complete field extends in both directions.
+Backing up restores the picture. The main door's own streaks run faster, on a clock of
+their own: the window blends in over them too, so nothing jumps at the threshold.
+The complete field extends in both directions.
 There is no enclosing geometry, panorama, second framebuffer or extra network room.
 Both eyes trace from their own positions. The origin follows a change of rig coordinates
 under cover, while head motion stays relative to the same particles. Test the six views,
@@ -53,10 +54,61 @@ and input readiness. A rejected promise or failed draw keeps coverage and offers
 Use `probeWhileHeld` for scenes that need a frame to complete preparation.
 
 In reference worlds `?crossing=legacy` selects the old chamber and proximity check.
-A headset holds the two particle layers still during transit by default. Head motion continues to change their perspective. Test moving streaks with `?crossing=animated`
-only when motion is allowed. Verify warm and cold routes on Quest 3S, including twenty
+`?crossing=static` holds the streaks still, for comparing. Verify warm and cold routes on Quest 3S, including twenty
 consecutive trips. Compare missed intervals, application and display cadence, time
 covered, heat and memory at equal settings. Browser simulation cannot certify display.
+
+## The same stars all the way
+
+The streaks move from the door gone into to the door come out of, on a screen and in a
+headset, however long the crossing waits (the owner, 2026-12-24; it replaces the still
+field of 2026-12-18). Always at one gentle pace: they never speed up, turn or tilt.
+
+- `packages/sdk/src/hyperspace.ts` holds the pattern, its pace, its clock and its ground
+  colour, with no three.js.
+- **The clock of the day is the pattern's clock,** so pages agree with nothing passed
+  between them. `starsClock` evens it out from frame to frame.
+- **`nswp-sdk/stars` draws them by themselves**, for a page that has no three.js: a
+  client's page over the frame a world stands in, say. It takes a WebGL 2 context of
+  yours, and asks nothing of the page, so it also runs in a worker on an `OffscreenCanvas`,
+  where a busy page can't hold it up:
+
+  ```js
+  import { createStars, flatView, starsClock } from "nswp-sdk/stars";
+  const stars = createStars(canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false }), { layers: 3 });
+  const clock = starsClock();
+  // each frame, `seconds` since the last one:
+  stars?.draw([flatView(canvas.width, canvas.height)], { time: clock(seconds, mayMove), open });
+  ```
+
+  `createStars` gives null, and `draw` says `"lost"`, where the context can't be had or is
+  gone. `open` from 0 to 1 lets what is behind the canvas through from the middle outwards;
+  a crossing does it in 0.9 s. A headset passes one view for each eye. The streaks keep the
+  main door's blue in every world, so there is no accent to give. `mayMove` is yours to
+  answer, the device's `prefers-reduced-motion` included.
+- **The quiet room draws them from its first frame** (`arriveImmersive({ style: "wormhole" })`),
+  in WebGL of its own, while the world is built. Until its shader is ready it shows the
+  pattern's plain ground colour, never a darker one. The world's own crossing goes on the way
+  the room's stars ran.
+- **The card has one place on the whole way** (`packages/sdk/src/crossing-sign.ts`): where a door
+  leads as they leave, "Arriving at …" in the quiet room, and the world's own card after it.
+  In a headset it stands 2.5 m ahead, its upper edge 10 degrees under the far end, 18 degrees wide
+  and 0.36 m tall whatever it says, so it covers neither the far end nor the world as it opens. A long
+  address goes onto more lines, never into smaller letters: capitals are half a degree or more, and
+  the card grows downwards. On a screen it is
+  under the far end at the size it had. BitBrowser's card between two pages stands in the same
+  place with the same ground and corners: change one, and tell the other. A card that asks or has a
+  Stop (`crossing.ask`, `crossing.stop`) stays in reach, where it was.
+- **Still for less motion:** the device's `prefers-reduced-motion`, or Motion off in the
+  visitor's menu, kept here or brought with them (`settings.motion`). A page that knows
+  their setting otherwise says it with `motion: () => boolean`, on `arriveImmersive` as on
+  `createCrossing`. They then stand at the same place on every page. `animated: false` on `createCrossing` holds them still too.
+- A page that is busy building draws no frames, and the stars stand still with it. Keep
+  each piece of work short. `trials/arrive-immersive.mjs` prints the longest standstill
+  and what caused it.
+
+A page from an older kit, and a cover drawn in HTML over another engine's game, still show
+their own.
 
 ## Room behavior
 

@@ -52,7 +52,7 @@ export type OwnUnknown = { readonly is: "unknown" };
 type Own<T> = Promise<({ readonly is: "done" } & T) | OwnRefused | OwnUnknown>;
 
 export interface OwnFilePut {
-  /** The site's own id for this world, which never changes: 1 to 64 of `A-Z a-z 0-9 _ -`. */
+  /** The site's own id for this world, which never changes: 24 hex characters, small letters. */
   key: string;
   /** What the person sees it called. */
   name: string;
@@ -63,7 +63,7 @@ export interface OwnFilePut {
   open?: string;
   /** A name, for one that is to stay until it is taken away by hand. */
   checkpoint?: string;
-  /** Every earlier file this version needs, each named directly. */
+  /** Every earlier file this version needs, each named directly: 40 at most. */
   uses?: readonly string[];
   /** The version this one was made from. Left out for a world's first alone: without it nothing guards against a second branch. */
   base?: string;

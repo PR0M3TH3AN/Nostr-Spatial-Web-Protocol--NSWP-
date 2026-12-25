@@ -21,7 +21,7 @@ const bytesOf = (text: string) => new TextEncoder().encode(text);
 const OFFERS = ["follows", "own-files"] as const;
 const state = (more: object = {}) => say({ t: "state", unlocked: true, pubkey: me, offers: [...OFFERS], more: ["own-files"], ...more });
 const saved = (id: string, bytes: Uint8Array, more: object = {}) => say({ t: "own-saved", id, file: "v1", sha256: fileHash(bytes), size: bytes.length, at: 9, listed: true, servers: ["files.example"], ...more });
-const world = (bytes: Uint8Array | Promise<Uint8Array>, more: object = {}) => ({ key: "k1", name: "Palm Bay", bytes, type: "application/gzip", ...more });
+const world = (bytes: Uint8Array | Promise<Uint8Array>, more: object = {}) => ({ key: "10a1b2c3d4e5f60718293a4b", name: "Palm Bay", bytes, type: "application/gzip", ...more });
 
 beforeEach(async () => {
   vi.resetModules();
@@ -84,7 +84,7 @@ describe("keeping a version", () => {
     const done = signer.own!.put(world(bytes, { uses: ["v0"], base: "v0", onStep: (s: string) => steps.push(s) }));
     await pass();
     const [m] = sent("own-put");
-    expect(m).toMatchObject({ key: "k1", name: "Palm Bay", uses: ["v0"], base: "v0", bytes });
+    expect(m).toMatchObject({ key: "10a1b2c3d4e5f60718293a4b", name: "Palm Bay", uses: ["v0"], base: "v0", bytes });
     expect(Object.keys(m!)).not.toContain("onStep");
     // A slow line: as long as a word comes now and then, it is waited for.
     for (const step of ["sending", "sending", "checking", "listing"] as const) {
@@ -245,11 +245,11 @@ describe("what is there", () => {
     state();
     const own = signer.own!;
     const worlds = own.list();
-    say({ t: "own-worlds", id: sent("own-list")[0]!.id, worlds: [{ key: "k1", name: "Palm Bay", versions: 1, size: 1, at: 9 }] });
-    expect(await worlds).toEqual({ is: "done", worlds: [{ key: "k1", name: "Palm Bay", versions: 1, size: 1, at: 9 }] });
-    const versions = own.list("k1");
-    say({ t: "own-versions", id: sent("own-list")[1]!.id, key: "k1", name: "Palm Bay", versions: [listed], newest: "v1", today: { used: 1, of: 60 } });
-    expect(await versions).toEqual({ is: "done", key: "k1", name: "Palm Bay", versions: [listed], newest: "v1", today: { used: 1, of: 60 } });
+    say({ t: "own-worlds", id: sent("own-list")[0]!.id, worlds: [{ key: "10a1b2c3d4e5f60718293a4b", name: "Palm Bay", versions: 1, size: 1, at: 9 }] });
+    expect(await worlds).toEqual({ is: "done", worlds: [{ key: "10a1b2c3d4e5f60718293a4b", name: "Palm Bay", versions: 1, size: 1, at: 9 }] });
+    const versions = own.list("10a1b2c3d4e5f60718293a4b");
+    say({ t: "own-versions", id: sent("own-list")[1]!.id, key: "10a1b2c3d4e5f60718293a4b", name: "Palm Bay", versions: [listed], newest: "v1", today: { used: 1, of: 60 } });
+    expect(await versions).toEqual({ is: "done", key: "10a1b2c3d4e5f60718293a4b", name: "Palm Bay", versions: [listed], newest: "v1", today: { used: 1, of: 60 } });
     for (const [text, is] of [["w", "done"], ["x", "refused"]] as const) {
       const got = own.get("v1");
       await pass();

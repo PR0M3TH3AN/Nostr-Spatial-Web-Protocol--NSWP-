@@ -20,6 +20,10 @@ import type { Recipe,Stroke } from "./recipe.js";
 
 export type PaintInput={positions:Float32Array;normals:Float32Array};
 export interface MeshJob {
+  /** Only this: give back what is kept of older strokes. No answer comes. */
+  forget?: true;
+  /** Nobody sculpts where this comes from: nothing is kept of older strokes. */
+  visit?: true;
   prepare?: StrokeRequest;
   tip?: Stroke;
   repaint?:Record<string,PaintInput>;
@@ -56,6 +60,11 @@ export interface MeshAnswer {
 }
 
 const fields = new BrushCache();
+// Five minutes without a change to the ground, and the memory goes back.
+const REST = 300000;
+let rest: ReturnType<typeof setTimeout> | undefined;
+/** As the last message said it: ground asked for while editing may be read only once they explore. */
+let visit = false;
 const beds = new BasinCache();
 
 type Field = ReturnType<BrushCache["prepare"]>;
@@ -64,13 +73,22 @@ type Field = ReturnType<BrushCache["prepare"]>;
 // exact chunks from the same immutable recipe.
 function deferredField(recipe:Recipe):Field {
   let read:Field|undefined;
-  return c=>(read??=fields.prepare(recipe))(c);
+  return c=>{
+    if(!read){
+      read=fields.prepare(recipe,!visit);
+      clearTimeout(rest);
+      rest=setTimeout(()=>fields.forget(),REST);
+    }
+    return read(c);
+  };
 }
 type Resident = { revision:number; recipe:Recipe; field:Field; top?:(x:number,z:number)=>number };
 let resident:Resident|undefined;
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
 
 scope.onmessage = async (e) => {
+  if (e.data.forget) { clearTimeout(rest); fields.forget(); return; }
+  visit = !!e.data.visit;
   const { job, revision, keys, digest } = e.data;
   // A worker's message port is FIFO. Capture the revision before the first
   // await so a late simplification cannot swap in a newer recipe.

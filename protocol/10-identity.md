@@ -944,12 +944,13 @@ choose one, and deletes nothing for good.
 | `own-remove`, with `file` | `own-done`: it is off the list and in the visitor's bin. Its bytes stay for as long as another version needs them |
 
 - **What the fields are.** `file` is an id, 1 to 80 of `A-Z a-z 0-9 _ -`;
-  `key` the same, 1 to 64, and never changes. `at` is in Unix seconds.
+  `key` is 24 hex characters in small letters, made by the site, and never
+  changes. `at` is in Unix seconds.
   `sha256` and `size` are of the bytes the site gave, not of the sealed
   ones. `listed` says whether the record naming the file has reached a
   relay. `room` and `today` are each `used` and `of`: bytes, and saves.
 - **A version may need earlier files.** `uses` names every one of them
-  directly, never "that version and whatever it uses". The signer keeps a
+  directly, 40 at most, never "that version and whatever it uses". The signer keeps a
   file for as long as any version needs it. Where one is gone it answers
   `refused` with `why: "missing"` and the ids in `files`.
 - **No branches unseen.** `base` is the version this one was made from. If

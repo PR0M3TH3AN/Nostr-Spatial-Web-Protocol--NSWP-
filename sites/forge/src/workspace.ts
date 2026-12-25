@@ -17,6 +17,8 @@ export type Focus = "Heightmap" | "Water" | "Nature" | "Paint" | "Materials" | "
 export const riverChoice = (id: string) => /^fg-water-(mode|flow)-/.test(id);
 export const riverSetting = (id: string) => /^fg-water-(mode-|flow-|help$|speed$|rocks$|seed$|mend$|delete-layer$|update$|scale$|reset$|remove$)/.test(id);
 export const riverGroup = "River & falls";
+export const pondSetting = (id: string) => /^fg-water-(outline|brush|pond-help|pond-level)$/.test(id);
+export const pondGroup = "Pond";
 export const clockStops = [
   [0, "#253457"], [.21, "#926485"], [.26, "#ffaf70"], [.37, "#78bbec"],
   [.63, "#78bbec"], [.74, "#ffaf70"], [.79, "#926485"], [1, "#253457"],
