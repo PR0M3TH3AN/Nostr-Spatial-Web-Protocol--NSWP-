@@ -23,7 +23,7 @@ export const keptStyle = (wide: string) => `
     .said div{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
     .said div:empty{display:none}
     .said button{background:#343434;padding:0 12px;border-radius:7px;font-size:13px}
-    .said button:first-child{background:#eee;color:#181818;font-weight:650}
+    .said button:first-child:not([data-press=put-back]){background:#eee;color:#181818;font-weight:650}
     :host([data-explore]) .kept:not([data-warn]){display:none}
     :host([data-drawing]) .kept,:host([data-drawing]) .said{pointer-events:none}
     @media ${wide}{
@@ -90,6 +90,8 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     presses.replaceChildren(...said.presses.map((p) => {
       const b = document.createElement("button");
       b.type = "button";
+      // Putting it back is never the bright one: for nearly everybody it is theirs, and going on building is the way.
+      b.dataset.press = p;
       b.textContent = PRESSES[p];
       b.onclick = () => { b.blur(); open(false); keeping()?.press(p); };
       return b;

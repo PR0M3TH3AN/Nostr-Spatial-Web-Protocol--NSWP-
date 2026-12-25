@@ -431,6 +431,8 @@ async function before(device, browser) {
     await press("fg-old-0");
     await looked("a press opens it, and beside the name stands whose it is", "put-back");
     check(name("with the stroke, and nothing is copied"), await overlay() === 1 && !("own" in await stands()), [await overlay(), await stands()]);
+    const bright = (words) => card.getByRole("button", { name: words }).evaluate((b) => getComputedStyle(b).backgroundColor === "rgb(238, 238, 238)");
+    if (!xr) check(name("putting it back is not the bright button"), !(await bright("Put it back")));
     await picture("2-looked-at");
     if (xr) await ev(() => window.__nswpTest.controls.run("fg-kept-put-back")); else { const b = card.getByRole("button", { name: "Put it back" }); await (phone ? b.tap() : b.click()); }
     const back = await label("fg-older-0", 40000);
@@ -449,6 +451,7 @@ async function before(device, browser) {
     await picture("4-both-rows");
     await press("fg-old-0");
     await looked("where both built, it says so", "full-copy,put-back");
+    if (!xr) check(name("saving a copy is"), await bright("Save a full copy") && !(await bright("Put it back")));
     await picture("5-both");
     check(name("nothing can be drawn on it"), await draw(12) === "refused" && JSON.stringify(await stands()) === '{"guest":2,"own":2}' || Object.values(await stands()).join() === "2,2", await stands());
     if (xr) await ev(() => window.__nswpTest.controls.run("fg-kept-full-copy")); else { if (!(await card.isVisible())) await (phone ? bar.tap() : bar.click()); const b = card.getByRole("button", { name: "Save a full copy" }); await (phone ? b.tap() : b.click()); }
