@@ -58,7 +58,8 @@ export type BuyShow =
   | { is: "trying"; left: number; of: number }
   | { is: "tried"; more: number }
   | { is: "pay"; asks: BuyQuestion }
-  | { is: "paying" }
+  /** `late`: with a way to walk on. The card says it by itself after `BUY_CARD.late`, should no answer come. */
+  | { is: "paying"; late?: boolean }
   /** The sats have certainly gone, and the receipt is on its way. */
   | { is: "paid"; then: string }
   /** Said only once its receipt was checked. */
@@ -75,6 +76,10 @@ export type BuyShow =
   | { is: "tip"; to: string; sums: readonly number[] }
   | { is: "tipped"; to: string; sats: number };
 
+/**
+ * What was pressed. "buy": look for an order they began before, then have the sign-in address ask. "pay" comes only from
+ * that address's own question.
+ */
 export type BuyPress = "try" | "buy" | "stop" | "pay" | "no" | "close" | "use" | "look" | "flat" | "walk-on" | `sum-${number}`;
 
 type BuyTone = "accent" | "good" | "wait" | "calm" | "asks";
@@ -127,7 +132,7 @@ export function buyCardSpec(t: BuyThing, show: BuyShow, pretend = false): BuyCar
       return card("asks", soft(q.who), title(q.title), ...(q.about ? [soft(q.about)] : []), { is: "text", words: q.total, size: "total" }, ...(q.lines ?? []).map(soft), row(b("no", q.no), b("pay", q.yes, { main: true, spends: true })));
     }
     case "paying":
-      return card("wait", title("Paying…", true), soft(priced), { is: "steps", steps: [{ words: "Paying…", at: "now" }, { words: "Getting your receipt", at: "then" }] }, soft("Don't pay again."));
+      return card("wait", title("Paying…", true), soft(priced), { is: "steps", steps: [{ words: "Paying…", at: "now" }, { words: "Getting your receipt", at: "then" }] }, soft(show.late ? "You can walk on. Don't pay again." : "Don't pay again."), ...(show.late ? [row(b("walk-on", "Walk on"))] : []));
     case "paid":
       return card("wait", title("Paid", true), soft(priced), { is: "steps", steps: [{ words: "Your sats have gone", at: "done" }, { words: "Getting your receipt…", at: "now" }, { words: show.then, at: "then" }] }, soft("You can walk on. Don't pay again."), row(b("walk-on", "Walk on")));
     case "yours":
@@ -139,7 +144,7 @@ export function buyCardSpec(t: BuyThing, show: BuyShow, pretend = false): BuyCar
     case "looking":
       return card("calm", title("Looking…", true), soft(priced), text("One moment."), row(b("close", "Close")));
     case "no-payment":
-      return card("calm", title("No payment seen", true), soft(priced), text("We looked and see no payment yet. If your wallet says it's paid, don't pay again: look again in a minute."), row(b("look", "Look again"), b("pay", `Pay ${t.price}`, { main: true, spends: true })));
+      return card("calm", title("No payment seen", true), soft(priced), text("We looked and see no payment yet. If your wallet says it's paid, don't pay again: look again in a minute."), row(b("buy", "Buy", { spends: true }), b("look", "Look again", { main: true })));
     case "paused":
       return card("calm", title("Not on sale right now", true), soft(t.name), text("It may be back later. Nothing was charged."), row(b("close", "Close")));
     case "over":
@@ -172,6 +177,8 @@ export const BUY_CARD = {
   ahead: 1.1,
   under: 0.12,
   aside: 0.47,
+  /** How long "Paying…" stands before it has a way to walk on, in milliseconds. */
+  late: 5000,
   /** How long what buys or pays waits after its card appears, and any other button of a new card, in milliseconds. */
   waits: 900,
   settles: 300,
@@ -239,6 +246,18 @@ export function layBuyCard(spec: BuyCardSpec, measure: Measure): BuyCardLayout {
     if (part.is === "buttons") {
       // A lead button is half as wide again; one alone is no wider than half the card, at the right.
       const n = part.buttons.length;
+      const lead = part.buttons.find((b) => b.main);
+      // A word too long for its share of the row has a row of its own, the lead button's lowest: where it always is.
+      const share = (b: BuyButton) => (inner - BG) * (b.main ? 0.6 : 0.4);
+      if (n === 2 && lead && part.buttons.some((b) => measure(b.label, buyFont("button")) > share(b) - 28)) {
+        const from = y;
+        for (const b of [...part.buttons.filter((b) => b !== lead), lead]) {
+          buttons.push({ ...b, x: P, y, w: inner, h: BUY_CARD.button });
+          y += BUY_CARD.button + (b === lead ? 0 : 12);
+        }
+        parts.push({ part, x: P, y: from, w: inner, h: y - from, lines: [] });
+        continue;
+      }
       const total = part.buttons.reduce((s, b) => s + (b.main ? 1.5 : 1), 0);
       const room = inner - BG * (n - 1);
       let x = n === 1 ? P + inner / 2 : P;
@@ -533,6 +552,8 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
     },
     show(show) {
       if (!up) return;
+      // The way to walk on, once there, stays while it is paying.
+      if (show.is === "paying" && up.show.is === "paying" && up.show.late) show = up.show;
       const said = JSON.stringify([up.thing, show]);
       if (said === up.said) return;
       const was = up.show.is;
@@ -549,6 +570,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
     close: () => up?.panel.close(),
     update() {
       if (!up) return;
+      if (up.show.is === "paying" && !up.show.late && now() - up.since >= BUY_CARD.late) api.show({ is: "paying", late: true });
       if (up.waited && !up.layout.buttons.some((b) => b.spends && waits(b))) paint();
     },
     dispose() {

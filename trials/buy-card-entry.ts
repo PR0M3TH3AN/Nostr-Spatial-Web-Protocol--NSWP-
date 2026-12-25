@@ -10,7 +10,7 @@ const asks = { who: "BitLogin asks", title: "Little trefoil", about: "Made by Ad
 const tipAsks = { who: "BitLogin asks", title: "A tip for Ada", about: "All of it goes to Ada", total: "You send 100 sats", lines: ["and at most 2 to send it", "You have 8,400 sats"], yes: "Send 100 sats", no: "Don't send" };
 const shows: BuyShow[] = [
   { is: "sale", tries: true }, { is: "sale" }, { is: "trying", left: 42, of: 60 }, { is: "tried", more: 2 }, { is: "tried", more: 0 }, { is: "pay", asks },
-  { is: "paying" }, { is: "paid", then: "In your hand" }, { is: "yours", where: "In your hand" }, { is: "yours", where: "In your Bag", does: "Wear it" }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" },
+  { is: "paying" }, { is: "paying", late: true }, { is: "paid", then: "In your hand" }, { is: "yours", where: "In your hand" }, { is: "yours", where: "In your Bag", does: "Wear it" }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" },
   { is: "looking" }, { is: "no-payment" }, { is: "paused" }, { is: "over", most: "500 sats" }, { is: "tip", to: "Ada", sums: [21, 100, 500] }, { is: "pay", asks: tipAsks }, { is: "tipped", to: "Ada", sats: 100 },
 ];
 

@@ -78,7 +78,7 @@ for (const [name, viewport, more] of [["desk", { width: 1280, height: 720 }, {}]
   await press(buy);
   check(`${name}: the second press, on the same spot, pays`, (await page.evaluate(() => trial.went.join())) === "buy,pay", await page.evaluate(() => trial.went));
   const boxes = [first];
-  for (const [i, n] of [[6, "5-paying"], [7, "6-paid"], [8, "7-yours"]]) {
+  for (const [i, n] of [[6, "5-paying"], [8, "6-paid"], [9, "7-yours"]]) {
     await page.evaluate((k) => (trial.show(trial.shows[k]), trial.after(400)), i);
     boxes.push(await page.evaluate(() => trial.box()));
     await v.shot(`${name}-${n}`);
@@ -124,13 +124,13 @@ for (const [name, viewport, more] of [["desk", { width: 1280, height: 720 }, {}]
   }
   await page.evaluate(() => (trial.card.close(), trial.open(trial.shows[5], { flat: false, free: "right" }), trial.after(1000)));
   await v.shot("headset-3-pay");
-  await page.evaluate(() => (trial.show(trial.shows[8]), trial.after(400)));
+  await page.evaluate(() => (trial.show(trial.shows[9]), trial.after(400)));
   await v.shot("headset-4-yours");
   await v.end();
 }
 {
   const v = await visit({ width: 1500, height: 900 });
-  await v.page.evaluate(() => (trial.signs(), trial.stand(3.6, { fov: 50 })));
+  await v.page.evaluate(() => (trial.signs(), trial.stand(4.6, { fov: 50 })));
   await v.shot("signs");
   await v.page.evaluate(() => trial.sheet());
   await v.page.setViewportSize({ width: 1780, height: 900 });

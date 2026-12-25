@@ -21,7 +21,7 @@ const measure = (t: string, f: string) => t.length * Number.parseFloat(f.split("
 const thing: BuyThing = { name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Yours to keep", words: "Its colours move as you turn it." };
 const asks = { who: "BitLogin asks", title: "Little trefoil", about: "Made by Ada", total: "You pay 900 sats", lines: ["and at most 10 to send it", "You have 8,400 sats"], yes: "Pay 900 sats", no: "Don't buy" };
 const shows: BuyShow[] = [
-  { is: "sale", tries: true }, { is: "sale" }, { is: "trying", left: 42, of: 60 }, { is: "tried", more: 2 }, { is: "tried", more: 0 }, { is: "pay", asks }, { is: "paying" }, { is: "paid", then: "In your hand" },
+  { is: "sale", tries: true }, { is: "sale" }, { is: "trying", left: 42, of: 60 }, { is: "tried", more: 2 }, { is: "tried", more: 0 }, { is: "pay", asks }, { is: "paying" }, { is: "paying", late: true }, { is: "paid", then: "In your hand" },
   { is: "yours", where: "In your hand", does: "Wear it" }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" }, { is: "looking" }, { is: "no-payment" }, { is: "paused" }, { is: "over", most: "500 sats" },
   { is: "tip", to: "Ada", sums: [21, 100, 500] }, { is: "tipped", to: "Ada", sats: 100 },
 ];
@@ -37,6 +37,11 @@ describe("what the card says", () => {
   it("offers no way to pay while a payment may be under way, and says not to pay again", () => {
     for (const s of [{ is: "paying" }, { is: "paid", then: "In your hand" }, { is: "no-answer" }, { is: "looking" }] as BuyShow[]) expect(buttons(s).filter((b) => b.spends), s.is).toEqual([]);
     for (const s of [{ is: "paying" }, { is: "paid", then: "In your hand" }, { is: "no-answer" }, { is: "no-payment" }] as BuyShow[]) expect(words(thing, s).join(" "), s.is).toMatch(/don't pay again/i);
+  });
+
+  it("leads somebody whose payment wasn't seen to look again, and pays only in the sign-in address's question", () => {
+    expect(buttons({ is: "no-payment" }).map((b) => [b.id, b.label, !!b.main])).toEqual([["buy", "Buy", false], ["look", "Look again", true]]);
+    for (const s of shows) if (s.is !== "pay") expect(buttons(s).some((b) => b.id === "pay"), s.is).toBe(false);
   });
 
   it("says on every card of a trial that its sats are pretend, and on no other", () => {
@@ -62,6 +67,13 @@ describe("how it is laid out", () => {
         expect(Math.max(...L.parts.map((p) => p.y + p.h)), s.is).toBeLessThanOrEqual(L.height);
       }
     }
+  });
+
+  it("gives a long word a row of its own, the lead button lowest", () => {
+    const [no, flat] = buttons({ is: "over", most: "500 sats" });
+    expect([no!.id, flat!.id]).toEqual(["no", "flat"]);
+    expect(flat!.y).toBeGreaterThan(no!.y + no!.h);
+    for (const s of shows) for (const b of buttons(s)) if (b.label !== "×") expect(b.w - measure(b.label, "600 19px x"), `${s.is}: ${b.label}`).toBeGreaterThan(14);
   });
 
   it("never cuts what somebody pays", () => {
@@ -163,6 +175,17 @@ describe("pressing it", () => {
     s.card.show({ is: "trying", left: 59, of: 60 });
     s.press(s.rayAt("buy"));
     expect(s.went).toEqual(["buy"]);
+  });
+
+  it("has a way to walk on once paying takes long, and keeps it", () => {
+    const s = stand();
+    s.open({ is: "paying" });
+    s.wait(BUY_CARD.late - 1);
+    expect(s.card.layout!.buttons).toEqual([]);
+    s.wait(1);
+    s.card.show({ is: "paying" });
+    s.press(s.rayAt("walk-on"));
+    expect(s.went).toEqual(["walk-on"]);
   });
 
   it("is heard and felt once as the thing becomes theirs", () => {
