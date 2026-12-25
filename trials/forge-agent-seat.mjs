@@ -150,11 +150,18 @@ async function visit(mode, browser) {
     }
     if (!ok) check(name(id + " is there and pressed"), false, await rows());
   }
-  async function open() {
+  /** `again`: the page was closed, and the drawing it had is gone on with, as it offers. */
+  async function open(again) {
     await page.goto(origin + "/");
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 });
     await ev((url) => { const { guest } = window.__forge.theForge(); guest.allowed.open = true; guest.road.url = url; }, SEAT);
     await until(() => ev(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).every((i) => i.id !== "fg-login" || (typeof i.hidden === "function" ? i.hidden() : i.hidden))));
+    if (again) {
+      const offered = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => (i.id === "fg-continue" || i.id === "fg-draft") && !is(i.hidden)).map((i) => i.id); });
+      const [id] = await until(offered, (r) => r?.length) ?? [];
+      check(name("it offers to go on"), !!id);
+      await ev((id) => window.__nswpTest.controls.run(id), id);
+    }
     if (!xr) {
       const begin = page.getByRole("button", { name: /^Start creating$/ });
       if (await begin.isVisible().catch(() => false)) await begin.click();
@@ -185,7 +192,7 @@ async function visit(mode, browser) {
     await open();
     await comment("Build a hut here with a door.");
     await says("comment-let-in", "Send · Claude may build here", "the yes is a row of its own beside Send");
-    check(name("and says what it is a yes to"), /^For one hour, in .* only\. This version is kept first\. Claude can't save, publish or delete\.$/.test((await row("comment-let-in"))[1]), await rows());
+    check(name("and says what it is a yes to"), /^One hour, in .* only\. This version is kept first\.$/.test((await row("comment-let-in"))[1]) && (await row("comment-let-in-never"))[0] === "Claude can't save, publish or delete.", await rows());
     await wrist("may-build-here");
     const before = await blocks();
     await press("comment-let-in");
@@ -205,6 +212,7 @@ async function visit(mode, browser) {
     check(name("the hut goes up"), built?.ok && await blocks() === before + 1, built);
     await a.run("say", { text: "The hut stands. Shall the door be wider?" });
     await says("agent-words", "Claude: The hut stands. Shall the door be wider?", "its words stand on the wrist");
+    check(name("the comment that brought it isn't offered to it again"), !(await row("comment-to-agent")).length, await rows());
     if (xr) await ev(() => window.__nswpTest.console.setOpen(false));
     await sleep(900);
     await picture("the-hut-and-its-words");
@@ -230,9 +238,10 @@ async function visit(mode, browser) {
 
     // The page is closed and opened again.
     await sleep(3000);
-    await open();
+    await open(true);
     await says("agent-state", "Claude is still here. Go on?", "a page that was closed asks", 20000);
     check(name("the hut still stands"), await blocks() === before + 1, await blocks());
+    check(name("nor, after a reload, what it had heard"), !(await row("comment-to-agent")).length && (await row("comment-sent"))[0] === "Sent to Claude.", await rows());
     await wrist("still-here");
     await press("agent-go-on");
     await a.told("back");

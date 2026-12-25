@@ -16,6 +16,8 @@ const EACH_MS = 40, MOST = 256;
 const AWAY = 1.5, BESIDE = 0.7, SPEED = 4;
 /** So high it stays above the ground at its own place, never lower than so, and looks again after so many metres. */
 const OVER = 1.4, LEAST = 0.5, LOOK = 0.25;
+/** On the map it is a pin: its light, its name and its words are as wide as this much of the way to the eye. */
+const PIN = 0.024, NAMED = 0.11, SPOKEN = 0.28, WIDE = 1.1;
 /** None of them a colour of the ground's or of ink. */
 export const colors = [0xff8ad8, 0x8fd0ff, 0xc9a2ff, 0xffb27a];
 
@@ -26,6 +28,9 @@ export class Figure implements Show {
   /** One card for each thing it says, made once. */
   private readonly cards = new Map<string, T.Sprite>();
   private card?: T.Sprite;
+  /** Holds the cards, and gives them their size. */
+  private readonly board = new T.Group();
+  private said = "";
   private readonly to = new T.Vector3();
   private all = 0;
   private since = 0;
@@ -42,7 +47,7 @@ export class Figure implements Show {
     this.shapes.frustumCulled = false;
     this.shapes.raycast = this.body.raycast = () => {};
     this.group.name = "forge-builder";
-    this.group.add(this.body, this.shapes);
+    this.group.add(this.body, this.shapes, this.board);
     this.say("");
   }
   /** At once at this place, in the recipe's frame. */
@@ -52,13 +57,14 @@ export class Figure implements Show {
   say(words: string) {
     let card = this.cards.get(words);
     if (!card) {
-      card = this.kit.sign(this.name, words, [0, 0, 0], 1.1);
-      this.group.add(card);
+      card = this.kit.sign(this.name, words, [0, 0, 0], WIDE);
+      this.board.add(card);
       this.cards.set(words, card);
     }
     if (this.card) this.card.visible = false;
     card.visible = true;
     this.card = card;
+    this.said = words;
   }
   /** What it says in the world, on its card and, where it names a place, there. The card of what it said before goes. */
   speak(words: string, at?: { x: number; y?: number; z: number }) {
@@ -96,21 +102,26 @@ export class Figure implements Show {
   }
   built() { return this.shapes.count >= this.all; }
   clear() { this.all = this.shapes.count = 0; this.shapes.visible = false; }
-  /** Each frame; makes nothing. `eye`: the person's, in the recipe's frame. */
-  update(dt: number, eye: T.Vector3) {
-    const p = this.body.position, step = Math.min(1, (SPEED * dt) / Math.max(1e-3, p.distanceTo(this.to)));
-    this.to.y = Math.max(eye.y, this.low + OVER);
+  /** Each frame; makes nothing. `eye`: the person's, in the recipe's frame. `map`: they look down on the world. */
+  update(dt: number, eye: T.Vector3, map = false) {
+    const p = this.body.position, away = p.distanceTo(eye), size = map ? Math.max(1, (away * PIN) / 0.24) : 1;
+    const step = Math.min(1, (SPEED * size * dt) / Math.max(1e-3, p.distanceTo(this.to)));
+    this.to.y = map ? (Number.isFinite(this.low) ? this.low : 0) + OVER + 0.12 * size : Math.max(eye.y, this.low + OVER);
+    this.body.scale.setScalar(size);
     p.lerp(this.to, step);
     // Round them, never through their face.
     const dx = p.x - eye.x, dz = p.z - eye.z, far = Math.hypot(dx, dz);
-    if (far < AWAY) { p.x = eye.x + (far > 1e-3 ? dx / far : 1) * AWAY; p.z = eye.z + (far > 1e-3 ? dz / far : 0) * AWAY; }
+    if (!map && far < AWAY) { p.x = eye.x + (far > 1e-3 ? dx / far : 1) * AWAY; p.z = eye.z + (far > 1e-3 ? dz / far : 0) * AWAY; }
     // A hill between its last place and this one doesn't swallow it.
     if (this.ground && !(Math.hypot(p.x - this.askedX, p.z - this.askedZ) < LOOK)) {
       const y = this.ground(this.askedX = p.x, this.askedZ = p.z);
       this.low = Number.isFinite(y) ? y : -Infinity;
     }
     if (p.y < this.low + LEAST) p.y = this.low + LEAST;
-    if (this.card) this.card.position.set(p.x, p.y + 0.34, p.z);
+    const wide = map ? Math.max(1, (away * (this.said ? SPOKEN : NAMED)) / WIDE) : 1;
+    this.board.scale.setScalar(wide);
+    // Over the light, however many lines it has.
+    this.board.position.set(p.x, p.y + 0.2 * size + (this.card ? this.card.scale.y / 2 : 0) * wide, p.z);
     if (this.shapes.count < this.all) {
       this.since += dt * 1000;
       this.shapes.count = Math.min(this.all, 1 + Math.floor(this.since / EACH_MS));
@@ -158,9 +169,10 @@ export class Builder {
   update(dt: number) {
     // The headset comes off: it stops at once, and goes on when it is put on again. At the desk they see it, so it goes on.
     this.landing.resting = this.waits && this.f.unseen;
-    const at = this.f.standing;
-    this.figure.group.visible = !!at && !this.landing.resting;
-    if (at) this.figure.update(dt, this.eye.set(at.x, at.y + at.head, at.z));
+    const at = this.f.standing, map = this.f.view.active;
+    this.figure.group.visible = (!!at || map) && !this.landing.resting;
+    if (map) this.figure.update(dt, this.f.localEye, true);
+    else if (at) this.figure.update(dt, this.eye.set(at.x, at.y + at.head, at.z));
     else if (!this.figure.built()) this.figure.update(dt, this.eye);
   }
   gone() {

@@ -166,6 +166,12 @@ export class Straight {
   has(c?: Comment) { return !!c && !!this.went.get(c.id)?.name; }
   busy() { return this.sending; }
   /** Nobody can say whether it arrived: the person looks at the chat, and may then send it anew. */
+  /** An agent that builds here has heard it, straight from this page. */
+  arrived(of: string, name: string) {
+    const as = this.went.get(of)?.as;
+    this.write(of, { ...(as ? { as } : {}), name, given: true });
+    this.stands.set(of, "given");
+  }
   unsure(c?: Comment) { return this.has(c) && this.stands.get(c!.id) === "unsure"; }
   /** What became of it, or why it hasn't gone. */
   said(c?: Comment): string {

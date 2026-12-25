@@ -205,7 +205,7 @@ export class Forge {
     const ch = hit.site.onHit;
     if (ch) this.displays.signals.send(ch, !this.fxSignal(ch), "impact");
   }
-  private readonly localEye=new THREE.Vector3();
+  readonly localEye=new THREE.Vector3();
   private actionButtons = 0;
   private holdPointers = new Set<number>();
   private buttons(pressed: number, allowed: boolean) {
@@ -2127,7 +2127,7 @@ export class Forge {
     if(b)this.group.add(b.figure.group);
   }
   private readonly here = {x:0,y:0,z:0,head:0};
-  /** Where they stand, in the recipe's frame. Nothing in the overview. */
+  /** Where they stand, in the recipe's frame. Nothing in the overview: nobody stands there. */
   get standing() {
     const h=this.lastHead;
     if(this.view.active||!h)return;

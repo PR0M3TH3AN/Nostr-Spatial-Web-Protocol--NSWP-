@@ -55,7 +55,7 @@ describe("letting an agent in", () => {
     expect(w.aside).toEqual(["Claude"]);
     expect(asideName("Harbor", "Claude")).toBe("Harbor before Claude");
     expect(asideName("A very long name for a small world", "An agent with a name").length).toBeLessThanOrEqual(36);
-    expect(w.guest.rules("Claude")).toBe("For one hour, in Harbor only. This version is kept first. Claude can't save, publish or delete.");
+    expect([w.guest.rules, w.guest.never("Claude")]).toEqual(["One hour, in Harbor only. This version is kept first.", "Claude can't save, publish or delete."]);
     expect(i).toMatchObject({ v: 1, world: "Harbor", place: spot });
     expect(w.shown()).toEqual(["On its way to Claude.", "Stop waiting"]);
     time.now += 61;

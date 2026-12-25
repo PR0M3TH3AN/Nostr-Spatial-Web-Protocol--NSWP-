@@ -115,7 +115,8 @@ export class CommentPen {
   /** Goes on by itself: what the sender says is shown, and the comment stays in the list whatever comes of it. */
   send() {
     const c = this.selected;
-    if (c && this.f.guest?.hears) return this.f.guest.tell(c.id, c.text, this.spotOf(c));
+    // What went to an agent already isn't told a second time.
+    if (c && this.f.guest?.hears) return this.straight.has(c) ? undefined : this.f.guest.tell(c.id, c.text, this.spotOf(c));
     if (c) void (this.straight.offered ? this.straight.press(c, this.about) : this.sends.send(c, this.about));
   }
   /** Where a comment stands, in metres. */
@@ -582,16 +583,18 @@ export class CommentPen {
     const sendDetail = () => (direct() && !guest()?.hears ? this.straight.send().detail : "");
     // The yes itself: these rows' own press, never B's and never another row's.
     const invited = () => (direct() && !this.removal && guest()?.welcome ? this.straight.invites() : undefined);
-    const yes: Partial<UiAction> = { careful: true, detail: () => { const name = invited(); return name ? guest()!.rules(name) : ""; } };
+    const yes: Partial<UiAction> = { careful: true, detail: () => (invited() ? guest()!.rules : "") };
+    const never = () => { const name = invited(); return name ? guest()!.never(name) : ""; };
     const yesLabel = () => `Send · ${invited() ?? "it"} may build here`;
     row(
       "to-agent",
       () => sendLabel(() => (this.sends.done(this.selected) ? "Send to an agent again" : "Send to an agent")),
       () => this.send(),
-      () => selected() && !this.removal && !guest()?.wasTold(this.selected!.id) && !this.sends.busy(this.selected) && !(direct() && !guest()?.hears && this.straight.has(this.selected)),
-      { tone: () => (this.sends.done(this.selected) ? "normal" : "primary"), careful: true, ...(straight.agentCard ? { detail: sendDetail } : {}) },
+      () => selected() && !this.removal && !guest()?.wasTold(this.selected!.id) && !this.sends.busy(this.selected) && !(direct() && this.straight.has(this.selected)),
+      { tone: () => (this.sends.done(this.selected) || guest()?.asks ? "normal" : "primary"), careful: true, ...(straight.agentCard ? { detail: sendDetail } : {}) },
     );
     row("let-in", yesLabel, () => void this.sendInvited(), () => selected() && !this.straight.underWay(this.selected) && !!invited(), yes);
+    row("let-in-never", never, () => {}, () => selected() && !this.straight.underWay(this.selected) && !!invited(), { kind: "line" });
     if (straight.agentCard) {
       row("other", () => this.straight.other(this.selected).label, () => this.straight.pressOther(this.selected),
         () => direct() && !guest()?.hears && selected() && !this.removal && !this.sends.busy(this.selected) && !this.straight.has(this.selected),
@@ -645,6 +648,7 @@ export class CommentPen {
     );
     row("step-let-in", yesLabel, () => { this.save(this.note || DRAWING_ONLY); void this.sendInvited(); },
       () => idle() && (!!this.note || drawn(this.book!.draft!)) && !!invited(), yes);
+    row("step-let-in-never", never, () => {}, () => idle() && (!!this.note || drawn(this.book!.draft!)) && !!invited(), { kind: "line" });
     if (straight.agentCard)
       row("step-other", () => this.straight.other().label, () => this.straight.pressOther(),
         () => direct() && !guest()?.hears && idle() && (!!this.note || drawn(this.book!.draft!)), { careful: true, detail: () => this.straight.other().detail });

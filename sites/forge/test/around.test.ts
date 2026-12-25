@@ -183,3 +183,25 @@ it("in Bellwater the house has a free, flat place, and they stand 14 m in front 
   }
   for (const steps of house(x, z, Math.round((g.highest as number) * 100 + 6) / 100)) expect(await w.build("h", steps)).toMatchObject({ ok: true });
 }, 60_000);
+
+it("on the map the figure stays over its work, as a pin whose words can be read from any height", () => {
+  const f = new Figure(kit as never, "Claude", 0xff8ad8), ball = f.group.children[0]!, board = f.group.children[2]!;
+  f.ground = () => 12;
+  f.place(0, 1.6, 0);
+  for (const high of [60, 200]) {
+    const eye = new T.Vector3(0, high, high / 2);
+    f.speak("The hut stands.", { x: 20, z: 5 });
+    for (let i = 0; i < 400; i++) f.update(1 / 72, eye, true);
+    const away = ball.position.distanceTo(eye);
+    expect([ball.position.x, ball.position.z].map((v) => Math.round(v * 10) / 10)).toEqual([20.7, 5]);
+    expect(ball.position.y).toBeGreaterThan(12);
+    expect(ball.position.y).toBeLessThan(16);
+    expect((board.scale.x * 1.1) / away).toBeCloseTo(0.28, 2);
+    f.say("");
+    f.update(1 / 72, eye, true);
+    expect((board.scale.x * 1.1) / away).toBeCloseTo(0.11, 2);
+  }
+  // Down in the world it has its own size again.
+  f.update(1 / 72, new T.Vector3(0, 13.6, 0));
+  expect([ball.scale.x, board.scale.x]).toEqual([1, 1]);
+});

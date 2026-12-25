@@ -50,12 +50,16 @@ export interface GuestPage {
   save(): void;
   say(words: string): void;
   refresh(): void;
+  /** It has heard this comment: it isn't offered again, also after a reload. */
+  heard?(comment: string, name: string): void;
 }
 interface Stands { seat: KeptSeat; id: string | null; root: string; work?: { tag: string; memory: Memory } }
 
-const RULES = (world: string, name: string) => `For one hour, in ${world} only. This version is kept first. ${name} can't save, publish or delete.`;
+// Two lines of a wrist's width: squeezed into one, nobody could read what they say yes to.
+const RULES = (world: string) => `One hour, in ${short(world, 14)} only. This version is kept first.`;
+const NEVER = (name: string) => `${short(name, 14)} can't save, publish or delete.`;
 export const NO_ROOM = (name: string) => `There's no room on this device to keep this version first, so ${name} isn't let in.`;
-const short = (s: string, most: number) => Array.from(s).slice(0, most).join("");
+const short = (s: string, most: number) => Array.from(s).slice(0, most).join("").trim();
 export const asideName = (world: string, name: string) => `${short(world, 18)} before ${short(name, 10)}`;
 
 export class AgentGuest {
@@ -84,7 +88,8 @@ export class AgentGuest {
   /** The switch, for a trial. */
   readonly allowed = guests;
   /** What the press on "may build here" says yes to. */
-  rules(name: string) { return RULES(this.page.world().name, name); }
+  get rules() { return RULES(this.page.world().name); }
+  never(name: string) { return NEVER(name); }
   get name() { return this.seat?.name || this.asked || "The agent"; }
   /** Somebody is in, on the way, or being let in. */
   get taken() { return this.keeping || (!!this.seat && this.seat.state !== "over"); }
@@ -136,7 +141,7 @@ export class AgentGuest {
     return {
       run: (command, input) => this.here?.run(command, input) ?? Promise.resolve({ ok: false, busy: true, error: "The person isn't there yet. Send it again later." }),
       said: (text, at) => { this.words = text; this.spoken = performance.now(); this.here?.speak(text, at); this.page.refresh(); },
-      heard: (id) => { for (const t of this.told.values()) if (t.id === id && !t.heard) { t.heard = true; this.page.say(`${this.name} has heard it.`); } this.page.refresh(); },
+      heard: (id) => { for (const [of, t] of this.told) if (t.id === id && !t.heard) { t.heard = true; this.page.heard?.(of, this.name); this.page.say(`${this.name} has heard it.`); } this.page.refresh(); },
       changed: () => this.changed(),
       keep: (seat) => { this.kept = seat; this.write(); },
     };
@@ -234,6 +239,8 @@ export class AgentGuest {
     const t = comment && this.told.get(comment);
     return t ? (t.heard ? `${this.name} has heard it.` : this.seat?.state === "paused" ? `${this.name} hears it when you let it go on.` : `Told ${this.name}.`) : "";
   }
+  /** It has a bright button of its own: no other beside it is one. */
+  get asks() { return !!this.left || (this.seat?.state === "open" && this.seat.asleep && this.page.saves().account && this.page.saves().needed); }
   wasTold(comment?: string) { return !!comment && this.told.has(comment); }
 
   /** Each frame. */

@@ -1187,6 +1187,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       return { tag: b.tag, workshop: b.workshop, run: (command, input) => b.run(command, input), speak: (words, at) => b.figure.speak(words, at), gone: () => b.gone() };
     },
     saves: () => f.saveState(), save: () => f.saveNow(), say: (words) => c.say(words), refresh: () => c.add(),
+    heard: (comment, name) => f.pen.straight.arrived(comment, name),
   });
   f.guest.rows(add);
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),

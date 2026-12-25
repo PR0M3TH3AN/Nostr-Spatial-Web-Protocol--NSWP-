@@ -304,7 +304,8 @@ it("may build here: keeps the version, then sends the comment with an invitation
   const l = made(), p = await panel(l), { guest, aside } = letsIn(p);
   await p.write("Build a hut here.");
   await later();
-  expect(p.row("step-let-in")).toMatchObject({ label: "Send · Forge may build here", detail: "For one hour, in Bellwater only. This version is kept first. Forge can't save, publish or delete." });
+  expect(p.row("step-let-in")).toMatchObject({ label: "Send · Forge may build here", detail: "One hour, in Bellwater only. This version is kept first." });
+  expect(p.row("step-let-in-never")?.label).toBe("Forge can't save, publish or delete.");
   void p.press("step-let-in");
   void p.press("step-let-in");
   await later();
@@ -389,4 +390,18 @@ it("closes the seat where the comment didn't go, or its computer gave no leave",
   await later();
   expect(guest.taken).toBe(false);
   expect(guest.state()).toBe("Forge has the comment, but can't build yet.");
+});
+it("what an agent that builds here has heard isn't offered again, also after a reload", async () => {
+  const l = made(), store = memory(), p = await panel(l, { store });
+  await p.write("Make the door wider.");
+  await p.press("step-save");
+  await later();
+  expect(p.row("to-agent")).toBeTruthy();
+  p.pen.straight.arrived(p.pen.selected!.id, "Claude");
+  expect([p.row("to-agent"), p.pen.sendable, p.row("sent")?.label]).toEqual([undefined, false, "Sent to Claude."]);
+  const after = await panel(l, { store });
+  expect([after.row("to-agent"), after.row("sent")?.label]).toEqual([undefined, "Sent to Claude."]);
+  await after.press("to-agent");
+  await later();
+  expect(l.sent).toEqual([]);
 });
