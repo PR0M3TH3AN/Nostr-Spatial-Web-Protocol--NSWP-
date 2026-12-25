@@ -178,17 +178,28 @@ function baseReach(r:Recipe) {
 function clipHeight(r:Recipe,height:number) {
   return Math.max(r.boundsMm[1]+250,Math.min(r.boundsMm[4]-250,height));
 }
+// What the broad strokes add at the column asked for last. Every older stroke over it asks for the same column, and one
+// list of layers belongs to one recipe, so the list itself says whether the answer still holds.
+const risen:{all?:Layer[];x:number;z:number;rises:number[];lifts:number[]}={x:0,z:0,rises:[],lifts:[]};
 // Fine operations retain their original frame. Moving the ground a second
 // time moves the previous detail (including caves) by the same local amount.
 export function laterLift(r:Recipe,s:Stroke,x:number,z:number) {
   if (r.boundsMm[1]!==-128000) return 0;
-  const all=layersAt(r,x,z);
-  if(!all.length || all[all.length-1].s.id<=s.id)return 0;
-  let before=0,after=0;
-  for(const l of all) {
-    if(l.s.id>s.id)after+=l.sample(x,z);
-    else before+=l.sample(x,z);
+  const all=layersAt(r,x,z),n=all.length;
+  if(!n || all[n-1]!.s.id<=s.id)return 0;
+  if(risen.all!==all || risen.x!==x || risen.z!==z){
+    risen.all=all;risen.x=x;risen.z=z;risen.lifts.length=0;
+    for(let i=0;i<n;i++)risen.rises[i]=all[i]!.sample(x,z);
   }
+  // The first layer that is newer than this stroke. All strokes between the same two layers rise alike.
+  let first=n-1;
+  while(first && all[first-1]!.s.id>s.id)first--;
+  return risen.lifts[first]??=liftFrom(r,first,n,x,z);
+}
+function liftFrom(r:Recipe,first:number,n:number,x:number,z:number) {
+  let before=0,after=0;
+  for(let i=0;i<first;i++)before+=risen.rises[i]!;
+  for(let i=first;i<n;i++)after+=risen.rises[i]!;
   if (!after) return 0;
   // Only pay for extra noise at the ceiling or floor. A saturated lift
   // moves fine detail by the actual rise, never the unclipped brush height.
