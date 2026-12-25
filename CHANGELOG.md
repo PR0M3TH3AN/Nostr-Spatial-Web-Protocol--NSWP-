@@ -137,6 +137,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   two at a desk, in at most a third of the room for kept ground. What the hand draws goes before the
   finishing of the stroke before. And a large stroke from the map view only throws away what is kept where it reaches, not everything. The ground is the same
   to the last bit, also when another stroke comes in the middle of the filling. No time measured yet; not tried on a Quest.
+- **Forge: the finished ground of a stroke is seen as soon as its pieces are there** (`sites/forge/src/forge.ts`, `stroke-clock.ts`), on the map view.
+  The shore, the plants' heights and the saving follow, and move no piece of it. It used to wait for all of them. With the next stroke in hand it still
+  comes with the rest. The stroke clock tells both times apart (`ground` and `shown`). No time measured yet; not tried on a Quest.
 
 ## 0.183.0
 

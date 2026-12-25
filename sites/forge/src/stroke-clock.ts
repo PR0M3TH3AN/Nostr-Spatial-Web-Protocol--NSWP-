@@ -4,7 +4,7 @@
  * Times only. Nothing here leaves the page.
  */
 export type StrokeBatch = { asked: number; sent: number; points: number; patches: number; answered?: number; drawn?: number; shown?: number; workMs?: number; slowestMs?: number };
-export type StrokeEnd = { id: number; began: number; released: number; started?: number; prepared?: number; meshed?: number; drawn?: number; shown?: number; patches?: number; workMs?: number; slowestMs?: number };
+export type StrokeEnd = { id: number; began: number; released: number; /** Its finished ground was seen, before the shore, the plants and the saving. */ ground?: number; started?: number; prepared?: number; meshed?: number; drawn?: number; shown?: number; patches?: number; workMs?: number; slowestMs?: number };
 type Work = { fieldMs: number; meshMs: number }[];
 
 const KEEP = 600;
@@ -24,8 +24,9 @@ export class StrokeClock {
   private oldest?: number;
   private points = 0;
   private waiting: (StrokeBatch | StrokeEnd)[] = [];
+  private grounds: StrokeEnd[] = [];
 
-  clear() { this.batches.length = this.ends.length = this.waiting.length = 0; this.drop(); }
+  clear() { this.batches.length = this.ends.length = this.waiting.length = this.grounds.length = 0; this.drop(); }
   /** Points that will not be shown: the stroke ended or was cancelled first. */
   drop() { this.oldest = undefined; this.points = 0; }
   begin(now: number) { this.drop(); this.began = now; }
@@ -44,6 +45,8 @@ export class StrokeClock {
     this.drop();
     if (this.ends.push({ id, began: this.began, released: now }) > KEEP) this.ends.shift();
   }
+  /** The finished ground up to this stroke is in the scene; what follows from it isn't yet. */
+  ground(id: number) { this.grounds.push(...this.ends.filter((end) => end.id <= id && end.drawn === undefined && end.ground === undefined)); }
   /** One commit can finish several strokes released while an earlier one was still being made. */
   land(id: number, at: { started: number; prepared: number; meshed: number }, now: number, answers: Work) {
     for (const end of this.ends) {
@@ -54,6 +57,8 @@ export class StrokeClock {
   }
   /** After the world is drawn. */
   frame(now: number) {
+    for (const end of this.grounds) end.ground = now;
+    this.grounds.length = 0;
     if (!this.waiting.length) return;
     for (const item of this.waiting) item.shown = now;
     this.waiting.length = 0;

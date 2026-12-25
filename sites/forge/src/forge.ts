@@ -2524,7 +2524,7 @@ export class Forge {
   }
   private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing): Promise<boolean> {
     const start = performance.now();
-    let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [], opened: Opened | undefined;
+    let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [], opened: Opened | undefined, early: (THREE.Mesh | null)[] | undefined;
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;
     const remapping=kind==="load" && resizing && r.boundsMm[3]===previous.boundsMm[3];
@@ -2620,6 +2620,20 @@ export class Forge {
       const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
         ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
       const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
+      // A finished stroke's ground is seen as soon as all its pieces are there, as its previews were: the shore, the plants'
+      // heights and the saving follow. Never over the next stroke, nor where a head could be in it.
+      if (kind === "commit" && prepared && ground && !crossing && !plan?.removed.length) {
+        let rest = false;
+        void Promise.all([reading, standing]).then(() => { rest = true; });
+        batch = batch.then((answers) => {
+          if (rest || this.stroke || !this.view.active || !valid()) return answers;
+          this.draw(answers, true);
+          if (plan) this.previewPlan = plan.tiles;
+          early = answers.map(({ key }) => this.previews.get(key) ?? null);
+          this.strokeClock.ground(r.edits.at(-1)?.id ?? 0);
+          return answers;
+        });
+      }
       const [answers, hash, read, cover, stood] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting]);
       shore = read;
       heights = stood;
@@ -2655,7 +2669,14 @@ export class Forge {
         }
       }else if(!interfaceOnly){
         if(crossing)for(const m of crossing.meshes)if(m)m.castShadow=true;
-        this.draw(answers,false,!!crossing,crossing?.meshes ?? opened?.meshes);
+        // What is seen already stays, piece for piece. Where the next stroke has drawn over one, it is made again.
+        const seen=early && answers.map((a,i)=>{
+          const m=early![i]!;
+          if(!m || this.previews.get(a.key)!==m)return this.makeMesh(a);
+          this.previews.set(a.key,null);
+          return m;
+        });
+        this.draw(answers,false,!!crossing,crossing?.meshes ?? opened?.meshes ?? seen);
         if(opened)opened.meshes=[];
         if(crossing){
           this.stream?.cancel();

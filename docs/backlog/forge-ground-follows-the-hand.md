@@ -156,7 +156,8 @@ smoothing and other terrain tools to work like 10x faster on complex maps like t
 3. **The first touch at a place** still worked through every older stroke. Helpers now get the ground ready where the brush points,
    before anybody draws, and the hand's own ground goes before the finishing of the last stroke. A large stroke only clears what
    it reaches. Built, not measured yet.
-4. **Next:** showing the finished ground as soon as its pieces are there, and Smooth's own look at the heights.
+4. **The finished ground** is seen as soon as its pieces are there; the shore, the plants and the saving follow. Built, not measured yet.
+5. **Next:** Smooth's own look at the heights.
 
 **Goals, on the crowded map and on one with ten times as many strokes:** the ground behind the hand in under 50 ms, finished in under
 300 ms after letting go.
