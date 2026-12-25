@@ -12,7 +12,7 @@ import { COMMENT_COLOURS, commentPinHead, createCommentInk } from "../src/commen
 import { createCommentReach } from "../src/comment-reach.js";
 import { COMMENT_BOARD, commentButtonBoxes, createCommentBoard, createCommentCard } from "../src/comment-sheet.js";
 import { addCommentTool, COMMENT_TOOL, COMMENT_TOOL_WORDS, type CommentTool, type CommentToolOptions } from "../src/comment-tool.js";
-import { createCommentChoice, COMMENT_CHOICE, COMMENT_CHOICE_SAYS } from "../src/comment-choice.js";
+import { commentStandingSaid, createCommentChoice, COMMENT_CHOICE, COMMENT_CHOICE_SAYS } from "../src/comment-choice.js";
 import type { CommentWords } from "../src/comment-words.js";
 import type { CommentSessionNo, CommentSessionsLine } from "../src/signer.js";
 import { createKeyboard } from "../src/keyboard.js";
@@ -1234,6 +1234,11 @@ describe("straight to a session of theirs", () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it("a reason changes nothing in what is said of a comment to a session that is there", () => {
+      const to = { name: "Forge" };
+      expect(commentStandingSaid("limited", to, false, "many")).toBe(commentStandingSaid("limited", to));
     });
 
     it("whoever they chose meanwhile stays", async () => {
