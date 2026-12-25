@@ -1205,7 +1205,7 @@ describe("straight to a session of theirs", () => {
       await t.c.look();
       t.c.choose(handle(90));
       const says = COMMENT_CHOICE_SAYS;
-      for (const [reply, words] of [[{ step: "unreached" }, says.notThere], [{ step: "late" }, says.tooLate], [{ step: "limited" }, says.manyChats], [{ refused: "slow" }, says.manyChats], [{ refused: "unanswered" }, says.unanswered]] as const) {
+      for (const [reply, words] of [[{ step: "unreached" }, says.notThere], [{ step: "late" }, says.tooLate], [{ step: "limited" }, says.noneStarted], [{ step: "limited", why: "many" }, says.manyChats], [{ step: "limited", why: "building" }, says.enoughBuild], [{ refused: "slow" }, says.manyChats], [{ refused: "unanswered" }, says.unanswered]] as const) {
         t.reply = reply;
         expect(await t.c.send(comment())).toMatchObject({ went: false, said: words });
         expect(t.c.chosen?.id).toBe(handle(90));

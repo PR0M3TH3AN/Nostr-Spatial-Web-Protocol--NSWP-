@@ -37,6 +37,10 @@ it("reads the new sessions a computer can start, each handle once, and only of a
   // The comment's answer names the one it started, by a handle and nothing else.
   expect(readCommentStanding({ id, step: "given", session: handle(5) })).toEqual({ id, step: "given", session: handle(5) });
   expect(readCommentStanding({ id, step: "given", session: "new" })).toEqual({ id, step: "given" });
+  // Why none was started: two words, and only where that is the step.
+  expect(readCommentStanding({ id, step: "limited", why: "building" })).toEqual({ id, step: "limited", why: "building" });
+  expect(readCommentStanding({ id, step: "limited", why: "full" })).toEqual({ id, step: "limited" });
+  expect(readCommentStanding({ id, step: "given", why: "many" })).toEqual({ id, step: "given" });
 });
 
 it("never reads a step it doesn't know as sent, nor as not sent", () => {

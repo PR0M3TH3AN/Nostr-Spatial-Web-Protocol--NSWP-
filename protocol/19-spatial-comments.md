@@ -112,8 +112,8 @@ an account is signed in, not a guest.
 |---|---|
 | `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds? }], starts? }] }` |
 | `{ t: "agentsAllow", id }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
-| `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build?, session? } }` |
-| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build?, session? }] }` |
+| `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build?, session?, why? } }` |
+| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build?, session?, why? }] }` |
 
 `{ t: "agents-changed" }` comes by itself when the list or a comment's step has changed: the world asks again.
 
@@ -127,7 +127,9 @@ an account is signed in, not a guest.
   - `session` in the comment's answers is the handle of the one it started. It comes once that stands in the list, and
     after `agents-changed`: until then it is left out, also after `given`. Every later comment goes `to` that handle.
   - It never waits for a computer that is off: the step is then `unreached`, or `late` where it came too late to start one, or
-    `limited` where too many were started. `unsure` where nobody can tell whether one started.
+    `limited` where none was started because there are too many. `why` then says which: `"building"`, as many are at work there as
+    that computer takes, or `"many"`, too many were started lately. Left out, it isn't known.
+  - `unsure` where nobody can tell whether one started: a world offers to look again, not to send a new comment.
   - Leave to build (below) can go with that first comment, so one press does both, on a button that says both. It then has no
     `of`. Where the answer's `build` is `false`, the leave goes `to` the handle in `session`, as to any other session.
 - **`agentsAllow` goes only from the visitor's press,** since the signer may need to open its page. In a headset that

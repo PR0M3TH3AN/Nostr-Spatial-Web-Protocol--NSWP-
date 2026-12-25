@@ -50,7 +50,11 @@ export const COMMENT_CHOICE_SAYS = {
   notThere: "That computer isn't there now, so no chat was started.",
   tooLate: "It came too late, so no chat was started.",
   manyChats: "No chat was started: that's many new ones at once. Try again in a few minutes.",
-  startUnsure: "Not confirmed. Look for a new chat before you send it again.",
+  /** The computer has as many at work as it takes: waiting a little doesn't help, one of them has to end. */
+  enoughBuild: "Enough agents are building already. Send one away first.",
+  /** Where it isn't known which of the two it was. */
+  noneStarted: "No chat was started: there are too many new ones just now.",
+  startUnsure: "It may have started. Look again in a moment.",
 } as const;
 
 /** A session as a row shows it. */
@@ -112,12 +116,12 @@ export function commentStarts(list: CommentSessions): CommentTarget[] {
   });
 }
 
-/** Where a comment stands, in one sentence. `quiet`: its computer has had time to answer. */
-export function commentStandingSaid(step: CommentStep, to: CommentWent, quiet = false): string {
+/** Where a comment stands, in one sentence. `quiet`: its computer has had time to answer. `why`: as its standing has it. */
+export function commentStandingSaid(step: CommentStep, to: CommentWent, quiet = false, why?: CommentStanding["why"]): string {
   const W = COMMENT_CHOICE_SAYS;
   if (to.starts) {
     if (step === "sent" || step === "waiting") return quiet && step === "sent" ? W.quiet : W.starting;
-    const own = { given: W.started, unsure: W.startUnsure, unreached: W.notThere, late: W.tooLate, limited: W.manyChats } as Partial<Record<CommentStep, string>>;
+    const own = { given: W.started, unsure: W.startUnsure, unreached: W.notThere, late: W.tooLate, limited: why === "building" ? W.enoughBuild : why === "many" ? W.manyChats : W.noneStarted } as Partial<Record<CommentStep, string>>;
     if (own[step]) return own[step];
   }
   if (step === "sent") return to.off ? W.off : quiet ? W.quiet : W.onItsWay(to.name);
@@ -317,7 +321,7 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
         tell();
         heardOf(said);
       }
-      return { went, step: said.step, said: commentStandingSaid(said.step, { name: to.name, ...(to.off ? { off: true as const } : {}), ...(to.starts ? { starts: true as const } : {}) }), ...(said.session ? { session: said.session } : {}), ...(build === undefined ? {} : { build: said.build === true }) };
+      return { went, step: said.step, said: commentStandingSaid(said.step, { name: to.name, ...(to.off ? { off: true as const } : {}), ...(to.starts ? { starts: true as const } : {}) }, false, said.why), ...(said.session ? { session: said.session } : {}), ...(build === undefined ? {} : { build: said.build === true }) };
     },
     async standing(ids) {
       const at = line();
