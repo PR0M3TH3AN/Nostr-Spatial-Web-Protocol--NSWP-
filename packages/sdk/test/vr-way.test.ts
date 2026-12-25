@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VR_CONFIRM, type VrConfirm } from "@nswp/core";
+import { boxAt, laySheet } from "../src/menu-drawing.js";
 
 /**
  * BitLogin's questions drawn in the menu, the VR way (ui/vr-way.ts). The signer is a stand-in holding the question;
@@ -95,24 +96,47 @@ describe("BitLogin's question, drawn in the menu", () => {
     expect(menu().tab()).toBeUndefined();
   });
 
-  it("comes up on its own tab, in BitLogin's words and amounts, with the yes only after 0.9 s", async () => {
+  it("comes up on its own tab, in BitLogin's words and amounts, with the yes taken only after 0.9 s", async () => {
     const m = menu();
     ask({ confirm: "ab".repeat(12), what: "buy", title: "A hat", seller: "A seller", sats: 600, total: 600, fee: 3, service: "api.bitunlock.network", lines: [{ role: "seller", sats: 600, paid: false, label: "A seller" }] });
     expect(m.signals).toContain(`show:${mod.VR_ASKS_TAB}`);
     const card = m.tab()!.card!;
     expect(card).toMatchObject({ title: "A hat", tag: "BitLogin asks", proven: false });
     expect(card.sub).toBe("600 sats · at most 3 sats for routing · from A seller · through api.bitunlock.network");
-    expect(m.ids()).toEqual(["bitlogin-asks-no", "bitlogin-asks-line-0"]);
+    expect(m.ids()).toEqual(["bitlogin-asks-yes", "bitlogin-asks-no", "bitlogin-asks-line-0"]);
     expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-line-0")).toMatchObject({ kind: "line", label: "A seller: 600 sats" });
     expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-no")?.label).toBe("Don't pay");
-    // Pressed too soon, by its id: not there, so nothing happens.
-    expect(m.controls.run("bitlogin-asks-yes")).toBe(false);
+    // Pressed too soon: nothing is answered, and the menu says to press again.
+    m.controls.run("bitlogin-asks-yes");
+    await Promise.resolve();
+    expect(fake.presses).toEqual([]);
     vi.advanceTimersByTime(VR_CONFIRM.guardMs);
     expect(m.ids()).toContain("bitlogin-asks-yes");
     expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-yes")?.label).toBe("Buy for 600 sats");
     expect(m.controls.run("bitlogin-asks-yes")).toBe(true);
     await Promise.resolve();
     expect(fake.presses).toEqual([[true, undefined]]);
+  });
+
+  it("moves neither answer once the yes can be pressed: a press meant for the no never finds the yes there", () => {
+    const m = menu();
+    const measure = (text: string, font: string) => text.length * 0.55 * Number(/ ([\d.]+)px /.exec(font)![1]);
+    const where = () => {
+      const L = laySheet(m.controls.view(), mod.VR_ASKS_TAB, { measure, width: 780 });
+      return ["bitlogin-asks-yes", "bitlogin-asks-no"].map((id) => {
+        const b = boxAt(L, `act:${id}`, 0);
+        return b && [b.x, b.y, b.w, b.h];
+      });
+    };
+    const buy: VrConfirm = { confirm: "ab".repeat(12), what: "buy", title: "A hat", sats: 600, total: 600 };
+    const allow: VrConfirm = { confirm: "aa".repeat(12), what: "allow", site: "https://museum.example", accounts: [{ n: 1, name: "Ada" }, { n: 2, name: "Ada at work" }] as never, chosen: 1 };
+    for (const c of [buy, allow]) {
+      ask(c);
+      const first = where();
+      expect(first.every(Boolean), c.what).toBe(true);
+      vi.advanceTimersByTime(VR_CONFIRM.guardMs + 50);
+      expect(where(), c.what).toEqual(first);
+    }
   });
 
   it("draws a proposed note's words as BitLogin wrote them, and a no answers at once", async () => {
