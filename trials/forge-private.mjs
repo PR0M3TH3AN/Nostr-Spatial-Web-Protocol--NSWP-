@@ -97,8 +97,9 @@ export async function simulateAccount(ctx) {
         allowed = true;
         return { t: "state", unlocked: true, pubkey, name: "Trial", guest:false, more: ["messages"] };
       case "agents": case "agentsAllow": case "agentsSend": case "agentsComments":
-        // A computer of theirs, made up by the trial: `kept.agents(ask)` answers as BitLogin does (docs/agents-comment.md there).
-        return kept.agents ? kept.agents(d) : { t: "refused", why: "not-allowed" };
+        // A computer of theirs, made up by the trial: `kept.agents(ask, say)` answers as BitLogin does (docs/agents-comment.md there).
+        // `say(message)`: what comes later under the same id, after "asking".
+        return kept.agents ? kept.agents(d, (m) => frame.evaluate((m) => say(m), m)) : { t: "refused", why: "not-allowed" };
       case "propose": case "confirmed":
         // `kept.proposed(ask)`: how this person answers a careful question of BitLogin's.
         return kept.proposed ? kept.proposed(d) : { t: "refused" };

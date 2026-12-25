@@ -92,7 +92,7 @@ export const YES = (world: string, name: string) => { const w = short(world, 22)
 export const NO_ROOM = (name: string) => `There's no room on this device to keep this version first, so ${name} isn't let in.`;
 export const CANT_BUILD = "This chat can't build yet. Start a new one on your computer.";
 /** `off`: a computer that could start one, were it on. */
-export const NOBODY_BUILDS = (off?: string) => off ? `${short(off, 20)} can build here, but it's off. Switch it on first.` : "No computer of yours can build yet. Update BitAgents there first.";
+export const NOBODY_BUILDS = (off?: string) => off ? `${short(off, 20)} can build here, but it's off. Switch it on first.` : "No computer of yours can build here yet.";
 export const NOT_COME = (name: string) => `${name} didn't come. Send it again?`;
 /** A list of worlds takes 36 characters. `at`: where there is one of that name already. */
 export const asideName = (world: string, name: string, at?: Date) => `${short(world, at ? 11 : 18)} before ${short(name, 10)}${at ? ", " + clock(at.getTime() / 1000) : ""}`;

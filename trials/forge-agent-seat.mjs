@@ -5,7 +5,8 @@
 // opens it for itself. After building Forge:
 //   node --import tsx trials/forge-agent-seat.mjs [headset] [desk]     (DIST=<folder>, SHOTS=<folder>, --vulkan)
 // With --new: "Build here with a new Claude" instead, from the press to the first thing built; two at work already, the same chat for the next
-// comment, a computer that is off, and a leave that brought nobody and ends before a new Claude gets one.
+// comment, a computer that is off, and a leave that brought nobody and ends before a new Claude gets one. Then somebody who allowed comments
+// before chats could be started: BitLogin's window straight from the press, no and yes; and a headset that can show no window.
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -67,21 +68,29 @@ function agent({ page, seat }) {
 // ---- BitLogin's half, and a computer behind it.
 const sent = [], fresh = process.argv.includes("--new");
 /** With --new: the chats this computer has, whether it can start one, and why it doesn't. `open`: a page's inbox that must be shut by the next send. */
-const FORGE = "1".repeat(32), HOUSE = "2".repeat(32), START = "3".repeat(32), desk = { chats: [], on: true, why: "", first: "", shut: undefined };
-const begins = () => Object.assign(desk, { chats: [{ id: FORGE, name: "Forge", builds: "no" }], on: true, why: "", first: "", shut: undefined });
-const started = (d) => {
-  if (d.t === "agents") return { t: "agents", asOf: now(), count: 1, computers: [{ name: "Desktop", heard: now() - (desk.on ? 3 : 86400), starts: [{ id: START, kind: "claude" }],
+const FORGE = "1".repeat(32), HOUSE = "2".repeat(32), START = "3".repeat(32), desk = { chats: [], on: true, why: "", first: "", shut: undefined, ask: false, asked: [], answer: undefined };
+const begins = () => Object.assign(desk, { ask: false, asked: [], answer: undefined, chats: [{ id: FORGE, name: "Forge", builds: "no" }], on: true, why: "", first: "", shut: undefined });
+const started = (d, say) => {
+  if (d.t === "agents") return { t: "agents", asOf: now(), count: 1, computers: [{ name: "Desktop", heard: now() - (desk.on ? 3 : 86400), starts: [{ id: START, kind: "claude", ...(desk.ask ? { ask: true } : {}) }],
     sessions: desk.chats.map((c, n) => ({ kind: "claude", state: "idle", lastUsed: now() - 60 - n, ...c })) }] };
   if (d.t === "agentsComments") return { t: "agents-comments", comments: sent.filter((s) => s.step && d.ids.includes(s.comment.id)).map((s) => ({ id: s.comment.id, step: s.step, ...(s.build ? { build: true } : {}), ...(s.to === START ? { session: HOUSE } : {}) })) };
+  if (d.t === "agentsAllow") {
+    desk.asked.push(d);
+    if (!desk.ask) return { t: "agents-allowed" };
+    // BitLogin's own window is up now, and its answer comes under the same id. Until then nothing may have gone out.
+    desk.answer = (yes) => { desk.ask = !yes; return say(yes ? { t: "agents-allowed", id: d.id } : { t: "refused", id: d.id, why: "declined" }); };
+    return { t: "asking" };
+  }
   if (d.t !== "agentsSend") return { t: "refused", why: "not-allowed" };
+  if (d.to === START && desk.ask) return { t: "refused", why: "not-allowed" };
   if (d.build && !readCommentBuild(d.build, now())) return { t: "refused", why: "build" };
   const { to } = d, step = desk.why ? "limited" : "given";
   if (desk.first) desk.shut = !relay.inboxes.has(desk.first);
   sent.push({ ...d, to, step });
   return { t: "agents-sent", comment: { id: d.comment.id, step, ...(desk.why ? { why: desk.why } : { ...(d.build ? { build: true } : {}), ...(to === START ? { session: HOUSE } : {}) }) } };
 };
-kept.agents = (d) => {
-  if (fresh) return started(d);
+kept.agents = (d, say) => {
+  if (fresh) return started(d, say);
   if (d.t === "agents") return { t: "agents", asOf: now(), count: 1, computers: [{ name: "Desktop", heard: now() - 3, sessions: [{ id: "1".repeat(32), name: "Claude", kind: "claude", state: "idle", lastUsed: now() - 60 }] }] };
   if (d.t === "agentsComments") return { t: "agents-comments", comments: sent.filter((s) => d.ids.includes(s.comment.id)).map((s) => ({ id: s.comment.id, step: arrived ? "given" : "sent", ...(s.build ? { build: true } : {}) })) };
   if (d.t !== "agentsSend") return { t: "refused", why: "not-allowed" };
@@ -90,12 +99,16 @@ kept.agents = (d) => {
   sent.push(d);
   return { t: "agents-sent", comment: { id: d.comment.id, step: arrived ? "given" : "sent", ...(d.build ? { build: true } : {}) } };
 };
-async function visit(mode, browser) {
+/** `older`: somebody who allowed comments before chats could be started. "window": BitLogin's window can be shown, "none": it can't. */
+async function visit(mode, browser, older) {
   sent.length = relay.events.length = later = 0;
+  relay.inboxes.clear();
   const xr = mode === "headset", name = (words) => mode + ": " + words, errors = [];
   const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(inPage, SEAT);
   if (xr) await headset(ctx);
+  // As BitBrowser says it: a window of the page's is shown over the world.
+  if (xr && older === "window") await ctx.addInitScript(() => { window.nswp = { can: (what) => what === "windows" }; });
   await serveForge(ctx, dist);
   await simulateAccount(ctx);
   await ctx.routeWebSocket(SEAT, serve);
@@ -103,7 +116,7 @@ async function visit(mode, browser) {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => void d.accept().catch(() => {}));
   let n = 0;
-  const picture = (what) => shots && page.screenshot({ path: join(shots, (fresh ? "new-" : "seat-") + mode + "-" + ++n + "-" + what + ".png") });
+  const picture = (what) => shots && page.screenshot({ path: join(shots, (fresh ? "new-" : "seat-") + mode + (older ? "-older-" + older : "") + "-" + ++n + "-" + what + ".png") });
   const ahead = async (s) => { later += s; await ev((s) => window.__later(s), later); };
   /** BitLogin says that something changed at the computers. */
   const news = () => page.frames().find((f) => f.url().includes("bitlogin.network"))?.evaluate((o) => parent.postMessage({ nswp: "nswp-signer", v: 1, t: "agents-changed" }, o), origin);
@@ -113,7 +126,7 @@ async function visit(mode, browser) {
     await ev(() => { if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });
     await sleep(600);
     const url = await ev(() => { let best; window.__nswpTest.console.group.traverse((o) => { const c = o.material?.map?.image; if (c?.toDataURL && (!best || c.width * c.height > best.width * best.height)) best = c; }); return best?.toDataURL("image/png"); });
-    if (url) (await import("node:fs")).writeFileSync(join(shots, (fresh ? "new-" : "seat-") + mode + "-" + ++n + "-" + what + ".png"), Buffer.from(url.split(",")[1], "base64"));
+    if (url) (await import("node:fs")).writeFileSync(join(shots, (fresh ? "new-" : "seat-") + mode + (older ? "-older-" + older : "") + "-" + ++n + "-" + what + ".png"), Buffer.from(url.split(",")[1], "base64"));
   };
   const rows = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => /^fg-(comment|agent|wrist-tools)/.test(i.id) && !is(i.hidden)).map((i) => [i.id.slice(3), String(is(i.label) ?? ""), String(is(i.detail) ?? "")]); });
   const row = async (id) => (await rows()).find(([i]) => i === id)?.slice(1) ?? [];
@@ -255,12 +268,7 @@ async function visit(mode, browser) {
     begins();
     const NEW = "Build here with a new Claude", LETS = "Send, and let Claude build here", who = async () => (await rows()).filter(([i]) => i.startsWith("comment-who-"));
     const chooses = async (id) => { await press("comment-other"); await until(who, (r) => r?.length > 1, 8000); await sleep(600); if (id) await press(id); };
-    const sits = async (n) => {
-      const it = readCommentBuild((await until(() => sent[n], Boolean, 15000))?.build, now());
-      if (!it) throw Error("no invitation in send " + n + " of " + sent.length);
-      const a = agent(it); a.sit(); await until(() => a.got.find((o) => o.commands));
-      return { a, it };
-    };
+    const sits = sat;
     await open();
     await comment("Build a hut here with a door.");
     await says("comment-to-agent", "Send to: Forge", "a plain Send is still for an ordinary chat");
@@ -358,7 +366,74 @@ async function visit(mode, browser) {
     await wrist("the-new-one-is-here");
     check(name("no page errors"), !errors.length, errors);
   }
+  /** Their yes is from before chats could be started: BitLogin asks about that once, at the press that starts one. */
+  async function olderYes() {
+    begins();
+    desk.ask = true;
+    const LETS = "Send, and let Claude build here", NO = "Not allowed, so no new chat was started.", before = () => ev(() => JSON.stringify(Object.entries(localStorage)).includes(" before Claude"));
+    let windows = 0;
+    ctx.on("page", () => windows++);
+    const quiet = async () => !sent.length && !relay.inboxes.size && !(await before());
+    await open();
+    await comment("Build a hut here with a door.");
+    await press("comment-other"); await until(rows, (r) => r?.some(([i]) => i === "comment-who-new"), 8000); await sleep(600);
+    await press("comment-who-new");
+    await says("comment-to-agent", LETS, "an older yes: the button says the same");
+    check(name("and choosing opens no window"), !desk.asked.length && !windows, [desk.asked, windows]);
+    if (older === "none") {
+      await press("comment-to-agent");
+      await until(() => row("comment-other"), (r) => r?.[0] === "Leave VR to allow it", 8000);
+      check(name("no window can open here: it says where to allow it, and the way out of VR stands beside it"), (await row("comment-other"))[0] === "Leave VR to allow it" && /on your phone, under Sites you allowed/.test((await row("comment-sent"))[0] ?? ""), await rows());
+      check(name("the comment waits, and nothing was kept, made or sent"), await quiet() && !windows && !desk.asked.length, [sent, windows, desk.asked]);
+      await wrist("no-window-here");
+      desk.ask = false;
+      await press("comment-to-agent");
+      const { it } = await sat(0);
+      check(name("allowed on the phone: the same press sends, and nobody asks again"), sent.length === 1 && sent[0].to === START && !!it && !desk.asked.length, [sent, desk.asked]);
+      await state(BUILDS, "and it is here");
+      check(name("no page errors"), !errors.length, errors);
+      return;
+    }
+    const opens = async (nth) => {
+      await press("comment-to-agent");
+      await until(() => desk.asked.length === nth && desk.answer, Boolean, 8000);
+      check(name("the press opens BitLogin's window, and asks about new chats"), desk.asked.length === nth && desk.asked.at(-1).start === true && windows === nth, [desk.asked, windows]);
+      await sleep(3000);
+      check(name("while they read, nothing is kept, made or sent"), await quiet(), [sent, [...relay.inboxes.keys()]]);
+    };
+    const answers = async (yes) => { const say = desk.answer; desk.answer = undefined; await say(yes); /* BitLogin closes its own window. */ for (const p of ctx.pages()) if (p !== page) await p.close(); };
+    await opens(1);
+    await wrist("the-window-is-up");
+    await answers(false);
+    await says("comment-sent", NO, "no: one quiet line");
+    check(name("and the comment is still here, unsent, with the same button"), await quiet() && (await row("comment-to-agent"))[0] === LETS, await rows());
+    await wrist("they-said-no");
+    await opens(2);
+    const from = performance.now();
+    await answers(true);
+    await until(() => sent[0], Boolean, 15000);
+    await until(stands, (s) => !!s, 5000);
+    await wrist("on-its-way");
+    const { a, it } = await sat(0);
+    check(name("yes: the comment and the leave go by themselves, once"), sent.length === 1 && sent[0].to === START && !it.of && desk.asked.length === 2 && await before(), [sent, desk.asked]);
+    check(name("and its hour began only after the yes"), it.until - now() > 3540, it.until - now());
+    await state(BUILDS, "it is here");
+    const { x, z } = it.place, ground = await a.run("ground", { x, z: z - 6, w: 8, d: 8 }), y = Math.ceil((ground?.result?.highest ?? 0) * 100) / 100 + 0.05, had = await blocks();
+    const built = await a.run("build", { job: "hut", steps: [{ do: "place", kind: "room", set: { x, z: z - 6, w: 5, d: 4, h: 3, y, door: "+Z", style: "timber", roof: "gable" } }] });
+    check(name("the first thing stands, from that one press"), built?.ok && await blocks() === had + 1, built);
+    console.log("     " + name("from their yes to the first thing built, pictures included: " + Math.round(performance.now() - from) + " ms"));
+    await wrist("is-building");
+    if (xr) { await ev(() => window.__nswpTest.console.setOpen(false)); await sleep(900); await picture("the-hut"); }
+    check(name("no page errors"), !errors.length, errors);
+  }
+  const sat = async (n) => {
+    const it = readCommentBuild((await until(() => sent[n], Boolean, 15000))?.build, now());
+    if (!it) throw Error("no invitation in send " + n + " of " + sent.length);
+    const a = agent(it); a.sit(); await until(() => a.got.find((o) => o.commands));
+    return { a, it };
+  };
   try {
+    if (older) return await olderYes();
     if (fresh) return await newClaude();
     await open();
     await comment("Build a hut here with a door.");
@@ -524,6 +599,6 @@ async function visit(mode, browser) {
   }
 }
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-try { for (const mode of modes) await visit(mode, browser); } finally { await browser.close(); }
+try { for (const mode of modes) { await visit(mode, browser); if (fresh) for (const older of mode === "headset" ? ["window", "none"] : ["window"]) await visit(mode, browser, older); } } finally { await browser.close(); }
 console.log(bad ? `forge-agent-seat: ${bad} FAILED` : "forge-agent-seat: all checks passed");
 process.exit(bad ? 1 : 0);

@@ -95,7 +95,7 @@ const ours: StraightWay = {
   },
 };
 
-const asks = (t: Target) => !!t.starts && (t as { ask?: true }).ask === true;
+const asks = (t: Target) => !!t.starts && t.ask === true;
 const asWent = (w: Went) => ({ name: w.name!, ...(w.off ? { off: true as const } : {}), ...(w.starts ? { starts: true as const } : {}) });
 /** A saved world has one id for good. Without one on both sides it is told by its name. */
 const sameWorld = (a: NonNullable<Target["buildsIn"]>, b: About) => a.site === location.origin && (a.id && b.id ? a.id === b.id : a.name === b.name);
@@ -379,7 +379,7 @@ export class Straight {
     if (!this.window) go();
     this.host.refresh();
   }
-  private allowNew(): Promise<boolean> { return this.choice.allow(); }
+  private allowNew(): Promise<boolean> { return this.choice.allow({ start: true }); }
   /** BitLogin's window can only be shown outside VR, and is wanted for this comment. */
   private outFor(c?: Comment): Maker | undefined {
     const one = c && this.window?.of === c.id && this.window.out && this.way.noWindow(this.host.inXR()) ? this.able.find(asks) : undefined;
@@ -451,6 +451,8 @@ export class Straight {
     if (starts && sent.said === SAYS.sameBuild) return this.wait(SEAT_MS);
     // No chat was started, and it says why: they press again when they like.
     if (starts && (step === "limited" || step === "unreached" || refused === "slow")) return this.fell(yes, sent.said);
+    // Their yes to new chats was taken back meanwhile: the list says so when it is read again, and the next press asks.
+    if (starts && refused === "not-allowed") { void this.choice.look(true); return this.fell(yes, NO_NEW); }
     if (refused === "slow" || refused === "unread" || refused === "unanswered" || step === "limited" || step === "unreached") return this.wait(ASK_MS);
     this.fell(yes, sent.said);
   }

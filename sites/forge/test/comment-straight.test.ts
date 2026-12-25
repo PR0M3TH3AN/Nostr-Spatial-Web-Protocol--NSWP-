@@ -6,7 +6,7 @@ import { COMMENT_CHOICE_SAYS as SAYS } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import { AgentGuest, CANT_BUILD, guests, NOT_COME, NO_ROOM } from "../src/agent-guest.js";
 import { CommentPen } from "../src/comment-pen.js";
-import { straight, visitedCard, type StraightWay } from "../src/comment-straight.js";
+import { NO_NEW, straight, visitedCard, type StraightWay } from "../src/comment-straight.js";
 import type { Forge } from "../src/forge.js";
 import { memory } from "./device-memory.js";
 
@@ -16,8 +16,8 @@ const handle = (name: string) => Buffer.from(name.padEnd(16, ".")).toString("hex
 const list = (sessions: Session[], heard = NOW - 3): CommentSessions => ({ asOf: NOW, computers: [{ name: "Desktop", heard,
   sessions: sessions.map(([name, lastUsed]) => ({ id: handle(name), name, kind: "claude" as const, state: "idle" as const, lastUsed })) }] });
 /** The same list, where the computer can start a chat that builds; and what it knows of those it has. */
-const able = (got: CommentSessions, more: { builds?: Record<string, "yes" | "no">; buildsIn?: Record<string, { site: string; name: string; id?: string }>; heard?: number } = {}): CommentSessions => ({ ...got, computers: got.computers.map((c) => ({ ...c, heard: more.heard ?? c.heard,
-  sessions: c.sessions.map((s) => ({ ...s, ...(more.builds?.[s.name] ? { builds: more.builds[s.name] } : {}), ...(more.buildsIn?.[s.name] ? { buildsIn: more.buildsIn[s.name] } : {}) })), starts: [{ id: handle("new on " + c.name), kind: "claude" as const }] })) });
+const able = (got: CommentSessions, more: { builds?: Record<string, "yes" | "no">; buildsIn?: Record<string, { site: string; name: string; id?: string }>; heard?: number; ask?: true } = {}): CommentSessions => ({ ...got, computers: got.computers.map((c) => ({ ...c, heard: more.heard ?? c.heard,
+  sessions: c.sessions.map((s) => ({ ...s, ...(more.builds?.[s.name] ? { builds: more.builds[s.name] } : {}), ...(more.buildsIn?.[s.name] ? { buildsIn: more.buildsIn[s.name] } : {}) })), starts: [{ id: handle("new on " + c.name), kind: "claude" as const, ...(more.ask ? { ask: true as const } : {}) }] })) });
 const TWO = list([["Forge", 9], ["Worlds", 5]]);
 
 /** BitLogin and a computer, made up: who may be asked, what it answers, and all it was given. */
@@ -25,7 +25,7 @@ function made(got: CommentSessions | { refused: string } = TWO) {
   const hears = new Set<() => void>(), signs = new Set<() => void>();
   const l = {
     got, here: true, who: "ab".repeat(32), window: true, yes: false,
-    answer: "sent" as CommentStanding["step"] | { refused: string }, allows: 0,
+    answer: "sent" as CommentStanding["step"] | { refused: string }, allows: 0, asks: [] as string[], /** So long they read the window (ms). */ reads: 0,
     /** What went along with each: leave to build, or nothing. `leave`: what its computer says of it. */
     builds: [] as (CommentBuild | undefined)[], leave: true,
     /** Of a comment to a new chat: the one that was started, and why none was. */
@@ -36,7 +36,12 @@ function made(got: CommentSessions | { refused: string } = TWO) {
   };
   const line = {
     sessions: async () => l.got as CommentSessions,
-    allow: async () => { l.allows++; if (l.yes) l.got = TWO; return l.yes; },
+    allow: async (o?: { start?: true }) => {
+      l.allows++; l.asks.push(o?.start ? "new chats" : "comments");
+      if (l.reads) await new Promise((r) => setTimeout(r, l.reads));
+      if (l.yes) l.got = o?.start ? able(TWO) : TWO;
+      return l.yes;
+    },
     async send(to: string, c: SpatialComment, build?: CommentBuild) {
       l.sent.push([to, c]);
       l.builds.push(build);
@@ -624,8 +629,8 @@ it("the chat has no tools for it: a new Claude goes on with what they said, by o
   expect([l.sent[1]![1].text, l.sent[1]![1].id === id, l.builds[1]!.of, guest.taken]).toEqual(["Build a hut here.", false, id, true]);
 });
 
-it("no computer can build: said, with the one thing to do", async () => {
-  for (const [heard, words] of [[undefined, "No computer of yours can build yet. Update BitAgents there first."], [NOW - 86_400, "Desktop can build here, but it's off. Switch it on first."]] as const) {
+it("no computer can build: said, and where one is only off, what to do", async () => {
+  for (const [heard, words] of [[undefined, "No computer of yours can build here yet."], [NOW - 86_400, "Desktop can build here, but it's off. Switch it on first."]] as const) {
     const got = able(TWO, { builds: { Forge: "no" }, ...(heard ? { heard } : {}) });
     const { p } = await went(made(heard ? got : { ...got, computers: got.computers.map(({ starts: _, ...c }) => c) }));
     expect([p.row("let-in"), [1, 2, 3, 4, 5].flatMap((n) => p.row("let-in-" + n)?.label ?? []).join(" ")]).toEqual([undefined, words]);
@@ -691,4 +696,98 @@ it("there is no room to keep this version: no chat is started", async () => {
   at.full = true;
   await p.press("who-new"); await later(); await p.press("step-send"); await later(120_000);
   expect([l.sent, guest.taken, guest.state()]).toEqual([[], false, NO_ROOM("Claude")]);
+});
+
+// ---- Somebody who allowed comments before new chats could be started: BitLogin asks about that once.
+const ASKS = () => able(TWO, { ask: true });
+
+it("an older yes: the window opens straight from the press, and after the yes everything goes by itself, once", async () => {
+  const l = made(ASKS()), { p, guest, aside } = await chooses(l);
+  [l.yes, l.reads] = [true, 90_000];
+  await p.press("who-new"); await later();
+  expect(l.asks).toEqual([]);
+  p.rows.find((r) => r.id === "fg-comment-step-send")!.act();
+  // At once, in the press itself: a browser opens no window later.
+  expect(l.asks).toEqual(["new chats"]);
+  await later(60_000);
+  // While they read, nothing is kept, made or sent, and the hour doesn't run.
+  expect([l.sent, aside, guest.taken, p.row("sent")!.label, p.row("to-agent")]).toMatchObject([[], [], false, SAYS.asking, { label: "Send, and let Claude build here" }]);
+  await p.press("to-agent"); await later(29_000);
+  expect(l.asks.length).toBe(1);
+  const since = Math.floor(Date.now() / 1000);
+  await later(3000);
+  expect([l.sent.map(([to]) => to), aside.length > 0, guest.taken]).toEqual([[NEW], true, true]);
+  expect(l.builds[0]!.until - since).toBeGreaterThanOrEqual(3600);
+  await later(120_000);
+  expect([l.sent.length, l.asks.length]).toEqual([1, 1]);
+});
+
+it("an older yes, and no: nothing goes, one quiet line, and an ordinary chat can still have it without a window", async () => {
+  const l = made(ASKS()), { p, guest, aside } = await chooses(l);
+  await p.press("who-new"); await later();
+  const before = p.said.length;
+  await p.press("step-send"); await later();
+  expect([l.asks, l.sent, aside, guest.taken, p.row("sent")!.label]).toEqual([["new chats"], [], [], false, NO_NEW]);
+  expect(p.said.slice(before).filter((s) => !s.startsWith("Comment saved."))).toEqual([]);
+  await p.press("other"); await later(); await p.press("who-1"); await later(); await p.press("to-agent"); await later();
+  expect([l.sent.map(([to]) => to), l.builds, l.asks.length]).toEqual([[handle("Forge")], [undefined], 1]);
+});
+
+it("no window in the headset: the comment waits, 'Leave VR to allow it' stands there, and back in VR one press sends", async () => {
+  const l = made(ASKS()), { p, guest } = await chooses(l);
+  l.window = false;
+  await p.press("who-new"); await later(); await p.press("step-send"); await later();
+  expect([l.asks, l.sent, guest.taken, p.row("sent")!.label]).toEqual([[], [], false, SAYS.onPhone("the Forge")]);
+  expect(p.row("other")!.label).toBe("Leave VR to allow it");
+  l.yes = true;
+  await p.press("other"); await later();
+  expect([l.asks, l.sent]).toEqual([["new chats"], []]);
+  await p.press("to-agent"); await later();
+  expect(l.sent.map(([to]) => to)).toEqual([NEW]);
+});
+
+it("no window, but allowed on the phone meanwhile: the press simply counts", async () => {
+  const l = made(ASKS()), { p } = await chooses(l);
+  l.window = false;
+  await p.press("who-new"); await later();
+  l.got = able(TWO);
+  await p.press("step-send"); await later();
+  expect([l.asks, l.sent.map(([to]) => to)]).toEqual([[], [NEW]]);
+});
+
+it("another one instead, and no to the window: the first leave stays; with a yes it ends first", async () => {
+  const { l, p, guest, arrives } = await went(made(ASKS()));
+  await p.press("let-in"); await arrives();
+  expect(l.asks).toEqual([]);
+  await later(62_000);
+  await p.press("let-new"); await later();
+  expect([l.asks, l.sent.length, guest.taken, p.row("sent")!.label]).toEqual([["new chats"], 2, true, NO_NEW]);
+  l.yes = true;
+  await p.press("let-new"); await later();
+  expect([l.sent.length, l.sent[2]![0], l.builds[2]!.page === l.builds[1]!.page, guest.taken]).toEqual([3, NEW, false, true]);
+  // The first chat gets its comment after all, without leave: that says nothing of the new one.
+  l.stands.set(l.sent[1]![1].id, "given"); l.leave = false; l.stands.delete(l.sent[2]![1].id); l.change(); await later();
+  expect(guest.taken).toBe(true);
+});
+
+it("they leave the world while the window is open: a yes after that sends nothing", async () => {
+  const l = made(ASKS()), { p, guest } = await chooses(l);
+  [l.yes, l.reads] = [true, 5000];
+  await p.press("who-new"); await later(); await p.press("step-send"); await later();
+  guest.leaving();
+  await later(60_000);
+  expect([l.asks.length, l.sent, guest.taken]).toEqual([1, [], false]);
+});
+
+it("the yes to new chats was taken back: nothing goes, and the next press asks", async () => {
+  const l = made(able(TWO)), { p, guest } = await chooses(l);
+  await p.press("who-new"); await later();
+  l.answer = { refused: "not-allowed" };
+  l.got = ASKS();
+  await p.press("step-send"); await later();
+  expect([l.asks, guest.taken, p.row("sent")!.label]).toEqual([[], false, NO_NEW]);
+  l.answer = "sent"; l.yes = true;
+  expect(p.row("to-agent")!.label).toBe("Send, and let Claude build here");
+  await p.press("to-agent"); await later();
+  expect([l.asks, l.sent.at(-1)![0], guest.taken]).toEqual([["new chats"], NEW, true]);
 });
