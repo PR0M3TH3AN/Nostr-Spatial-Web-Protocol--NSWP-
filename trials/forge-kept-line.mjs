@@ -256,6 +256,12 @@ async function second(device, browser) {
     if (!xr && !(await both.isVisible())) await (phone ? bar.tap() : bar.click());
     check(name("with both ways"), JSON.stringify((await ev(() => window.__forge.theForge().keeping.said())).presses) === '["open-account","keep-own"]' && (xr || (await until(() => both.innerText(), (t) => t?.includes("Both stay")) ?? "").includes("Both stay, whichever you choose.")));
     await picture("6-changed-on-both", both);
+    // Never saved, and the page opens again.
+    await come();
+    await expects("what was never saved is offered under its world's name", /^Go on with Harbor\|.*Start new$/);
+    await picture("7-unsaved-again");
+    await press(/^Go on with/, "fg-continue");
+    await opens("and it is still Harbor, changed on both sides", "4,Harbor,Changed here and on another device");
     await ev(() => window.__forge.theForge().keeping.press("keep-own"));
     check(name("kept as a world of its own beside it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return s?.name === "Harbor copy" && s.line === "In your account"; }), Boolean, 40000), await ev(() => window.__forge.theForge().keeping.said()));
     // The list itself comes late.

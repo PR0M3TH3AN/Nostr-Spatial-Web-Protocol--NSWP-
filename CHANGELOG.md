@@ -79,6 +79,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   world opens and says so. This device's own no longer waits until every relay has answered: a press opens it at once, and what comes
   later is told and moves nothing. If the account doesn't give it, the version on this device is one press away, and **Start new** works
   the whole time. Not tried on a Quest.
+- Forge: what you drew on a saved world and didn't save comes back under that world's name when the page opens again, and the line beside
+  the name says what isn't in your account. Until now it came back as a world of its own, called by the day. Drawings that already lie
+  there under such a name stay as they are.
+- Forge: with the tools out on a shared world, the line beside its name says that some tools need a copy of your own, with **Save a full
+  copy** beside it.
 
 ## 0.183.0
 

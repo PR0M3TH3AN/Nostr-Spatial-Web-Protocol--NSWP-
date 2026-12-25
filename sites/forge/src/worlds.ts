@@ -500,6 +500,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
     }
   }
+  /** The last drawing nobody saved, back in the list. A save of its world that is still on its way doesn't take it along. */
+  async function comeBack(lib: Library, current?: string | null) {
+    const row = await lib.recoverDraft(current);
+    if (row && lib.who) unsent(lib.who).draft(row.world, row.root);
+  }
+  // Only a world of one's own that is saved here. A drawing on anybody else's, or on one that nothing may be saved over, is a world of its own.
+  f.goesOnFrom = () => {
+    if (!active || isShut() || f.stream || f.prefix !== localPrefix(who) || (f.team?.active && !f.team.hosting)) return;
+    const { world, root, event, parent } = active;
+    return { world, root, parent: event ? root : parent, at: Date.now() };
+  };
   async function refresh() {
     const owner = who;
     await device.prepare(localPrefix(owner));
@@ -507,7 +518,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     check(owner);
     if (!level && !active) {
       try {
-        await library().recoverDraft(f.root);
+        await comeBack(library(), f.root);
       } catch {
         /* From a newer Forge, or damaged: it stands under "Not saved yet". */
       }
@@ -1360,7 +1371,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const lib = new Library(device, prefix === "forge:" ? null : owner);
       if (lib.prefix !== prefix) return false;
       const doc = snapshot();
-      await lib.recoverDraft(root);
+      await comeBack(lib, root);
       if (!current()) return false;
       await lib.put(doc.info, doc.recipe, true, doc.made);
       if (lib.who) unsent(lib.who).draft(doc.info.world, doc.info.root);
@@ -2125,7 +2136,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     icon: "save",
     tone: "primary",
     hidden: () => main() || nothingHere(),
-    label: () => taken?.mine && f.stream?.editing ? "Save a full copy" : f.stream?"Save full copy · Verify all regions":
+    label: () => f.stream ? "Save a full copy" :
       f.team?.active && !f.team.hosting
         ? "Save a co-op copy"
         : (who ? "Save to account" : "Save locally") +
