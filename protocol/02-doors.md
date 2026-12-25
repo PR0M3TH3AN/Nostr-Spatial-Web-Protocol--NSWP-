@@ -908,6 +908,9 @@ too. Such a page describes those tabs as well. Any page may describe
 them; a client takes them only by the origin the browser gives for the
 page in its frame, never by what a page says of itself, so a world that
 describes the visitor's tabs has them left out as before.
+The visitor's agents (`agents`) are shown once even then: where the client
+has that tab, its own stands alone, and nothing such a page puts there is
+drawn.
 
 **You is the client's alone.** A world never puts a row there: a sign-in
 row under a world's name, naming a host, is exactly what a visitor should

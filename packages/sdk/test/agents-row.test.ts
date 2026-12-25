@@ -49,6 +49,18 @@ describe("the BitAgents tab, and its button", () => {
     expect(shown(row)).toBe(true);
   });
 
+  it("holds the kit's own fixed words and the way there, and nothing else: no card, no note, no computer or session", () => {
+    for (const windows of [false, true]) {
+      if (windows) inBitBrowser();
+      const controls = createControls({ title: "A world" });
+      controls.add(agentsAction(controls));
+      const { items, note, card, said: from } = controls.view().sections.find((s) => s.id === "agents")!;
+      expect([note, card ?? null, from ?? null, items.length]).toEqual(["", null, null, 1]);
+      const { label, detail, short, value, picture } = items[0]! as unknown as Record<string, unknown>;
+      expect([label, detail, short, value || null, picture ?? null]).toEqual([...(windows ? OPENS : LEAVES), "BitAgents", null, null]);
+    }
+  });
+
   it("is no tab at all with nobody's agents to open", () => {
     kept.set("nswp:return-airlock", "https://elsewhere.example/go/");
     const controls = createControls({ title: "A world" });
