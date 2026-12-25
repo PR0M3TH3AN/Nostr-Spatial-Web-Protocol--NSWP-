@@ -109,6 +109,21 @@ test("a drawing nobody saved is one of them too, also after a reload", async () 
   expect(await next.until(() => JSON.parse(account.read("fg-h-" + of) ?? "null")?.root === root)).toBe(true);
 }, 40_000);
 
+test("a ground that an address made isn't: nobody built on it", async () => {
+  const seeded = newRecipe(32), root = await stateRoot(seeded);
+  small.raw.set("forge:last", root);
+  small.raw.set("forge:" + root, recipeText(seeded));
+  // On that address, and on the empty map afterwards, where the sign-in becomes known only after the list was read.
+  for (const [start, late] of [[seeded, false], [empty, true]] as const) {
+    const page = await open(start, late);
+    if (late) { await page.until(() => page.label("fg-save")); await page.until(() => false, 300); await signedIn(page); }
+    await page.until(() => /account revisions/.test(page.line()));
+    await page.until(() => page.label("fg-guest-line"), 600);
+    expect(page.label("fg-guest-line")).toBe("");
+    expect(guestShelf()).toBeNull();
+  }
+}, 20_000);
+
 test("brought along, and gone on with as a guest: the next version; gone on with in the account as well: a world of its own", async () => {
   const one = await world(1, "Island"), two = await world(2, "Island", one.info.world), three = await world(3, "Island", one.info.world), four = await world(4, "Island", one.info.world);
   left([one]);
