@@ -110,7 +110,7 @@ an account is signed in, not a guest.
 
 | Ask | Answer |
 |---|---|
-| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed }] }] }` |
+| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds? }] }] }` |
 | `{ t: "agentsAllow", id }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
 | `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build? } }` |
 | `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build? }] }` |
@@ -119,6 +119,8 @@ an account is signed in, not a guest.
 
 - **What a world learns** is names, what each session is doing (`working`, `idle` or `waiting`), and times in seconds.
   Never a key, a relay or a word of a chat. A session's `id` is a handle the signer makes for that one site.
+- **`builds`** is `"yes"` or `"no"`: whether the session has the tools to build in a world, given leave to (below). Left out, it isn't
+  known, and a world never reads that as a no.
 - **`agentsAllow` goes only from the visitor's press,** since the signer may need to open its page. In a headset that
   shows no windows a world doesn't send it. It sends `agents`, and where that is refused with `not-allowed` it says that
   the yes can be given on their phone.

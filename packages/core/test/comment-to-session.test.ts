@@ -20,6 +20,12 @@ it("reads the list as names and handles, the last used first, and drops what it 
   expect(readCommentSessions({ computers: "none" })).toBeNull();
 });
 
+it("says of a session whether it can build only where the list does, in its two words", () => {
+  const got = readCommentSessions({ computers: [{ name: "Desk", sessions: [session(1, 4, { builds: "yes" }), session(2, 3, { builds: "no" }), session(3, 2), session(4, 1, { builds: true })] }] })!;
+  expect(got.computers[0]!.sessions.map((s) => s.builds)).toEqual(["yes", "no", undefined, undefined]);
+  expect(got.computers[0]!.sessions[3]).not.toHaveProperty("builds");
+});
+
 it("never reads a step it doesn't know as sent, nor as not sent", () => {
   expect(readCommentStanding({ id, step: "given", again: true, text: "x" })).toEqual({ id, step: "given", again: true });
   expect(readCommentStanding({ id, step: "delivered" })).toEqual({ id, step: "unsure" });

@@ -52,6 +52,8 @@ export interface CommentTarget {
   off: boolean;
   /** Under the name: its computer, and what it is doing. */
   detail: string;
+  /** Whether it can build in a world, given leave to (`CommentSession.builds`). Left out where that isn't known: it may still be asked. */
+  builds?: "yes" | "no";
 }
 /** What is written down of a comment that was sent, to find it again after a reload. */
 export interface CommentWent {
@@ -81,7 +83,7 @@ export function commentTargets(list: CommentSessions): CommentTarget[] {
     .flatMap((c) => {
       const since = list.asOf - c.heard;
       const off = !c.heard || since > COMMENT_CHOICE.offS;
-      return c.sessions.map((s) => ({ lastUsed: s.lastUsed, id: s.id, name: s.name, computer: c.name, off, detail: `${c.name} · ${off ? (c.heard ? agoWords(since) : "never heard") : SESSION_STATE_WORDS[s.state].toLowerCase()}` }));
+      return c.sessions.map((s) => ({ lastUsed: s.lastUsed, id: s.id, name: s.name, computer: c.name, off, detail: `${c.name} · ${off ? (c.heard ? agoWords(since) : "never heard") : SESSION_STATE_WORDS[s.state].toLowerCase()}`, ...(s.builds ? { builds: s.builds } : {}) }));
     })
     .sort((a, b) => b.lastUsed - a.lastUsed)
     .map(({ lastUsed: _lastUsed, ...t }) => t);
