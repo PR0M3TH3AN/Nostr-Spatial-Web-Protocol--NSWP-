@@ -754,6 +754,14 @@ describe("a hall, and worlds found only through doors", () => {
     expect(hallMayShow({ announcement: doors }, { list: open.pubkey })).toBe(true);
   });
 
+  it("leaves out a world its maker retired, but for a visitor's own doors", async () => {
+    const { hallMayShow } = await import("../src/door-hall.js");
+    const live = await announced(1, false, keyA);
+    const retired = { ...live, tags: [...live.tags, ["status", "retired"]] };
+    expect([undefined, "feed", "search", "starter", { list: live.pubkey }].map((through) => hallMayShow({ announcement: retired }, through as never))).toEqual([false, false, false, false, false]);
+    expect([hallMayShow({ announcement: retired }, "saved"), hallMayShow({ announcement: { ...live, tags: [...live.tags, ["status", "beta"]] } })]).toEqual([true, true]);
+  });
+
   it("a feed's hall stands no door to a world found only through doors; a world's own hall stands it", async () => {
     const { createDoorHall } = await import("../src/door-hall.js");
     const events = await Promise.all([0, 1, 2, 3].map((i) => announced(i, i % 2 === 1, keyA)));

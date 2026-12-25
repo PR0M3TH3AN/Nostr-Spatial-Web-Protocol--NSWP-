@@ -104,6 +104,13 @@ describe("joining the room again as whoever signs for them now", () => {
     expect(s.said).toEqual(["The room sees a guest now."]);
   });
 
+  it("says only signed-in people talk there, and asks for no microphone, when signing out of such a room", async () => {
+    const s = steps(false);
+    expect(await joinAgain(Object.assign(room({ mic: true, as: null }), { mayTalk: false }), s)).toBe(true);
+    expect(s.microphone).not.toHaveBeenCalled();
+    expect(s.said).toEqual(["The room sees a guest now. Guests can visit and look here, but not talk."]);
+  });
+
   it("does nothing outside a room, and says plainly when joining again fails", async () => {
     const r = room({ mic: true, as: "Ada" });
     r.leave();

@@ -28,7 +28,7 @@ async function stand(o: { worlds: number; say?: string; fov?: number; yaw?: numb
   const scene = new THREE.Scene();
   const read = parseLayoutEvent(buildLayoutEvent({ d: "public-home", worlds: "on", room: { template: "foyer", color: "#101622", accent: "#62c8d8" } }));
   if (!read.ok) throw new Error(JSON.stringify(read.errors));
-  const home = createHome(read.value, { nameplate: { name: "Ada", about: "I build small places to walk through at night. Most of them have water." } });
+  const home = createHome(read.value, { nameplate: { name: "Ada", key: "ad".repeat(32), about: "I build small places to walk through at night. Most of them have water." } });
   scene.add(home.group);
   if (o.say) home.say(o.say);
   // Which world stands where is the core's to say; the way back has its place, and the list its own.

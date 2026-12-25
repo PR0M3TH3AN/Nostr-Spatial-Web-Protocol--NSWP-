@@ -349,7 +349,7 @@ world").
 
 ## A world's own rules
 
-A world's own site may say two things about its rooms
+A world's own site may say a few things about its rooms
 ([NSWP-10](10-identity.md), "A world's own lists"). Each visitor's own
 copy of the kit keeps them, for the others in the room; a room is a mesh
 with nobody in charge, so this is what an honest client does.
@@ -377,6 +377,20 @@ with nobody in charge, so this is what an honest client does.
   allow list, or a keeper; anyone else is let go. When the list changes,
   anyone no longer on it is let go at once. A visitor not invited is told
   so at Join, and is not joined.
+- **Only signed-in people talk** (`talk` in a Home's layout,
+  [NSWP-07](07-homes.md), "A Home people visit"). Everybody comes in, and a
+  guest, with no pass or with a guest account's, is seen moving as anyone
+  is. Their voice, music and screen stay silent and dark, and what they write
+  isn't shown; nor are the world's own values they say (above), which may be
+  a drawing or words. Until a pass has checked out a member counts as a
+  guest: what they wrote in the 5 seconds before is shown once it does, and
+  the latest of each value; their voice is heard from then on. A guest is
+  told at Join, "Guests can visit and look here, but not talk.", and their
+  own kit turns on no microphone and sends no words. It holds for everyone
+  in the room the moment a kit reads that it was turned on or off; a kit
+  reads it again when it reads the block list, and where it can't, the last
+  word stands. What a guest holds and plays with is not talk: that is the
+  world's `guest_items`.
 - **Refused after the connection opens, not before.** A pass travels on the
   channel, which opens before it can be read. So someone kept out does
   connect for a moment, and learns the addresses connections are made

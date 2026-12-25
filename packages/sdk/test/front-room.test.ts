@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { changeOwnerList, finalizeEvent, getPublicKey, ownerListTemplate, RECEIPT_ISSUERS, worldSubject, type Filter, type NostrEvent, type OwnerListChange, type QueryResult, type Receipt } from "@nswp/core";
+import { changeOwnerList, finalizeEvent, getPublicKey, ownerListTemplate, RECEIPT_ISSUERS, worldSubject, type Filter, type NostrEvent, type OwnerListChange, type QueryResult, type Receipt, encodeNpub } from "@nswp/core";
 
 /**
  * The front room of a paid world (protocol/10-identity.md, "The front room"). The signer is a stand-in that
@@ -547,6 +547,16 @@ describe("a world owner's block list", () => {
     // Where the manifest names the world's own key among the keepers, its list counts.
     file = async () => keeps({}, [KEEPER, SELLER]);
     expect((await settled(standIn())).reason).toBe("blocked");
+  });
+
+  it("is, on a site of Homes, the list of the key in the address, and of nobody else", async () => {
+    file = async () => ({ schema: "nswp/manifest/0.3", publishers: {}, worlds: {}, homes: { d: "public-home", entry: { url: `${WORLD}{npub}` } } });
+    const ofHome = (owner: number, by = owner) => finalizeEvent(ownerListTemplate({ scope: "user-deny", subject: worldSubject(pk(owner), "public-home"), people: [ME], createdAt: sec() - 30 })!, key(by));
+    const at = (n: number) => settled(standIn(), { url: `${WORLD}${encodeNpub(pk(n))}` });
+    relayHolds = [ofHome(5), ofHome(9, 5)];
+    expect([(await at(5)).reason, (await at(5)).ownerBlocked]).toEqual(["blocked", [ME]]);
+    // Another Home on the same site: its owner blocked nobody, and a list for it signed by someone else isn't theirs.
+    expect([(await at(9)).state, (await at(9)).ownerBlocked]).toEqual(["open", []]);
   });
 
   it("reads no list in a world that names no keepers: nothing asked, nobody blocked", async () => {

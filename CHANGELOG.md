@@ -4,6 +4,16 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **One site can draw many people's Homes** (`homes` in a site's manifest, protocol/01-worlds.md, "A site of Homes"; core `homeAddress`, `homeKey`, `siteMark`).
+  Each stands at an address with its owner's key in it, and only what that key signed is shown as theirs. The owner is the Home's one keeper: their block list
+  counts there. An Airlock remembers such a site as one of Homes, and says so when a site becomes one or stops being one. The details show a Home's address
+  as "homes.example, Ada's Home" where its site vouches for it, and any other with the key cut in its middle.
+- **A Home fills itself with its owner's worlds** (protocol/07-homes.md, "A Home people visit"; core `homeWorlds`, `homePlaced`, `homeDoors`, `homeToDraw`).
+  The layout says `worlds`, `world-first` and `world-hidden` in place of a list of doors. A new room, `foyer`, has places for eleven doors and the owner's name
+  over them (`createHome`'s `nameplate`, `stand` and `say`). An announcement can say when a world was first announced (`published_at`).
+- **Rooms where only signed-in people talk** (`talk` in a Home's layout, `setPageTalk`; protocol/06-rooms.md, "A world's own rules"). A guest comes in, looks round
+  and is seen. Nobody hears or reads them, and they are told so at Join.
+- **A hall leaves out a world its maker has retired** (`hallMayShow`). A visitor's own Saved Doors and history still show it.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.

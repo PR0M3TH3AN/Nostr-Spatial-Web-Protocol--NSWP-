@@ -863,7 +863,9 @@ scene.add(hall.group);
   "Found only through doors"; `hallMayShow`). Left out, it is a hall of your
   own doors, or of the visitor's Saved Doors or history, and shows every door
   you hand it, save one that came only through a list another key signed
-  (its `listedBy`). Core's `gathered(things, through, worldOf)` is the same
+  (its `listedBy`). A world whose announcement says it is `retired` gets no
+  door in either; only a visitor's own doors (`"saved"`, `"history"`) still
+  show it. Core's `gathered(things, through, worldOf)` is the same
   rule for a feeder that filters before it hands doors over.
 - It never ends in a blank wall: while a page is coming or failed, unlit
   arches and the kit's words; at the feed's end, a lit arch, "That's all
@@ -957,6 +959,54 @@ scene.add(hall.group);
   where a visitor walks, from its origin to `HALL_WALLS_PAST_END` (2.5 m)
   beyond its end arch, following the arch as it travels. Their colour, left
   out, is the hall's own. `info().walls` says how they stand.
+
+## A Home people visit
+
+One site can draw many people's Homes, each at an address with its owner's key
+in it ([NSWP-01](../protocol/01-worlds.md), "A site of Homes"), and put the
+owner's worlds in it without the owner setting a door
+([NSWP-07](../protocol/07-homes.md), "A Home people visit"). The core says
+what stands where, and asks no network; `createHome` draws it.
+
+```ts
+import { FOYER, homeAddress, homeDoors, homeKey, homePlaced, homeToDraw, homeWorlds } from "@nswp/core";
+import { createHome } from "nswp-sdk/home";
+import { setPageTalk } from "nswp-sdk/three";
+
+const owner = homeKey(manifest, location.origin + location.pathname); // whose Home this address is, or null
+// The page finds `layout`, `announcements` and the profile, all signed by `owner` and by nobody else.
+const placed = homePlaced(layout, announcements);
+const { doors, list, moved } = homeDoors({ worlds: homeWorlds(layout, announcements), placed, list: layout.worlds === "on" });
+const home = createHome(homeToDraw(layout, placed, moved), { nameplate: { name, about, picture, key: owner } });
+home.stand(FOYER.main, back, { label: "Cyberspace", main: true });
+for (const d of doors) home.stand(d.place, { url: d.world.url }, { label: d.world.title });
+if (list) home.stand(list, all, { label: `All of ${name}'s worlds` });
+setPageTalk(layout.talk ?? null);
+```
+
+- **The room is a `foyer`** (`FOYER` in core has its measures and places). A
+  visitor arrives at `FOYER.arrive`, from where an upright phone sees the
+  first three doors whole. A door found later stands with `home.stand` at any
+  time; nothing already standing moves.
+- **`nameplate`** is over the doors: the name on one line, `about` on two at
+  most, and a round picture. The page fetches the picture by the rule for
+  pictures of people (`loadPicture`), and hands it over drawn. With none, the
+  mark of `key` stands there
+  ([NSWP-05](../protocol/05-looks.md), "The mark").
+- **`home.say(words)`** puts a sentence where the first door would be, on
+  three lines at most: that there is no world yet, that you are still looking,
+  that you couldn't ask. It goes by itself when a door stands there.
+- **`setPageTalk("signed-in")`** lets only signed-in people talk in the
+  page's rooms ([NSWP-06](../protocol/06-rooms.md), "A world's own rules").
+  Read the layout again every five minutes, as the gate reads the block list,
+  and say what it says; where it can't be read, say nothing. A guest is told
+  at Join, and `presence.mayTalk` is false for them: `setMicrophone`,
+  `shareScreen` and `shareMusic` then refuse with the same words.
+- **The owner's block list** needs nothing more: `worldGate` finds from the
+  site's own `homes` that the key in the address is the one keeper.
+- **What an Airlock remembers** of a site is `siteMark(manifest, publisher)`,
+  so the second Home somebody visits isn't a site that changed hands, and a
+  site that turns into a site of Homes is.
 
 ## Glowing walls
 

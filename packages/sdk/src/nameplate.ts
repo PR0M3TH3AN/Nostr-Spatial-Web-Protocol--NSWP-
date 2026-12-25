@@ -1,16 +1,18 @@
 /**
  * The name on a Home's wall: whose place this is, over the doors. A flat plate, read from where visitors arrive: the
- * name on one line, a few words of their own on two at most, and their picture if there is one. The site reads all three
- * from the profile of the key in its address, so it is never out of date; nothing in the layout says them.
+ * name on one line, a few words of their own on two at most, and their picture, or their key's own mark where there is
+ * none (protocol/05-looks.md, "The mark"). The site reads all three from the profile of the key in its address, so it is never out of date; nothing in the layout says them.
  */
 import * as THREE from "three";
-import { FOYER } from "@nswp/core";
+import { FOYER, markFor, markGrid } from "@nswp/core";
 
 export interface NameplateSays {
   name: string;
   about?: string;
-  /** Their picture, already fetched and checked by the page. Left out: the plate has the name alone. */
+  /** Their picture, already fetched and checked by the page. Left out: their key's mark in its place. */
   picture?: CanvasImageSource | null;
+  /** Their key (hex), for its mark where there is no picture. With neither, the plate has the words alone. */
+  key?: string;
 }
 
 /** The plate's picture: dots to a metre, and where things stand on it. */
@@ -83,7 +85,7 @@ export function createNameplate(says: NameplateSays, o: { color?: string } = {})
   const g = canvas.getContext("2d")!;
   const H = Math.round(FOYER.nameplate.high * PLATE.dots);
   const most = Math.round(FOYER.nameplate.wide * PLATE.dots);
-  const face = says.picture ? PLATE.face + PLATE.pad : 0;
+  const face = says.picture || says.key ? PLATE.face + PLATE.pad : 0;
   const room = most - 2 * PLATE.pad - face;
   const measure = (font: string) => (s: string) => ((g.font = font), g.measureText(s).width);
   const nameFont = `bold ${PLATE.name}px ${FONT}`;
@@ -106,6 +108,16 @@ export function createNameplate(says: NameplateSays, o: { color?: string } = {})
     g.clip();
     g.drawImage(says.picture, PLATE.pad, H / 2 - PLATE.face / 2, PLATE.face, PLATE.face);
     g.restore();
+  } else if (says.key) {
+    // Every renderer draws the same five by five cells from the same key, so it is the mark they wear in a room too.
+    g.fillStyle = "#0a0f15";
+    g.beginPath();
+    g.arc(PLATE.pad + PLATE.face / 2, H / 2, PLATE.face / 2, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = o.color ?? "#f2f3f6";
+    const cell = 18;
+    const from = [PLATE.pad + PLATE.face / 2 - 2.5 * cell, H / 2 - 2.5 * cell] as const;
+    markGrid(markFor(says.key)).forEach((row, r) => row.forEach((on, c) => on && g.fillRect(from[0] + c * cell, from[1] + r * cell, cell, cell)));
   }
   g.fillStyle = o.color ?? "#f2f3f6";
   g.textBaseline = "middle";

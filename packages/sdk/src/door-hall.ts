@@ -179,14 +179,16 @@ export interface DoorHallOptions {
  * through doors"). Read from the door's own announcement, where it came with one: a world found only through doors is
  * left out of a hall that gathers worlds (`through` a search, a feed, ranking, a starter set, a shop, or a list by
  * another key), and out of any hall where it came only through a list another key signed (`listedBy`), unless that
- * hall is of doors that name it, Saved Doors, history or addresses given. A door with no announcement is shown:
- * nothing says it is found only through doors.
+ * hall is of doors that name it, Saved Doors, history or addresses given. A world its maker retired (`status`) is
+ * left out the same way, and of a world's own hall too: only a visitor's own doors still show it. A door with no
+ * announcement is shown: nothing says either of it.
  */
 export function hallMayShow(door: Pick<HallDoor, "announcement" | "listedBy">, through?: FoundThrough): boolean {
   const world = hasEventShape(door.announcement) ? door.announcement : null;
   if (!world) return true;
   if (through !== undefined && !findable(world, through)) return false;
   const led = typeof through === "string" && (LED_THROUGH as readonly string[]).includes(through);
+  if (!led && world.tags.some((t) => t[0] === "status" && t[1] === "retired")) return false;
   return led || !hasEventShape(door.listedBy) || findable(world, { list: door.listedBy.pubkey });
 }
 
@@ -572,7 +574,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
           for (const d of (Array.isArray(page?.doors) ? page.doors : []).slice(0, PAGE_MOST)) {
             const destination = d?.destination;
             if (!destination || (typeof destination.url !== "string" && typeof destination.naddr !== "string")) continue;
-            // A world found only through doors, where this hall gathers worlds: left out.
+            // A world found only through doors, where this hall gathers worlds, or a retired one: left out.
             if (!hallMayShow(d, o.through)) continue;
             doors.push({
               destination,

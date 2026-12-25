@@ -530,6 +530,7 @@ export function worldGate(opts: Omit<PaidGateOptions, "signer"> = {}): PaidGate 
 }
 
 let pageGate: PaidGate | null = null;
+let pageTalk: "signed-in" | null = null;
 const rulesWatchers = new Set<() => void>();
 /**
  * The world's own rules for its rooms, as this page's gate last read them from the world's own manifest and its
@@ -537,8 +538,18 @@ const rulesWatchers = new Set<() => void>();
  * people are shown, and, where the world is by invitation, who may be in them. Nothing, false and null where the
  * page has no gate. A room joined here takes them (presence.ts).
  */
-export function pageRules(): { blocked: readonly string[]; namedOnly: boolean; invited: readonly string[] | null; takesGuests: boolean; guestItems: boolean } {
-  return pageGate ? { blocked: pageGate.ownerBlocked, namedOnly: pageGate.namedOnly, invited: pageGate.invited, takesGuests: pageGate.takesGuests, guestItems: pageGate.guestItems } : { blocked: [], namedOnly: false, invited: null, takesGuests: true, guestItems: true };
+export function pageRules(): { blocked: readonly string[]; namedOnly: boolean; invited: readonly string[] | null; takesGuests: boolean; guestItems: boolean; talk: "signed-in" | null } {
+  return pageGate ? { blocked: pageGate.ownerBlocked, namedOnly: pageGate.namedOnly, invited: pageGate.invited, takesGuests: pageGate.takesGuests, guestItems: pageGate.guestItems, talk: pageTalk } : { blocked: [], namedOnly: false, invited: null, takesGuests: true, guestItems: true, talk: pageTalk };
+}
+/**
+ * Who may talk in this page's rooms, where the page knows it from elsewhere than its manifest: a Home's layout says it
+ * (`talk`, protocol/07-homes.md). A page that reads the layout again says it again, and the room here takes it at once.
+ * Where it couldn't be read, say nothing: the last word stands.
+ */
+export function setPageTalk(rule: "signed-in" | null): void {
+  if (rule === pageTalk) return;
+  pageTalk = rule;
+  for (const fn of [...rulesWatchers]) fn();
 }
 /** Be told when those rules may have changed. Returns how to stop. */
 export function onPageRules(fn: () => void): () => void {

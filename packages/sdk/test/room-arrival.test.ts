@@ -57,7 +57,7 @@ describe("arriving still among people", () => {
     // Arriving unseen is read after the client's first word, which says it for them under a client.
     expect(src).toMatch(/const word = carried\.from !== "refresh" \? await clientRoomWord\(clientBelieved\) : null;\n(\s*\/\/[^\n]*\n)*\s*if \(carried\.from === "arrived" && arrivesUnseen\(\)\) return;/);
     expect(src).toMatch(/kept = wasRefreshed\(\) \? sessionStorage\.getItem\(JOINED_KEY\(\)\) : null;/);
-    const at = src.indexOf("const heard = open && lent ? await microphone() : false;");
+    const at = src.indexOf("const heard = open && lent && presence.mayTalk ? await microphone() : false;");
     // A frame the browser says has no microphone is never asked for it unpressed: offered, one press away.
     expect(src).toMatch(/const lent = micLentHere\(\) !== false;/);
     expect(at).toBeGreaterThan(0);

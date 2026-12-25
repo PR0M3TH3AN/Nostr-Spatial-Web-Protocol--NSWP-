@@ -224,7 +224,21 @@ export interface JoinOptions {
    * guest"): someone whose pass is a guest account's is let go, as someone not invited is. Left out, guests may come.
    */
   takesGuests?: boolean;
+  /**
+   * `signed-in` where only people who are signed in are heard and read (a Home's `talk`, protocol/07-homes.md):
+   * someone with no pass, or with a guest account's, is seen moving, and what they say, write and share stays out.
+   * Left out or null, everybody may talk. Changed later with `setTalk`.
+   */
+  talk?: "signed-in" | null;
 }
+
+/** Said to a guest who joins, or tries to talk, where only people who are signed in may (protocol/07-homes.md, `talk`). */
+export const GUESTS_LOOK = "Guests can visit and look here, but not talk.";
+
+/** How long a few words are kept for someone whose pass is still being checked, in a room only signed-in people talk in. */
+export const TALK_WAIT_MS = 5000;
+/** The most of them. */
+const TALK_WAITING = 5;
 
 export type RoomStatus = "connecting" | "open" | "no-relays" | "closed";
 
@@ -348,6 +362,8 @@ interface Peer {
   values?: Map<string, { seq: number; gate: { take(nowMs: number): boolean } }>;
   /** In a room that shows only named people, the latest of each value they said before their pass checked out. */
   valuesWaiting?: Map<string, unknown>;
+  /** What they wrote before it was known that they may talk here (`TALK_WAIT_MS`). */
+  linesWaiting?: SaidLine[];
   /** When their pass stops, in seconds. */
   passUntil?: number;
   pose?: RTCDataChannel;
@@ -519,6 +535,7 @@ export class RoomSession {
   readonly namedOnly: boolean;
   /** Whether guest accounts may be in this room (`JoinOptions.takesGuests`). */
   private readonly takesGuests: boolean;
+  private talk: "signed-in" | null = null;
   private readonly devicesOut: DevicesOut | null;
   /** Where the world is by invitation, who may be in its rooms; null where it isn't. */
   private invited: Set<string> | null = null;
@@ -681,7 +698,37 @@ export class RoomSession {
     this.invited = opts.invited ? new Set([...opts.invited].filter((k) => /^[0-9a-f]{64}$/.test(k))) : null;
     this.namedOnly = opts.namedOnly === true || this.invited !== null;
     this.takesGuests = opts.takesGuests !== false;
+    this.talk = opts.talk === "signed-in" ? "signed-in" : null;
     this.devicesOut = opts.devicesOut ?? null;
+  }
+
+  /** Whether a member may talk here, or, with nobody named, this visitor: everybody, or only someone who is signed in. */
+  mayTalk(member: Member = this.self): boolean {
+    return this.talk === null || (!!member.identity && !member.guestAccount);
+  }
+
+  /** Who may talk here has changed (its owner turned the switch): it holds for everyone here at once. */
+  setTalk(rule: "signed-in" | null): void {
+    const next = rule === "signed-in" ? "signed-in" : null;
+    if (next === this.talk) return;
+    this.talk = next;
+    for (const peer of this.peers.values()) this.tendTalk(peer);
+  }
+
+  /** What a member says, writes and shares, let in or kept out as they may talk now. */
+  private tendTalk(peer: Peer): void {
+    const may = this.mayTalk(peer.member);
+    // Their voice, music and screen come on lines that stay: silent and dark while they may not.
+    for (const t of peer.pc.getTransceivers()) if (t.receiver?.track) t.receiver.track.enabled = may;
+    this.markSharing(peer);
+    this.markTune(peer);
+    const lines = peer.linesWaiting ?? [];
+    // A guest account is known not to talk. Someone with no pass yet may still show one.
+    if (may || peer.member.identity) delete peer.linesWaiting;
+    if (!may || !peer.open || (this.namedOnly && !this.announced.has(peer.member.pubkey))) return;
+    for (const [name, value] of peer.valuesWaiting ?? []) if (value !== null) this.emit("value", peer.member, name, value);
+    delete peer.valuesWaiting;
+    for (const line of lines) if (Date.now() - line.at < TALK_WAIT_MS) this.emit("said", peer.member, line);
   }
 
   /** Who may be in this world's rooms, as its gate last read the owner's allow list. Anyone here not on it is let go at once. */
@@ -935,6 +982,7 @@ export class RoomSession {
     this.attempts.set(pubkey, peer.attempt);
     this.peers.set(pubkey, peer);
     pc.ontrack = (e) => {
+      e.track.enabled = this.mayTalk(peer.member);
       const stream = e.streams[0] ?? new MediaStream([e.track]);
       // Three lines to each member: their voice, their screen, and their music. The last two are there from the
       // start and stay empty until they share and this visitor asks. Voice is the first sound line, music the second.
@@ -1120,8 +1168,12 @@ export class RoomSession {
             if (had && got.seq > had.seq && had.gate.take(Date.now())) {
               had.seq = got.seq;
               // Not shown yet: kept, the latest only, and told once their pass checks out (said once, it isn't again).
-              if (this.namedOnly && !this.announced.has(peer.member.pubkey)) (peer.valuesWaiting ??= new Map()).set(got.name, got.value);
-              else this.emit("value", peer.member, got.name, got.value);
+              // The same for someone who may not talk here; that they hold it no more is always told.
+              if ((this.namedOnly && !this.announced.has(peer.member.pubkey)) || (got.value !== null && !this.mayTalk(peer.member))) (peer.valuesWaiting ??= new Map()).set(got.name, got.value);
+              else {
+                peer.valuesWaiting?.delete(got.name);
+                this.emit("value", peer.member, got.name, got.value);
+              }
             }
           }
         }
@@ -1129,7 +1181,10 @@ export class RoomSession {
           // A few words to the room. Each is sent several times; the first is taken, and no more than a few in a while.
           const line = parseSay(e.data);
           const now = Date.now();
-          if (line && peer.words.take(line.id, now)) this.emit("said", peer.member, { ...line, at: now });
+          if (!line || !peer.words.take(line.id, now)) return;
+          if (this.mayTalk(peer.member)) this.emit("said", peer.member, { ...line, at: now });
+          // Their pass may be a moment behind their first words. A guest account's words aren't kept: they may not talk.
+          else if (!peer.member.identity) peer.linesWaiting = [...(peer.linesWaiting ?? []), { ...line, at: now }].slice(-TALK_WAITING);
         }
         // Anything else is a message from a newer client, and is not for us.
         return;
@@ -1217,8 +1272,6 @@ export class RoomSession {
       if (peer.open) this.emit("member", peer.member);
       for (const w of this.waiting.get(peer.member.pubkey) ?? []) this.emit(w.kind, peer.member, w.stream);
       this.waiting.delete(peer.member.pubkey);
-      if (peer.open) for (const [name, value] of peer.valuesWaiting ?? []) if (value !== null) this.emit("value", peer.member, name, value);
-      delete peer.valuesWaiting;
     }
     if (checked.value.picture) peer.member.picture = checked.value.picture;
     else delete peer.member.picture;
@@ -1228,6 +1281,8 @@ export class RoomSession {
     else delete peer.member.about;
     this.emit("identity", peer.member);
     this.redraw(peer);
+    // What waited for their name, and for whether they may talk here.
+    this.tendTalk(peer);
   }
 
   /** A pass that has run out leaves a guest behind. */
@@ -1250,6 +1305,7 @@ export class RoomSession {
       Object.assign(peer.member, { guest: true, name: guestName(peer.member.pubkey) });
       this.emit("identity", peer.member);
       this.redraw(peer);
+      this.tendTalk(peer);
     }
     if (this.pass && now >= this.passUntil) {
       this.pass = null;
@@ -1293,6 +1349,7 @@ export class RoomSession {
       Object.assign(peer.member, { guest: true, name: guestName(peer.member.pubkey) });
       this.emit("identity", peer.member);
       this.redraw(peer);
+      this.tendTalk(peer);
     });
   }
 
@@ -1433,7 +1490,7 @@ export class RoomSession {
   }
 
   private markSharing(peer: Peer): void {
-    const on = (peer.sharingUntil ?? 0) > Date.now();
+    const on = (peer.sharingUntil ?? 0) > Date.now() && this.mayTalk(peer.member);
     if (on === !!peer.member.sharing) return;
     peer.member.sharing = on;
     if (!on) this.watched.delete(peer.member.pubkey);
@@ -1461,7 +1518,7 @@ export class RoomSession {
   }
 
   private markTune(peer: Peer): void {
-    const on = (peer.tuneUntil ?? 0) > Date.now();
+    const on = (peer.tuneUntil ?? 0) > Date.now() && this.mayTalk(peer.member);
     if (on === !!peer.member.music) return;
     peer.member.music = on;
     if (!on) this.heard.delete(peer.member.pubkey);
@@ -2002,12 +2059,14 @@ export class RoomSession {
    * Write a few words to the room. They go straight to each member, as poses do: no relay sees them and nothing
    * keeps them. They are sent a few times over, because the channel doesn't try again, and each reader takes the
    * first. Returns "said" (and `said` fires here too, with `self`), "nothing" if there was nothing to say, or
-   * "slow" if this visitor has said too much in a short while: nothing is sent then.
+   * "slow" if this visitor has said too much in a short while: nothing is sent then. "guests" where only people who
+   * are signed in may talk (`mayTalk`), and nothing is sent either.
    */
-  say(text: string): "said" | "nothing" | "slow" {
+  say(text: string): "said" | "nothing" | "slow" | "guests" {
     const word = buildSay(text);
     const line = word ? parseSay(word) : null;
     if (!word || !line || this.closed) return "nothing";
+    if (!this.mayTalk()) return "guests";
     const now = Date.now();
     if (!this.words.take(line.id, now)) return "slow";
     this.tellAll(word);
