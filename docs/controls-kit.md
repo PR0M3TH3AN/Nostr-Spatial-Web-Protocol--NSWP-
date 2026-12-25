@@ -441,6 +441,8 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   stick walks and the other turns, smoothly (the owner, 2026-12-11). The first
   time in a headset the menu comes up at a note saying so, with **Move in steps
   instead** and **Keep moving smoothly**; it goes by itself after 15 seconds
+  (once they have pressed or scrolled anything in that menu, it stays until
+  they put it away)
   (`MOVE_NOTE`). Under **Moving** a visitor can go back to steps, change how far
   a turn goes, swap which hand moves them, and keep or drop the darkened edge
   that goes with moving smoothly. Their choices are kept in their browser, for

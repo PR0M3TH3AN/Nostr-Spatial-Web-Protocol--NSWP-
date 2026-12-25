@@ -157,20 +157,28 @@ export function keepComfort(o: ComfortOptions): ComfortKeeper {
     );
     // The first time they are in a headset here, with no choice said or kept: the menu comes up at a note saying
     // they move the intense way, with a press for steps and one to keep it. Shown once: put away, gone by itself
-    // after MOVE_NOTE.stays seconds, or either press, and it is kept as their way, and never shown again. (The
+    // after MOVE_NOTE.stays seconds, or either press, and it is kept as their way, and never shown again. Once they
+    // have pressed or scrolled anything in that menu it is theirs: it stays up, and the note goes as they put it away. (The
     // owner, 2026-12-11: "maybe the first time they've log in they should have a float up like a floating pop up
     // tell them that that they can adjust that in the settings".)
     let telling = false;
+    let menuUsed = false;
     let goesBy: ReturnType<typeof setTimeout> | undefined;
-    const answer = (intense: boolean, said = true) => {
-      if (!telling) return;
+    /** Kept with no press of theirs: never over a way of moving they chose elsewhere meanwhile. */
+    const keepAsIs = () => {
+      if (!answered) setComfort(INTENSE_COMFORT, true);
+    };
+    /** The note has done its work: put away, with the menu if it is still up at it. */
+    const noteDone = () => {
       telling = false;
       clearTimeout(goesBy);
-      setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
-      if (!intense) controls.say("Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
-      else if (said) controls.say("Moving smoothly. You can change it in Moving.");
-      // Put away, if it is still up at the note.
       controls.signal("hide:how-you-move");
+    };
+    const answer = (intense: boolean) => {
+      if (!telling) return;
+      setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
+      controls.say(intense ? "Moving smoothly. You can change it in Moving." : "Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+      noteDone();
     };
     controls.addSection({ id: "how-you-move", label: "How you move", icon: "motion", note: () => (telling ? MOVE_NOTE.says : "") });
     controls.add(
@@ -181,14 +189,22 @@ export function keepComfort(o: ComfortOptions): ComfortKeeper {
     // starts, which is no answer of theirs.
     let toldAt = 0;
     const stopTelling = controls.onSignal((name) => {
-      if (name === "menuClose" && telling && o.presenting() && performance.now() - toldAt > 1500) answer(true, false);
+      if (!telling) return;
+      if (name === "menuUsed") menuUsed = true;
+      else if (name === "menuClose" && o.presenting() && performance.now() - toldAt > 1500) (keepAsIs(), noteDone());
+      // Out of the headset with it still up in a menu they were using: told, too.
+      else if (name === "menuClose" && !o.presenting() && answered) noteDone();
     });
     const tell = () => {
       if (answered || telling || !mayAskHowTheyMove()) return;
       telling = true;
+      menuUsed = false;
       toldAt = performance.now();
       controls.signal("show:how-you-move");
-      goesBy = setTimeout(() => answer(true, false), MOVE_NOTE.stays * 1000);
+      goesBy = setTimeout(() => {
+        keepAsIs();
+        if (!menuUsed) noteDone();
+      }, MOVE_NOTE.stays * 1000);
     };
     const stopStart = o.onSessionStart?.(tell);
     stops.push(() => {

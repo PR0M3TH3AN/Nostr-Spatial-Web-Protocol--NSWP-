@@ -38,10 +38,10 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
   Workshop's table, bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it. Does it
   help, or does it get in the way?
-- [ ] **5. The Forge's sculpting test, now with a guide** (Quest check 113, four minutes, in BitBrowser; live since 2026-12-23, Forge
-  eb8cd487). You couldn't finish it before, because it didn't show how large the brush is or what had changed. Now it says each step,
-  shows the brush's size, and the ground you just raised lights up in green. In the Forge: My Worlds → Performance tests →
-  "Sculpting · Lantern Tarn". It asks at the end how it felt, and the result sends itself.
+- [ ] **5. The Forge's sculpting test, now with a crowded map after it** (Quest check 113, about six minutes, in BitBrowser; live since
+  2026-12-25, Forge 3da55e8d). Take the Quest off the charger, close BitBrowser completely and open it again. On your wrist: My Worlds →
+  Performance tests → **Sculpting · Lantern Tarn and a crowded map**. Point at the map first, then hold the trigger and draw. The second
+  map opens by itself; **Stop here** on your wrist ends the test with what you've drawn. It asks at the end how it felt.
 
 - [ ] **5b. The arch stays free while the wrist menu is open** (Quest check 119, one minute; live since kit 0.177.0). Hold your left
   hand in front of your chest, palm up, and press the arch to open the menu. Point at the arch again with your right hand: it
@@ -151,6 +151,12 @@ You never type an address on the Quest: each step names the menu or button.
   1. In the editor choose **Water**, then **Pond**. Draw around the place and let go. Does it fill the shape you drew?
   2. Walk into a cave and use **Smooth** on its floor. Do the ceiling and the hill above stay as they were?
   3. Open `forge.bitblocks.network/?example=palmbay640` and walk into the jungle. Is it dark enough deep inside, or too dark?
+- [ ] **5p. The Forge: a comment straight to an agent** (Quest check 151, a minute or two at a desk, then two in VR; live since 2026-12-25,
+  Forge 3da55e8d). The orchestrator sends you the words. At a desk first: BitLogin's question is easiest there.
+- [ ] **5q. The Forge: watch a house go up** (Quest check 153, about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d).
+  My Worlds → Performance tests → **Watch a house go up · Bellwater**, then **Start**. Did the picture ever stand still?
+- [ ] **5r. The Forge: what the sun's shadows cost** (Quest check 154, about five minutes, in BitBrowser; live since 2026-12-25, Forge
+  3da55e8d). My Worlds → Performance tests → **Sun shadows · BitBrowser only**. It does everything by itself. Do you like the shadows?
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
@@ -184,8 +190,8 @@ You never type an address on the Quest: each step names the menu or button.
 
 - [x] **11. The buying and tipping mockup:** yes, on 2026-12-24 ("Yes to all"), as the direction to build in. You can still change things, and you try it
   by hand in VR with pretend sats before any real sale.
-- [x] **12. Comments from the Forge to your agent sessions:** yes, on both computers, on 2026-12-24. The laptop first, on the morning of 25 December; the
-  desktop follows if that goes well.
+- [x] **12. Comments from the Forge to your agent sessions:** yes, on both computers, on 2026-12-24. On since the night of 25 December, on both;
+  live in the Forge since 2026-12-25. Trying it is 5p.
 - [ ] **13. Start the session for AdZap** at the computer: the app can't start it from your phone. In the desktop app, a new session in the folder
   AdZap, with the one line the orchestrator gave you.
 
