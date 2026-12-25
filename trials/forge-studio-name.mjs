@@ -67,8 +67,14 @@ async function visit(mode, browser) {
     await picture("asks");
     await page.keyboard.type("Reading lamp");
     // Not entered: the next press is on the button itself. It is held as long as a hand holds it, while the panel has news to draw.
+    // In Safari on a Mac a pressed button takes no focus, so the field's own blur reaches the page under the press: made here.
+    await out.hover(); await page.mouse.down();
+    const same = await out.evaluateHandle((b) => b);
+    await field.evaluate((f) => f.dispatchEvent(new FocusEvent("blur", { composed: true })));
     await ev(() => window.__nswpTest.controls.add());
-    await out.click({ delay: 200 });
+    await page.waitForTimeout(300);
+    check(name("a held button stays while the field beside it blurs"), await same.evaluate((b) => b.isConnected));
+    await page.mouse.up();
     const go = await until(() => row("public"), (r) => r?.label === "Publish Reading lamp");
     check(name("a name only typed counts, and the button says it"), go?.label === "Publish Reading lamp", go);
     const shown = await until(() => out.textContent(), (w) => w === "Publish Reading lamp", 3000);

@@ -1,4 +1,5 @@
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
+import { heldPress } from "./held-press.js";
 import { previewSky } from "./sky-controls.js";
 import { isStepRow, sliderStep, sliderText, stepped } from "./slider-steps.js";
 import { materialStyles, organizeMaterial } from "./material-panel.js";
@@ -565,16 +566,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     if (key) root.querySelector<HTMLElement>('[data-id="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
     dirty = false;
   }
-  // A button held down stays the same button until it is let go: drawn anew meanwhile, the press would reach nobody.
-  let held = false;
-  const free = () => { if (held) { held = false; queueMicrotask(update); } };
-  host.addEventListener("click", free);
-  // Let go elsewhere there is no click; under a finger the click may come a moment after.
-  const letGo = () => { if (held) setTimeout(free, 100); };
-  host.addEventListener("pointerdown", (e) => { held = (e.composedPath()[0] as Element).closest?.("button") !== null; });
-  for (const end of ["pointerup", "pointercancel", "blur"]) addEventListener(end, letGo, true);
+  const held = heldPress(host, window, () => update());
   function update() {
-    if (held) return;
+    if (held()) return;
     if(!host.hidden && dirty && draggingElevation(main)){dirty=false;return;}
     if (
       !host.hidden &&

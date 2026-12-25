@@ -728,7 +728,7 @@ export class Workbench {
       label:()=>this.saving?"Working…":this.review?"Publish "+this.review.name:"Review public item",
       act:publish});
     add({id:"fg-studio-review",kind:"line",hidden:()=>!this.review,
-      label:()=>"Public · "+this.review?.name+" · "+(this.review?.model.grip ? "Held + placed" : "Placed item")+" · "+(this.review?.made.files.model.bytes.length??0)+" bytes via BitLogin. Anyone can reuse the GLB.",act(){}});
+      label:()=>"Public · "+this.review?.name+" · "+(this.review?.model.grip ? "Held + placed" : "Placed item")+" · "+Math.ceil((this.review?.made.files.model.bytes.length??0)/1000)+" KB. Anyone can use the model.",act(){}});
     add({id:"fg-studio-cancel",label:"Cancel publishing",hidden:()=>!this.review,act:()=>{this.review=undefined;c.add();}});
     line("cost", () => this.notice || "Local draft · Visible to anyone using this browser");
   }
