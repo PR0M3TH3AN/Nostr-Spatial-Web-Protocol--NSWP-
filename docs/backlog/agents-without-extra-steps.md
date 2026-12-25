@@ -1,0 +1,26 @@
+# Writing to your agents with your sign-in alone
+
+**Asked by the owner, 2026-12-25,** in a headset: "to send messages to agents i had to click something on a strange phone sized
+bitlogin screen projected in from bitbrowser. i hate this. please make it work with just the users profile logged into bitportal
+and no extra steps." (spelling mended)
+
+## The aim
+
+Whoever is signed in reaches their agents from every app of ours, with no BitLogin window in between: not the first time, not
+after a reload, not on another device.
+
+## What has to be found out first (BitAgents)
+
+- Which question it was, and whether it comes again.
+- Every BitLogin window between putting on the headset and an agent having the message, and what opens it.
+
+## The direction
+
+- The yes belongs to the moment somebody adds their computer in BitAgents, once, in one plain line. After that none of our own
+  apps asks. The apps are a fixed list of exact addresses, and each can still be taken back under "Sites you allowed".
+- Other people's worlds never get this by a sign-in ([bitagents-in-strangers-worlds](../plans/bitagents-in-strangers-worlds.md)).
+- Questions that stay, such as paying, come as a panel in BitBrowser's own look, not as a window the size of a phone.
+
+## Done when
+
+On a Quest: put it on, open the Forge, leave a comment for an agent, and the agent has it, without a single BitLogin window.
