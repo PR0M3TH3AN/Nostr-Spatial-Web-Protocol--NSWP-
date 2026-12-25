@@ -1105,6 +1105,28 @@ describe("straight to a session of theirs", () => {
     c.dispose();
   });
 
+  it("gives a session leave to build only where a world's own card hands it over, and hands its answer back", async () => {
+    const l = lineOf(list([1, "Forge", 9]));
+    const calls: unknown[][] = [];
+    let answer: CommentStanding | CommentSessionNo = { id: "a1".repeat(12), step: "sent", build: true };
+    const line = { ...l.line, send: async (...args: Parameters<CommentSessionsLine["send"]>) => (calls.push(args), answer) };
+    const card = createCommentChoice({ line: () => line, who: () => "a" });
+    await card.look();
+    const one = comment();
+    const build = { v: 1 as const, page: "a".repeat(64), relays: ["wss://relay.example.org"], seat: "b".repeat(32), place: { x: 1, z: 2 }, world: "Bellwater", until: NOW + 60 };
+    expect(await card.send(one, build)).toEqual({ went: true, step: "sent", said: "On its way to Forge.", build: true });
+    answer = { id: one.id, step: "gone", build: false };
+    expect(await card.send(one, build)).toMatchObject({ went: false, step: "gone", build: false });
+    await card.look();
+    card.choose(card.targets[0]!.id);
+    answer = { refused: "build" };
+    expect(await card.send(one, build)).toEqual({ went: false, step: null, said: COMMENT_CHOICE_SAYS.build, refused: "build" });
+    answer = { id: one.id, step: "sent" };
+    expect(await card.send(one)).not.toHaveProperty("build");
+    expect(calls.map((x) => x.slice(2))).toEqual([[build], [build], [build], []]);
+    card.dispose();
+  });
+
   it("a press already on its way as the name arrives sends nothing", async () => {
     const l = lineOf(list());
     const t = await ready(l);
