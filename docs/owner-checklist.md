@@ -167,6 +167,10 @@ You never type an address on the Quest: each step names the menu or button.
   Only read it, and end on **Keep it**: nothing is taken down.
   1. In VR, open My Worlds and choose a world you've published. Press **Take it down…**.
   2. Can you read the whole question, and is it clear what goes and what stays? Then press **Keep it**.
+- [ ] **5u. The Forge: where your world is kept, and the newest one offered** (Quest check 163, three minutes; live since 2026-12-25, Forge 709cf9ad).
+  1. On your computer, save a world to your account. Then open the Forge on the Quest. Does the empty map offer that world, by picture and name?
+  2. Go on with it in VR. On your wrist, the **Editor** tab begins with a line that says where the world is kept. Can you read it, and is it true?
+  3. Shape some ground you've shaped a lot before, with the small and the large brush. Does it keep up better than before?
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
