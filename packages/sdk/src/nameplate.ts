@@ -1,0 +1,95 @@
+/**
+ * The name on a Home's wall: whose place this is, over the doors. A flat plate, read from where visitors arrive: the
+ * name on one line, a few words of their own on two at most, and their picture if there is one. The site reads all three
+ * from the profile of the key in its address, so it is never out of date; nothing in the layout says them.
+ */
+import * as THREE from "three";
+import { FOYER } from "@nswp/core";
+
+export interface NameplateSays {
+  name: string;
+  about?: string;
+  /** Their picture, already fetched and checked by the page. Left out: the plate has the name alone. */
+  picture?: CanvasImageSource | null;
+}
+
+/** The plate's picture: dots to a metre, and where things stand on it. */
+const PLATE = { dots: 200, pad: 26, face: 128, name: 74, about: 32, line: 40 } as const;
+const FONT = "system-ui, sans-serif";
+
+/** Words on at most `most` lines, the last cut with "…". */
+export function plateLines(words: string, most: number, width: number, measure: (s: string) => number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  const all = words.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  const cut = (s: string) => {
+    let t = s;
+    while (t && measure(`${t}…`) > width) t = [...t].slice(0, -1).join("");
+    return `${t.trimEnd()}…`;
+  };
+  for (let i = 0; i < all.length; i++) {
+    const next = line ? `${line} ${all[i]}` : all[i]!;
+    if (measure(next) <= width) line = next;
+    else if (!line) return [...lines, cut(next)];
+    else if (lines.length === most - 1) return [...lines, cut(next)];
+    else {
+      lines.push(line);
+      line = "";
+      i--;
+    }
+  }
+  return line ? [...lines, line] : lines;
+}
+
+export function createNameplate(says: NameplateSays, o: { color?: string; accent?: string } = {}): { object: THREE.Mesh; dispose(): void } {
+  const canvas = document.createElement("canvas");
+  const g = canvas.getContext("2d")!;
+  const H = Math.round(FOYER.nameplate.high * PLATE.dots);
+  const most = Math.round(FOYER.nameplate.wide * PLATE.dots);
+  const face = says.picture ? PLATE.face + PLATE.pad : 0;
+  const room = most - 2 * PLATE.pad - face;
+  const measure = (font: string) => (s: string) => ((g.font = font), g.measureText(s).width);
+  const nameFont = `bold ${PLATE.name}px ${FONT}`;
+  const aboutFont = `${PLATE.about}px ${FONT}`;
+  const name = plateLines(says.name, 1, room, measure(nameFont));
+  // As wide as its name, and at least a hand's few words: so a short name isn't lost on a wide plate.
+  const least = Math.max(620, ...name.map(measure(nameFont)));
+  const about = plateLines(says.about ?? "", 2, Math.min(room, Math.max(least, 1000)), measure(aboutFont));
+  const wide = Math.ceil(Math.max(...name.map(measure(nameFont)), ...about.map(measure(aboutFont)), 1));
+  canvas.width = wide + 2 * PLATE.pad + face;
+  canvas.height = H;
+  g.fillStyle = "rgba(10,12,18,0.82)";
+  g.beginPath();
+  g.roundRect(0, 0, canvas.width, H, 24);
+  g.fill();
+  if (says.picture) {
+    g.save();
+    g.beginPath();
+    g.arc(PLATE.pad + PLATE.face / 2, H / 2, PLATE.face / 2, 0, Math.PI * 2);
+    g.clip();
+    g.drawImage(says.picture, PLATE.pad, H / 2 - PLATE.face / 2, PLATE.face, PLATE.face);
+    g.restore();
+  }
+  g.fillStyle = o.color ?? "#f2f3f6";
+  g.textBaseline = "middle";
+  const tall = PLATE.name + about.length * PLATE.line;
+  let y = (H - tall) / 2 + PLATE.name / 2;
+  g.font = nameFont;
+  for (const l of name) g.fillText(l, PLATE.pad + face, y);
+  y += PLATE.name / 2 + PLATE.line / 2;
+  g.font = aboutFont;
+  g.globalAlpha = 0.86;
+  for (const l of about) {
+    g.fillText(l, PLATE.pad + face, y);
+    y += PLATE.line;
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const material = new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false });
+  const plane = new THREE.PlaneGeometry(canvas.width / PLATE.dots, H / PLATE.dots);
+  const object = new THREE.Mesh(plane, material);
+  object.name = "nameplate";
+  object.position.set(0, FOYER.nameplate.y, FOYER.back + 0.17);
+  return { object, dispose: () => (object.removeFromParent(), plane.dispose(), material.dispose(), map.dispose()) };
+}

@@ -20,7 +20,7 @@ export const HOME_LAYOUT_KIND = 37302;
 export const ITEM_KIND = 37303;
 
 /** Room templates and built-in items every renderer ships (spec §4.5). Who defines this list is Q23. */
-export const ROOM_TEMPLATES = ["hall", "open"] as const;
+export const ROOM_TEMPLATES = ["hall", "open", "foyer"] as const;
 export const BUILTIN_ITEMS = ["frame", "portal", "note", "plant", "lamp", "bench", "table", "plinth"] as const;
 export const LAYOUT_ACCESS = ["open", "invite", "list", "follows", "ticket"] as const;
 
@@ -32,6 +32,33 @@ export const LAYOUT_LIMITS = {
   noteChars: 280,
   /** A picture in a frame (spec §10.1). */
   pictureBytes: 1024 * 1024,
+} as const;
+
+/**
+ * The `foyer`: a smaller hall for a Home people visit, its doors nearer. Metres from the home's origin; `back`, `side`
+ * and `open` are where its walls stand and where it is open, towards the visitor. `doors` are the places doors are put
+ * in, in the order they are filled: `[x, y, z, degrees]`.
+ */
+export const FOYER = {
+  back: -6,
+  side: 7.5,
+  open: 4,
+  height: 4.5,
+  doors: [
+    [0, 0, -5.8, 0],
+    [-2.5, 0, -5.8, 0],
+    [2.5, 0, -5.8, 0],
+    [-5, 0, -5.8, 0],
+    [5, 0, -5.8, 0],
+    [-6.3, 0, -3, 90],
+    [6.3, 0, -3, -90],
+    [-6.3, 0, -0.5, 90],
+    [6.3, 0, -0.5, -90],
+    [-6.3, 0, 2, 90],
+    [6.3, 0, 2, -90],
+  ],
+  /** The name on the back wall: its middle's height, and how wide and high it may be. */
+  nameplate: { y: 3.95, wide: 8, high: 0.9 },
 } as const;
 
 export type RoomTemplate = (typeof ROOM_TEMPLATES)[number];

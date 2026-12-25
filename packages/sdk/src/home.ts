@@ -13,7 +13,7 @@
  * published item (§10.4) appears as a marker of its place.
  */
 import * as THREE from "three";
-import { categoryWords, itemsWords, checkDestination, checkPictureBytes, encodeNaddr, LAYOUT_LIMITS, portalTarget, WORLD_KIND, type Layout, type Placement, type PortalDestination } from "@nswp/core";
+import { categoryWords, itemsWords, checkDestination, checkPictureBytes, encodeNaddr, FOYER, LAYOUT_LIMITS, portalTarget, WORLD_KIND, type Layout, type Placement, type PortalDestination } from "@nswp/core";
 import { createAlloy, type Alloy } from "./alloy.js";
 import { createEnvironment } from "./environment.js";
 import { MeshBuilder } from "./mesh.js";
@@ -656,12 +656,13 @@ export function createHalo(color: THREE.ColorRepresentation, size: number): THRE
 
 /** The room's walls. The floor is the environment's ground. */
 function buildRoom(layout: Layout, b: MeshBuilder): void {
-  if (layout.room.template !== "hall") return;
-  // "hall": three walls, open towards the visitor. The origin sits 5 m in from the open side.
-  const W = 16;
-  const D = 14;
-  const H = 4.5;
-  const mid = -D / 2 + 5;
+  if (layout.room.template === "open") return;
+  // "hall" and "foyer": three walls, open towards the visitor. A hall's origin sits 5 m in from its open side.
+  const small = layout.room.template === "foyer";
+  const W = small ? FOYER.side * 2 : 16;
+  const D = small ? FOYER.open - FOYER.back : 14;
+  const H = small ? FOYER.height : 4.5;
+  const mid = -D / 2 + (small ? FOYER.open : 5);
   addWall(b.at([0, 0, mid - D / 2 - 0.1]), W + 0.6, H);
   addWall(b.at([-W / 2 - 0.1, 0, mid], 90), D, H);
   addWall(b.at([W / 2 + 0.1, 0, mid], -90), D, H);
