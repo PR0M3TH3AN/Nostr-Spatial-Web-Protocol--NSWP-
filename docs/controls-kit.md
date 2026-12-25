@@ -829,6 +829,9 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
   where the menu shows it: the 0.9 seconds begin again as it comes into view there. Tell the menu when `ready()` changes
   (`controls.signal`), and take the question out of it at the next press.
   Walking away pays nothing and refuses nothing. Out of VR before an answer is a "no".
+- **One question at a time.** Opening another thing's card over an unanswered question gives that question's page a "no", so that
+  whoever asked stops asking. A question at the wrist stays while they look at another thing, and hears "no" as they press "Buy" there
+  or as that thing's question comes. After their answer it never does: "Paying…" stays what it is.
 - **What a press means:** "buy": look for an order they began before, then have that address ask. "buy-again", the "Buy" beside
   "Look again" on "No payment seen": go on with the order there is and have that address ask again, never a new order. "pay" comes only from its question.
 - **"It's yours"** says where the thing is and where they find it again: "In your hand. You'll find it again under Yours." It goes by
@@ -836,7 +839,8 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
 - **No answer after paying:** this never goes by itself. Remember it at the thing, and open the card there with `{ is: "no-answer" }` until it is known,
   also when they closed the card or walked away and came back. "Buy" there meanwhile could make a second order.
 - **It stands still** from the first press to the last, and "Pay" is where "Buy" was. What buys or pays can't be pressed for
-  the card's first 0.9 seconds in view, and is drawn waiting so long, so nobody pays by pressing twice in haste.
+  the card's first 0.9 seconds in view, and is drawn waiting so long, so nobody pays by pressing twice in haste. Where the price or the
+  question changes while the card is up, the 0.9 seconds begin again, and so does the question's minute.
 - **Where:** in a headset 1.1 m ahead on the way to the thing, however far that is, to the side of the hand `free` names, clear of
   the thing, with buttons 7 cm high. `clear: (at) => boolean` says where a spot is free: with a wall there it opens on the other side
   or nearer, and over the thing where neither side is free. It is turned to them as it opens and stays there. Close a panel

@@ -555,4 +555,122 @@ describe("pressing it", () => {
     for (const hit of [`${p.id}:body#a`, `${p.id}:body#a`, `${p.id}:body#b`, null]) panels.aim(hit);
     expect(told).toEqual(["a", null]);
   });
+
+  it("puts the thing's sign back when a question goes straight to the wrist", () => {
+    const s = stand(true, { clear: (at) => Math.abs(Math.abs(at.x) - 0.5) > 0.06 || at.z > 1.7, wrist: () => {} });
+    s.open({ is: "pay", asks });
+    expect(s.card.showing).toBeNull();
+    expect(s.sign.object.visible).toBe(true);
+  });
+
+  it("waits anew before Pay when the question itself changes", () => {
+    const s = stand();
+    s.open({ is: "pay", asks });
+    s.wait(BUY_CARD.waits + 10);
+    s.card.show({ is: "pay", asks: { ...asks, total: "You pay 90,000 sats", yes: "Pay 90,000 sats" } });
+    s.press(s.rayAt("pay"));
+    expect(s.went).toEqual([]);
+  });
+
+  it("answers no for a question given up for another thing's card", () => {
+    const s = stand();
+    s.open({ is: "pay", asks });
+    s.card.open({ ...thing, name: "Lantern" }, new THREE.Vector3(1, 1, 0), { is: "sale" }, () => {});
+    expect(s.went).toEqual(["no"]);
+  });
+
+  it("answers no for a question at the wrist when another thing's question comes", () => {
+    const put: BuyAtWrist[] = [];
+    const s = stand(true, { wrist: (q) => void put.push(q) });
+    s.card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "pay", asks }, (p) => void s.went.push(p), { wrist: true });
+    s.wait(BUY_CARD.waits + 10);
+    s.card.open({ ...thing, name: "Lantern" }, new THREE.Vector3(1, 1, 0), { is: "pay", asks: { ...asks, title: "Lantern" } }, () => {});
+    expect([s.card.showing, put[0]!.ready(), s.went.join()]).toEqual(["pay", false, "no"]);
+  });
+
+  it("waits anew before Buy as the price changes, and not as anything else does", () => {
+    const s = stand();
+    s.open({ is: "sale" });
+    s.wait(BUY_CARD.waits);
+    const again = (t: BuyThing) => s.card.open(t, new THREE.Vector3(0, 1.2, 0), { is: "sale" }, (p) => void s.went.push(p));
+    again({ ...thing, words: "It turns." });
+    s.press(s.rayAt("buy"));
+    expect(s.went).toEqual(["buy"]);
+    again({ ...thing, price: "90,000 sats" });
+    s.press(s.rayAt("buy"));
+    expect(s.went).toEqual(["buy"]);
+    s.wait(BUY_CARD.waits);
+    s.press(s.rayAt("buy"));
+    expect(s.went).toEqual(["buy", "buy"]);
+  });
+
+  it("gives a changed question its whole minute", () => {
+    const s = stand();
+    s.open({ is: "pay", asks });
+    s.wait(50_000);
+    s.card.show({ is: "pay", asks: { ...asks, total: "You pay 950 sats", yes: "Pay 950 sats" } });
+    s.wait(50_000);
+    expect(s.card.showing).toBe("pay");
+    s.wait(10_000);
+    expect([s.card.showing, s.went]).toEqual(["ran-out", ["ran-out"]]);
+  });
+
+  it("never turns an answer into a no: neither what is under way, nor a yes nobody took up yet", () => {
+    const lantern = (s: ReturnType<typeof stand>) => s.card.open({ ...thing, name: "Lantern" }, new THREE.Vector3(1, 1, 0), { is: "sale" }, () => {});
+    for (const now of [{ is: "paying" }, { is: "paid", then: "In your hand" }, { is: "no-answer" }, { is: "looking" }, { is: "yours", where: "In your hand" }] as BuyShow[]) {
+      const s = stand();
+      s.open({ is: "pay", asks });
+      s.wait(BUY_CARD.waits);
+      s.press(s.rayAt("pay"));
+      s.card.show(now);
+      lantern(s);
+      expect([now.is, ...s.went]).toEqual([now.is, "pay"]);
+    }
+    let flat = false;
+    const s = stand(true, { flat: () => flat, wrist: () => expect.fail("it was answered") });
+    s.open({ is: "pay", asks });
+    s.wait(BUY_CARD.waits);
+    const pay = s.rayAt("pay");
+    s.press(pay);
+    s.press(pay);
+    s.camera.position.z = 20;
+    s.wait(BUY_CARD.lasts);
+    flat = true;
+    s.wait(16);
+    lantern(s);
+    expect(s.went).toEqual(["pay"]);
+  });
+
+  it("keeps a question at the wrist by another thing's card, until they buy that one", () => {
+    const put: BuyAtWrist[] = [];
+    const s = stand(true, { wrist: (q) => void put.push(q) });
+    const at = new THREE.Vector3(0.4, 1.2, 0);
+    s.card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "pay", asks }, (p) => void s.went.push(p), { wrist: true });
+    s.card.open({ ...thing, name: "Lantern" }, at, { is: "sale" }, (p) => void s.went.push(`${p}` as BuyPress, "look"));
+    s.wait(BUY_CARD.waits);
+    expect([s.card.showing, put[0]!.ready(), s.went]).toEqual(["sale", true, []]);
+    s.press(s.rayAt("buy"));
+    // The first is refused before the second is asked for.
+    expect([put[0]!.ready(), put[0]!.answer("pay"), s.went]).toEqual([false, false, ["no", "buy", "look"]]);
+  });
+
+  it("keeps the next card, whatever the page of the one before does as it hears no", () => {
+    const s = stand();
+    s.card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "pay", asks }, (p) => {
+      s.went.push(p);
+      s.card.close();
+      s.card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "sale" }, () => {});
+    });
+    s.card.open({ ...thing, name: "Lantern" }, new THREE.Vector3(1, 1, 0), { is: "pay", asks: { ...asks, title: "Lantern" } }, () => {});
+    expect([s.went, s.card.showing, s.panels.list().length]).toEqual([["no"], "pay", 1]);
+  });
+
+  it("goes on with one question for the same thing, at the wrist and back on the card", () => {
+    const put: BuyAtWrist[] = [];
+    const s = stand(true, { wrist: (q) => void put.push(q) });
+    s.card.open(thing, new THREE.Vector3(0, 1.2, 0), { is: "pay", asks }, (p) => void s.went.push(p), { wrist: true });
+    s.wait(BUY_CARD.waits);
+    s.open({ is: "pay", asks });
+    expect([s.card.showing, put[0]!.ready(), s.went]).toEqual(["pay", false, []]);
+  });
 });
