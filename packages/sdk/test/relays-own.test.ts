@@ -33,6 +33,8 @@ interface Relay {
   /** Answers a note with OK false "restricted:" (a paid relay), or takes nothing at all ("full"). */
   writeClosed?: boolean;
   full?: boolean;
+  /** Takes no record with this id: its author deleted it there. */
+  blocks?: string;
 }
 const matches = (e: NostrEvent, f: Filter) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey));
 
@@ -63,6 +65,7 @@ const net = (relays: Record<string, Relay>) => {
         n.sent.push({ url, id: event.id });
         const r = relays[url];
         if (!r || r.down || r.full) said[url] = "timeout";
+        else if (r.blocks === event.id) said[url] = "rejected: blocked: deleted by its author";
         else if (r.writeClosed) said[url] = "rejected: restricted: a paid relay";
         else {
           if (!r.kept.some((e) => e.id === event.id)) r.kept.push(event);
@@ -90,6 +93,7 @@ const bagOn = (n: ReturnType<typeof net>, o: { hand?: boolean } = {}) =>
   createBag({ me: () => me, ...(o.hand ? { hand: hand() } : {}), relays: USUAL, storage: memory(), now: clock, query: n.query, publish: n.publish });
 
 beforeEach(() => forgetRelays());
+afterEach(() => vi.unstubAllGlobals());
 
 describe("a look for a visitor's own bag", () => {
   it("is never 'empty' where nobody answered: it couldn't be looked for", async () => {
@@ -239,6 +243,40 @@ describe("a visitor's own bag, sent", () => {
     const sent = n.sent.at(-1)!.id;
     expect(USUAL.filter((u) => n.has(u, sent)).length).toBeGreaterThanOrEqual(RELAY_PICK.usual);
     expect(mine.filter((u) => n.has(u, sent)).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("is offered no more to a relay that blocked that very record, also days later, and a newer one goes there", async () => {
+    const store = memory();
+    vi.stubGlobal("localStorage", store);
+    const mine = own(4);
+    const bag = bagNote([LANTERN]);
+    const n = net(all([...USUAL, ...mine], { [USUAL[0]!]: { kept: [listNote(mine)] }, [mine[0]!]: { kept: [bag] }, [mine[1]!]: { blocks: bag.id } }));
+    const look = async () => {
+      await bagOn(n).load();
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    const offered = (id: string) => n.sent.filter((s) => s.url === mine[1] && s.id === id).length;
+    await look();
+    expect(offered(bag.id)).toBe(1);
+    // It isn't a relay that fails: nothing is held against it.
+    const notes = JSON.parse(store.getItem("nswp:relays") ?? "{}") as Record<string, { ok: number; failed: number }>;
+    expect(notes[mine[2]!]!.ok).toBeGreaterThan(0);
+    expect(notes[mine[1]!]?.failed ?? 0).toBe(0);
+    expect(JSON.parse(store.getItem("nswp:relays:blocked")!)).toHaveProperty([`${mine[1]} ${bag.id}`]);
+    for (let day = 0; day < 4; day++) {
+      T += 25 * 3600 * 1000;
+      await look();
+    }
+    expect(offered(bag.id)).toBe(1);
+    // Another that lacks it is still given it, once a day.
+    n.relays[mine[2]!]!.kept = [];
+    T += 25 * 3600 * 1000;
+    await look();
+    expect(n.has(mine[2]!, bag.id)).toBe(true);
+    const newer = bagNote([LANTERN, BOOK], T / 1000 - 50);
+    n.relays[mine[0]!]!.kept = [newer];
+    await look();
+    expect(n.has(mine[1]!, newer.id)).toBe(true);
   });
 
   it("is put back on the relays of theirs that answered without it", async () => {

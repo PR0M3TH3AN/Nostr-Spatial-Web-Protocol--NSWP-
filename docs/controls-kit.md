@@ -1830,7 +1830,10 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
   again later. The Bag says "Only 1 relay has it so far" and sends it again
   at the next look. **And a visitor's own newest note is put back** on the
   relays that answered a look without it: their own first, then the usual
-  ones, up to six a look (`RELAY_PICK.mend`), each once a day. So it can
+  ones, up to six a look (`RELAY_PICK.mend`), each once a day. A relay that
+  answers "blocked:" to it, as one does for a record its author deleted
+  there, isn't sent that record again by this device, and the answer isn't
+  counted against the relay. So it can
   reach more usual relays than `RELAY_PICK.usual` says for a send: a
   reader without their list looks there.
 - **A person's own note always reaches at least one usual relay too**

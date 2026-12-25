@@ -206,6 +206,37 @@ const mended = (): Record<string, number> => {
   }
 };
 
+/**
+ * What a relay said it won't have, "blocked:" (NIP-01), and when: one it was asked to delete, above all. That very
+ * record is never put back there from this device again. A newer one has an id of its own, and goes like any other.
+ */
+const BLOCKED_KEY = "nswp:relays:blocked";
+const BLOCKED_KEPT = 300;
+let blockedHere: Record<string, number> = {};
+const blockedThere = (): Record<string, number> => {
+  try {
+    const kept = JSON.parse(globalThis.localStorage?.getItem(BLOCKED_KEY) ?? "null") as unknown;
+    return kept && typeof kept === "object" && !Array.isArray(kept) ? (kept as Record<string, number>) : blockedHere;
+  } catch {
+    return blockedHere;
+  }
+};
+const saidBlocked = (said: string) => /^rejected: blocked:/.test(said);
+/** Keep what was refused so, and give the rest of the answers: such a no is about the record, and not the relay. */
+const keepBlocked = (id: string, said: Record<string, string>, at: number): Record<string, string> => {
+  const no = Object.keys(said).filter((url) => saidBlocked(said[url]!));
+  if (!no.length) return said;
+  const all = { ...blockedThere(), ...Object.fromEntries(no.map((url) => [`${url} ${id}`, at])) };
+  // The newest are kept, where there are ever so many.
+  blockedHere = Object.fromEntries(Object.entries(all).sort((x, y) => y[1] - x[1]).slice(0, BLOCKED_KEPT));
+  try {
+    globalThis.localStorage?.setItem(BLOCKED_KEY, JSON.stringify(blockedHere));
+  } catch {
+    /* a private window: for this page only */
+  }
+  return Object.fromEntries(Object.entries(said).filter(([, s]) => !saidBlocked(s)));
+};
+
 type Asked = { said: string; ids: Set<string> };
 /** A relay that answered a question with CLOSED asking for a sign-in or a payment: it won't be read by this visitor. */
 const refusedReading = (said: string) => /^closed: (auth-required|restricted):/.test(said);
@@ -237,7 +268,7 @@ const newest = (events: NostrEvent[]): NostrEvent | null => events.slice().sort(
 
 /**
  * Put a note back on the relays that answered to the end without it: at most `RELAY_PICK.mend`, each at most once a
- * day for that note. Already signed: nothing new is signed. Not waited for.
+ * day for that note, and never one that said "blocked:" to it. Already signed: nothing new is signed. Not waited for.
  */
 const putBack = (note: NostrEvent, asked: Map<string, Asked>, o: { publish?: typeof publishEvent; now: () => number; first?: string[] }) => {
   // Outside a browser, only by what the caller handed in: a script or a test reaches no relay by this.
@@ -246,9 +277,10 @@ const putBack = (note: NostrEvent, asked: Map<string, Asked>, o: { publish?: typ
   // (sendWell keeps to that), and putting it back elsewhere would undo it.
   if (note.kind === WRAP_KIND) return;
   const done = mended();
+  const blocked = blockedThere();
   const at = o.now();
   const missing = [...asked.entries()]
-    .filter(([url, a]) => a.said === "eose" && !a.ids.has(note.id) && !(at - (done[`${url} ${note.id}`] ?? -Infinity) < MENDED_FOR_MS))
+    .filter(([url, a]) => a.said === "eose" && !a.ids.has(note.id) && !(`${url} ${note.id}` in blocked) && !(at - (done[`${url} ${note.id}`] ?? -Infinity) < MENDED_FOR_MS))
     .map(([url]) => url);
   // Their own relays first, then the usual ones.
   const ownFirst = [...missing.filter((u) => o.first?.includes(u)), ...missing.filter((u) => !o.first?.includes(u))];
@@ -263,7 +295,7 @@ const putBack = (note: NostrEvent, asked: Map<string, Asked>, o: { publish?: typ
     /* a private window: for this page only */
   }
   void (o.publish ?? publishEvent)(to, note)
-    .then((sent) => learnFrom(sent.relays, o.now()))
+    .then((sent) => learnFrom(keepBlocked(note.id, sent.relays, o.now()), o.now()))
     .catch(() => null);
 };
 
@@ -709,6 +741,7 @@ export function forgetRelays(): void {
   notes = {};
   lists.clear();
   mendedHere = {};
+  blockedHere = {};
   silentHere = {};
   found = null;
   discoveryMiss = createNoAnswer(() => discoveryNow());
@@ -718,6 +751,7 @@ export function forgetRelays(): void {
     globalThis.localStorage?.removeItem(KEY);
     globalThis.localStorage?.removeItem(LIST_KEY);
     globalThis.localStorage?.removeItem(MENDED_KEY);
+    globalThis.localStorage?.removeItem(BLOCKED_KEY);
     globalThis.localStorage?.removeItem(SILENT_KEY);
   } catch {
     /* nothing kept */
