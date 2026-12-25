@@ -19,7 +19,40 @@ const pictures = ((window as unknown as { previews: string[] }).previews ?? []).
 });
 let gates: PortalGate[] = [];
 
-async function stand(o: { worlds: number; say?: string; fov?: number; yaw?: number; from?: readonly [number, number] }) {
+/** Somebody at dusk in front of a town's lights, taller than wide as a phone takes it. Nobody: drawn here. */
+function madeUpPhoto(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [600, 800];
+  const g = c.getContext("2d")!;
+  const shade = (x: number, y: number, r: number, ...stops: string[]) => {
+    const s = g.createRadialGradient(x, y, 0, x, y, r);
+    stops.forEach((v, i) => s.addColorStop(i / (stops.length - 1), v));
+    return s;
+  };
+  const sky = g.createLinearGradient(0, 0, 0, 800);
+  ["#2b3557", "#7a5a78", "#e2976b", "#5b3b3f"].forEach((v, i) => sky.addColorStop(i / 3, v));
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 600, 800);
+  for (let i = 0; i < 40; i++) {
+    const [x, y, r] = [(i * 197) % 600, 300 + ((i * 131) % 380), 14 + ((i * 37) % 34)];
+    g.fillStyle = shade(x, y, r, `hsla(${20 + ((i * 53) % 40)},90%,72%,.55)`, `hsla(35,90%,70%,.35)`, "hsla(35,90%,70%,0)");
+    g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  g.filter = "blur(3px)";
+  const oval = (x: number, y: number, w: number, h: number, fill: string | CanvasGradient) => ((g.fillStyle = fill), g.beginPath(), g.ellipse(x, y, w, h, 0, 0, Math.PI * 2), g.fill());
+  oval(300, 360, 150, 185, "#2a1a17"); // hair
+  oval(300, 830, 270, 230, shade(230, 700, 330, "#3d6b72", "#1d3a43")); // coat
+  oval(300, 560, 58, 90, "#a86f55"); // neck
+  oval(300, 400, 108, 140, shade(250, 370, 210, "#efb891", "#c98a69", "#8d5a48")); // face
+  oval(300, 285, 128, 62, "#2a1a17"); // fringe
+  for (const x of [258, 342]) oval(x, 395, 11, 7, "#2b1c1a"), oval(x, 372, 22, 4, "#3a2420");
+  oval(302, 440, 13, 9, "#b87459");
+  oval(300, 480, 32, 9, "#a34f48");
+  g.filter = "none";
+  return c;
+}
+
+async function stand(o: { worlds: number; say?: string; fov?: number; yaw?: number; called?: string; photo?: boolean; from?: readonly [number, number] }) {
   renderer.setPixelRatio(devicePixelRatio);
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
@@ -28,7 +61,7 @@ async function stand(o: { worlds: number; say?: string; fov?: number; yaw?: numb
   const scene = new THREE.Scene();
   const read = parseLayoutEvent(buildLayoutEvent({ d: "public-home", worlds: "on", room: { template: "foyer", color: "#101622", accent: "#62c8d8" } }));
   if (!read.ok) throw new Error(JSON.stringify(read.errors));
-  const home = createHome(read.value, { nameplate: { name: "Ada", key: "ad".repeat(32), about: "I build small places to walk through at night. Most of them have water." } });
+  const home = createHome(read.value, { nameplate: { name: o.called ?? "Ada", key: "ad".repeat(32), ...(o.photo ? { picture: madeUpPhoto() } : {}), about: "I build small places to walk through at night. Most of them have water." } });
   scene.add(home.group);
   if (o.say) home.say(o.say);
   // Which world stands where is the core's to say; the way back has its place, and the list its own.
@@ -64,6 +97,11 @@ async function stand(o: { worlds: number; say?: string; fov?: number; yaw?: numb
     });
   }).map(([, n]) => n);
   const m = new THREE.Vector3(place[0], 1.4, place[2]).project(camera);
-  return { mainSeen: m.z < 1 && Math.abs(m.x) < 1, whole, list: got.list, words: !!home.group.getObjectByName("hall-words") };
+  // The name over the doors, whole in the view and clear of their openings.
+  const plate = home.group.getObjectByName("nameplate") as THREE.Mesh<THREE.PlaneGeometry>;
+  const { width: w, height: h } = plate.geometry.parameters;
+  const corners = [-w / 2, w / 2].flatMap((x) => [-h / 2, h / 2].map((y) => plate.localToWorld(new THREE.Vector3(x, y, 0)).project(camera)));
+  const plateWhole = corners.every((v) => Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1);
+  return { plateWhole, mainSeen: m.z < 1 && Math.abs(m.x) < 1, whole, list: got.list, words: !!home.group.getObjectByName("hall-words") };
 }
 (window as unknown as { trial: unknown }).trial = { stand };

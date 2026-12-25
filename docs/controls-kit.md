@@ -989,7 +989,9 @@ setPageTalk(layout.talk ?? null);
   first three doors whole. A door found later stands with `home.stand` at any
   time; nothing already standing moves.
 - **`nameplate`** is over the doors: the name on one line, `about` on two at
-  most, and a round picture. The page fetches the picture by the rule for
+  most, and a round picture. A long name is written smaller, never smaller than
+  a door's name, and then cut. A picture that isn't square is cut from its
+  middle. The page fetches the picture by the rule for
   pictures of people (`loadPicture`), and hands it over drawn. With none, the
   mark of `key` stands there
   ([NSWP-05](../protocol/05-looks.md), "The mark").

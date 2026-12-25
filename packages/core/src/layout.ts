@@ -67,8 +67,8 @@ export const FOYER = {
   list: 3,
   /** The least between two doors' middles, in metres. */
   apart: 2.5,
-  /** The name on the back wall: its middle's height, and how wide and high it may be. */
-  nameplate: { y: 4.42, wide: 8, high: 1 },
+  /** The name on the back wall: how high its lower edge hangs, clear of the doors' names, and how wide it may be: whole on an upright phone. */
+  nameplate: { foot: 3.95, wide: 7.4 },
 } as const;
 
 export type RoomTemplate = (typeof ROOM_TEMPLATES)[number];

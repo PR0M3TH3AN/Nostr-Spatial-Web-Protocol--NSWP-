@@ -15,8 +15,12 @@ export interface NameplateSays {
   key?: string;
 }
 
-/** The plate's picture: dots to a metre, and where things stand on it. */
-const PLATE = { dots: 200, pad: 26, face: 150, name: 84, about: 42, line: 50 } as const;
+/**
+ * The plate's picture: dots to a metre, and where things stand on it. Read from `FOYER.arrive`: the name is the largest
+ * thing on the wall, and never smaller than a door's far name there (`nameLeast`); the words beside it are about 15
+ * points tall on an upright phone.
+ */
+const PLATE = { dots: 200, pad: 30, face: 200, name: 116, nameLeast: 70, nameLine: 1.15, about: 54, line: 64 } as const;
 const FONT = "system-ui, sans-serif";
 
 /** Words on at most `most` lines, the last cut with "…". */
@@ -80,22 +84,49 @@ export function createHallWords(words: string, o: { color?: string } = {}): { ob
   return { object, dispose: () => (object.removeFromParent(), plane.dispose(), material.dispose(), map.dispose()) };
 }
 
+/** The plate laid out in its own dots: how large the name is, the lines, where they stand, and the plate's size. */
+export function layPlate(says: NameplateSays, measure: (font: string, s: string) => number) {
+  const face = says.picture || says.key ? PLATE.face + PLATE.pad : 0;
+  const room = Math.round(FOYER.nameplate.wide * PLATE.dots) - 2 * PLATE.pad - face;
+  const nameFont = (size: number) => `bold ${size}px ${FONT}`;
+  const aboutFont = `${PLATE.about}px ${FONT}`;
+  const words = says.name.replace(/\s+/g, " ").trim();
+  // A long name is smaller, never smaller than its doors' names, and only then cut.
+  let size: number = PLATE.name;
+  while (size > PLATE.nameLeast && measure(nameFont(size), words) > room) size -= 2;
+  const name = plateLines(words, 1, room, (s) => measure(nameFont(size), s));
+  const about = plateLines(says.about ?? "", 2, room, (s) => measure(aboutFont, s));
+  const wide = Math.ceil(Math.max(1, ...name.map((l) => measure(nameFont(size), l)), ...about.map((l) => measure(aboutFont, l))));
+  const tall = Math.round(size * PLATE.nameLine) + about.length * PLATE.line;
+  const high = Math.max(tall, face ? PLATE.face : 0) + 2 * PLATE.pad;
+  const top = (high - tall) / 2;
+  return {
+    size, name, about, nameFont: nameFont(size), aboutFont, high,
+    wide: wide + 2 * PLATE.pad + face,
+    x: PLATE.pad + face,
+    nameY: top + (size * PLATE.nameLine) / 2,
+    aboutY: about.map((_, i) => top + size * PLATE.nameLine + (i + 0.5) * PLATE.line),
+  };
+}
+
+/** The square a round picture shows: cut from the middle, so a wide or a tall one is never squeezed. */
+export function middleSquare(wide: number, high: number): { x: number; y: number; side: number } {
+  const side = Math.min(wide, high);
+  return { x: (wide - side) / 2, y: (high - side) / 2, side };
+}
+
+const sizeOf = (p: CanvasImageSource): [number, number] => {
+  const o = p as { naturalWidth?: number; naturalHeight?: number; videoWidth?: number; videoHeight?: number; displayWidth?: number; displayHeight?: number; width?: unknown; height?: unknown };
+  const n = (v: unknown) => (typeof v === "number" ? v : 0);
+  return [o.naturalWidth || o.videoWidth || o.displayWidth || n(o.width), o.naturalHeight || o.videoHeight || o.displayHeight || n(o.height)];
+};
+
 export function createNameplate(says: NameplateSays, o: { color?: string } = {}): { object: THREE.Mesh; dispose(): void } {
   const canvas = document.createElement("canvas");
   const g = canvas.getContext("2d")!;
-  const H = Math.round(FOYER.nameplate.high * PLATE.dots);
-  const most = Math.round(FOYER.nameplate.wide * PLATE.dots);
-  const face = says.picture || says.key ? PLATE.face + PLATE.pad : 0;
-  const room = most - 2 * PLATE.pad - face;
-  const measure = (font: string) => (s: string) => ((g.font = font), g.measureText(s).width);
-  const nameFont = `bold ${PLATE.name}px ${FONT}`;
-  const aboutFont = `${PLATE.about}px ${FONT}`;
-  const name = plateLines(says.name, 1, room, measure(nameFont));
-  // As wide as its name, and at least a hand's few words: so a short name isn't lost on a wide plate.
-  const least = Math.max(700, ...name.map(measure(nameFont)));
-  const about = plateLines(says.about ?? "", 2, Math.min(room, Math.max(least, 1060)), measure(aboutFont));
-  const wide = Math.ceil(Math.max(...name.map(measure(nameFont)), ...about.map(measure(aboutFont)), 1));
-  canvas.width = wide + 2 * PLATE.pad + face;
+  const at = layPlate(says, (font, s) => ((g.font = font), g.measureText(s).width));
+  const H = at.high;
+  canvas.width = at.wide;
   canvas.height = H;
   g.fillStyle = "rgba(10,12,18,0.82)";
   g.beginPath();
@@ -106,7 +137,9 @@ export function createNameplate(says: NameplateSays, o: { color?: string } = {})
     g.beginPath();
     g.arc(PLATE.pad + PLATE.face / 2, H / 2, PLATE.face / 2, 0, Math.PI * 2);
     g.clip();
-    g.drawImage(says.picture, PLATE.pad, H / 2 - PLATE.face / 2, PLATE.face, PLATE.face);
+    const [w, h] = sizeOf(says.picture);
+    const from = middleSquare(w || 1, h || 1);
+    if (w && h) g.drawImage(says.picture, from.x, from.y, from.side, from.side, PLATE.pad, H / 2 - PLATE.face / 2, PLATE.face, PLATE.face);
     g.restore();
   } else if (says.key) {
     // Every renderer draws the same five by five cells from the same key, so it is the mark they wear in a room too.
@@ -115,23 +148,17 @@ export function createNameplate(says: NameplateSays, o: { color?: string } = {})
     g.arc(PLATE.pad + PLATE.face / 2, H / 2, PLATE.face / 2, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = o.color ?? "#f2f3f6";
-    const cell = 18;
+    const cell = 24;
     const from = [PLATE.pad + PLATE.face / 2 - 2.5 * cell, H / 2 - 2.5 * cell] as const;
     markGrid(markFor(says.key)).forEach((row, r) => row.forEach((on, c) => on && g.fillRect(from[0] + c * cell, from[1] + r * cell, cell, cell)));
   }
   g.fillStyle = o.color ?? "#f2f3f6";
   g.textBaseline = "middle";
-  const tall = PLATE.name + about.length * PLATE.line;
-  let y = (H - tall) / 2 + PLATE.name / 2;
-  g.font = nameFont;
-  for (const l of name) g.fillText(l, PLATE.pad + face, y);
-  y += PLATE.name / 2 + PLATE.line / 2;
-  g.font = aboutFont;
-  g.globalAlpha = 0.86;
-  for (const l of about) {
-    g.fillText(l, PLATE.pad + face, y);
-    y += PLATE.line;
-  }
+  g.font = at.nameFont;
+  for (const l of at.name) g.fillText(l, at.x, at.nameY);
+  g.font = at.aboutFont;
+  g.globalAlpha = 0.9;
+  at.about.forEach((l, i) => g.fillText(l, at.x, at.aboutY[i]!));
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -139,6 +166,6 @@ export function createNameplate(says: NameplateSays, o: { color?: string } = {})
   const plane = new THREE.PlaneGeometry(canvas.width / PLATE.dots, H / PLATE.dots);
   const object = new THREE.Mesh(plane, material);
   object.name = "nameplate";
-  object.position.set(0, FOYER.nameplate.y, FOYER.back + 0.17);
+  object.position.set(0, FOYER.nameplate.foot + H / PLATE.dots / 2, FOYER.back + 0.17);
   return { object, dispose: () => (object.removeFromParent(), plane.dispose(), material.dispose(), map.dispose()) };
 }

@@ -44,7 +44,7 @@ along -Z.
 Every renderer draws these. A home made only of them is light and safe to
 open anywhere, since nothing is fetched but pictures named by hash.
 
-| Templates | `hall` (three walls, open towards the visitor), `open` (no walls), `foyer` (a wider hall for a Home people visit, below) |
+| Templates | `hall` (three walls, open towards the visitor), `open` (no walls), `foyer` (a hall for a Home people visit, below) |
 |---|---|
 
 | Item | Takes |

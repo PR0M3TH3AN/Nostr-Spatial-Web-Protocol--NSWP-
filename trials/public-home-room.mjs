@@ -1,5 +1,5 @@
 // A Home people visit, as they arrive in it (FOYER in packages/core/src/layout.ts, nameplate.ts): on an upright phone, at
-// a desk and as one eye of a Quest 3 sees it, with no world, one, three, ten and more than there are places. Pictures to
+// a desk and as one eye of a Quest 3 sees it, with no world, one, three, ten and more than there are places, and with a photo and a long name. Pictures to
 // SHOTS/public-home-room/, to look at; and which doors are whole in the view, and where the way back stands.
 //
 // Real: the kit's room, doors, sky and name from this checkout's source, in a real Chrome. Made up: the worlds and the name.
@@ -24,6 +24,7 @@ const LOOKS = [
   { name: "3", worlds: 3 },
   { name: "10", worlds: 10 },
   { name: "more", worlds: 14 },
+  { name: "photo", worlds: 3, photo: true, called: "Adelheid Wintergarten-Lindholm" },
 ];
 setTimeout(() => (console.error("public-home-room: out of time"), process.exit(2)), 170_000).unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(process.env.GPU ? ["--use-angle=vulkan", "--enable-gpu"] : SOFTWARE)] });
@@ -63,6 +64,7 @@ for (const form of ["phone", "narrow", "desk", "headset"]) {
   const is = (look) => seen[`${form}-${look}`];
   if (!is("none").words || is("1").words) bad.push(`${form}: the sentence stands while there is no first door, and goes with it`);
   if (is("more").list !== 3 || is("10").list !== null) bad.push(`${form}: the door to all of them, from the eleventh world on`);
+  for (const l of LOOKS) if (!is(l.name).plateWhole) bad.push(`${form}-${l.name}: the name over the doors is whole on arriving`);
   if (![1, 2, 3].every((n) => is("more").whole.includes(n))) bad.push(`${form}: the first three doors are whole on arriving`);
 }
 if (bad.length) (console.error(bad.join("\n")), process.exit(1));
