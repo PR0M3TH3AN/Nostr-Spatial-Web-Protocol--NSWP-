@@ -22167,7 +22167,7 @@ ${e.o.says}`;
         });
       }
       buyRow = row;
-      row.working(`Asking ${askedName(gate2.host)}\u2026`, `${offer.name}: ${offer.words}`);
+      if (row.working(`Asking ${askedName(gate2.host)}\u2026`, `${offer.name}: ${offer.words}`)) controls2.say(`${gate2.host} is asking: ${offer.name}, ${offer.words}. Say yes there, and the way opens.`);
       vrOrAside(
         controls2,
         "buy",

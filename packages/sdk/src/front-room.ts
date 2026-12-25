@@ -957,8 +957,8 @@ export function addGateControls(
       });
     }
     buyRow = row;
-    // Not said as well where the row isn't in sight: what is being asked, and where, is said right after it.
-    row.working(`Asking ${askedName(gate.host)}…`, `${offer.name}: ${offer.words}`);
+    // Where the row isn't in sight to show it, the line says who asks, and for what.
+    if (row.working(`Asking ${askedName(gate.host)}…`, `${offer.name}: ${offer.words}`)) controls.say(`${gate.host} is asking: ${offer.name}, ${offer.words}. Say yes there, and the way opens.`);
     // Buying is BitLogin's own screen to ask: in a headset, out of VR for a moment for it (ui/vr-aside.ts), unless the
     // visitor chose BitLogin inside VR for buying: then its question is drawn here (ui/vr-way.ts).
     vrOrAside(

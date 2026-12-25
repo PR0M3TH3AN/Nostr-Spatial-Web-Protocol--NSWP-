@@ -36,7 +36,7 @@ vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("fetch", undefined);
 beforeEach(() => {
   tip.mockClear();
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 });
 afterEach(() => vi.useRealTimers());
 afterAll(() => vi.unstubAllGlobals());
@@ -83,6 +83,10 @@ describe("a tip whose window was closed with nothing said", () => {
 
   it("offers Look again, which opens their wallet, and only then an amount", async () => {
     const w = await closed(new Promise(() => {}));
+    // A button that has just come up under a finger takes no press for 0.9 s.
+    await w.press("world-tip");
+    expect(w.row("world-tip")!.label).toBe(UNKNOWN);
+    await vi.advanceTimersByTimeAsync(900);
     const wallet = vi.fn();
     w.c.add({ id: "wallet", section: "you", label: "Wallet", act: wallet });
     await w.press("world-tip");
@@ -95,6 +99,10 @@ describe("a tip whose window was closed with nothing said", () => {
 
   it("says where to look where this page can't show their wallet", async () => {
     const w = await closed(new Promise(() => {}));
+    // A button that has just come up under a finger takes no press for 0.9 s.
+    await w.press("world-tip");
+    expect(w.row("world-tip")!.label).toBe(UNKNOWN);
+    await vi.advanceTimersByTimeAsync(900);
     await w.press("world-tip");
     expect(w.said.at(-1)).toMatch(/^Look in your wallet at .+: it shows whether the tip went\.$/);
   });
@@ -104,7 +112,8 @@ describe("a tip whose window was closed with nothing said", () => {
     const w = await closed(new Promise((ok) => (hear = ok)));
     hear({ is: "paid", preimage: null, proven: false });
     await settle();
-    expect(w.said.at(-1)).toBe("21 sats went to this world.");
+    expect([w.said.at(-1), w.row("world-tip")!.now?.is]).toEqual(["21 sats went to this world.", "done"]);
+    await vi.advanceTimersByTimeAsync(4000);
     expect(w.row("world-tip")!.label).toBe("Tip this world");
   });
 });
