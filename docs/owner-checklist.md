@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-24, 12:42 UTC. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-25, 02:05 UTC. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -181,6 +181,11 @@ You never type an address on the Quest: each step names the menu or button.
   a small update of its own; from then on sellers get 92% of the price, and the seller's form says so. Not live yet.
 - [x] **10. Seven early orders of 100 sats: your own tests, or real buyers?** Answered on 2026-12-24: most likely your tests. The matter is
   closed, the records are kept, and nothing is sent back.
+
+- [ ] **11. The buying and tipping mockup:** is this how buying and tipping should feel? Yes, or what would you change. No screen of buying is
+  built before you say.
+- [ ] **12. Comments from the Forge to your agent sessions:** may the BitAgents helper be updated and restarted on both your computers, with comments
+  switched on? The Forge's next update waits for it until 11:15 on 25 December, then goes out with comments as they are today.
 
 ## Not ready yet, nothing to do
 
