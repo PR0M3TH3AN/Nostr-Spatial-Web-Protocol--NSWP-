@@ -9,6 +9,7 @@ import { orchard } from "./orchard.mjs";
 import { createHash } from "node:crypto";
 import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampBuild, stampPage, buildWorldEvent } from "@nswp/core";
 import { build } from "esbuild";
+import { CHUNK, keepForGood, PREVIEW } from "./kept-for-good.mjs";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,17 +36,19 @@ mkdirSync(out, { recursive: true });
 // Same-origin, content-addressed benchmark. Build once, load only on demand.
 // Bundle the pure recipe path so the standard node build needs no TS loader.
 const benchmark=await build({stdin:{resolveDir:dir,contents:
-  'export {doorDetails} from "./src/door-details.ts"; export {stressWorld640} from "./src/stress640.ts"; export {palmBay} from "./src/palm-bay.ts"; export {testMaps} from "./src/test-maps.ts"; export {split,branches,TREE,LAYERED} from "./src/release-codec.ts"; export {thumbnail} from "./src/library.ts"; export {stateRoot} from "./src/voxel/recipe.ts";'},
+  'export {doorDetails} from "./src/door-details.ts"; export {stressWorld640} from "./src/stress640.ts"; export {palmBay} from "./src/palm-bay.ts"; export {crowded,crowdedMap} from "./src/crowded.ts"; export {testMaps} from "./src/test-maps.ts"; export {split,branches,TREE,LAYERED} from "./src/release-codec.ts"; export {thumbnail} from "./src/library.ts"; export {stateRoot} from "./src/voxel/recipe.ts";'},
   bundle:true,platform:"node",format:"esm",write:false,external:["@nswp/core"]});
 const moduleFile=join(out,"benchmark.mjs");
 writeFileSync(moduleFile,benchmark.outputFiles[0].text);
-const {doorDetails,stressWorld640,palmBay,testMaps,split,branches,TREE,LAYERED,thumbnail,stateRoot}=await import(moduleFile);
+const {doorDetails,stressWorld640,palmBay,crowded,crowdedMap,testMaps,split,branches,TREE,LAYERED,thumbnail,stateRoot}=await import(moduleFile);
 rmSync(moduleFile);
 // Keep the baseline out of app.js. A change here requires remeasuring both devices.
 const tarn=JSON.parse(readFileSync(join(dir,"lantern-tarn.json"),"utf8"));
 if(await stateRoot(tarn)!=="c3aa7dc67d1d4eba604d8463dab2162c1715d13cef5a8908d72e1fc5f36cf0bf")
   throw Error("Lantern Tarn changed. Verify the new benchmark baseline.");
 writeFileSync(join(out,"lantern-tarn.json"),JSON.stringify(tarn));
+// The sculpting test's second map (src/crowded.ts). test/crowded.test.ts holds it to one hash.
+writeFileSync(join(out,crowdedMap+".json"),JSON.stringify(crowded()));
 // The speed test's maps (src/test-maps.ts), as pieces a page loads on demand.
 for(const [key,world,fixture] of [["bellwater640","6",stressWorld640()],["palmbay640-2","8",palmBay()]]){
   const info={world:world.repeat(24),name:testMaps[key].name.replace(/ m\b.*/,""),count:fixture.edits.length,seed:fixture.seed,
@@ -207,10 +210,7 @@ const headers = [
   },
   {
     source: "/previews/(.*)",
-    headers: [
-      { key: "Access-Control-Allow-Origin", value: "*" },
-      { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
-    ],
+    headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
   },
   {
     source: "/.well-known/nswp.json",
@@ -371,6 +371,9 @@ if (!process.argv.includes("--before-pictures")) {
   mkdirSync(join(out, ".well-known"));
   writeFileSync(join(out, ".well-known/nswp.json"), JSON.stringify(manifest, null, 2) + "\n");
 }
+// Kept for good, by name: a missing file is under none of these (kept-for-good.mjs). After the rule for everything, which
+// says to ask each time: the later one of two holds.
+headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK));
 writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
 writeFileSync(html, stampPage(readFileSync(html, "utf8"), KIT_VERSION, headers));

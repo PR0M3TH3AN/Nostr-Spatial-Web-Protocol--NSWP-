@@ -71,6 +71,7 @@ export function greetingDraft(
     act: UiAction["act"],
     visible = () => true,
     kind?: UiAction["kind"],
+    holds?: () => string,
   ) {
     add({
       id: "fg-hud-radio-" + id,
@@ -78,6 +79,7 @@ export function greetingDraft(
       act,
       hidden: () => !show() || !open() || !visible(),
       ...(kind ? { kind } : {}),
+      ...(holds ? { holds } : {}),
     });
   }
   async function begin(to?: DraftTarget) {
@@ -188,6 +190,7 @@ export function greetingDraft(
     },
     review,
     "field",
+    () => draft,
   );
   row(
     "audition",

@@ -34,6 +34,13 @@ export const SHEET_LOOK = {
   line: { pad: [4, 12], gap: 12, dim: 0.55, iconDim: 0.55, iconAt: 1 },
   /** A row typed into: a box and its button, and a line under them. */
   field: { pad: [8, 12], gap: [6, 8], box: 40, boxPad: [6, 10], boxCorners: 8, boxEdge: 0.25, boxGlass: 0.6, buttonPad: [6, 14], to: 0.86, toInk: 0.6 },
+  /**
+   * A field while it is written in, in a headset: what it is for and two small buttons over it (`head`), then its box
+   * across the whole row, its words `text` large, `most` lines of them.
+   */
+  writing: { head: 30, gap: 6, says: 0.8, text: 1.4, pad: [9, 12], most: 4, button: { height: 28, padX: 11, corners: 8, text: 0.93 } },
+  /** The keys under it, on the same sheet: eleven across, each a row to press; `letter` for a single letter or sign. */
+  keys: { pad: [10, 10, 12], gap: 5, across: 11, height: 40, corners: 9, letter: 1.5, word: 1, second: 0.86 },
   /** A song's bar: its words, the bar, and where it is. */
   slide: { pad: [8, 12], gap: [4, 12], bar: 28, time: 0.86, timeInk: 0.7, onEdge: 0.5 },
   /** A row that takes a file, and the line under it. */

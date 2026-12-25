@@ -125,7 +125,7 @@ const aim = 3, most = 4096;
  * given, so an amount found once, or between plain pictures, can cost several times more or less when it is used.
  * Without a perfect fit it is the nearest one tried; the result gives what the step really cost.
  */
-export async function findLoops(measure: (loops: number) => Promise<number | null>, from = 16, tries: [number, number][] = []): Promise<number> {
+export async function findLoops(measure: (loops: number) => Promise<number | null>, from = 16, tries: [number, number][] = [], goal = aim): Promise<number> {
   const timed = async (loops: number) => {
     const ms = await measure(loops);
     if (ms === null) throw Error("Graphics time didn't come");
@@ -134,16 +134,16 @@ export async function findLoops(measure: (loops: number) => Promise<number | nul
   const plain = await timed(0);
   let loops = from, best = from, off = Infinity;
   for (let i = 0; i < 6; i++) {
-    const grew = await timed(loops) - plain, wrong = Math.abs(grew - aim);
+    const grew = await timed(loops) - plain, wrong = Math.abs(grew - goal);
     tries.push([loops, +grew.toFixed(2)]);
     if (wrong < off) [best, off] = [loops, wrong];
     if (wrong <= 0.5) break;
     // Too little to tell from chance: a big step. Otherwise in proportion.
-    const next = Math.min(most, Math.max(1, Math.round(loops * (grew < 0.4 ? 6 : Math.min(6, aim / grew)))));
+    const next = Math.min(most, Math.max(1, Math.round(loops * (grew < 0.4 ? 6 : Math.min(6, goal / grew)))));
     if (next === loops) break;
     loops = next;
   }
-  if (off >= aim) throw Error("Graphics time didn't settle");
+  if (off >= goal) throw Error("Graphics time didn't settle");
   return best;
 }
 

@@ -36,9 +36,12 @@
  *   // on select:         if (hit) xrConsole.press(hit);
  */
 import * as THREE from "three";
+import { createInFront } from "./in-front.js";
+import { setKeyLookOfPage } from "./key-sheet.js";
+import type { AskWords } from "./menu-press.js";
 import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, type Controls, type UiView } from "./ui/model.js";
-import { createSaidLine } from "./said-line.js";
+import { createSaidLine, SAID_MORE } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
@@ -46,6 +49,7 @@ import { ARM_MENU, ARM_TILE, ARM_UP, armPlace, createArmKeeper, createHandsInUse
 import { noteHit } from "./press-pointer.js";
 import type { PressBoard } from "./press-boxes.js";
 import { createArmHint } from "./arm-hint.js";
+import { kitFront } from "./kit-boards.js";
 import { BOARD_READ, boardRead, byBoard, clearBoard } from "./board-read.js";
 
 export interface XrConsole {
@@ -104,7 +108,7 @@ export function createConsole(
     renderer: THREE.WebGLRenderer;
     rig: THREE.Object3D;
     /** Ask for words on the kit's keyboard in the headset (`panels.keyboard.ask`): for a row to type in, and the chat panel. */
-    ask?: (o: { title: string; value?: string; maxLength?: number; multiline?: boolean }) => Promise<string | null>;
+    ask?: AskWords;
     /**
      * Whether a hand is busy with something of the world's (a held blaster being aimed): its palm turned up then
      * doesn't bring the arch up. A hand pressing any of its buttons never does.
@@ -135,6 +139,14 @@ export function createConsole(
   const sm = createSheetMenu(sheetControls, { menuOrder: MENU_ORDER, ...(opts.localPanel && { localPanel: opts.localPanel }), motion: () => controls.theme.motion, shown: () => group.visible, ...(opts.ask ? { ask: opts.ask } : {}), open: () => setOpen(true, "floating") });
   sm.root.visible = false;
   group.add(sm.root);
+  // Words a scene asks for with no menu up are written on a sheet with this menu's look.
+  setKeyLookOfPage(() => controls.view());
+  /** Where the menu stands while a field of it is written in: in front of the eyes. After it, home to the arm. */
+  const front = createInFront();
+  let inFront = false;
+  let homing = false;
+  /** Written in with no arm up to go home to: it stays as large as it was read, until an arm comes up or it is put away. */
+  let staysNear = false;
 
   // ------------------------------------------- the arch and the world's tile
   // Two of the kit's glass tiles, as the flat menu's (ui/mark.ts): the arch, and the world's in its colour beside it.
@@ -205,7 +217,7 @@ export function createConsole(
     // the middle of the box in the room, they were beneath the sheet, hidden by the menu they were about (2026-12-16).
     beside.at.set((menuBox.min.x + menuBox.max.x) / 2, menuBox.min.y, (menuBox.min.z + menuBox.max.z) / 2).applyMatrix4(group.matrixWorld);
     beside.lies = null;
-    if (mount === "wrist") {
+    if (mount === "wrist" && !sm.writing) {
       // On the arm the line lies as the menu does, 1 cm below that edge along the menu itself, or below the arch and the
       // world's tile, which lie there too: over them it hid them, and took the presses meant for them.
       beside.lies = group.getWorldQuaternion(menuLies);
@@ -364,7 +376,7 @@ export function createConsole(
   const pickOn = (raycaster: THREE.Raycaster): string | null => {
     if (!group.visible) return null;
     // A said line with the rest behind More, low in view or under the open menu: More, pressed by a ray.
-    if (said.hit(raycaster)) return "said-more";
+    if (said.hit(raycaster)) return SAID_MORE;
     const tile = tileOn(raycaster);
     if (open) {
       const onSheet = sm.pick(raycaster);
@@ -409,6 +421,8 @@ export function createConsole(
       if (open && sm.section === name.slice(5)) setOpen(false, mount);
       return;
     }
+    // Something pressed in the menu that needs the room clear (comment-tool.ts).
+    if (name === "closeMenu") return void (open && setOpen(false, mount));
     if (!name.startsWith("show:") || !opts.renderer.xr.isPresenting) return;
     const tab = controls.view().sections.find((x) => x.id === name.slice(5));
     controls.menuOf = tab?.world ? "world" : "kit";
@@ -417,9 +431,11 @@ export function createConsole(
   });
   const setOpen = (next: boolean, where: "wrist" | "floating" = "floating") => {
     if (open === next && mount === where) return;
+    if (!next) sm.away();
     if (open !== next) controls.signal(next ? "menuOpen" : "menuClose");
     open = next;
     mount = where;
+    staysNear = false;
     placed = false;
     aimedTile = null;
     // Floating, it unfolds upward as it opens. On the arm it is there whole from its first frame, where it will stay: an
@@ -526,11 +542,11 @@ export function createConsole(
   const con: XrConsole = {
     group, gameAnchor,
     guideSheet(slot) {
-      if (!open || !group.visible || (mount === "wrist" && arm && grips[slot]?.hand === arm)) return null;
+      if (!open || !group.visible || (mount === "wrist" && arm && !sm.writing && grips[slot]?.hand === arm)) return null;
       return sm;
     },
     get workspaceSurface() {
-      return open && opts.keepWrist?.(sm.section) ? sm.surface : null;
+      return open && !sm.writing && opts.keepWrist?.(sm.section) ? sm.surface : null;
     },
     grabSlider(hit) {
       return con.workspaceSurface ? sm.grabSlider(hit) : null;
@@ -559,7 +575,7 @@ export function createConsole(
       const hit = pickOn(raycaster);
       // Not the said line: it comes and goes by itself, and a forearm turned up to take the menu pointed its hand at it,
       // which held the menu off that arm until the line had gone (8 s in the trial, 2026-12-22).
-      if (hit && hit !== "said-more") {
+      if (hit && hit !== SAID_MORE) {
         const side = pointedBy(raycaster);
         if (side) inUse.use(side);
       }
@@ -573,7 +589,7 @@ export function createConsole(
       if (grip && palmOf(grip, side, palm).y <= ARM_UP.up) inUse.use(side);
     },
     aim(hit) {
-      if (open && hit !== "open" && hit !== "world" && hit !== "said-more") sm.aim(hit);
+      if (open && hit !== "open" && hit !== "world" && hit !== SAID_MORE) sm.aim(hit);
       else if (open) sm.aim(null);
       const next = hit === "open" || hit === "world" ? hit : null;
       if (next === aimedTile) return;
@@ -588,12 +604,12 @@ export function createConsole(
       return [
         ...(line ? [line] : []),
         ...tiles.map(([id, tile]) => ({ surface: tile.pad, width: 1, height: 1, boxes: [{ id, x: 0, y: 0, w: 1, h: 1 }], menu: false })),
-        ...(open ? sm.boards(mount === "wrist" && arm ? arm : undefined) : []),
+        ...(open ? sm.boards(mount === "wrist" && arm && !sm.writing ? arm : undefined) : []),
       ];
     },
     press(hit) {
       // The rest in place: on the said line and in the menu's own strip alike (`said:more`).
-      if (hit === "said-more") return controls.signal("said:more");
+      if (hit === SAID_MORE) return controls.signal("said:more");
       if (hit === "open") return openMenu("kit");
       if (hit === "world") return openMenu("world");
       if (!open || hit === "pane") return;
@@ -653,10 +669,10 @@ export function createConsole(
       }
       const step = armKeeper.frame(dt, nowUp);
       arm = step.arm;
-      if (step.dropped && open && mount === "wrist") setOpen(!!pinned, pinned ? "floating" : "wrist");
+      if (step.dropped && open && mount === "wrist" && !sm.writing) setOpen(!!pinned, pinned ? "floating" : "wrist");
       const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : undefined;
       if (arm && !armGrip) {
-        if (pinned) setOpen(true, "floating");
+        if (pinned && !sm.writing) setOpen(true, "floating");
         armKeeper.drop();
         arm = "";
       }
@@ -676,8 +692,21 @@ export function createConsole(
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
       gameAnchor.visible = !!onForearm && !open;
       // Opened before a forearm was there to hold it, at the arm's size: once one turns up, it goes on to it.
-      if (open && mount === "floating" && armVisitor && onForearm) setOpen(true, "wrist");
-      if (open && mount === "wrist" && onForearm) {
+      const typing = open && sm.writing;
+      if (open && mount === "floating" && armVisitor && onForearm && !typing) setOpen(true, "wrist");
+      if (typing !== inFront) {
+        inFront = typing;
+        front.begin(t.motion);
+        // Written, and no arm up to go home to: it stays near, with what came of the words, until one is.
+        homing = !typing;
+        staysNear = !typing && open && !onForearm;
+        if (staysNear) mount = "floating";
+      }
+      if (typing) {
+        front.update(dt, camera, group);
+        group.scale.setScalar(THREE.MathUtils.lerp(group.scale.x, 1, t.motion ? Math.min(1, dt * 14) : 1));
+        placed = true;
+      } else if (open && mount === "wrist" && onForearm) {
         // The menu lying flat beside the forearm in its plane, its lower edge at `foot`, turning with the arm's roll and
         // never to the eyes (`armPlace`): moving with the arm, eased, so a shaky hand doesn't shake it.
         const m = onForearm.menu;
@@ -704,7 +733,7 @@ export function createConsole(
       } else {
         // Open with no forearm to hold it, for a visitor whose hands are the way to it: the arm's size, near, where a
         // forearm would hold it (`ARM_MENU.ahead`), so it is the same size to the eyes as it will be on the arm.
-        const near = open && armVisitor;
+        const near = open && armVisitor && !staysNear;
         group.scale.setScalar(near ? ARM_MENU.scale : 1);
         const reach = near ? ARM_MENU.ahead : open ? 1.05 : 0.75;
         want.set(head.x + (facing.x / flat) * reach, Math.max(0.4, head.y - (near ? ARM_MENU.below : open ? 0.18 : 0.52)), head.z + (facing.z / flat) * reach);
@@ -715,6 +744,10 @@ export function createConsole(
         } else if (open) {
           // Open, it stays where it opened, so it can be aimed at. Walk away and it closes.
           if (hypot(head.x - group.position.x, head.z - group.position.z) > 2.6) setOpen(false);
+          else if (homing) {
+            group.position.lerp(want, Math.min(1, dt * 14));
+            homing = group.position.distanceTo(want) > 0.01;
+          }
         } else {
           // Closed, the arch keeps to the visitor's side, but lazily: it moves once they have turned or walked well away.
           if (group.position.distanceTo(want) > 0.6) settling = true;
@@ -791,6 +824,7 @@ export function createConsole(
       return sm.pressLabelled(label);
     },
   };
+  kitFront(con);
   return con;
 }
 

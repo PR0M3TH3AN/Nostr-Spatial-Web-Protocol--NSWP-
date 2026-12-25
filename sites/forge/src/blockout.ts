@@ -1,8 +1,10 @@
 import type { ChosenWater } from "./water-choice.js";
-import { ceiling, flora, isLow, realScale } from "./flora.js";
+import { ceiling, flora, isLow, realScale, species } from "./flora.js";
+import { rootStride } from "./prepared-roots.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
-import { closePond } from "./voxel/pond.js";
+import { drawnPond, untangle } from "./voxel/pond.js";
+import { fillPond, pondLevel } from "./pond-water.js";
 import type { RegionMaps } from "./region-stage.js";
 import {plantFilter,rootReach,type RegionCover} from "./region-cover.js";
 import {openSea} from "./water-geometry.js";
@@ -24,6 +26,8 @@ import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
+import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
+import { settle } from "./voxel/skins.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import {plantHeight,design,specimenLimit} from "./growth.js";
@@ -35,7 +39,7 @@ import { surfaceTile, surfaceKind } from "./finishes.js";
 import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
 import { corners } from "./voxel/face-edit.js";
-import { chosenCut, hosts, type Host } from "./voxel/openings.js";
+import { chosenCut, entrance as entranceSize, hosts, type Host } from "./voxel/openings.js";
 import { nearest } from "./voxel/sketch.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
@@ -62,6 +66,7 @@ function overlaps(b: THREE.Box3, x: number, z: number) {
 }
 
 const up = new THREE.Vector3(0, 1, 0);
+const noSkins = [0, 0, 0, 0, 0, 0];
 const boxOf = (p: Part) =>
   new THREE.Box3(
     new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(0.001),
@@ -69,7 +74,7 @@ const boxOf = (p: Part) =>
   );
 
 /** Recipe-space grid. Box faces and the terrain share a metre. Fade subpixel lines by footprint in each eye. */
-function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"]) {
+function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"],skins?:SkinTable) {
   const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
   mat.onBeforeCompile = (shader) => {
@@ -77,8 +82,10 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
     if(building) shader.uniforms.forgeTile={value:surfaceTile()};
+    // Handed over with either program: three.js keeps the uniforms of the last one it built.
+    if(skins) Object.assign(shader.uniforms,skins.uniforms);
     shader.vertexShader =
-      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") +
+      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") + (skins?.on ? skinPars(instanced) : "") +
       "varying vec3 coord;\nvarying vec3 axis;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
@@ -87,7 +94,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
           // Measure in the brush plane so an oblique wall still has metre marks.
           coord.xz=planCenter+position.xz*vec2(length(instanceMatrix[0].xz),length(instanceMatrix[2].xz));
           coord.y=instanceMatrix[3].y+position.y*instanceMatrix[1].y;
-        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;"),
+        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins?.on ? skinVertex(instanced) : ""),
       );
     shader.fragmentShader =
       (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
@@ -123,7 +130,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
       );
     if(coat) shader.fragmentShader=shader.fragmentShader
       .replace("#include <alphamap_fragment>",`
-        int coatSlot=surfaceKind>=8.?8:7;
+        ${skins?.on?slotGLSL:"int coatSlot=surfaceKind>=8.?8:7;"}
         float coatWeight=1.;
         float coatShade=1.;
         float stackWeight=1.;
@@ -137,7 +144,9 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         if(coatOn||fgPack.x>=0.){${normalGLSL}
         ${applyNormal}}`);
   };
-  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid");
+  coat?.maps.use(mat);
+  skins?.users.push(mat);
+  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid") + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "");
   return mat;
 }
 
@@ -182,8 +191,10 @@ export class Blockout {
   captureObjects(){return [this.boxes,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
+  /** Materials of single walls, floors and ceilings. */
+  readonly skins=new SkinTable();
   get materialAtlas(){return this.cladding.atlas;}
-  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true,this.cladding));
+  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true,this.cladding,undefined,this.skins));
   private readonly preview = new SketchLayer(true);
   readonly alignment=new Alignment();
   tracing=false;
@@ -208,7 +219,10 @@ export class Blockout {
   softness?:number;
   forestRadius=6000;
   waterDepth=350;
-  enclosePond=false;
+  /** A pond is drawn by its outline, or painted with the brush. */
+  enclosePond=true;
+  /** What the last stroke did that one wouldn't expect, to be said once it is in place. */
+  aside?:string;
   riverMode:"channel"|"layer"|"rock"="channel";
   ribbonRadius=500;
   fallsStyle:"silk"|"torrent"|"braid"="braid";
@@ -380,10 +394,23 @@ export class Blockout {
     }
     pts.push([x,z,h]);
     this.samples.push([x,z]);
-    this.heights.push(m.kind==="pond"||m.kind==="river"?h:Math.round(at.y*1000));
+    // An outline lies on the ground while it is drawn. Its water gets one level at the end.
+    this.heights.push(!m.enclosed&&(m.kind==="pond"||m.kind==="river")?h:Math.round(at.y*1000));
     this.drawLine(this.samples,.035,!!m.enclosed && pts.length>=3,true,this.heights);
+    if(m.enclosed)this.showPond();
   }
   private heights:number[]=[];
+  /** Lightly fills what will be water if one lets go now. */
+  private showPond(){
+    const rim=untangle(this.samples.map(([x,z],i)=>[x,z,this.heights[i]])),p=this.pondPoints,index=this.pondFill.geometry.index!;
+    this.pondFill.visible=rim.length>=3;
+    if(!this.pondFill.visible)return;
+    let n=0;
+    rim.forEach(([x,z,y],i)=>p.setXYZ(i,x/1000,y/1000+.03,z/1000));
+    for(const face of THREE.ShapeUtils.triangulateShape(rim.map(([x,z])=>new THREE.Vector2(x,z)),[]))for(const i of face)index.setX(n++,i);
+    p.needsUpdate=index.needsUpdate=true;
+    this.pondFill.geometry.setDrawRange(0,n);
+  }
   private waterKey="";
   private detailsKey="";
   private detailsDirty=false;
@@ -435,6 +462,8 @@ export class Blockout {
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
+  /** The sea's level in metres, where there is one. */
+  get seaM(){ const mm=this.plan?.wet ? this.plan.sea??openSea(this.plan,true) : undefined; return mm===undefined ? undefined : mm/1000; }
   /** Whether there is a sea here, with or without rivers and lakes beside it. */
   isSea(){ return !!this.plan?.wet && (this.plan.sea!==undefined || openSea(this.plan,true)!==undefined); }
   private bindLandscape(maps?:RegionMaps){
@@ -450,6 +479,8 @@ export class Blockout {
     }else if(this.mask)this.mask.needsUpdate=true;
   }
   private waterDirty=false;
+  /** While a landing refreshes: it changed no water, nor how deep it is anywhere. */
+  waterStays=false;
   /** Reads a large map's exact ground for the shore, where the worker has not. */
   shore?:Land;
   private shoreSolid=true;
@@ -557,8 +588,24 @@ export class Blockout {
       const p=prepared.plants[i];
       heights.set(p.x*1048576+p.z,prepared.heights[i]);
     }
+    // What the worker learned while planting, for the next stroke: without it that one would plant the whole map again.
+    const probes=prepared.probes,decisions:typeof this.decisions=[];
+    if(probes?.whole){
+      const {at,top,tried:{rows,specimens},decided}=probes;
+      for(let i=0;i<at.length;i++){if(i && i%512===0)yield;heights.set(at[i],top[i]);}
+      for(let i=0;i<decided.length;i++){
+        if(i && i%512===0)yield;
+        const scale=rows[4*i+3],p={x:rows[4*i],z:rows[4*i+1],kind:species[rows[4*i+2]]};
+        decisions.push({p:specimens.get(i)??(scale<0?p:{...p,scale}),accepted:!!decided[i]});
+      }
+    }
     const install=yield* this.planting.stagePlants(prepared.roots,s.paint??original);
-    return ()=>{this.completeProbes=false;this.plantHeights=heights;install();};
+    return ()=>{
+      this.plantHeights=heights;install();
+      this.completeProbes=!!probes?.whole && this.halfExtent>32000 && decisions.length<probeLimit;
+      this.decisions=this.completeProbes?decisions:[];
+      this.supportsAllRoots=this.completeProbes && prepared.roots!.rows.length/rootStride===prepared.plants.length;
+    };
   }
   refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps,stroke?:"resettle"|"retain"){
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
@@ -597,7 +644,8 @@ export class Blockout {
       if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
       if(!resettle && this.bed){
         const changed=terrainChanged?keys:[], solid=this.state.motion?.ground!==false;
-        if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.water.shoreFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
+        if(this.waterStays && !this.waterDirty && changed && solid===this.shoreSolid && this.water.coast.goOn(this.plan,changed)){/* Nothing to work out. */}
+        else if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.water.shoreFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
         else this.water.coast.update(this.plan,this.bed,this.water.shoreFX,this.waterDirty?undefined:changed);
         this.shoreSolid=solid;
         this.water.settle();
@@ -651,7 +699,7 @@ export class Blockout {
     }
     finishLandscape();
     if(maps?.vegetation)maps.vegetation();
-    else this.supportsAllRoots=this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots,this.maxHeightM);
+    else this.supportsAllRoots=this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots,this.maxHeightM,2*this.halfExtent/1000);
   }
   private plant(at:THREE.Vector3){
     const list=this.draftPlants!, kind=this.seed;
@@ -779,7 +827,7 @@ export class Blockout {
   private target = new THREE.Vector3();
   private readonly ground = gridMaterial(false,this.guides,false,undefined,this.cladding.shade);
   private readonly wornGrid = weathered(gridMaterial(false,this.guides), true,this.cladding);
-  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding), MAX_BLOCKS * MAX_PARTS);
+  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding,undefined,this.skins), MAX_BLOCKS * MAX_PARTS);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
   private readonly lightGuides = new LightGuides();
@@ -814,7 +862,7 @@ export class Blockout {
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
-  private hover: typeof this.pick = null;
+  hover: typeof this.pick = null;
   private lastScale = 0;
   constructor(
     private scene: THREE.Scene,
@@ -832,7 +880,7 @@ export class Blockout {
     }
     this.water=new Water(model,this.wind);
     this.weather=new Weather(scene);
-    this.planting=new Planting(model,this.wind);
+    this.planting=new Planting(model,this.wind,undefined,this.cladding.shade.wood);
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
     this.threshold.visible = this.ghost.visible = this.pane.visible = false;
@@ -843,7 +891,11 @@ export class Blockout {
     this.stroke.visible=false;
     this.stroke.frustumCulled=false;
     this.stroke.renderOrder=7;
-    model.add(this.sketches.mesh,this.preview.mesh,this.stroke,this.alignment.mesh);
+    this.pondFill.name="forge-pond-draft";
+    this.pondFill.visible=false;
+    this.pondFill.frustumCulled=false;
+    this.pondFill.renderOrder=6;
+    model.add(this.sketches.mesh,this.preview.mesh,this.pondFill,this.stroke,this.alignment.mesh);
     model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.pane, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
@@ -862,6 +914,7 @@ export class Blockout {
       m.renderOrder=BEFORE_GROUND;
     }
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
+    this.atmosphere.wood=this.cladding.shade.wood;
     this.water.reflectSky(this.atmosphere.reflection);
     this.apply(studio());
   }
@@ -908,11 +961,12 @@ export class Blockout {
     const paint=s.paint??original;
     return {...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
   }
+  private keyOf(s:Studio,palette:Paint){return JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange,...skinColors(s)]);}
   *stageStructures(s:Studio){
     // Traced sketches own live geometry and stay on the synchronous path.
     if(s.blocks.some(b=>b.sketch))return;
     const palette=this.palette(s);
-    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
+    const key=this.keyOf(s,palette);
     if(key===this.structureKey)return;
     const install=yield* this.buildStructures(s,palette,true);
     return {key,install};
@@ -945,7 +999,7 @@ export class Blockout {
       }
       this.scene.background = s.atmosphere ? this.water.sky : new THREE.Color(s.sky);
     }
-    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
+    const key=this.keyOf(s,palette);
     const changed=this.structureKey!==key;
     if(changed) {
       this.plantingDirty=true;
@@ -981,9 +1035,29 @@ export class Blockout {
   private owners = new Uint16Array(0);
   // Share the existing instanced draw. A distant enclosed room keeps its
   // original roof and a single shell, while physics keeps every opening.
-  private shells=new Map<number,{bounds:THREE.Box3;far:boolean; rooms:{index:number;lead:number;proxy:THREE.Matrix4;original:THREE.Matrix4}[]}>();
+  private shells=new Map<number,{bounds:THREE.Box3;far:boolean; rooms:{index:number;lead:number;proxy:THREE.Matrix4;original:THREE.Matrix4;skins?:{far:number[];near:number[]}}[]}>();
   get distantRooms(){let n=0;for(const c of this.shells.values())if(c.far)n+=c.rooms.length;return n;}
   private trim: {start:number; end:number; bounds:THREE.Box3; visible:boolean}[] = [];
+  // Everything that moves with a box from slot to slot.
+  private lanes:THREE.BufferAttribute[]=[];
+  private skinUp?:THREE.InstancedBufferAttribute;
+  private skinDown?:THREE.InstancedBufferAttribute;
+  private setSkin(slot:number,six:number[]){
+    this.skinUp!.setXYZ(slot,six[0]!,six[1]!,six[2]!);
+    this.skinDown!.setXYZ(slot,six[3]!,six[4]!,six[5]!);
+  }
+  /** Ceilings with a material of their own, by part. They go with the roofs. */
+  private panels:{part:number;index:number;matrix:THREE.Matrix4}[]=[];
+  private readonly nothing=new THREE.Matrix4().makeScale(0,0,0);
+  private hangPanels(){
+    if(!this.panels.length)return;
+    for(const p of this.panels){
+      const slot=this.slots[p.part];
+      this.boxes.setMatrixAt(slot,this.roofs.cutaway||this.masked.includes(p.index)?this.nothing:p.matrix);
+      this.boxes.instanceMatrix.addUpdateRange(slot*16,16);
+    }
+    this.boxes.instanceMatrix.needsUpdate=true;
+  }
   private swapSlots(a:number,b:number) {
     if (a===b) return;
     const left=this.owners[a], right=this.owners[b];
@@ -991,7 +1065,7 @@ export class Blockout {
     this.slots[right]=a;
     this.owners[a]=right;
     this.owners[b]=left;
-    for (const attr of [this.boxes.instanceMatrix,this.boxes.instanceColor!,this.finishKind,this.planCenter]) {
+    for (const attr of this.lanes) {
       const data=attr.array, width=attr.itemSize;
       for(let i=0;i<width;i++){
         const temp=data[a*width+i];
@@ -1052,11 +1126,12 @@ export class Blockout {
         if(!this.masked.includes(room.index))this.boxes.setMatrixAt(slot,matrix);
         this.tmp.setFromMatrixPosition(matrix).applyMatrix4(this.ranges[room.index].inverse);
         this.planCenter.setXY(slot,this.tmp.x,this.tmp.z);
+        if(room.skins)this.setSkin(slot,far?room.skins.far:room.skins.near);
         first=Math.min(first,slot);
       }
     }
     if (first<this.boxes.count) {
-      for (const attr of [this.boxes.instanceMatrix,this.boxes.instanceColor!,this.finishKind,this.planCenter]) {
+      for (const attr of this.lanes) {
         // Keep outstanding drag/mask ranges until the renderer consumes them.
         attr.addUpdateRange(first*attr.itemSize,(this.boxes.count-first)*attr.itemSize);
         attr.needsUpdate=true;
@@ -1073,7 +1148,9 @@ export class Blockout {
     const finishKind=staged?new THREE.InstancedBufferAttribute(new Uint8Array(capacity),1):this.finishKind;
     const colliders:typeof this.colliders=[],ranges:typeof this.ranges=[],trim:typeof this.trim=[];
     const shells:typeof this.shells=new Map();
-    if(!staged)this.sketches.reset();
+    const rows=s.blocks.some(b=>b.skins)?new SkinRows(s.paint):undefined,faces:number[]=[],panels:typeof this.panels=[];
+    const six=[0,0,0,0,0,0];
+    if(!staged){this.sketches.reset();this.sketches.rows=rows;}
     const ports = sockets(s.blocks, s.joints);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
     let i = 0;
@@ -1089,6 +1166,7 @@ export class Blockout {
         continue;
       }
       let hasTrim=false;
+      const dressed=rows&&b.skins?new RoomSkins(b,rows):undefined;
       for (const piece of architecture(b, ports[index])) {
         const box = boxOf(piece);
         const ceiling = !!b.roof && piece.y === b.y + b.h;
@@ -1096,10 +1174,18 @@ export class Blockout {
         const optional=piece.detail && !piece.glow;
         hasTrim ||= !!optional;
         colliders.push({ box, index, floor: !!piece.support, ramp:piece.ramp, upper:piece.upper, detail: piece.detail, ceiling, optional });
-        if (ceiling || (piece.upper && this.groundCutaway)) matrix.makeScale(0,0,0);
+        const hung=ceiling&&hasCeiling(b)?ceilingPanel(b):undefined;
+        if(hung){
+          const box=boxOf(hung);
+          matrix.makeScale(hung.w/1000,hung.h/1000,hung.d/1000).setPosition(box.getCenter(this.tmp));
+          panels.push({part:i,index,matrix:matrix.clone().premultiply(plan)});
+        }
+        else if (ceiling || (piece.upper && this.groundCutaway)) matrix.makeScale(0,0,0);
         else matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
         boxes.setMatrixAt(i, matrix.premultiply(plan));
-        planCenter.setXY(i,(piece.x+piece.w/2)/1000,(piece.z+piece.d/2)/1000);
+        const placed=hung??piece;
+        planCenter.setXY(i,(placed.x+placed.w/2)/1000,(placed.z+placed.d/2)/1000);
+        if(rows)faces.push(...(dressed?.box(piece,six)??noSkins));
         finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
         color.setHex(piece.accent ? accent : primary);
         if (b.profile && piece.accent && !piece.glow) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
@@ -1123,7 +1209,7 @@ export class Blockout {
           if(!shells.has(id))shells.set(id,{bounds:new THREE.Box3(),far:false,rooms:[]});
           const cell=shells.get(id)!;
           cell.bounds.union(bounds);
-          cell.rooms.push({index,lead,original,proxy});
+          cell.rooms.push({index,lead,original,proxy,...(rows?{skins:{near:faces.slice(lead*6,lead*6+6),far:dressed?dressed.shell([]):noSkins}}:{})});
         }
       }
       if(staged)yield;
@@ -1135,6 +1221,7 @@ export class Blockout {
       this.colliders=colliders;
       this.ranges=ranges;
       this.nearbyBlocks=this.indexBlocks();
+      this.panels=panels;
       if(staged){
         this.sketches.reset();
         this.boxes.instanceMatrix.array.set(boxes.instanceMatrix.array.subarray(0,i*16));
@@ -1152,13 +1239,24 @@ export class Blockout {
       });
       this.roofs.finish();
       this.sketches.finish();
+      this.skins.install(rows);
+      if(rows&&!this.skinUp){
+        // Only a world with such a wall keeps these: 16 bytes a box. Four numbers where three are read keep them aligned.
+        const lane=()=>new THREE.InstancedBufferAttribute(new Uint16Array(MAX_BLOCKS*MAX_PARTS*4),4);
+        this.boxes.geometry.setAttribute("skinUp",this.skinUp=lane());
+        this.boxes.geometry.setAttribute("skinDown",this.skinDown=lane());
+      }
+      if(rows)for(let j=0;j<i;j++){for(let k=0;k<6;k++)six[k]=faces[j*6+k];this.setSkin(j,six);}
       if (this.slots.length<i) {
         this.slots=new Uint16Array(i);
         this.owners=new Uint16Array(i);
       }
       for(let j=0;j<i;j++)this.slots[j]=this.owners[j]=j;
       this.boxes.count = i;
-      for (const attr of [this.finishKind, this.planCenter]) {
+      const own=rows?[this.skinUp!,this.skinDown!]:[];
+      if(this.boxes.instanceColor)this.lanes=[this.boxes.instanceMatrix,this.boxes.instanceColor,this.finishKind,this.planCenter,...own];
+      this.hangPanels();
+      for (const attr of [this.finishKind, this.planCenter, ...own]) {
         attr.clearUpdateRanges();
         if (i) attr.addUpdateRange(0,i * attr.itemSize);
         attr.needsUpdate = true;
@@ -1216,11 +1314,15 @@ export class Blockout {
       light.intensity=this.gains[i]*l.power*scale*scale;
     }
   }
+  /** How many lamps the shaders count for this layout, beyond those they count now. */
+  moreLights(s:Studio){return Math.max(0,this.lightCount(s,true)-this.lights.length);}
+  // A new count changes the lighting shaders. On large maps keep the
+  // four slots once a bulb arrives, even through an unlit page.
+  private lightCount(s:Studio,region:boolean){
+    return this.halfExtent===320000 && (s.lights.length || region && this.lights.length) ? MAX_LIGHTS : Math.min(s.lights.length,MAX_LIGHTS);
+  }
   private updateLights(s:Studio,changed:boolean,region=false) {
-    // A new count changes the lighting shaders. On large maps keep the
-    // four slots once a bulb arrives, even through an unlit page.
-    const count=this.halfExtent===320000 && (s.lights.length || region && this.lights.length)
-      ? MAX_LIGHTS : Math.min(s.lights.length,MAX_LIGHTS);
+    const count=this.lightCount(s,region);
     while(this.lights.length>count)this.lights.pop()!.removeFromParent();
     while(this.lights.length<count){
       const light = new THREE.PointLight();
@@ -1394,6 +1496,7 @@ export class Blockout {
     this.sketches.cutaway(hide);
     this.preview.cutaway(hide);
     for (const mesh of this.roofs.meshes) mesh.visible = !hide && mesh.count > 0;
+    this.hangPanels();
   }
   // Intersect only the small analytic brush boxes. During a drag use the plane through its first point.
   private readonly contact=new THREE.Vector3();
@@ -1596,6 +1699,9 @@ export class Blockout {
   private readonly stroke = new THREE.Line(this.guideLine,new THREE.LineBasicMaterial({
     color:0xffdb93,transparent:true,depthTest:false,depthWrite:false,
   }));
+  private readonly pondPoints = new THREE.BufferAttribute(new Float32Array(256*3),3);
+  private readonly pondFill = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position",this.pondPoints).setIndex(new THREE.BufferAttribute(new Uint16Array(256*3),1)),
+    new THREE.MeshBasicMaterial({color:0x53cfff,transparent:true,opacity:.28,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));
   private drawLine(points: Point[],y: number,close: boolean,valid: boolean,heights?: number[]) {
     const p=this.guidePoints;
     for (let i=0;i<points.length+Number(close);i++) {
@@ -1620,7 +1726,7 @@ export class Blockout {
       const [x,z]=worldPoint(b,pts[i]), [u,v]=worldPoint(b,pts[(i+1)%pts.length]);
       this.threshold.visible=true;
       this.threshold.position.set((x+u)/2000,b.y/1000+0.01,(z+v)/2000);
-      this.threshold.scale.set(1.5,0.02,1.2);
+      this.threshold.scale.set(entranceSize(b).width/1000,0.02,1.2);
       this.threshold.rotation.y=-Math.atan2(v-z,u-x);
     }
   }
@@ -1767,7 +1873,7 @@ export class Blockout {
             this.lastKnot=[x,z];
             const p=toPlan(selected.frame,x,z,true), line=knots(selected);
             line[this.handles.active]=[Math.round(p.x),Math.round(p.z)];
-            b=reshape(selected,line);
+            b=settle(selected,reshape(selected,line));
             if (this.follow && this.terrain) fitTrail(b,this.terrain);
           }
         } else if (this.handles.active === "move") {
@@ -1878,17 +1984,18 @@ export class Blockout {
     const side = b.door ?? "+Z";
     const across = side === "+X" || side === "-X";
     const sign = side === "+X" || side === "+Z" ? 1 : -1;
+    const door = entranceSize(b);
     this.opening.position.set(
       b.x + b.w / 2 + (across ? sign * (b.w - b.thickness) / 2 : 0),
-      b.y + 1100,
+      b.y + door.height / 2,
       b.z + b.d / 2 + (across ? 0 : sign * (b.d - b.thickness) / 2),
     ).multiplyScalar(0.001);
     this.opening.position.applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.rotation.y = this.threshold.rotation.y = -radians(b.frame);
     this.threshold.position.copy(this.opening.position);
     this.threshold.position.y = (b.y + 10) / 1000;
-    this.threshold.scale.set(across ? 1.2 : 1.5, 0.02, across ? 1.5 : 1.2);
-    this.opening.scale.set(across ? b.thickness : 1500, 2200, across ? 1500 : b.thickness).multiplyScalar(0.001);
+    this.threshold.scale.set(across ? 1.2 : door.width / 1000, 0.02, across ? door.width / 1000 : 1.2);
+    this.opening.scale.set(across ? b.thickness : door.width, door.height, across ? door.width : b.thickness).multiplyScalar(0.001);
   }
   // Keep collision at the committed revision. Hide only the old instance
   // transforms while the ghost is shown, restoring them even on cancellation.
@@ -1915,10 +2022,11 @@ export class Blockout {
         this.maskPart(i,hide,plan);
       }
     }
+    this.hangPanels();
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
-    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
+    return [this.lightGuides.group,this.pondFill,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
   }
   cancel() {
     this.draftMark=undefined;
@@ -1937,7 +2045,7 @@ export class Blockout {
     this.sketches.mask();
     this.preview.reset();
     this.alignment.reset();
-    this.stroke.visible=false;
+    this.stroke.visible=this.pondFill.visible=false;
     this.samples=[];
     this.traceError="";
     this.invalid = "";
@@ -2047,7 +2155,8 @@ export class Blockout {
     const pulled = this.handles.active;
     const tapped = this.tapped;
     const spawn=this.draftSpawn,zone=this.draftZone;
-    const error=this.traceError, plants=this.draftPlants, mark=this.draftMark;
+    const error=this.traceError, plants=this.draftPlants, mark=this.draftMark, heights=this.heights;
+    this.aside=undefined;
     this.cancel();
     if (error) throw Error(error);
     if(zone){
@@ -2073,10 +2182,16 @@ export class Blockout {
         });
       }
       if(mark.falls?.layer && mark.points.length<2)throw Error("Drag downhill to add a stream.");
-      if(mark.enclosed)mark.points=closePond(mark.points);
+      const ground=(x:number,z:number)=>this.soil?.(x,z)??NaN,water=(x:number,z:number)=>waterHeight(this.plan,x,z);
+      if(mark.enclosed){
+        const {line,radius,points}=drawnPond(mark.points.map(([x,z],i)=>[x,z,heights[i]]),mark.radius),level=pondLevel(line,radius,ground,water);
+        mark.radius=radius;
+        mark.points=points.map(([x,z])=>[x,z,level]);
+      }
       if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
       if(waterJoins.open && mark.kind==="river" && !mark.falls?.layer) mark.joins=true;
       (s.marks??=[]).push(mark);
+      if(mark.kind==="pond")this.aside=fillPond(s,mark,ground,water);
       return layout(s,this.halfExtent,this.maxHeightM>24);
     }
     if(plants){

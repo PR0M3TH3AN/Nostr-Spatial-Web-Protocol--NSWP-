@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/schemas/spatial-comment.schema.json",
+  "title": "NSWP spatial comment",
+  "description": "A spot or lines drawn in a world, and a few words, on their way to an agent of the visitor's. This schema is structural: what it can't say (the anchor is the first point, the turn has length one, words or a line are there, names have something to see, 500 characters once hidden ones are out) a reader checks, and a field it doesn't know is dropped. See protocol/19-spatial-comments.md.",
+  "type": "object",
+  "required": ["type", "version", "id", "created", "site", "world", "frame", "anchorMm", "view", "marks", "color", "weight", "text"],
+  "properties": {
+    "type": { "const": "spatial-comment" },
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[0-9a-f]{24}$", "description": "The same comment sent twice has the same id; a changed one has a new id." },
+    "created": { "type": "integer", "minimum": 1, "maximum": 100000000000, "description": "Seconds." },
+    "site": { "type": "string", "pattern": "^https://[^/?#]+$", "maxLength": 260, "description": "The site's origin. A claim, unless a browser gave the same origin with it." },
+    "world": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "id": { "$ref": "#/$defs/token" },
+        "address": { "$ref": "#/$defs/token" },
+        "revision": { "$ref": "#/$defs/token", "description": "Which version of the world: in the Forge, the recipe's hash." }
+      }
+    },
+    "frame": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$", "description": "What zero is: recipe-mm-y-up in the Forge, world-mm-y-up elsewhere." },
+    "anchorMm": { "$ref": "#/$defs/mm" },
+    "view": {
+      "type": "object",
+      "required": ["positionMm", "xyzw", "projection", "scale", "xr"],
+      "properties": {
+        "positionMm": { "$ref": "#/$defs/mm" },
+        "xyzw": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+        "projection": { "type": "array", "items": { "type": "number" }, "minItems": 16, "maxItems": 16 },
+        "scale": { "type": "number", "minimum": 0.000001, "maximum": 1000000 },
+        "xr": { "type": "boolean" }
+      }
+    },
+    "marks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "required": ["mode", "pointsMm"],
+        "properties": {
+          "mode": { "enum": ["surface", "tip", "plane"] },
+          "pointsMm": { "type": "array", "minItems": 1, "maxItems": 384, "items": { "$ref": "#/$defs/mm" } }
+        }
+      }
+    },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "weight": { "enum": [1, 2] },
+    "text": { "type": "string" },
+    "object": {
+      "type": "object",
+      "required": ["name"],
+      "properties": { "name": { "type": "string", "minLength": 1 }, "id": { "$ref": "#/$defs/token" } }
+    }
+  },
+  "$defs": {
+    "mm": { "type": "array", "items": { "type": "integer", "minimum": -1000000000, "maximum": 1000000000 }, "minItems": 3, "maxItems": 3 },
+    "token": { "type": "string", "pattern": "^[!-~]+$", "maxLength": 300 }
+  }
+}

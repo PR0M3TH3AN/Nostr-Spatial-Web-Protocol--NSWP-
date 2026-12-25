@@ -9,7 +9,7 @@
 - **Who:** the Forge session.
 - **State (2026-12-22):** asked. Nothing is built.
 - **Related:** [forge-lights](forge-lights.md), [ground layer regions](../plans/forge-material-regions.md),
-  [forge-engine-areas](forge-engine-areas.md).
+  [forge-engine-areas](forge-engine-areas.md), [forge-parallax-depth](forge-parallax-depth.md).
 
 ## What the Forge has today
 

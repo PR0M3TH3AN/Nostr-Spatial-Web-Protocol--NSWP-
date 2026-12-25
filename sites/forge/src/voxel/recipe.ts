@@ -17,6 +17,7 @@ export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeB
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
+import { since22 } from "../decal-data.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
 export { SCHEMA } from "./strokes.js";
@@ -44,9 +45,18 @@ export { SCHEMA } from "./strokes.js";
  *  18: waters with settings of their own (`waters`), 2026-12-23. Read, kept and drawn; no tool here writes one yet.
  *  19: a light chosen by the builder (`light`): the soft one of before, or the deep one without shadows, 2026-12-23.
  *  20: rooms with walls taken out (`gone`), 2026-12-24. Written since the release after that one.
+ *  21: woods of any plants grown from a rule (`sow` on a forest stroke), 2026-12-24. Read, kept and grown; no tool here sows one yet.
+ *  22: a material on one wall, floor or ceiling of a room (`skins`), the marks Split, Hairline and Settling, and an
+ *      entrance with a size of its own (`doorWidth`, `doorHeight`), 2026-12-24. Read, kept and drawn; no tool here writes them yet.
+ *  23: a number for every piece and stroke, and who made it (`made`), 2026-12-24. Read and kept; it isn't part of the world
+ *      itself nor of its hash (lasting-table.ts), so `formatNeeded` never asks for it.
+ *  24: smooth strokes on a wall or a ceiling (`along` on a stroke), 2026-12-24. Read, kept and drawn; no tool here makes one yet.
  */
-export const FORMAT = 20;
+export const FORMAT = 24;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (edits?.some(s=>s.along)) return 24;
+  if (studio?.blocks.some(b=>b.skins || b.doorWidth!==undefined || b.doorHeight!==undefined) || studio?.decals?.some(d=>since22.includes(d.kind))) return 22;
+  if (studio?.marks?.some(m=>m.sow)) return 21;
   if (studio?.blocks.some(b=>b.gone)) return 20;
   if (studio?.light) return 19;
   if (studio?.waters?.length) return 18;
@@ -104,6 +114,11 @@ export interface Stroke {
    */
   joins?:true;
   strength?: number;
+  /**
+   * Smooth with the ball on a wall or a ceiling: for each point the way its surface faces, from the ground into the air,
+   * in thousandths (format 24). Without it the ball smooths a floor, as it always did.
+   */
+  along?: [number, number, number][];
   radiusMm: number;
   /** Integer millimetres, in order; consecutive equal points are one. */
   pointsMm: [number, number, number][];
@@ -139,7 +154,7 @@ export interface Recipe {
 export function normalize(input: unknown): Recipe {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error("a recipe is an object");
   const r = input as Record<string, unknown>;
-  for (const k of Object.keys(r)) if (!["schema", "format", "seed", "district", "units", "boundsMm", "grid", "terrain", "edits", "studio"].includes(k)) throw new Error(`unknown key "${k}"`);
+  for (const k of Object.keys(r)) if (!["schema", "format", "seed", "district", "units", "boundsMm", "grid", "terrain", "edits", "studio", "made"].includes(k)) throw new Error(`unknown key "${k}"`);
   const schema = r.schema ?? SCHEMA;
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
   if (r.format !== undefined) {

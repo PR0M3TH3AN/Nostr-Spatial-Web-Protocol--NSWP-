@@ -3,7 +3,7 @@ import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
-import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
+import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
 import type { Forge } from "./forge.js";
 
 export type ArmTool = keyof typeof toolPaths;
@@ -54,6 +54,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       root,
       page,
       f.panel,
+      // The list of who can get a comment begins at its own first row.
+      f.pen?.choosing,
       tool,
       f.view.active,
       f.view.landing,
@@ -320,7 +322,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : pondSetting(k) ? pondGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-/.test(k)?"Wall material":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale|resolution)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
@@ -349,6 +351,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         "Draft",
         ...skyGroups,
         riverGroup,
+        pondGroup,
         "Species",
         "Architecture",
         "Brush",
@@ -425,7 +428,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const arrows = !!item.slider && items.has(item.id + STEP_DOWN) && items.has(item.id + STEP_UP);
           const side = arrows ? 46 : 0;
           const lines = wrap(item.label, w - (item.picture ? 76 : 48) - 2 * side);
-          const h = item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19;
+          const h = item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19 + (item.detail ? 17 : 0);
           const box = { id: "act:" + item.id, x: x + 12 + side, y, w: w - 28 - 2 * side, h };
           labels.set(box, lines);
           rows.push(box);
@@ -499,13 +502,14 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           text(
             line,
             bx + dx,
-            by + (h - (i.slider ? 19 : 0) - (lines.length - 1) * 19) / 2 + 19 * j,
+            by + (h - (i.slider ? 19 : 0) - (i.detail ? 17 : 0) - (lines.length - 1) * 19) / 2 + 19 * j,
             15,
             i.kind === "line" ? muted : color,
             on ? 650 : 500,
             bw - dx - 10 - inset,
           ),
         );
+        if (i.detail) text(i.detail, bx + dx, by + h - 14, 13, on ? "#444" : muted, 500, bw - dx - 10);
         if (i.slider) {
           const t = track(box, value);
           const p = Math.max(0, Math.min(1, i.slider.value() / Math.max(1, i.slider.max())));

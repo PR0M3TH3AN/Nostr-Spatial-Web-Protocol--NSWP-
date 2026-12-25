@@ -3,13 +3,24 @@ import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import { ReviewPanel } from "./review-panel.js";
 import type { Forge } from "./forge.js";
-import { feedback, inks, limits, mm, Notebook, viewpoint, type Comment, type Ink, type Mark } from "./comments.js";
+import { Notebook, versionWords } from "./comment-book.js";
+import { near } from "./device.js";
+import { drawn, pointedAt, Sends } from "./comment-send.js";
+import { Straight, straight, type StraightWay } from "./comment-straight.js";
+import { holdToSpeak, type Speaking } from "./comment-speak.js";
+import { DRAWING_ONLY, feedback, inks, limits, mm, viewpoint, type Comment, type Ink, type Mark } from "./comments.js";
+
+/**
+ * Over the room, the water and the sky, under the kit's menu (30) and the visitor's own hands (40, input.ts), which are drawn
+ * last. All of them are in the see-through pass: a solid line would be painted over by the sky.
+ */
+export const INK_ORDER = 28;
 
 // One selected drawing. One reusable buffer, even with a long stroke in each hand's view.
 class InkLayer {
   readonly mesh = new T.InstancedMesh(
     new T.BoxGeometry(),
-    new T.MeshBasicMaterial({ depthWrite: false, depthTest: false }),
+    new T.MeshBasicMaterial({ depthWrite: false, depthTest: false, transparent: true }),
     limits.marks * limits.points,
   );
   private transform = new T.Object3D();
@@ -21,7 +32,7 @@ class InkLayer {
     this.mesh.name = "forge-review-ink";
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 900;
+    this.mesh.renderOrder = INK_ORDER;
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     this.mesh.raycast = () => {};
     parent.add(this.mesh);
@@ -56,7 +67,7 @@ export class CommentPen {
   book?: Notebook;
   readonly reviews = new ReviewPanel(
     () =>
-      this.current() && !this.active ? { book: this.book!, selected: this.selected, prefix: this.prefix } : undefined,
+      this.current() && !this.active && !this.choosing ? { book: this.book!, selected: this.selected, prefix: this.prefix } : undefined,
     (comment) => {
       this.index = this.book!.saved.findIndex((c) => c.id === comment.id);
       this.removal = false;
@@ -66,7 +77,7 @@ export class CommentPen {
   );
   private layer?: InkLayer;
   private prefix = "";
-  private active?: { hand: number | "mouse"; mark: Mark; view: Comment["view"] };
+  private active?: { hand: number | "mouse"; mark: Mark; view: Comment["view"]; object?: Comment["object"] };
   private ink: Ink = "Amber";
   private index = -1;
   private scale = 1;
@@ -80,6 +91,36 @@ export class CommentPen {
     if (this.active?.mark.mode !== "plane") return;
     const point = this.ray.set(origin, direction).intersectPlane(this.plane, new T.Vector3());
     return point && Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) <= 128 ? point : null;
+  }
+  readonly sends = new Sends((said) => {
+    if (said) this.say(said);
+    this.refresh();
+  });
+  /** Straight to one of their own sessions, where their sign-in address offers it here. */
+  readonly straight: Straight;
+  /** The list of who can get it is open. */
+  get choosing() { return this.straight.choosing; }
+  /** The comment made last on this visit. */
+  private fresh = "";
+  /**
+   * B in a headset sends the comment that was just made, while it is shown. Any other goes from the list: B takes a step back
+   * with every other tool, so it must not send something old.
+   */
+  get sendable() {
+    const c = this.selected;
+    return !!c && c.id === this.fresh && !this.finishing && !this.speaking && !this.sends.busy(c) && !this.sends.done(c) &&
+      !(this.straight.offered && (this.straight.has(c) || this.straight.busy()));
+  }
+  private get about() { return { name: this.f.reviewAbout().name ?? "A world that isn't saved", id: this.book!.world }; }
+  /** Goes on by itself: what the sender says is shown, and the comment stays in the list whatever comes of it. */
+  send() {
+    const c = this.selected;
+    if (c) void (this.straight.offered ? this.straight.press(c, this.about) : this.sends.send(c, this.about));
+  }
+  /** Laid ready in BitAgents, where they choose who gets it. */
+  leave() {
+    const c = this.selected;
+    if (c) void this.sends.send(c, this.about);
   }
   get mesh() {
     return this.layer?.mesh;
@@ -100,19 +141,40 @@ export class CommentPen {
     private f: Forge,
     private refresh: () => void,
     private say: (s: string) => void,
+    way?: StraightWay,
   ) {
+    this.straight = new Straight({
+      prefix: () => this.prefix || f.prefix, store: near, inXR: () => this.f.inXR, say: (s) => this.say(s), refresh: () => this.refresh(),
+    }, way);
     if (typeof window === "undefined") return;
-    window.addEventListener("pagehide", () => this.resume());
+    window.addEventListener("pagehide", () => { this.resume(); this.noteVersion(); });
     document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.noteVersion();
       if (document.hidden && this.finishing && !this.nativeClose) this.stopInput();
     });
   }
-  private phase: "draw" | "color" | "message" = "draw";
+  /** An unsaved world has no name to keep comments under: its place goes along with it through its versions. */
+  private trail?: Notebook;
+  private noteVersion() {
+    const { trail, f } = this;
+    if (trail && !trail.empty && f.root && f.prefix === this.trailPrefix && f.reviewWorld() === null) trail.seen(f.root);
+  }
+  private trailPrefix = "";
+  /** Another world is about to be opened in this page. */
+  leaving() {
+    this.noteVersion();
+    this.trail = undefined;
+  }
+  private phase: "draw" | "message" = "draw";
+  /** The hand that holds the button while its owner says the comment. */
+  speaking?: { hand: number; it: Speaking };
   private voice?: ReturnType<typeof commentVoice>;
   private nativeClose?: () => void;
   private status = "";
   private speechToken = 0;
   private note = "";
+  /** Lines or words of this visit that aren't a saved comment yet. */
+  get unsaved() { return !!this.book?.touched || !!this.note || !!this.speaking; }
   private noteId = "";
   get finishing() {
     return this.phase !== "draw";
@@ -127,26 +189,88 @@ export class CommentPen {
   resume() {
     if (!this.finishing) return;
     this.phase = "draw";
+    this.straight.shut();
     this.stopInput();
     this.refresh();
   }
   finish() {
     if (!this.f.inXR || !this.current() || this.reviews.open || this.finishing) return false;
+    if (this.speaking) return this.letGo(), false;
     if (this.active) this.end();
+    if (this.sendable) {
+      if (!this.straight.offered) return this.send(), false;
+      if (this.straight.byButton(this.selected, this.about) !== "open") return false;
+      this.f.wrist.open();
+      return true;
+    }
     const draft = this.book?.draft;
     if (!draft || this.selected) return false;
     if (this.noteId !== draft.id) this.note = "";
     this.noteId = draft.id;
-    this.phase = "color";
-    if (!this.voice) {
-      this.voice = commentVoice();
-      this.voice.subscribe(() => {
-        if (this.finishing) this.refresh();
-      });
-    }
+    this.phase = "message";
+    this.listen();
+    this.straight.look();
     this.f.wrist.open();
     this.refresh();
     return true;
+  }
+  private listen() {
+    if (this.voice) return;
+    this.voice = commentVoice(() => this.f.headset);
+    this.voice.subscribe(() => {
+      if (this.finishing) this.refresh();
+    });
+  }
+  /**
+   * A button held while pointing: a pin where the hand points, or the lines that are drawn already, and the words said until it
+   * is let go. Then the comment is made. Gives back whether the wrist should open instead, because nothing here can listen.
+   */
+  speak(at: T.Vector3 | null, hand: number, camera: T.Camera): boolean {
+    if (!this.current() || this.finishing || this.reviews.open || this.speaking || this.voice?.state === "working") return false;
+    if (this.active) this.end();
+    if (this.book!.draft) {
+      if (this.selected) this.show(-1);
+    } else {
+      if (!at) return this.say("Point at a spot first, then hold to speak."), false;
+      if (!this.begin(at, hand, camera)) return false;
+      this.end();
+    }
+    const draft = this.book!.draft, book = this.book;
+    if (!draft) return false;
+    this.listen();
+    if (!this.voice!.source) {
+      this.say("This browser can't turn speech into words. Type them.");
+      return this.finish();
+    }
+    const it = holdToSpeak(this.voice!, {
+      say: (line) => this.say(line),
+      done: (words, why) => {
+        this.speaking = undefined;
+        if (this.book !== book || !this.current()) return;
+        if (this.active) this.end();
+        if (!words) this.say(why || "Nothing was heard. Hold to speak again, or press B to type.");
+        else if (this.book!.draft?.id !== draft.id) this.say("The drawing is gone, so the words weren't kept.");
+        else {
+          // Kept beside the drawing too, if there is no room for the comment.
+          this.note = words.slice(0, limits.text);
+          this.noteId = draft.id;
+          this.attempt(() => this.save(this.note, words.length > limits.text ? "Saved the first 500 characters. " : ""));
+        }
+        this.refresh();
+      },
+    });
+    // It may have ended before it began: a question to answer first, or no microphone.
+    if (this.voice!.state === "listening") this.speaking = { hand, it };
+    this.refresh();
+    return false;
+  }
+  letGo() {
+    this.speaking?.it.letGo();
+  }
+  private show(index: number) {
+    this.index = index;
+    this.removal = false;
+    this.redraw();
   }
   private dictate(native: boolean) {
     const draft = this.book?.draft;
@@ -183,12 +307,13 @@ export class CommentPen {
     }
     this.voice!.toggle({ onText: (text) => accept((this.note + " " + text).trim()), say: show });
   }
-  private save(text: string) {
-    this.book!.save(text);
-    this.index = 0;
+  private save(text: string, before = "") {
+    const { id } = this.book!.save(text);
+    this.fresh = id;
+    this.index = this.book!.saved.findIndex((c) => c.id === id);
     this.note = this.noteId = "";
     this.resume();
-    this.say("Comment saved on this device.");
+    this.say(before + (!this.f.inXR ? "Comment saved." : "Comment saved. " + (this.straight.offered ? this.straight.forButton() : "B sends it to an agent.")));
   }
   private attempt(fn: () => void) {
     try {
@@ -196,7 +321,7 @@ export class CommentPen {
     } catch (e) {
       this.say(
         e instanceof DOMException
-          ? "Device storage unavailable or full. Comment not saved."
+          ? "This browser has no room left, so that wasn't kept. " + (this.note ? "Your words are still here. " : "") + "Delete a comment you no longer need, then try again."
           : e instanceof Error
             ? e.message
             : "Cannot save comment.",
@@ -210,20 +335,33 @@ export class CommentPen {
     this.close();
     const f = this.f;
     if (!f.ready || !f.root || f.playing) return this.say("Return to Edit and wait for the world to finish.");
+    // What a full browser kept elsewhere is read once, a moment after the page opened.
+    if (!near.loaded) return void near.ready.then(() => { if (f.panel === "comments" && !this.book) this.open(), this.refresh(); });
+    near.onLost = () => this.say("This browser has no room left. Keep this page open, and send your comment or copy its words.");
     this.attempt(() => {
-      const book = new Notebook(localStorage, f.prefix, f.root!, f.reviewWorld());
-      const color = localStorage.getItem(f.prefix + "comment-ink");
+      const world = f.reviewWorld(), trail = this.trailPrefix === f.prefix && this.trail && !this.trail.empty ? this.trail.shelf : undefined;
+      const book = new Notebook(near, f.prefix, f.root!, world, { versions: f.reviewAbout().versions.map((v) => v.root), shelf: trail });
+      this.trail = world === null ? book : undefined;
+      this.trailPrefix = f.prefix;
+      const color = near.getItem(f.prefix + "comment-ink");
       this.ink = color && Object.hasOwn(inks, color) ? (color as Ink) : "Amber";
-      this.weight = Number(localStorage.getItem(f.prefix + "comment-weight")) === 2 ? 2 : 1;
+      this.weight = Number(near.getItem(f.prefix + "comment-weight")) === 2 ? 2 : 1;
       this.prefix = f.prefix;
       this.book = book;
       this.index = book.draft || !book.saved.length ? -1 : 0;
       this.layer ??= new InkLayer(f.group);
       this.mode = "surface";
+      // Asks for nothing yet. It only finds out who could listen, so that the first hold is heard.
+      if (f.inXR) this.listen();
+      this.straight.look();
+      if (book.unread) this.say("Some older comments here can't be read. They are left as they are.");
     });
   }
   close() {
+    this.speaking?.it.cancel();
+    this.speaking = undefined;
     this.resume();
+    this.straight.shut();
     this.note = this.noteId = "";
     this.reviews.close();
     this.picture = undefined;
@@ -238,7 +376,8 @@ export class CommentPen {
     return (
       !!this.book &&
       f.prefix === this.prefix &&
-      this.book.root === f.root &&
+      // Another version of the same world: somebody builds on beside you. The comments stay open.
+      !!f.root &&
       this.book.world === f.reviewWorld() &&
       !f.playing &&
       f.panel === "comments"
@@ -250,6 +389,8 @@ export class CommentPen {
       this.refresh();
       return;
     }
+    if (this.book!.root !== this.f.root) this.book!.seen(this.f.root!);
+    if (!this.f.inXR && this.speaking) this.letGo();
     if (!this.f.inXR && this.finishing) this.resume();
     if (!this.f.inXR && this.mode === "tip") this.mode = "surface";
     if (this.scale !== this.f.group.scale.x) this.redraw();
@@ -280,6 +421,7 @@ export class CommentPen {
       return false;
     }
     this.reviews.close();
+    this.straight.shut();
     this.removal = false;
     this.index = -1;
     const mode = this.mode === "tip" && hand === "mouse" ? "surface" : this.mode;
@@ -289,7 +431,8 @@ export class CommentPen {
         .applyQuaternion(this.f.group.getWorldQuaternion(new T.Quaternion()).invert());
       this.plane.setFromNormalAndCoplanarPoint(normal, at);
     }
-    this.active = { hand, mark: { mode, pointsMm: [mm(at)] }, view: viewpoint(this.f.group, camera, this.f.inXR) };
+    const object = mode === "tip" ? undefined : pointedAt(this.f);
+    this.active = { hand, mark: { mode, pointsMm: [mm(at)] }, view: viewpoint(this.f.group, camera, this.f.inXR), ...(object ? { object } : {}) };
     this.redraw();
     return true;
   }
@@ -317,15 +460,21 @@ export class CommentPen {
     const line = this.active;
     this.active = undefined;
     if (!line || !this.current()) return this.redraw();
-    this.attempt(() => this.book!.append(line.mark, line.view, this.ink, this.weight));
+    this.attempt(() => this.book!.append(line.mark, line.view, this.ink, this.weight, line.object));
   }
   cancel() {
+    this.letGo();
     if (!this.active) return;
     this.active = undefined;
     this.redraw();
   }
   undo(redo = false) {
     if (!this.current()) return;
+    if (this.speaking) {
+      this.speaking.it.cancel();
+      this.speaking = undefined;
+      return this.say("Stopped listening. The drawing is still here.");
+    }
     if (this.active) return this.cancel();
     this.reviews.close();
     this.attempt(() => {
@@ -390,7 +539,8 @@ export class CommentPen {
       show = () => true,
       extra: Partial<UiAction> = {},
     ) => {
-      const visible = () => this.finishing === id.startsWith("step-") && show();
+      // The list of who can get it stands alone, while it is open.
+      const visible = () => (id.startsWith("who") ? this.straight.offered && this.straight.choosing : !(this.straight.choosing && this.straight.offered) && this.finishing === id.startsWith("step-")) && show();
       add({
         id: "fg-comment-" + id,
         label,
@@ -403,40 +553,55 @@ export class CommentPen {
     };
     const selected = () => !!this.selected;
     const draft = () => !!this.book?.draft && !selected();
-    const color = () => this.phase === "color";
     const message = () => this.phase === "message";
-    const idle = () => message() && !this.nativeClose && this.voice?.state === "idle";
+    const idle = () => message() && !this.nativeClose && (this.voice?.state === "idle" || this.voice?.state === "kept");
+    const direct = () => this.straight.offered;
     const hasVoice = () => !!this.voice?.source;
     row(
       "finish",
-      "Finish drawing · B",
+      "Finish · B",
       () => this.finish(),
       () => this.f.inXR && draft(),
       { tone: "primary" },
     );
+    // The first thing anybody sees: a finished comment and its one press to an agent.
+    // Not "send": that is a row of the private reviews, and of two rows with one id only the last is shown.
     row(
-      "step-keep",
-      () => "Keep " + this.book!.draft!.ink + " · Next",
-      () => {
-        this.phase = "message";
-      },
-      color,
-      { tone: "primary" },
+      "to-agent",
+      () => (direct() ? this.straight.send().label : this.sends.done(this.selected) ? "Send to an agent again" : "Send to an agent"),
+      () => this.send(),
+      () => selected() && !this.removal && !this.sends.busy(this.selected) && !(direct() && this.straight.has(this.selected)),
+      { tone: () => (this.sends.done(this.selected) ? "normal" : "primary"), careful: true, ...(straight.agentCard ? { detail: () => (direct() ? this.straight.send().detail : "") } : {}) },
     );
-    row(
+    if (straight.agentCard) {
+      row("other", () => this.straight.other(this.selected).label, () => this.straight.pressOther(this.selected),
+        () => direct() && selected() && !this.removal && !this.sends.busy(this.selected) && !this.straight.has(this.selected),
+        { careful: true, detail: () => this.straight.other(this.selected).detail });
+      row("again", "Send again", () => this.straight.again(this.selected), () => direct() && selected() && !this.removal && this.straight.unsure(this.selected), { careful: true });
+      this.straight.rows((id, extra) => {
+        const { label, act, hidden, ...rest } = extra;
+        row(id, label, () => void act(), () => !hidden?.(), rest);
+      }, () => {
+        if (this.finishing) this.save(this.note || DRAWING_ONLY);
+        this.leave();
+      });
+    }
+    const became = () => (direct() && this.straight.said(this.selected)) || this.sends.said(this.selected);
+    row("sent", became, () => {}, () => selected() && !!became(), { kind: "line" });
+    const stepColor = () => row(
       "step-color",
-      "Change stroke color",
+      () => "Color · " + this.book!.draft!.ink,
       () => {
         const palette = Object.keys(inks) as Ink[];
         const ink = palette[(palette.indexOf(this.book!.draft!.ink) + 1) % palette.length];
         this.book!.recolor(ink);
         this.f.penColour();
       },
-      color,
+      idle,
     );
     row(
       "step-title",
-      () => this.note || "Add a message?",
+      () => this.note || "What should change here?",
       () => {},
       () => message() && !this.status,
       { kind: "line" },
@@ -448,13 +613,20 @@ export class CommentPen {
       () => message() && !!this.status,
       { kind: "line" },
     );
+    // Kept first, then sent. A spot alone needs words: an agent couldn't know what it is about.
     row(
-      "step-save",
-      "Save comment on device",
-      () => this.save(this.note),
-      () => idle() && !!this.note,
-      { tone: "primary" },
+      "step-send",
+      () => (direct() ? this.straight.send().label : "Send to an agent"),
+      () => {
+        this.save(this.note || DRAWING_ONLY);
+        this.send();
+      },
+      () => idle() && (!!this.note || drawn(this.book!.draft!)),
+      { tone: () => (this.note ? "primary" : "normal"), careful: true, ...(straight.agentCard ? { detail: () => (direct() ? this.straight.send().detail : "") } : {}) },
     );
+    if (straight.agentCard)
+      row("step-other", () => this.straight.other().label, () => this.straight.pressOther(),
+        () => direct() && idle() && (!!this.note || drawn(this.book!.draft!)), { careful: true, detail: () => this.straight.other().detail });
     row(
       "step-native",
       "Keyboard mic · BitBrowser",
@@ -466,32 +638,32 @@ export class CommentPen {
       "step-voice",
       () =>
         this.voice?.state === "listening"
-          ? "Stop and review"
+          ? "Done"
           : this.voice?.state === "asking"
-            ? "Allow browser transcription"
+            ? "Go ahead"
             : this.note
-              ? "Dictate more"
-              : "Dictate message",
+              ? "Say more"
+              : "Speak",
       () => this.dictate(false),
       () => message() && hasVoice() && !this.nativeClose && this.voice?.state !== "working",
       { tone: "primary" },
     );
     row(
       "step-stop",
-      "Cancel dictation",
+      "Stop listening",
       () => this.stopInput(),
       () => message() && !idle(),
     );
     row(
       "step-type",
-      () => (this.note ? "Replace message" : "Type message"),
+      () => (this.note ? "Change the words" : "Type"),
       (v) => {
         if (!v?.trim() || v.length > limits.text) return this.say("Enter 1–500 characters.");
         this.note = v.trim();
         this.status = "";
       },
       idle,
-      { kind: "field" },
+      { kind: "field", holds: () => this.note ?? "" },
     );
     row(
       "step-headset",
@@ -501,11 +673,12 @@ export class CommentPen {
       { kind: "line" },
     );
     row(
-      "step-alone",
-      "Save drawing only",
-      () => this.save("Drawing only"),
-      () => idle() && !this.note,
+      "step-save",
+      () => (this.note ? "Save comment" : "Save without words"),
+      () => this.save(this.note || DRAWING_ONLY),
+      idle,
     );
+    stepColor();
     row(
       "step-back",
       "Back to drawing",
@@ -526,8 +699,6 @@ export class CommentPen {
             " of " +
             this.book!.saved.length +
             " · " +
-            this.selected.ink +
-            " · " +
             this.selected.text
           : "Drawing · " + (this.book?.draft?.marks.length ?? 0) + " / " + limits.marks + " strokes · " + this.ink,
       () => {},
@@ -535,8 +706,15 @@ export class CommentPen {
       { kind: "line" },
     );
     row(
+      "version",
+      () => versionWords(this.selected!, this.book!.root, this.f.reviewAbout().versions),
+      () => {},
+      () => selected() && this.selected!.root !== this.book!.root,
+      { kind: "line" },
+    );
+    row(
       "save",
-      "Save comment on device",
+      "Your comment",
       (v) => this.save(v ?? ""),
       () => !this.f.inXR && draft(),
       { kind: "field" },
@@ -548,7 +726,6 @@ export class CommentPen {
       () => this.book!.redo(),
       () => !!this.book?.canRedo && !selected(),
     );
-    this.reviews.actions(add, login, requestMessages, setup, publish);
     row(
       "pen",
       () =>
@@ -567,7 +744,7 @@ export class CommentPen {
       () => {
         const all = Object.keys(inks) as Ink[];
         const color = all[(all.indexOf(this.ink) + 1) % all.length];
-        localStorage.setItem(this.prefix + "comment-ink", color);
+        near.setItem(this.prefix + "comment-ink", color);
         this.ink = color;
         this.index = -1;
         this.f.penColour();
@@ -579,7 +756,7 @@ export class CommentPen {
       () => "Width · " + (this.weight === 1 ? "Fine" : "Bold"),
       () => {
         const weight = this.weight === 1 ? 2 : 1;
-        localStorage.setItem(this.prefix + "comment-weight", String(weight));
+        near.setItem(this.prefix + "comment-weight", String(weight));
         this.weight = weight;
         this.index = -1;
       },
@@ -596,7 +773,7 @@ export class CommentPen {
     );
     row(
       "next",
-      () => (selected() ? "Next comment" : "Review saved (" + this.book!.saved.length + ")"),
+      () => (selected() ? "Next comment" : "Saved comments (" + this.book!.saved.length + ")"),
       () => browse(1),
       () => !!this.book?.saved.length && (!selected() || this.book!.saved.length > 1),
     );
@@ -608,7 +785,7 @@ export class CommentPen {
     );
     row(
       "export",
-      "Download selected feedback · JSON",
+      "Download this comment · JSON",
       () => {
         this.download(new Blob([feedback(this.selected!)], { type: "application/json" }), this.selected!.id + ".json");
       },
@@ -616,7 +793,7 @@ export class CommentPen {
     );
     row(
       "picture",
-      "Download marked view · PNG",
+      "Download a picture · PNG",
       () => {
         this.picture = this.selected;
       },
@@ -624,7 +801,7 @@ export class CommentPen {
     );
     row(
       "delete",
-      () => (this.removal ? "Confirm local delete" : "Delete from this device"),
+      () => (this.removal ? "Yes, delete it" : "Delete from this device"),
       () => {
         if (!this.removal) {
           this.removal = true;
@@ -645,5 +822,7 @@ export class CommentPen {
       },
       () => selected() && this.removal,
     );
+    // Sync between your own devices, and the older way to an agent's inbox. They stand last.
+    this.reviews.actions(add, login, requestMessages, setup, publish);
   }
 }

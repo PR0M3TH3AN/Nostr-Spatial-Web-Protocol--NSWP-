@@ -32,6 +32,7 @@ const pages: Page[] = [
   { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-(?!wall-))/ },
   { panel: "build", key: "openings", label: "Walls & openings", rows: /^fg-room-wall-/ },
+  { panel: "build", key: "skins", label: "Wall material", rows: /^fg-skin-/ },
   { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(coat-.+|cladding|repaint|pin-tint)$/ },
   { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
   { panel: "terrain", key: "plants", label: "Plants & forests", rows: /^fg-(plant-|size-terrain|range-plant)/ },
@@ -166,8 +167,8 @@ export class Wrist {
     const actions: UiAction[] = keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
       id:"arm-"+name.toLowerCase(), section:"forge",
       label:name,
-      // Only a press on the button itself, never one just beside it.
-      ...(name==="Delete" ? {careful:true} : {}),
+      // Delete takes only a press on the button itself, every other tool one just beside it too.
+      careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
         (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
         (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
@@ -253,8 +254,8 @@ export class Wrist {
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing
-        ? "Review your drawing · Private until shared."
-        : "Stored locally, unencrypted. Trigger to mark · Y to undo · B to finish.";
+        ? "Nothing is sent until you press Send."
+        : this.f.pen.selected ? "Point and hold A or X to say a new one." : "Point and hold A or X to say it · Trigger draws · B when done.";
     if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
   }
 
@@ -337,7 +338,7 @@ export class Wrist {
     const f = this.f;
     if (f.exploring) return id === "fg-explore";
     if (id === "fg-explore")
-      return this.root || (f.panel === "comments" && !f.pen.finishing && f.pen.reviews.page !== "send");
+      return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
     if (id === "forge-delete") return !this.focused;
@@ -401,7 +402,7 @@ export class Wrist {
         hidden: () => (this.f.inXR && !this.show(a.id, page)) || !!a.hidden?.(),
         act: (value, file) => {
           if (this.f.inXR) {
-            if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-group-|water-mode-|land-river$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
+            if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-group-|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
             if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();

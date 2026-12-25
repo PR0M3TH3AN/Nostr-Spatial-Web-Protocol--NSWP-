@@ -154,6 +154,8 @@ export interface UiChat {
    * page's `onFollow` takes them through their Airlock with `ask`, and the card shows where it really leads.
    */
   follow(url: string): void;
+  /** Which room it is now, as a number: another one each time a room is joined, 0 with none. */
+  about(): number;
   /** How this page goes through a link pressed in chat. Until one is given, links are shown and can't be pressed. */
   onFollow(fn: ((url: string) => void) | null): void;
   view(): ChatView;
@@ -170,6 +172,7 @@ export function createUiChat(changed: () => void): UiChat {
   let unread = 0;
   let version = 0;
   let count = 0;
+  let ups = 0;
   const bump = () => {
     version++;
     changed();
@@ -185,6 +188,7 @@ export function createUiChat(changed: () => void): UiChat {
   return {
     attach(fn, opts = {}) {
       send = fn;
+      ups++;
       title = opts.title ?? "Room chat";
       company = opts.company ?? (() => true);
       lines = [];
@@ -217,6 +221,7 @@ export function createUiChat(changed: () => void): UiChat {
       unread = 0;
       bump();
     },
+    about: () => (send ? ups : 0),
     follow(url) {
       const chk = checkDestination(url);
       if (follow && chk.ok) follow(chk.value.url);

@@ -1005,6 +1005,8 @@ function addOwnersScreen(controls: Controls, gate: PaidGate, opts: { presenting?
     // world shown in its client's frame, which a browser never lets read what was copied. Where the menu has no box
     // (a headset's console draws the row as a button), what was copied is read, as before.
     kind: "field",
+    fits: "plain",
+    about: "a key",
     label: "Add someone by key (npub1…)",
     short: "By key",
     act: async (given) => {

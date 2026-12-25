@@ -1,5 +1,6 @@
 import { flight } from "./inn.js";
 import { samePlane } from "./frame.js";
+import { settle } from "./skins.js";
 import type { Block, Face, Studio } from "./studio.js";
 
 // Store each relationship once. Its two wall cuts use one centre, re-derived
@@ -77,7 +78,7 @@ export function resize(s: Studio, index: number, next: Block): number[] {
     if (positive) other[axis] += delta;
     other[size] += positive ? -delta : delta;
     if (other[size] < 3000) throw Error("The adjoining room needs at least 3 m.");
-    s.blocks[i] = other;
+    s.blocks[i] = settle(neighbour, other);
     changed.push(i);
   }
   s.blocks[index] = next;

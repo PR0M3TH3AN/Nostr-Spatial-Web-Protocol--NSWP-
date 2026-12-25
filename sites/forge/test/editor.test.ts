@@ -317,7 +317,7 @@ it("asks the owner's own relays first, and the usual ones when some are silent o
   expect(asked.size).toBeGreaterThan(own.length);
 });
 it("says before a deletion what becomes of the door and the copies", () => {
-  expect(deleteQuestion("Mill", 3, true, "Old mill")).toBe("Delete Mill and its 3 versions? It leaves My Worlds on all your devices. You can bring it back from Deleted worlds. Its public door “Old mill” stays open to visitors. Copies stay on your relays, and anything you published stays public.");
+  expect(deleteQuestion("Mill", 3, true, "Old mill")).toBe("Delete Mill and its 3 versions? It leaves My Worlds on all your devices. You can bring it back from Deleted worlds for 30 days. Its public door “Old mill” stays open to visitors. Copies stay on your relays, and anything you published stays public.");
   expect(deleteQuestion("Mill", 1, true, null)).not.toMatch(/door/);
   expect(deleteQuestion("Mill", 1, true)).toMatch(/If it has a public door, that stays open/);
   expect(deleteQuestion("Mill", 1, false)).toBe("Delete Mill? It leaves My Worlds on this device. You can bring it back from Deleted worlds.");

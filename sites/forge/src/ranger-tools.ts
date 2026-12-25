@@ -85,12 +85,14 @@ export function rangerTools(
     act: UiAction["act"],
     visible: () => boolean,
     kind?: UiAction["kind"],
+    holds?: () => string,
   ) {
     add({
       id: "fg-hud-message-" + id,
       label,
       act,
       kind,
+      ...(holds ? { holds } : {}),
       hidden: () => !show() || !station || draft.open() || !visible(),
     });
   }
@@ -139,6 +141,7 @@ export function rangerTools(
       }),
     selectedMessage,
     "field",
+    () => line() ?? "",
   );
   stationRow(
     "dictate",
@@ -178,12 +181,12 @@ export function rangerTools(
   );
   button(
     "line",
-    "New greeting · up to 120 characters",
+    "Change the greeting · 120 characters",
     (text) =>
       change((s) => {
         s.ranger!.greeting = text?.trim() ?? "";
       }),
-    { kind: "field" },
+    { kind: "field", holds: () => current()?.greeting ?? "" },
   );
   button("dictate", "Dictate greeting…", () => draft.begin());
   const stations = () =>
@@ -213,7 +216,7 @@ export function rangerTools(
       change((s) => {
         s.ranger!.actor!.name = text ?? "";
       }),
-    { kind: "field", hidden: actorOnly },
+    { kind: "field", holds: () => current()?.actor?.name ?? "", hidden: actorOnly },
   );
   button(
     "home",
@@ -236,7 +239,7 @@ export function rangerTools(
       change((s) => {
         s.ranger!.actor!.directions = text ?? "";
       }),
-    { kind: "field", hidden: actorOnly },
+    { kind: "field", holds: () => current()?.actor?.directions ?? "", hidden: actorOnly },
   );
   button(
     "trail",

@@ -49,19 +49,27 @@ export class RegionStage {
   private previous=0;
   private pressure=0;
   private get sliceMs(){
-    return this.renderer.xr?.isPresenting ? (this.pressure ? .5 : 1) : 1.5;
+    if(this.patient)return this.pressure ? this.patient.ms/2 : this.patient.ms;
+    const xr=this.renderer.xr?.isPresenting;
+    if(this.opening)return xr ? (this.pressure ? 2 : 4) : 10;
+    return xr ? (this.pressure ? .5 : 1) : 1.5;
   }
-  constructor(private scene:T.Scene,private renderer:T.WebGLRenderer){
+  /** `opening`: nothing of the world is drawn yet, so each picture has more time to spare. */
+  /** The longest it waited for a picture, in ms: a headset that was taken off gives none. */
+  idle=0;
+  /** `patient`: at most so many ms of work in a picture, and none at all while no picture is drawn, unless it is told to `finish`. */
+  constructor(private scene:T.Scene,private renderer:T.WebGLRenderer,private opening=false,private patient?:{ms:number;finish?:boolean;wait?:number;asleep?():boolean}){
     this.group.name="forge-staging";
   }
   frame(){
-    this.resume?.();
+    if(!this.patient?.asleep?.() || this.patient.finish)this.resume?.();
   }
   async flush(){
     if(this.group.children.length)this.scene.add(this.group);
     await new Promise<void>(resolve=>{
+      const asked=performance.now();
       // A suspended session can stop delivering frames while a save is pending.
-      const timer=setTimeout(()=>this.frame(),250);
+      const timer=this.patient && !this.patient.finish ? undefined : setTimeout(()=>this.frame(),this.patient?.wait??250);
       this.resume=()=>{
         clearTimeout(timer);
         this.resume=undefined;
@@ -69,6 +77,7 @@ export class RegionStage {
         this.group.clear();
         this.pending=this.used=0;
         this.started=performance.now();
+        this.idle=Math.max(this.idle,this.started-asked);
         const xr=this.renderer.xr;
         if(xr?.isPresenting){
           // The frame monitor can be off. Back off after a missed XR
@@ -115,8 +124,9 @@ export class RegionStage {
         for(const key of Object.keys(attributes))if(key!=="landLayers")this.used+=attributes[key].array.byteLength;
         this.used+=mesh.geometry.index?.array.byteLength??0;
         const xr=this.renderer.xr?.isPresenting;
-        const maxMeshes=xr ? (this.pressure ? 6 : 12) : 32;
-        const maxKiB=xr ? (this.pressure ? 256 : 512) : 1024;
+        const more=this.opening ? 4 : 1;
+        const maxMeshes=more*(xr ? (this.pressure ? 6 : 12) : 32);
+        const maxKiB=more*(xr ? (this.pressure ? 256 : 512) : 1024);
         if(++this.pending>=maxMeshes||this.used>=maxKiB*1024||performance.now()-this.started>=this.sliceMs){
           await this.flush();
           if(!valid())return;

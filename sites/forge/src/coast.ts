@@ -19,6 +19,8 @@ const FAR = 40;
 type Bed = (x: number, z: number, ceiling: number) => number;
 /** Reads the exact ground of a large map, by columns. */
 export type Land = (columns: number[]) => ShoreGround;
+/** A whole shore as a worker worked it out, for one plan and a sea that rolls or lies still. */
+export type ReadyShore = ReturnType<Coast["pack"]>;
 type Rect = { x0: number; z0: number; x1: number; z1: number };
 const none = (): Rect => ({ x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity });
 function reach(r: Rect, x: number, z: number) {
@@ -65,6 +67,7 @@ export class Coast {
   private seen = new Uint8Array(0);
   private plan?: Landscape;
   private staged?: ShoreGround;
+  private ready?: { plan: Landscape; ready: ReadyShore };
   private rolls = false;
   private asked = false;
   /** The card has not taken the last whole picture yet, so a part of it would be all it gets. */
@@ -145,6 +148,23 @@ export class Coast {
   /** Ground the worker has read already, for the next update. */
   stage(ground?: ShoreGround) {
     this.staged = ground;
+  }
+  /** A whole shore that is worked out already, for the next update. */
+  prepare(shore?: { plan: Landscape; ready: ReadyShore }) {
+    this.ready = shore;
+  }
+  pack() {
+    const { half, data, levels, ground, known, hollow, puddles, rolls, asked } = this;
+    return { half, data, levels, ground, known, hollow, puddles, rolls, asked, reach: asked ? this.reach.pack() : undefined };
+  }
+  private adopt(from: ReadyShore, plan: Landscape) {
+    this.resize(from.half);
+    const { data, levels, ground, known, hollow, puddles, rolls, asked } = from;
+    Object.assign(this, { data, levels, ground, known, hollow, puddles, rolls, asked, plan });
+    this.texture.image = { data, width: this.side, height: this.side };
+    this.upload();
+    if (from.reach) this.reach.take(from.reach, plan);
+    else { this.reach.parted.value = false; this.reach.lakes = undefined; }
   }
   private install(g: ShoreGround, sample: Bed, changed: Rect) {
     const { side, step, levels, ground } = this, n = side / SAMPLES, origin = this.half - step / 2;
@@ -345,11 +365,22 @@ export class Coast {
     return r;
   }
   /**
+   * The water is the same and no ground beside it changed (`wets` in landing-job.ts): there is nothing to do but go on with
+   * this plan. The changed ground is read when the shore is next brought up to date. False: it has to look for itself.
+   */
+  goOn(plan: Landscape | undefined, keys: readonly string[]) {
+    if (!plan?.wet || !this.plan || plan.half !== this.half || this.staged || this.ready) return false;
+    this.stale(chunkColumns(keys, plan.half));
+    this.plan = plan;
+    return true;
+  }
+  /**
    * Bring the shore up to date. `keys` are the chunks whose ground changed, all of them where they are left out.
    * With `land`, a large map's ground is read exactly, and `water` says that the levels may have changed as well.
    */
   update(plan: Landscape | undefined, sample: Bed, fx?: WaterFX, keys?: string[], land?: Land, water = !keys) {
-    const again = water || this.plan !== plan;
+    const again = water || this.plan !== plan, ready = this.ready;
+    this.ready = undefined;
     this.sample.invalidate();
     this.scatter.length = 0;
     if (!plan?.wet) {
@@ -360,6 +391,14 @@ export class Coast {
       this.plan = undefined;
       return;
     }
+    if (ready?.plan === plan && !keys && ready.ready.rolls === (fx?.surf !== undefined)) {
+      this.adopt(ready.ready, plan);
+      // What the worker couldn't see is read here. Mostly nothing is different there.
+      this.work(plan, sample, fx, [], land, false, true);
+    } else this.work(plan, sample, fx, keys, land, again);
+    this.strew(plan, sample, fx);
+  }
+  private work(plan: Landscape, sample: Bed, fx: WaterFX | undefined, keys: string[] | undefined, land: Land | undefined, again: boolean, fresh = false) {
     this.resize(plan.half);
     const { side } = this, rolls = fx?.surf !== undefined, changed = none();
     if (keys) this.stale(chunkColumns(keys, plan.half));
@@ -380,11 +419,15 @@ export class Coast {
     // Lakes at the sea's level are found the same way, also where the sea lies still.
     const asked = rolls || !!this.own?.spots.length;
     if (asked && plan.sea !== undefined) {
-      if (again || !this.asked) this.reach.settle(plan, plan.sea, this, this.own);
+      if (again || !this.asked || (fresh && changed.x0 <= changed.x1)) this.reach.settle(plan, plan.sea, this, this.own);
       else this.reach.touch(changed, this);
     } else { this.reach.parted.value = false; this.reach.lakes = undefined; }
     this.asked = asked;
     this.rolls = rolls;
+  }
+  /** Shells, pebbles and driftwood along the water. */
+  private strew(plan: Landscape, sample: Bed, fx?: WaterFX) {
+    const { side } = this;
     if (this.pieces) this.pieces.visible = false;
     if (!fx?.scatter) return;
     // Walk candidates in a deterministic permutation to spread the budget

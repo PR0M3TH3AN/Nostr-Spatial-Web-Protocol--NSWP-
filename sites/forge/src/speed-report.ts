@@ -2,6 +2,8 @@ import { isTestMap } from "./test-maps.js";
 import { runningBuild } from "nswp-sdk/three";
 import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
 import type { Order } from "./ground-order.js";
+import { costSent, type CostPart } from "./costs.js";
+import { shadowsSent, type ShadowPart } from "./shadow-test.js";
 import { sizeSent, type SizePart } from "./size-test.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
 import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, type Quest, type Ran } from "./ran.js";
@@ -132,6 +134,19 @@ export async function graphicsFigures(seconds: number, emulated = emulatedXR()) 
 }
 export const graphicsTime = async (seconds: number, emulated = emulatedXR()) => (await graphicsFigures(seconds, emulated))?.gpuMs ?? null;
 
+/**
+ * One step's graphics time and clock that belong together: each second's time beside the clock of that very second. The
+ * clock is the mean over those seconds, and the time is weighted by it, so that the two multiplied are the mean work of a
+ * second, also where the clock moved within the step. Nothing from a browser that doesn't give its seconds.
+ */
+export function pairedOf(said: Said): { gpuMs: number; MHz: number; seconds: number } | null {
+  const all = Array.isArray(said?.readings) ? (said.readings as Record<string, unknown>[]) : [];
+  const pairs = all.map((r) => [r?.gpuMs, r?.gpuMHz] as const).filter((p): p is readonly [number, number] => typeof p[0] === "number" && p[0] >= 0 && p[0] <= 60000 && typeof p[1] === "number" && p[1] > 0 && p[1] <= 2000);
+  if (!pairs.length) return null;
+  const clocks = pairs.reduce((a, [, MHz]) => a + MHz, 0);
+  return { gpuMs: pairs.reduce((a, [ms, MHz]) => a + ms * MHz, 0) / clocks / 100, MHz: clocks / pairs.length, seconds: pairs.length };
+}
+
 const known = (d: Drawn) => Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)) as Partial<Drawn>;
 /** The two views' drawing as one, or a stop where it changed. One missed answer is no change: only two known values that differ are. */
 function same(was: Drawn | undefined, now: Drawn): Drawn {
@@ -147,6 +162,8 @@ export class DrawnRun {
   private told?: Drawn;
   private readonly chips: (Chip | null)[] = [];
   private asked?: Promise<Said>;
+  /** The step just read, second by second. */
+  paired: ReturnType<typeof pairedOf> = null;
   private readonly working = new HeadsetLoad();
   private load: Load | null = null;
   private readonly visit: Visit;
@@ -181,6 +198,7 @@ export class DrawnRun {
     const said = this.asked ? await soon(this.asked) : null;
     if (parts) this.parts.push(partsOf(await parts));
     this.asked = undefined;
+    this.paired = pairedOf(said);
     this.page = same(this.page, page);
     if (said) {
       const samples = oneOf([1, 2, 4] as const, said.samples), resolve = oneOf(["inPlace", "copy"] as const, said.resolve);
@@ -366,6 +384,24 @@ export function sizeReport(r: Readout, more: Measured, parts: readonly SizePart[
   const { keep: _, rows: __, overlapFrames: ___, viewAngles: ____, ...top } = whole;
   return { ...top, load: null as Load | null, v: 9 as const, test: "size" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, ...sent };
 }
+/** "What costs what": what is said of a run, then each page's picture and its 35 steps. */
+export function costReport(r: Readout, more: Measured, parts: readonly CostPart[], choice: { ran: Ran }, build = runningBuild()) {
+  const sent = costSent(parts), [first] = parts;
+  const whole = sent && r.mapName === "bellwater640" && speedReport(r, { ...more, drawn: first!.drawn, visit: first!.visit, graphics: "bitbrowser" }, { ...choice, keep: false }, build);
+  if (!whole) return;
+  const { keep: _, rows: __, overlapFrames: ___, viewAngles: ____, ...top } = whole;
+  return { ...top, v: 10 as const, test: "costs" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, ...sent };
+}
+/** "Sun shadows": what is said of a run, then each page's picture and its 18 steps. */
+export function shadowReport(r: Readout, more: Measured, parts: readonly ShadowPart[], choice: { ran: Ran }, build = runningBuild()) {
+  const sent = shadowsSent(parts), [first] = parts;
+  const whole = sent && r.mapName === "bellwater640" && speedReport(r, { ...more, drawn: first!.drawn, visit: first!.visit, graphics: "bitbrowser" }, { ...choice, keep: false }, build);
+  if (!whole) return;
+  const { keep: _, rows: __, overlapFrames: ___, viewAngles: ____, ...top } = whole;
+  return { ...top, v: 12 as const, test: "shadows" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, ...sent };
+}
+export type ShadowReport = NonNullable<ReturnType<typeof shadowReport>>;
+export type CostReport = NonNullable<ReturnType<typeof costReport>>;
 export type SizeReport = NonNullable<ReturnType<typeof sizeReport>>;
 export type OrderReport = NonNullable<ReturnType<typeof orderReport>>;
 export type SpeedReport = NonNullable<ReturnType<typeof speedReport>>;
@@ -385,13 +421,13 @@ export class SpeedShare {
   private result?: Result;
   constructor(private readonly kit: WorldKit, private readonly forge: Forge) {}
   /** A test ran to its end. Its result goes at once, or as soon as they have said which Quest it is. `orders`: the drawing-order test's steps, null where they say nothing. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
-  offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null, sizes?: SizePart[]) {
+  offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null, sizes?: SizePart[], costs?: CostPart[], shadows?: ShadowPart[]) {
     this.clear();
     if (!speedAllowed(this.forge, sample)) return;
     const run = { readout, when: new Date() }, ran = this.ran(run);
     // The added-load test goes nowhere until its switch is on, and then only from a browser that has sent a speed test before.
-    const closed = !sizes && !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
-    const body = closed ? undefined : sizes ? sizeReport(readout, more, sizes, { ran }) : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
+    const closed = !sizes && !costs && !shadows && !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
+    const body = closed ? undefined : shadows ? shadowReport(readout, more, shadows, { ran }) : costs ? costReport(readout, more, costs, { ran }) : sizes ? sizeReport(readout, more, sizes, { ran }) : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
     this.run = run;
     if (!body) return;
     const result: Result = (this.result = { own: true, body, load: sizes ? null : more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });

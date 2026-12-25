@@ -101,8 +101,26 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
+- **145. The guide's answers light up under your hand** (one minute; live since kit 0.181.0): in the Tour, talk to
+  the guide and point at the answers. See 145 below.
+- **143. A comment from a world to your agents** (three minutes; live since kit 0.181.0): mark a spot in the Gallery, say what it is about, send
+  it, and find it waiting in BitAgents. See 143 below.
+- **147. The Forge: say a comment, and send it to an agent** (four minutes; live since 2026-12-24, Forge d290ada8): hold A or X, say what
+  should change, and send it with B or on your wrist. See 147 below.
+- **146. A door opens right after you arrive** (one minute; live since kit 0.181.0): arrive in the Tour, go straight to
+  a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
+- **152. The stars keep moving between two worlds** (three minutes; once the next kit release is live): walk through five doors in a
+  row in BitBrowser. See 152 below.
+- **149. The Forge: the bunker, with its own materials** (two minutes; live since 2026-12-24, Forge 5fb8172a): walk through the first
+  bunker, and say whether the picture stands still as its walls come into view. See 149 below.
+- **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
+  cave, and look into the jungle at Palm Bay. See 150 below.
+- **151. A comment from VR straight to an agent** (four minutes; once the Forge shows it): first, on your phone, open BitLogin,
+  **Sites you allowed**, once. Then in the Forge, say a comment and press **Send to: …**. See 151 below.
+- **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
+  search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
@@ -2826,3 +2844,172 @@ Quest.
 
 **A save that was cut off** now goes on by itself the next time that world is open. There is nothing to try. If a save fails again, say
 which world and what stood there.
+
+## 142. The Forge: a large world in your account, and one wall out of a room (five minutes; live since 2026-12-23, Forge f8704bec)
+
+The steps are in point 5k of [the short list](owner-checklist.md). You wrote from the headset on 23 December, when your island was
+refused as too large: "this is a problem we need to permanently fix". Not tried on a Quest.
+
+- **The save, right:** it is taken, you can build on while it goes, and after leaving VR it goes on by itself. It never asks you to
+  press again.
+- **The wall, right:** only that wall goes, with its windows and what hung on it. The place where it was stays marked in red until you
+  choose something else. A second press on the bin takes nothing more.
+- **Still to come:** every save stays in your account for good, so many saves of a large world can fill it. How older ones make room
+  is the next step. The Forge will first show how many would go and from which worlds, and deletes nothing until you press.
+
+**Say:** what stood there if a save didn't end with "Saved to your account", and whether it's clear which wall is chosen.
+
+## 147. The Forge: say a comment, and send it to an agent (four minutes; live since 2026-12-24, Forge d290ada8)
+
+You asked on 23 December: "i want to send spacial comments from forge or any bitportal world directly to an agents chat like this one."
+The steps are in point 5m of [the short list](owner-checklist.md). Tried with a made-up headset and made-up speech, not on a Quest.
+
+- **Right:** one hold of A or X makes the comment, with the pin where you pointed and your words in it. Your wrist shows the words.
+- **Sending, right:** the Forge says "Waiting in BitAgents. Open it to send." In BitAgents a card shows all that would go. Nothing goes to
+  an agent before your press on **Send here**.
+- **Two ways to send:** B right after making it, or the row **Send to an agent** on your wrist, on a computer and on a phone too. That one
+  also sends a comment you made earlier.
+- **It keeps your view:** where you stood, which way you looked, and the drawing go along, so the agent knows what you were looking at. No picture goes along.
+- **The first time,** your sign-in may ask once whether the Forge may use your messages. Say yes there, then press send again.
+- **In our other worlds** it is under **Travel → Comment to an agent**: check 143.
+
+**Say:** whether it understood you, whether the pin stood where you pointed, and what the Forge said if a comment didn't go.
+
+## 144. The Forge: older versions make room (three minutes; live since 2026-12-24, Forge 0e7d1bb2)
+
+The steps are in point 5l of [the short list](owner-checklist.md). It is the lasting mend for "this is a problem we need to permanently
+fix" (23 December). Not tried on a Quest.
+
+- **Right:** it says how many versions would go and from which worlds, and nothing goes until you press. "Not now" is a fine answer.
+- **After the press:** your worlds open as before, and the next saves take the place of older ones by themselves.
+- **In the same Forge:** a world you have been in opens again without downloading its ground a second time.
+- **Since Forge 37bdea70:** worlds open with much shorter stops of the picture (measured on a laptop only). Open **My Worlds → Performance
+  tests → Trees, land and sea · Palm Bay 640 m**. Does the sea look right from the first moment, foam and waves too?
+- **Since Forge 87d6087f:** a world shows only once its colors and light are ready (measured on a laptop only). Open **My Worlds →
+  Performance tests → Speed test** or **Smaller picture**, which open Bellwater. Does it stand still when it first shows? Is there ever
+  a moment with sky but no ground?
+- **Also since 87d6087f:** aim just beside a tool, a tab or a setting in the Forge's menu and press: it should count. Do the same beside
+  **Save** or **Delete**: that should do nothing. Only a press right on those counts.
+- **Since Forge 4709f68d:** a world you deleted can be brought back for 30 days, and **Deleted worlds** says how many are left. Those you
+  deleted before have 30 days from the first time you open that list.
+
+**Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
+
+## 145. The guide's answers light up under your hand (one minute; live since 2026-12-24, kit 0.181.0)
+
+You said on 23 December: "still in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I still need
+to hunt around for buttons." The menus light up since kit 0.179.0. This does the same for the answers when you talk to somebody. BitPortal's list of doors gets
+it after that, with BitPortal's own next release. Tried only on a computer so far.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Tour, and enter VR.
+
+1. Go up to the guide and talk to them. Point at their answers, one after the other.
+   - **Right:** the answer you point at lights up, and no other. When you point away, none is lit.
+2. Pull the trigger on one.
+   - **Right:** that one is said. A press just beside an answer says nothing: an answer can't be taken back.
+
+**Say:** whether you still had to look for a button anywhere, and where.
+
+## 146. A door opens right after you arrive (one minute; live since 2026-12-24, kit 0.181.0)
+
+For some seconds after you arrive, a line says "You are in the room." and ends in **More**. It hung in front of a near door, and a press
+meant for the door opened the rest of that line instead. Found in the made-up headset on 24 December, not tried on a Quest.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Tour, and enter VR.
+
+1. Straight after arriving, go close to a door and pull the trigger on its middle, while the line is still up.
+   - **Right:** the door takes you, at the first press.
+2. Arrive somewhere again, look at open ground, point at the word **More** and pull the trigger.
+   - **Right:** the rest of the words comes up in place.
+
+**Say:** whether More was easy to hit, and whether anything else in front of you ever took a press meant for a door.
+
+## 143. A comment from a world to your agents (three minutes; live in our worlds since 2026-12-24, kit 0.181.0)
+
+You wrote on 23 December: "i want to send spacial comments from forge or any bitportal world directly to an agents chat like this one."
+It has been tried with your account in a browser on a computer, and in a made-up headset, not on a Quest.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, signed in, go to the Gallery, and enter VR.
+
+1. Open the menu, then **Travel**, then **Comment to an agent**. Point at a sculpture and pull the trigger; or hold it and draw.
+   - **Right:** a pin or a line stands where you pointed. The world itself hears none of these presses.
+2. Press **Done**, say or type a few words, and press **Send to an agent**.
+   - **Right:** a line says that it waits in BitAgents.
+3. Open BitAgents and the chat it is meant for.
+   - **Right:** the comment is there with **Send here**, **Not now** and **Remove**. Nothing goes to the agent before you press Send here.
+
+**Say:** whether pointing and drawing felt exact, and whether anything took one press too many.
+
+## 148. Typing is part of the menu (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6)
+
+You wrote on 23 December: "bitportal needs an integrated keyboard withreliable voice dictation built right into kit. this one in world
+space sucks", and "it should look like and intigrate with the bitportal menus." Not tried on a Quest.
+
+1. In the Forge, open the menu on your wrist, go to **Wavlake** and press the search field. **Right:** the menu comes to the front,
+   faces you, and has the keys as its lower part. There is no second keyboard anywhere.
+2. Type a song's name with both hands, quickly. **Right:** you get the letters you meant, and each hand's key lights up.
+3. Walk and turn with the stick while the keys are up. **Right:** the menu comes with you.
+4. Press **Speak**, say the name of a song, press Speak again. **Right:** the words come at the cursor. In a room, it says that the room
+   can't hear you now, and the others hear you again as soon as you stop.
+5. Press **Search**. **Right:** you can read what was found, and with your arm up the menu is on it again.
+
+**Say:** whether the keys are the right size and at the right distance, whether a letter ever came out wrong, and whether Speak got
+your words right.
+
+## 152. The stars keep moving between two worlds (three minutes; once the next kit release is live)
+
+You wrote on 24 December: "there's like a pause and a glitch where it just kind of goes dark for a second and the hyperspace
+animation does not continue to play". This is the kit's half: the world you leave and the world you arrive at. What BitBrowser shows
+between the two is its own next step, so a short change there is still expected. Not tried on a Quest.
+
+1. In BitBrowser, in VR, walk through a door to another world. **Right:** the stars close round you and keep moving until the page
+   changes. They no longer stand still.
+2. Watch the first moment of the new world. **Right:** the same stars, not a plain dark blue room. They can still stop for a moment
+   while the page is busy building its world. We know that; count how long.
+   "Arriving at …" stands under the middle of them, where the card with the world's name stood as you left, and is easy to read.
+3. Go through four more doors, two of them back to worlds you have just been in.
+
+**Say:** how long the stars stood still at most, and in which world; whether the pace feels gentle or too fast; and whether
+any of it made you feel unwell.
+
+## 149. The Forge: the bunker, with its own materials (two minutes; live since 2026-12-24, Forge 5fb8172a)
+
+One wall can now have a material of its own, with splits, hairline cracks and settling marks, and a way in can be wider. The Forge
+opens such worlds now; the tools to make them come one release later. The first of them needs two new drawing programs, and a headset
+may stop for a moment while it makes them. A made-up headset can't show that.
+
+1. In the headset, open `forge.bitblocks.network/?example=bunker` and walk in.
+2. Does the picture stand still for a moment as the first cracked or stained wall comes into view? About how long?
+3. Look at the concrete, steel and wood from close up, and into the darkest corner. What looks wrong?
+
+## 150. The Forge: a pond, a cave's floor and a dark wood (five minutes; live since 2026-12-24, Forge 5c6571a6)
+
+Three things you asked for on 24 December. Nobody has tried them on a Quest yet.
+
+1. Open a world of yours in the editor, choose **Water**, then **Pond**. Draw around the place where the water should be and let go; the
+   ends needn't meet. **Right:** the shape fills with still, fresh water, green to brown, not the sea's blue. One Undo takes it away.
+2. Walk into a cave and use **Smooth** on its floor. **Right:** only the floor gets smoother. The ceiling and the hill above stay as they are.
+   On walls and ceilings Smooth does nothing for now, and says so.
+3. Open `forge.bitblocks.network/?example=palmbay640` and walk into the jungle. **Right:** it gets darker the deeper you go, and leaves in the
+   shade no longer glow. At the edge and in a clearing it is as light as before.
+
+**Say:** whether the pond's shape was the one you drew, whether anything in the cave moved that you didn't touch, and whether the wood is now
+dark enough, or too dark to see where you go.
+
+## 151. A comment from VR straight to an agent (four minutes; once the Forge shows it)
+
+You asked: "Should i not be able to select the session i want to send it to?", and "The comment should not need browsers to be
+logged in." Now the comment goes straight to the chat you choose, with no agents page open. It has been tried with a made-up BitLogin, not
+with a real computer and not on a Quest.
+
+**Once, before you put the headset on:** on your phone, open BitLogin, then **Sites you allowed**, so that it knows your computer. If
+**Forge** is there with a switch for comments to your agents, leave it off for step 1.
+
+1. In the Forge, in VR, make a comment and press the button that sends it.
+   - **Right:** the card says "Allow Forge on your phone, under Sites you allowed. Then press again." Nothing opens, and you stay in VR.
+2. On the phone, turn it on. In VR, press again.
+   - **Right:** the button now reads **Send to: …** with the session you used last. Beside it you can choose another.
+3. Press it. **Right:** a line says "On its way to …", then "Sent to …" or "Waiting its turn in …", and the pin goes once the session has it.
+4. Look at that chat. **Right:** the comment is there once.
+
+**Say:** whether the right session stood first, and how long it took from the press to the chat.

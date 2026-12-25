@@ -53,6 +53,52 @@ with main on a sealed desktop page on the laptop, Bellwater with 30 strokes each
 
 The first stroke after new land arrives still plants everything.
 
+## Large, detailed worlds (2026-12-24)
+
+The owner: "I'm noticing that on larger maps with more detail, the sculpting the ground terrain is taking way longer than the
+sculpting test level."
+
+- **The map's size alone is not it.** Working out 5,000 ground heights with 250 strokes spread over the map took 690 ms at
+  64 m, 8 ms at 320 m and 3 ms at 640 m (laptop, a made-up world, one thread). What counts is **how many strokes lie over
+  each other in one place**: at 64 m, 14 strokes took 70 ms and 740 took 1,790 ms. Every old stroke under the brush is
+  worked out again, for the preview and for each plant.
+- **The plants.** After a stroke that changes where a plant may stand, all plants of the world are worked out again. The
+  sculpting test's world has about 2,300.
+- **The mend planned so far would skip these worlds.** It works out only the plants the stroke can reach, but goes back to
+  all of them where woods are saved as a rule, where water or roads are cut anew, or where a region is full. A large, detailed
+  world is likely to have one of these, so that way needs its own answer.
+- **Not known:** how the time divides in such a world, on the laptop or on a Quest. That is measured first.
+- **To see it on a Quest:** the sculpting test goes on with a made-up crowded map (`sites/forge/src/crowded.ts`). The owner's own
+  world is neither opened nor copied for it. BitPulse takes its result since 25 December.
+
+Done also means: a stroke in a world with hundreds of strokes, an ocean and painted forests feels like one in the sculpting
+test, with the same ground and the same plants as today.
+
+### What was found and mended first (24 December 2026)
+
+Laptop, power-saver, a made-up headset, milliseconds from letting go to finished ground, the middle of three strokes; strokes
+during which the laptop stopped for heat don't count. The crowded map has 450 strokes, 350 of them over each other.
+
+| | Before | After |
+|---|---:|---:|
+| Large brush (25 m), few strokes on the map | 407 | 395 |
+| Large brush, crowded | 2,794 | 1,874 |
+| Large brush, crowded map, in a wood with a river | 1,401 | 869 |
+| Large brush, Lantern Tarn | 596 | 591 |
+
+- **The finest pieces** keep what the older strokes made of them, so a new stroke only adds itself (`BrushCache`).
+- **Hillsides seen from the map** went through every older stroke for every point, some of them twice. That is arranged
+  better and takes about half the time, with nothing kept (`profile-height.ts`, `path-contact.ts`).
+- **What is left of the 1,874** against the 395 of a map with few strokes, measured on the third stroke (Performance's reading of the timing logs):
+  the helpers' ground 631 more, of which unequal shares explain about 150; the page's step for the plants 299; the shore's reading of the
+  ground 264; preparing the stroke 173.
+- **The plants:** working them out again takes only 47 to 73 ms. About 330 ms are some 5,300 single questions for the ground's height, each
+  through all older strokes.
+- **Next, in this order:** ask those questions in the helpers, beside the shore's, and give the page only the answers; a quicker answer
+  where many strokes lie over each other (`top` in `field.ts`, which the shore uses too); then time the helpers' ground by kind of piece
+  before anything is built for it. Pieces worked out ahead: not now, the first stroke isn't slower than the ones after it.
+- **Only where somebody can sculpt** is anything kept: a visitor's helpers keep nothing.
+
 ## Done looks like
 
 - On the owner's Quest 3S, a short stroke and a long one both feel "instant" in the Quest tests' sculpting run, and the lag

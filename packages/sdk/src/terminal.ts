@@ -26,7 +26,7 @@ import { Terminal } from "@xterm/headless";
 import { openBridgeLink, type BridgeLink, type BridgeStatus } from "./bridge-link.js";
 import type { Panel, PanelLook, PanelPlace, Panels } from "./panels.js";
 import type { V3 } from "./panel-store.js";
-import { computerVoice } from "./speech.js";
+import { clipListener } from "./listen.js";
 import { addProgram, keptFor } from "./programs-running.js";
 import { forApplication, keyBytes, pasteBytes } from "./term-keys.js";
 import { answersPresentOnly } from "./term-past.js";
@@ -326,8 +326,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
     g.fillStyle = focused || (said && Date.now() < said.until) ? accent : QUIET;
     g.fillText(hint, PAD, H - STRIP / 2 + 1, hintWidth);
     for (const b of placed) {
-      // Looking back and copying need a screen to look at; the size of the letters can be chosen any time.
-      const usable = b.id === "larger" ? cell.cols > TERMINAL_COLUMNS[0] : b.id === "smaller" ? cell.cols < TERMINAL_COLUMNS.at(-1)! : b.id === "speak" ? status.at === "open" && !!voice.source : live();
+      const usable = usableNow(b.id);
       const lit = b.id === "speak" && voice.state !== "idle";
       g.globalAlpha = usable ? 1 : 0.35;
       g.fillStyle = lit ? accent : "#1c2836";
@@ -463,6 +462,9 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
       return false;
     }
   };
+  /** Looking back and copying need a screen to look at; the size of the letters can be chosen any time. */
+  const usableNow = (id: TerminalButton): boolean =>
+    id === "larger" ? cell.cols > TERMINAL_COLUMNS[0] : id === "smaller" ? cell.cols < TERMINAL_COLUMNS.at(-1)! : id === "speak" ? status.at === "open" && !!voice.source : live();
   const pressButton = (id: TerminalButton) => {
     if (id === "larger") return step(-1);
     if (id === "smaller") return step(1);
@@ -501,7 +503,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
         unlisten?.();
         unlisten = null;
         const through = link;
-        if (next.at === "open" && next.speech && through) unlisten = voice.add(computerVoice(where, (pcm, lang) => through.transcribe(pcm, lang)));
+        if (next.at === "open" && next.speech && through) unlisten = voice.add(clipListener({ name: where, stays: "yours", transcribe: (pcm, lang) => through.transcribe(pcm, lang) }));
         if (next.at !== "open") voice.cancel();
         o.onStatus?.(next);
         redraw();
@@ -525,12 +527,17 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
           if (b) return pressButton(b.id);
         }
         if (status.at === "kept") {
-          const row = rows().find((r) => py >= r.y && py <= r.y + r.h);
-          return row && link?.take(row.place);
+          const row = px >= PAD * 6 && px <= W - PAD * 6 && rows().find((r) => py >= r.y && py <= r.y + r.h);
+          return row ? link?.take(row.place) : undefined;
         }
         if (status.at === "closed" || status.at === "ended") return connect();
         focus();
       },
+      buttons: () => [
+        ...placed.map((b) => ({ id: b.id, x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H, careful: b.id === "speak", ...(usableNow(b.id) ? {} : { off: true }) })),
+        // While it asks which program to take up, the row pointed at lights, and only a press on the row itself takes it.
+        ...rows().map((r) => ({ id: `kept-${r.place}`, x: (PAD * 6) / W, y: r.y / H, w: (W - PAD * 12) / W, h: r.h / H, careful: true })),
+      ],
       onClose() {
         if (closed) return;
         blur();
