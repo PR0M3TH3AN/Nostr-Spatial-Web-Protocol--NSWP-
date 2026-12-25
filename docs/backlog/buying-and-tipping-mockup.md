@@ -35,4 +35,6 @@ reading distance are tried on a Quest. It begins once the owner has seen the fir
   door opens it yet.** That step was left lying. It is taken up again: the door's title and the door card open it
   ([door-title-and-world-details](door-title-and-world-details.md)).
 
-**State (2026-12-24):** briefed.
+**State (2026-12-24, evening):** the first step is made and with the owner, who hasn't answered yet. A next version with small mends and the same
+design was tried in a browser on phone, computer and VR (2,312 screens); two things go back to BitRoad: a label too long on a phone, and the thing in
+the hand covering a key in VR.
