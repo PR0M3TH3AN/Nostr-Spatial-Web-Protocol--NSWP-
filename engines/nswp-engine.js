@@ -4759,6 +4759,9 @@ var NSWP = (() => {
     /** Furthest a placement may be from the home's origin, in metres. */
     reach: 50,
     noteChars: 280,
+    /** Worlds put first, and worlds hidden, in a Home's layout. */
+    first: 11,
+    hidden: 200,
     /** A picture in a frame (spec §10.1). */
     pictureBytes: 1024 * 1024
   };
@@ -6033,6 +6036,49 @@ var NSWP = (() => {
 
   // packages/core/dist/manifest.js
   var KEEPERS_MOST = OWNER_LIST_LIMITS.root;
+  var NPUB_SLOT = "{npub}";
+  var homeAddress = (homes, pubkey) => homes.entry.url.replace(NPUB_SLOT, encodeNpub(pubkey));
+  function homeKey(manifest, url) {
+    const said3 = manifest.homes ? /npub1[02-9ac-hj-np-z]+/.exec(url)?.[0] : void 0;
+    if (!said3)
+      return null;
+    try {
+      const key = decodeNpub(said3);
+      return homeAddress(manifest.homes, key) === normalizeUrl(url) ? key : null;
+    } catch {
+      return null;
+    }
+  }
+  function readHomes(c, raw, alone) {
+    const no6 = (code, path, message) => void c.warn(code, path, `${message} \`homes\` is ignored.`);
+    if (!isPlainObject(raw) || !isPlainObject(raw.entry))
+      return no6("invalid_field", "homes", "homes needs a `d` and an entry.url.");
+    if (!alone)
+      return no6("homes_not_alone", "homes", "A site of Homes has nothing under publishers and worlds.");
+    if (typeof raw.d !== "string" || !raw.d || raw.d.length > LIMITS.maxIdLength)
+      return no6("invalid_field", "homes.d", "homes.d names every Home's announcement and layout here.");
+    const url = raw.entry.url;
+    const TRY_NPUB = encodeNpub("0".repeat(63) + "1");
+    const filled3 = typeof url === "string" && url.split(NPUB_SLOT).length === 2 ? url.replace(NPUB_SLOT, TRY_NPUB) : null;
+    const at = filled3 && isHttpsUrl(filled3) ? new URL(filled3) : null;
+    if (!at || at.href !== filled3 || at.search || at.hash || !at.pathname.split("/").includes(TRY_NPUB))
+      return no6("homes_address", "homes.entry.url", "homes.entry.url must be an https URL with {npub} once, as a part of its path, and no query or fragment.");
+    const homes = {
+      d: raw.d,
+      entry: { url, modes: stringArray(raw.entry.modes) ? raw.entry.modes : [] },
+      capabilities: stringArray(raw.capabilities) ? raw.capabilities : []
+    };
+    for (const m of homes.entry.modes)
+      if (!MODES.includes(m))
+        c.warn("unknown_value", "homes.entry.modes", `Unknown mode "${m}".`);
+    if (raw.airlock !== void 0) {
+      if (isHttpsUrl(raw.airlock))
+        homes.airlock = raw.airlock;
+      else
+        c.warn("url_not_https", "homes.airlock", "airlock must be an https URL; ignored.");
+    }
+    return homes;
+  }
   var stringArray = (v2) => Array.isArray(v2) && v2.every((x) => typeof x === "string");
   var ENTRY_POINT = /^[A-Za-z0-9._-]{1,128}$/;
   function parseManifest(input, opts = {}) {
@@ -6214,9 +6260,13 @@ var NSWP = (() => {
     if (input.items_offered !== void 0 && !Array.isArray(input.items_offered))
       c.warn("invalid_field", "items_offered", "items_offered must be an array of item coordinates or naddrs.");
     const offered = itemsOffered(input);
-    return c.result({ schema: typeof schema === "string" ? schema : SCHEMAS.manifest, listing, publishers, worlds, relays, ...kit2 ? { kit: kit2 } : {}, ...offered.length ? { itemsOffered: offered } : {} });
+    const homes = input.homes === void 0 ? void 0 : readHomes(c, input.homes, isPlainObject(input.publishers) && isPlainObject(input.worlds) && !Object.keys(input.publishers).length && !Object.keys(input.worlds).length);
+    return c.result({ schema: typeof schema === "string" ? schema : SCHEMAS.manifest, listing, publishers, worlds, relays, ...kit2 ? { kit: kit2 } : {}, ...offered.length ? { itemsOffered: offered } : {}, ...homes ? { homes } : {} });
   }
   function doorFor(manifest, url) {
+    const owner = homeKey(manifest, url);
+    if (owner)
+      return { naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: owner, identifier: manifest.homes.d, relays: relayHints(manifest.relays) }), url };
     const here = normalizeUrl(url);
     const d = Object.keys(manifest.worlds).find((id2) => normalizeUrl(manifest.worlds[id2].entry.url) === here);
     const publishers = d === void 0 ? [] : Object.keys(manifest.publishers).filter((key) => manifest.publishers[key].worlds.includes(d));
@@ -6225,6 +6275,9 @@ var NSWP = (() => {
     return { naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: publishers[0], identifier: d, relays: relayHints(manifest.relays) }), url };
   }
   function accessFor(manifest, url) {
+    const owner = homeKey(manifest, url);
+    if (owner)
+      return { d: manifest.homes.d, listings: [], sellers: [owner], keepers: [owner], namedOnly: false, byInvitation: false, takesGuests: true, guestItems: true };
     const here = normalizeUrl(url);
     const d = Object.keys(manifest.worlds).find((id2) => normalizeUrl(manifest.worlds[id2].entry.url) === here);
     if (d === void 0)

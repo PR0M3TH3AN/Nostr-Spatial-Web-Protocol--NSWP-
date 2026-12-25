@@ -44,7 +44,7 @@ along -Z.
 Every renderer draws these. A home made only of them is light and safe to
 open anywhere, since nothing is fetched but pictures named by hash.
 
-| Templates | `hall` (three walls, open towards the visitor), `open` (no walls) |
+| Templates | `hall` (three walls, open towards the visitor), `open` (no walls), `foyer` (a wider hall for a Home people visit, below) |
 |---|---|
 
 | Item | Takes |
@@ -69,6 +69,11 @@ How each looks is the renderer's own. The catalogue names things, not shapes.
 A renderer is any static site that reads a layout and draws it. A home's
 address is `https://<renderer>/#<naddr of the layout>`.
 
+A site that draws many people's homes for visitors gives each an address with
+its owner's key in the path instead ([NSWP-01](01-worlds.md), "A site of
+Homes"). Rooms are told apart by an address without its `#`, so with the key
+after a `#` everybody's visitors would meet in one room.
+
 A home is a world like any other: announced ([NSWP-01](01-worlds.md)), reached
 through the Airlock, and able to hold rooms. Two parties stand behind it, and
 the Airlock names both: who runs the renderer, and who laid out the place. Its
@@ -78,6 +83,56 @@ key signed both the announcement and the layout.
 
 Someone who runs their own site can be their own renderer. The world template
 starts as one.
+
+## A Home people visit
+
+A layout can say "my worlds" instead of listing doors, so that a world
+announced tomorrow gets its door without the layout being signed again. These
+tags do that. A reader that doesn't know one draws the rest.
+
+| Tag | Says |
+|---|---|
+| `["worlds", "on"]` | The owner's announced worlds get doors by themselves. `off`: only the ones put first. Left out: none |
+| `["world-first", "37300:<owner>:<d>"]` | This world first; at most 11, in order |
+| `["world-hidden", "37300:<owner>:<d>"]` | No door to this world here; at most 200 |
+| `["talk", "signed-in"]` | Only people who are signed in are heard and read here. Guests visit and look |
+| `["status", "retired"]` | The Home is closed: it isn't drawn, and nobody is taken into its room |
+
+**Which worlds.** The ones the owner's own key announced, the newest
+announcement of each: first those put first, then the others by when each was
+first announced, newest first. Never the Home itself, a hidden world or a
+retired one; hidden wins over first, and over a door the owner set by hand to
+that world. A world by invitation, or found only through doors
+([NSWP-01](01-worlds.md)), has a door only where the owner put it first.
+
+"First announced" is the announcement's `["published_at", "<seconds>"]`, kept
+as the announcement changes. Where it is missing, or later than `created_at`,
+it is `created_at`.
+
+**Where they stand.** In a `foyer` the doors have eleven places, filled in
+this order (metres and degrees, as for an item):
+
+| | Place | | Place | | Place |
+|---|---|---|---|---|---|
+| 1 | 0 0 −5.8, 0° | 5 | 5 0 −5.8, 0° | 9 | 6.3 0 −0.5, −90° |
+| 2 | −2.5 0 −5.8, 0° | 6 | −6.3 0 −3, 90° | 10 | −6.3 0 2, 90° |
+| 3 | 2.5 0 −5.8, 0° | 7 | 6.3 0 −3, −90° | 11 | 6.3 0 2, −90° |
+| 4 | −5 0 −5.8, 0° | 8 | −6.3 0 −0.5, 90° |  |  |
+
+- A visitor arrives at `0 0 5.5`. The walls stand at `z` −6.8 and `x` ±7.5,
+  and the hall is open towards the visitor from `z` 4.
+- **Place 6 is the way back's,** the door every world has, and never
+  another's.
+- **With more worlds than places, place 3 is the door to all of them.** It is
+  one of the three an upright phone sees on arriving. Where the owner has set
+  a door there, it is the last free place.
+- A door set by hand keeps its place, and its world gets no second door. A
+  place less than 2.5 m from one isn't filled. One set by hand less than 2.5 m
+  from place 6 goes to the first free place instead.
+
+`homeWorlds`, `homePlaced` and `homeDoors` in `@nswp/core` do all of this
+([`homes.ts`](../packages/core/src/homes.ts)). They ask no network: whoever
+draws the Home finds the announcements, and checks each world's site.
 
 ## A home someone starts in
 

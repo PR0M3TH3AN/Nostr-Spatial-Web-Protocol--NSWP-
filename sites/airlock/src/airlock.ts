@@ -20,6 +20,7 @@ import {
   parseWorldEvent,
   queryRelays,
   toLocal,
+  siteMark,
   verifyOrigin,
   WORLD_KIND,
   type Issue,
@@ -57,7 +58,7 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
-const PINS = "nswp:publisher-pins"; // origin -> verified publisher pubkey (spec §7.3)
+const PINS = "nswp:publisher-pins"; // origin -> what vouched for it: the verified publisher's pubkey, or "homes" (`siteMark`)
 const DOORS = "nswp:doors"; // { doors, doorsNoted }: "Ask at each door", and that its note was shown (protocol/02-doors.md)
 
 function el(tag: string, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElement {
@@ -132,9 +133,9 @@ async function assess(): Promise<Assessment | { fatal: Issue }> {
   // 4. Publisher pinning: warn if the verified publisher for this origin changed.
   const pins = readJson<Record<string, string>>(PINS, {});
   let publisherChanged = false;
-  if (verification?.verified && world?.pubkey) {
+  if (verification?.verified && world?.pubkey && m.manifest) {
     const pinned = pins[dest.value.origin];
-    if (pinned && pinned !== world.pubkey) {
+    if (pinned && pinned !== siteMark(m.manifest, world.pubkey)) {
       publisherChanged = true;
       warnings.push({
         code: "publisher_changed",
@@ -258,7 +259,7 @@ async function render(): Promise<void> {
 
   const go = el("button", { class: "primary", id: "continue" }, `Continue to ${a.domain}`) as HTMLButtonElement;
   const leave = async () => {
-    if (verified && w?.pubkey) writeJson(PINS, { ...readJson<Record<string, string>>(PINS, {}), [a.origin]: w.pubkey });
+    if (verified && w?.pubkey && a.manifest) writeJson(PINS, { ...readJson<Record<string, string>>(PINS, {}), [a.origin]: siteMark(a.manifest, w.pubkey) });
     let target = a.url;
     if (isReferenceWorld && emulate.checked) {
       const u = new URL(target);

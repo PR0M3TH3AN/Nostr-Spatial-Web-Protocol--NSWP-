@@ -105,6 +105,8 @@ export interface WorldInput {
    */
   discovery?: Discovery;
   createdAt?: number;
+  /** When it was first announced, in seconds: keep it as the announcement changes (`["published_at", …]`). */
+  publishedAt?: number;
 }
 
 export interface World {
@@ -165,6 +167,11 @@ export interface World {
    */
   discovery?: "doors";
   createdAt: number;
+  /**
+   * When it was first announced (`["published_at", …]`), kept as the announcement changes: what "newest" goes by. Left
+   * out where it isn't said, or is said to be after this very announcement.
+   */
+  publishedAt?: number;
 }
 
 /**
@@ -229,6 +236,7 @@ export function buildWorldEvent(w: WorldInput): EventTemplate {
   if (w.byInvitation) tags.push(["by-invitation"]);
   // Only through doors, where its maker says so. `open` is what nothing says, so it is written only where it was asked for.
   if (w.discovery) tags.push(["discovery", w.discovery]);
+  if (w.publishedAt !== undefined) tags.push(["published_at", String(w.publishedAt)]);
   tags.push(["alt", `Spatial world listing: ${w.title}`]);
   return { kind: WORLD_KIND, created_at: w.createdAt ?? nowSeconds(), tags, content: w.description ?? "" };
 }
@@ -495,6 +503,12 @@ export function parseWorldEvent(input: unknown, opts: ParseWorldOptions = {}): R
   if (pubkey) {
     world.pubkey = pubkey;
     if (d) world.coordinate = coordinate({ kind: WORLD_KIND, pubkey, identifier: d });
+  }
+  const published = tags.find((t) => t[0] === "published_at")?.[1];
+  if (published !== undefined) {
+    const at = /^\d{1,12}$/.test(published) ? Number(published) : 0;
+    if (at > 0 && at <= world.createdAt) world.publishedAt = at;
+    else c.warn("invalid_published_at", "tags.published_at", "published_at must be a time in seconds, not after created_at; ignored.");
   }
   if (summary) world.summary = summary;
   if (image) world.image = image;

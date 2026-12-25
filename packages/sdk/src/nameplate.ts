@@ -41,7 +41,44 @@ export function plateLines(words: string, most: number, width: number, measure: 
   return line ? [...lines, line] : lines;
 }
 
-export function createNameplate(says: NameplateSays, o: { color?: string; accent?: string } = {}): { object: THREE.Mesh; dispose(): void } {
+/** Words where a Home's first door would stand (`FOYER.doors`), at eye height: letters as large as a door's far name. */
+const WORDS = { dots: 160, letter: 45, line: 56, pad: 22, wide: 5, lines: 3, y: 1.6 } as const;
+
+/**
+ * A sentence of the page's own where the first door would be: that there is no world yet, that the page is still
+ * looking, that it couldn't ask. The page knows which; the hall only says it.
+ */
+export function createHallWords(words: string, o: { color?: string } = {}): { object: THREE.Mesh; dispose(): void } {
+  const canvas = document.createElement("canvas");
+  const g = canvas.getContext("2d")!;
+  const font = `600 ${WORDS.letter}px ${FONT}`;
+  g.font = font;
+  const measure = (s: string) => g.measureText(s).width;
+  const lines = plateLines(words, WORDS.lines, WORDS.wide * WORDS.dots - 2 * WORDS.pad, measure);
+  canvas.width = Math.ceil(Math.max(1, ...lines.map(measure))) + 2 * WORDS.pad;
+  canvas.height = lines.length * WORDS.line + 2 * WORDS.pad;
+  g.fillStyle = "rgba(10,12,18,0.82)";
+  g.beginPath();
+  g.roundRect(0, 0, canvas.width, canvas.height, 20);
+  g.fill();
+  g.font = font;
+  g.fillStyle = o.color ?? "#f2f3f6";
+  g.textBaseline = "middle";
+  g.textAlign = "center";
+  lines.forEach((l, i) => g.fillText(l, canvas.width / 2, WORDS.pad + (i + 0.5) * WORDS.line));
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const material = new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false });
+  const plane = new THREE.PlaneGeometry(canvas.width / WORDS.dots, canvas.height / WORDS.dots);
+  const object = new THREE.Mesh(plane, material);
+  object.name = "hall-words";
+  const [x, , z] = FOYER.doors[0];
+  object.position.set(x, WORDS.y, z);
+  return { object, dispose: () => (object.removeFromParent(), plane.dispose(), material.dispose(), map.dispose()) };
+}
+
+export function createNameplate(says: NameplateSays, o: { color?: string } = {}): { object: THREE.Mesh; dispose(): void } {
   const canvas = document.createElement("canvas");
   const g = canvas.getContext("2d")!;
   const H = Math.round(FOYER.nameplate.high * PLATE.dots);

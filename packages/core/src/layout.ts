@@ -30,19 +30,25 @@ export const LAYOUT_LIMITS = {
   /** Furthest a placement may be from the home's origin, in metres. */
   reach: 50,
   noteChars: 280,
+  /** Worlds put first, and worlds hidden, in a Home's layout. */
+  first: 11,
+  hidden: 200,
   /** A picture in a frame (spec §10.1). */
   pictureBytes: 1024 * 1024,
 } as const;
 
 /**
- * The `foyer`: a smaller hall for a Home people visit, its doors nearer. Metres from the home's origin; `back`, `side`
- * and `open` are where its walls stand and where it is open, towards the visitor. `doors` are the places doors are put
- * in, in the order they are filled: `[x, y, z, degrees]`.
+ * The `foyer`: a hall for a Home people visit (protocol/07-homes.md, "A Home people visit"). Metres from the home's
+ * origin; `back`, `side` and `open` are where its walls stand and where it is open, towards the visitor, who arrives at
+ * `arrive`. `doors` are the places for doors, `[x, y, z, degrees]`, numbered from 1 in the order they are filled:
+ * `main` is the way back's, never another's, and `list` the door to all of the owner's worlds, where there are more
+ * than doors.
  */
 export const FOYER = {
   back: -6.8,
   side: 7.5,
   open: 4,
+  arrive: [0, 0, 5.5],
   height: 5,
   doors: [
     [0, 0, -5.8, 0],
@@ -57,6 +63,10 @@ export const FOYER = {
     [-6.3, 0, 2, 90],
     [6.3, 0, 2, -90],
   ],
+  main: 6,
+  list: 3,
+  /** The least between two doors' middles, in metres. */
+  apart: 2.5,
   /** The name on the back wall: its middle's height, and how wide and high it may be. */
   nameplate: { y: 4.42, wide: 8, high: 1 },
 } as const;
@@ -91,6 +101,11 @@ export interface LayoutInput {
   access?: string;
   contentWarning?: string;
   createdAt?: number;
+  status?: "retired";
+  talk?: "signed-in";
+  worlds?: "on" | "off";
+  first?: string[];
+  hidden?: string[];
 }
 
 export interface Layout {
@@ -102,6 +117,16 @@ export interface Layout {
   contentWarning?: string;
   createdAt: number;
   pubkey?: string;
+  /** Its owner took it down: it isn't drawn. */
+  status?: "retired";
+  /** Only people who are signed in are heard and read here; guests visit and look. */
+  talk?: "signed-in";
+  /** Whether its owner's announced worlds get doors by themselves (homes.ts). Left out, nothing is filled. */
+  worlds?: "on" | "off";
+  /** The owner's worlds that come first, in order: coordinates. */
+  first?: string[];
+  /** The owner's worlds that have no door here and aren't in the list. */
+  hidden?: string[];
 }
 
 const DEFAULT_ROOM: LayoutRoom = { template: "hall", color: "#101217", accent: "#3fc584" };
@@ -119,6 +144,11 @@ export function buildLayoutEvent(l: LayoutInput): EventTemplate {
   }
   if (l.access) tags.push(["access", l.access]);
   if (l.contentWarning !== undefined) tags.push(["content-warning", l.contentWarning]);
+  if (l.status) tags.push(["status", l.status]);
+  if (l.talk) tags.push(["talk", l.talk]);
+  if (l.worlds) tags.push(["worlds", l.worlds]);
+  for (const w of l.first ?? []) tags.push(["world-first", w]);
+  for (const w of l.hidden ?? []) tags.push(["world-hidden", w]);
   tags.push(["alt", `Home layout${l.title ? `: ${l.title}` : ""}`]);
   return { kind: HOME_LAYOUT_KIND, created_at: l.createdAt ?? Math.floor(Date.now() / 1000), tags, content: "" };
 }
@@ -229,6 +259,36 @@ export function parseLayoutEvent(input: unknown): Result<Layout> {
   if (access !== undefined && (LAYOUT_ACCESS as readonly string[]).includes(access)) layout.access = access;
   if (warning) layout.contentWarning = warning[1] ?? "";
   if (isHex64(input.pubkey)) layout.pubkey = input.pubkey;
+  /** A tag that may stand once and say one of these words. Anything else is as if it weren't there, and said. */
+  const word = <T extends string>(name: string, words: readonly T[]): T | undefined => {
+    const said = tags.filter((t) => t[0] === name);
+    if (!said.length) return undefined;
+    const known = said.length === 1 ? words.find((w) => w === said[0]![1]) : undefined;
+    if (!known) c.warn("unknown_value", `tags.${name}`, `\`${name}\` may stand once and say ${words.map((w) => `"${w}"`).join(" or ")}; ignored.`);
+    return known;
+  };
+  const status = word("status", ["retired"]);
+  if (status) layout.status = status;
+  const talk = word("talk", ["signed-in"]);
+  if (talk) layout.talk = talk;
+  const worlds = word("worlds", ["on", "off"]);
+  if (worlds) layout.worlds = worlds;
+  const named = (name: string, most: number, not: readonly string[] = []): string[] => {
+    const out: string[] = [];
+    let dropped = false;
+    for (const t of tags.filter((x) => x[0] === name)) {
+      const at = parseCoordinate(t[1] ?? "");
+      // Only its owner's own worlds: a Home neither fills itself with somebody else's nor hides them.
+      if (!at || at.kind !== WORLD_KIND || (layout.pubkey && at.pubkey !== layout.pubkey) || out.includes(t[1]!) || out.length >= most) dropped = true;
+      else if (!not.includes(t[1]!)) out.push(t[1]!);
+    }
+    if (dropped) c.warn("world_dropped", `tags.${name}`, `\`${name}\` names the owner's own worlds, each once, at most ${most}; the rest was dropped.`);
+    return out;
+  };
+  const hidden = named("world-hidden", LAYOUT_LIMITS.hidden);
+  if (hidden.length) layout.hidden = hidden;
+  const first = named("world-first", LAYOUT_LIMITS.first, hidden);
+  if (first.length) layout.first = first;
   return c.result(layout);
 }
 

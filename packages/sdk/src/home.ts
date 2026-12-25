@@ -28,6 +28,7 @@ import { batchDoor, DRAWS_NOTHING, noticeDoor, unbatchDoor, type BatchedDoor } f
 import { skipWhileHidden } from "./hidden-skip.js";
 import type { Offer } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
+import { createHallWords, createNameplate, type NameplateSays } from "./nameplate.js";
 import type { Footprint, Seat } from "./solids.js";
 
 export interface PortalGateOptions {
@@ -564,6 +565,11 @@ export interface HomeOptions {
   lights?: boolean;
   /** Draw the sky, the ground and the skyline. Default true. Pass false to stand the home in a place of your own. */
   environment?: boolean;
+  /**
+   * Whose Home this is, over the doors of a `foyer` (nameplate.ts): the name, a few words and the picture from the
+   * profile of the key that signed the layout. Left out, or in another room, there is none.
+   */
+  nameplate?: NameplateSays;
 }
 
 export interface Home {
@@ -579,6 +585,13 @@ export interface Home {
   solids: Footprint[];
   /** Where one may sit, in the same frame: each bench's seat, one place for every 0.6 m of it. */
   seats: Seat[];
+  /**
+   * Stand a door at one of a `foyer`'s places (`FOYER.doors`, from 1; the core's `homeDoors` says which): a world's
+   * that was found after the room was drawn, or the way back's. It is one of `portals` from then on.
+   */
+  stand(place: number, to: PortalDestination, opts?: PortalGateOptions): PortalGate;
+  /** Say something where a `foyer`'s first door would be, while none stands there. `null`: nothing. */
+  say(words: string | null): void;
   update(t: number, dt: number): void;
 }
 
@@ -787,12 +800,39 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
     alloy = createAlloy(accent, { ground, gloss: 0.55 });
     group.add(b.build(alloy));
   }
+  const foyer = layout.room.template === "foyer";
+  if (foyer && opts.nameplate) group.add(createNameplate(opts.nameplate, { color: opts.textColor }).object);
+  let words: { said: string; object: THREE.Object3D; dispose(): void } | null = null;
+  /** The first door's place is taken: by one of the layout's, or one that came since. */
+  const firstTaken = () => portals.some((p) => {
+    const at = p.group.parent === group ? p.group.position : p.group.parent!.position;
+    return Math.hypot(at.x - FOYER.doors[0][0], at.z - FOYER.doors[0][2]) < FOYER.apart;
+  });
+  const say = (said: string | null) => {
+    const next = said?.trim() && foyer && !firstTaken() ? said.trim() : null;
+    if (next === (words?.said ?? null)) return;
+    words?.dispose();
+    words = next === null ? null : { said: next, ...createHallWords(next, { color: opts.textColor }) };
+    if (words) group.add(words.object);
+  };
   return {
     group,
     portals,
     markers,
     solids: made.solids,
     seats: made.seats,
+    stand(place, to, more = {}) {
+      const at = foyer ? FOYER.doors[place - 1] : undefined;
+      if (!at) throw new RangeError(`a foyer has places 1 to ${FOYER.doors.length}`);
+      const gate = createPortalGate(to, { color: accent, textColor: opts.textColor, ...more });
+      gate.group.position.set(at[0], at[1], at[2]);
+      gate.group.rotation.y = THREE.MathUtils.degToRad(at[3]);
+      group.add(gate.group);
+      portals.push(gate);
+      if (words && firstTaken()) say(null);
+      return gate;
+    },
+    say,
     update(t, dt) {
       environment?.update(t);
       alloy?.tick(t);

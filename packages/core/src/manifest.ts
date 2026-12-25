@@ -2,7 +2,7 @@
 import { LIMITS, MODES, parseKitVersion, SCHEMAS, WELL_KNOWN_PATH, WORLD_KIND } from "./constants.js";
 import { isHttpsUrl, isWssUrl, normalizeUrl } from "./destination.js";
 import { isHex64 } from "./event.js";
-import { encodeNaddr } from "./nip19.js";
+import { encodeNaddr, encodeNpub, decodeNpub } from "./nip19.js";
 import { relayHints } from "./relay.js";
 import { ACCESS_MOST } from "./listing.js";
 import { OWNER_LIST_LIMITS } from "./owner-lists.js";
@@ -71,6 +71,19 @@ export interface ManifestWorld {
   byInvitation?: boolean;
 }
 
+/**
+ * A site that draws other people's Homes, each at an address with its owner's key in it (protocol/01-worlds.md, "A site
+ * of Homes"): it vouches for nobody by name, and the key in the address is the only one that can say what stands there.
+ */
+export interface ManifestHomes {
+  /** The `d` of every Home's announcement and layout here. */
+  d: string;
+  /** `url` has `{npub}` once, in its path. */
+  entry: { url: string; modes: string[] };
+  capabilities: string[];
+  airlock?: string;
+}
+
 export interface Manifest {
   schema: string;
   listing: "allow" | "deny";
@@ -84,6 +97,56 @@ export interface Manifest {
    * coordinate or an `naddr` naming one, at most `ITEMS_OFFERED_MOST`. A signer adds only what this file lists.
    */
   itemsOffered?: string[];
+  /** It draws people's Homes (`ManifestHomes`). `publishers` and `worlds` are empty then. */
+  homes?: ManifestHomes;
+}
+
+/** Where the owner's key goes in a site of Homes' address. */
+const NPUB_SLOT = "{npub}";
+
+/** A Home's own address on a site of Homes. Only a site whose `homes` was read by `parseManifest` has one. */
+export const homeAddress = (homes: Pick<ManifestHomes, "entry">, pubkey: string): string => homes.entry.url.replace(NPUB_SLOT, encodeNpub(pubkey));
+
+/**
+ * Whose Home an address is, on a site of Homes: the key in it (hex), or null where it isn't exactly a Home's address
+ * there (no query, no `#`, no other spelling of the key).
+ */
+export function homeKey(manifest: Pick<Manifest, "homes">, url: string): string | null {
+  const said = manifest.homes ? /npub1[02-9ac-hj-np-z]+/.exec(url)?.[0] : undefined;
+  if (!said) return null;
+  try {
+    const key = decodeNpub(said);
+    return homeAddress(manifest.homes!, key) === normalizeUrl(url) ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+function readHomes(c: Collector, raw: unknown, alone: boolean): ManifestHomes | undefined {
+  const no = (code: string, path: string, message: string) => void c.warn(code, path, `${message} \`homes\` is ignored.`);
+  if (!isPlainObject(raw) || !isPlainObject(raw.entry)) return no("invalid_field", "homes", "homes needs a `d` and an entry.url.");
+  // A site is one or the other: one that vouched for keys and drew Homes too would have two answers to "whose is this".
+  if (!alone) return no("homes_not_alone", "homes", "A site of Homes has nothing under publishers and worlds.");
+  if (typeof raw.d !== "string" || !raw.d || raw.d.length > LIMITS.maxIdLength) return no("invalid_field", "homes.d", "homes.d names every Home's announcement and layout here.");
+  const url = raw.entry.url;
+  // A key to try the address with: any one does, only its shape counts.
+  const TRY_NPUB = encodeNpub("0".repeat(63) + "1");
+  const filled = typeof url === "string" && url.split(NPUB_SLOT).length === 2 ? url.replace(NPUB_SLOT, TRY_NPUB) : null;
+  const at = filled && isHttpsUrl(filled) ? new URL(filled) : null;
+  // The key stands in the path, once, as a part of its own; and written as an address is, so that one spelling is right.
+  if (!at || at.href !== filled || at.search || at.hash || !at.pathname.split("/").includes(TRY_NPUB))
+    return no("homes_address", "homes.entry.url", "homes.entry.url must be an https URL with {npub} once, as a part of its path, and no query or fragment.");
+  const homes: ManifestHomes = {
+    d: raw.d,
+    entry: { url: url as string, modes: stringArray(raw.entry.modes) ? raw.entry.modes : [] },
+    capabilities: stringArray(raw.capabilities) ? raw.capabilities : [],
+  };
+  for (const m of homes.entry.modes) if (!(MODES as readonly string[]).includes(m)) c.warn("unknown_value", "homes.entry.modes", `Unknown mode "${m}".`);
+  if (raw.airlock !== undefined) {
+    if (isHttpsUrl(raw.airlock)) homes.airlock = raw.airlock;
+    else c.warn("url_not_https", "homes.airlock", "airlock must be an https URL; ignored.");
+  }
+  return homes;
 }
 
 const stringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -243,7 +306,8 @@ export function parseManifest(input: unknown, opts: { byteLength?: number } = {}
 
   if (input.items_offered !== undefined && !Array.isArray(input.items_offered)) c.warn("invalid_field", "items_offered", "items_offered must be an array of item coordinates or naddrs.");
   const offered = itemsOffered(input);
-  return c.result({ schema: typeof schema === "string" ? schema : SCHEMAS.manifest, listing, publishers, worlds, relays, ...(kit ? { kit } : {}), ...(offered.length ? { itemsOffered: offered } : {}) });
+  const homes = input.homes === undefined ? undefined : readHomes(c, input.homes, isPlainObject(input.publishers) && isPlainObject(input.worlds) && !Object.keys(input.publishers).length && !Object.keys(input.worlds).length);
+  return c.result({ schema: typeof schema === "string" ? schema : SCHEMAS.manifest, listing, publishers, worlds, relays, ...(kit ? { kit } : {}), ...(offered.length ? { itemsOffered: offered } : {}), ...(homes ? { homes } : {}) });
 }
 
 export interface VerificationCheck {
@@ -282,6 +346,16 @@ export function verifyOrigin(world: World, manifest: Manifest, manifestUrl: stri
     ok: sameOrigin,
     message: sameOrigin ? `Manifest fetched from ${entryOrigin}${WELL_KNOWN_PATH}.` : "The manifest was not fetched from the world's own well-known path.",
   });
+  if (manifest.homes) {
+    // A site of Homes lists nobody: the key in the address is who may announce it (protocol/01-worlds.md, "A site of Homes").
+    const key = homeKey(manifest, world.url);
+    const own = !!key && key === world.pubkey;
+    checks.push({ name: "publisher_listed", ok: own, message: own ? "The key in the address signed this." : "The key in the address isn't the one that signed this." });
+    const home = world.d === manifest.homes.d;
+    checks.push({ name: "world_listed", ok: home, message: home ? "The origin draws Homes under this name." : `The origin draws Homes only as "${manifest.homes.d}".` });
+    checks.push({ name: "entry_url_matches", ok: !!key, message: key ? "Entry URL is a Home's address there." : "The announcement's entry URL isn't a Home's address there." });
+    return { verified: checks.every((ch) => ch.ok), checks };
+  }
   const pub = world.pubkey ? manifest.publishers[world.pubkey] : undefined;
   checks.push({
     name: "publisher_listed",
@@ -305,6 +379,14 @@ export function verifyOrigin(world: World, manifest: Manifest, manifestUrl: stri
 }
 
 /**
+ * What a client remembers of a verified site, to say so when it changes ("A client remembers the verified key per
+ * origin"): the key that announced it, or `DRAWS_HOMES` for a site of Homes, where the key stands in each address. A
+ * site that was one and is now the other has changed hands as much as one with another key.
+ */
+export const DRAWS_HOMES = "homes";
+export const siteMark = (manifest: Pick<Manifest, "homes">, pubkey: string): string => (manifest.homes ? DRAWS_HOMES : pubkey);
+
+/**
  * The door to a world as its own site names it: the announcement its manifest
  * lists for this address, and the address. A world uses it to send a visitor
  * back to itself through their own client, which checks it like any other
@@ -312,6 +394,8 @@ export function verifyOrigin(world: World, manifest: Manifest, manifestUrl: stri
  * claiming it, the door is the address alone.
  */
 export function doorFor(manifest: Manifest, url: string): { naddr?: string; url: string } {
+  const owner = homeKey(manifest, url);
+  if (owner) return { naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: owner, identifier: manifest.homes!.d, relays: relayHints(manifest.relays) }), url };
   const here = normalizeUrl(url);
   const d = Object.keys(manifest.worlds).find((id) => normalizeUrl(manifest.worlds[id]!.entry.url) === here);
   const publishers = d === undefined ? [] : Object.keys(manifest.publishers).filter((key) => manifest.publishers[key]!.worlds.includes(d));
@@ -325,6 +409,9 @@ export function doorFor(manifest: Manifest, url: string): { naddr?: string; url:
  * Null where the manifest lists no world at that address at all, so nothing can be said of it.
  */
 export function accessFor(manifest: Manifest, url: string): { d: string; listings: string[]; sellers: string[]; keepers: string[] | null; namedOnly: boolean; byInvitation: boolean; takesGuests: boolean; guestItems: boolean } | null {
+  const owner = homeKey(manifest, url);
+  // Someone's Home: free, and the one whose key is in its address is its one keeper.
+  if (owner) return { d: manifest.homes!.d, listings: [], sellers: [owner], keepers: [owner], namedOnly: false, byInvitation: false, takesGuests: true, guestItems: true };
   const here = normalizeUrl(url);
   const d = Object.keys(manifest.worlds).find((id) => normalizeUrl(manifest.worlds[id]!.entry.url) === here);
   if (d === undefined) return null;

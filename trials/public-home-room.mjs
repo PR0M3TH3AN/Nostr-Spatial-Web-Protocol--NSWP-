@@ -1,5 +1,5 @@
 // A Home people visit, as they arrive in it (FOYER in packages/core/src/layout.ts, nameplate.ts): on an upright phone, at
-// a desk and as one eye of a Quest 3 sees it, with one door, three, five and all of them. Pictures to
+// a desk and as one eye of a Quest 3 sees it, with no world, one, three, ten and more than there are places. Pictures to
 // SHOTS/public-home-room/, to look at; and which doors are whole in the view, and where the way back stands.
 //
 // Real: the kit's room, doors, sky and name from this checkout's source, in a real Chrome. Made up: the worlds and the name.
@@ -17,13 +17,21 @@ mkdirSync(shots, { recursive: true });
 const js = (await build({ entryPoints: [join(NSWP, "trials", "public-home-room-entry.ts")], bundle: true, format: "esm", target: "es2022", write: false, logLevel: "warning", absWorkingDir: NSWP })).outputFiles[0].text;
 const index = JSON.parse(readFileSync(join(NSWP, "sites/previews/index.json"), "utf8"));
 const previews = Object.values(index).map((p) => `/previews/${p.sha256}.webp`);
-const PLANS = process.env.PLANS ? JSON.parse(process.env.PLANS) : [{ name: "agreed", arrive: 0, main: "found", doors: [1, 3, 5, 11] }];
+/** How many worlds are announced, and what the page says where the first door would be. */
+const LOOKS = [
+  { name: "none", worlds: 0, say: "Ada hasn't opened a world yet." },
+  { name: "1", worlds: 1, say: "Ada hasn't opened a world yet." },
+  { name: "3", worlds: 3 },
+  { name: "10", worlds: 10 },
+  { name: "more", worlds: 14 },
+];
 setTimeout(() => (console.error("public-home-room: out of time"), process.exit(2)), 170_000).unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(process.env.GPU ? ["--use-angle=vulkan", "--enable-gpu"] : SOFTWARE)] });
 const errors = [];
 const seen = {};
 for (const [form, viewport, more, fov] of [
   ["phone", { width: 390, height: 844 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, 70],
+  ["narrow", { width: 360, height: 800 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, 70],
   ["desk", { width: 1280, height: 720 }, {}, 70],
   ["headset", { width: 1200, height: 1100 }, {}, 90],
 ]) {
@@ -40,15 +48,22 @@ for (const [form, viewport, more, fov] of [
   page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 300)));
   await page.goto(`${WORLD}/`, { timeout: 20000 });
   await page.waitForFunction(() => !!window.trial, null, { timeout: 20000 });
-  for (const plan of PLANS)
-    for (const doors of plan.doors) {
-      const name = `${plan.name}-${form}-${doors}`;
-      seen[name] = await page.evaluate((o) => trial.stand(o), { fov, ...plan, doors });
-      await page.screenshot({ path: join(shots, `${name}.png`) });
-    }
+  for (const { name: look, ...how } of LOOKS) {
+    const name = `${form}-${look}`;
+    seen[name] = await page.evaluate((o) => trial.stand(o), { fov, ...how });
+    await page.screenshot({ path: join(shots, `${name}.png`) });
+  }
   await ctx.close();
 }
 await browser.close();
 writeFileSync(join(shots, "seen.json"), JSON.stringify(seen, null, 1));
 for (const [k, v] of Object.entries(seen)) console.log(k, JSON.stringify(v));
+const bad = [];
+for (const form of ["phone", "narrow", "desk", "headset"]) {
+  const is = (look) => seen[`${form}-${look}`];
+  if (!is("none").words || is("1").words) bad.push(`${form}: the sentence stands while there is no first door, and goes with it`);
+  if (is("more").list !== 3 || is("10").list !== null) bad.push(`${form}: the door to all of them, from the eleventh world on`);
+  if (![1, 2, 3].every((n) => is("more").whole.includes(n))) bad.push(`${form}: the first three doors are whole on arriving`);
+}
+if (bad.length) (console.error(bad.join("\n")), process.exit(1));
 if (errors.length) (console.error(errors.slice(0, 5)), process.exit(1));
