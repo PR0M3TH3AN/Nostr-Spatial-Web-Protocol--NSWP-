@@ -366,6 +366,40 @@ describe("the one control", () => {
     expect(c.controls.view().hotbar.map((i) => [i.id, i.key])).toEqual([["home", "1"], ["gate-buy", "2"]]);
   });
 
+  it("its page closed with nothing said: not known, the next press only looks for it, and what comes after all opens the way", async () => {
+    const UNKNOWN = "We don't know yet. If you pressed Pay, your 500 sats may have gone. If you didn't, nothing was paid. Press \"Look again\".";
+    for (const how of ["nothing", "held", "heard"] as const) {
+      let hear: (a: unknown) => void = () => {};
+      const buyAnswer = vi.fn(async () => ({ is: "unanswered" as const, later: new Promise<never>((ok) => (hear = ok as (a: unknown) => void)) }));
+      const signer = Object.assign(standIn(), { buyAnswer });
+      const gate = await settled(signer);
+      const c = consoleFor(gate);
+      const row = () => c.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "gate-buy");
+      c.controls.run("gate-buy");
+      await pass(0);
+      await pass(0);
+      expect([c.said.at(-1), gate.unsure, gate.open]).toEqual([UNKNOWN, true, false]);
+      expect([row()!.label, row()!.short]).toEqual(["We don't know yet whether An hour here is paid. Look again", "Look again"]);
+      if (how === "heard") hear({ is: "bought", event: receipt(), delivery: null, proof: null });
+      else {
+        if (how === "held") signer.holds[HOUR] = receipt();
+        c.controls.run("gate-buy");
+      }
+      await pass(0);
+      await pass(0);
+      expect([how, buyAnswer.mock.calls.length, gate.unsure, gate.open]).toEqual([how, 1, false, how !== "nothing"]);
+      if (how !== "nothing") expect(c.said.at(-1)).toMatch(/^Bought: An hour here\. The way is open/);
+      else {
+        expect(c.said.at(-1)).toMatch(/^No receipt yet\. If you did pay, press Buy again/);
+        expect(row()!.label).toBe("Buy An hour here: 500 sats, for 1 hour");
+        c.controls.run("gate-buy");
+        await pass(0);
+        expect(buyAnswer).toHaveBeenCalledTimes(2);
+      }
+      gate.dispose();
+    }
+  });
+
   it("does not believe the word 'bought': a purchase that comes back with no receipt, or the wrong one, opens nothing", async () => {
     for (const back of [null, receipt({ buyerPubkey: OTHER }), receipt({ productCoordinate: GOOD }), receipt({}, key(9)), { paid: true } as unknown as NostrEvent]) {
       const signer = standIn();

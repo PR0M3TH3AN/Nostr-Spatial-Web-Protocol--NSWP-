@@ -173,8 +173,15 @@ export function vrWalletActions(controls: Controls): UiAction[] {
           controls.say("Paid.");
           void load();
         }
+        // Its page was closed with nothing said: what is heard after all is said then.
+        if (answer.is === "unanswered")
+          void answer.later?.then((after) => {
+            if (after.is !== "paid") return;
+            controls.say("Paid.");
+            void load();
+          });
         // Their No needs no words, and BitLogin's own are said as they come. Of anything else, only what is known.
-        else if (answer.is === "unanswered" || (answer.is === "refused" && !answer.words)) controls.say(PAY_UNHEARD);
+        if (answer.is === "unanswered" || (answer.is === "refused" && !answer.words)) controls.say(PAY_UNHEARD);
       },
     },
     {

@@ -1629,6 +1629,21 @@ its window is closed or its time has run out. If your world opens the sign-in
 address some way of its own, ask `signer.paymentFirst()` at the press, and do
 nothing where it is true: the line is already being said.
 
+**A closed window is noticed at once** (after kit 0.183.0). When a visitor
+closes their sign-in address's window, or their client's panel, without an
+answer, the kit knows it about a second later. Whatever was asked comes back as not
+done, and in a headset they are offered the way back into VR. Of a payment nobody knows
+yet, so it is never called unpaid: `payAnswer`, `tipAnswer`,
+`walletSendAnswer` and `buyAnswer` give `{ is: "unanswered", later }`, where
+`later` is a promise of what is heard after all. The kit's own rows say "We
+don't know yet" and offer **Look again** in place of the price: for a purchase
+it looks for their receipt, for a tip it opens their wallet, and only then can
+they be asked to pay again. If your world sells or takes tips with rows of its
+own, do the same: ask `signer.have(listing)` before you offer to buy again,
+and say it when `later` brings an answer. A paid gate says it with
+`gate.unsure`: `gate.buy()` then only looks. A window that reads closed from
+the start is taken to be shown some other way, and is waited for as before.
+
 A tab of yours that says to sign in can have the same press right there:
 `controls.add(signInHere(controls, "my-tab"))` (from `nswp-sdk/ui`), before
 the tab's other rows, puts a **Sign in, at bitlogin.network** row at its top,

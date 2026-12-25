@@ -17,6 +17,7 @@
  */
 import { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
+import { askWindowShown, watchWindowGone } from "./window-gone.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedWords, tellOpen, tellRefused, tellSlow } from "./refused.js";
 import type { PayAnswer } from "./pay-answer.js";
@@ -534,14 +535,15 @@ export type ItemAsked = { event: NostrEvent; files: { model: ItemFile; thumb?: I
  * - `declined`: they said no, before any payment;
  * - `refused`: the sign-in address said no in words of its own, which are what to show; or it was never asked, since
  *   another payment is open, and the words say to finish that one first;
- * - `unanswered`: nothing said for certain (it ran out, went wrong, or was a no that doesn't say which).
+ * - `unanswered`: nothing said for certain (it ran out, went wrong, or was a no that doesn't say which). With `later`,
+ *   its page was closed with nothing said, and that is what is heard after all: look with `have` before asking again.
  */
 export type BuyAnswer =
   | ({ readonly is: "bought" } & Receipt & { event: NostrEvent; delivery: string | null; proof: string | null })
   | { readonly is: "unconfirmed"; readonly order: string | null }
   | { readonly is: "declined" }
   | { readonly is: "refused"; readonly words: string }
-  | { readonly is: "unanswered" };
+  | { readonly is: "unanswered"; readonly later?: Promise<BuyAnswer> };
 
 const NONE: WorldSigner = {
   commentLine: null,
@@ -649,8 +651,18 @@ const PANEL_UP_MS = 10_000;
 /** How long after the sign-in window it opened is shut signing in is still counted: the signer's answer comes then. */
 const SIGN_IN_GRACE_MS = 3000;
 
-/** The sign-in address's page, as it was shown: whether it is still up, and how it is brought to the front. */
-type Page = { still(): boolean; front(): void; shut?(): void };
+/**
+ * How long after its page was closed a question is still given its answer, where the page's last word is on its way.
+ * With files being saved, each file told of may take longer.
+ */
+const CLOSED_GRACE_MS = 500;
+const CLOSED_SAVING_MS = 10_000;
+
+/**
+ * The sign-in address's page, as it was shown: whether it is still up, how it is brought to the front, and being told
+ * once that it was closed (what comes back stops the telling).
+ */
+type Page = { still(): boolean; front(): void; shut?(): void; whenGone(fn: () => void): () => void };
 
 /** A signer for this page, from the visitor's client. With no client, or off a browser, one that is always "none". */
 export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
@@ -681,9 +693,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
    * here. `yes`: they pressed yes on it. `unpaid`: it ended with nothing they could have pressed yes to. `since`: when
    * they were last given their time. `money`: a payment, which a new question doesn't end (`paymentFirst`). `at`: where
    * it is answered. `up`: whether its page is still on the screen. `past`: another question was let by. `before`: the
-   * questions asked before it, which end once the signer takes this one up.
+   * questions asked before it, which end once the signer takes this one up. `closed`: a payment's page was closed with
+   * nothing said, so whoever asked is told that much, and the answer is still listened for. `saving`: files are.
    */
-  type Put = { whole?: boolean; no?: boolean; yes?: boolean; unpaid?: boolean; since?: number; money?: boolean; past?: boolean; before?: string[]; at?: "drawn" | "page"; up?: Page; shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void; progress?: (done: number, total: number) => void };
+  type Put = { whole?: boolean; no?: boolean; yes?: boolean; unpaid?: boolean; since?: number; money?: boolean; past?: boolean; before?: string[]; at?: "drawn" | "page"; up?: Page; closed?: () => void; saving?: boolean; shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void; progress?: (done: number, total: number) => void };
   const put = new Map<string, Put>();
   let state: SignerState = "none";
   let pubkey: string | null = null;
@@ -757,11 +770,11 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const signInToken = {};
   let signingInNow = false;
   let signInCap: ReturnType<typeof setTimeout> | undefined;
-  let signInLook: ReturnType<typeof setInterval> | undefined;
+  let signInLook: (() => void) | undefined;
   let signInGrace: ReturnType<typeof setTimeout> | undefined;
   const endSignIn = () => {
     clearTimeout(signInCap);
-    clearInterval(signInLook);
+    signInLook?.();
     clearTimeout(signInGrace);
     markSigningIn(signInToken, false);
     if (!signingInNow) return;
@@ -779,11 +792,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     markSigningIn(signInToken, true);
     signInCap = setTimeout(endSignIn, ASK_PERSON_MS);
     if (opened)
-      signInLook = setInterval(() => {
-        if (!opened.closed) return;
-        clearInterval(signInLook);
-        signInGrace = setTimeout(endSignIn, SIGN_IN_GRACE_MS);
-      }, 400);
+      signInLook = watchWindowGone(opened, () => void (signInGrace = setTimeout(endSignIn, SIGN_IN_GRACE_MS)));
     changed();
   };
   /** Where the frame was sent, to send it there again. */
@@ -839,15 +848,17 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     const asked = Date.now();
     let was = clientPanelOpen();
     let gone = false;
+    const told = new Set<() => void>();
     const off = onClientSignIn((open, failed) => {
       if (open) was = true;
       else if (was || failed) {
         gone = true;
         off();
+        for (const fn of [...told]) fn();
       }
     });
     // It is over the world already: nothing to bring forward, and asking for it again would load it again.
-    return { still: () => !gone && (was || Date.now() - asked < PANEL_UP_MS), front: () => {} };
+    return { still: () => !gone && (was || Date.now() - asked < PANEL_UP_MS), front: () => {}, whenGone: (fn) => (told.add(fn), () => void told.delete(fn)) };
   };
   /**
    * Show the sign-in address's own page, at the visitor's press: its panel, where this world is in the frame of a
@@ -868,7 +879,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // page: that is how it finds the signer here. So no "noopener".
       const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
       if (opened && signIn) beginSignIn(opened);
-      return opened && { still: () => !opened.closed, front: () => opened.focus?.(), shut: () => opened.close?.() };
+      if (opened) askWindowShown(opened);
+      return opened && { still: () => !opened.closed, front: () => opened.focus?.(), shut: () => opened.close?.(), whenGone: (fn) => watchWindowGone(opened, fn) };
     } catch {
       return null;
     }
@@ -940,6 +952,25 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     });
   };
 
+  /**
+   * What became of a payment; or, once its page was closed with nothing said, that this isn't known, with what is heard
+   * after all as `later`. Only the waiting ends: the question is listened to for as long as it would have been.
+   */
+  const unlessClosed = <A>(id: string, whole: Promise<A>): Promise<A | { is: "unanswered"; later: Promise<A> }> =>
+    new Promise((done) => {
+      void whole.then(done);
+      const q = put.get(id);
+      if (q) q.closed = () => done({ is: "unanswered", later: whole });
+    });
+  /** A question's page was closed: a payment is told of as above, and anything else is over, with nothing done. */
+  const pageGone = (id: string): void => {
+    const q = put.get(id);
+    if (!q) return;
+    if (q.money) return q.closed?.();
+    put.delete(id);
+    clearTimeout(q.timer);
+    q.finish(null);
+  };
   /** Put a payment to the visitor, and say what became of it. Shared by `pay`, `tip` and `walletSend`. */
   const putPayment = async (request: Extract<SignerRequest, { t: "pay" | "tip" | "walletSend" }>): Promise<PayAnswer> => {
     if (paymentFirst()) return { is: "refused", words: refusedWords(PAYMENT_FIRST) };
@@ -962,7 +993,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       { whole: true, money: true },
     );
     const asked = put.get(request.id);
-    return (await answered) ?? (asked?.unpaid || asked?.no ? { is: "declined" } : { is: "unanswered" });
+    return unlessClosed(request.id, answered.then((a): PayAnswer => a ?? (asked?.unpaid || asked?.no ? { is: "declined" } : { is: "unanswered" })));
   };
   const payAnswer = async (given: string): Promise<PayAnswer> => {
     const invoice = cleanInvoice(given);
@@ -1110,7 +1141,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // question does, from the one before.
       if (reply.t === "files-saving" && askedFor === undefined) {
         clearTimeout(personal.timer);
-        personal.timer = setTimeout(() => end(null), ASK_PERSON_MS);
+        personal.saving = true;
+        personal.timer = setTimeout(() => end(null), personal.up?.still() === false ? CLOSED_SAVING_MS : ASK_PERSON_MS);
         try {
           personal.progress?.(reply.done, reply.total);
         } catch {
@@ -1147,6 +1179,14 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (page) {
         personal.at = "page";
         personal.up = page;
+        const stop = page.whenGone(() => {
+          if (put.get(forAsk) !== personal) return;
+          if (!personal.saving) return void setTimeout(() => put.get(forAsk) === personal && pageGone(forAsk), CLOSED_GRACE_MS);
+          clearTimeout(personal.timer);
+          personal.timer = setTimeout(() => end(null), CLOSED_SAVING_MS);
+        });
+        const finish = personal.finish;
+        personal.finish = (reply) => (stop(), finish(reply));
       } else {
         personal.unpaid = true;
         end(null);
@@ -1178,10 +1218,15 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       clearTimeout(asked.timer);
       asked.timer = setTimeout(giveUp, ASK_PERSON_MS);
       // The page where they are asked: nothing to wait for if it can't be shown, or a payment is open on it.
-      if (paymentFirst() || !showPage()) {
+      const page = paymentFirst() ? null : showPage();
+      const over = () => {
+        if ((kept.get(reply.id) ?? pending.get(reply.id)) !== asked) return;
         clearTimeout(asked.timer);
         giveUp();
-      }
+      };
+      if (!page) over();
+      // Closed with nothing said: nothing was done, and nobody waits on.
+      else page.whenGone(() => void setTimeout(over, CLOSED_GRACE_MS));
       return;
     }
     shownFor.delete(reply.id);
@@ -1410,6 +1455,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (state !== "unlocked" || guest !== true || !windowAt || paymentFirst()) return false;
       try {
         const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
+        if (opened) askWindowShown(opened);
         if (opened) beginSignIn(opened);
         return !!opened;
       } catch {
@@ -1583,8 +1629,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       const asked = cleanListing(listing) || cleanThingSold(listing);
       if (state !== "unlocked" || !frame || !asked) return { is: "unanswered" };
       if (paymentFirst()) return { is: "refused", words: refusedWords(PAYMENT_FIRST) };
-      const answer = await putToThem<BuyAnswer>(
-        { t: "buy", id: `b${++n}`, listing: asked },
+      const id = `b${++n}`;
+      const answer = putToThem<BuyAnswer>(
+        { t: "buy", id, listing: asked },
         (reply) => {
           if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
           if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.why === "unclear" ? { is: "unanswered" } : reply.words ? { is: "refused", words: reply.words } : null;
@@ -1596,7 +1643,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         },
         { whole: true, money: true },
       );
-      return answer ?? { is: "unanswered" };
+      return unlessClosed(id, answer.then((a): BuyAnswer => a ?? { is: "unanswered" }));
     },
     have(listing) {
       const asked = cleanListing(listing) || cleanThingSold(listing);

@@ -274,6 +274,17 @@ export function addRoomControls(
   const tipper = opts.tip === null ? null : (opts.tip ?? ((o: { to?: string; sats: number }) => worldSigner().tipAnswer(o)));
   /** Whose amounts are showing: a person's key, "world", or nobody's. */
   let tipping: string | null = null;
+  /**
+   * Tips whose page was closed with nothing said, by whom they were for: nobody knows whether those went, and only their
+   * wallet shows it. Until they have been to look, no amount is offered for that person again.
+   */
+  const unsureTips = new Map<string, number>();
+  const lookAtTip = (to: string | null): void => {
+    unsureTips.delete(to ?? "world");
+    // Their wallet, where this page can show it: You's own row for it.
+    if (!controls.run("wallet")) tell(`Look in your wallet at ${worldSigner().host ?? "your sign-in address"}: it shows whether the tip went.`);
+    refresh();
+  };
   const sendTip = (to: string | null, name: string, sats: number): void => {
     if (paymentIsOpen(worldSigner())) return;
     const host = notes.host?.() ?? worldSigner().host ?? "your sign-in address";
@@ -286,7 +297,20 @@ export function addRoomControls(
       () => {
         const going = tipper({ sats, ...(to ? { to } : {}) })
           .catch((): PayAnswer => ({ is: "unanswered" }))
-          .then((answer) => tell(tipEnded(answer, sats, name)));
+          .then((answer) => {
+            tell(tipEnded(answer, sats, name));
+            if (typeof answer !== "object" || answer.is !== "unanswered" || !answer.later) return;
+            const who = to ?? "world";
+            unsureTips.set(who, sats);
+            refresh();
+            // Heard of after all: said, and nothing is left to look for.
+            void answer.later.then((after) => {
+              if (after.is === "unanswered") return;
+              unsureTips.delete(who);
+              tell(tipEnded(after, sats, name));
+              refresh();
+            });
+          });
         return { shown: true, gone: going };
       },
       "buy",
@@ -296,6 +320,18 @@ export function addRoomControls(
   /** The rows for tipping someone: one to say so, and under it the amounts, shown only once it is pressed. */
   const tipRows = (key: string, section: string, to: string | null, name: string, ask: string): { id: string }[] => {
     const rows: { id: string }[] = [{ id: `${key}-tip` }];
+    const unsure = unsureTips.get(to ?? "world");
+    if (unsure !== undefined) {
+      controls.add({
+        id: `${key}-tip`,
+        section,
+        icon: "key",
+        label: `We don't know yet whether your ${unsure} sats went to ${name}. Look again`,
+        short: "Look again",
+        act: () => lookAtTip(to),
+      });
+      return rows;
+    }
     controls.add({
       id: `${key}-tip`,
       section,

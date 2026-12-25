@@ -6,6 +6,7 @@ describe("what a tip's row says once it has ended", () => {
     expect(tipEnded({ is: "paid", preimage: null, proven: false }, 21, "Ada")).toBe("21 sats went to Ada.");
     expect(tipEnded({ is: "declined" }, 21, "Ada")).toBe("The tip to Ada didn't go.");
     expect(tipEnded({ is: "unanswered" }, 21, "Ada")).toBe("We didn't hear whether your tip to Ada was paid. Check your wallet before you send it again.");
+    expect(tipEnded({ is: "unanswered", later: new Promise(() => {}) }, 21, "Ada")).toBe(`We don't know yet. If you pressed Pay, your 21 sats may have gone. If you didn't, nothing was paid. Press "Look again".`);
     expect(tipEnded({ is: "refused", words: null }, 21, "Ada")).toBe("The tip to Ada wasn't finished.");
     expect(tipEnded({ is: "refused", words: "Add sats, then ask again." }, 21, "Ada")).toBe("Add sats, then ask again.");
   });

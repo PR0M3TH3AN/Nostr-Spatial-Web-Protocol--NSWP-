@@ -15,6 +15,7 @@
  */
 import { controlsOf, type Controls } from "./model.js";
 import { onClientSignIn } from "../client-frame.js";
+import { askWindow, watchWindowGone } from "../window-gone.js";
 
 /** Why a press goes out of VR: the few things only BitLogin's own screens can do. */
 /**
@@ -208,7 +209,7 @@ export function whenWindowGone(win: Window | null): Promise<void> {
 
 /**
  * BitLogin's screen opened by the signer or the client, which could be the client's panel or a window: gone when
- * the client says its panel has closed, or, for a window, when this page has the focus back.
+ * the client says its panel has closed, or, for a window, when it is seen closed or this page has the focus back.
  */
 export function whenScreenGone(panel: boolean): Promise<void> {
   return new Promise((done) => {
@@ -227,7 +228,10 @@ export function whenScreenGone(panel: boolean): Promise<void> {
       const cap = setTimeout(finish, 600_000);
       return;
     }
+    const win = askWindow();
+    const stop = win && watchWindowGone(win, () => back());
     const back = () => {
+      stop?.();
       removeEventListener("focus", back);
       done();
     };

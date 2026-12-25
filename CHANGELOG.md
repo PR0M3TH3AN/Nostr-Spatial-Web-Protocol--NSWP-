@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A closed window is noticed at once** (`packages/sdk/src/window-gone.ts`, `signer.ts`). When somebody closes their sign-in address's window, or their client's
+  panel, without an answer, the world knows it about a second later: what was asked is over, and in a headset the way back into VR is offered. Of a tip or a purchase it says
+  "We don't know yet", with "Look again" in place of the price, in the room, the Bag and at a paid door; an answer or a receipt that comes later still counts
+  and is said. For a world with rows of its own: `later` on the "unanswered" of `tipAnswer`, `payAnswer`, `walletSendAnswer` and `buyAnswer`, and `gate.unsure`.
 - **`scripts/sign-as.mjs` signs a public profile and a listing's topics.** `sign-profile` signs a key's own profile (name, about, website, picture), and
   `sign-listing` signs one of its Tessera listings again with only its topics changed. Both write a file and publish nothing. Topics may have spaces and
   capitals now, as Tessera shows them.

@@ -8,6 +8,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildItem, finalizeEvent, getPublicKey, SELLING_OPEN, type NostrEvent, type Receipt } from "@nswp/core";
 import { createSelling, LOOK_AGAIN_MS, salePrice, type SellingSigner } from "../src/selling.js";
+import { NO_RECEIPT_YET } from "../src/pay-answer.js";
 import type { BuyAnswer } from "../src/signer.js";
 import { setShowsBought, showsBought } from "../src/shows-bought.js";
 import { createItemStore } from "../src/item-store.js";
@@ -176,6 +177,61 @@ describe("a paid thing, to a visitor", () => {
         expect(s.selling.answer(HAT).is).toBe("yours");
         // It never pays or asks to: one Buy, theirs.
         expect(s.asked.filter((a) => a.startsWith("buy"))).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("its page closed with nothing said: not known, and the next Buy only looks for it before one can be asked again", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const s = selling(async () => ({ is: "unanswered", later: new Promise(() => {}) }));
+        const done = await s.selling.buy(HAT);
+        expect(done.said).toBe(`We don't know yet. If you pressed Pay, your 1,000 sats may have gone. If you didn't, nothing was paid. Press "Look again".`);
+        expect(done.said).not.toMatch(NOTHING);
+        s.selling.answer(HAT);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.selling.answer(HAT)).toMatchObject({ is: "for-sale", unsure: "look" });
+        const buys = () => s.asked.filter((a) => a.startsWith("buy")).length;
+        expect(await s.selling.buy(HAT)).toEqual({ ok: false, said: NO_RECEIPT_YET });
+        expect(buys()).toBe(1);
+        expect(s.selling.answer(HAT)).toMatchObject({ is: "for-sale", unsure: "looked" });
+        await s.selling.buy(HAT);
+        expect(buys()).toBe(2);
+        // Nothing found by itself either: nothing is said of it minutes later.
+        const quiet = selling(async () => ({ is: "unanswered", later: new Promise(() => {}) }));
+        const closed = await quiet.selling.buy(HAT);
+        for (const ms of LOOK_AGAIN_MS) await vi.advanceTimersByTimeAsync(ms);
+        expect(await closed.later).toBeNull();
+        quiet.selling.answer(HAT);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(quiet.selling.answer(HAT)).toMatchObject({ is: "for-sale", unsure: "looked" });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("its page closed: a receipt found at a look, by itself or by what is heard after all, makes it theirs", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        for (const how of ["a press", "by itself", "heard"] as const) {
+          let came: NostrEvent | null = null;
+          let hear: (a: BuyAnswer) => void = () => {};
+          const s = selling(async () => ({ is: "unanswered", later: new Promise((ok) => (hear = ok)) }), () => came);
+          const done = await s.selling.buy(HAT);
+          if (how === "heard") hear({ is: "bought", event: receiptFor(ME), delivery: null, proof: null } as unknown as BuyAnswer);
+          else came = receiptFor(ME);
+          if (how === "a press") expect(await s.selling.buy(HAT)).toEqual({ ok: true, said: "A hat is yours, in every world." });
+          await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS[0]!);
+          if (how !== "a press") expect(await done.later, how).toMatch(/A hat is yours, in every world\.$/);
+          expect(s.selling.answer(HAT).is, how).toBe("yours");
+          expect(s.asked.filter((a) => a.startsWith("buy")), how).toHaveLength(1);
+        }
+        let hear: (a: BuyAnswer) => void = () => {};
+        const no = selling(async () => ({ is: "unanswered", later: new Promise((ok) => (hear = ok)) }));
+        const done = await no.selling.buy(HAT);
+        hear({ is: "declined" });
+        expect(await done.later).toBe("Not bought: nothing was charged for A hat.");
       } finally {
         vi.useRealTimers();
       }
