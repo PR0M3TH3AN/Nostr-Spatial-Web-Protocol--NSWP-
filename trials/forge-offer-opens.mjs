@@ -82,7 +82,7 @@ try {
   check("a damaged one isn't offered", !(await v.offer.isVisible())); await v.shot("offer-damaged");
   await v.ev(() => window.__nswpTest.controls.run("fg-draft"));
   check("asked for by hand, it says so in plain words", await until(() => v.says("This device no longer has this world."), Boolean, 4000)); await v.shot("offer-damaged-asked");
-  await v.row(); check("My Worlds keeps its row and says it there, with nothing to press that opens nothing", await until(async () => await v.panel.getByText("This device no longer has this world.", { exact: true }).isVisible() && !(await v.panel.getByRole("button", { name: /^(Open world|Open as a copy|Playtest a copy|Use as 3D skybox)$/ }).count()))); await v.shot("row-damaged"); await v.page.close();
+  await v.row(); check("My Worlds keeps its row and says it there, with nothing to press that opens nothing", await until(async () => await v.panel.getByText("This device no longer has this world.", { exact: true }).isVisible() && !(await v.panel.getByRole("button", { name: /^(Open world|Open as a copy|Playtest a copy|Use as 3D skybox)$/ }).count()))); check("and no longer that it is in this browser", !(await v.panel.getByText(/· Only in this browser/).count())); await v.shot("row-damaged"); await v.page.close();
   await s.change("gone"); v = await s.visit();
   check("one that is gone isn't offered", !(await v.offer.isVisible()) && (await v.forge()).ready); await v.page.close(); await s.ctx.close();
 
