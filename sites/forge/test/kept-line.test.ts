@@ -169,7 +169,7 @@ test("a version another device saved: the newer one opens, or this stays as a wo
   expect(line(page)).toEqual(["Island", "In your account", ""]);
 }, 40_000);
 
-for (const choice of ["open-newer", "keep-own"] as const) test("strokes on top that were never saved stay on this device when " + choice + " is pressed, and open again", async () => {
+for (const choice of ["open-account", "keep-own"] as const) test("strokes on top that were never saved stay on this device when " + choice + " is pressed, and open again", async () => {
   const { Cloud } = await import("../src/cloud.js");
   const page = await ready();
   await page.draw(strokes(1));
@@ -179,8 +179,7 @@ for (const choice of ["open-newer", "keep-own"] as const) test("strokes on top t
   await cloud.save({ recipe: theirs, info: { world: rows[0]!.world, root: await stateRoot(theirs), name: "Island", seed: 5, parent: rows[0]!.root, date: Date.now() + 1000, thumb: thumbnail([]), count: 3 } } as any, rows);
   await page.draw(mine);
   await page.press("fg-refresh");
-  expect(await page.until(() => line(page)![1] === "Newer on another device"), JSON.stringify([line(page), page.line()])).toBe(true);
-  expect(page.f.keeping.said().more).toBe("What you see here stays on this device, whichever you choose.");
+  expect(await page.until(() => line(page)![1] === "Changed here and on another device"), JSON.stringify([line(page), page.line()])).toBe(true);
   page.f.keeping.press(choice);
   const list = () => page.until(() => !/…$/.test(page.line()));
   if (choice === "keep-own") {
@@ -213,6 +212,33 @@ for (const choice of ["open-newer", "keep-own"] as const) test("strokes on top t
   }
   expect(await page.until(() => page.f.strokes === 2), JSON.stringify([page.line(), page.all()])).toBe(true);
   expect(page.root()).toBe(await stateRoot(mine));
+}, 60_000);
+
+for (const saved of [false, true]) test("changes on both devices, the later ones here" + (saved ? " and saved here" : "") + ": it says so, and a save goes over nothing", async () => {
+  const { Cloud } = await import("../src/cloud.js");
+  const page = await ready();
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => line(page)![1] === "In your account")).toBe(true);
+  // The phone saved a minute later, and this device doesn't know. Then it goes on here.
+  const cloud = new Cloud(signer as any), rows = await cloud.index(), theirs = strokes(3), root = await stateRoot(theirs);
+  await cloud.save({ recipe: theirs, info: { world: rows[0]!.world, root, name: "Island", seed: 5, parent: rows[0]!.root, date: rows[0]!.date + 1, thumb: thumbnail([]), count: 3 } } as any, rows);
+  await new Promise((r) => setTimeout(r, 20));
+  await page.draw(strokes(2));
+  if (saved) page.f.keeping.press("save");
+  else await page.press("fg-refresh");
+  expect(await page.until(() => line(page)![1] === "Changed here and on another device"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
+  expect(page.f.keeping.said()).toMatchObject({ presses: ["open-account", "keep-own"], warn: false, more: "This device has changes that aren't in your account, and your account has others. Both stay, whichever you choose." });
+  // Pressed all the same, from My Worlds: the phone's version stays the newest there.
+  await page.press("fg-save");
+  await page.until(() => false, 1500);
+  const now = await cloud.index();
+  expect(now.find((r) => r.world === rows[0]!.world)!.root).toBe(root);
+  expect(now.some((r) => r.count === 2)).toBe(false);
+  expect(line(page)![1]).toBe("Changed here and on another device");
+  page.f.keeping.press("keep-own");
+  expect(await page.until(() => line(page)!.slice(0, 2).join() === "Island copy,In your account"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
+  expect((await cloud.index()).filter((r) => r.world === rows[0]!.world).map((r) => r.count).sort()).toEqual([1, 3]);
 }, 60_000);
 
 test("which version BitRelay lacks is read from this device, and only of that version", async () => {

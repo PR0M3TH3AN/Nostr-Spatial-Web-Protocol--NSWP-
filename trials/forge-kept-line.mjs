@@ -1,11 +1,16 @@
 // The line beside a world's name: whether it is kept, and where. A guest, signed in and not saved, saved, drawn on since, and
 // not kept, each on a desk, a phone and the wrist; the guest's sentence once by itself; two fingers on a phone. No account and
-// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--vulkan]     (SHOTS=<folder>)
+// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--shared] [--vulkan]     (SHOTS=<folder>)
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
+import { finalizeEvent, getPublicKey, prepareForWorld } from "@nswp/core";
 import { simulateAccount, kept } from "./forge-private.mjs";
+import { publicNote } from "../sites/forge/src/cloud.ts";
+import { checked, thumbnail } from "../sites/forge/src/library.ts";
+import { stateRoot, newRecipe } from "../sites/forge/src/voxel/recipe.ts";
+import { prepareParts } from "../sites/forge/src/release.ts";
 
 const dist = join(ROOT, "sites/forge/dist"), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -20,9 +25,11 @@ let bad = 0;
 const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : typeof got === "string" ? got : JSON.stringify(got).slice(0, 700)); if (!ok) bad++; };
 const until = async (what, ok = Boolean, ms = 20000) => { const end = performance.now() + ms; for (;;) { const got = await Promise.resolve().then(what).catch(() => undefined); if (ok(got) || performance.now() > end) return got; await new Promise((r) => setTimeout(r, 100)); } };
 
+const files = "https://files.example.org", blobs = new Map();
 const serve = (ctx) => ctx.route("**/*", (route) => {
   const u = new URL(route.request().url());
   if (u.protocol === "blob:" || u.protocol === "data:") return route.continue();
+  if (u.origin === files && blobs.has(u.pathname)) return fulfill(route, { contentType: "application/gzip", headers: { "Access-Control-Allow-Origin": origin }, body: blobs.get(u.pathname) });
   if (u.origin !== origin) return route.abort();
   const file = normalize(join(dist, u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname));
   if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
@@ -83,9 +90,9 @@ async function visit(device, account, browser) {
       check(name("and saves it with a change"), await until(async () => (await its())?.line === "In your account" && !(await there.evaluate(() => window.__forge.theForge().unfinished)), Boolean, 40000), await its());
       const lights = () => ev(() => window.__forge.theForge().blockout.state.lights.length), had = await lights();
       await page.waitForTimeout(500); await ev(() => window.__nswpTest.controls.run("fg-refresh"));
-      await shows("the first device sees it", "Newer on another device", 30000);
+      await shows("the first device, drawn on since, sees it", "Changed here and on another device", 30000);
       if (!(await card.isVisible())) await bar.click();
-      check(name("and has both ways"), (await card.innerText()).includes("What you see here stays on this device, whichever you choose.") && (await card.getByRole("button").allInnerTexts()).join() === "Open the newer one,Keep this as a world of its own", await card.innerText());
+      check(name("and has both ways"), (await card.innerText()).includes("Both stay, whichever you choose.") && (await card.getByRole("button").allInnerTexts()).join() === "Open the one from your account,Keep this as a world of its own", await card.innerText());
       await picture("8-newer");
       await card.getByRole("button", { name: "Keep this as a world of its own" }).click();
       const got = await until(said, (s) => / copy$/.test(s?.name ?? "") && s.line === "In your account", 40000);
@@ -212,8 +219,59 @@ async function second(device, browser) {
   await ctx.close();
 }
 
+/** Ada's large world, opened in pieces: what somebody signed in builds there reaches their account with one press. */
+async function shared(browser) {
+  const name = (words) => "desk, in a shared world: " + words, errors = [], ada = crypto.getRandomValues(new Uint8Array(32)), at = Math.floor(Date.now() / 1000) - 5000;
+  kept.db.clear();
+  const edits = [17000, 141000, 276000, -140000, -274000].map((x, i) => ({ id: i + 1, op: "add", radiusMm: 1200, pointsMm: [[x, 4000, 0], [x + 2000, 4000, 0]] })), recipe = checked({ ...newRecipe(573, 640), edits, terrain: { heightMm: 0 } });
+  const doc = { recipe, info: { name: "Island", world: "5".repeat(24), root: await stateRoot(recipe), seed: recipe.seed, count: edits.length, parent: null, thumb: thumbnail([], recipe), date: at * 1000 } };
+  const pins = (await prepareParts(doc, true)).map(({ body, ...p }) => { blobs.set("/" + p.hash, Buffer.from(body)); return { ...p, url: files + "/" + p.hash }; });
+  for (const e of [finalizeEvent(prepareForWorld(await publicNote(doc, undefined, pins), origin, at), ada), finalizeEvent({ kind: 0, created_at: at, content: JSON.stringify({ name: "Ada" }), tags: [] }, ada)]) kept.db.set(e.id, e);
+  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+  await serve(ctx); await simulateAccount(ctx);
+  const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), dock = page.getByLabel("Forge workspace"), card = dock.locator("section.said");
+  page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => void d.accept().catch(() => {}));
+  const worlds = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v), s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return s && { note: String(is(s.note)), items: s.items.map((i) => ({ id: i.id, label: String(is(i.label)) })) }; });
+  const press = async (id) => { await until(worlds, (s) => s?.items.some((i) => i.id === id)); await ev((id) => window.__nswpTest.controls.run(id), id); };
+  const said = () => ev(() => window.__forge.theForge().keeping.said()), strokes = () => ev(() => window.__nswpTest.state.forge.strokes);
+  try {
+    await arrive(page);
+    const begin = page.getByRole("button", { name: "Start creating" });
+    if (await begin.isVisible().catch(() => false)) await begin.click();
+    await until(worlds, (s) => /account revisions/.test(s?.note));
+    await press("fg-browse-community");
+    const list = await until(worlds, (s) => s?.items.some((i) => i.id.startsWith("fg-result-") && i.label.includes("Island")));
+    await press(list.items.find((i) => i.id.startsWith("fg-result-") && i.label.includes("Island"))?.id);
+    await press("fg-travel");
+    await page.waitForFunction(() => window.__nswpTest.state.forge.exploring, null, { timeout: 30000 });
+    await press("fg-explore");
+    await page.waitForFunction(() => window.__nswpTest.state.forge.ready && !window.__nswpTest.state.forge.exploring, null, { timeout: 30000 });
+    const before = await strokes();
+    await dock.locator('[data-tool="Raise"]').click();
+    await page.mouse.move(640, 460); await page.mouse.down(); await page.mouse.move(700, 480, { steps: 8 }); await page.mouse.up();
+    check(name("a stroke stands there"), await until(strokes, (n) => n > before) > before, before);
+    const only = await until(said, (s) => s?.line === "Only in this browser so far");
+    check(name("it says that it is only here so far"), only?.line === "Only in this browser so far", only);
+    await dock.locator("button.kept").click(); await until(() => card.isVisible());
+    if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: join(shots, "kept-desk-shared-0.png") }); }
+    await card.getByRole("button", { name: "Save to account" }).click();
+    const got = await until(said, (s) => s?.line === "In your account", 40000);
+    check(name("one press, and a copy of their own is in the account"), got?.line === "In your account" && got.name === "Island copy", [got, (await worlds())?.note]);
+    check(name("and nobody is told to save what is being saved"), !(await page.getByText("Opened a copy").count()));
+    check(name("with everything in it"), await until(strokes, (n) => n > edits.length) > edits.length, await strokes());
+    if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: join(shots, "kept-desk-shared-1.png") }); }
+    check(name("the account has it, sealed"), [...kept.db.values()].some((e) => e.pubkey !== getPublicKey(ada)), kept.db.size);
+    check(name("no page errors"), !errors.length, errors);
+  } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); if (shots) await page.screenshot({ path: join(shots, "kept-desk-shared-stopped.png") }).catch(() => {}); }
+  await ctx.close();
+}
+
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-const only = process.argv.includes("--second");
-for (const d of devices) { if (!only) for (const account of [false, true]) await visit(d, account, browser); await second(d, browser); }
+const some = process.argv.includes("--second") || process.argv.includes("--shared"), part = (name) => !some || process.argv.includes("--" + name);
+for (const d of devices) {
+  if (!some) for (const account of [false, true]) await visit(d, account, browser);
+  if (d === "desk" && part("shared")) await shared(browser);
+  if (part("second")) await second(d, browser);
+}
 await browser.close();
 console.log(bad ? "bad " + bad : "all good"); process.exit(bad ? 1 : 0);

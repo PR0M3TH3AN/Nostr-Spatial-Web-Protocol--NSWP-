@@ -396,6 +396,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   /** Opening says nothing of its own: whoever asked for it has a sentence for the end. */
   let quietly = false;
+  /** The copy being opened goes to the account with the same press: nobody has to be told to save it. */
+  let savedNext = false;
   /** A shared world that isn't there any more, as somebody asked for it: what is said, and what they still have of it. */
   let taken: { words: string; down: boolean; mine?: From; copy?: Entry } | undefined;
   /** It is gone, and nothing of theirs is on screen: there is nothing to save, only somewhere else to go. */
@@ -544,14 +546,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     return { name: stream?.index.info.name ?? level!.name, maker: (author && makers.get(author)) || undefined };
   }
-  /** The account's newest version of the open world, where another device made it: this one never had it. */
+  /**
+   * The account's newest version of the open world, where another device made it: this one never had it, and what is open
+   * doesn't come from it. The dates alone don't say so: work here may be later and still know nothing of the other's.
+   */
   let elsewhere: { of: unknown[]; row?: Entry } | undefined;
+  /** Versions made on this page that the device had no room for. */
+  const madeHere = new Set<string>();
   function newerElsewhere(): Entry | undefined {
     if (!active || !signed()) return;
     const lib = library(), of = [rows, active, device.getItem(lib.prefix + "library")];
     if (!elsewhere || of.some((v, i) => v !== elsewhere!.of[i])) {
       const row = rows.find((r) => r.world === active!.world && r.event), here = row && lib.list().some((r) => key(r) === key(row));
-      elsewhere = { of, row: row && !here && row.date > active.date ? row : undefined };
+      elsewhere = { of, row: row && !here && !madeHere.has(row.root) && ![active.root, active.parent].includes(row.root) ? row : undefined };
     }
     return elsewhere.row;
   }
@@ -585,7 +592,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     press(p) {
       if (p === "save") return void soon(async () => {
         // A shared world open in pieces becomes one of theirs first, and goes to the account with the same press.
-        if (f.stream) await fullCopy();
+        if (f.stream) { savedNext = true; await fullCopy().finally(() => { savedNext = false; }); }
         if (!f.stream) await save();
       });
       if (p === "download") return void c.run("fg-download");
@@ -914,6 +921,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function unkeptHere(doc: Document) {
     if (doc.made && lasting) lasting.world = doc.info.world;
     active = doc.info;
+    madeHere.add(doc.info.root);
     f.begun = undefined;
   }
   function save(name?: string, brought = false): Promise<void> | void {
@@ -1175,6 +1183,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         beside.found.add(world);
         const elsewhere = !noRoom.has(root);
         if (elsewhere) stays([world, root]);
+        // The list is read again, so that the line beside the name knows of the other device's version, too.
+        if (busy) pendingRefresh = true; else void refreshNow();
         const several = round?.heard(world, elsewhere ? "stayed" : "failed") ? round : undefined;
         if (several?.done) round = undefined;
         const words = several?.over && elsewhere ? several.words : (several?.over ? several.words + " " : "") + (elsewhere ? "Another device saved a newer version of " + next.info.name + ". Yours stayed on this device, under Worlds."
@@ -1378,7 +1388,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (!kit.editingBlocked?.()) kit.closeEditor?.();
       // That the large store is silent says nothing of this world. The account is asked below, and a save asks again.
       const more = lacks === UNREAD ? tell : lacks ?? tell;
-      say(why && !copy ? why : copy ? (active && library().has(active) ? "Opened a new local copy. Save to sync it." : "Opened a copy. This device couldn't keep it: save it to your account.") : "Opened " + (active?.name ?? "new landscape") + (more ? ". " + more : ""));
+      if (!savedNext) say(why && !copy ? why : copy ? (active && library().has(active) ? (who ? "Opened a copy. It's only on this device so far: save it to your account." : "Opened a copy. It's only in this browser.") : "Opened a copy. This device couldn't keep it: save it to your account.") : "Opened " + (active?.name ?? "new landscape") + (more ? ". " + more : ""));
       // The account may have what is missing here. One without a table may have edits beside it too: the last look at the list
       // knows, and where it didn't ask about this world, it is asked now.
       if (active && who && isNewest(active) && (made || (lacks === UNREAD && active.event && !tableless.has(active.event)) || beside.found.has(active.world) || !beside.asked.has(active.world))) void lookAfter(active, kept ?? { recipe, made }, { recipe, made }, lacks);
@@ -1446,7 +1456,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // The strokes go from their own place only once this device has them in the copy.
       if(stream.editing&&library().has(active)){
         const key=stream.draftKey(prefix);
-        await device.write(key,[[key+"last","[]"]]).catch(()=>say("Copy saved. The regional draft is still available."));
+        await device.write(key,[[key+"last","[]"]]).catch(()=>say("Copy saved. What you built is still in the shared world here, too."));
         await findBuilt();
         c.add();
       }
