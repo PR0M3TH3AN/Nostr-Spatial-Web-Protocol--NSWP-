@@ -2705,6 +2705,7 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   eye: a Bag item, a world's own (`holdOwn`), and whatever a hand picked up
   (`grabbable`). Nothing for a world to write. The hands themselves stay as they
   are. A board a world draws itself doesn't count.
+  A board counts within 2.5 m, a wide one within 2.5 times its own width.
 - **What covers the view is the kit's to know** (`viewCovers`): its own
   bar, an item's thumb buttons, the touch pad, and a client's menu over the
   world, each saying itself as it is made and read afresh each frame. A page

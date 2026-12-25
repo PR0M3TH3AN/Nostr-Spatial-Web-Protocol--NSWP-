@@ -65013,9 +65013,9 @@ void main() {
     }
     return false;
   }
-  function boardNear(board2, head, metres) {
+  function boardNear(board2, head, metres, widths = 0) {
     if (!boardDrawn(board2) || !measureBoard(board2)) return false;
-    return boardBox.clampPoint(boardNearest.copy(head).applyMatrix4(boardBack), boardNearest).applyMatrix4(board2.matrixWorld).distanceTo(head) <= metres;
+    return boardBox.clampPoint(boardNearest.copy(head).applyMatrix4(boardBack), boardNearest).applyMatrix4(board2.matrixWorld).distanceTo(head) <= Math.max(metres, widths * (boardBox.max.x - boardBox.min.x) * board2.matrixWorld.getMaxScaleOnAxis());
   }
 
   // packages/sdk/src/held-over.ts
@@ -65131,7 +65131,9 @@ void main() {
     /** Metres round a board that count as the board. */
     edge: 0.02,
     /** A board whose nearest part is further than this, in metres, isn't being read (board-read.ts, `BOARD_READ.near`). */
-    near: 2.5
+    near: 2.5,
+    /** Unless it is a wide one: that is read, and its keys are pressed, from this many times its own width. */
+    widths: 2.5
   };
   var heldCorner = new Vector3();
   var heldEye = new Vector3();
@@ -65201,7 +65203,7 @@ void main() {
       const seeing = eyes.slice(0, Math.max(1, Math.min(2, cameras.length)));
       let placed2 = false;
       for (const board2 of kitBoardsNow()) {
-        if (!boardNear(board2, eyes[0], HELD_CLEAR2.near)) continue;
+        if (!boardNear(board2, eyes[0], HELD_CLEAR2.near, HELD_CLEAR2.widths)) continue;
         if (!placed2) for (const t of things) t.updateWorldMatrix(true, true);
         placed2 = true;
         for (const t of things) {

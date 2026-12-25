@@ -108,6 +108,19 @@ describe("a held thing before a card", () => {
     expect(s.now()[0]).toBe(s.body);
   });
 
+  it("is faint before a wide board as far off as that one is read, and left alone before a small one there", () => {
+    // 3 m off: a board 1.7 m wide with keys on it, and the card, 0.6 m wide.
+    for (const [wide, faint] of [[1.7, true], [0.6, false]] as const) {
+      const s = stand();
+      s.card.position.z = -3;
+      s.card.scale.setScalar(wide / 0.6);
+      s.thing.position.set(0, 1.56, -0.6);
+      s.run(0.4);
+      expect(s.clear.faint(s.thing), `${wide} m wide`).toBe(faint);
+      s.card.removeFromParent();
+    }
+  });
+
   it("let go while faint, is solid at once", () => {
     const s = stand();
     s.between(0, 1.5, 0.5);

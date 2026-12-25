@@ -34,8 +34,8 @@ export function boardDrawn(board: THREE.Object3D): boolean {
   return false;
 }
 
-/** Drawn, and its nearest part within these metres of `head`; measured, if so. */
-export function boardNear(board: THREE.Object3D, head: THREE.Vector3, metres: number): boolean {
+/** Drawn, and its nearest part within these metres of `head`, or within `widths` of its own width; measured, if so. */
+export function boardNear(board: THREE.Object3D, head: THREE.Vector3, metres: number, widths = 0): boolean {
   if (!boardDrawn(board) || !measureBoard(board)) return false;
-  return boardBox.clampPoint(boardNearest.copy(head).applyMatrix4(boardBack), boardNearest).applyMatrix4(board.matrixWorld).distanceTo(head) <= metres;
+  return boardBox.clampPoint(boardNearest.copy(head).applyMatrix4(boardBack), boardNearest).applyMatrix4(board.matrixWorld).distanceTo(head) <= Math.max(metres, widths * (boardBox.max.x - boardBox.min.x) * board.matrixWorld.getMaxScaleOnAxis());
 }

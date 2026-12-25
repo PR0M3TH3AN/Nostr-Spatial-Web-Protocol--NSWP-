@@ -21,6 +21,8 @@ export const HELD_CLEAR = {
   edge: 0.02,
   /** A board whose nearest part is further than this, in metres, isn't being read (board-read.ts, `BOARD_READ.near`). */
   near: 2.5,
+  /** Unless it is a wide one: that is read, and its keys are pressed, from this many times its own width. */
+  widths: 2.5,
 } as const;
 
 const heldCorner = new THREE.Vector3();
@@ -114,7 +116,7 @@ export function createHeldClear(o: { renderer: Renderer; camera: THREE.Camera })
     const seeing = eyes.slice(0, Math.max(1, Math.min(2, cameras.length)));
     let placed = false;
     for (const board of kitBoardsNow()) {
-      if (!boardNear(board, eyes[0]!, HELD_CLEAR.near)) continue;
+      if (!boardNear(board, eyes[0]!, HELD_CLEAR.near, HELD_CLEAR.widths)) continue;
       if (!placed) for (const t of things) t.updateWorldMatrix(true, true);
       placed = true;
       for (const t of things) {
