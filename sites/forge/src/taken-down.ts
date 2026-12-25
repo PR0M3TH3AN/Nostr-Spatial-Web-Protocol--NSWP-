@@ -51,6 +51,13 @@ export async function takenDown(posts: readonly Post[]): Promise<Set<string>> {
   }
   return new Set(posts.filter((p) => known.get(p.id) === Infinity).map((p) => p.id));
 }
+/** The same, asked again now: what was heard a moment ago doesn't count. */
+export function askAnew(posts: readonly Post[]): Promise<Set<string>> {
+  for (const p of posts) if (known.get(p.id) !== Infinity) known.delete(p.id);
+  return takenDown(posts);
+}
+/** These were taken down from here. */
+export const tookDown = (ids: readonly string[]) => { for (const id of ids) known.set(id, Infinity); };
 /** The answer, or none once the limit is over. */
 export function within(answer: Promise<Set<string>>, ms = TAKEN_MS): Promise<Set<string>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
