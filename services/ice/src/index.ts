@@ -6,9 +6,10 @@
  *
  *   GET /  ->  { iceServers, ttl }
  *
- * - Only to pages of bitblocks.network and bitportal.network (its `Origin`), the site and any of its own; anyone else
- *   is refused. bitportal.network is the main address from the move (the owner, 2026-12-05: "bitportal.network is the
- *   main one going forward"); bitblocks.network is answered for as long as its pages are.
+ * - Only to pages of bitblocks.network and bitportal.network (its `Origin`), the site and any of its own, and to
+ *   COMBATRIG's two addresses, combatrig.net and www.combatrig.net, and no other name under it; anyone else is refused.
+ *   bitportal.network is the main address from the move (the owner, 2026-12-05: "bitportal.network is the main one
+ *   going forward"); bitblocks.network is answered for as long as its pages are.
  * - Credentials last an hour (`TTL_S`); the kit asks again before they run out.
  * - URLs on port 53 are left out: browsers block it, and a page would wait on it.
  * - Each address may ask `PER_ADDRESS` times a minute.
@@ -48,8 +49,11 @@ const STUN: IceAnswer["iceServers"] = [{ urls: ["stun:stun.cloudflare.com:3478"]
 const TURN_API = "https://rtc.live.cloudflare.com/v1/turn/keys";
 const GRAPHQL = "https://api.cloudflare.com/client/v4/graphql";
 
-/** A page of bitblocks.network or bitportal.network, on https: the site itself or any of its own. */
-export const allowedOrigin = (origin: string | null): boolean => !!origin && /^https:\/\/([a-z0-9-]+\.)*(bitblocks|bitportal)\.network$/.test(origin);
+/**
+ * A page of bitblocks.network or bitportal.network, on https: the site itself or any of its own. COMBATRIG has its own
+ * domain and is one site, so its two addresses are named whole: another name under combatrig.net isn't answered.
+ */
+export const allowedOrigin = (origin: string | null): boolean => !!origin && /^https:\/\/(([a-z0-9-]+\.)*(bitblocks|bitportal)\.network|(www\.)?combatrig\.net)$/.test(origin);
 
 /** The URLs a browser can use: none on port 53. */
 const withoutPort53 = (urls: string[]): string[] => urls.filter((u) => !/:53(\?|$)/.test(u));
@@ -164,7 +168,7 @@ export async function handle(request: Request, env: Env, o: { fetcher?: typeof f
   if (request.method === "OPTIONS" && allowedOrigin(origin))
     return new Response(null, { status: 204, headers: { "access-control-allow-origin": origin!, "access-control-allow-methods": "GET", "access-control-max-age": "86400", vary: "Origin" } });
   if (request.method !== "GET" || url.pathname !== "/") return answer({ error: "not here" }, 404, origin);
-  if (!allowedOrigin(origin)) return answer({ error: "only for bitportal.network and bitblocks.network" }, 403, origin);
+  if (!allowedOrigin(origin)) return answer({ error: "only for bitportal.network, bitblocks.network and combatrig.net" }, 403, origin);
   const address = request.headers.get("cf-connecting-ip") ?? "unknown";
   if (!(await allowedNow(env, address, now))) return answer({ error: "too many, wait a minute" }, 429, origin);
   const stunOnly: IceAnswer = { iceServers: STUN, ttl: TTL_S };

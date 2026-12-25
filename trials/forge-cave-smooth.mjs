@@ -10,9 +10,9 @@ const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin
 setTimeout(() => { console.error("forge-cave-smooth: over 4 minutes"); process.exit(2); }, 240000).unref();
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".webp": "image/webp", ".svg": "image/svg+xml", ".png": "image/png", ".css": "text/css" };
 let bad = 0;
-// A hill 14 m high over a tunnel 4 m high with 4 m of ground on it, and a lump on the tunnel's floor.
+// A hill 14 m high over a tunnel 4 m high with 4 m of ground on it, a lump on the tunnel's floor, and another on the hill 6 m along.
 const HILL = 14000, FLOOR = 6000, world = checked({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: [
-  { id: 1, op: "dig", radiusMm: 2000, pointsMm: [[-9000, FLOOR + 2000, 0], [9000, FLOOR + 2000, 0]] }, { id: 2, op: "add", radiusMm: 700, pointsMm: [[0, FLOOR + 100, 0]] }] });
+  { id: 1, op: "dig", radiusMm: 2000, pointsMm: [[-9000, FLOOR + 2000, 0], [9000, FLOOR + 2000, 0]] }, { id: 2, op: "add", radiusMm: 700, pointsMm: [[0, FLOOR + 100, 0]] }, { id: 3, op: "add", radiusMm: 900, pointsMm: [[6, HILL / 1000, 0].map((v) => v * 1000)] }] });
 const check = (name, ok, got) => { console.log(ok ? "ok  " : "FAIL", name, ok || got === undefined ? "" : JSON.stringify(got)); if (!ok) bad++; };
 // The page's own engine, for this trial only.
 const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("the engine wasn't found in app.js"); return out; };
@@ -58,8 +58,14 @@ try {
   const ceiling = await smooth(0, 8.5, 0, true); await settled();
   check("the ceiling: nothing changes", !ceiling.began && ceiling.more === 0 && JSON.stringify(await measure()) === JSON.stringify(now), ceiling);
   check("and it says why", await ev(() => /not on walls and ceilings/.test(window.__forge.it().refused.why)));
+  // From above, over the tunnel: the lump comes down, and the tunnel stays as it is.
+  const over = async () => { const out = { lump: await look(6, 20, 0), roof: [], floor: [] }; for (const x of [3, 4, 5, 6, 7, 8]) for (const z of [-1, 0, 1]) { out.roof.push(await look(x, 8, z, true)); out.floor.push(await look(x, 8, z)); } return out; };
+  const above = await over(), top = await smooth(6, 20, 0); await settled(); const then = await over();
+  check("over the tunnel the stroke is a ball that ends above it", top.began && top.more === 1 && !top.last.profile, top);
+  check("the lump on the hill is lower", then.lump < above.lump - 150, [above.lump, then.lump]);
+  check("the tunnel below it hasn't moved", then.roof.join() === above.roof.join() && then.floor.join() === above.floor.join(), [above, then]);
   const open = await smooth(0, 20, 6);
-  check("on the hill Smooth is as before", open.began && open.last.profile?.curve === "round" && open.last.radiusMm === 2500, open);
+  check("beside the tunnel Smooth is as before", open.began && open.last.profile?.curve === "round" && open.last.radiusMm === 2500, open);
   check("no page errors", !errors.length, errors);
 } catch (e) { bad++; console.log("STOPPED", String(e).slice(0, 600)); } finally { await browser.close(); }
 console.log(bad ? "bad " + bad : "all good"); process.exit(bad ? 1 : 0);

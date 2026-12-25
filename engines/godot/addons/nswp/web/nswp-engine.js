@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.182.0";
+  var KIT_VERSION = "0.183.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -5254,7 +5254,7 @@ var NSWP = (() => {
     voice: ["You can talk with people here.", "It doesn't say you can talk with people here."],
     saves: ["Your progress is kept for you here.", "It doesn't say it keeps your progress."],
     "by-invitation": ["Only people its owner invited may go in.", "It doesn't say it is by invitation."],
-    paid: ["It costs money to go in.", "It doesn't say it costs anything to go in."],
+    paid: ["Walking in is free. Part of this world is paid.", "It doesn't say that any of it is paid."],
     tips: ["You can tip this place.", "It doesn't say it takes tips."],
     doors: ["It has doors on to other places.", "It doesn't say it has doors on to other places."],
     looks: ["People appear as they chose to look.", "It doesn't say how people appear."],
@@ -5276,7 +5276,8 @@ var NSWP = (() => {
         scores || achievements,
         scores && achievements ? "It keeps scores, and marks what you achieve." : scores ? "It keeps scores." : achievements ? "It marks what you achieve." : "It doesn't say it keeps scores or marks what you achieve."
       ],
-      // What costs money to go into names what is sold (the `access` tag). Saying it takes payments is not that.
+      // A world with a paid part names what is sold (the `access` tag). Its gate stands inside, and everything before it is
+      // free (NSWP-10, "The front room"). Saying it takes payments is not that.
       // Only a listing counts: a list with nothing in it, or nothing in it that is a listing, is a free world.
       // Its announcement says so outright: the tag, and nothing else. A world's manifest saying it is not a door's word.
       "by-invitation": line("by-invitation", world2.byInvitation === true),

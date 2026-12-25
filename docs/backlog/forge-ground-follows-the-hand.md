@@ -72,6 +72,31 @@ sculpting test level."
 Done also means: a stroke in a world with hundreds of strokes, an ocean and painted forests feels like one in the sculpting
 test, with the same ground and the same plants as today.
 
+### What was found and mended first (24 December 2026)
+
+Laptop, power-saver, a made-up headset, milliseconds from letting go to finished ground, the middle of three strokes; strokes
+during which the laptop stopped for heat don't count. The crowded map has 450 strokes, 350 of them over each other.
+
+| | Before | After |
+|---|---:|---:|
+| Large brush (25 m), few strokes on the map | 407 | 395 |
+| Large brush, crowded | 2,794 | 1,874 |
+| Large brush, crowded map, in a wood with a river | 1,401 | 869 |
+| Large brush, Lantern Tarn | 596 | 591 |
+
+- **The finest pieces** keep what the older strokes made of them, so a new stroke only adds itself (`BrushCache`).
+- **Hillsides seen from the map** went through every older stroke for every point, some of them twice. That is arranged
+  better and takes about half the time, with nothing kept (`profile-height.ts`, `path-contact.ts`).
+- **What is left of the 1,874** against the 395 of a map with few strokes, measured on the third stroke (Performance's reading of the timing logs):
+  the helpers' ground 631 more, of which unequal shares explain about 150; the page's step for the plants 299; the shore's reading of the
+  ground 264; preparing the stroke 173.
+- **The plants:** working them out again takes only 47 to 73 ms. About 330 ms are some 5,300 single questions for the ground's height, each
+  through all older strokes.
+- **Next, in this order:** ask those questions in the helpers, beside the shore's, and give the page only the answers; a quicker answer
+  where many strokes lie over each other (`top` in `field.ts`, which the shore uses too); then time the helpers' ground by kind of piece
+  before anything is built for it. Pieces worked out ahead: not now, the first stroke isn't slower than the ones after it.
+- **Only where somebody can sculpt** is anything kept: a visitor's helpers keep nothing.
+
 ## Done looks like
 
 - On the owner's Quest 3S, a short stroke and a long one both feel "instant" in the Quest tests' sculpting run, and the lag

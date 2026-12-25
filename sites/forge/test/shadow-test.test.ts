@@ -3,6 +3,7 @@ import * as T from "three";
 import { lateness, shadeSteps, shadowAnswers, shadowPages, shadowsBefore, shadowsChanged, shadowsSent, shadowVerdict, type Shade, type ShadowPart, type ShadowStep } from "../src/shadow-test.js";
 import { shadowReport } from "../src/speed-report.js";
 import { Atmosphere } from "../src/atmosphere.js";
+import { keep, kept } from "../src/outbox.js";
 import type { Ran } from "../src/ran.js";
 
 vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), runningBuild: () => "b".repeat(32) }));
@@ -83,6 +84,12 @@ it("sends figures only, small enough, and nothing without the browser's graphics
   const body = shadowReport(readout, more, run(), { ran }, "b".repeat(32));
   expect(body).toMatchObject({ v: 12, test: "shadows" });
   expect(JSON.stringify(body).length).toBeLessThan(4096);
+  // Five minutes in a headset: a result that BitPulse didn't take, or whose page closed, has to be there to send again.
+  const own = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => own.get(k) ?? null, setItem: (k: string, v: string) => void own.set(k, v) });
+  expect(keep({ own: true, body: body!, load: null, state: "unconfirmed" })).toBe(true);
+  expect(kept()).toMatchObject([{ state: "unconfirmed", body: { v: 12 } }]);
+  vi.unstubAllGlobals();
 });
 it("switches the shadows for the test and gives back what this device's person had chosen", () => {
   const air = () => new Atmosphere(new T.Scene(), new T.Group(), new T.DirectionalLight(), new T.HemisphereLight());
