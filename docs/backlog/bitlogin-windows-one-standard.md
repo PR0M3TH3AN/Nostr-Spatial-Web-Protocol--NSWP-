@@ -9,7 +9,8 @@
 - **Who:** BitLogin leads (its pages, their look in a menu, the tick, the closing, the words). BitBrowser: where the
   window stands in a headset, its size, address and way out. The kit and BitPortal: what stands in the menu meanwhile,
   and that the wish is carried out afterwards.
-- **State (2026-12-25):** the standard is written; every window is being walked against it. Nothing of it is built yet.
+- **State (2026-12-25):** the standard is written. The first release (a way out that asks nothing, one tick, closing by
+  itself, plain endings) is written, read and scanned; not live, it comes after two other releases of BitLogin.
   On its way already: fewer windows in BitPortal (BitPortal 820, live; 822), and in BitBrowser's next update a wide
   window over a world with BitLogin's address and Close.
 - **With it:** [bitlogin-panels-feel-native](bitlogin-panels-feel-native.md),
