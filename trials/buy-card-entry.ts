@@ -6,12 +6,13 @@ import { BUY_CARD, buyCardSpec, createBuyCard, drawBuyCard, layBuyCard, type Buy
 import { createPriceSign, type PriceSignSays } from "../packages/sdk/src/price-sign.js";
 
 const thing: BuyThing = { name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Yours to keep", words: "Its colours move as you turn it." };
-const asks = { who: "BitLogin", title: "Little trefoil", about: "Made by Ada", total: "You pay 900 sats", lines: ["and at most 10 to send it", "You have 8,400 sats"], yes: "Pay 900 sats", no: "Don't buy" };
-const tipAsks = { who: "BitLogin", title: "A tip for Ada", about: "All of it goes to Ada", total: "You send 100 sats", lines: ["and at most 2 to send it", "You have 8,400 sats"], yes: "Send 100 sats", no: "Don't send" };
+const asks = { who: "BitLogin", title: "Little trefoil", about: "Sold by Ada", total: "You pay 900 sats", lines: ["and at most 10 to send it"], yes: "Pay 900 sats", no: "Don't buy" };
+const tipAsks = { who: "BitLogin", title: "A tip for Ada", about: "All of it goes to Ada", total: "You send 100 sats", lines: ["and at most 2 to send it"], yes: "Send 100 sats", no: "Don't send" };
 const shows: BuyShow[] = [
   { is: "sale", tries: true }, { is: "sale" }, { is: "trying", left: 42, of: 60 }, { is: "tried", more: 2 }, { is: "tried", more: 0 }, { is: "pay", asks },
-  { is: "paying" }, { is: "paying", late: true }, { is: "paid", then: "In your hand" }, { is: "yours", where: "In your hand" }, { is: "yours", where: "In your Bag", does: "Wear it" }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" },
-  { is: "looking" }, { is: "no-payment" }, { is: "paused" }, { is: "over", most: "1,000 sats" }, { is: "tip", to: "Ada", sums: [21, 100, 500] }, { is: "pay", asks: tipAsks }, { is: "tipped", to: "Ada", sats: 100 }, { is: "asking", who: "BitLogin" },
+  { is: "paying" }, { is: "paying", late: true }, { is: "paid", then: "In your hand" }, { is: "yours", where: "In your hand. You'll find it again under Yours." }, { is: "yours", where: "In your Bag. You'll find it again under Yours.", does: "Wear it" }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" },
+  { is: "looking" }, { is: "no-payment" }, { is: "paused" }, { is: "over", most: "1,000 sats" }, { is: "tip", to: "Ada", sums: [21, 100, 500] }, { is: "pay", asks: tipAsks }, { is: "tipped", to: "Ada", sats: 100 }, { is: "asking", who: "BitLogin" }, { is: "asking", who: "BitLogin", out: true }, { is: "ran-out" },
+  { is: "pay", asks: { ...asks, about: "Sold by npub1qqqqq…zyxw", total: "You pay 300 sats", lines: ["900 sats in all, 600 paid already", "and at most 10 to send it"], yes: "Pay 300 sats" } },
 ];
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

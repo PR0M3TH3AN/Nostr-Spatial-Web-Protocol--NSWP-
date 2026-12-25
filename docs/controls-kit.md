@@ -816,14 +816,22 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
 - **The card** goes from "Buy" to "It's yours" in one place. It is told what to show (`BuyShow`) and gives back what was
   pressed. It asks nobody, pays nothing and keeps nothing: the page does that through the visitor's sign-in address.
 - **The question, in a headset** (`{ is: "pay", asks }`): beside the thing, in that address's own words and sums, and nothing of it
-  from the thing's sign. **On a flat screen the card ends at "Buy":** the question stands on the address's own page, and the card
+  from the thing's sign. `buyQuestion(confirm)` makes `asks` from what the address sent: whom they pay ("Sold by Ada", or the
+  start and end of the seller's key where there is no name), both sums where part is paid already, and any warning. It gives null
+  for what the card can't say whole: leave that to the menu. It lasts a minute; then the card says "Time ran out. Nothing was paid."
+  and the page hears "ran-out". **On a flat screen the card ends at "Buy":** the question stands on the address's own page, and the card
   says "BitLogin is asking" (`{ is: "asking", who: "BitLogin" }`; a `pay` shown there becomes that). The same for somebody in a
-  headset who chose to step out to that address each time.
-- **The wrist is the question's second way** (`wrist: (asks, answer) => {}`): the page puts it in its menu and gives the press to
-  `answer`. Asked for where `clear` finds no free place beside the thing, and once they are more than 3 m from the question.
+  headset who chose to step out to that address each time, with a way there: `{ is: "asking", who: "BitLogin", out: true }`, and
+  "flat" is the press.
+- **The wrist is the question's second way** (`wrist: ({ asks, ready, answer }) => {}`): the page puts it in its menu, draws "Pay"
+  only while `ready()`, and gives the press to `answer`. Asked for where `clear` finds no free place beside the thing, once they are
+  more than 3 m from the question, and for a purchase begun in the menu (`{ wrist: true }` as the card is opened). `wristAt` says
+  where the menu shows it: the 0.9 seconds begin again as it comes into view there. Take it out of the menu at the next press.
   Walking away pays nothing and refuses nothing. Out of VR before an answer is a "no".
 - **What a press means:** "buy": look for an order they began before, then have that address ask. "pay" comes only from its question.
-- **No answer after paying:** remember it at the thing, and open the card there with `{ is: "no-answer" }` until it is known,
+- **"It's yours"** says where the thing is and where they find it again: "In your hand. You'll find it again under Yours." It goes by
+  itself after six seconds, or as they step away, and the page hears "close".
+- **No answer after paying:** this never goes by itself. Remember it at the thing, and open the card there with `{ is: "no-answer" }` until it is known,
   also when they closed the card or walked away and came back. "Buy" there meanwhile could make a second order.
 - **It stands still** from the first press to the last, and "Pay" is where "Buy" was. What buys or pays can't be pressed for
   the card's first 0.9 seconds in view, and is drawn waiting so long, so nobody pays by pressing twice in haste.
