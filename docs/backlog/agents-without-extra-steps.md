@@ -21,6 +21,14 @@ after a reload, not on another device.
 - Other people's worlds never get this by a sign-in ([bitagents-in-strangers-worlds](../plans/bitagents-in-strangers-worlds.md)).
 - Questions that stay, such as paying, come as a panel in BitBrowser's own look, not as a window the size of a phone.
 
+## Found (2026-12-25, read in the code)
+
+- BitPortal opened BitLogin's window for BitAgents without checking whether there was anything to ask. Mended in BitPortal's pull
+  request 820: it asks without a window first. Not live yet.
+- The Forge has a question of its own before somebody's first comment to an agent. Still there.
+- The shape of a phone is BitBrowser's: every window a page opens over a world has one fixed size, however wide the page asks for.
+  It gets the size of BitBrowser's menu and a Close button in its larger update after the next.
+
 ## Done when
 
 On a Quest: put it on, open the Forge, leave a comment for an agent, and the agent has it, without a single BitLogin window.
