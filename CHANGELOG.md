@@ -22,6 +22,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **Forge: a world nobody has named is called by the day it was begun,** "Thursday evening" in place of "Landscape 1" and "Recovered draft"
+  (`sites/forge/src/day-names.ts`). The second of that name says its date, "Thursday evening, 31 December". It keeps its day when you come back to it before
+  its first save. Worlds that have the old names keep them.
 
 ## 0.183.0
 
