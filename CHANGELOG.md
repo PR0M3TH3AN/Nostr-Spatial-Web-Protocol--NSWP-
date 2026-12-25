@@ -44,7 +44,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: coming back, the empty map offers the world you were in last by its picture and name,** "Go on with Island", in place of "Continue your world". One press
   opens it, at a desk, on a phone and on the wrist. **Start new** stands beside it as before.
 - **Forge: your last world is offered only where it can be opened.** With its file missing or damaged in this browser, the button on the empty map opened
-  nothing. Now it isn't offered, or, signed in, it opens from your account, and My Worlds says "This device no longer has this world." One from a newer
+  nothing. Now it isn't offered, and My Worlds says "This device no longer has this world." Signed in, it opens from your account. One from a newer
   Forge says so at the press, with **Reload** beside it.
 
 ## 0.183.0

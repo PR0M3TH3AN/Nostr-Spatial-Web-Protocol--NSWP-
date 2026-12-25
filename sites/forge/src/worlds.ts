@@ -1837,8 +1837,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-lost",
     kind: "line",
     tone: "warn",
-    label: () => "This device no longer has this world." + (selected?.event ? " It opens from your account." : ""),
-    hidden: () => none() || !lost.has(selected!.root),
+    label: "This device no longer has this world.",
+    // One that the account has opens as always. It may never have been on this device.
+    hidden: () => none() || !!selected!.event || !lost.has(selected!.root),
     act() {},
   });
   add({

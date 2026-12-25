@@ -15,8 +15,8 @@ const until = async (what, ok = Boolean, ms = 15000) => { const end = performanc
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] }), errors = [], seen = [];
 
 /** A browser with one world of two rooms, "Island", kept or in the account, and then visited again. */
-async function somebody(account) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+async function somebody(account, again) {
+  const ctx = again ?? await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
   await ctx.route("**/*", (route) => {
     const u = new URL(route.request().url());
     if (u.protocol === "blob:" || u.protocol === "data:") return route.continue();
@@ -41,6 +41,7 @@ async function somebody(account) {
     return { page, ev, dock, forge, panel, row, offer: dock.getByRole("button", { name: /^(Continue your world|Go on with )/ }),
       says: (words) => page.getByText(words).first().isVisible(), shot: async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, name + ".png") }); } };
   };
+  if (again) return { ctx, visit };
   const v = await visit();
   await v.dock.getByRole("button", { name: "Room", exact: true }).click(); await v.page.waitForTimeout(250);
   for (const x of [460, 640]) { const had = (await v.forge()).blocks; await v.page.mouse.move(x, 380); await v.page.mouse.down(); await v.page.mouse.move(x + 100, 460, { steps: 6 }); await v.page.waitForTimeout(100); await v.page.mouse.up(); await until(v.forge, (f) => f.ready && f.saved && f.blocks > had); }
@@ -93,11 +94,16 @@ try {
   for (const how of ["gone", "damaged"]) {
     s = await somebody(true); check("signed in, its file " + how, (await s.change(how)) > 0); v = await s.visit();
     check("it is offered, because the account has it", await until(() => v.offer.isVisible()));
-    await v.row(); check("My Worlds says that it opens from the account", await until(async () => await v.panel.getByText("This device no longer has this world. It opens from your account.", { exact: true }).isVisible() && await v.panel.getByRole("button", { name: "Open world", exact: true }).isVisible())); await v.shot("row-account-" + how);
+    await v.row(); await v.page.waitForTimeout(400); check("My Worlds says nothing of it, and Open world is there", !(await v.panel.getByText(/This device no longer has this world/).count()) && await v.panel.getByRole("button", { name: "Open world", exact: true }).isVisible()); await v.shot("row-account-" + how);
     await v.panel.getByRole("button", { name: "Close", exact: true }).click(); await v.page.waitForTimeout(300);
     await v.offer.click(); check("and opens from there", (await until(v.forge, (f) => f.root === s.root, 25000))?.blocks === 2, [s.root, (await v.forge()).root, (await v.forge()).blocks]); await v.shot("offer-account-" + how);
     await v.page.close(); await s.ctx.close();
   }
+  // Another device of the same account: the relays have the world, this browser never did.
+  s = await somebody(true); await s.ctx.close(); s = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" }); const fresh = await somebody(true, s);
+  v = await fresh.visit(); await v.row(); await v.page.waitForTimeout(600);
+  check("a fresh browser, signed in: the account's world has no such line", !(await v.panel.getByText(/This device no longer has this world/).count())); await v.shot("row-fresh");
+  await v.panel.getByRole("button", { name: "Open world", exact: true }).click(); check("and opens", (await until(v.forge, (f) => f.blocks === 2, 25000))?.blocks === 2); await fresh.ctx.close();
   check("the offer came once in a visit, or not at all, and never went by itself", seen.length > 6 && seen.includes("01") && seen.every((s) => s === "0" || s === "01"), seen);
   check("no page errors", !errors.length, errors);
 } catch (e) { bad++; console.log("STOPPED", String(e.stack ?? e).slice(0, 900)); }
