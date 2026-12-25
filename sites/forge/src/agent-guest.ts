@@ -263,7 +263,12 @@ export class AgentGuest {
   }
   /** The version at the end, by the same yes. Its words come once it is known where that is. */
   private keepIt(tell: boolean) {
-    if (this.tried || !this.did) { this.tried = true; return; }
+    if (this.tried || !this.did) {
+      const first = !this.tried;
+      this.tried = true;
+      if (tell && first && this.seat!.how !== "finished") this.page.say(this.state());
+      return;
+    }
     void this.page.keepAfter().catch(() => {}).then(() => { this.tried = true; if (tell && this.seat?.asleep) this.page.say(this.state()); this.page.refresh(); });
   }
   private over() {
@@ -410,13 +415,16 @@ export class AgentGuest {
       const quiet = this.silent;
       return quiet >= QUIET_S ? `${name} has gone quiet. What it built stays.` : quiet >= THINKS_S ? `${name} is thinking.` : `${name} may build until ${clock(seat.until)}.`;
     }
-    if (!this.tried) return `${name} is done.`;
+    // Never "done" after a turn that broke off.
+    const end = seat.how === "finished" ? `${name} is done.` : seat.how === "allowance" ? `${name}'s allowance is used up.` : `${name} had to stop.`;
+    if (!this.tried) return end;
     const { account, kept } = this.page.saves(), on = this.page.headset() ? "headset" : "device";
-    return !this.did && kept !== "none" ? `${name} is done.`
-      : kept === "account" ? `${name} is done. Kept in your account as ${short(this.page.world().name, 22)}.`
-      : kept === "going" ? `${name} is done. It goes to your account now.`
+    return !this.did && kept !== "none" ? end
+      : seat.how !== "finished" && (kept === "account" || kept === "going") ? `${end} What it built stays.`
+      : kept === "account" ? `${end} Kept in your account as ${short(this.page.world().name, 22)}.`
+      : kept === "going" ? `${end} It goes to your account now.`
       : kept === "none" ? `This ${on} is full. What ${name} built isn't kept yet. Save it before you ${on === "headset" ? "take the headset off" : "close this page"}.`
-      : account ? `${name} is done. Kept on this ${on}, not in your account yet.` : `${name} is done. Kept in this browser only. Sign in to keep it everywhere.`;
+      : account ? `${end} Kept on this ${on}, not in your account yet.` : `${end} Kept in this browser only. Sign in to keep it everywhere.`;
   }
   private get jobs() { return this.here?.workshop.jobsOf(this.here.tag) ?? []; }
   /** It has built something here. */

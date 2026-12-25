@@ -75,6 +75,8 @@ export class Seat {
   session = "";
   /** Its turn has ended: the next words start a new one the ordinary way. */
   asleep = false;
+  /** How that turn ended: by itself, because its allowance was used up, or because it had to stop. */
+  how: "finished" | "allowance" | "stopped" = "finished";
   /** When its program was last heard, in seconds, and how many of its commands are being carried out. */
   heard = 0;
   working = 0;
@@ -178,7 +180,14 @@ export class Seat {
     if (from !== this.kept.helper) return;
     this.heard = this.now();
     if (m.event === "heard") return this.page.heard(line(m.id, 64));
-    if (m.event === "asleep") { this.halted = this.state === "paused" && !this.asleep; this.asleep = true; return this.page.changed(); }
+    if (m.event === "asleep") {
+      // A helper that says nothing of it means an ordinary end. A word not known here isn't one.
+      this.how = m.how === undefined || m.how === "finished" ? "finished" : m.how === "allowance" ? "allowance" : "stopped";
+      // Without its allowance, or after a fault, "Go on" alone doesn't begin it again.
+      this.halted = this.state === "paused" && !this.asleep && this.how !== "allowance" && m.how !== "crashed";
+      this.asleep = true;
+      return this.page.changed();
+    }
     // A comment has woken it: its next turn begins, before its first command.
     if (m.event === "working") { this.asleep = this.halted = false; return this.page.changed(); }
     const id = line(m.id, 64), call = line(m.call, 40);

@@ -312,6 +312,57 @@ describe("the end", () => {
     ] as const) expect((await done(set)).shown().slice(0, 2)).toEqual([words, press]);
     expect((await done({ kept: "none", headset: true })).shown().slice(0, 3)).toEqual(["This headset is full.", "What Claude built isn't kept yet.", "Save it before you take the headset off."]);
   });
+  it("a turn that broke off is never called done, and what it built is kept all the same", async () => {
+    const broken = async (how: string, at: object = {}) => {
+      const e = world();
+      Object.assign(e.at, at);
+      const w = await inside(e);
+      await build(w);
+      await w.h.put({ event: "asleep", how });
+      await settle();
+      return w;
+    };
+    for (const [how, words] of [["allowance", "Claude's allowance is used up."], ["cut-off", "Claude had to stop."], ["crashed", "Claude had to stop."], ["a word of a later helper", "Claude had to stop."]] as const) {
+      const w = await broken(how);
+      expect([w.ended(), w.shown()[0], w.said.at(-1)]).toEqual([1, words + " What it built stays.", words + " What it built stays."]);
+      expect(w.shown()).toContain("Take back what Claude built");
+      // The person can still see that it isn't in their account.
+      expect((await broken(how, { kept: "device" })).shown().slice(0, 2)).toEqual([words + " Kept on this device, not in your account yet.", "Try again"]);
+      expect((await broken(how, { kept: "none" })).shown()[0]).toBe("This device is full. What Claude built isn't kept yet. Save it before you close this page.");
+      // It has built nothing: that it broke off is said, and nothing about what stays.
+      const none = await inside();
+      await none.h.put({ event: "asleep", how });
+      await settle();
+      expect([none.ended(), none.shown()[0], none.said.at(-1)]).toEqual([0, words, words]);
+    }
+    expect((await broken("finished")).shown()[0]).toBe("Claude is done. Kept in your account as Harbor.");
+    // The next turn wakes it, and its own end counts.
+    const w = await broken("allowance");
+    await w.h.put({ event: "working" });
+    expect(w.shown()[0]).toBe(OPEN);
+    await w.h.put({ event: "asleep" });
+    await settle();
+    expect(w.shown()[0]).toBe("Claude is done. Kept in your account as Harbor.");
+  });
+  it("Stop, and then its turn breaks off: Go on doesn't say that it builds", async () => {
+    for (const [how, words] of [["allowance", "Claude's allowance is used up."], ["crashed", "Claude had to stop."]] as const) {
+      const w = await inside();
+      await build(w);
+      w.press("Stop");
+      await w.h.put({ event: "asleep", how });
+      expect(w.shown()[0]).toBe("Claude has stopped. What it built stays.");
+      w.press("Go on");
+      await settle();
+      expect(w.shown()[0]).toBe(words + " What it built stays.");
+    }
+    // Ended by the Stop itself: Go on begins it again, as before.
+    const w = await inside();
+    await build(w);
+    w.press("Stop");
+    await w.h.put({ event: "asleep", how: "cut-off" });
+    w.press("Go on");
+    expect(w.shown()).toEqual([OPEN, "Stop"]);
+  });
   it("nothing was built: nothing is kept", async () => {
     const w = await inside();
     await w.h.put({ event: "asleep" });
