@@ -1,6 +1,6 @@
 // The line beside a world's name: whether it is kept, and where. A guest, signed in and not saved, saved, drawn on since, and
 // not kept, each on a desk, a phone and the wrist; the guest's sentence once by itself; two fingers on a phone. No account and
-// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--vulkan]     (SHOTS=<folder>)
+// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--vulkan]     (SHOTS=<folder>)
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
 import { chromium } from "playwright-core";
@@ -167,7 +167,53 @@ async function visit(device, account, browser) {
   await ctx.close();
 }
 
+/** Another device of the same account, which has nothing yet: the empty map offers the newest world, and one press opens it. */
+async function second(device, browser) {
+  const xr = device === "headset", phone = device === "phone", name = (words) => device + ", a second device: " + words, errors = [];
+  kept.db.clear();
+  const first = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+  await serve(first); await simulateAccount(first);
+  const there = await first.newPage(), its = () => there.evaluate(() => window.__forge.theForge().keeping.said()?.line);
+  await arrive(there);
+  for (let n = 1; n < 4; n++) { await until(() => there.evaluate(() => window.__forge.theForge().ready)); await light(there, n); }
+  await there.evaluate(() => window.__nswpTest.controls.run("fg-as", "Harbor"));
+  check(name("the first one saves a world"), await until(its, (l) => l === "In your account", 40000) === "In your account", await its());
+  await first.close();
+  const ctx = await browser.newContext({ serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } }) });
+  if (xr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
+  await serve(ctx); await simulateAccount(ctx);
+  const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), offer = page.getByLabel("Forge workspace").getByRole("button", { name: /^(Go on with|Opening) / });
+  page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => void d.accept().catch(() => {}));
+  try {
+    await arrive(page);
+    const begin = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
+    if (await begin.isVisible().catch(() => false)) await (phone ? begin.tap() : begin.click());
+    const row = () => ev(() => { const i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "fg-continue"); return i && !(typeof i.hidden === "function" && i.hidden()) ? String(typeof i.label === "function" ? i.label() : i.label) : ""; });
+    if (xr) {
+      await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
+      await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1500);
+      await ev(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:forge"); });
+    }
+    const words = await until(() => (xr ? row() : offer.textContent()), (t) => t === "Go on with Harbor");
+    check(name("the account's world is offered by name"), words === "Go on with Harbor", words);
+    if (!xr) { const b = await offer.boundingBox(); check(name("whole on the screen"), b && b.x >= 0 && b.x + b.width <= page.viewportSize().width && b.height >= 44, b); }
+    await page.waitForTimeout(900);
+    if (shots) {
+      const path = join(shots, "kept-" + device + "-second.png");
+      if (!xr) await page.screenshot({ path });
+      else { const url = await ev(() => { let best; window.__nswpTest.console.group.traverse((o) => { const c = o.material?.map?.image; if (o.visible && c?.toDataURL && c.width * c.height > (best ? best.width * best.height : 0)) best = c; }); return best?.toDataURL("image/png"); }); if (url) writeFileSync(path, Buffer.from(url.split(",")[1], "base64")); }
+    }
+    await (xr ? ev(() => window.__nswpTest.controls.run("fg-continue")) : phone ? offer.tap() : offer.click());
+    const got = await until(() => ev(() => { const f = window.__forge.theForge(), s = f.keeping.said(); return [f.blockout.state.lights.length, s?.name, s?.line]; }), (g) => g?.[0] === 3 && g[2] === "In your account");
+    check(name("one press, and it is all there"), got?.join() === "3,Harbor,In your account", got);
+    check(name("the offer is gone"), await until(async () => !(xr ? await row() : await offer.isVisible()), Boolean, 3000));
+    check(name("no page errors"), !errors.length, errors);
+  } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); }
+  await ctx.close();
+}
+
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-for (const d of devices) for (const account of [false, true]) await visit(d, account, browser);
+const only = process.argv.includes("--second");
+for (const d of devices) { if (!only) for (const account of [false, true]) await visit(d, account, browser); await second(d, browser); }
 await browser.close();
 console.log(bad ? "bad " + bad : "all good"); process.exit(bad ? 1 : 0);

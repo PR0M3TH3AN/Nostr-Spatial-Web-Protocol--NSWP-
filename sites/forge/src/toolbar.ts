@@ -50,6 +50,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     .resume p{margin:0;padding:4px 10px;align-self:center;max-width:250px;font-size:13px;line-height:1.35;text-wrap:balance}
     .resume p:not([hidden])+button{padding:0 16px}
     .resume button:first-of-type{background:var(--active);color:#141414;font-weight:500;padding:4px 14px 4px 4px;gap:10px;white-space:normal;text-align:left;flex-direction:row;font-size:13px}
+    .resume button:disabled{opacity:1}
     .resume canvas{width:52px;height:52px;border-radius:18px;flex:none}
     .resume b{display:block;font-size:15px;font-weight:650;text-wrap:balance}
     nav[aria-busy=true]{opacity:.6;cursor:progress}
@@ -567,12 +568,15 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       if (said.textContent !== newer) said.textContent = newer;
       sight.hidden = true;
       its.textContent = "Reload";
+      goOn.disabled = blank.hidden = false;
       return;
     }
-    if (its.textContent !== "Go on with " + name) {
+    const opening = f.startOffer!.opening(), words = opening ? "Opening " : "Go on with ";
+    goOn.disabled = blank.hidden = opening;
+    if (its.textContent !== words + name) {
       const own = document.createElement("b");
       own.textContent = whole(name);
-      its.replaceChildren("Go on with ", own);
+      its.replaceChildren(words, own);
     }
     sight.hidden = !picture;
     if (picture) g?.drawImage(picture, 0, 0, sight.width, sight.height);

@@ -89,6 +89,9 @@ const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle:
 const dated = (r: Entry) => when(r.date);
 const key = (r: Entry) => r.world + r.root;
 
+const CHECKING = "Checking My Worlds…";
+/** So long the empty map waits for the account before it offers this device's own last world, in ms. */
+const OFFER_MS = 1500;
 export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = false) {
   const c = kit.controls,
     signer = worldSigner();
@@ -361,22 +364,32 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   if (who) f.prefix = localPrefix(who);
   const initial = f.recipe();
   /** The world last built in here. */
-  let suggested: Entry | null = null, seeking = {};
+  let suggested: Entry | null = null, seeking = {}, seekingFrom = 0;
+  /** It was pressed, and is being fetched. */
+  let fetching = false;
   /** It is from a newer Forge; "said" once it was pressed. */
   let fromNewer: "there" | "said" | undefined;
   if (offerDraft && !link && !level) {
     f.startOffer = {
-      visible: () => !!suggested && !busy && !f.exploring && !f.editing && !f.team?.active && f.recipe() === initial,
+      // It doesn't wait for the account's list: that may take as long as the slowest relay.
+      visible: () => !!suggested && (fetching || !busy || job === CHECKING) && !f.exploring && !f.editing && !f.team?.active && f.recipe() === initial,
       name: () => suggested?.name ?? "",
       picture: () => suggested && image(suggested),
+      opening: () => fetching,
       newer: () => fromNewer === "said" ? (suggested?.name ?? "It") + " was made with a newer Forge. Reload this page to open it." : "",
       resume() {
-        if (!suggested || !this.visible()) return;
+        if (!suggested || fetching || !this.visible()) return;
         if (fromNewer === "said") { leavingOnPurpose(); return location.reload(); }
         if (fromNewer) { fromNewer = "said"; return c.add(); }
         const row = suggested;
         // Damaged so that only opening it shows it: it has said so, and isn't offered again.
-        void resume(row.root).then(() => { if (suggested === row && !row.event && lost.has(row.root)) { suggested = null; c.add(); } });
+        fetching = true;
+        c.add();
+        void soon(() => goOnWith(row)).finally(() => {
+          fetching = false;
+          if (suggested === row && !row.event && lost.has(row.root)) suggested = null;
+          c.add();
+        });
       },
       dismiss() { offerDraft = false; suggested = null; c.add(); },
     };
@@ -472,8 +485,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     marks = library().marks();
     void findBuilt().then(() => c.add());
     if (offerDraft && f.startOffer && f.recipe() === initial) {
-      const last = device.getItem(localPrefix(owner) + "last");
-      void offerLast((last && last !== f.root && living(rows, marks).find(r => r.root === last)) || null);
+      seekingFrom ||= Date.now();
+      void offerLast(lastHere());
     }
     reset();
     display();
@@ -501,6 +514,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
       if (active) active = rows.find((r) => key(r) === key(active!)) ?? active;
       listed = true;
+      if (offerDraft && f.startOffer && f.recipe() === initial) void offerLast(newestOffer());
       goOnSending(4);
       status = remote.length + " account revisions · " + living(rows, marks).filter((r) => !r.event).length + " local only";
     } else
@@ -611,13 +625,45 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (lib.who === who && got === "lost") lost.add(row.root);
     return got;
   }
-  /** Offers the last world once it's known to open. Read when the page has nothing else to do: nobody waits for it, and what stands there once stays. */
+  /** The world last open on this device. */
+  function lastHere(): Entry | null {
+    const last = device.getItem(localPrefix(who) + "last");
+    return (last && last !== f.root && living(rows, marks).find((r) => r.root === last)) || null;
+  }
+  /** That one, or the account's newest where another device saved it later. */
+  function newestOffer(): Entry | null {
+    const own = lastHere(), lib = library(), theirs = living(rows, marks).find((r) => r.event && !lib.has(r) && isNewest(r));
+    if (!own || !theirs) return own ?? theirs ?? null;
+    // What this device has of the same world and never sent comes first: it is nowhere else.
+    return theirs.date > own.date && (theirs.world !== own.world || own.event) ? theirs : own;
+  }
+  /** The offered world: as it is in the account, where that has a later version than this device. */
+  function goOnWith(row: Entry) {
+    const newest = row.event && signed() ? rows.find((r) => r.world === row.world) : undefined, it = newest?.event && !library().has(newest) ? newest : row;
+    if (it === row && lastHere() === row) return resume(row.root);
+    const owner = who;
+    return load(async () => {
+      const doc = await retrieve(it).catch((e) => {
+        check(owner);
+        if (!/newer Forge/.test(String(e))) throw Error(it.name + " couldn't be fetched from your account just now. Try again in a while.");
+        fromNewer = "said";
+        throw Error(it.name + " was made with a newer Forge. Reload this page to open it.");
+      });
+      return { ...await complete(it, doc), info: doc.info };
+    });
+  }
+  /**
+   * Offers this world once it's known to open. Read when the page has nothing else to do: nobody waits for it. What stands
+   * there once stays: nothing changes under a finger.
+   */
   async function offerLast(row: Entry | null) {
-    if (row?.root === suggested?.root) return;
-    suggested = null;
-    if (!row) return;
+    if (suggested || !row) return;
     const owner = who, last = (seeking = {});
-    await new Promise<void>((done) => { setTimeout(done, 1500); globalThis.requestIdleCallback?.(() => done()); });
+    // Signed in, the account may know of a later one.
+    await new Promise<void>((done) => {
+      setTimeout(done, owner && !listed ? Math.max(0, seekingFrom + OFFER_MS - Date.now()) : OFFER_MS);
+      if (!owner || listed) globalThis.requestIdleCallback?.(() => done());
+    });
     const still = () => owner === who && last === seeking && offerDraft && f.recipe() === initial;
     if (!still()) return;
     const got = await hereOf(row);
@@ -804,7 +850,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   });
   const refreshNow = async () => {
-    await run("Checking My Worlds…", refresh);
+    await run(CHECKING, refresh);
     if (!reviewAfterLogin || !signed() || busy) return;
     const root = reviewAfterLogin;
     reviewAfterLogin = undefined;

@@ -74,6 +74,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their world. "Keep this version" is called "Name this version", and on a phone the hint says what fingers do.
   When a device has no room left, one press still saves the open world to the account, and the next save goes on in the same world.
   Not tried on a Quest.
+- Forge: on a second device the empty map offers the newest world of your account, by picture and name, and gets it when you press. Of this
+  device's last world and a later one from another device, the later is offered. This device's own no longer waits until every relay has
+  answered. Not tried on a Quest.
 
 ## 0.183.0
 

@@ -11,14 +11,14 @@ export const slotOf = (e: NostrEvent) => openSave(e, { conversationKey, world: s
 /**
  * The account: the newest save at each address, for every relay. `hide`: not shown for this question. `silent`: no relay answers it.
  * `refuse`: BitLogin gives no signature; `slow`: and says that it was only too often. `lost`: it can't say where this slot is.
- * `asks`: what it was asked to sign, given or not.
+ * `asks`: what it was asked to sign, given or not. `answer`: no relay says anything before this is done.
  */
 export const account = {
-  db: new Map<string, NostrEvent>(), asked: [] as Filter[], signed: [] as string[], asks: [] as string[], slow: false,
+  db: new Map<string, NostrEvent>(), asked: [] as Filter[], signed: [] as string[], asks: [] as string[], slow: false, answer: undefined as Promise<unknown> | undefined,
   hide: (_slot: string, _f: Filter): boolean => false, silent: (_f: Filter): boolean => false, refuse: (_slot: string): boolean => false, lost: (_slot: string): boolean => false,
   write(slot: string, data: string) { const e = finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key); account.db.set(getTagValue(e, "d")!, e); return e; },
   read: (slot: string) => { const e = account.db.get(saveAddress(conversationKey, site, slot)!); return e && openSave(e, { conversationKey, world: site, pubkey })!.data; },
-  reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.hide = account.silent = account.refuse = account.lost = () => false; },
+  reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.answer = undefined; account.hide = account.silent = account.refuse = account.lost = () => false; },
 };
 let heardOf: (() => void)[] = [];
 const signerOf = () => ({
@@ -30,6 +30,7 @@ export let signer = signerOf();
 const query = async (urls: string[], filter: Filter | Filter[]) => {
   const f = Array.isArray(filter) ? filter[0]! : filter, quiet = account.silent(f);
   account.asked.push(f);
+  await account.answer;
   return { relays: Object.fromEntries(urls.map((u) => [u, quiet ? "timeout" : "eose"])), events: quiet ? [] : [...account.db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !account.hide(slotOf(e), f)) };
 };
 const publish = async (urls: string[], e: NostrEvent) => { account.db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }; };
@@ -38,8 +39,8 @@ vi.mock("@nswp/core", async (real) => ({ ...(await real<object>()), queryRelays:
 
 /** Whatever the panel asks of a part that plays no role here: nothing there, and calling it does nothing. */
 const nothing = (own: object): any => new Proxy(own, { get: (o: any, k) => (k in o ? o[k] : k === "then" || typeof k === "symbol" ? undefined : () => undefined) });
-/** A page opens, and the one before it is gone: it knows nothing of what that one had read. `guest`: nobody has signed in yet. */
-export async function open(start: Recipe, guest = false) {
+/** A page opens, and the one before it is gone: it knows nothing of what that one had read. `guest`: nobody has signed in yet. `offer`: the empty map, which offers a world to go on with. */
+export async function open(start: Recipe, guest = false, offer = false) {
   signer.state = "locked";
   heardOf = [];
   signer = Object.assign(signerOf(), { guest });
@@ -61,7 +62,7 @@ export async function open(start: Recipe, guest = false) {
     openSample() {}, mapNamed() {}, arrivePublished() {}, inspectEntrance() {}, explore() {}, setMode() {}, closeWorlds: undefined, warning: (text: string) => void warned.push(text), refuse: (text: string) => void warned.push(text),
   };
   const controls = nothing({ add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
-  myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f);
+  myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f, undefined, offer);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
   const page = {
     /** Every line and button the panel shows now. */
