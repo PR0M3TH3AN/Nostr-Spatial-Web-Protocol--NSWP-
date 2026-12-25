@@ -17,7 +17,7 @@ import {defaultMotion, type Motion} from "./motion.js";
 import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
-import { Closed, device, moveOld, near } from "./device.js";
+import { isFull as noSpace, Closed, device, moveOld, near } from "./device.js";
 import { isTestMap, testMaps } from "./test-maps.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
@@ -569,7 +569,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   f.keeping = {
     said: whereKept,
     press(p) {
-      if (p === "save") return void soon(() => save());
+      if (p === "save") return void soon(async () => {
+        // A shared world open in pieces becomes one of theirs first, and goes to the account with the same press.
+        if (f.stream) await fullCopy();
+        if (!f.stream) await save();
+      });
       if (p === "download") return void c.run("fg-download");
       if (p === "sign-in") {
         if (signer.device) return say("Device-only pairing. Sign in fully for saves.");
@@ -860,6 +864,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     active = rows.find((r) => key(r) === key(doc.info))!;
     f.begun = undefined;
   }
+  /** This device had no room for it. It is what is on screen all the same: the next save goes on from it, instead of beginning another world. */
+  function unkeptHere(doc: Document) {
+    if (doc.made && lasting) lasting.world = doc.info.world;
+    active = doc.info;
+    f.begun = undefined;
+  }
   function save(name?: string, brought = false): Promise<void> | void {
     if(f.stream)return fullCopy(name);
     if (openGuest && who && name === undefined && !brought) return saveGuest();
@@ -876,10 +886,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         check(owner);
         if(!owner)throw Error("Device save failed. Download a world copy or sign in for account saves.");
         localSaved=false;
-        // It is what is on screen all the same: the next save goes on from it, instead of beginning another world.
-        if(doc.made&&lasting)lasting.world=doc.info.world;
-        active=doc.info;
-        f.begun=undefined;
+        unkeptHere(doc);
       }
       reset();
       if (!who) return say("Saved. " + ONLY_HERE + " Sign in for account saves." + (unsure.has(doc.info.world) ? " " + unsure.get(doc.info.world) : ""));
@@ -983,10 +990,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!doc.made) tableless.add(row.event!);
     unsure.delete(row.world);
     heardLacking(row, cloud.bitrelay);
-    const here = await Promise.resolve(library().put(row)).then(() => true, () => false);
+    const unkept = await Promise.resolve(library().put(row)).then(() => "", (e) => " · This device " + (noSpace(e) ? "has no room for a copy" : "couldn't keep a copy"));
     check(owner);
     inHand.delete(row.root);
-    return { row, here };
+    return { row, unkept };
   }
   function goOnSending(seconds = gaps[Math.min(tries, gaps.length - 1)]) {
     clearTimeout(nextTry);
@@ -1063,7 +1070,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         sendingNow = "";
         return;
       }
-      const { row, here } = await deliver(cloud, { ...doc, lacks: undefined, info: next.info }, next.over);
+      const { row, unkept } = await deliver(cloud, { ...doc, lacks: undefined, info: next.info }, next.over);
       if (active && key(active) === key(row)) active = row;
       if ((waiting as Wanted | undefined)?.info.root === root) waiting = undefined;
       tries = 0;
@@ -1071,7 +1078,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       fullUntil.delete(versionOf(next.info));
       const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, cloud.bitrelay ? "public" : "in") ? round : undefined;
       const words = (cloud.bitrelay === "full" && smaller() ? LESS_ROOM : cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
-        : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + (here ? "" : " · Device copy unavailable") + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
+        : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + unkept + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
       const all = several?.over ? several.words + (cloud.bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : several?.count ?? words;
       if (several?.done) round = undefined;
       if (busy) c.say(all); else say(all);
@@ -1301,7 +1308,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
       // Take the complete snapshot before starting the asynchronous view transition.
       try {
-        if (info && copy) await keep(snapshot(title(Array.from(info.name).slice(0, 29).join("") + " copy")));
+        if (info && copy) {
+          const doc = snapshot(title(Array.from(info.name).slice(0, 29).join("") + " copy"));
+          await keep(doc).catch((e) => {
+            check(owner);
+            // Without an account there is no other place for it.
+            if (!owner) throw e;
+            unkeptHere(doc);
+          });
+        }
         // Without its table it isn't noted down as if it had none.
         else if (info && !lacks) {
           await library().put(info, kept?.recipe ?? recipe, false, kept ? kept.made : made);
@@ -1317,7 +1332,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (!kit.editingBlocked?.()) kit.closeEditor?.();
       // That the large store is silent says nothing of this world. The account is asked below, and a save asks again.
       const more = lacks === UNREAD ? tell : lacks ?? tell;
-      say(why && !copy ? why : copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape") + (more ? ". " + more : ""));
+      say(why && !copy ? why : copy ? (active && library().has(active) ? "Opened a new local copy. Save to sync it." : "Opened a copy. This device couldn't keep it: save it to your account.") : "Opened " + (active?.name ?? "new landscape") + (more ? ". " + more : ""));
       // The account may have what is missing here. One without a table may have edits beside it too: the last look at the list
       // knows, and where it didn't ask about this world, it is asked now.
       if (active && who && isNewest(active) && (made || (lacks === UNREAD && active.event && !tableless.has(active.event)) || beside.found.has(active.world) || !beside.asked.has(active.world))) void lookAfter(active, kept ?? { recipe, made }, { recipe, made }, lacks);
@@ -1382,7 +1397,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       },true);
       if(f.stream||owner!==who||!active||active.root!==f.root)return;
       if(!stream.bundled)for(const p of stream.allPins)remember(p);
-      if(stream.editing){
+      // The strokes go from their own place only once this device has them in the copy.
+      if(stream.editing&&library().has(active)){
         const key=stream.draftKey(prefix);
         await device.write(key,[[key+"last","[]"]]).catch(()=>say("Copy saved. The regional draft is still available."));
         await findBuilt();

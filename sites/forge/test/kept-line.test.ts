@@ -105,6 +105,34 @@ test("no room on this device at all: one press puts it in the account, and the n
   expect(line(page)![1]).toMatch(/^Not kept since .+ What you built before is safe\.$/);
 }, 60_000);
 
+/** A shared world open in pieces, with strokes of one's own on top. */
+async function shared(page: Awaited<ReturnType<typeof open>>, recipe: ReturnType<typeof strokes>) {
+  const f = page.f, load = f.load.bind(f), root = "cd".repeat(32);
+  f.load = async (r: unknown, prefix: string, valid: unknown, stream: unknown) => { f.stream = stream; await load(r, prefix); f.unwritten = full; };
+  f.stream = {
+    editing: true, spatial: true, bundled: true, allPins: [], cancel() {}, draftKey: (prefix: string) => prefix + "regions:" + root + ":", editable: async () => recipe,
+    index: { info: { root, world: "ab".repeat(12), name: "Lantern Tarn", seed: 5, count: 1, date: 1, parent: null, thumb: thumbnail([]) } },
+  };
+  return prefix + "regions:" + root + ":last";
+}
+const inAccount = async () => { const { Cloud } = await import("../src/cloud.js"), cloud = new Cloud(signer as any); return Promise.all((await cloud.index()).map(async (r) => [r.name, (await cloud.exact(r.event!)).recipe.edits.length])); };
+
+for (const room of [true, false]) test("strokes in a shared world " + (room ? "" : "on a full device ") + "go to the account with one press", async () => {
+  const page = await ready(), at = await shared(page, strokes(4));
+  small.raw.set(at, '[{"id":4}]');
+  full = page.f.unwritten = !room;
+  expect(page.f.keeping.said()).toMatchObject({ name: "Lantern Tarn", warn: !room });
+  expect(page.f.keeping.said().presses[0]).toBe("save");
+  page.f.keeping.press("save");
+  expect(await page.until(() => line(page)![1] === "In your account"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
+  expect(line(page)![0]).toBe("Lantern Tarn copy");
+  expect(await inAccount()).toEqual([["Lantern Tarn copy", 4]]);
+  expect(page.f.stream).toBeUndefined();
+  expect(page.said.join("\n")).toMatch(room ? /Saved to your account · Lantern Tarn copy$/m : /Saved to your account · Lantern Tarn copy · This device has no room for a copy/);
+  // The strokes leave their own place only where this device has the copy.
+  expect(small.raw.get(at)).toBe(room ? "[]" : '[{"id":4}]');
+}, 60_000);
+
 test("a guest whose work this device couldn't write signs in: it stays on screen, and one press puts it in the account", async () => {
   const page = await open(empty, true), drawn = strokes(3);
   await page.draw(drawn);
