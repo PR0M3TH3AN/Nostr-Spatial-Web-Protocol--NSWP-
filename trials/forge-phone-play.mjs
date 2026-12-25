@@ -1,9 +1,10 @@
 // The Forge on a phone, in play: the game's Health and Stamina stand below the tools, upright and lying down, and no words
-// about keys or clicking stand anywhere. Every press is a finger's. No outside network.
+// about keys or clicking stand anywhere. Signing in, "Signed in as …" stands below the tools. Every press is a finger's. No outside network.
 // node --import tsx trials/forge-phone-play.mjs [--vulkan]     (after building the Forge; SHOTS=<folder>, DIST=<folder>)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { chromium } from "playwright-core";
+import { simulateAccount } from "./forge-private.mjs";
 import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
@@ -14,7 +15,7 @@ let bad = 0;
 const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : JSON.stringify(got)); if (!ok) bad++; };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 try {
-  for (const [way, viewport] of [["upright", { width: 390, height: 844 }], ["lying down", { width: 844, height: 390 }]]) {
+  for (const [way, viewport] of (process.argv.includes("--signed-in") ? [["signed in", { width: 390, height: 844 }]] : [["upright", { width: 390, height: 844 }], ["lying down", { width: 844, height: 390 }], ["signed in", { width: 390, height: 844 }]])) {
     const name = (words) => way + ": " + words, errors = [];
     const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, serviceWorkers: "block" });
     await ctx.route("**/*", (route) => {
@@ -24,6 +25,34 @@ try {
       if (u.origin !== origin || !file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
       return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
     });
+    // The tools with nothing chosen, and an account that comes by itself.
+    if (way === "signed in") {
+      await simulateAccount(ctx);
+      const page = await ctx.newPage();
+      await page.goto(origin + "/");
+      // The welcome lies over everything until it is pressed away, and "Signed in as …" stays for five seconds.
+      await page.getByRole("button", { name: "Continue on mobile" }).tap({ timeout: 90000 });
+      let a = null, b = null;
+      for (let i = 0; i < 40 && !(a && b); i++) {
+        await page.waitForTimeout(250);
+        [a, b] = await page.evaluate(() => {
+          const box = (el) => { const r = el?.getBoundingClientRect(); return r?.height ? { top: r.top, bottom: r.bottom } : null; };
+          const pill = [...document.querySelectorAll("*")].map((el) => el.shadowRoot?.querySelector(".as.shown")).find(Boolean);
+          return [box(pill), box(document.querySelector('aside[aria-label="Forge workspace"]'))];
+        });
+      }
+      check(name('"Signed in as …" and the tools are both there'), !!a && !!b, [a, b]);
+      // The kit looks again a few times a second.
+      await page.waitForTimeout(600);
+      [a, b] = await page.evaluate(() => {
+        const pill = [...document.querySelectorAll("*")].map((el) => el.shadowRoot?.querySelector(".as.shown")).find(Boolean), box = (el) => { const r = el?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom } : null; };
+        return [box(pill), box(document.querySelector('aside[aria-label="Forge workspace"]'))];
+      });
+      check(name('"Signed in as …" stands below the tools'), !!a && !!b && a.top >= b.bottom, [a, b]);
+      if (shots) await page.screenshot({ path: join(shots, "phone-play-signed-in.png") });
+      await ctx.close();
+      continue;
+    }
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(origin + "/?example=woodland-dive");

@@ -78,7 +78,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   again gives a new link; the old one stays closed. At every question in My Worlds "Keep it" now stands last, under the question. A world with a door stays open. Copies that others made stay, and so do the files
   of a large world. Tried in a made-up headset, not yet on a Quest.
 - **The Forge, on a phone: Health and Stamina stand below the tools while you play.** They lay over the left half of them and covered the
-  words on how to walk. Upright and lying down, however many rows the tools take. Tried in a made-up phone.
+  words on how to walk. Upright and lying down, however many rows the tools take. "Signed in as …" stands
+  below them too, and lay over them before. Tried in a made-up phone.
 
 ## 0.183.0
 

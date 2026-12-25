@@ -641,7 +641,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   }, true);
   wide.addEventListener("change", () => { layout(); dirty = true; });
   document.body.append(host);
-  belowTools(host, wide.media);
+  belowTools(host, wide, () => f.exploring || f.playing || f.inXR);
   let busy = false;
   let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget;
   let previousArrival = f.arrival, justArrived = false;
