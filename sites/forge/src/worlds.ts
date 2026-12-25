@@ -72,7 +72,7 @@ import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "
 import { needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.js";
 import type { Draft } from "./drafts.js";
 import { stampOf, type Made, type Table } from "./lasting-table.js";
-import { Lasting, retrieve as retrieveOf, tableFor, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
+import { Lasting, Lost, retrieve as retrieveOf, tableFor, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
 import { isUnsure, UNREACHED, UNREAD } from "./streamed.js";
 import { dayName } from "./day-names.js";
 import { draftSearch } from "./draft-search.js";
@@ -239,7 +239,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         if (!suggested || !this.visible()) return;
         if (fromNewer === "said") { leavingOnPurpose(); return location.reload(); }
         if (fromNewer) { fromNewer = "said"; return c.add(); }
-        void resume(suggested.root);
+        const row = suggested;
+        // Damaged so that only opening it shows it: it has said so, and isn't offered again.
+        void resume(row.root).then(() => { if (suggested === row && !row.event && lost.has(row.root)) { suggested = null; c.add(); } });
       },
       dismiss() { offerDraft = false; suggested = null; c.add(); },
     };
@@ -361,11 +363,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   /** The rows whose file this device doesn't have any more, or not whole. */
   const lost = new Set<string>();
-  /** What this device has of a version. "unread": its storage says nothing just now. */
+  /** What this device has of a version, at a glance: opening it checks the rest. "unread": its storage says nothing just now. */
   async function hereOf(row: Entry): Promise<"whole" | "newer" | "lost" | "unread"> {
     const lib = library();
-    const got = await lib.get(row).then((doc) => doc ? "whole" as const : "lost" as const, (e) => e instanceof Closed ? "unread" as const : /newer Forge/.test(String(e)) ? "newer" as const : "lost" as const);
-    if (lib.who === who) { if (got === "lost") lost.add(row.root); else lost.delete(row.root); }
+    const got = await lib.peek(row).then((kept) => !kept ? "lost" as const : needsNewer(kept) ? "newer" as const : "whole" as const, () => "unread" as const);
+    if (lib.who === who && got === "lost") lost.add(row.root);
     return got;
   }
   /** Offers the last world once it's known to open. Read when the page has nothing else to do: nobody waits for it, and what stands there once stays. */
@@ -1144,7 +1146,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       say("Regional sculpt · Undo and redo locally. Worlds → Save full copy unlocks every tool.");
     }).finally(()=>{f.hydrating=false;});
   };
-  const retrieve = (row: Entry, seen?: Recipe) => retrieveOf(library(), row, (event) => new Cloud(signer).exact(event), seen, (event) => new Cloud(signer).tableOf(event));
+  const retrieve = (row: Entry, seen?: Recipe) => {
+    const owner = who;
+    return retrieveOf(library(), row, (event) => new Cloud(signer).exact(event), seen, (event) => new Cloud(signer).tableOf(event)).then(
+      (doc) => { if (!row.event) lost.delete(row.root); return doc; },
+      (e) => { if (owner === who && e instanceof Lost) lost.add(row.root); throw e; });
+  };
   function skybox() {
     const row = selected!;
     return run("Preparing scenery…", async () => {

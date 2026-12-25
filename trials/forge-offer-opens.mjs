@@ -52,7 +52,7 @@ async function somebody(account) {
   const change = async (how) => {
     const page = await ctx.newPage(); await page.route("**/blank", (r) => r.fulfill({ contentType: "text/html", body: "" })); await page.goto(origin + "/blank");
     const n = await page.evaluate(async ([root, how]) => {
-      const to = (t) => how === "gone" ? null : how === "damaged" ? t.slice(0, 60) : JSON.stringify({ ...JSON.parse(t), format: 99 }); let n = 0;
+      const to = (t) => how === "gone" ? null : how === "damaged" ? t.slice(0, 60) : how === "altered" ? JSON.stringify({ ...JSON.parse(t), seed: 4321 }) : JSON.stringify({ ...JSON.parse(t), format: 99 }); let n = 0;
       for (const k of Object.keys(localStorage)) if (k.includes(root)) { const t = to(localStorage.getItem(k)); n++; t === null ? localStorage.removeItem(k) : localStorage.setItem(k, t); }
       const names = (await indexedDB.databases()).map((d) => d.name);
       for (const name of names) await new Promise((done) => { const open = indexedDB.open(name); open.onerror = done; open.onsuccess = () => {
@@ -71,6 +71,10 @@ try {
   let s = await somebody(false), v = await s.visit();
   check("a world that is here is offered", await until(() => v.offer.isVisible())); await v.offer.click();
   check("and opens", (await until(v.forge, (f) => f.root === s.root))?.blocks === 2, (await v.forge()).blocks); await v.page.close();
+  await s.change("altered"); v = await s.visit(); await until(() => v.offer.isVisible()); await v.offer.click();
+  check("one that only opening it shows to be damaged says so at the press", await until(() => v.says("This device no longer has this world."), Boolean, 5000));
+  check("and isn't offered again, on a map as empty as before", await until(async () => !(await v.offer.isVisible())) && (await v.forge()).blocks === 0 && (await v.forge()).ready);
+  await v.row(); check("My Worlds says it from then on", await until(() => v.panel.getByText("This device no longer has this world.", { exact: true }).isVisible())); await v.page.close();
   check("a file from a newer Forge", (await s.change("newer")) > 0); v = await s.visit();
   check("is offered", await until(() => v.offer.isVisible())); await v.offer.click();
   const reload = v.dock.getByRole("button", { name: "Reload", exact: true });

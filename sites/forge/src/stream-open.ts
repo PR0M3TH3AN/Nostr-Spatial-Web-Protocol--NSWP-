@@ -44,6 +44,10 @@ export async function newest(base: Base, ...sets: readonly EditRecord[][]): Prom
     throw new Apart();
   }
 }
+/** Neither this device nor the account has it, or not whole. */
+export class Lost extends Error {
+  constructor() { super("This device no longer has this world."); }
+}
 /**
  * A version of My Worlds with its own table, or with why it isn't here (`lacks`). This device knows it where the version was
  * opened or saved here. Content that is here for another world may be shown, but whether this one has a table is then the
@@ -56,7 +60,7 @@ export async function retrieve(lib: Library, row: Entry, exact: (event: string) 
   let wrong: unknown;
   const here = await lib.get(row).catch((e) => void (wrong = e)), of = (doc: Document | { recipe: Recipe }): Document => ({ ...doc, info: row });
   if (here && (!row.event || (!isUnsure(here.lacks) && (here.made || here.lacks || lib.has(row))) || (here.lacks === UNREAD && lib.has(row) && lib.bare(row)))) return of(here);
-  if (!row.event) { if (seen) return { ...of({ recipe: seen }), ...(wrong instanceof Closed ? { lacks: UNREAD } : {}) }; throw wrong instanceof Closed || /newer Forge/.test(String(wrong)) ? wrong : Error("This device no longer has this world."); }
+  if (!row.event) { if (seen) return { ...of({ recipe: seen }), ...(wrong instanceof Closed ? { lacks: UNREAD } : {}) }; throw wrong instanceof Closed || /newer Forge/.test(String(wrong)) ? wrong : new Lost(); }
   return tableFor(row, seen ?? here?.recipe, exact, look);
 }
 /** A version of the account with its table, or with why that isn't here. `recipe`: its content, where this device has it. */
