@@ -127,6 +127,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   built last, a stroke may begin just beside the map, and small strokes on much-shaped ground. See 158 below.
 - **159. The Forge: the question before a world is taken down** (one minute; live since 2026-12-25, Forge c2568769): read it in VR and end
   on **Keep it**. See 159 below.
+- **163. The Forge: where your world is kept, and the newest one offered** (three minutes; live since 2026-12-25, Forge 709cf9ad): save on the
+  computer, open the Forge on the Quest, and read the line on your wrist. See 163 below.
 - **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -3097,3 +3099,16 @@ nothing is taken down and BitLogin isn't asked.
 - With no published world in the list there is no **Take it down…**, and nothing to check.
 
 **Say:** whether any word made you unsure what would happen.
+
+## 163. The Forge: where your world is kept, and the newest one offered (three minutes; live since 2026-12-25, Forge 709cf9ad)
+
+The steps are in point 5u of [the short list](owner-checklist.md). Tried in a made-up headset, never on a Quest.
+
+- **The offer, right:** the empty map says **Go on with** and the name of the world you saved last, wherever you saved it, with "on another
+  device" under it. Over a slow connection it may offer this device's own world first, and say once that the other one is newer.
+- **The line, right:** "In your account" once a save is there. After a change it says up to when your account has it. "Only in this browser"
+  stands there while you aren't signed in.
+- **Shaping:** on ground that was shaped a lot, the wait after a large stroke should be shorter. That was measured on computers only.
+
+**Say:** whether the line ever said something that wasn't so, and whether shaping still feels slow, near a cave, water or a building, or
+out on open ground.
