@@ -67,3 +67,22 @@ export async function firstShaders(renderer: T.WebGLRenderer, world: T.Object3D,
     world.visible = shown;
   }
 }
+
+/**
+ * A world on show is about to have more lamps, and three makes every shader anew for another number of lights. Made here
+ * beforehand, one in a picture. A single one can't be split: it takes as long as it takes.
+ */
+export function* warmLights(renderer: T.WebGLRenderer, world: T.Object3D, camera: T.Camera, scene: T.Scene, extra: readonly T.Light[]) {
+  const kinds = new Map<string, Drawn>();
+  world.traverse((o) => {
+    const m = o as Drawn, material = m.material;
+    if (material && !Array.isArray(material) && (material as T.Material & { lights?: boolean }).type !== "MeshBasicMaterial")
+      kinds.set([material.uuid, o.type, !!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, m.receiveShadow, Object.keys(m.geometry?.attributes ?? {})].join(), m);
+  });
+  yield;
+  for (const thing of kinds.values()) {
+    const alone = { traverse: (f: (o: T.Object3D) => void) => f(thing), traverseVisible: (f: (o: T.Object3D) => void) => extra.forEach(f) } as unknown as T.Object3D;
+    try { renderer.compile(alone, camera, scene); } catch { /* said in the picture that shows it */ }
+    yield;
+  }
+}
