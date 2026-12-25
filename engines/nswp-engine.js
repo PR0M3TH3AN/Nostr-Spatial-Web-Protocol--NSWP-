@@ -8183,6 +8183,14 @@ ${roomName}`)));
   }
 
   // packages/core/dist/spatial-comment.js
+  function readCommentedWorld(raw) {
+    if (!isBag(raw))
+      return null;
+    const site = siteOf(own(raw, "site"));
+    const called = name(own(raw, "name"));
+    const rest = tokens(raw, ["id", "address"]);
+    return site && called && rest ? { site, name: called, ...rest } : null;
+  }
   var COMMENT_LIMITS = {
     /** The most characters of the words. */
     text: 500,
@@ -8471,7 +8479,8 @@ ${roomName}`)));
         if (s.kind !== "claude" && s.kind !== "codex" || s.state !== "working" && s.state !== "idle" && s.state !== "waiting")
           continue;
         seen2.add(s.id);
-        sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed), ...s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {} });
+        const buildsIn = readCommentedWorld(s.buildsIn);
+        sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed), ...s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}, ...buildsIn ? { buildsIn } : {} });
       }
       const starts3 = [];
       for (const s of (Array.isArray(c.starts) ? c.starts : []).slice(0, COMMENT_TO_SESSION.starts)) {
@@ -8509,7 +8518,7 @@ ${roomName}`)));
       return null;
     const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
     const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
-    return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build, ...isCommentSession(raw.session) ? { session: raw.session } : {}, ...step === "limited" && (raw.why === "building" || raw.why === "many") ? { why: raw.why } : {} };
+    return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build, ...isCommentSession(raw.session) ? { session: raw.session } : {}, ...step === "limited" && (raw.why === "building" || raw.why === "many" || raw.why === "seat") ? { why: raw.why } : {} };
   }
   async function commentForSession(raw) {
     const comment = readSpatialComment(raw);

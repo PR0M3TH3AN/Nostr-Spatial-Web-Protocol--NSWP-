@@ -6,7 +6,7 @@
  * What a button names never changes under a hand: the session shown stays until another is chosen, however the list
  * changes meanwhile. Where it is gone, none is chosen.
  */
-import { COMMENT_NOT_GONE, SESSION_STATE_WORDS, type CommentBuild, type CommentSessions, type CommentStanding, type CommentStep, type SpatialComment } from "@nswp/core";
+import { COMMENT_NOT_GONE, SESSION_STATE_WORDS, type CommentBuild, type CommentedWorld, type CommentSessions, type CommentStanding, type CommentStep, type SpatialComment } from "@nswp/core";
 import type { CommentSessionNo, CommentSessionsLine } from "./signer.js";
 
 export const COMMENT_CHOICE = {
@@ -55,7 +55,9 @@ export const COMMENT_CHOICE_SAYS = {
   manyChats: "No chat was started: that's many new ones at once. Try again in a few minutes.",
   /** The computer has as many at work as it takes: waiting a little doesn't help, one of them has to end. */
   enoughBuild: "Enough agents are building already. Send one away first.",
-  /** Where it isn't known which of the two it was. */
+  /** The leave to build given with the same comment before still stands. */
+  sameBuild: "An agent is still building that comment. End that first, then send it again.",
+  /** Where it isn't known which of them it was. */
   noneStarted: "No chat was started: there are too many new ones just now.",
   startUnsure: "It may have started. Look again in a moment.",
 } as const;
@@ -70,6 +72,8 @@ export interface CommentTarget {
   detail: string;
   /** Whether it can build in a world, given leave to (`CommentSession.builds`). Left out where that isn't known: it may still be asked. */
   builds?: "yes" | "no";
+  /** The world it was started for (`CommentSession.buildsIn`), where it was started for one. */
+  buildsIn?: CommentedWorld;
   /** It isn't there yet: a comment sent to it starts it (`CommentChoice.starts`). */
   starts?: true;
 }
@@ -105,7 +109,7 @@ export function commentTargets(list: CommentSessions): CommentTarget[] {
     .flatMap((c) => {
       const since = list.asOf - c.heard;
       const off = !c.heard || since > COMMENT_CHOICE.offS;
-      return c.sessions.map((s) => ({ lastUsed: s.lastUsed, id: s.id, name: s.name, computer: c.name, off, detail: `${c.name} · ${off ? (c.heard ? agoWords(since) : "never heard") : SESSION_STATE_WORDS[s.state].toLowerCase()}`, ...(s.builds ? { builds: s.builds } : {}) }));
+      return c.sessions.map((s) => ({ lastUsed: s.lastUsed, id: s.id, name: s.name, computer: c.name, off, detail: `${c.name} · ${off ? (c.heard ? agoWords(since) : "never heard") : SESSION_STATE_WORDS[s.state].toLowerCase()}`, ...(s.builds ? { builds: s.builds } : {}), ...(s.buildsIn ? { buildsIn: s.buildsIn } : {}) }));
     })
     .sort((a, b) => b.lastUsed - a.lastUsed)
     .map(({ lastUsed: _lastUsed, ...t }) => t);
@@ -124,7 +128,7 @@ export function commentStandingSaid(step: CommentStep, to: CommentWent, quiet = 
   const W = COMMENT_CHOICE_SAYS;
   if (to.starts) {
     if (step === "sent" || step === "waiting") return quiet && step === "sent" ? W.quiet : W.starting;
-    const own = { given: W.started, unsure: W.startUnsure, unreached: W.notThere, late: W.tooLate, limited: why === "building" ? W.enoughBuild : why === "many" ? W.manyChats : W.noneStarted } as Partial<Record<CommentStep, string>>;
+    const own = { given: W.started, unsure: W.startUnsure, unreached: W.notThere, late: W.tooLate, limited: why === "building" ? W.enoughBuild : why === "seat" ? W.sameBuild : why === "many" ? W.manyChats : W.noneStarted } as Partial<Record<CommentStep, string>>;
     if (own[step]) return own[step];
   }
   if (step === "sent") return to.off ? W.off : quiet ? W.quiet : W.onItsWay(to.name);

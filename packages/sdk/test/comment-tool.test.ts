@@ -1109,11 +1109,13 @@ describe("straight to a session of theirs", () => {
     const got = list([1, "Forge", 9], [2, "Harbour", 8], [3, "Tarn", 7]);
     got.computers[0]!.sessions[0]!.builds = "yes";
     got.computers[0]!.sessions[1]!.builds = "no";
+    got.computers[0]!.sessions[0]!.buildsIn = { site: "https://forge.example", name: "Harbor" };
     const l = lineOf(got);
     const c = createCommentChoice({ line: () => l.line, who: () => "a" });
     await c.look();
     expect(c.targets.map((t) => [t.name, t.builds])).toEqual([["Forge", "yes"], ["Harbour", "no"], ["Tarn", undefined]]);
     expect(c.targets[2]).not.toHaveProperty("builds");
+    expect(c.targets.map((t) => t.buildsIn?.name)).toEqual(["Harbor", undefined, undefined]);
     c.dispose();
   });
 
@@ -1255,7 +1257,7 @@ describe("straight to a session of theirs", () => {
       await t.c.look();
       t.c.choose(handle(90));
       const says = COMMENT_CHOICE_SAYS;
-      for (const [reply, words] of [[{ step: "unreached" }, says.notThere], [{ step: "late" }, says.tooLate], [{ step: "limited" }, says.noneStarted], [{ step: "limited", why: "many" }, says.manyChats], [{ step: "limited", why: "building" }, says.enoughBuild], [{ refused: "slow" }, says.manyChats], [{ refused: "unanswered" }, says.unanswered]] as const) {
+      for (const [reply, words] of [[{ step: "unreached" }, says.notThere], [{ step: "late" }, says.tooLate], [{ step: "limited" }, says.noneStarted], [{ step: "limited", why: "many" }, says.manyChats], [{ step: "limited", why: "building" }, says.enoughBuild], [{ step: "limited", why: "seat" }, says.sameBuild], [{ refused: "slow" }, says.manyChats], [{ refused: "unanswered" }, says.unanswered]] as const) {
         t.reply = reply;
         expect(await t.c.send(comment())).toMatchObject({ went: false, said: words });
         expect(t.c.chosen?.id).toBe(handle(90));

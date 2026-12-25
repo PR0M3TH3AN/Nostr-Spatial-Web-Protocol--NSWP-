@@ -5,7 +5,7 @@
  */
 import { cleanLine } from "./chat.js";
 import { cleanRelayUrl } from "./relay.js";
-import { readSpatialComment, thinComment, writeSpatialComment, type SpatialComment } from "./spatial-comment.js";
+import { readCommentedWorld, readSpatialComment, thinComment, writeSpatialComment, type CommentedWorld, type SpatialComment } from "./spatial-comment.js";
 
 /** `bytes`: the most of one comment, as `writeSpatialComment` writes it, in UTF-8. `asked`: the most ids in one question. */
 export const COMMENT_TO_SESSION = { bytes: 22_000, asked: 20, computers: 12, sessions: 60, starts: 4, name: 40 } as const;
@@ -20,6 +20,8 @@ export interface CommentSession {
   lastUsed: number;
   /** Whether it has the tools to build in a world, given leave (`CommentBuild`). Left out where that isn't known, which is no "no". */
   builds?: "yes" | "no";
+  /** The world it was started for (`CommentStart`): there it can be offered again, instead of a new one each time. */
+  buildsIn?: CommentedWorld;
 }
 /** What a session is doing, in the words every client shows: BitAgents' own (its list of threads), so that no two say it differently. */
 export const SESSION_STATE_WORDS = { working: "Working", waiting: "Needs you", idle: "Idle", stopped: "Stopped", unknown: "Unknown" } as const;
@@ -71,9 +73,10 @@ export interface CommentStanding {
   session?: string;
   /**
    * Of one that is `limited` because no new session was started: `building` where that computer has as many at work as it
-   * takes, `many` where too many were started lately. Left out where that isn't known.
+   * takes, `many` where too many were started lately, `seat` where the leave to build given with the same comment before
+   * still stands (`CommentBuild.of`): that has to end first. Left out where that isn't known.
    */
-  why?: "building" | "many";
+  why?: "building" | "many" | "seat";
 }
 
 /** `chars`: the most of a leave to build, as JSON. `world`: of the world's name. `aheadS`: how far ahead it may end, in seconds. */
@@ -126,7 +129,8 @@ export function readCommentSessions(raw: unknown): CommentSessions | null {
       if (!isBag(s) || !isCommentSession(s.id) || seen.has(s.id)) continue;
       if ((s.kind !== "claude" && s.kind !== "codex") || (s.state !== "working" && s.state !== "idle" && s.state !== "waiting")) continue;
       seen.add(s.id);
-      sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed), ...(s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}) });
+      const buildsIn = readCommentedWorld(s.buildsIn);
+      sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed), ...(s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}), ...(buildsIn ? { buildsIn } : {}) });
     }
     const starts: CommentStart[] = [];
     for (const s of (Array.isArray(c.starts) ? c.starts : []).slice(0, COMMENT_TO_SESSION.starts) as unknown[]) {
@@ -161,7 +165,7 @@ export function readCommentStanding(raw: unknown): CommentStanding | null {
   const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
   // Where nothing went, no leave did.
   const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
-  return { id: raw.id, step, ...(raw.again === true ? { again: true as const } : {}), ...build, ...(isCommentSession(raw.session) ? { session: raw.session } : {}), ...(step === "limited" && (raw.why === "building" || raw.why === "many") ? { why: raw.why } : {}) };
+  return { id: raw.id, step, ...(raw.again === true ? { again: true as const } : {}), ...build, ...(isCommentSession(raw.session) ? { session: raw.session } : {}), ...(step === "limited" && (raw.why === "building" || raw.why === "many" || raw.why === "seat") ? { why: raw.why } : {}) };
 }
 
 /**

@@ -1368,6 +1368,7 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
   stands in the list, and then that is: the kit asks about that one by itself. Keep `starts: true` in what you write down of
   the comment, and give it to `commentStandingSaid`, whose sentences are others then (hand it the standing's `why` too). Leave to build can go with that first comment, from one press on a button that says both,
   like "Send, and let Claude build here". The kit's own card shows none of them.
+- `buildsIn` of a target is the world it was started for, `{ site, name, id?, address? }`: where that is yours, offer it before a new one.
 - `send(comment, build)` gives the session leave to build in your world along with the comment
   ([NSWP-19](../protocol/19-spatial-comments.md), "Leave to build"). **Call it so only from the person's own press for that**, on
   a button that says it: neither the kit nor BitLogin can see the press, so your world has to hold it, best with a test. With a
