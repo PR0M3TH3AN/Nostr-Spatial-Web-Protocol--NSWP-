@@ -125,7 +125,8 @@ an account is signed in, not a guest.
   a session's. A world starts one by sending a comment `to` it, at the visitor's own choice of it, and never by itself.
   - Sent again, the same comment never starts a second one.
   - `session` in the comment's answers is the handle of the one it started. It comes once that stands in the list, and
-    after `agents-changed`: until then it is left out, also after `given`. Every later comment goes `to` that handle.
+    after `agents-changed`: until then it is left out, also after `given`. So a world asks at each `agents-changed`, and about once a minute besides,
+    since a signer may stop listening where nobody asks. Every later comment goes `to` that handle.
   - It never waits for a computer that is off: the step is then `unreached`, or `late` where it came too late to start one, or
     `limited` where none was started because there are too many. `why` then says which: `"building"`, as many are at work there as
     that computer takes, or `"many"`, too many were started lately. Left out, it isn't known.
