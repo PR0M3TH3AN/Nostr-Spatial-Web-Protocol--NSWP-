@@ -109,8 +109,8 @@ export interface OwnFilesLine {
   allowed(): boolean;
   /** Told whenever the signer's state may have changed. */
   onChange(fn: () => void): () => void;
-  /** Say that this site would like the folder, and show the sign-in address's page: up while `still`. Null where it can't be shown. */
-  show(): { still(): boolean } | null;
+  /** Say that this site would like the folder, under `id`, and show the sign-in address's page: up while `still`. Null where it can't be shown. */
+  show(id: string): { still(): boolean } | null;
   /** Whether a payment is open, brought to the front. */
   busy(): boolean;
   /** Ask the signer how it stands. */
@@ -177,6 +177,8 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     if (!line.allowed()) looks = W.looksMs.map((ms) => setTimeout(() => line.look(), ms));
   };
   let asking: Own<object> | null = null;
+  /** The signer didn't put the question: another one stands there, or it was asked too often. The next press asks again. */
+  let notPut: { id: string; say(no: OwnRefused | OwnUnknown): void } | null = null;
   let askedInPut = false;
   let toldInVr = false;
   const wordsInVr = () => allowOwnFilesWords(line.site().name, line.site().saves);
@@ -216,7 +218,8 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
         return { ...how, words: wordsInVr() };
       });
     if (line.busy()) return Promise.resolve(refused("open"));
-    const page = line.show();
+    const id = line.nextId();
+    const page = line.show(id);
     if (!page) return Promise.resolve(refused("no-window"));
     asking = new Promise<{ is: "done" } | OwnRefused | OwnUnknown>((done) => {
       const end = (how: { is: "done" } | OwnRefused | OwnUnknown) => {
@@ -224,10 +227,11 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
         clearTimeout(cap);
         clearTimeout(grace);
         off();
-        asking = null;
+        asking = notPut = null;
         done(how);
       };
       let grace: ReturnType<typeof setTimeout> | undefined;
+      notPut = { id, say: (no) => end(no) };
       const cap = setTimeout(() => end(UNKNOWN), W.yesMs);
       const look = setInterval(() => {
         if (grace !== undefined || page.still()) return;
@@ -371,6 +375,12 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
       return isOwnFile(file) ? done({ t: "own-remove", id: line.nextId(), file }) : refused("not-sound");
     },
     heard(reply) {
+      // Not taken from the rest of the signer, which keeps the words for it (refused.ts).
+      if (notPut && reply.t === "refused" && reply.id === notPut.id && (reply.why === "open" || reply.why === "slow")) {
+        askedInPut = false;
+        notPut.say(noFrom(reply));
+        return false;
+      }
       const w = "id" in reply && reply.id ? waiting.get(reply.id) : undefined;
       if (!w) return false;
       if (reply.t === "own-saving") w.step(reply);

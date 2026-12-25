@@ -18773,6 +18773,7 @@ ${e.o.says}`;
       if (!line3.allowed()) looks = W.looksMs.map((ms) => setTimeout(() => line3.look(), ms));
     };
     let asking = null;
+    let notPut = null;
     let askedInPut = false;
     let toldInVr = false;
     const wordsInVr = () => allowOwnFilesWords(line3.site().name, line3.site().saves);
@@ -18807,7 +18808,8 @@ ${e.o.says}`;
           return { ...how, words: wordsInVr() };
         });
       if (line3.busy()) return Promise.resolve(refused("open"));
-      const page = line3.show();
+      const id2 = line3.nextId();
+      const page = line3.show(id2);
       if (!page) return Promise.resolve(refused("no-window"));
       asking = new Promise((done2) => {
         const end = (how) => {
@@ -18815,10 +18817,11 @@ ${e.o.says}`;
           clearTimeout(cap);
           clearTimeout(grace);
           off();
-          asking = null;
+          asking = notPut = null;
           done2(how);
         };
         let grace;
+        notPut = { id: id2, say: (no6) => end(no6) };
         const cap = setTimeout(() => end(UNKNOWN), W.yesMs);
         const look = setInterval(() => {
           if (grace !== void 0 || page.still()) return;
@@ -18951,6 +18954,11 @@ ${e.o.says}`;
         return isOwnFile(file) ? done({ t: "own-remove", id: line3.nextId(), file }) : refused("not-sound");
       },
       heard(reply) {
+        if (notPut && reply.t === "refused" && reply.id === notPut.id && (reply.why === "open" || reply.why === "slow")) {
+          askedInPut = false;
+          notPut.say(noFrom(reply));
+          return false;
+        }
         const w = "id" in reply && reply.id ? waiting3.get(reply.id) : void 0;
         if (!w) return false;
         if (reply.t === "own-saving") w.step(reply);
@@ -19210,8 +19218,8 @@ ${e.o.says}`;
       who: () => state === "unlocked" ? pubkey : null,
       allowed: () => state === "unlocked" && more.includes("own-files"),
       onChange: (fn) => (watchers10.add(fn), () => void watchers10.delete(fn)),
-      show() {
-        post({ t: "want", id: `w${++n}`, more: ["own-files"] });
+      show(id2) {
+        post({ t: "want", id: id2, more: ["own-files"] });
         return showPage(true);
       },
       busy: () => paymentFirst(),

@@ -230,6 +230,23 @@ describe("their yes", () => {
     expect(looks()).toBe(before + OWN_FILES_WAIT.looksMs.length);
   });
 
+  it("a question that wasn't put is waited for by nobody: another one stands there, or it was asked too often", async () => {
+    state({ more: [] });
+    for (const [why, words] of [["open", "Finish the payment that's open first."], ["slow", ""]] as const) {
+      const done = signer.own!.ask();
+      const { id } = sent("want").at(-1)!;
+      say({ t: "refused", id, why, ...(words ? { words } : {}) });
+      state({ more: [], id });
+      await pass();
+      expect(await done).toEqual({ is: "refused", why, ...(words ? { words } : {}) });
+    }
+    // The next press asks again.
+    const again = signer.own!.ask();
+    expect(opened).toHaveBeenCalledTimes(3);
+    state();
+    expect(await again).toEqual({ is: "done" });
+  });
+
   it("in VR it asks nothing where no window can be seen, says the way once, and asks where one can", async () => {
     signer.useOwnFiles({ name: "the Forge", saves: "worlds" });
     state({ more: [] });

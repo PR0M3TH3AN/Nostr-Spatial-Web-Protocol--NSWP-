@@ -829,8 +829,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     who: () => (state === "unlocked" ? pubkey : null),
     allowed: () => state === "unlocked" && more.includes("own-files"),
     onChange: (fn) => (watchers.add(fn), () => void watchers.delete(fn)),
-    show() {
-      post({ t: "want", id: `w${++n}`, more: ["own-files"] });
+    show(id) {
+      post({ t: "want", id, more: ["own-files"] });
       return showPage(true);
     },
     busy: () => paymentFirst(),
