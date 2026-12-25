@@ -118,6 +118,7 @@ export class CommentPen {
     const c = this.selected;
     // What went to an agent already isn't told a second time.
     if (c && this.f.guest?.hears) return this.straight.has(c) ? undefined : this.f.guest.tell(c.id, c.text, this.spotOf(c));
+    if (c && this.straight.builder) return this.buildWith(c);
     if (c) void (this.straight.offered ? this.straight.press(c, this.about) : this.sends.send(c, this.about));
   }
   /** Where a comment stands, in metres. */
@@ -133,6 +134,27 @@ export class CommentPen {
     if (!c || !guest || !to || !this.straight.letIn(c, this.about, (name) => guest.invite(name, this.spotOf(c)))) return;
     if (!guest.awaits(to.name, c.id)) return this.straight.forget();
     this.say(this.straight.given(c) ? guest.onItsWay : guest.state());
+  }
+  /** "Send, and let Claude build here": the comment and the leave in one press, on a row that says both. */
+  private buildWith(c: Comment) {
+    const { guest } = this.f;
+    if (guest?.welcome && this.straight.letBuild(c, this.about, (name) => guest.invite(name, this.spotOf(c)))) this.awaited(c);
+  }
+  /** The one who was let in hasn't come: their leave ends first, and only then a new one gets it. */
+  private get letsOther() {
+    const { guest } = this.f;
+    return this.selected && !this.removal && this.straight.offered && guest?.late && guest.comment === this.selected.id ? this.straight.instead : undefined;
+  }
+  private letOther() {
+    const c = this.selected, { guest } = this.f;
+    if (!c || !guest || !this.letsOther) return;
+    guest.noMore();
+    if (this.straight.letOther(c, this.about, (name) => guest.invite(name, this.spotOf(c)))) this.awaited(c);
+  }
+  private awaited(c: Comment) {
+    const guest = this.f.guest!;
+    if (!guest.awaits("Claude", c.id)) return this.straight.forget();
+    this.say(guest.onItsWay);
   }
   /** On with the next one: what is shown stays in the list. */
   another() { if (this.current() && !this.active) { this.straight.shut(); this.show(-1); this.refresh(); } }
@@ -164,6 +186,7 @@ export class CommentPen {
   ) {
     this.straight = new Straight({
       prefix: () => this.prefix || f.prefix, store: near, inXR: () => this.f.inXR, say: (s) => this.say(s), refresh: () => this.refresh(),
+      builds: () => !!this.f.guest?.welcome, world: () => this.about,
       leave: (comment, step, build) => this.f.guest?.leave(comment, step, build),
       dropped: (why) => this.f.guest?.noMore(why),
     }, way);
@@ -638,17 +661,26 @@ export class CommentPen {
       "to-agent",
       () => sendLabel(() => (this.sends.done(this.selected) ? "Send to an agent again" : "Send to an agent")),
       () => this.send(),
-      () => selected() && !this.removal && !guest()?.wasTold(this.selected!.id) && !this.sends.busy(this.selected) && !(direct() && this.straight.has(this.selected)),
+      () => selected() && !this.removal && !guest()?.wasTold(this.selected!.id) && !this.sends.busy(this.selected) && !(direct() && (this.straight.has(this.selected) || this.straight.waits(this.selected))),
       { tone: () => (this.sends.done(this.selected) || guest()?.asks ? "normal" : "primary"), careful: true, ...(straight.agentCard ? { detail: sendDetail } : {}) },
     );
     // The yes itself, where Send stood: this row's own press, never B's and never another row's.
     const lets = () => { const to = this.letsIn; return to?.can === false ? undefined : to; };
-    const yes = (n: number) => { const to = this.letsIn; return to ? (to.can === false ? guest()!.cant : guest()!.yes(to.name))[n] ?? "" : ""; };
-    row("let-in", () => `Let ${lets()?.name ?? "it"} build here`, () => this.letIn(), () => !!lets(), { tone: "primary", careful: true, detail: () => (lets() ? yes(0) : "") });
-    for (let n = 0; n < 5; n++) row("let-in-" + (n + 1), () => yes(n), () => {}, () => !!yes(n) && (n > 0 || !lets()), { kind: "line" });
+    // The words of the yes stand under whichever press is the yes: this one, Send while it lets somebody build, or the one for another.
+    const building = () => !!this.straight.builder && !guest()?.hears;
+    const yes = (n: number) => {
+      const to = this.letsIn;
+      if (to?.can === false) return guest()!.cant(this.straight.asleep)[n] ?? "";
+      const name = to?.name ?? (this.letsOther || (building() && !this.straight.has(this.selected)) ? "Claude" : "");
+      return name ? guest()!.yes(name)[n] ?? "" : "";
+    };
+    const comes = () => { const to = this.letsIn; return !to ? "" : !to.by ? `${to.name} goes on here.` : `${to.by.starts ? "A new Claude does it" : "Claude goes on here"}. It gets what you just said.`; };
+    row("let-in", () => `Let ${lets()?.name ?? "it"} build here`, () => this.letIn(), () => !!lets(), { tone: "primary", careful: true, detail: comes });
+    row("let-other", () => (this.letsOther?.starts ? "Let a new Claude build here" : "Let Claude build here"), () => this.letOther(), () => !!this.letsOther, { careful: true, detail: "It hasn't come." });
+    for (let n = 0; n < 5; n++) row("let-in-" + (n + 1), () => yes(n), () => {}, () => selected() && !!yes(n), { kind: "line" });
     if (straight.agentCard) {
       row("other", () => this.straight.other(this.selected).label, () => this.straight.pressOther(this.selected),
-        () => direct() && !guest()?.hears && selected() && !this.removal && !this.sends.busy(this.selected) && !this.straight.has(this.selected),
+        () => direct() && !guest()?.hears && selected() && !this.removal && !this.sends.busy(this.selected) && !this.straight.has(this.selected) && !this.straight.waits(this.selected),
         { careful: true, detail: () => this.straight.other(this.selected).detail });
       row("again", "Send again", () => this.straight.again(this.selected), () => direct() && selected() && !this.removal && this.straight.unsure(this.selected), { careful: true });
       this.straight.rows((id, extra) => {
@@ -699,6 +731,8 @@ export class CommentPen {
       () => idle() && (!!this.note || drawn(this.book!.draft!)),
       { tone: () => (this.note ? "primary" : "normal"), careful: true, ...(straight.agentCard ? { detail: sendDetail } : {}) },
     );
+    const ready = () => idle() && (!!this.note || drawn(this.book!.draft!));
+    for (let n = 0; n < 5; n++) row("step-yes-" + (n + 1), () => (building() ? guest()!.yes("Claude")[n] ?? "" : ""), () => {}, () => ready() && building() && !!guest()!.yes("Claude")[n], { kind: "line" });
     if (straight.agentCard)
       row("step-other", () => this.straight.other().label, () => this.straight.pressOther(),
         () => direct() && !guest()?.hears && idle() && (!!this.note || drawn(this.book!.draft!)), { careful: true, detail: () => this.straight.other().detail });

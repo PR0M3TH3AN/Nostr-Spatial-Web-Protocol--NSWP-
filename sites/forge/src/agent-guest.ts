@@ -80,7 +80,7 @@ export interface GuestPage {
 interface Stands { seat: KeptSeat; id: string | null; root: string; work?: { tag: string; memory: Memory } }
 
 /** So many characters at most, and no half word: "Friday afternoon, 25 December" is "Friday afternoon". */
-const short = (s: string, most: number) => {
+export const short = (s: string, most: number) => {
   const all = Array.from(s.trim());
   if (all.length <= most) return all.join("");
   const cut = all.slice(0, most).join(""), comma = cut.lastIndexOf(","), space = all[most] === " " ? cut.length : cut.lastIndexOf(" ");
@@ -91,6 +91,8 @@ const clock = (s: number) => { const d = new Date(s * 1000); return String(d.get
 export const YES = (world: string, name: string) => { const w = short(world, 22); return `In ${w} only, for one hour. It can also change or remove what's there. ${w[0]!.toUpperCase() + w.slice(1)} is kept as it is now, so you can go back. ${name} can't save or publish.`; };
 export const NO_ROOM = (name: string) => `There's no room on this device to keep this version first, so ${name} isn't let in.`;
 export const CANT_BUILD = "This chat can't build yet. Start a new one on your computer.";
+/** `off`: a computer that could start one, were it on. */
+export const NOBODY_BUILDS = (off?: string) => off ? `${short(off, 20)} can build here, but it's off. Switch it on first.` : "No computer of yours can build yet. Update BitAgents there first.";
 export const NOT_COME = (name: string) => `${name} didn't come. Send it again?`;
 /** A list of worlds takes 36 characters. `at`: where there is one of that name already. */
 export const asideName = (world: string, name: string, at?: Date) => `${short(world, at ? 11 : 18)} before ${short(name, 10)}${at ? ", " + clock(at.getTime() / 1000) : ""}`;
@@ -149,7 +151,9 @@ export class AgentGuest {
   readonly allowed = guests;
   /** What the press on "Let … build here" says yes to. */
   yes(name: string) { return this.split(YES(this.page.world().name, name)); }
-  get cant() { return this.split(CANT_BUILD); }
+  cant(off?: string) { return this.split(NOBODY_BUILDS(off)); }
+  /** Somebody is awaited, and it has taken long. */
+  get late() { return guests.open && !this.left && (this.wish || this.seat?.state === "waiting") && this.now - this.since > SLOW_S; }
   get onItsWay() { return `${this.name} is on its way. You can walk on.`; }
   private split(words: string) { return this.page.headset() ? inLines(words) : words ? [words] : []; }
   get name() { return this.seat?.name || this.asked || "The agent"; }
