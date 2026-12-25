@@ -613,6 +613,7 @@ export function createConsole(
       if (hit === "open") return openMenu("kit");
       if (hit === "world") return openMenu("world");
       if (!open || hit === "pane") return;
+      controls.signal("menuUsed");
       if (sm.press(hit) === "close") setOpen(false, mount);
       sinceRead = 1;
     },

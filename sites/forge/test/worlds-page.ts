@@ -20,27 +20,39 @@ export const account = {
   read: (slot: string) => { const e = account.db.get(saveAddress(conversationKey, site, slot)!); return e && openSave(e, { conversationKey, world: site, pubkey })!.data; },
   reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.hide = account.silent = account.refuse = account.lost = () => false; },
 };
+let heardOf: (() => void)[] = [];
 const signerOf = () => ({
-  state: "unlocked", pubkey, guest: false, device: false, more: [] as string[], onChange() {}, sign: async () => null,
+  state: "unlocked", pubkey, guest: false, device: false, more: [] as string[], onChange(f: () => void) { heardOf.push(f); }, vr: [] as string[], sign: async () => null, propose: async (note: { kind: number; content: string; tags?: string[][] }) => (net.propose ? net.propose(note) : null),
   find: async (slot: string) => account.lost(slot) ? null : saveAddress(conversationKey, site, slot), open: async (e: NostrEvent) => openSave(e, { conversationKey, world: site, pubkey }),
   save: async (slot: string, data: string) => (account.asks.push(slot), account.refuse(slot)) ? null : (account.signed.push(slot), finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key)),
 });
 export let signer = signerOf();
+/** Relays that differ from each other, for posts and their deletions: a test puts them here, and they answer for themselves. */
+export const net: { ask?: (url: string, f: Filter) => NostrEvent[] | "silent" | undefined; send?: (url: string, e: NostrEvent) => string | undefined; propose?: (note: { kind: number; content: string; tags?: string[][] }) => Promise<NostrEvent | null> } = {};
+export const signed = (kind: number, tags: string[][], content = "", at = ++clock) => finalizeEvent({ kind, tags, content, created_at: at }, key);
 const query = async (urls: string[], filter: Filter | Filter[]) => {
+  if (net.ask) {
+    const said = urls.map((u) => [u, net.ask!(u, Array.isArray(filter) ? filter[0]! : filter)] as const);
+    if (said.every(([, a]) => a !== undefined)) return { relays: Object.fromEntries(said.map(([u, a]) => [u, a === "silent" ? "timeout" : "eose"])),
+      events: [...new Map(said.flatMap(([, a]) => (a === "silent" ? [] : a!)).map((e) => [e.id, e])).values()] };
+  }
   const f = Array.isArray(filter) ? filter[0]! : filter, quiet = account.silent(f);
   account.asked.push(f);
   return { relays: Object.fromEntries(urls.map((u) => [u, quiet ? "timeout" : "eose"])), events: quiet ? [] : [...account.db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !account.hide(slotOf(e), f)) };
 };
-const publish = async (urls: string[], e: NostrEvent) => { account.db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }; };
-vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), worldSigner: () => signer, refusedForNow: () => account.slow }));
+const publish = async (urls: string[], e: NostrEvent) => { if (net.send && (e.kind === 1 || e.kind === 5)) return { relays: Object.fromEntries(urls.map((u) => [u, net.send!(u, e) ?? "timeout"])) }; account.db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }; };
+/** How BitLogin's screen comes up out of a headset; straight away where a test says nothing else. */
+export const aside: { way?: (c: unknown, put: () => { shown: boolean; gone: Promise<void> }) => { shown: boolean; gone: Promise<void> } } = {};
+vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), outOfVr: (c: unknown, put: () => { shown: boolean; gone: Promise<void> }) => (aside.way ? aside.way(c, put) : put()), worldSigner: () => signer, refusedForNow: () => account.slow }));
 vi.mock("@nswp/core", async (real) => ({ ...(await real<object>()), queryRelays: (...a: [string[], Filter]) => query(...a), publishEvent: (...a: [string[], NostrEvent]) => publish(...a) }));
 
 /** Whatever the panel asks of a part that plays no role here: nothing there, and calling it does nothing. */
 const nothing = (own: object): any => new Proxy(own, { get: (o: any, k) => (k in o ? o[k] : k === "then" || typeof k === "symbol" ? undefined : () => undefined) });
-/** A page opens, and the one before it is gone: it knows nothing of what that one had read. */
-export async function open(start: Recipe) {
+/** A page opens, and the one before it is gone: it knows nothing of what that one had read. `guest`: nobody has signed in yet. */
+export async function open(start: Recipe, guest = false) {
   signer.state = "locked";
-  signer = signerOf();
+  heardOf = [];
+  signer = Object.assign(signerOf(), { guest });
   vi.resetModules();
   vi.stubGlobal("location", new URL(site + "/"));
   vi.stubGlobal("document", { hidden: true, baseURI: site + "/", createElement: () => nothing({ getContext: () => nothing({}) }) });
@@ -62,6 +74,10 @@ export async function open(start: Recipe) {
   myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
   const page = {
+    /** Every line and button the panel shows now. */
+    all: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.()).map((a) => label(a.id)).filter(Boolean),
+    /** The guest signs in with BitLogin while the page stays open. */
+    signIn() { signer.guest = false; for (const f of heardOf) f(); },
     said, warned, f, label, online: () => heard.online!(), root: () => state.root,
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),
     press: (id: string, value?: unknown) => actions.find((x) => x.id === id).act(value),

@@ -461,7 +461,7 @@ does not mean safe, honest or well made.
 ```bash
 nswp keygen <key-file>
 nswp sign-world world.json --key-file <key-file> --out announcement.json
-nswp publish announcement.json --relays wss://…
+nswp publish announcement.json   # to the usual relays; --relays wss://… for others
 nswp check https://museum.example/
 ```
 

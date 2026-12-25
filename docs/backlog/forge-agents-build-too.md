@@ -22,6 +22,9 @@
   the agent can edit that version of the file? How will this work?" And: "but that wont work on quest. So we need to be able to have agents
   edit maps that the player is in and commenting on in real time like a user." And: "the entire point of spacial comments is to use in VR..."
   And: "streaming save data i think would make this doable from whatever computer".
+- **And, on 2026-12-25:** "And what's the status of the steaming saves in forge so we can get agents editing live maps with the player."
+- **State (2026-12-25):** live are the commands an agent can have the open page carry out, building around somebody who walks there, and comments straight to a session. Missing is the
+  agent's seat in the open page. The orchestrator moved it to the front of the Forge's order. It doesn't wait for saves in parts.
 - **Who:** the Forge session. The chat and the comments' shared half: BitAgents. The skill: the Tessera session, with the
   Forge checking the facts. The shop: BitRoad and the NSWP builder ([forge-asset-store](forge-asset-store.md)).
 - **State (2026-12-22):** asked, nothing built. Everything under "Proposed" is the Forge session's and waits for the owner.

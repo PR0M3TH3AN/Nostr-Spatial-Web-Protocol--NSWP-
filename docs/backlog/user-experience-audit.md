@@ -22,6 +22,23 @@ change is live, the same way is walked again.
 It spreads because it's good, never by a trick: no false hurry, no hidden
 costs, no guilt.
 
+## The Forge's five, in the order they are built
+
+Each goes to the auditor as a page or a drawing before it is built. Speed goes ahead of any of them that gets big.
+
+1. **Explore, on arrival.** The nearest free ground, a few steps back, facing what was built last; it never refuses. One line for ten seconds
+   says how to walk on this device. In a headset nobody's view is turned after arriving. The welcome card waits for the next visit where
+   somebody has built something in this one, or has worlds from before.
+2. **The world's name and its state in the top bar:** "Island · Kept in this browser", "Kept in your account 21:04", or "Not kept" in red.
+   It never says kept before it is. A world without a name is called by its day, never "Recovered draft". With it, nobody has to press
+   Save any more ([forge-shared-saves](forge-shared-saves.md)).
+3. **A shared link opens the world, not the editor:** on foot, with who made it and one button, "Go in". "Edit a copy" is a menu row. No sign-in
+   needed, and no "Build on desktop" sign before it on a phone.
+4. **A start for somebody with no world yet:** three pictures over the map, "An island", "A house", "Empty". Whoever has a world never sees it.
+5. **My Worlds in three parts,** Mine, New and Share. Tests, atlas and codes stand under "More"; the speed tests stay one press from there.
+
+**Must stay:** a stroke is kept at once; choosing Room, dragging, and going in to Explore; the honest line about what this browser may forget.
+
 ## BitPortal, the first five minutes (24 December)
 
 **Must stay:** a world's own link. About three seconds on a phone, no press,

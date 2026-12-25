@@ -22273,6 +22273,13 @@ ${e.o.says}`;
     return HEADSET_BROWSERS.test(agent);
   }
 
+  // packages/sdk/src/replies-up.ts
+  var talksWithReplies = /* @__PURE__ */ new Map();
+  var repliesUp = () => {
+    for (const byClick of talksWithReplies.values()) if (byClick()) return true;
+    return false;
+  };
+
   // packages/sdk/src/mouse-free.ts
   var toolFreesMouse = false;
   var toolFreeWatchers = /* @__PURE__ */ new Set();
@@ -24648,15 +24655,21 @@ ${e.o.says}`;
         }
       );
       let telling = false;
+      let menuUsed = false;
       let goesBy;
-      const answer = (intense, said3 = true) => {
-        if (!telling) return;
+      const keepAsIs = () => {
+        if (!answered) setComfort(INTENSE_COMFORT, true);
+      };
+      const noteDone = () => {
         telling = false;
         clearTimeout(goesBy);
-        setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
-        if (!intense) controls2.say("Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
-        else if (said3) controls2.say("Moving smoothly. You can change it in Moving.");
         controls2.signal("hide:how-you-move");
+      };
+      const answer = (intense) => {
+        if (!telling) return;
+        setComfort(intense ? INTENSE_COMFORT : CASUAL_COMFORT, true);
+        controls2.say(intense ? "Moving smoothly. You can change it in Moving." : "Casual: point at the floor to step there, and turn a notch at a time. You can change it in Moving.");
+        noteDone();
       };
       controls2.addSection({ id: "how-you-move", label: "How you move", icon: "motion", note: () => telling ? MOVE_NOTE.says : "" });
       controls2.add(
@@ -24665,14 +24678,21 @@ ${e.o.says}`;
       );
       let toldAt = 0;
       const stopTelling = controls2.onSignal((name2) => {
-        if (name2 === "menuClose" && telling && o.presenting() && performance.now() - toldAt > 1500) answer(true, false);
+        if (!telling) return;
+        if (name2 === "menuUsed") menuUsed = true;
+        else if (name2 === "menuClose" && o.presenting() && performance.now() - toldAt > 1500) keepAsIs(), noteDone();
+        else if (name2 === "menuClose" && !o.presenting() && answered) noteDone();
       });
       const tell2 = () => {
         if (answered || telling || !mayAskHowTheyMove()) return;
         telling = true;
+        menuUsed = false;
         toldAt = performance.now();
         controls2.signal("show:how-you-move");
-        goesBy = setTimeout(() => answer(true, false), MOVE_NOTE.stays * 1e3);
+        goesBy = setTimeout(() => {
+          keepAsIs();
+          if (!menuUsed) noteDone();
+        }, MOVE_NOTE.stays * 1e3);
       };
       const stopStart = o.onSessionStart?.(tell2);
       stops.push(() => {
@@ -75902,11 +75922,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const k = SHEET_IN_ENGINES.scale;
     if (typeof ask.open === "boolean") setOpen(ask.open);
     if (open2 && typeof ask.scroll === "number" && Number.isFinite(ask.scroll) && d.sheetLayout?.rowsAt) {
+      if (ask.scroll) controls2.signal("menuUsed");
       const L2 = d.sheetLayout;
       d.rowsScroll = Math.max(0, Math.min(L2.rowsContent - (L2.rowsAt?.h ?? 0), d.rowsScroll + Math.max(-400, Math.min(400, ask.scroll))));
     }
     if (open2 && typeof ask.press === "string" && m.rows.some((r) => r.id === ask.press)) {
       const where = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every((n) => typeof n === "number") ? { x: ask.at[0] / k, y: ask.at[1] / k } : void 0;
+      controls2.signal("menuUsed");
       const said3 = pressMenu(controls2, d, ask.press, { ...where ? { at: where } : {}, measure: m.measure, section: () => d.section, setSection: (id2) => {
         d.section = id2;
         d.rowsScroll = 0;
@@ -77604,6 +77626,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const desk = meaningBindings("intense");
     const onDown = (e) => {
       if (!document.pointerLockElement || !does()) return;
+      if (e.button === desk.fire?.mouse && repliesUp()) return;
       if (e.button === desk.fire?.mouse && does()?.use) o.play()?.use();
       else if (e.button === desk.sight?.mouse) sight(!sighting);
     };

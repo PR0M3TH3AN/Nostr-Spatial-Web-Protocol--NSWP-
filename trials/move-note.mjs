@@ -9,6 +9,8 @@
 //   5. Another new visitor presses "Move in steps instead": steps and turns in notches, with the fade, kept, and the
 //      note goes.
 //   6. A visitor who chose casual before: casual still, and no note.
+//   7. A new visitor who leafs through the menu's tabs meanwhile: the menu stays up past those seconds, and goes when
+//      they put it away, with the note.
 // What is real: this checkout's build of the Gallery under its own content rules, its kit, a real Chrome. Made up: the
 // headset (iwer). The rows are pressed through the controls' test hook (`run`): what a press is isn't what is tried.
 // Sealed: nothing but this machine's own address resolves, and every socket is closed.
@@ -142,6 +144,22 @@ try {
   const m6 = await d.menu();
   check("6. a visitor who chose casual before: casual still, and no note", h6.move === "steps" && h6.turn === "steps" && !m6.open, { how: h6, menu: m6 });
   await third.close();
+
+  // ---- 7. Someone looking for another tab as the note's time ends.
+  const fourth = await visitor(null);
+  const e = await visit(fourth);
+  await e.until(async () => ((await e.menu()).section === "how-you-move" ? true : null), 8000);
+  await e.page.waitForTimeout(4000);
+  const leafed = await e.page.evaluate(() => window.__nswpTest.console.press("tabs-right"));
+  await e.page.waitForTimeout((STAYS + 3) * 1000);
+  const m7 = await e.menu();
+  const h7 = await e.how();
+  check("7. they leafed through the tabs: the menu is still up after the note's time, and the smooth way is kept", leafed !== false && m7.open && h7.kept?.move === "smooth", { leafed, menu: m7, how: h7 });
+  await e.page.evaluate(() => window.__nswpTest.console.press("close"));
+  await e.page.waitForTimeout(800);
+  const m8 = await e.menu();
+  check("7. and put away, it is gone", !m8.open, m8);
+  await fourth.close();
   check("no page errors", errors.length === 0, errors);
 } catch (e) {
   check("the trial ran to its end", false, String(e?.stack ?? e).slice(0, 600));
