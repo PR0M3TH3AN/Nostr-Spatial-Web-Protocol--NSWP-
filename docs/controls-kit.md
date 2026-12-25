@@ -1156,6 +1156,9 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     has `setAcousticsInTurns(acoustics, pauseForStars)`. The kit's own worlds
     have it as `kit.pause()` in an `async build(kit)`, and `kit.stands` for
     what a world loads by itself: fulfilled once every part round it is made.
+    Never `await kit.stands` inside `build`, as `kit.pause()` is: it comes
+    after `build` has returned, so the world would wait for ever. Hang the rest
+    on it: `void kit.stands.then(…)`.
   - **What comes after the warm, held until its programs are made**
     (`holdUntilWarm(object)`, from `nswp-sdk/three`). What a scene gains once
     it is standing (a hall's doorways as they arrive, the doors' shared draws,

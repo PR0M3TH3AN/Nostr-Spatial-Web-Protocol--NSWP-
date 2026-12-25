@@ -265,10 +265,11 @@ describe("a world's programs, made while the stars are up", () => {
     });
   }
 
+  let pieces = 0;
   /** A warm with the held room beating beside it. */
   const run = async (r: ReturnType<typeof renderer>["r"], scene: THREE.Scene, worked = 0, within?: number) => {
     const h = await held();
-    const { warmPrograms } = await import("../src/warm.js");
+    const { warmPrograms, warmedInPieces } = await import("../src/warm.js");
     if (worked) {
       const sent = r.initTexture.getMockImplementation()!;
       r.initTexture.mockImplementation((t) => (h.worked(worked), sent(t)));
@@ -276,6 +277,7 @@ describe("a world's programs, made while the stars are up", () => {
     const beat = setInterval(() => h.frame(), 1);
     const warmed = await warmPrograms(r as unknown as THREE.WebGLRenderer, scene, new THREE.PerspectiveCamera(), within);
     clearInterval(beat);
+    pieces = warmedInPieces().pieces;
     return warmed;
   };
   const mesh = (name: string, material: THREE.Material) => Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), material), { name });
@@ -288,6 +290,7 @@ describe("a world's programs, made while the stars are up", () => {
     scene.add(mesh("a", wood!), mesh("b", wood!), mesh("c", wood!), many, mesh("d", iron!), mesh("e", iron!));
     await run(r, scene);
     expect(order).toEqual(["compile a", "checked wood", "compile b c many", "checked wood", "checked wood many", "compile d", "checked iron", "compile e"]);
+    expect(pieces).toBe(4);
   });
 
   it("makes the programs all the same when something done before each drawing fails, and lets nobody in between", async () => {

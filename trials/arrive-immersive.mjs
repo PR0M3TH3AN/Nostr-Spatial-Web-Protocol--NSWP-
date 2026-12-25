@@ -213,7 +213,7 @@ try {
     const from = window.__given, stands = window.__stands, t = window.__framesAt;
     const gaps = t.slice(1).map((x, i) => ({ from: t[i], end: x, ms: Math.round(x - t[i]) })).filter((g) => g.end > from && g.end < (stands ?? Infinity) + on);
     const tell = (l) => ({ longest: l.map((g) => g.ms).sort((a, b) => b - a).slice(0, 4), over100: l.filter((g) => g.ms > 100).length, together: l.filter((g) => g.ms > 100).reduce((n, g) => n + g.ms, 0) });
-    return { stands: stands && Math.round(stands - from), behindTheStars: tell(gaps.filter((g) => stands === null || g.end <= stands + 1)), after: tell(gaps.filter((g) => stands !== null && g.end > stands + 1)) };
+    return { warmed: window.__nswpTest?.state?.warmed ?? null, stands: stands && Math.round(stands - from), behindTheStars: tell(gaps.filter((g) => stands === null || g.end <= stands + 1)), after: tell(gaps.filter((g) => stands !== null && g.end > stands + 1)) };
   }, Math.max(1500, Number(process.env.WATCH ?? 0)));
   console.log(`arrive-immersive (${label}): the stars, ms: ${JSON.stringify(stars)}`);
   // Measured: the rest of the trial waits on the page's own frames.

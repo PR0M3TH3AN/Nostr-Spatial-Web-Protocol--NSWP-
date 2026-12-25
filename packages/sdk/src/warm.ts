@@ -138,6 +138,10 @@ const warmedHere = new WeakSet<THREE.Object3D>();
  * scene for its lights, so not one thing at a time.
  */
 const PIECE = { programs: 6, things: 24 } as const;
+let piecesMade = 0;
+let piecesMs = 0;
+/** For tests and trials: how many pieces were given to three behind the stars, and what they took together, in ms. */
+export const warmedInPieces = (): { pieces: number; ms: number } => ({ pieces: piecesMade, ms: Math.round(piecesMs) });
 /** How a thing is drawn, where that alone gives its material another program. */
 const wayOf = (o: Drawn): string => {
   const x = o as Drawn & { isInstancedMesh?: boolean; instanceColor?: unknown; isBatchedMesh?: boolean; isSkinnedMesh?: boolean; geometry?: THREE.BufferGeometry };
@@ -208,10 +212,13 @@ async function warmInPieces(renderer: THREE.WebGLRenderer, scene: THREE.Object3D
       }
       // three compiles what a walk through its first argument meets, in the light of the scene: here, these few.
       const piece = { traverse: (fn: (o: THREE.Object3D) => void) => some.forEach(fn), traverseVisible: () => {} } as unknown as THREE.Object3D;
+      const from = performance.now();
       renderer.compile(piece, camera, scene as THREE.Scene);
       for (const o of some) warmedHere.add(o);
       // With nobody else to compile it, the wait is here.
       if (!parallel) for (const material of fresh) check(material);
+      piecesMade++;
+      piecesMs += performance.now() - from;
       await pauseForStars();
     }
     if (parallel) {
