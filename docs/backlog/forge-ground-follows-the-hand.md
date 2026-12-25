@@ -115,6 +115,22 @@ during which the laptop stopped for heat don't count. The crowded map has 450 st
   quicker (the large brush needs that); then a quicker answer where many strokes lie over each other (`top` in `field.ts`, which the shore uses too). Pieces worked out ahead: not now, the first stroke isn't slower than the ones after it.
 - **Only where somebody can sculpt** is anything kept: a visitor's helpers keep nothing.
 
+**Maps shaped with the large brush (24 December).** One stroke made from the map view gives the whole map high ground, and there nothing is kept: every
+older stroke is worked out again for each piece. Such a stroke also lifts what was sculpted before it, and how far was asked anew for each older stroke at
+each point. Now it is worked out once for each point (`laterLift`). Twelve strokes for each build on a made-up map of 457 strokes, 350 of them over each
+other and seven large ones, in a sealed desktop page on the laptop with "power-saver", both orders, not on a Quest. Milliseconds, the middle one:
+
+| | Before | After |
+|---|---:|---:|
+| Large brush: ground behind the hand | 862 (651 to 1,098) | 620 (266 to 792) |
+| Large brush: finished after letting go | 3,422 (1,668 to 3,953) | 2,778 (1,801 to 3,239) |
+| Large brush: longest picture after letting go | 640 | 636 |
+| Small brush: ground behind the hand | 160 (56 to 257) | 136 (56 to 256) |
+| Small brush: finished after letting go | 870 (233 to 1,094) | 836 (288 to 1,050) |
+
+The small brush's difference is no larger than between two runs of one build. All of it is still far from what the sculpting test asks for: **keeping
+something on high ground too is next.**
+
 ### A press just beside the map (asked by the orchestrator, 25 December 2026; to be built)
 
 A line begins only where the trigger is pressed with the hand pointing at the ground. Pressed a moment too early, beside the map, nothing is
