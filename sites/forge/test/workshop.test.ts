@@ -376,3 +376,30 @@ it("answers a wish for a wider door with the walls that have room for one, and t
   // Nothing is promised for a room whose walls lead into another.
   expect((await wish(cut("-Z", 0, 2), cut("-X", 0, 2), cut("+Z", 1.6, 1.6))).error).toMatch(/Every other wall has an opening already/);
 });
+
+it("what reading gives as y is what writing takes: a lantern stands on the table, and stays there", async () => {
+  const t = made(), y = 9, part = (h: number) => ({ shape: "Box", finish: "Iron", x: 0, y: h, z: 0, width: 600, height: 30, depth: 400 });
+  const read = async (name: string) => { const { piece: _p, kind: _k, away: _a, ...set } = (await pieces(t)).find((p) => p.piece === name)!; return set; };
+  const pose = (i: number) => t.state().models!.flatMap((a) => a.poses)[i]!;
+  // Room, table and lantern in one command: the floor is none of the world's yet.
+  const { pieces: [, table, lantern, low] } = await t.build("a", [{ do: "place", kind: "room", set: { x: 0, z: 0, w: 8, d: 6, h: 3, y, base: 0.5 } }, { do: "place", kind: "thing", set: { x: 1.5, z: 0, y, size: 200, parts: [part(370)] } },
+    { do: "place", kind: "thing", set: { x: 1.5, z: 0, y: 9.78, model: "lantern" } }, { do: "place", kind: "thing", set: { x: 3, z: 0, y: 8.95, model: "lantern" } }]);
+  expect(await read(table)).toMatchObject({ y: 9 });
+  expect(await read(lantern)).toMatchObject({ y: 9.78 });
+  expect(await read(low)).toMatchObject({ y: 8.95 });
+  expect([pose(0), pose(1), pose(2)].map((p) => [p.y, p.liftMm])).toEqual([[9000, undefined], [9000, 780], [8950, undefined]]);
+  // Read, written and read again it is the same, also as another one.
+  const { model, ...set } = await read(lantern), before = structuredClone(t.state());
+  expect(await t.build("a", [{ do: "change", piece: lantern, set }])).toMatchObject({ ok: true });
+  expect(t.state()).toEqual(before);
+  const { pieces: [second] } = await t.build("a", [{ do: "place", kind: "thing", set: { ...set, model } }]);
+  expect(await read(second)).toEqual({ ...set, model });
+  expect(pose(3)).toEqual(pose(1));
+  // Set down on the floor, and one without a height stands on the ground, as ever.
+  await t.build("a", [{ do: "change", piece: lantern, set: { y: 9 } }]);
+  expect([pose(1).y, pose(1).liftMm]).toEqual([9000, undefined]);
+  const { pieces: [out] } = await t.build("a", [{ do: "place", kind: "thing", set: { x: 20, z: 20, model: "lantern" } }]);
+  expect((await read(out)).y).toBeCloseTo(t.page.ground(20, 20), 3);
+  expect(pose(4).liftMm).toBeUndefined();
+  expect((await t.build("a", [{ do: "place", kind: "thing", set: { x: 20, z: 24, y: 40, model: "lantern" } }])).error).toMatch(/at most 24 m above the floor/);
+});

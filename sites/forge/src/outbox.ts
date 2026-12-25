@@ -4,8 +4,9 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Load } from "./headset-load.js";
 import { inBitBrowser, namedQuest, quests, whatRan, type Quest } from "./ran.js";
 import { asksNotToBeTracked, sharing } from "./share-tests.js";
+import type { HouseReport } from "./house-report.js";
 import type { CrowdedReport, SculptReport } from "./sculpt-report.js";
-import type { CostReport, OrderReport, SizeReport, SpeedReport, StepsReport } from "./speed-report.js";
+import type { CostReport, OrderReport, ShadowReport, SizeReport, SpeedReport, StepsReport } from "./speed-report.js";
 import { post, speedMaps } from "./stress-share.js";
 
 // The results of finished speed tests, from the end of a test until BitPulse has said it has them. Each is written down
@@ -14,7 +15,7 @@ import { post, speedMaps } from "./stress-share.js";
 export type State = "asks" | "off" | "sending" | "sent" | "unconfirmed" | "limit" | "closed" | "refused";
 export type Result = {
   /** The added-load test's (v 5) is never kept here. */
-  body: SpeedReport | StepsReport | SculptReport | CrowdedReport | OrderReport | SizeReport | CostReport;
+  body: SpeedReport | StepsReport | SculptReport | CrowdedReport | OrderReport | SizeReport | CostReport | HouseReport | ShadowReport;
   /** It goes to the address for the tests' own results. Missing on one that an older Forge kept: that may have reached the other address already. */
   own?: true;
   /** How hard the headset worked: it belongs in the body only once it is known which Quest that was. */
@@ -44,6 +45,8 @@ const fits = (r: Result) => {
     b?.v === 8 && r.own === true && Object.hasOwn(speedMaps, b.map) && Array.isArray(b.drawOrders) ||
     b?.v === 9 && r.own === true && Object.hasOwn(speedMaps, b.map) && Array.isArray(b.sizeSteps) ||
     b?.v === 10 && r.own === true && Object.hasOwn(speedMaps, b.map) && Array.isArray(b.costSteps) ||
+    b?.v === 11 && r.own === true && !!b.without && !!b.with && Array.isArray(b.pieces) ||
+    b?.v === 12 && r.own === true && Array.isArray(b.shadowPages) && Array.isArray(b.shadowSteps) ||
     b?.v === 13 && r.own === true && !!b.heapSmall && !!b.heapLarge && !!b.riverLarge) &&
     b.project === "forge" && /^[0-9a-f]{32}$/.test(b.nonce) && /^[0-9a-f]{32}$/.test(b.build) && !!b.ran && Object.hasOwn(why, r.state) && JSON.stringify(b).length <= largest;
 };
@@ -175,7 +178,7 @@ export function outboxRows(kit: WorldKit, id: string, section: string, hidden: (
     }),
     ...Array.from({ length: most }, (_, i) => line("-kept-" + i, () => {
       const r = kept()[i];
-      return (r.body.v === 7 ? "Sculpting" : r.body.v === 13 ? "Sculpting, crowded map" : r.body.v === 8 ? "Drawing order" : r.body.v === 9 ? "Smaller picture" : r.body.v === 10 ? "What costs what" : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
+      return (r.body.v === 7 ? "Sculpting" : r.body.v === 8 ? "Drawing order" : r.body.v === 9 ? "Smaller picture" : r.body.v === 10 ? "What costs what" : r.body.v === 11 ? "A house going up" : r.body.v === 12 ? "Sun shadows" : r.body.v === 13 ? "Sculpting, crowded map" : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
     }, () => !kept()[i])),
     {
       id: id + "-send", section, tone: "primary", hidden: () => none() || !sendable().length,

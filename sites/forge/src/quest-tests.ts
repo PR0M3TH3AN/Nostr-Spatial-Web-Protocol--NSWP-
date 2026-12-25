@@ -6,6 +6,7 @@ import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, 
 import { besideTarn, brushes, crowd, SculptGuide, StrokeFigures, tarn, told as toldOf, type Group } from "./sculpt-guide.js";
 import { crowdedReport, feels, sculptReport, type CrowdedReport, type Felt, type SculptReport } from "./sculpt-report.js";
 import { costPages, costsBefore, goneS } from "./costs.js";
+import { shadowPages, shadowsBefore } from "./shadow-test.js";
 import { drawFull, partsBefore, sizes } from "./size-test.js";
 import { asksNotToBeTracked, goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { sessionOf } from "./test-readout.js";
@@ -14,8 +15,8 @@ import { testMaps, type TestMap } from "./test-maps.js";
 // What a press on a test under My Worlds → Performance tests leads to. The page of its map opens, and the test begins by
 // itself once they are in VR and the map is still. Nothing hangs in the world: what there is to read stands in the menu.
 /** The map each walk stands on. */
-const on = { speed: "bellwater640", order: "bellwater640", size: "bellwater640", nature: "palmbay640-2", costs: "bellwater640" } as const satisfies Record<Walk, TestMap>;
-const names = { speed: "speed test", order: "drawing order test", size: "smaller-picture test", nature: "trees, land and sea test", costs: "test of what costs what" };
+const on = { speed: "bellwater640", order: "bellwater640", size: "bellwater640", nature: "palmbay640-2", costs: "bellwater640", shadows: "bellwater640" } as const satisfies Record<Walk, TestMap>;
+const names = { speed: "speed test", order: "drawing order test", size: "smaller-picture test", nature: "trees, land and sea test", costs: "test of what costs what", shadows: "sun shadows test" };
 /** The menu's tab for the speed test's result (benchmark.ts), and the one for sculpting. */
 export const result = "forge-compare", sculpt = "forge-sculpt-test";
 /** To look ahead and put the hands down; how long a wait stays unsaid, and how often it is said again; and when it is given up. */
@@ -194,18 +195,20 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     globalThis.addEventListener?.("pagehide", () => { if (unsaid.length) letGo(); });
   }
 
-  const next = came?.test, before = partsBefore(came?.parts), costs = costsBefore(came?.parts), pages = next === "costs" ? costPages.length : sizes.length, part = (next === "costs" ? costs : before).length + 1;
+  const next = came?.test, before = partsBefore(came?.parts), costs = costsBefore(came?.parts), shadows = shadowsBefore(came?.parts),
+    pages = next === "shadows" ? shadowPages.length : next === "costs" ? costPages.length : sizes.length, part = (next === "shadows" ? shadows : next === "costs" ? costs : before).length + 1;
   /** Several pages long: it says which this is, and gives more time to look ahead. */
-  const long = (test?: Walk) => test === "size" || test === "costs";
+  const long = (test?: Walk) => test === "size" || test === "costs" || test === "shadows";
   /** As it is said: the smaller-picture test is three pages long, and says which this is. */
   const called = (test: Walk) => names[test] + (long(test) && part > 1 ? ", part " + part + " of " + pages + "," : "");
   /** What to do, before it starts. */
-  const ask = (test: Walk) => test === "costs" ? (part === 1 ? "Four parts, about eight minutes in all. Parts of the picture go missing or look wrong on purpose. Don't open Agents until all are done. Look straight ahead and hold your head still in each view. "
+  const ask = (test: Walk) => test === "shadows" ? (part === 1 ? "Two parts, about five minutes in all. The sun's shadows go on and off by themselves. Bellwater is overcast, so you hardly see them there; in the second part you will. The picture may stand still for a moment. Don't open Agents until both are done. Look straight ahead and hold your head still in each view. "
+    : "Look straight ahead and hold your head still again. ") : test === "costs" ? (part === 1 ? "Four parts, about eight minutes in all. Parts of the picture go missing or look wrong on purpose. Don't open Agents until all are done. Look straight ahead and hold your head still in each view. "
     : "Look straight ahead and hold your head still again. " + (costPages[part - 1]!.size < 1 ? "This part looks blurrier on purpose. "
       : goneS(costPages[part - 1]!) ? "For about a minute the world goes away and you see only a plain color. That's part of the test. " : "The picture will look wrong at times, on purpose. ")) : test !== "size" ? "Look straight ahead and touch nothing. " :
     part === 1 ? "Three parts, about 40 seconds each. Don't open Agents until all three are done. The middle one looks blurrier on purpose. Look straight ahead and hold your head still in each view. "
       : "Look straight ahead and hold your head still again. " + (part === 2 ? "This part looks blurrier on purpose. " : "The picture is sharp again. ");
-  if (next && next !== "sculpting" && here === (next === "costs" ? costPages[part - 1]!.map : on[next])) {
+  if (next && next !== "sculpting" && here === (next === "shadows" ? shadowPages[part - 1]!.map : next === "costs" ? costPages[part - 1]!.map : on[next])) {
     waiting = next;
     since = performance.now();
     f.testWaits = "Press VR. The " + called(next) + " starts by itself when you're in.";
@@ -240,7 +243,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
         c.say(ask(test) + "The " + called(test) + " starts now. Opening the menu stops it.");
       }
       if (now - still < (long(test) ? longBreathMs : breathMs)) return;
-      if (test === "costs" ? f.startTest?.(false, undefined, costs) : test === "size" ? f.startTest?.(false, before) : f.startTest?.(test === "order")) return void (waiting = f.testWaits = undefined);
+      if (test === "shadows" ? f.startTest?.(false, undefined, undefined, shadows) : test === "costs" ? f.startTest?.(false, undefined, costs) : test === "size" ? f.startTest?.(false, before) : f.startTest?.(test === "order")) return void (waiting = f.testWaits = undefined);
       what = "the map to come to rest";
     } else still = 0;
     held += passed;
