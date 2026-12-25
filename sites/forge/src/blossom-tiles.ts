@@ -223,7 +223,8 @@ export class BlossomTiles {
   readonly pressure=new StreamPressure();
   /** The post it was opened from, and whether that is kept beside the strokes. */
   post?:NostrEvent;
-  postKept=false;
+  // Beside which strokes the post is kept: after signing in they go to the account's, and it has to stand there too.
+  postKept="";
   draftKey(prefix:string){return prefix+"regions:"+this.index.info.root+":";}
   get spatial(){return !!this.scene;}
   get nextId(){return this.scene?.next??0;}

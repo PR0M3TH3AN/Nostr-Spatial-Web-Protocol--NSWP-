@@ -2707,9 +2707,9 @@ export class Forge {
       try{
         const key=stream.draftKey(this.prefix);
         // With the first stroke the post is kept too: its maker may take it down, and the strokes are of no use without it.
-        const from=stream.post&&!stream.postKept?[[key+"from",JSON.stringify({name:stream.index.info.name,post:stream.post})] as [string,string]]:[];
+        const from=stream.post&&stream.postKept!==key?[[key+"from",JSON.stringify({name:stream.index.info.name,post:stream.post})] as [string,string]]:[];
         await device.write(key,[[key+"last",JSON.stringify(stream.overlay)],...from]);
-        if(from.length){stream.postKept=true;this.builtIn?.();}
+        if(from.length){stream.postKept=key;this.builtIn?.();}
         saved=true;
       }catch{
         this.warning("Regional draft save failed. Save a full copy in Worlds before leaving.",{tool:"world",operation:"save",reason:"storage"});

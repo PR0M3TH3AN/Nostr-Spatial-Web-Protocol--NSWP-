@@ -1471,7 +1471,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (!tiles) throw Error("This world can't be opened here.");
       const doc = await BlossomTiles.start(tiles).catch(() => { throw Error("The files of this world can't be loaded right now. What you built is still in this browser."); });
       doc.stream.post = from.post;
-      doc.stream.postKept = true;
+      doc.stream.postKept = doc.stream.draftKey(localPrefix(who));
       return doc;
     }, true);
     const here = () => f.stream?.post?.id === from.post.id;
