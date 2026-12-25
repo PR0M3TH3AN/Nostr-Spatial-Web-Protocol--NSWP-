@@ -140,6 +140,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: the finished ground of a stroke is seen as soon as its pieces are there** (`sites/forge/src/forge.ts`, `stroke-clock.ts`), on the map view.
   The shore, the plants' heights and the saving follow, and move no piece of it. It used to wait for all of them. With the next stroke in hand it still
   comes with the rest. The stroke clock tells both times apart (`ground` and `shown`). No time measured yet; not tried on a Quest.
+- **Forge: Smooth reads the ground that is drawn already** (`sites/forge/src/forge.ts`, `support.ts`). For each point of its line it looks at some twenty heights around
+  it, and worked each out through every older stroke there. Now only whether the place is open ground is still worked out, and whether a cave lies below.
+  Where the ground is drawn too coarsely for the brush, or the last stroke isn't finished yet, all of it is worked out as before. The height it wants
+  differs by less than 4 cm on the test's hills. No time measured yet; not tried on a Quest.
 
 ## 0.183.0
 

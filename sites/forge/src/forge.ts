@@ -165,6 +165,9 @@ class Timings {
   }
 }
 
+/** The ground without what a hand is drawing. */
+const NOTHING_DRAWN: ReadonlyMap<string, null> = new Map();
+
 /** A world being opened, ready to be put in. */
 type Prepared = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover?: WorkerCover };
 type Opened = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover: WorkerCover };
@@ -1637,13 +1640,27 @@ export class Forge {
     const near=overCave(g,this.hollowing.made,x,y,z,radius,depth,r.boundsMm[1]);
     return Number.isFinite(near) ? near : undefined;
   }
+  /**
+   * The open ground's heights a smooth stroke of this radius looks at, some twenty for each of its points. Read off the ground
+   * that is drawn already, without the stroke in hand, where that is fine enough for the brush: worked out anew, each goes
+   * through every older stroke there. While the last stroke is still being finished they are worked out, as in a world in pieces.
+   */
+  private heightsFor(r:Recipe,radius:number):(x:number,z:number)=>number{
+    const {top}=this.reader(r);
+    if(this.pending || this.stream || !this.built || r!==this.displayed.recipe)return top;
+    const {meshes,tiles}=this;
+    return (x,z)=>{
+      const y=soil(meshes,NOTHING_DRAWN,x,z,Infinity,tiles,radius/8000);
+      return Number.isFinite(y)?y:top(x,z);
+    };
+  }
   /** `under`: the radius of a stroke under ground, which keeps to the floor of its hollow. */
   private sculptPoint(at:THREE.Vector3,under=this.stroke?.under||this.stroke?.over?this.stroke.s.radiusMm:undefined,over=!!this.stroke?.over){
     const p=this.toMm(at);
     if(this.mode!=="smooth")return p;
-    const r=this.editBase(),g=this.reader(r);
+    const r=this.editBase(),radius=under??Math.round(this.radiusM*1000);
     p[1]=Math.max(r.boundsMm[1],Math.min(r.boundsMm[4],
-      smoothTarget(under===undefined||over?g.top:floorOf(g,p[0],p[1],p[2]),p[0],p[1],p[2],under??Math.round(this.radiusM*1000))));
+      smoothTarget(under===undefined||over?this.heightsFor(r,radius):floorOf(this.reader(r),p[0],p[1],p[2]),p[0],p[1],p[2],radius)));
     return p;
   }
   /** Why a smooth stroke can't go on to this place. Under ground it may get smaller here. */

@@ -81,8 +81,9 @@ function patchIndex(tiles:ReadonlyMap<string,Tile>) {
 
 // The overview uses 16 cells per side. All other patches use 32.
 // Preview tombstones deliberately shadow the original geometry.
+// `finest`: a height only where the ground is drawn with cells no wider than this, in metres.
 export function soil(meshes: ReadonlyMap<string, Mesh>, preview: ReadonlyMap<string, Mesh | null>,
-  xMm: number, zMm: number, ceilingMm=Infinity, tiles?:ReadonlyMap<string,Tile>) {
+  xMm: number, zMm: number, ceilingMm=Infinity, tiles?:ReadonlyMap<string,Tile>, finest=Infinity) {
   const index=tiles&&patchIndex(tiles), half=index?.half??32;
   if (Math.max(Math.abs(xMm), Math.abs(zMm)) > half*1000) return NaN;
   const x = Math.min(xMm / 1000, half-1e-7),
@@ -97,6 +98,7 @@ export function soil(meshes: ReadonlyMap<string, Mesh>, preview: ReadonlyMap<str
     if (!m) continue;
     const tile=layers ? tiles!.get(key) : undefined;
     const count=tile?.cells??32;
+    if((tile?.span??8)/count>finest)return NaN;
     const y = surface(m.geometry, x, z, (tile?.span??8)/count, count,ceilingMm/1000);
     if (Number.isFinite(y)) return Math.round(y * 1000);
   }

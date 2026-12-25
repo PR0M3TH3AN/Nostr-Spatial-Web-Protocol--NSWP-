@@ -157,7 +157,7 @@ smoothing and other terrain tools to work like 10x faster on complex maps like t
    before anybody draws, and the hand's own ground goes before the finishing of the last stroke. A large stroke only clears what
    it reaches. Built, not measured yet.
 4. **The finished ground** is seen as soon as its pieces are there; the shore, the plants and the saving follow. Built, not measured yet.
-5. **Next:** Smooth's own look at the heights.
+5. **Smooth** reads its heights off the ground that is drawn, where that is fine enough. Built, not measured yet.
 
 **Goals, on the crowded map and on one with ten times as many strokes:** the ground behind the hand in under 50 ms, finished in under
 300 ms after letting go.
