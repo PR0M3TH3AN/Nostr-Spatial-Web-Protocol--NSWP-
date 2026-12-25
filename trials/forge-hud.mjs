@@ -505,6 +505,8 @@ async function profile(mode) {
       await page.waitForFunction(() => !window.__forge.recipe().studio.rules);
       await run("fg-hud-rule-new");
       await run("fg-hud-rule-event-objective");
+      // The rule is written down first; then its card is there to be named.
+      await page.waitForFunction(() => window.__nswpTest.controls.view().sections.some((s) => s.items.some((i) => i.id === "fg-hud-rule-title")));
       await run("fg-hud-rule-title", "Restore water");
       await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[0]?.title === "Restore water");
       await run("fg-hud-rule-remove");

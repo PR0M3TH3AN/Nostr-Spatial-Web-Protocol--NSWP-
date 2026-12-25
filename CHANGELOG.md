@@ -26,6 +26,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **Forge: the sculpting test always goes on to its crowded map.** The last line could still be being written down when the second map was asked for, and then
+  the test ended after its first half without saying so. It waits for that now.
 
 ## 0.183.0
 
