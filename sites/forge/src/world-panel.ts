@@ -1,3 +1,4 @@
+import { whole } from "./day-names.js";
 import { draggingElevation, elevationRow, watchRelief } from "./elevation-controls.js";
 import type { WorldKit } from "../../shared/world.js";
 
@@ -183,7 +184,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
       if (b.className === "world") {
         const title = document.createElement("span");
         const split = row.id.startsWith("fg-tile-") ? row.label.lastIndexOf(" · ") : -1;
-        title.textContent = split < 0 ? row.label : row.label.slice(0,split);
+        title.textContent = whole(split < 0 ? row.label : row.label.slice(0,split));
         if(split >= 0) {
           const date = document.createElement("small");
           date.textContent = row.label.slice(split+3);

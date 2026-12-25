@@ -16,6 +16,9 @@ export function dayName(at: number, taken: (name: string) => boolean): string {
   return name + " " + n + date;
 }
 
+/** The same name for the eye: "evening 2," stays on one line. */
+export const whole = (name: string) => name.replace(/ (\d+,)/, "\u00a0$1");
+
 /** Kept beside the last drawing, which has no entry in any list before its first save. An older Forge moves on without it. */
 export const begunText = (at: number, root: string) => JSON.stringify([at, root]);
 /** When this drawing was begun, if that was written down for this very state of it. */

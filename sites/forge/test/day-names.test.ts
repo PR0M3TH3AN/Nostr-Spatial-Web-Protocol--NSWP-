@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { begunAt, begunText, dayName, writeDrawing } from "../src/day-names.js";
+import { begunAt, begunText, dayName, whole, writeDrawing } from "../src/day-names.js";
 import { Library } from "../src/library.js";
 import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
 
@@ -17,6 +17,7 @@ test("the second of a name says its date, and more on that day are counted", () 
   for (let i = 0; i < 4; i++) names.push(dayName(at(31, 19), (n) => names.includes(n)));
   expect(names).toEqual(["Thursday evening", "Thursday evening, 31 December", "Thursday evening 2, 31 December", "Thursday evening 3, 31 December"]);
   expect(dayName(new Date(2027, 0, 1, 1).getTime(), (n) => n === "Thursday night")).toBe("Thursday night, 31 December");
+  expect(names.map(whole)).toEqual([names[0], names[1], "Thursday evening\u00a02, 31 December", "Thursday evening\u00a03, 31 December"]);
   // The longest one fits a world's name.
   expect("Wednesday afternoon 99, 30 September".length).toBeLessThanOrEqual(36);
 });
