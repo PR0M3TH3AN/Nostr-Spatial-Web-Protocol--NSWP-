@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentGuest, asideName, CANT_BUILD, guests, inLines, NO_ROOM, type GuestPage } from "../src/agent-guest.js";
+import { AgentGuest, asideName, CANT_BUILD, guests, inLines, NO_ROOM, YES, type GuestPage } from "../src/agent-guest.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { AgentWorkshop, type Memory } from "../src/workshop.js";
 import { helper, now, Relay, settle, time } from "./seat-relay.js";
@@ -76,6 +76,8 @@ describe("letting an agent in", () => {
   it("names what is kept, also twice a day, and what the yes means", () => {
     expect(asideName("Harbor", "Claude")).toBe("Harbor before Claude");
     expect(asideName("Harbor", "Claude", new Date(2026, 11, 25, 15, 40))).toBe("Harbor before Claude, 15:40");
+    expect(asideName("Friday afternoon, 25 December", "Claude")).toBe("Friday afternoon before Claude");
+    expect(YES("Friday afternoon, 25 December", "Claude")).toMatch(/^In Friday afternoon only, .* Friday afternoon is kept as it is now/);
     for (const at of [undefined, new Date()]) expect(asideName("A very long name for a small world", "An agent with a name", at).length).toBeLessThanOrEqual(36);
     const w = world();
     expect(w.guest.yes("Claude")).toEqual(["In Harbor only, for one hour. It can also change or remove what's there. Harbor is kept as it is now, so you can go back. Claude can't save or publish."]);

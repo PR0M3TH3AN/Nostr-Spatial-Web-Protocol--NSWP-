@@ -323,6 +323,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         main.append(h);
       }
       for (const row of items) {
+        // It stands in the line that every panel has.
+        if (row.id === "fg-agent-stop") continue;
         if (f.panel==="comments" && !/^(fg-comment-|fg-agent-|fg-release$|forge-view$)/.test(row.id)) continue;
         if(f.panel==="hud" && !/^(fg-tab-|fg-hud-|fg-explore$|forge-(undo|redo)$)/.test(row.id)) continue;
         if (f.panel === "visit" && f.exploring && !row.id.startsWith("visit-") && row.id !== "fg-explore") continue;
@@ -598,7 +600,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     true,
   );
   return {
-    dismiss,
+    header, dismiss,
     focus:()=>host.hidden?undefined:focus,
     open(forTool = false, palette?:Focus) {
       if(palette!=="Materials")f.materialsOpen=false;

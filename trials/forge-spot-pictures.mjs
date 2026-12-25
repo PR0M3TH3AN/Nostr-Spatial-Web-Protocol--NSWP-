@@ -57,7 +57,7 @@ try {
       was.call(this, force);
       const e = window.__eye;
       if (!e) return;
-      const m = this.matrixWorld, up = e.down ? [0, 0, -1] : [0, 1, 0];
+      const m = this.matrixWorld, up = [0, 1, 0];
       const V = this.position.constructor, eye = new V(...e.from), look = new V(...e.to);
       m.lookAt(eye, look, new V(...up)); m.setPosition(eye);
       this.matrixWorldInverse.copy(m).invert();
@@ -77,7 +77,8 @@ try {
     await picture(name);
   }
   const up = Math.max(at.w, at.d, 6) * 1.6 + at.h;
-  await ev((e) => { window.__eye = e; }, { from: [at.x, ground + up, at.z + 0.01], to: [at.x, ground, at.z], down: true });
+  // A little towards the door: from straight above a roof can be as grey as the ground.
+  await ev((e) => { window.__eye = e; }, { from: [at.x + ox * up * 0.4, ground + up, at.z + oz * up * 0.4], to: [at.x, ground + at.h / 2, at.z] });
   await picture("2-above");
   await ev((e) => { window.__eye = e; }, { from: [at.x + up * 0.55, ground + up * 0.75, at.z + up * 0.55], to: [at.x, ground + at.h / 2, at.z] });
   await picture("3-from-a-hill");

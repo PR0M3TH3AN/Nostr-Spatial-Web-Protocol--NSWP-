@@ -246,7 +246,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     true,
   );
   return {
-    dismiss,
+    header, dismiss,
     get shown() { return !host.hidden; },
     open() {
       waiting = false;

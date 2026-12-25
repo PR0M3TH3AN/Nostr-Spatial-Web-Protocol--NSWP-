@@ -77,7 +77,13 @@ export interface GuestPage {
 }
 interface Stands { seat: KeptSeat; id: string | null; root: string; work?: { tag: string; memory: Memory } }
 
-const short = (s: string, most: number) => Array.from(s).slice(0, most).join("").trim();
+/** So many characters at most, and no half word: "Friday afternoon, 25 December" is "Friday afternoon". */
+const short = (s: string, most: number) => {
+  const all = Array.from(s.trim());
+  if (all.length <= most) return all.join("");
+  const cut = all.slice(0, most).join(""), comma = cut.lastIndexOf(","), space = all[most] === " " ? cut.length : cut.lastIndexOf(" ");
+  return (comma > 4 ? cut.slice(0, comma) : space > 4 ? cut.slice(0, space) : cut).trim();
+};
 /** At this time, as a clock shows it. */
 const clock = (s: number) => { const d = new Date(s * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 export const YES = (world: string, name: string) => { const w = short(world, 22); return `In ${w} only, for one hour. It can also change or remove what's there. ${w[0]!.toUpperCase() + w.slice(1)} is kept as it is now, so you can go back. ${name} can't save or publish.`; };
@@ -153,6 +159,10 @@ export class AgentGuest {
   get building() { return this.seat?.state === "open" && !this.seat.asleep && !this.left; }
   /** The person has stopped it, and it is still here. */
   get halted() { return this.seat?.state === "paused"; }
+  /** One line for every panel, while it builds or has been stopped. */
+  get atWork() { return this.halted ? `${this.name} has stopped.` : !this.building ? "" : this.waits ? `${this.name} asks you something` : `${this.name} is building`; }
+  /** Stop, wherever it is pressed. */
+  pause() { if (this.building) this.seat!.pause(); }
   /** Whether "Let … build here" can be offered at all. */
   get welcome() { return guests.open && !this.taken && !this.left && !this.page.busy(); }
 
@@ -476,7 +486,7 @@ export class AgentGuest {
     row("not-on", "No", () => !!this.left, () => { this.goOn(); this.seat?.end("sent-away"); }, { careful: true });
     row("stop-waiting", "Stop waiting", () => this.wish || is("waiting"), () => { this.page.forget(); this.noMore(); }, { careful: false });
     // The first thing under the eyes while it is at work, and never in the way of a hand that wants it: beside it counts too.
-    row("stop", "Stop", () => is("open") && this.building, () => this.seat!.pause(), { tone: () => (this.waits ? "normal" : "primary"), careful: false });
+    row("stop", "Stop", () => is("open") && this.building, () => this.pause(), { tone: () => (this.waits ? "normal" : "primary"), careful: false });
     row("longer", "Yes, one more hour", () => is("open") && this.ending, () => this.seat!.longer(), { careful: true });
     row("enough", "No", () => is("open") && this.ending, () => { this.enough = true; this.page.refresh(); }, { careful: true });
     row("resume", "Go on", () => is("paused"), () => { this.enough = false; this.seat!.resume(); }, { tone: "primary", careful: true });

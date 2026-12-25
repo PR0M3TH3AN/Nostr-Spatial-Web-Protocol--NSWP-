@@ -1215,6 +1215,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const rows = [...actions, ...basics];
   rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
+  // My Worlds adds its own rows after this one.
+  c.add(...f.wrist.stops().filter((a) => a.section !== "forge"));
   c.add(...withStepRows(f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")), () => f.inXR),
     ...f.wrist.shortcuts(rows, () => c.theme.scale > 1));
 }

@@ -269,6 +269,13 @@ export class Wrist {
    * comments and, while somebody builds, before everything else. At a desk it is the comments' own.
    */
   agent(row: UiAction): UiAction { return { ...row, section: "forge", hidden: () => (!this.f.inXR && this.f.panel !== "comments") || !!row.hidden?.() }; }
+  /** Stop, first on every page that hasn't the rest of it: behind any tool, and in the Forge's other tabs. */
+  stops(): UiAction[] {
+    const { f } = this, elsewhere = () => !!f.guest?.building && f.inXR;
+    const row = (id: string, section: string, hidden: () => boolean): UiAction => ({ id: "fg-stop-" + id, section, label: "Stop", detail: () => f.guest?.atWork ?? "", tone: "primary", careful: false, hidden, act: () => f.guest?.pause() });
+    return [row("here", "forge", () => !elsewhere() || this.stopFirst || this.root || f.exploring || f.panel === "comments"),
+      ...["my-worlds", "world-settings"].map((s) => row(s, s, () => !elsewhere()))];
+  }
   /** Everything else again, though somebody builds. */
   tools() { this.asked = false; this.home(); }
   /** The wrist is being opened. */
@@ -410,7 +417,7 @@ export class Wrist {
   // The desktop inspector keeps its existing controls and labels.
   arrange(nav: UiAction[], actions: UiAction[], dismiss: () => void) {
     this.dismiss = dismiss;
-    return [...nav, ...this.rows(...actions)]
+    return [...this.stops().filter((a) => a.section === "forge"), ...nav, ...this.rows(...actions)]
       .sort((a, b) => priority(a.id) - priority(b.id))
       .map(a => illustrated(a, () => this.f.inXR));
   }
