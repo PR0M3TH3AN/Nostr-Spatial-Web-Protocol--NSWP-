@@ -64988,6 +64988,36 @@ void main() {
     return smaller;
   }
 
+  // packages/sdk/src/board-measure.ts
+  var boardBox = new Box3();
+  var boardBack = new Matrix4();
+  var boardPartIn = new Matrix4();
+  var boardPart = new Box3();
+  var boardNearest = new Vector3();
+  function measureBoard(board2) {
+    boardBox.makeEmpty();
+    board2.updateWorldMatrix(true, true);
+    boardBack.copy(board2.matrixWorld).invert();
+    board2.traverseVisible((o) => {
+      const g = o.geometry;
+      if (!g) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (g.boundingBox && !g.boundingBox.isEmpty()) boardBox.union(boardPart.copy(g.boundingBox).applyMatrix4(boardPartIn.multiplyMatrices(boardBack, o.matrixWorld)));
+    });
+    return !boardBox.isEmpty();
+  }
+  function boardDrawn(board2) {
+    for (let o = board2; o; o = o.parent) {
+      if (!o.visible) return false;
+      if (o.isScene) return true;
+    }
+    return false;
+  }
+  function boardNear(board2, head, metres) {
+    if (!boardDrawn(board2) || !measureBoard(board2)) return false;
+    return boardBox.clampPoint(boardNearest.copy(head).applyMatrix4(boardBack), boardNearest).applyMatrix4(board2.matrixWorld).distanceTo(head) <= metres;
+  }
+
   // packages/sdk/src/held-over.ts
   var HELD_OVER = {
     /** The share of the depth range nearest the eye that a held thing is drawn in. */
@@ -64995,6 +65025,7 @@ void main() {
   };
   var HELD_OVER_LINE = `gl_Position.z = mix(-gl_Position.w, gl_Position.z, ${HELD_OVER.share.toFixed(4)});`;
   var madeFrom = /* @__PURE__ */ new WeakMap();
+  var isDrawnOver = (m) => madeFrom.has(m);
   var heldOverCopy = (from) => {
     const copy = from.clone();
     const before = from.onBeforeCompile;
@@ -65021,6 +65052,7 @@ void main() {
     return from;
   };
   function drawnOver(root, drawOver) {
+    heldSolidAgain(root);
     const copies = /* @__PURE__ */ new Map();
     const made = (m) => copies.get(m) ?? copies.set(m, heldOverCopy(m)).get(m);
     const done = /* @__PURE__ */ new Map();
@@ -65033,6 +65065,178 @@ void main() {
       if (now.every((m) => madeFrom.has(m) === drawOver || drawOver && m.isRawShaderMaterial)) return;
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
     });
+  }
+  var heldFaints = /* @__PURE__ */ new WeakMap();
+  var heldFaintCopy = (from) => {
+    const copy = from.clone();
+    const was = from;
+    copy.onBeforeCompile = from.onBeforeCompile.bind(from);
+    copy.customProgramCacheKey = from.customProgramCacheKey.bind(from);
+    for (const k of Object.keys(was)) if (was[k]?.isColor || k === "uniforms") copy[k] = was[k];
+    copy.depthWrite = false;
+    if (from.transmission) copy.transmission = 0;
+    if (from.transparent) {
+      if (from.isShaderMaterial) copy.visible = false;
+    } else {
+      copy.transparent = true;
+      copy.blending = CustomBlending;
+      copy.blendSrc = ConstantAlphaFactor;
+      copy.blendDst = OneMinusConstantAlphaFactor;
+    }
+    return copy;
+  };
+  function heldSolidAgain(root) {
+    const f = heldFaints.get(root);
+    if (!f?.under.size) return;
+    const ours = new Set(f.copies.values());
+    for (const [part, m] of f.under) if ([part.material].flat().every((x) => ours.has(x))) part.material = m;
+    f.under.clear();
+  }
+  function drawnFaint(root, share) {
+    heldSolidAgain(root);
+    const f = heldFaints.get(root) ?? { copies: /* @__PURE__ */ new Map(), under: /* @__PURE__ */ new Map() };
+    if (share === null) {
+      for (const copy of f.copies.values()) copy.dispose();
+      heldFaints.delete(root);
+      return;
+    }
+    if (share >= 1) return;
+    heldFaints.set(root, f);
+    const one = (m) => {
+      const copy = f.copies.get(m) ?? f.copies.set(m, heldFaintCopy(m)).get(m);
+      if (m.transparent) copy.opacity = m.opacity * share;
+      else copy.blendAlpha = share;
+      return copy;
+    };
+    root.traverse((o) => {
+      const part = o;
+      if (!part.material) return;
+      f.under.set(part, part.material);
+      part.material = Array.isArray(part.material) ? part.material.map(one) : one(part.material);
+    });
+  }
+
+  // packages/sdk/src/kit-boards.ts
+  var kitBoards = /* @__PURE__ */ new Set();
+  var kitBoardsNow = () => kitBoards;
+
+  // packages/sdk/src/held-clear.ts
+  var HELD_CLEAR2 = {
+    /** How much of the thing is still seen. */
+    share: 0.18,
+    /** Seconds between two looks, that it stays faint after it is out of the way, and that turning faint or solid takes. */
+    lookS: 0.1,
+    keepS: 0.3,
+    turnS: 0.12,
+    /** Metres round a board that count as the board. */
+    edge: 0.02,
+    /** A board whose nearest part is further than this, in metres, isn't being read (board-read.ts, `BOARD_READ.near`). */
+    near: 2.5
+  };
+  var heldCorner = new Vector3();
+  var heldEye = new Vector3();
+  var heldIntoBoard = new Matrix4();
+  var heldWithin = (o, root) => {
+    for (let p = o; p; p = p.parent) if (p === root) return true;
+    return false;
+  };
+  function heldCovers(thing, box, back, from) {
+    heldEye.copy(from).applyMatrix4(back);
+    const flat = (box.min.z + box.max.z) / 2;
+    const off = heldEye.z - flat;
+    if (Math.abs(off) < 0.01) return false;
+    const { edge } = HELD_CLEAR2;
+    const e = back.elements;
+    const ex = edge * Math.hypot(e[0], e[4], e[8]);
+    const ey = edge * Math.hypot(e[1], e[5], e[9]);
+    let found2 = false;
+    thing.traverseVisible((o) => {
+      const part = o;
+      const g = part.geometry;
+      if (found2 || !g || !part.material) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const b = g.boundingBox;
+      if (!b || b.isEmpty()) return;
+      let before = [part.material].flat().some(isDrawnOver);
+      let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+      heldIntoBoard.multiplyMatrices(back, o.matrixWorld);
+      for (let i = 0; i < 8; i++) {
+        heldCorner.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(heldIntoBoard);
+        const far = (heldEye.z - heldCorner.z) / off;
+        if (far <= 0.01) continue;
+        if (far < 1) before = true;
+        const x = heldEye.x + (heldCorner.x - heldEye.x) / far;
+        const y = heldEye.y + (heldCorner.y - heldEye.y) / far;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+      found2 = before && x1 > box.min.x - ex && x0 < box.max.x + ex && y1 > box.min.y - ey && y0 < box.max.y + ey;
+    });
+    return found2;
+  }
+  function createHeldClear(o) {
+    const now = /* @__PURE__ */ new Map();
+    const eyes = [new Vector3(), new Vector3()];
+    const things = [];
+    let clock = 0;
+    let looked = -Infinity;
+    const warm = (thing, n) => {
+      n.warmed = true;
+      let scene = thing;
+      while (scene.parent) scene = scene.parent;
+      if (!scene.isScene || !o.renderer.compile) return;
+      drawnFaint(thing, HELD_CLEAR2.share);
+      try {
+        o.renderer.compile(thing, o.camera, scene);
+      } finally {
+        drawnFaint(thing, 1);
+      }
+    };
+    const look = () => {
+      const cameras = o.renderer.xr.isPresenting && o.renderer.xr.getCamera?.().cameras || [];
+      if (cameras.length) cameras.slice(0, 2).forEach((c, i) => eyes[i].setFromMatrixPosition(c.matrixWorld));
+      else o.camera.getWorldPosition(eyes[0]);
+      const seeing = eyes.slice(0, Math.max(1, Math.min(2, cameras.length)));
+      let placed2 = false;
+      for (const board2 of kitBoardsNow()) {
+        if (!boardNear(board2, eyes[0], HELD_CLEAR2.near)) continue;
+        if (!placed2) for (const t of things) t.updateWorldMatrix(true, true);
+        placed2 = true;
+        for (const t of things) {
+          if (heldWithin(board2, t) || heldWithin(t, board2)) continue;
+          const n = now.get(t);
+          if (!n.warmed) warm(t, n);
+          if (seeing.some((at) => heldCovers(t, boardBox, boardBack, at))) n.until = clock + HELD_CLEAR2.keepS;
+        }
+      }
+    };
+    return {
+      tend(dt, held2) {
+        clock += dt;
+        things.length = 0;
+        for (const t of held2) if (t && !things.includes(t)) things.push(t);
+        for (const t of now.keys()) {
+          if (things.includes(t)) continue;
+          drawnFaint(t, null);
+          now.delete(t);
+        }
+        if (!things.length) return;
+        for (const t of things) if (!now.has(t)) now.set(t, { share: 1, until: -Infinity, warmed: false });
+        if (clock - looked >= HELD_CLEAR2.lookS) {
+          looked = clock;
+          look();
+        }
+        const step = dt / HELD_CLEAR2.turnS * (1 - HELD_CLEAR2.share);
+        for (const [t, n] of now) {
+          const was = n.share;
+          n.share = clock < n.until ? Math.max(HELD_CLEAR2.share, n.share - step) : Math.min(1, n.share + step);
+          if (n.share < 1 || was < 1) drawnFaint(t, n.share);
+        }
+      },
+      faint: (t) => (now.get(t)?.share ?? 1) < 1
+    };
   }
 
   // packages/sdk/src/view-covers.ts
@@ -67323,6 +67527,7 @@ void main() {
     let mine = "";
     let holdTurn = Promise.resolve();
     let mineModel = null;
+    const heldClear = createHeldClear(d);
     let mineSha = "";
     let mineTints = {};
     let myHat = null;
@@ -67482,6 +67687,8 @@ void main() {
       const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
       const upper = source?.gamepad?.buttons[5];
       heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
+      const thing = heldThing();
+      if (thing && heldClear.faint(thing)) heldTag.group.visible = false;
     };
     const redrawMine = async (item) => {
       const described = d.items?.known(item);
@@ -68874,6 +69081,7 @@ void main() {
         tendMusic(dt);
         if (d.renderer.xr.isPresenting) tendSwap();
         placeMine(dt);
+        heldClear.tend(dt, [heldThing()]);
         if (d.renderer.xr.isPresenting) {
           ownGrips.tend();
           tendHeldTag(dt);

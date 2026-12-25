@@ -2697,6 +2697,14 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   item and a world's own thing (`presence.holdOwn`, a template's `ctx.hold`)
   alike, and nothing for a world to write. A world drawing a held thing of
   its own outside `holdOwn` can call `drawnOver(thing, true)` itself.
+- **What is held never covers a card or a key** (`held-clear.ts`). While a held
+  thing is between an eye and one of the kit's boards (a panel, the keyboard, a
+  talk's), it is drawn at 18 % (`HELD_CLEAR.share`) and the board is read
+  through it; it stays in the hand and works as before. Out of the way for 0.3
+  seconds, it is solid again. At a desk, on a phone and in a headset, for either
+  eye: a Bag item, a world's own (`holdOwn`), and whatever a hand picked up
+  (`grabbable`). Nothing for a world to write. The hands themselves stay as they
+  are. A board a world draws itself doesn't count.
 - **What covers the view is the kit's to know** (`viewCovers`): its own
   bar, an item's thumb buttons, the touch pad, and a client's menu over the
   world, each saying itself as it is made and read afresh each frame. A page
