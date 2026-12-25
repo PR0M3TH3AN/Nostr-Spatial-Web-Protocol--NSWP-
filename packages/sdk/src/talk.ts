@@ -479,7 +479,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
   // ---- The mouse, moving the intense way, where a press's place is otherwise the dot's: heard first, as the keys are.
   // With the mouse the view's, a click says the lit reply, as F does. With the mouse still free, a press on a reply says
   // that reply and leaves the mouse free; one beside the panel goes on, to take the mouse.
-  const byMouse = () => open && !o.presenting() && !menuUp && controls.moving() === "intense";
+  const byClick = () => !o.presenting() && controls.moving() === "intense";
+  const byMouse = () => open && !menuUp && byClick();
   const locked = () => typeof document !== "undefined" && !!document.pointerLockElement;
   const mouseRay = new THREE.Raycaster();
   const spot = new THREE.Vector2();
@@ -505,7 +506,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
   /** That press is over: replies it put away are now gone for everybody (`repliesUp`). */
   const pressOver = () => {
     taken = false;
-    if (!open) tellReplies(panel, false);
+    if (!open) tellReplies(panel, null);
   };
   const onPress = (e: PointerEvent) => {
     pressOver();
@@ -630,7 +631,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     if (!r || open) return open;
     open = true;
     openedAt = repliesAt = now();
-    tellReplies(panel, true);
+    tellReplies(panel, byClick);
     said = "";
     marked = 0;
     aimed = null;
@@ -648,7 +649,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     if (!open) return;
     open = false;
     // Put away by a press: they count as up until it is over, for whoever hears the rest of it.
-    if (!taken) tellReplies(panel, false);
+    if (!taken) tellReplies(panel, null);
     runner?.leave();
     o.face?.speaking(0);
     voice?.hush?.();
@@ -726,7 +727,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     },
     dispose() {
       close();
-      tellReplies(panel, false);
+      tellReplies(panel, null);
       stopMouse();
       useMeans.done();
       stopMenu();

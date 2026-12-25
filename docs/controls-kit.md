@@ -2438,7 +2438,8 @@ in the visitor's saves for the world, and moves it each frame.
   a line says that line and leaves the mouse free; a press beside the panel
   takes the mouse. None of these uses, fires or takes what is behind the
   panel. In a page of your own that hears presses on the window itself, ask
-  `repliesUp()` first, and do nothing while it is true.
+  `repliesUp()` first, and do nothing while it is true. It is false on a touch
+  screen, the casual way and in a headset, where a line is pressed where it is.
 - **Keys at a desk, while it is open:** ↑ and ↓, or the wheel, move the
   mark; F or Enter says it. They are its own then: they don't walk or use
   what is ahead. W and S still walk; ← and → still step. On a casual desk

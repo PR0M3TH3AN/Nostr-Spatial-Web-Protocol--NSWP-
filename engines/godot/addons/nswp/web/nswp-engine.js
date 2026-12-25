@@ -21853,8 +21853,11 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/replies-up.ts
-  var talksWithReplies = /* @__PURE__ */ new Set();
-  var repliesUp = () => talksWithReplies.size > 0;
+  var talksWithReplies = /* @__PURE__ */ new Map();
+  var repliesUp = () => {
+    for (const byClick of talksWithReplies.values()) if (byClick()) return true;
+    return false;
+  };
 
   // packages/sdk/src/mouse-free.ts
   var toolFreesMouse = false;

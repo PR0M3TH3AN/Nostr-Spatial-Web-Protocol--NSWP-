@@ -160,9 +160,9 @@ describe("a press on the view, with something in hand that does something", () =
       for (const fn of keys) fn({ code: "KeyR", repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null });
       // A character's replies are up: the click is theirs, and fires nothing; the sight still answers its own button.
       const talk = {};
-      tellReplies(talk, true);
+      tellReplies(talk, () => true);
       dom.dispatchEvent(Object.assign(new Event("mousedown"), { button: 0 }));
-      tellReplies(talk, false);
+      tellReplies(talk, null);
       // Another key is nothing of the item's.
       for (const fn of keys) fn({ code: "KeyF", repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null });
       expect(done).toEqual(["use", "second"]);

@@ -99,7 +99,7 @@ describe("the first click, moving the intense way", () => {
     move();
     const turned = rig.rotation.y;
     expect(turned).not.toBe(0);
-    tellReplies(talk, true);
+    tellReplies(talk, () => true);
     move();
     fps.update(0.016);
     expect([rig.rotation.y, dom.style.cursor]).toEqual([turned, ""]);
@@ -110,7 +110,7 @@ describe("the first click, moving the intense way", () => {
     expect(dom.style.cursor).toBe("none");
     click();
     expect(uses).toEqual([]);
-    tellReplies(talk, false);
+    tellReplies(talk, null);
     click();
     expect(uses).toEqual([false]);
   });

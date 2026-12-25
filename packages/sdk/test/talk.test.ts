@@ -427,6 +427,16 @@ describe("a click on a reply, moving the intense way", () => {
     expect(w.talk.describe().lit).toBe(1);
   });
 
+  it("counts as up only where a click says a reply: never on a phone, the casual way or in a headset", async () => {
+    const w = await page();
+    expect(repliesUp()).toBe(false);
+    w.talk.open();
+    const up = (["intense", "casual", "touch", "headset", "intense"] as const).map((way) => (w.controls.setMoving(way), repliesUp()));
+    expect(up).toEqual([true, false, false, false, true]);
+    w.inHeadset(true);
+    expect(repliesUp()).toBe(false);
+  });
+
   it("leaves a press to others: the casual way, in a headset, with the menu open, by touch, on the page's own buttons, and once put away", async () => {
     const w = await page();
     w.lock(true);
