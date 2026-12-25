@@ -1,5 +1,6 @@
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, LinearFilter } from "three";
 import { corners, gauge, pigments, type GamePiece, type GameView, type GameLayout } from "./ui/game-layout.js";
+import { addViewCover, type ViewBox } from "./view-covers.js";
 
 export type GameButton = { id: string; key?:string; label: string; selected?: boolean; press: () => void };
 type Move = (id: GamePiece["id"], slot: GamePiece["slot"]) => void;
@@ -106,6 +107,22 @@ function strip() {
   };
   return nav;
 }
+/**
+ * Where a game's buttons stand along the foot of the view, a box for each row of them as it is seen: what the lines said
+ * over the view keep clear of. Buttons in the upper half are nowhere near those lines and are left out: a line can't
+ * stand above them. `rows` is each row's own box, which cuts off what is scrolled out of it, and its buttons'.
+ */
+export function gameButtonsAtFoot(rows: readonly { row: ViewBox; buttons: readonly ViewBox[] }[], tall: number): ViewBox[] {
+  return rows.flatMap(({ row, buttons }) => {
+    const seen = buttons.filter((b) => b.width > 0 && b.height > 0 && b.x < row.x + row.width && b.x + b.width > row.x && b.y < row.y + row.height && b.y + b.height > row.y);
+    if (!seen.length) return [];
+    const x = Math.max(row.x, Math.min(...seen.map((b) => b.x)));
+    const y = Math.max(row.y, Math.min(...seen.map((b) => b.y)));
+    const width = Math.min(row.x + row.width, Math.max(...seen.map((b) => b.x + b.width))) - x;
+    const height = Math.min(row.y + row.height, Math.max(...seen.map((b) => b.y + b.height))) - y;
+    return y > tall / 2 ? [{ x, y, width, height }] : [];
+  });
+}
 /** One optional presentation per local player. Call update on changes or a bounded clock. */
 export function createGameHud(layout: GameLayout, move?: Move) {
   const host = document.createElement("aside");
@@ -137,6 +154,11 @@ export function createGameHud(layout: GameLayout, move?: Move) {
   for (const event of ["pointerdown", "pointerup", "click", "mousedown", "touchstart", "touchend"])
     host.addEventListener(event, (e) => e.stopPropagation());
   document.body.append(host);
+  // A line said over the view never lies on a button of the game's: said as a `card`, which only those lines keep clear
+  // of, so what the visitor holds stays where it is. In a preview nothing is pressed.
+  const stopCover = move
+    ? () => {}
+    : addViewCover(() => (host.hidden ? [] : gameButtonsAtFoot(strips.map((n) => ({ row: n.getBoundingClientRect(), buttons: [...n.children].map((b) => b.getBoundingClientRect()) })), innerHeight)), "card");
   let panel: Mesh<PlaneGeometry, MeshBasicMaterial> | undefined,
     ctx: CanvasRenderingContext2D | undefined,
     signature = "";
@@ -145,6 +167,7 @@ export function createGameHud(layout: GameLayout, move?: Move) {
     if (panel) panel.visible = false;
   }
   function destroy() {
+    stopCover();
     host.remove();
     panel?.removeFromParent();
     panel?.material.map?.dispose();
