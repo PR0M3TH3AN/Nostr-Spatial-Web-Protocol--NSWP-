@@ -32,8 +32,8 @@ import { FORMAT } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
-import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Stuck, Today, Newer, Unsigned, Untabled } from "./sending.js";
-import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Stuck, Today, Newer, Unsigned, Untabled } from "./sending.js";
+import { earlierMayGo, allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
 import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
@@ -163,6 +163,8 @@ export class Cloud {
     const said = [...this.missed.values()].map((m) => (m === "allowance" ? (this.tookMore ? "full" as const : "today" as const) : m));
     return said.includes("full") ? "full" : said[0];
   }
+  /** How many bytes BitRelay said the account has there, while it is full. */
+  roomSize: number | undefined;
   /** Whether the last save stands in the place of an older one. */
   get inPlace() {
     return !!this.held;
@@ -183,6 +185,12 @@ export class Cloud {
   private isFull = false;
   /** What BitRelay took of this save. */
   private taken = new Set<string>();
+  /** An older version had made way before this save. */
+  private hadPlace = false;
+  /** It had, and still BitRelay took no more: that alone doesn't make enough room there. */
+  get inVain() {
+    return this.hadPlace && this.bitrelay === "full";
+  }
   /** Whether an older version makes room for the next save. */
   madeWay = false;
   private halted = new AbortController();
@@ -374,12 +382,13 @@ export class Cloud {
   /**
    * The owner said yes: these go, now and from here on by themselves. Only ones that were shown (`asked`, by their saves)
    * go now. First it is written down which they are, then they leave the list, and only later are their slots used.
-   * `full`: BitRelay is, so that one of the earlier days goes now where nothing else did.
+   * `full`: BitRelay is, at so many bytes if that is known, so that one of the earlier days goes now where nothing else did.
    */
-  async makeRoom(asked: ReadonlySet<string>, full = false) {
+  async makeRoom(asked: ReadonlySet<string>, full: boolean | number = false) {
     const before = await this.index(), going = this.older ? allThatMayGo(before, this.older, this.open()).filter((r) => asked.has(r.event!)) : [];
     if (!this.older) throw new Late("The list of older versions couldn't be read. Nothing was let go.");
-    this.isFull = full;
+    this.isFull = !!full;
+    if (typeof full === "number" && full > 1) this.roomSize = full;
     try {
       await this.release(before, going, true);
     } finally {
@@ -421,7 +430,7 @@ export class Cloud {
    */
   private async giveWay(all: Entry[], pieces: number, open: ReadonlySet<string>) {
     const { device } = this;
-    if (!this.older?.earlier || !device) return (this.madeWay = false);
+    if (!earlierMayGo(this.older, this.roomSize) || !device) return (this.madeWay = false);
     const waiting = (least: number) => this.older!.free.filter((f) => f.by === device.id && !this.wasUsed(f) && f.n >= least);
     // A world grows a little from save to save. For one piece more there may be room.
     const least = Math.max(1, pieces - 1);
@@ -472,7 +481,8 @@ export class Cloud {
       return {
         ...o,
         agreed: o.agreed || at,
-        earlier: o.earlier || (agreed ? at : 0),
+        // Agreed to while it is full: for a room of this size.
+        ...(agreed && this.isFull ? { earlier: at, room: this.roomSize ?? 1 } : { room: o.room && Math.max(o.room, this.roomSize ?? 0) }),
         full: this.isFull || this.bitrelay === "full" ? at : o.full,
         gone: [...[...go].filter((e) => !was(e)).map((event) => ({ event, at })), ...o.gone],
         free: [...mine, ...o.free.filter((f) => !bases.has(f.base))],
@@ -786,7 +796,10 @@ export class Cloud {
         this.missed.delete(e.id);
         this.taken.add(e.id);
         this.tookMore ||= [...this.missed.values()].includes("allowance");
-      } else if (said && saysFull(said)) this.missed.set(e.id, saysMine(said) ? "full" : "relay");
+      } else if (said && saysFull(said)) {
+        this.missed.set(e.id, saysMine(said) ? "full" : "relay");
+        this.roomSize = saysRoom(said) ?? this.roomSize;
+      }
       else if (said && saysAllowance(said)) this.missed.set(e.id, "allowance");
       else if (said && saysToday(said)) this.missed.set(e.id, "today");
     };
@@ -911,6 +924,7 @@ export class Cloud {
     note();
     this.told((this.going = { done: 0, of: parts.length }));
     const remote = await this.index();
+    this.hadPlace = !!this.older?.agreed && !!this.device && fitting(this.older, this.device.id, 1).some((f) => !this.wasUsed(f));
     const cached = withoutGone(living(known.filter((row) => row.event && row.address), this.marks), this.older);
     let all = merge(cached, remote);
     const conflict = remote.find((r) => r.world === world);
