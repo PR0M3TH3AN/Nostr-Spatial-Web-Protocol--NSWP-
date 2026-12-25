@@ -40,6 +40,13 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
           left:calc(50% - 188px);max-width:min(330px,calc(100vw - 700px));
         }
       }
+      /* A phone or a small window with a panel of the Forge open: below it where it is upright, beside it where it lies down. */
+      @media(max-width:940px){
+        :host([data-forge-panel]:not([data-bar])) .says:not(.sheet>*){bottom:max(12px,env(safe-area-inset-bottom))}
+      }
+      @media(min-width:621px) and (max-width:940px){
+        :host([data-forge-panel]:not([data-bar])) .says:not(.sheet>*){max-width:max(110px,calc(100vw - 510px))}
+      }
       /* In play: the notes stand in the middle, never on the game's buttons, and the newest is always whole. */
       :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){
         left:50%;right:auto;transform:translateX(-50%);max-width:min(440px,calc(100vw - 156px));

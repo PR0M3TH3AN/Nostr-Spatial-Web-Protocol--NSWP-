@@ -91,6 +91,9 @@ async function profile(mode) {
   });
   page.on("pageerror", (error) => errors.push(error.message));
   page.setDefaultTimeout(18000);
+  // On a phone every press is a finger's.
+  const pressed = Object.getPrototypeOf(page.locator("body")), click = profile.click ??= pressed.click;
+  pressed.click = mode === "mobile" ? pressed.tap : click;
   const load = async (path) => {
     await page.goto(origin + path);
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"]);

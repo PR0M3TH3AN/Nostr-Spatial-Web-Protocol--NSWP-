@@ -1,7 +1,8 @@
 // The Forge on a phone, in play: the game's Health and Stamina stand below the tools, upright and lying down, and no words
 // about keys or clicking stand anywhere. Signing in, "Signed in as …" stands below the tools. Every press is a finger's. No outside network.
+// With a panel of the Forge open one note is seen, and it lies on none of the panel's buttons, "Open as a copy" among them.
 // And the notes in play, on a phone and at a desk: the newest is whole, and none lies on a button of the game or on "Use".
-// node --import tsx trials/forge-phone-play.mjs [--vulkan] [--signed-in | --notes]     (after building the Forge; SHOTS=<folder>, DIST=<folder>)
+// node --import tsx trials/forge-phone-play.mjs [--vulkan] [--signed-in | --notes | --panels]     (after building the Forge; SHOTS=<folder>, DIST=<folder>)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -10,13 +11,14 @@ import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
-setTimeout(() => { console.error("forge-phone-play: over 5 minutes"); process.exit(2); }, 300000).unref();
+setTimeout(() => { console.error("forge-phone-play: over 7 minutes"); process.exit(2); }, 420000).unref();
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".svg": "image/svg+xml" };
 let bad = 0;
 const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : JSON.stringify(got)); if (!ok) bad++; };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+const panels = [["panel upright", { width: 390, height: 844 }], ["panel on a small phone", { width: 375, height: 667 }], ["panel lying down", { width: 667, height: 375 }]];
 try {
-  for (const [way, viewport] of (process.argv.includes("--signed-in") ? [["signed in", { width: 390, height: 844 }]] : [["desk", { width: 1280, height: 720 }], ["upright", { width: 390, height: 844 }], ["lying down", { width: 844, height: 390 }], ["signed in", { width: 390, height: 844 }]])) {
+  for (const [way, viewport] of (process.argv.includes("--panels") ? panels : process.argv.includes("--signed-in") ? [["signed in", { width: 390, height: 844 }]] : [["desk", { width: 1280, height: 720 }], ["upright", { width: 390, height: 844 }], ["lying down", { width: 844, height: 390 }], ["signed in", { width: 390, height: 844 }], ...(process.argv.includes("--notes") ? [] : panels)])) {
     const name = (words) => way + ": " + words, errors = [];
     const ctx = await browser.newContext({ viewport, ...(way === "desk" ? {} : { hasTouch: true, isMobile: true }), serviceWorkers: "block" });
     await ctx.route("**/*", (route) => {
@@ -67,6 +69,45 @@ try {
     const press = (b) => (way === "desk" ? b.click() : b.tap());
     if (await start.isVisible().catch(() => false)) await press(start);
     const tools = page.locator("aside", { has: page.getByRole("navigation", { name: "Editing tools" }) }).first(), game = page.getByRole("complementary", { name: "Game HUD" });
+    if (way.startsWith("panel ")) {
+      /** Three notes said over the open panel `label`: which are seen, and which of its buttons they lie on. */
+      const over = (label, last) => page.evaluate(async ([label, last]) => {
+        const panel = [...document.querySelectorAll("aside")].find((a) => a.getAttribute("aria-label") === label);
+        // At its end: there its last buttons are lowest.
+        for (const el of panel.shadowRoot.querySelectorAll("*")) if (el.scrollHeight > el.clientHeight + 4) el.scrollTop = el.scrollHeight;
+        for (const words of ["The first note.", "The second note.", last]) window.__nswpTest.controls.say(words);
+        await new Promise((r) => setTimeout(r, 900));
+        const box = (el) => el.getBoundingClientRect(), lies = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top, frame = box(panel);
+        const seen = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says .say")].filter((el) => box(el).height > 1);
+        const buttons = [...panel.shadowRoot.querySelectorAll("button,input")].filter((el) => box(el).height && lies(box(el), frame));
+        const at = (r) => [r.left, r.top, r.right, r.bottom].map(Math.round);
+        return { seen: seen.map((el) => [el.textContent, at(box(el))]), panel: at(frame), buttons: buttons.length, on: seen.flatMap((n) => buttons.filter((b) => lies(box(n), box(b))).map((b) => [b.textContent.slice(0, 40), at(box(b))])) };
+      }, [label, last]);
+      const LONG = "Your last change isn't kept in your account yet. Leave this page open until it is, please.";
+      const look = async (label, what) => {
+        for (const last of ["Saved.", LONG]) {
+          const got = await over(label, last), long = last === LONG ? "a long note, " : "";
+          check(name(what + ": " + long + "of three only the newest is seen"), got.seen.length === 1 && got.seen[0][0] === last, got);
+          check(name(what + ": " + long + "on none of its buttons"), got.buttons > 1 && !got.on.length, got);
+          if (shots) await page.screenshot({ path: join(shots, "phone-" + way.replaceAll(" ", "-") + "-" + what.replaceAll(" ", "-") + (long ? "-long" : "") + ".png") });
+        }
+      };
+      await press(tools.getByRole("button", { name: "HUD", exact: true }));
+      const inspector = page.getByLabel("Forge inspector"), worlds = page.getByLabel("Forge worlds", { exact: true });
+      await press(inspector.locator('[data-id="fg-hud-radio"]'));
+      await press(inspector.locator('[data-id="fg-hud-radio-messages"]'));
+      await look("Forge inspector", "Dialogue");
+      await press(inspector.getByRole("button", { name: "Close", exact: true }));
+      await page.evaluate(() => window.__nswpTest.controls.run("fg-as", "Island"));
+      await page.waitForFunction(() => Object.entries(localStorage).some(([k, t]) => k.endsWith("library") && t.includes("Island")), null, { timeout: 30000 });
+      await press(tools.getByRole("button", { name: "Worlds", exact: true }));
+      await press(worlds.getByRole("button", { name: /^Island ·/ }).first());
+      await worlds.getByRole("button", { name: "Open as a copy", exact: true }).waitFor({ timeout: 10000 });
+      await look("Forge worlds", "a world in My Worlds");
+      check(name("no page errors"), !errors.length, errors);
+      await ctx.close();
+      continue;
+    }
     await press(tools.getByRole("button", { name: "Explore", exact: true }));
     await game.getByText("Health").waitFor({ timeout: 30000 });
     await page.waitForTimeout(1200);

@@ -75,8 +75,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a shared world that its maker took down stays down** (`sites/forge/src/taken-down.ts`). Its old link says "Ada has taken this world down." with
   a way to other worlds, and it is gone from the lists, also where a relay still has the post. Only a deletion signed by the post's own author counts. If no
   relay answers within a second and a half, the world opens as before. Whoever made a copy finds it there, and strokes on a large shared world still open,
-  with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. The Forge has no
-  button for taking a world down yet. Not tried on a Quest.
+  with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. Not tried on
+  a Quest.
 - **Forge: the sculpting test always goes on to its crowded map.** The last line could still be being written down when the second map was asked for, and then
   the test ended after its first half without saying so. It waits for that now.
 - **The Forge: small strokes on ground that many strokes have shaped take far less work.** Open ground keeps, for each of its columns, what the older
@@ -113,7 +113,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   below them too, and lay over them before. Tried in a made-up phone.
 - **The Forge, while you play: the newest note is always seen whole.** When three came soon after each other, the newest was cut away and the
   oldest stood there, at a desk and on a phone. A phone shows one now, a desk two, clear of the game's buttons and of the prompt to use
-  something. A note of two lines on a phone lying down needs the kit's own half (NSWP pull request 2541).
+  something. With one of the Forge's panels open on a phone it stands below the panel, or beside it where the phone lies down.
 
 ## 0.183.0
 
