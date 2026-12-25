@@ -17,8 +17,16 @@ The orchestrator put four choices to them. The answer: **"Yes to all."**
 3. **A creator's public Home room,** apart from their private room.
 4. **What can be sold, in this order:** a world; items and skins; subscriptions, NPC directors and skills; materials and meshes.
 
-Still standing from [selling in its final form](selling-in-its-final-form.md): BitPortal is the seller and makers are payees, 8% on what BitPortal
+Still standing from [selling in its final form](selling-in-its-final-form.md): 8% on what BitPortal
 lists, a maker may offer a share to the world a thing was sold in, no share of a tip, ecash by default, try first in place of refunds.
+
+Decided the same evening ([in that plan's section 13](selling-in-its-final-form.md#13-what-the-owner-decided-2026-12-03)): the maker is the named
+seller and BitPortal the place; every app pays through BitLogin and BitUnlock; the buyer's wallet keeps the spare copy; 18 or older for
+anything with money, on the person's word; and in a new wallet Minibits comes first, with others to choose from and a ranked list below.
+
+**The least a shared sale can cost today:** the place's share has to be 20 sats or more (BitUnlock's charge is at least 10, and no single payment
+is under 10). At 8% that is a price of 250 sats, and BitUnlock's 1% is really 1% from 1,000 sats up. The seller's page says so before
+somebody types a lower price.
 
 ## What matters most: buying is clear
 

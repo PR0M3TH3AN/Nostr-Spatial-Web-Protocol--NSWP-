@@ -79,6 +79,10 @@ everything paid, gifted or invited, and BitGate stays the one thing that says "n
 
 ## 3. The platform
 
+> **Changed by the owner on 2026-12-24:** the maker is the named seller of their own work, and BitPortal is the place it is listed and
+> bought at. The 8% stays, as the place's share. Point 1 below, and every later line that calls BitPortal the seller, is read that way
+> ([section 13](#13-what-the-owner-decided-2026-12-03)).
+
 1. **BitPortal is the seller account. Makers are payees.** One account with BitUnlock, BitPortal's. A maker never has
    one. BitUnlock's fee comes out of BitPortal's part, at the sale, as its own slice: nobody is ever billed.
 2. **One published rate, on every sale of a thing BitPortal lists.** It pays for the checkout, the receipts,
@@ -474,6 +478,20 @@ options while someone is about to buy, it says which of them the thing is paid a
 theirs and the cost of it is plain.
 
 ## 13. What the owner decided (2026-12-03)
+
+**Changed by the owner on 2026-12-24** ("Yes, every app through BitLogin and BitUnlock.", and yes to the other three):
+
+- **The maker is the named seller of their own work,** on the listing, the purchase and the receipt. BitPortal, BitRoad or another
+  portal is named as the place. It stays a field that can be changed.
+- **Every app pays through BitLogin and BitUnlock.** BitLogin's wallet pays; BitUnlock divides, checks and gives the receipt, and holds no
+  money. No app gets payment code of its own; those that have some move over once a shared sale works from start to end, and only
+  mend theirs until then. Paying from another Lightning wallet stays possible where that works.
+- **The buyer's wallet keeps the spare copy of what it paid each person,** and sends it again when a piece got lost, while the wallet is open.
+  BitUnlock keeps none.
+- **18 or older for anything with money, on the person's word.** Asked once, before a wallet opens. Only "18 or over: yes" is
+  kept, on the person's device. Looking around is open to everybody, and nobody's sats are ever locked in by an answer.
+
+What it replaces below: "BitPortal as the one seller, makers as payees", as far as the seller's name goes.
 
 "I accept your recommendations", to section 8 as it stood after sections 9 to 12. With his own words where he gave
 them. Decided is not built: nothing here is built yet.
