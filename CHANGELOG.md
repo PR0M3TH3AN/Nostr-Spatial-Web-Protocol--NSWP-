@@ -22,6 +22,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **Forge, in a headset: a press just beside the map still draws** (`sites/forge/src/late-press.ts`). The line begins where the ray first lands on the map, if the
+  trigger is still held and went in less than a second before. "Point at the ground to sculpt it" comes only if it never lands. A press that crossed a
+  menu begins nothing, and a sign, a light or a model still needs a press on the map itself. Not yet tried on a Quest.
 
 ## 0.183.0
 

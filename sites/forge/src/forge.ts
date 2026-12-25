@@ -59,6 +59,7 @@ import {physical,flowPoints} from "./voxel/flow.js";
 import { pullAt, pulledProfile, pulledRadius, pulledStrength, reaches } from "./brush-reach.js";
 import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
+import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
 import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
@@ -351,6 +352,12 @@ export class Forge {
   }
   get editing() {
     return this.elevation.paintingRegion || !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
+  }
+  /** A line is drawn on the map with what is chosen. What one press puts down or picks isn't: at the map's edge nobody meant it. */
+  private get drawsOnMap() {
+    const b = this.blockout;
+    return this.view.active && !this.view.landing && !this.elevation.open && !this.placing && !this.pen.enabled && !this.bench?.active &&
+      (b.tool ? !b.rockMode && !b.pickingRoad && ["land", "plant", "path", "wall"].includes(b.tool) : this.mode !== "off");
   }
   private readonly changes: ({at:number;mend:true;before:Recipe;after:Recipe} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
@@ -1171,6 +1178,7 @@ export class Forge {
   private readonly upper = [false, false];
   /** Whether each hand's trigger was down last frame: a stroke begins, or is refused, as it goes down. */
   private readonly triggerWas = [false, false];
+  private readonly late = new LatePress();
   /** The last press the Forge would not make a stroke of, and why (said to the visitor), and how many. */
   private refused: { why: string; n: number } = { why: "", n: 0 };
   readonly stats = {
@@ -3911,6 +3919,7 @@ export class Forge {
     this.bench?.edit.end(-1-i,true);
     if (this.hand === i) this.cancel();
     this.view.reset();
+    this.late.drop(i);
     this.triggerWas[i] = false;
     this.upper[i] = false;
   }
@@ -3978,6 +3987,7 @@ export class Forge {
     const x = this.renderer?.xr;
     if (!x?.isPresenting) {
       this.offeredPalette = false;
+      this.late.drop();
       if (typeof this.hand === "number") this.cancel();
       if (this.grabbing) {
         this.view.reset();
@@ -4001,6 +4011,7 @@ export class Forge {
     if (blocked || grabbing || movingPart) {
       this.bench?.edit.end(undefined,true);
       this.cancel();
+      this.late.drop();
       this.brush.visible = false;
       for (let i = 0; i < 2; i++) {
         this.triggerWas[i] = !!this.pressing(this.hands[i])?.[0]?.pressed;
@@ -4042,16 +4053,18 @@ export class Forge {
       if (press === "undo") void this.undo();
       this.upper[i] = up;
       const c = x.getController(i);
-      if (c.visible && (palette || (held && !this.triggerWas[i])) && this.kit.editorRayBlocked?.(i)) {
+      if (c.visible && (palette || (held && !this.triggerWas[i]) || this.late.waits(i)) && this.kit.editorRayBlocked?.(i)) {
         // End at the last valid point. Never join two strokes across the UI,
         // or start a new one by dragging off a slider with the trigger down.
         if (this.hand === i) void this.end();
         this.bench?.edit.end(-1-i,true);
+        this.late.drop(i);
         this.triggerWas[i] = held;
         overPalette = true;
         continue;
       }
       if (this.hand === i && !c.visible) this.cancel();
+      if (!c.visible || this.hand !== undefined || !this.drawsOnMap) this.late.drop(i);
       c.getWorldPosition(o);
       c.getWorldQuaternion(q);
       if (this.bench?.active) {
@@ -4089,8 +4102,13 @@ export class Forge {
         return;
       } else if (pressed && this.editing) {
         this.view.stopArrival();
-        if (!at) this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
+        if (!at && this.drawsOnMap && this.hand === undefined) this.late.miss(i, performance.now());
+        else if (!at) this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
         else this.begin(at, i);
+      } else {
+        const came = this.late.look(i, held, !!at, performance.now());
+        if (came === "begin") this.begin(at!, i);
+        else if (came) this.refuse("Point at the ground to sculpt it: that is sky, or too far away.");
       }
     }
     if (aimed || !palette || !overPalette || !this.resizable()) this.showBrush(aimed);
