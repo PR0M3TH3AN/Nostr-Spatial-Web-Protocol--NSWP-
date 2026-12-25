@@ -4993,7 +4993,7 @@ async function worldTrials() {
     check(
       "second browser: sees headset save with no local library",
       tile && (await tab.ev(() => !Object.keys(localStorage).some((k) => k.endsWith(":library")))),
-      await status(tab),
+      [await status(tab), tile ? "listed" : "not listed within 5 s", await tab.ev(() => Object.keys(localStorage).filter((k) => k.endsWith(":library")))],
     );
     await tab.ev(() => window.__nswpTest.controls.run("fg-tile-0"));
     await tab.ev(() => window.__nswpTest.controls.run("fg-open"));

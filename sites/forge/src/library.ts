@@ -313,6 +313,7 @@ export class Library {
     return "body" in this.store?this.store.body(key):this.store.getItem(key);
   }
   // Keep an unnamed autosave reachable before the next drawing moves the last pointer.
+  /** A drawing that nobody saved gets its place in the list. Bare ground doesn't, as an address or a sample makes it: nobody built it. */
   async recoverDraft(current?:string|null) {
     const root=this.store.getItem(this.prefix+"last");
     if(!root || root===current || !isHex64(root) || this.list().some(r=>r.root===root))return;
@@ -320,7 +321,7 @@ export class Library {
     if(!text)return;
     const recipe=checked(JSON.parse(text));
     if(await stateRoot(recipe)!==root) throw Error("Draft does not match its hash.");
-    if(untouched(recipe))return;
+    if(untouched(recipe) || (!recipe.edits.length && !recipe.studio && !begunAt(this.store.getItem(this.prefix+"begun"),root)))return;
     if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:dayName(begunAt(this.store.getItem(this.prefix+"begun"),root)??Date.now(),(name)=>this.list().some(r=>r.name===name)),date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
   }
   private async found(info: Pick<Entry, "world" | "root">) {
