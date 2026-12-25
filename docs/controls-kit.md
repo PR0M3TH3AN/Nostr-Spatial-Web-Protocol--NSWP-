@@ -2106,6 +2106,13 @@ addBagControls(controls, {
   wear it. Their sign-in address is still asked whether they have it, and
   someone who does holds and wears it as ever. `settled(thing)` waits for that
   answer. A world that passes the Bag no `selling` gets this from the kit.
+- **Not known whether they have it** (`waits`, on `not-here` and
+  `not-known`). `sign-in`: nobody is signed in. `again`: their sign-in
+  address gave no answer, which is never taken for a no, and it is asked
+  again by itself (`ASK_AGAIN_MS`). `press`: none came each time, and it is
+  asked when they press Hold, Wear or "Check again". `SALE_WAITS` has the
+  words. `settled(thing)` is false meanwhile, so what they arrived wearing
+  waits, and goes on when the answer comes.
 
   ```ts
   const selling = createSelling({ note: (thing) => items.note(thing), signer: () => (me() ? worldSigner() : null), me });
