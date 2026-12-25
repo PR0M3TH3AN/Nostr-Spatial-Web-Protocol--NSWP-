@@ -107,6 +107,32 @@ describe("bitblocks-ice", () => {
     expect(cf.asked).toEqual([]);
   });
 
+  it("is for COMBATRIG's two addresses too, and for no other name like them", async () => {
+    const cf = cloudflare({ usedGB: 10 });
+    for (const origin of ["https://combatrig.net", "https://www.combatrig.net"]) {
+      expect(allowedOrigin(origin), origin).toBe(true);
+      const res = await handle(ask({ origin }), ENV, { fetcher: cf.fetcher, now: NOW });
+      expect([res.status, res.headers.get("access-control-allow-origin")], origin).toEqual([200, origin]);
+      expect((await body(res)).iceServers.some((s) => s.username), origin).toBe(true);
+      const pre = await handle(ask({ origin, method: "OPTIONS" }), ENV, { fetcher: cf.fetcher, now: NOW });
+      expect([pre.status, pre.headers.get("access-control-allow-origin")], origin).toEqual([204, origin]);
+    }
+    cf.asked.length = 0;
+    const others = [
+      "http://combatrig.net", "http://www.combatrig.net", "https://combatrig.net.example.com", "https://www.combatrig.net.example.com",
+      "https://evilcombatrig.net", "https://play.combatrig.net", "https://www.www.combatrig.net", "https://combatrigxnet", "https://wwwxcombatrig.net",
+      "https://combatrig.net:8443", "https://combatrig.net/", "https://combatrig.network", "https://a-stranger.example",
+    ];
+    for (const origin of others) {
+      expect(allowedOrigin(origin), origin).toBe(false);
+      const refused = await handle(ask({ origin }), ENV, { fetcher: cf.fetcher, now: NOW });
+      expect([refused.status, refused.headers.get("access-control-allow-origin")], origin).toEqual([403, null]);
+      expect((await body(refused)).error).toBe("only for bitportal.network, bitblocks.network and combatrig.net");
+    }
+    // Not one of them made the service ask Cloudflare for anything.
+    expect(cf.asked).toEqual([]);
+  });
+
   it("lets one address ask so many times a minute, and no more", async () => {
     const cf = cloudflare({ usedGB: 10 });
     const statuses: number[] = [];

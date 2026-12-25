@@ -27,7 +27,7 @@ import {
   type NostrEvent,
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
-import { covers, holds, MADE_FORMAT, numberOf, type Made } from "./lasting-table.js";
+import { covers, holds, numberOf, type Made } from "./lasting-table.js";
 import { FORMAT } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
 import { streamed } from "./streamed.js";
@@ -1086,11 +1086,13 @@ export class Cloud {
     }
     const o = JSON.parse((await this.opened(e)).data);
     if (o?.format !== "forge-chunks/1" || typeof o.first !== "string") return "newer";
-    const start = await beginning(o.first).catch(() => "");
-    const at = /"recipe":\{(?:"schema":"[^"]*",)?(?:"format":(\d+))?/.exec(start), format = Number(at?.[1] ?? 0);
+    // The table is told by its own word, never by the recipe's format: a world without one can need a later format too.
+    // A name can't look like either, because its quotes are written with a backslash.
+    const table = /^\{"format":"[^"]*","table":(\d+),/, recipe = /"recipe":\{"schema":"[^"]*",(?:"format":(\d+),|"[^f])/;
+    const start = await beginning(o.first, (s) => table.test(s) || recipe.test(s)).catch(() => ""), made = table.exec(start), at = made ?? recipe.exec(start);
     // Not to be made out: then it isn't said that there is none.
     if (!at) return "there";
-    return format > FORMAT ? "newer" : format >= MADE_FORMAT ? "there" : "none";
+    return Number(at[1] ?? 0) > FORMAT ? "newer" : made ? "there" : "none";
   }
   /** What stands at two of the account's addresses, with one question. */
   private async tops(a: string, b: string): Promise<(NostrEvent | undefined)[]> {

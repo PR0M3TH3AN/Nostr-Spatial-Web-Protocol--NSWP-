@@ -20,6 +20,44 @@ The orchestrator put four choices to them. The answer: **"Yes to all."**
 Still standing from [selling in its final form](selling-in-its-final-form.md): BitPortal is the seller and makers are payees, 8% on what BitPortal
 lists, a maker may offer a share to the world a thing was sold in, no share of a tip, ecash by default, try first in place of refunds.
 
+## What matters most: buying is clear
+
+**The owner, 24 December 2026:** "The UI/UX for all things purchaseable is the most important thing. Knowing when something is paid, how to pay
+for it, when you have succesful paid for something and where you know where is goes and how it can be used after you own it."
+
+So every kind of thing, in BitRoad, in BitPortal, in a world and in the Forge, on a computer, on a phone and in VR, answers five questions without
+the person having to look for the answer:
+
+| | The person asks | What they see |
+|---|---|---|
+| 1 | Does this cost something? | The price on the thing itself, before they touch it or walk in. Free things look free. The same sign everywhere |
+| 2 | How do I pay? | One Buy button; then the whole price, what they have, what is missing and how to add it. They come back to the same place |
+| 3 | Did it work? | "It's yours", at once, seen and heard, and felt in VR. While it isn't certain: that it isn't, whether sats have left, and that they shouldn't press again |
+| 4 | Where did it go? | Named in the same moment, with a button that goes there: worn, in the Bag, a door that is now open. Always in "Yours", on every device |
+| 5 | What can I do with it? | The next step as a button: "Wear it", "Go in", "Hold it", "Use it in the Forge". How long it lasts, and where it works and where it doesn't |
+
+**A kind of thing goes on sale only when all five are answered for it,** and somebody new has bought one on a phone and in VR without help.
+Not enough sats, a payment that waits, a second press, a closed page and a second device are part of the design, not left for later.
+
+### Checkout in VR, and the wallet in the same tab
+
+**The owner, the same day:** "Our in, tab bitlogin wallet is going to be really important. Checkout in VR should be as easy if not more easy than
+real life."
+
+In a shop you take a thing, hold out your card, and it's yours. So in VR, for somebody signed in with sats:
+
+- **Two presses:** Buy on the thing, then Pay with the whole price in sight. The thing is in the hand, or the door is open, as soon as the sale is certain.
+- **Nothing else:** no leaving VR, no typing, no code to scan, no second window, nothing drawn far from the thing.
+- **At any time** the wallet opens in the same tab, flat and in VR, with the balance and what was bought last.
+- **Too few sats** is solved there as well: the missing sum is filled in, and the person comes back to the same thing.
+- **Safe without getting in the way:** the price is what the seller signed, the person's limit holds, nobody pays twice, and the phone says
+  what was bought. Whoever chose "Step out to BitLogin each time" gets that, with one press out and one back.
+
+**Today** the kit draws paying in VR from what BitLogin hands it, where the person chose "Use BitLogin inside VR". Still missing: a price shared between several people is refused
+in VR, too few sats ends with "Add sats, then ask again", and no real purchase in a headset is on record. The first is part of step 2 below.
+
+**Measured on a Quest:** presses, and seconds from Buy to holding the thing. The goal is two presses and under five seconds at one mint.
+
 ## One way to sell, whatever is sold
 
 One signed listing, one Buy button, one receipt, one "Yours", one place where a maker sees sales. A new kind of thing adds only what its
@@ -36,6 +74,8 @@ your own worlds, and the page says so before the buyer pays.
 - **On its walls:** their doors, their things for sale, a tip jar, their name and picture. They move, add and take away. Nothing is public before
   they have seen it and pressed Publish, and it can be taken down again.
 - **It has an address** to share, and people reach it from the creator's name in any world, in BitRoad and in search.
+- **Its address is home.bitblocks.network** (the owner, 2026-12-24: "Yes that's fine for a starter home"), apart from the page where people's sign-in and
+  private room are kept.
 - **It is a kind 37302 layout** ([NSWP-07](../../protocol/07-homes.md)) with a name of its own, so the private room's layout is never the one
   published. In VR as well as on a phone. Later it can be a world built in the Forge.
 
