@@ -253,6 +253,51 @@ describe("a paid thing, to a visitor", () => {
       }
     });
 
+    it("its page closed: still checking while the receipt is looked for, however often the row is drawn, and no press buys", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        for (const how of ["yours", "not paid", "unknown", "another account"] as const) {
+          let hear: (a: BuyAnswer) => void = () => {};
+          let found: (e: NostrEvent | null) => void = () => {};
+          let me = ME;
+          let haves = 0;
+          let buys = 0;
+          const signer = {
+            pubkey: ME,
+            state: "unlocked",
+            // The first is the row's own question, answered with none; the one after the closed page hangs.
+            have: () => (haves++ === 0 ? Promise.resolve(null) : new Promise((ok) => (found = (e) => ok(e ? { event: e, proof: null } : null)))),
+            buy: async () => null,
+            buyAnswer: async () => (buys++, { is: "unanswered", later: new Promise((ok) => (hear = ok)) }),
+          } as unknown as SellingSigner;
+          const s = createSelling({ open: true, note: () => hatNote(true), signer: () => signer, me: () => me, issuers, now: () => T + 10 });
+          s.answer(HAT);
+          await vi.advanceTimersByTimeAsync(0);
+          const buying = s.buy(HAT);
+          const drawn: unknown[] = [];
+          s.onChange(() => drawn.push(s.answer(HAT)));
+          await vi.advanceTimersByTimeAsync(CLOSED_WORD_MS + 5000);
+          expect(haves, how).toBe(2);
+          expect(s.answer(HAT), how).toMatchObject({ is: "for-sale", closed: "checking" });
+          expect(await s.buy(HAT), how).toEqual({ ok: false, said: CHECKING_PAID });
+          if (how === "not paid") hear({ is: "declined" });
+          if (how === "another account") me = getPublicKey(key("someone else"));
+          await vi.advanceTimersByTimeAsync(0);
+          found(how === "yours" ? receiptFor(ME) : null);
+          const done = await buying;
+          expect(done.said, how).toMatch({ yours: /is yours/, "not paid": /^Not paid\.$/, unknown: /^We don't know yet\./, "another account": /didn't|heard|know/i }[how]);
+          me = ME;
+          expect(s.answer(HAT), how).toMatchObject(how === "yours" ? { is: "yours" } : { is: "for-sale", ...(how === "not paid" ? {} : { closed: "unknown" }) });
+          if (how === "not paid") expect(s.answer(HAT)).not.toHaveProperty("closed");
+          // Nothing was ever drawn as for sale again before it was known how it ended.
+          if (how === "yours" || how === "unknown") expect(drawn.filter((d) => (d as { is: string }).is === "for-sale" && !(d as { closed?: string }).closed), how).toEqual([]);
+          expect(buys, how).toBe(1);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("gives up the looking with what to do, and says nothing of it to another account or after a newer Buy", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {

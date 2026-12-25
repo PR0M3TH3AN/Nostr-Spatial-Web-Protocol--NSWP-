@@ -15635,10 +15635,11 @@ ${e.o.says}`;
   var CHECKING_PAID = "Checking whether anything was paid\u2026";
   var NOT_PAID = "Not paid.";
   var CLOSED_WORD_MS = 3e3;
+  var certain = (a) => !a || a.is === "unanswered" || a.is === "refused" && !a.words ? null : a;
   var closedWord = (later) => new Promise((done) => {
     setTimeout(() => done(null), CLOSED_WORD_MS);
     void later.then(
-      (a) => done(a.is === "unanswered" || a.is === "refused" && !a.words ? null : a),
+      (a) => done(certain(a)),
       () => done(null)
     );
   });
@@ -76287,22 +76288,31 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           unsure.set(k, "checking");
           changed();
           meanwhile?.(CHECKING_PAID);
+          let heard = null;
+          void later.then((a) => heard = a, () => {
+          });
           answer = await closedWord(later) ?? answer;
-          unsure.delete(k);
-          if (key(thing) !== k) return { ok: false, said: UNSURE };
-          if (answer.is === "declined") {
-            changed();
-            return { ok: false, said: NOT_PAID };
-          }
-          if (answer.is === "unanswered") {
+          if (answer.is === "unanswered" && key(thing) === k) {
             const got = await signer.have(thing).catch(() => null) ?? null;
             if (key(thing) === k && got && check2(thing, got.event)) {
               keep7(k, got);
               return { ok: true, said: `${sale.name} is yours, in every world.` };
             }
-            return { ok: false, said: paymentClosed(sale.sats), later: afterClosed(thing, k, sale.name, later) };
+            answer = certain(heard) ?? answer;
           }
-          changed();
+          if (answer.is === "declined") {
+            unsure.delete(k);
+            changed();
+            return { ok: false, said: NOT_PAID };
+          }
+          if (key(thing) !== k) {
+            unsure.set(k, "unknown");
+            changed();
+            return { ok: false, said: UNSURE };
+          }
+          if (answer.is === "unanswered") return { ok: false, said: paymentClosed(sale.sats), later: afterClosed(thing, k, sale.name, later) };
+          unsure.delete(k);
+          if (answer.is === "refused") changed();
         }
         if (answer.is === "bought" && check2(thing, answer.event)) {
           keep7(k, answer);

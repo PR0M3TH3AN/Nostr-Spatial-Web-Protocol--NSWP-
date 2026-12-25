@@ -32,12 +32,15 @@ export const CHECKING_PAID = "Checking whether anything was paid…";
 export const NOT_PAID = "Not paid.";
 /** How long its word is waited for before a visitor is told that nobody knows. It still counts after that. */
 export const CLOSED_WORD_MS = 3000;
+/** An answer that says how a payment ended; null where it leaves that open. */
+export const certain = <A extends { readonly is: string; readonly words?: string | null }>(a: A | null): A | null =>
+  !a || a.is === "unanswered" || (a.is === "refused" && !a.words) ? null : a;
 /** What their sign-in address says within that time of a payment whose page was closed; null where that is nothing certain. */
 export const closedWord = <A extends { readonly is: string; readonly words?: string | null }>(later: Promise<A>): Promise<A | null> =>
   new Promise((done) => {
     setTimeout(() => done(null), CLOSED_WORD_MS);
     void later.then(
-      (a) => done(a.is === "unanswered" || (a.is === "refused" && !a.words) ? null : a),
+      (a) => done(certain(a)),
       () => done(null),
     );
   });

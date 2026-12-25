@@ -14,7 +14,7 @@
  * moves money or holds a key.
  */
 import { readReceipt, readThingForSale, SELLING_OPEN, type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
-import { CHECKING_PAID, closedWord, NO_RECEIPT_YET, NOT_PAID, paymentClosed } from "./pay-answer.js";
+import { certain, CHECKING_PAID, closedWord, NO_RECEIPT_YET, NOT_PAID, paymentClosed } from "./pay-answer.js";
 import type { BuyAnswer } from "./signer.js";
 
 /**
@@ -257,23 +257,34 @@ export function createSelling(o: SellingOptions): Selling {
         unsure.set(k, "checking");
         changed();
         meanwhile?.(CHECKING_PAID);
+        let heard: BuyAnswer | null = null;
+        void later.then((a) => (heard = a), () => {});
         answer = (await closedWord(later)) ?? answer;
-        unsure.delete(k);
-        if (key(thing) !== k) return { ok: false, said: UNSURE };
-        if (answer.is === "declined") {
-          changed();
-          return { ok: false, said: NOT_PAID };
-        }
-        if (answer.is === "unanswered") {
-          // No word of it: whether they hold it already, before saying that nobody knows.
+        if (answer.is === "unanswered" && key(thing) === k) {
+          // No word of it: whether they hold it already, before saying that nobody knows. Still "checking" meanwhile, so
+          // that nothing offers it again; a word that comes while it is looked for counts too.
           const got = (await signer.have(thing).catch(() => null)) ?? null;
           if (key(thing) === k && got && check(thing, got.event)) {
             keep(k, got);
             return { ok: true, said: `${sale.name} is yours, in every world.` };
           }
-          return { ok: false, said: paymentClosed(sale.sats), later: afterClosed(thing, k, sale.name, later) };
+          answer = certain(heard as BuyAnswer | null) ?? answer;
         }
-        changed();
+        if (answer.is === "declined") {
+          unsure.delete(k);
+          changed();
+          return { ok: false, said: NOT_PAID };
+        }
+        if (key(thing) !== k) {
+          // Another account now: whoever comes back to this one is told that it isn't known, and may look.
+          unsure.set(k, "unknown");
+          changed();
+          return { ok: false, said: UNSURE };
+        }
+        if (answer.is === "unanswered") return { ok: false, said: paymentClosed(sale.sats), later: afterClosed(thing, k, sale.name, later) };
+        // Known now: what follows says which, and draws it.
+        unsure.delete(k);
+        if (answer.is === "refused") changed();
       }
       if (answer.is === "bought" && check(thing, answer.event)) {
         keep(k, answer);
