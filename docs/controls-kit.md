@@ -821,8 +821,9 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
 - **The question, in a headset** (`{ is: "pay", asks }`): beside the thing, in that address's own words and sums, and nothing of it
   from the thing's sign. `buyQuestion(confirm)` makes `asks` from what the address sent: whom they pay ("Sold by Ada", or the
   start and end of the seller's key where there is no name), both sums where part is paid already, and any warning. It gives null
-  for what the card can't say whole: leave that to the menu. It lasts a minute; then the card says "Time ran out. Nothing was paid."
-  and the page hears "ran-out". **On a flat screen the card ends at "Buy":** the question stands on the address's own page, and the card
+  for what the card can't say whole: leave that to the menu. Show it as it arrives: it lasts 55 seconds from there, five less than that
+  address waits, and then the card says "Time ran out. Nothing was paid." and the page hears "ran-out". Each question is put once: after
+  a yes, a no or its time the card doesn't show it again (`asks.id`), and an answer to a second yes would say nothing about the first. **On a flat screen the card ends at "Buy":** the question stands on the address's own page, and the card
   says "BitLogin is asking" (`{ is: "asking", who: "BitLogin" }`; a `pay` shown there becomes that). "reopen", its "Open BitLogin
   again", brings that page back in front of a window somebody lost behind the world. "no" is a real no: tell that address, so that it
   stops asking. Where it is closed without an answer and says that nothing was paid, show `{ is: "sale", unpaid: true }`: the price
@@ -846,13 +847,17 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
   page is in front: they may still be at the sign-in address's.
 - **Somebody who has walked on** gets a line in place of the card: `card.tell("Paper lantern is yours. It's on its stand.", { good: true })`,
   in large letters, heard and felt as "It's yours" is. `{ buzz: true }` only buzzes, for "10 seconds left" of a try.
-- **After "Pay" the card says only what is true.** With no answer that is `{ is: "no-answer" }`, "We don't know yet": it has "Look again"
-  and never a "Buy", which could make a second payment. `sent` is what they paid now, where part was paid before; `looks: true` adds
-  "We keep looking. You can walk on.", only where your page does look again by itself. It never goes by itself: remember it at the thing, say it
+- **After "Pay" the card says only what is true.** With no answer, or a refusal other than `declined`, that is `{ is: "no-answer" }`, "We don't
+  know yet": it has "Look again" and never a "Buy", which could make a second payment. `sent` is what they paid now, where part was paid
+  before. `said: { who: "BitLogin", words }` shows what that address said of it, whole: never read those words by program. `looks: true` adds
+  "We keep looking. You can walk on.", only where your page does look again by itself. "look" is the press: ask first whether they have
+  it, and only then go on with the order there is. No receipt found doesn't mean that nothing was paid. It never goes by itself: remember it at the thing, say it
   on its sign, and open the card there with it until it is known, also when they closed it and came back. "Not paid. Your sats are
-  still yours." (`not-paid`), with a "Buy", is for the sign-in address's certain word alone, never for a time that ran out.
+  still yours." (`not-paid`), with a "Buy", is for the sign-in address's certain word alone (`why: "declined"`), never for a time that ran out.
+  In a headset only two things are certain: the card's own no, and that it never sent a yes.
 - **A tip is the same card:** give the thing `tip: { to: "Ada", sats: 100 }` once a sum is chosen, and each card says "A tip for Ada ·
-  100 sats". Don't show the three sums again before it is known whether the last tip went.
+  100 sats". Whether a tip went can't be asked later. Without an answer the card says "Check your wallet before you send them again.", with
+  "Send again", the press "again": show the sums then, and not before. Who sees who sent it, only that address knows: say nothing of it.
 - **A thing they try** (`{ is: "trying", left, of, safe }`): `presence.holdOwn(thing, how, { back: true })` gives back what they held as the
   try ends, and its `before` says what that is, for the card's "Your paper lantern is safe. You get it back after."
 - **The menu's own lines wait** (`hush: () => controls.holdSays()`) from "Buy" until "It's yours" has gone, and are said then. What

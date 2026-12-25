@@ -59,6 +59,8 @@ export interface BuyThing {
  * sign or its note. Where part is paid already it says both sums, in `total` and `lines`.
  */
 export interface BuyQuestion {
+  /** Its own id, as the sign-in address made it. One answer each: a question that was answered or ran out is never put again. */
+  id?: string;
   /** Who asks: "BitLogin". */
   who: string;
   title: string;
@@ -66,7 +68,7 @@ export interface BuyQuestion {
   about?: string;
   /** What that address warns of: never left out, and never cut. */
   warning?: string;
-  /** "You pay 900 sats". */
+  /** "You pay 900 sats": what is still to pay. */
   total: string;
   /** "and at most 10 to send it". */
   lines?: readonly string[];
@@ -89,7 +91,7 @@ export function buyQuestion(c: VrConfirm, who = "BitLogin"): BuyQuestion | null 
     ...(days ? [`for ${days} ${days === 1 ? "day" : "days"}`] : []),
     ...(c.service ? [`through ${c.service}`] : []),
   ];
-  return { who, title: c.title ?? "Buy this", ...(seller ? { about: `Sold by ${seller}` } : {}), ...(c.warning ? { warning: c.warning } : {}), total: `You pay ${buySats(c.sats)}`, lines, yes: `Pay ${buySats(c.sats)}`, no: "Don't buy" };
+  return { id: c.confirm, who, title: c.title ?? "Buy this", ...(seller ? { about: `Sold by ${seller}` } : {}), ...(c.warning ? { warning: c.warning } : {}), total: `You pay ${buySats(c.sats)}`, lines, yes: `Pay ${buySats(c.sats)}`, no: "Don't buy" };
 }
 
 export type BuyShow =
@@ -121,13 +123,14 @@ export type BuyShow =
   /** Theirs from before. */
   | { is: "owned"; keeps: string; does?: string }
   /**
-   * Nobody knows whether it was paid. This stands at the thing until it is known, also when they closed it or walked on
-   * and come back: never "sale" meanwhile, whose "Buy" could make a second order. `sent`: what they pressed Pay for,
-   * where that isn't the whole price. `looks`: only where the page goes on looking by itself.
+   * A yes was given, and nobody knows whether it was paid. This stands at the thing until it is known, also when they
+   * closed it or walked on and come back: never "sale" meanwhile, whose "Buy" could make a second order. `sent`: what they
+   * pressed Pay for, where that isn't the whole price. `looks`: only where the page goes on looking by itself. `said`: what
+   * the sign-in address said of it, shown whole; for the person to read, never for a program. A tip can't be looked for.
    */
-  | { is: "no-answer"; sent?: string; looks?: true }
+  | { is: "no-answer"; sent?: string; looks?: true; said?: { who: string; words: string } }
   | { is: "looking" }
-  /** Certainly not paid: the sign-in address said so. Never after a time that ran out. */
+  /** Certainly not paid: the sign-in address answered `declined`. Never after a yes, or a time that ran out. */
   | { is: "not-paid" }
   | { is: "paused" }
   /** Dearer than they let themselves pay in VR. */
@@ -140,9 +143,10 @@ export type BuyShow =
  * What was pressed. "buy": look for an order they began before, then have the sign-in address ask. "buy-again", after
  * "Not paid": go on with the order there is, never a new one. "pay" comes only from that address's own question. "no" is
  * a no to it, also from the card that says it is asking on a page of its own; "reopen" is the way back to that page.
- * "where": open the place it is in. "ran-out" and, after "It's yours", "close" also come by themselves.
+ * "look": first whether they have it, and only then go on with the order there is. "again": a tip nobody knows of, and they
+ * want to send one again: the sums. "where": open the place it is in. "ran-out" and, after "It's yours", "close" also come by themselves.
  */
-export type BuyPress = "ran-out" | "try" | "buy" | "buy-again" | "stop" | "pay" | "no" | "close" | "use" | "where" | "look" | "flat" | "reopen" | "walk-on" | `sum-${number}`;
+export type BuyPress = "ran-out" | "try" | "buy" | "buy-again" | "stop" | "pay" | "no" | "close" | "use" | "where" | "look" | "again" | "flat" | "reopen" | "walk-on" | `sum-${number}`;
 
 type BuyTone = "accent" | "good" | "wait" | "calm" | "asks";
 export interface BuyButton {
@@ -213,9 +217,10 @@ export function buyCardSpec(t: BuyThing, show: BuyShow, pretend = false): BuyCar
         "calm",
         title("We don't know yet", true),
         soft(priced),
-        text(t.tip ? `We can't see yet whether your ${buySats(t.tip.sats)} went to ${t.tip.to}. Don't send them again.` : `You pressed Pay, but we can't see yet whether your ${show.sent ?? t.price} went. Don't pay again. If they went, it's yours.`),
-        ...(show.looks ? [soft("We keep looking. You can walk on.")] : []),
-        row(b("close", "Close"), b("look", "Look again", { main: true })),
+        text(t.tip ? `We can't see whether your ${buySats(t.tip.sats)} went to ${t.tip.to}. Check your wallet before you send them again.` : `You pressed Pay, but we can't see yet whether your ${show.sent ?? t.price} went. Don't pay again. If they went, it's yours.`),
+        ...(show.said ? [{ ...soft(`${show.said.who} says: ${show.said.words}`), whole: true } as BuyPart] : []),
+        ...(show.looks && !t.tip ? [soft("We keep looking. You can walk on.")] : []),
+        t.tip ? row(b("again", "Send again"), b("close", "Close", { main: true })) : row(b("close", "Close"), b("look", "Look again", { main: true })),
       );
     case "looking":
       return card("calm", title("Looking…", true), soft(priced), text("One moment."), row(b("close", "Close")));
@@ -244,7 +249,7 @@ export const BUY_CARD = {
   /** Canvas pixels to one of these. */
   scale: 2.5,
   /** The most it can be high: its canvas. */
-  tallest: 540,
+  tallest: 600,
   /** The most lines a name, a text and a small line may take: a longer one ends with "…". A sum to pay is never cut. */
   lines: { title: 2, text: 4, small: 2, total: Infinity },
   size: { title: 27, total: 25, text: 19, small: 17, price: 24, button: 19 },
@@ -263,8 +268,11 @@ export const BUY_CARD = {
   view: 40,
   /** The same for the menu on the arm: so near the eyes, its middle is far to the side of where the head points. */
   viewWorn: 50,
-  /** How long the question can be answered, and how long "It's yours" stays once seen, in milliseconds. */
-  lasts: 60_000,
+  /**
+   * How long the question can be answered, and how long "It's yours" stays once seen, in milliseconds. The sign-in address
+   * waits sixty seconds: the card is over before it, so that no yes comes too late to be sure of.
+   */
+  lasts: 55_000,
   stays: 6000,
   /** Metres: further than this from where they stood as it became theirs, they have gone on. */
   steps: 1,
@@ -689,6 +697,25 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
     }
   };
 
+  // ---- one answer to each question, and one time for it, wherever it stands
+  const put = new Map<string, { until: number; over: boolean }>();
+  /** Until when it can be answered: from when it first came, also as it is shown again. */
+  const untilOf = (q: BuyQuestion): number => {
+    const until = now() + BUY_CARD.lasts;
+    if (q.id === undefined) return until;
+    const one = put.get(q.id);
+    if (one) return one.until;
+    put.set(q.id, { until, over: false });
+    if (put.size > 40) put.delete(put.keys().next().value!);
+    return until;
+  };
+  /** Answered, given up or run out: whatever is shown later, no yes goes out for it. */
+  const settle = (show: BuyShow) => {
+    const one = show.is === "pay" && show.asks.id !== undefined ? put.get(show.asks.id) : undefined;
+    if (one) one.over = true;
+  };
+  const isOver = (show: BuyShow) => show.is === "pay" && show.asks.id !== undefined && !!put.get(show.asks.id)?.over;
+
   // ---- the question on their arm
   /** `since`: since when it can be read there, and null while it can't. `until`: until when it is asked at all. */
   let worn: { asks: BuyQuestion; thing: BuyThing; at: THREE.Vector3; layout: BuyCardLayout; panel: Panel; since: number | null; until: number; waited: boolean; lit: BuyPress | null; moved: number; sign?: BuyCardOver["sign"]; onPress: (press: BuyPress) => void } | null = null;
@@ -726,12 +753,13 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
   /** Another question comes: the one on the arm is over. The same thing's goes on in the new one. */
   const leaveWorn = (thing: BuyThing, at: THREE.Vector3) => {
     const old = takeOff();
-    if (old && !isAt(old, thing, at)) refuse(old.onPress);
+    if (old && !isAt(old, thing, at)) settle({ is: "pay", asks: old.asks }), refuse(old.onPress);
   };
   const pressWorn = (x: number, y: number) => {
     const b = worn && buyButtonAt(worn.layout, x, y);
     if (!b || wornWaits(b) || now() >= worn!.until) return;
-    const { onPress } = takeOff()!;
+    const { onPress, asks } = takeOff()!;
+    settle({ is: "pay", asks });
     onPress(b.id);
     hush();
   };
@@ -828,6 +856,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
     if (up.show.is === "pay" || up.show.is === "asking") {
       if (up.answered) return;
       up.answered = up.show.is === "pay" || b.id === "no";
+      settle(up.show);
     }
     // Buying this one: a question for another thing, still on their arm, is given up for it.
     if ((b.spends || b.id.startsWith("sum-")) && worn && !isAt(worn, up.thing, up.at)) leaveWorn(up.thing, up.at);
@@ -841,16 +870,17 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
   const uncover = addViewCover(() => (up && o.flat() && typeof innerWidth === "number" ? buyCardBox(o.camera, up.panel.group, up.layout.height / up.layout.width, { w: innerWidth, h: innerHeight }) : []), "card");
   const api: BuyCard = {
     open(thing, at, show, onPress, more = {}) {
-      if ((!SELLING_OPEN && !o.pretend) || refusing) return false;
+      if ((!SELLING_OPEN && !o.pretend) || refusing || isOver(show)) return false;
       show = drawn(show);
       if (up && !isAt(up, thing, at)) {
         const left = up.show.is === "pay" && !up.answered ? up.onPress : null;
+        if (left) settle(up.show);
         up.panel.close();
         if (left) refuse(left);
       }
       if (show.is === "pay") leaveWorn(thing, at);
       if (show.is === "pay" && more.wrist && canWear()) {
-        toArm(show.asks, now() + BUY_CARD.lasts, onPress, thing, at, more.sign);
+        toArm(show.asks, untilOf(show.asks), onPress, thing, at, more.sign);
         return true;
       }
       if (up) {
@@ -865,7 +895,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
       const free = o.free?.() ?? (o.flat() ? "left" : undefined);
       const place = buyCardPlace(o.camera, { thing: at, flat: o.flat(), shape, ...(free ? { free } : {}), ...(typeof innerHeight === "number" ? { screen: innerHeight } : {}), ...(o.cover ? { cover: o.cover() } : {}), ...(o.clear ? { clear: o.clear } : {}) });
       if (show.is === "pay" && !place.beside && canWear()) {
-        toArm(show.asks, now() + BUY_CARD.lasts, onPress, thing, at, more.sign);
+        toArm(show.asks, untilOf(show.asks), onPress, thing, at, more.sign);
         return true;
       }
       // Only now: a question gone to their arm leaves the sign where it is.
@@ -893,17 +923,17 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
         },
         { keep: false, place },
       );
-      up = { panel, thing, at: at.clone(), show, layout, said: JSON.stringify([thing, show]), stake: stakes(thing, show), since: now(), waited: false, seen: inView(panel.group), beside: place.beside, until: now() + BUY_CARD.lasts, from: head(), lit: null, answered: false, bought: false, ...(more.sign ? { sign: more.sign } : {}), onPress };
+      up = { panel, thing, at: at.clone(), show, layout, said: JSON.stringify([thing, show]), stake: stakes(thing, show), since: now(), waited: false, seen: inView(panel.group), beside: place.beside, until: show.is === "pay" ? untilOf(show.asks) : 0, from: head(), lit: null, answered: false, bought: false, ...(more.sign ? { sign: more.sign } : {}), onPress };
       paint();
       felt(null, show.is);
       hush();
       return true;
     },
     show(show) {
-      if (!up || refusing) return;
+      if (!up || refusing || isOver(show)) return;
       show = drawn(show);
       if (show.is === "pay") leaveWorn(up.thing, up.at);
-      if (show.is === "pay" && !up.beside && canWear()) return toArm(show.asks, now() + BUY_CARD.lasts, up.onPress, up.thing, up.at, up.sign);
+      if (show.is === "pay" && !up.beside && canWear()) return toArm(show.asks, untilOf(show.asks), up.onPress, up.thing, up.at, up.sign);
       // The way to walk on, once there, stays while it is paying.
       if (show.is === "paying" && up.show.is === "paying" && up.show.late) show = up.show;
       const said = JSON.stringify([up.thing, show]);
@@ -920,7 +950,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
         up.answered = up.bought = false;
         up.since = now();
         up.seen = inView(up.panel.group);
-        up.until = up.since + BUY_CARD.lasts;
+        up.until = show.is === "pay" ? untilOf(show.asks) : 0;
         up.from = head();
       }
       up.stake = stake;
@@ -943,7 +973,11 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
     update() {
       if (worn) {
         const over = o.flat() ? "no" : now() >= worn.until ? "ran-out" : null;
-        if (over) takeOff()!.onPress(over);
+        if (over) {
+          const { onPress, asks } = takeOff()!;
+          settle({ is: "pay", asks });
+          onPress(over);
+        }
         else wornFrame();
       }
       hush();
@@ -952,11 +986,12 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
         const { asks } = up.show;
         const on = up.onPress;
         if (now() >= up.until && !o.flat()) {
+          settle(up.show);
           api.show({ is: "ran-out" });
           return on("ran-out");
         }
         // Out of VR before they answered: the question isn't drawn on the flat screen, so it is a no.
-        if (o.flat()) return void (api.close(), on("no"));
+        if (o.flat()) return void (settle(up.show), api.close(), on("no"));
         const away = head().distanceTo(up.panel.group.getWorldPosition(new THREE.Vector3()));
         if (away > BUY_CARD.leaves && canWear()) return toArm(asks, up.until, on, up.thing, up.at, up.sign);
       }

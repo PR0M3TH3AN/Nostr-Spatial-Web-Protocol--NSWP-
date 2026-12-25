@@ -14,6 +14,7 @@ const shows: BuyShow[] = [
   { is: "looking" }, { is: "not-paid" }, { is: "paused" }, { is: "over", most: "1,000 sats" }, { is: "tip", to: "Ada", sums: [21, 100, 500] }, { is: "pay", asks: tipAsks }, { is: "tipped", to: "Ada", sats: 100 }, { is: "asking", who: "BitLogin" }, { is: "asking", who: "BitLogin", out: true }, { is: "ran-out" },
   { is: "pay", asks: { ...asks, about: "Sold by npub1qqqqq…zyxw", total: "You pay 300 sats", lines: ["900 sats in all, 600 paid already", "and at most 10 to send it"], yes: "Pay 300 sats" } },
   { is: "sale", tries: true, unpaid: true }, { is: "trying", left: 42, of: 60, safe: "Paper lantern" }, { is: "yours", where: "In your Bag.", does: "Hold it", shows: true }, { is: "no-answer", sent: "300 sats", looks: true },
+  { is: "no-answer", looks: true, said: { who: "BitLogin", words: "Your wallet took the payment and hasn't said how it ended. Your sats may have gone, and the receipt comes by itself if they did. Look in your wallet before you pay for it again." } },
 ];
 const jar: BuyThing = { name: "Tip jar", price: "", tip: { to: "Ada", sats: 100 } };
 const tips: BuyShow[] = [{ is: "asking", who: "BitLogin" }, { is: "asking", who: "BitLogin", out: true }, { is: "paying" }, { is: "ran-out" }, { is: "no-answer" }, { is: "looking" }, { is: "not-paid" }];
