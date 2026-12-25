@@ -65,7 +65,7 @@ function atBitRelay(e) {
   const slot = e.tags.find(([k]) => k === "d")[1], size = (x) => (x ? JSON.stringify(x).length : 0), old = kept.bitrelay.get(slot);
   if (old && old.created_at > e.created_at) return;
   const used = [...kept.bitrelay.values()].reduce((n, x) => n + size(x), 0) - size(old) + size(e);
-  if (used > kept.room && size(e) > size(old)) return "restricted: your 2 MB on BitRelay is full. Delete old records at https://" + BITRELAY + "/account, or sign in with BitLogin there for 10 MB free";
+  if (used > kept.room && size(e) > size(old)) return "restricted: your " + kept.room / 1e6 + " MB on BitRelay is full. Delete old records at https://" + BITRELAY + "/account, or sign in with BitLogin there for 10 MB free";
   kept.bitrelay.set(slot, e);
 }
 export const invitePath = "/?edit=woodland-dive#forge-inbox=" + createInvite(agent);

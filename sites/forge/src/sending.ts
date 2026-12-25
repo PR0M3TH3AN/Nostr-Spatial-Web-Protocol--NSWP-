@@ -70,6 +70,11 @@ export const saysFull = (answer: string) =>
 
 /** The account is full there, not the relay: "restricted: your 2 MB on BitRelay is full…" Only then does it help that an older version goes. */
 export const saysMine = (answer: string) => saysFull(answer) && /\byour\b/i.test(words(answer));
+/** How many bytes the account has there, where the answer says so: "your 2 MB on BitRelay is full…" */
+export function saysRoom(answer: string): number | undefined {
+  const mb = saysMine(answer) ? /\byour ([\d,]+(?:\.\d+)?) MB\b/i.exec(words(answer))?.[1] : undefined;
+  return mb ? Math.round(Number(mb.replaceAll(",", "")) * 1_000_000) || undefined : undefined;
+}
 /**
  * "auth-required: sign in as the author to use your BitLogin allowance": the free room that needs no signing in is used
  * up. It says the same when the day's saves are.

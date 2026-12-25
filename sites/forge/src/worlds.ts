@@ -36,7 +36,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Beside, type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
 import { Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
-import { allThatMayGo, daysLeft, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
+import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { isHex64 } from "@nswp/core";
 import {
   checked,
@@ -352,6 +352,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     cloud.device = thisDevice(localStorage, localPrefix(who));
     cloud.signings = new Signings(near, localPrefix(who) + "signed");
     cloud.slow = refusedForNow;
+    // As the last save heard it: a page just opened knows it, too, and lets nothing go in a smaller room.
+    if (isFull() > 1) cloud.roomSize = isFull();
     cloud.open = () => new Set([active?.root, f.root, level?.root].filter((r): r is string => !!r));
     try {
       const all: unknown = JSON.parse(near.getItem(name) ?? "[]");
@@ -384,15 +386,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function offer(cloud: Cloud) {
     const all = living(rows, marks), may = older && cloud.device;
     going = may && !older!.agreed ? allThatMayGo(all, older!, cloud.open()) : [];
-    earlier = may && !older!.earlier && isFull() ? allThatMayGo(all, older!, cloud.open(), 0).length : 0;
+    earlier = may && isFull() && !smaller() && !earlierMayGo(older, isFull()) ? allThatMayGo(all, older!, cloud.open(), 0).length : 0;
     if (!offered()) makingRoom = false;
   }
   const offered = () => going.length > 0 || earlier > 0;
-  /** Whether BitRelay said at the last save that the account is full there. This device remembers it. */
-  const isFull = () => { try { return !!near.getItem(localPrefix(who) + "full"); } catch { return false; } };
+  /** BitRelay said at the last save that the account is full there, at so many bytes (1: it didn't say how many). 0: it isn't. This device remembers it. */
+  const isFull = () => { try { return Number(near.getItem(localPrefix(who) + "full")) || 0; } catch { return 0; } };
+  /** It has less room there than when older versions were allowed to go. One that goes doesn't bring it under its limit then: nobody is asked for one. */
+  const smaller = () => lessRoom(older, isFull());
   function heardFull(cloud: Cloud) {
     try {
-      if (cloud.bitrelay === "full") near.setItem(localPrefix(who) + "full", "1");
+      if (cloud.bitrelay === "full") near.setItem(localPrefix(who) + "full", String(cloud.roomSize ?? (isFull() || 1)));
       // In the place of an older one there is room in a full account, too: that says nothing.
       else if (!cloud.bitrelay && !cloud.inPlace) near.removeItem(localPrefix(who) + "full");
     } catch {
@@ -650,8 +654,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     });
     return ran;
   }
+  const LESS_ROOM = "Saved on your other relays, but not on BitRelay: your room there is smaller than before.";
   /** What helps when there is no room: letting older versions go, or some of those kept by hand. */
-  const roomHint = (cloud?: Cloud) => offered() ? " My Worlds → Make room." : cloud?.madeWay ? " The next one takes the place of an older one." : older?.agreed && older.kept.filter((k) => k.name !== null).length >= 5 ? " The versions you named take room too." : older?.earlier ? " Each world keeps its newest versions." : "";
+  const roomHint = (cloud?: Cloud) => offered() ? " My Worlds → Make room." : cloud?.inVain ? " Letting older versions go hasn't made enough room there yet." : cloud?.madeWay ? " The next one takes the place of an older one." : older?.agreed && older.kept.filter((k) => k.name !== null).length >= 5 ? " The versions you named take room too." : older?.earlier ? " Each world keeps its newest versions." : "";
   const safeHere = (root: string) => (noRoom.has(root) ? "Keep this page open, this device is full. " : (near.lost || unnoted.has(root)) ? "Keep this page open until it's saved. " : "Safe on this device. ");
   const onItsOwn = (root: string) => near.lost || noRoom.has(root) || unnoted.has(root) ? "" : " The rest goes on by itself.";
   async function deliver(cloud: Cloud, doc: Document, over: string[]) {
@@ -778,9 +783,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       sendingNow = "";
       fullUntil.delete(versionOf(next.info));
       const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, cloud.bitrelay ? "public" : "in") ? round : undefined;
-      const words = (cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
+      const words = (cloud.bitrelay === "full" && smaller() ? LESS_ROOM : cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
         : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + (here ? "" : " · Device copy unavailable") + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
-      const all = several?.over ? several.words + (cloud.bitrelay === "full" ? " Your BitRelay storage is full." + roomHint(cloud) : "") : several?.count ?? words;
+      const all = several?.over ? several.words + (cloud.bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : several?.count ?? words;
       if (several?.done) round = undefined;
       if (busy) c.say(all); else say(all);
       await cloud.tidy();
@@ -1699,7 +1704,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-room-why", kind: "line", hidden: () => !roomed() || notNow, act() {},
     label: () => going.length ? "Every save stays in your account until it is full. Older versions can make room for new ones."
       : "Your BitRelay storage is full. Older versions can make room for new ones." });
-  add({ id: "fg-room-ask", kind: "line", hidden: () => !makingRoom, act() {}, label: () => roomQuestion(going) });
+  add({ id: "fg-room-ask", kind: "line", hidden: () => !makingRoom, act() {}, label: () => roomQuestion(going, earlier > 0) });
   add({ id: "fg-room-yes", icon: "close", tone: "warn", label: () => going.length ? "Let " + plural(going.length, "older version") + " go" : "Let older versions go", hidden: () => !makingRoom, act: makeRoom });
   add({
     id: "fg-count",
