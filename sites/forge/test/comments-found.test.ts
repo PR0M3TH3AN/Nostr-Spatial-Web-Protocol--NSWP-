@@ -130,3 +130,19 @@ it("a drawing is written down also where its comments can't be read", async () =
   vi.restoreAllMocks();
   expect(raw.get("forge:last")).toBe(f.root);
 });
+
+it("a comment left on the empty map doesn't follow into the next world begun there", async () => {
+  const kept = memory(), first = await forge(kept);
+  const start = first.f.recipe(), empty = first.f.root!;
+  await comment(first.f, "An island here.");
+  await sun(first.f, 90);
+  expect(found(first.f.root!)).toEqual(["An island here."]);
+  // Another day, another world: every one of them begins on this same map.
+  const { f } = await forge(kept);
+  await f.load(start, "forge:");
+  expect(f.root).toBe(empty);
+  await sun(f, 200);
+  expect(f.pen.book).toBeUndefined();
+  expect(found(f.root!)).toEqual([]);
+  expect(found(first.f.root!)).toEqual(["An island here."]);
+});
