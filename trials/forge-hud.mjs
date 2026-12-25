@@ -420,10 +420,15 @@ async function profile(mode) {
     }
     await answer("Goodbye.");
     await page.waitForFunction(() => !window.__nswpTest.talks()[0]?.open && !window.__nswpTest.talks()[0]?.speaking);
-    if (await mouseIsView()) {
-      assert.equal(await runtime.getByRole("button", { name: "Field journal" }).getAttribute("aria-keyshortcuts"), "L");
-      await page.keyboard.press("KeyL");
-    } else await runtime.getByText("Field journal").click();
+    // Closing a menu takes the mouse back a moment later, so at a computer they always go by it.
+    const use = async (words, key) => {
+      const button = runtime.getByRole("button", { name: words });
+      await button.waitFor();
+      if (mode !== "desk" && !(await mouseIsView())) return button.click();
+      assert.equal(await button.getAttribute("aria-keyshortcuts"), key);
+      await page.keyboard.press("Key" + key);
+    };
+    await use("Field journal", "L");
     await hud.getByText("Find the station", { exact: true }).first().click();
     await hud
       .getByText(/Air station ·/)
@@ -582,7 +587,7 @@ async function profile(mode) {
         await page.evaluate(() => {
           delete window.__nswpTest.state["forge-speech"];
         });
-        await runtime.getByText("Refill air").click();
+        await use("Refill air", "C");
         await run("game-recipe");
         await page.waitForFunction(
           () =>
@@ -599,7 +604,7 @@ async function profile(mode) {
           .first()
           .waitFor();
         await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
-        await runtime.getByText("Field journal").click();
+        await use("Field journal", "L");
         const trace = await page.evaluate(() => window.__forge.effects().trace);
         assert.equal(trace.filter(e => e.source === "Rule 1 · refill" && e.on && e.channel === 16).length, 1);
         assert.ok(trace.some(e => e.reason === "TANK FULL"));
@@ -614,7 +619,7 @@ async function profile(mode) {
             window.__forge.effects().trace.some(e => e.on && e.source === "Rule 2 · trail"),
         );
         await page.keyboard.press("Escape");
-        await runtime.getByText("Field journal").click();
+        await use("Field journal", "L");
         await hud.getByText("Toggle trail marker", { exact: true }).first().click();
         await page.waitForFunction(
           () =>
@@ -670,6 +675,8 @@ try {
   // The inbox trial always starts at a desk. Its XR profile restores the pairing from that account.
   const modes = privateTrial?.firstHeadset ? ["xr"] : privateTrial ? ["desk", "xr"]
     : process.argv.includes("--xr-only") ? ["xr"]
+    : process.argv.includes("--desk") ? ["desk"]
+    : process.argv.includes("--phone") ? ["mobile"]
     : process.argv.includes("--flat") ? ["desk", "mobile"]
     : process.argv.includes("--overview") ? ["desk", "mobile"]
     : process.argv.includes("--comments") ? ["desk", "mobile", "xr"]
