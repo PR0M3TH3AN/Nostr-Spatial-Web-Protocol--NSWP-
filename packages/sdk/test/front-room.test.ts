@@ -416,6 +416,31 @@ describe("the one control", () => {
     }
   });
 
+  it("its page closed: still checking while the receipt is looked for, whatever else draws the row, and no press buys", async () => {
+    const buyAnswer = vi.fn(async () => ({ is: "unanswered" as const, later: new Promise<never>(() => {}) }));
+    const signer = Object.assign(standIn(), { buyAnswer });
+    const gate = await settled(signer);
+    const c = consoleFor(gate);
+    const row = () => c.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "gate-buy");
+    c.controls.run("gate-buy");
+    await pass(0);
+    const waiting: (() => void)[] = [];
+    signer.have = (() => new Promise((ok) => waiting.push(() => ok(null)))) as typeof signer.have;
+    await pass(3000);
+    expect(waiting.length).toBeGreaterThan(0);
+    void gate.check();
+    await pass(5000);
+    expect([gate.closedBuy, row()!.short, c.said.at(-1)]).toEqual(["checking", "Checking…", "Checking whether anything was paid…"]);
+    c.controls.run("gate-buy");
+    await pass(0);
+    expect(buyAnswer).toHaveBeenCalledTimes(1);
+    for (const go of waiting) go();
+    await pass(0);
+    await pass(0);
+    expect([gate.closedBuy, row()!.short]).toEqual(["unknown", "Look again"]);
+    gate.dispose();
+  });
+
   it("does not believe the word 'bought': a purchase that comes back with no receipt, or the wrong one, opens nothing", async () => {
     for (const back of [null, receipt({ buyerPubkey: OTHER }), receipt({ productCoordinate: GOOD }), receipt({}, key(9)), { paid: true } as unknown as NostrEvent]) {
       const signer = standIn();
