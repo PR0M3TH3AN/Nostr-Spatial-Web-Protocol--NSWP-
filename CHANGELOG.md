@@ -59,6 +59,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   relay answers within a second and a half, the world opens as before. Whoever made a copy finds it there, and strokes on a large shared world still open,
   with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. The Forge has no
   button for taking a world down yet. Not tried on a Quest.
+- **Forge: the sculpting test always goes on to its crowded map.** The last line could still be being written down when the second map was asked for, and then
+  the test ended after its first half without saying so. It waits for that now.
 
 ## 0.183.0
 
