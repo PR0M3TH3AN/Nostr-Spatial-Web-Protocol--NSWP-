@@ -15,7 +15,7 @@ export interface Standing {
   saved?: { at: number; all: boolean };
   /** A save is on its way to the account at this moment. */
   going?: boolean;
-  /** The account has a later version, made on another device. */
+  /** The account's last version was made on another device, and what is on screen doesn't come from it. */
   newer?: boolean;
   /** What BitRelay lacks of `saved`, though the other relays have it, and the words where it is full. */
   bitrelay?: { full?: string };
@@ -24,9 +24,9 @@ export interface Standing {
   /** In a headset nothing can be downloaded. */
   inXR?: boolean;
 }
-export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own";
+export type Press = "sign-in" | "save" | "download" | "open-newer" | "open-account" | "keep-own";
 export const PRESSES: Record<Press, string> = {
-  "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "keep-own": "Keep this as a world of its own",
+  "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "open-account": "Open the one from your account", "keep-own": "Keep this as a world of its own",
 };
 export interface Said {
   name: string;
@@ -63,6 +63,7 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   if (s.maker) return say("Made by " + s.maker, "Yours once you change it.");
   if (!s.built) return { ...say(""), name: "New world" };
   if (!s.account) return say("Only in this browser", "This browser may forget it. Make this your account to keep it.", ["sign-in"]);
+  if (s.newer && !s.saved?.all) return say("Changed here and on another device", "This device has changes that aren't in your account, and your account has others. Both stay, whichever you choose.", ["open-account", "keep-own"]);
   if (s.newer) return say("Newer on another device", "What you see here stays on this device, whichever you choose.", ["open-newer", "keep-own"]);
   if (s.going) return say("On its way", "This version is going to your account. It's kept in this browser meanwhile.");
   if (!s.saved) return say("Only in this browser so far", "Your other devices can't open it yet.", ["save"]);

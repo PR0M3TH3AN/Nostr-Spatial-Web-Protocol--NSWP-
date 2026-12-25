@@ -69,7 +69,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   The first stroke in a new place takes a little longer than before, every one after it much less. Large strokes made from the map view are as they were.
   Not yet tried on a Quest.
 - Forge: beside the open world's name it now says where it is kept: only in this browser, in your account, in your account as of
-  a time, newer on another device, or not kept, and what to do then. It stands under the bar, on a phone under the tools, and in a
+  a time, newer on another device, changed here and there, or not kept, and what to do then. It stands under the bar, on a phone under the tools, and in a
   headset on top of the Editor tab. Somebody without an account is told once, at the first pause, that this browser may forget
   their world. "Keep this version" is called "Name this version", and on a phone the hint says what fingers do.
   When a device has no room left, one press still saves the open world to the account, and the next save goes on in the same world.
