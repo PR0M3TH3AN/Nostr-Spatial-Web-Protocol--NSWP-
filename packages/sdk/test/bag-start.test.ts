@@ -1,4 +1,4 @@
-import { BAG_KIND, bagIn, finalizeEvent, getPublicKey, RELAY_LIST_KIND, type Filter, type NostrEvent } from "@nswp/core";
+import { BAG_KIND, BAG_LIMITS, bagIn, finalizeEvent, getPublicKey, RELAY_LIST_KIND, type Filter, type NostrEvent } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -117,5 +117,87 @@ describe("starting a visitor's first bag", () => {
     const [a, b] = await Promise.all([bag.start(STARTER), bag.start(STARTER)]);
     expect([a.ok, b.why]).toEqual([true, "already"]);
     expect(h.signed).toBe(1);
+  });
+});
+
+describe("adding several things at once", () => {
+  const [LANTERN, ...OTHERS] = STARTER as [string, ...string[]];
+  const written = (net: ReturnType<typeof relays>) => net.sent.filter((e) => e.kind === BAG_KIND);
+
+  it("puts in what is missing, in one note, and says how many, which were there and which are no items", async () => {
+    const net = relays({ holding: [OWN[2]!] });
+    const { bag, h } = set(net);
+    const done = await bag.addAll([...STARTER, STARTER[1]!, "a lantern"]);
+    expect(done).toEqual({ ok: true, said: "5 things added to your bag; 1 was in it already. Anyone can see what is in it.", added: OTHERS, had: [LANTERN], left: [{ item: "a lantern", why: "item" }] });
+    expect(h.signed).toBe(1);
+    // What was put back or sent is the old bag, or the one new note with everything in it.
+    expect(new Set(written(net).filter((e) => bagIn(e).length > 1).map((e) => e.id)).size).toBe(1);
+    expect(bag.items()).toEqual(STARTER);
+    expect(await bag.addAll(STARTER)).toMatchObject({ ok: true, why: "already", added: [], had: STARTER });
+    expect(h.signed).toBe(1);
+  });
+
+  it("starts from the newest bag there is, with everything another device put in it and the colours they chose", async () => {
+    const net = relays();
+    const older = finalizeEvent({ kind: BAG_KIND, created_at: T / 1000 - 900, tags: [["d", "bag"], ["a", LANTERN]], content: "" }, KEY);
+    const tint = ["tint", OTHERS[4]!, "body=#aabbcc"];
+    const newer = finalizeEvent({ kind: BAG_KIND, created_at: T / 1000 + 5000, tags: [["d", "bag"], ["a", LANTERN], ["a", OTHERS[4]!], tint], content: "" }, KEY);
+    const query = net.query;
+    net.query = async (asked, filter) => {
+      const got = await query(asked, filter);
+      return filter.kinds?.includes(BAG_KIND) ? { ...got, events: [...got.events, newer] } : got;
+    };
+    const { bag } = set(net, memory(older));
+    expect(await bag.addAll([OTHERS[0]!, OTHERS[1]!])).toMatchObject({ ok: true, added: [OTHERS[0], OTHERS[1]] });
+    const note = written(net).sort((a, b) => b.created_at - a.created_at)[0]!;
+    expect(bagIn(note)).toEqual([LANTERN, OTHERS[4], OTHERS[0], OTHERS[1]]);
+    expect(note.tags).toContainEqual(tint);
+    expect(note.created_at).toBe(newer.created_at + 1);
+  });
+
+  it("writes nothing over a bag that couldn't be read, though this device keeps a copy", async () => {
+    const kept = finalizeEvent({ kind: BAG_KIND, created_at: T / 1000 - 900, tags: [["d", "bag"], ["a", LANTERN]], content: "" }, KEY);
+    for (const storage of [memory(kept), memory()]) {
+      const net = relays({ silent: "all" });
+      const { bag, h } = set(net, storage);
+      const done = await bag.addAll(OTHERS);
+      expect(done).toMatchObject({ ok: false, why: "unreachable", said: "Your bag couldn't be read, so nothing was changed. Try again in a moment.", added: [] });
+      expect(done.left).toEqual(OTHERS.map((item) => ({ item, why: "unreachable" })));
+      expect(h.signed).toBe(0);
+    }
+  });
+
+  it("is a first bag only where there is surely none", async () => {
+    const { bag, h } = set(relays());
+    expect(await bag.addAll(OTHERS)).toMatchObject({ ok: true, added: OTHERS, had: [], left: [] });
+    expect([h.signed, bag.items()]).toEqual([1, OTHERS]);
+  });
+
+  it("says how much room there is before anything is signed, and adds none where they don't all fit", async () => {
+    const things = (n: number, name: string) => Array.from({ length: n }, (_, i) => `37303:${maker}:${name}-${i}`);
+    const full = (n: number) => memory(finalizeEvent({ kind: BAG_KIND, created_at: T / 1000 - 900, tags: [["d", "bag"], ...things(n, "had").map((i) => ["a", i])], content: "" }, KEY));
+    const three = set(relays(), full(BAG_LIMITS.items - 3));
+    expect(await three.bag.addAll(things(4, "new"))).toMatchObject({ ok: false, why: "full", room: 3, said: "Your bag has room for 3 more things, and these are 4. Nothing was added.", added: [] });
+    expect(three.h.signed).toBe(0);
+    // One of the four is in it already: the three that are missing fit.
+    expect(await three.bag.addAll([...things(3, "new"), ...things(1, "had")])).toMatchObject({ ok: true, added: things(3, "new"), had: things(1, "had") });
+    expect(three.bag.items()!.length).toBe(BAG_LIMITS.items);
+    expect(await three.bag.addAll(things(1, "more"))).toMatchObject({ ok: false, why: "full", room: 0, said: "Your bag is full. Nothing was added." });
+  });
+
+  it("pressed twice at once, signs once", async () => {
+    const { bag, h } = set(relays({ holding: [OWN[0]!] }));
+    const [one, two] = await Promise.all([bag.addAll(OTHERS), bag.addAll(OTHERS)]);
+    expect([one.added.length, two.why, h.signed]).toEqual([5, "already", 1]);
+  });
+
+  it("leaves the bag as it was where it isn't signed, or comes back as another", async () => {
+    const net = relays({ holding: [OWN[0]!] });
+    const { bag, h } = set(net);
+    h.sign = async () => null as never;
+    expect(await bag.addAll(OTHERS)).toMatchObject({ ok: false, why: "refused", added: [] });
+    h.sign = async (b) => finalizeEvent({ ...b, tags: b.tags.slice(0, 3) }, KEY);
+    expect(await bag.addAll(OTHERS)).toMatchObject({ ok: false, why: "refused", added: [] });
+    expect(bag.items()).toEqual([LANTERN]);
   });
 });

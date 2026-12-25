@@ -2256,6 +2256,13 @@ addBagControls(controls, {
   only where there is surely none (enough of their relays answered, every
   relay on their own list was asked, and the device keeps none), and never
   over a bag found anywhere. A world never does.
+- A client may put several things in at once, as for somebody who signs in
+  and brings along what they had as a guest: `bag.addAll(items)`, one note
+  and one signature, all that are missing or none. It answers `{ ok, why,
+  said, added, had, left, room }`. `unreachable`: their bag couldn't be
+  read, and it isn't written over, though this device keeps a copy. `full`:
+  they don't all fit, said before anything is signed, with the `room` there
+  is. A world never does.
 - **Items that do something** (a blaster that sends out darts) need three
   more things from your world:
   - `itemScripts: true` and `sounds` on `createPresence`, to let an item's

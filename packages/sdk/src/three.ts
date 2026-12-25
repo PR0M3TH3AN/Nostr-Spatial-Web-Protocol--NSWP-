@@ -979,7 +979,7 @@ export { COMMENT_SAID, sendCommentToAgents, type CommentSent, type CommentToSend
 export { createScores, type ScoreHand, type Scores, type ScoresOptions } from "./scores.js";
 export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.js";
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions, type Worn } from "./items.js";
-export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
+export { ADD_REFUSED, createBag, type Bag, type BagAddedAll, type BagHand, type BagOptions, type BagResult, type VisitorsBag } from "./bag.js";
 export { offerItemFor, worldBagAdd, type WorldBagAdd } from "./bag-add.js";
 export { FROM_YOUR_PHONE, ONE_MOMENT, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedForNow, refusedWords } from "./refused.js";
 export { itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";

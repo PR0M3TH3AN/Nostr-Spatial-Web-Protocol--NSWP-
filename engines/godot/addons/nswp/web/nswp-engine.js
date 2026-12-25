@@ -75677,12 +75677,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       await looking;
       return known && known.who === who2 ? inBag(known) : null;
     };
-    const change2 = async (itemIn2, adding, title) => {
+    const change2 = async (itemIn2, adding2, title) => {
       const who2 = opts.me();
       const it = title || "It";
       const item = itemCoordinate(itemIn2);
       if (!who2) return { ok: false, why: "signed-out", said: "No bag is kept on this visit: nothing here holds a key of yours." };
-      if (!opts.hand && adding && opts.addOne && (opts.mayAdd?.() ?? true) && item) return addOffered(who2, item, it);
+      if (!opts.hand && adding2 && opts.addOne && (opts.mayAdd?.() ?? true) && item) return addOffered(who2, item, it);
       if (!opts.hand) return { ok: false, why: "read-only", said: "Your bag is changed at your home, not from here." };
       if (!item) return { ok: false, why: "refused", said: "That isn't an item." };
       if (!opts.hand.ready()) return { ok: false, why: "not-allowed", said: "This place hasn't been let change your bag." };
@@ -75691,12 +75691,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!at) return { ok: false, why: "unreachable", said: "Your bag couldn't be looked for. Nothing was changed." };
       if (!at.bag) {
         if (!at.answered) return { ok: false, why: "unreachable", said: "No relay could be reached to find your bag, so nothing was changed. Try again in a moment." };
-        if (!adding) return { ok: false, why: "already", said: `${it} isn't in your bag.` };
+        if (!adding2) return { ok: false, why: "already", said: `${it} isn't in your bag.` };
         if (!at.none) return { ok: false, why: "unreachable", said: "Too few of your relays answered to be sure you have no bag yet, so nothing was changed. Try again in a moment." };
       }
       const has = bagIn(at.bag).includes(item);
-      if (adding === has) return { ok: true, why: "already", said: adding ? `${it} is already in your bag.` : `${it} isn't in your bag.` };
-      const made = changeBag(at.bag, { ...adding ? { add: item } : { remove: item }, now: now() / 1e3, fromNothing: at.bag === null });
+      if (adding2 === has) return { ok: true, why: "already", said: adding2 ? `${it} is already in your bag.` : `${it} isn't in your bag.` };
+      const made = changeBag(at.bag, { ...adding2 ? { add: item } : { remove: item }, now: now() / 1e3, fromNothing: at.bag === null });
       const signed = made ? await opts.hand.sign(made).catch(() => null) : null;
       const same = signed && verifyEvent(signed) && signed.pubkey === who2 && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
       if (!signed || !same) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Your bag is as it was." : refusedWords("It couldn't be signed. Your bag is as it was.") };
@@ -75706,7 +75706,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const sent = await sendWell(signed, { own: at.own, usual: usual(), publish, query, now }).catch(() => null);
       markSent(signed, sent?.took ?? 0);
       if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again." };
-      const done = adding ? `${it} is in your bag. Anyone can see what is in it.` : `${it} is out of your bag.`;
+      const done = adding2 ? `${it} is in your bag. Anyone can see what is in it.` : `${it} is out of your bag.`;
       if (sent.took < RELAY_PICK.took) return { ok: true, said: `${done} Only ${sent.took === 1 ? "1 relay has" : `${sent.took} relays have`} it so far; it is sent again the next time your bag is looked at.` };
       return { ok: true, said: done };
     };
@@ -75727,6 +75727,46 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (sent.took < RELAY_PICK.took) return { ok: true, said: `${done} Only ${sent.took === 1 ? "1 relay has" : `${sent.took} relays have`} it so far; it is sent again the next time your bag is looked at.` };
       return { ok: true, said: done };
     };
+    const addAll = async (itemsIn) => {
+      const who2 = opts.me();
+      const wanted = [...new Set(itemsIn.map((i) => itemCoordinate(i)).filter(Boolean))];
+      const others = [...new Set(itemsIn.filter((i) => !itemCoordinate(i)))].map((item) => ({ item: String(item), why: "item" }));
+      const things = (n) => n === 1 ? "1 thing" : `${n} things`;
+      let missing = wanted;
+      let had = [];
+      const none = (why, said3, room4) => ({ ok: false, why, said: said3, added: [], had, left: [...others, ...missing.map((item) => ({ item, why }))], ...room4 !== void 0 ? { room: room4 } : {} });
+      if (!who2) return none("signed-out", "No bag is kept on this visit: nothing here holds a key of yours.");
+      if (!opts.hand) return none("read-only", "Your bag is changed at your home, not from here.");
+      if (!wanted.length) return none("refused", "There was nothing to put in your bag.");
+      if (!opts.hand.ready()) return none("not-allowed", "This place hasn't been let change your bag.");
+      await load3(true);
+      const at = known && known.who === who2 ? known : null;
+      if (!at || !at.answered || !at.bag && !at.none) return none("unreachable", "Your bag couldn't be read, so nothing was changed. Try again in a moment.");
+      const has = new Set(bagIn(at.bag));
+      had = wanted.filter((i) => has.has(i));
+      missing = wanted.filter((i) => !has.has(i));
+      if (!missing.length) return { ok: true, why: "already", said: had.length === 1 ? "It is already in your bag." : `All ${had.length} are already in your bag.`, added: [], had, left: others };
+      const room3 = Math.max(0, BAG_LIMITS.items - has.size);
+      if (missing.length > room3) return none("full", room3 ? `Your bag has room for ${room3} more ${room3 === 1 ? "thing" : "things"}, and these are ${missing.length}. Nothing was added.` : "Your bag is full. Nothing was added.", room3);
+      let made = null;
+      for (const item of missing) made = changeBag(made ?? at.bag, { add: item, now: now() / 1e3, fromNothing: !made && !at.bag });
+      if (!made) return none("refused", "It couldn't be put in your bag. Your bag is as it was.");
+      made = { ...made, created_at: Math.max(Math.floor(now() / 1e3), at.bag ? at.bag.created_at + 1 : 0) };
+      const signed = await opts.hand.sign(made).catch(() => null);
+      const same = signed && verifyEvent(signed) && signed.pubkey === who2 && signed.kind === BAG_KIND && JSON.stringify(signed.tags.filter((t) => !SITE_MARKS.includes(t[0] ?? ""))) === JSON.stringify(made.tags);
+      if (!signed || !same) return none("refused", signed ? "It couldn't be signed. Your bag is as it was." : refusedWords("It couldn't be signed. Your bag is as it was."));
+      keep7(signed);
+      known = { who: who2, bag: signed, answered: true, own: at.own, at: now() };
+      changed();
+      const sent = await sendWell(signed, { own: at.own, usual: usual(), publish, query, now }).catch(() => null);
+      markSent(signed, sent?.took ?? 0);
+      const result = { added: missing, had, left: others };
+      if (!sent || sent.took === 0) return { ok: false, why: "not-sent", said: "Signed, but no relay took it. It is kept on this device and will be sent again.", ...result };
+      const done = `${things(missing.length)} added to your bag${had.length ? `; ${had.length} ${had.length === 1 ? "was" : "were"} in it already` : ""}. Anyone can see what is in it.`;
+      if (sent.took < RELAY_PICK.took) return { ok: true, said: `${done} Only ${sent.took === 1 ? "1 relay has" : `${sent.took} relays have`} it so far; it is sent again the next time your bag is looked at.`, ...result };
+      return { ok: true, said: done, ...result };
+    };
+    let adding = null;
     let starting = null;
     const start2 = async (itemsIn) => {
       const who2 = opts.me();
@@ -75808,6 +75848,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       canAdd: () => !!opts.hand || !!opts.addOne && (opts.mayAdd?.() ?? true),
       add: (item, title = "") => change2(item, true, title),
       remove: (item, title = "") => change2(item, false, title),
+      addAll(items2) {
+        const before = adding;
+        const run2 = (async () => {
+          if (before) await before.catch(() => null);
+          return addAll(items2);
+        })();
+        adding = run2;
+        void run2.catch(() => null).finally(() => {
+          if (adding === run2) adding = null;
+        });
+        return run2;
+      },
       start(items2) {
         const before = starting;
         const run2 = (async () => {
