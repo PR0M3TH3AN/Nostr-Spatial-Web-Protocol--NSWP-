@@ -15,7 +15,7 @@ const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https:
 const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
-const minutes = process.argv.includes("--costs") ? 14 : 8;
+const minutes = process.argv.includes("--costs") ? 14 : 12;
 setTimeout(() => { console.error("forge-quest-tests: over " + minutes + " minutes"); process.exit(2); }, minutes * 60000).unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 let bad = 0; const refused = new Set(); let sends = 0, body = null, bodies = [], to = "", takes = false;

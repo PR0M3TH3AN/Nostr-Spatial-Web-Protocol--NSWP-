@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
+  an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
+  first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.
+- **Forge: a test of the sun's shadows** (**Sun shadows**, in BitBrowser on a Quest). They go on and off by themselves at three places, about five minutes in
+  all, and it says what they cost and whether a walk would hitch. Your own setting comes back afterwards. A result that couldn't be sent waits in the browser.
+- **Forge: a comment can go straight to one of your own sessions.** Where BitLogin offers it, **Send to: …** names the session that gets it, and one press sends. **Another agent** lists the others with their computer. The comment then says what became of it: on its way, waiting its turn, sent, or that your computer is off and gets it when it is back on. It is known after a reload too, and isn't sent twice. In a headset **B** sends only to the session it named. Until it opens, everything is as it was.
 - **Forge: the sculpting test goes on with a crowded map.** After Lantern Tarn a second map opens by itself, made up, with 350 strokes over each other in
   its middle (`sites/forge/src/crowded.ts`). Three places, three lines each: close up on its hills, across a river in a wood, and with the large brush over
   the hills. It takes about two minutes more, and **Stop here** ends it with what was drawn. One question at the end goes with both results, and the last
