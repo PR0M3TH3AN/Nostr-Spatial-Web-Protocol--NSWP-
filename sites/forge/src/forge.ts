@@ -548,6 +548,8 @@ export class Forge {
   houseTest?: () => void;
   /** They open Lantern Tarn or Bellwater in place of this map, and the way back. All keep the current edit first. */
   openLantern?:()=>Promise<boolean>;
+  /** The same with the sculpting test's crowded map. */
+  openCrowded?:()=>Promise<boolean>;
   openBellwater?:(arrival:Arrival)=>Promise<boolean>;
   leaveTest?:()=>void;
   /** Bellwater's speed test, from this map. */

@@ -1,3 +1,4 @@
+import { heap, riverWood } from "./crowded.js";
 import type { StrokeClock } from "./stroke-clock.js";
 
 // The sculpting test, one short step at a time. It sees by itself when a step is done, and it reads the figures while
@@ -17,8 +18,13 @@ const lines = 3, tooShortMs = 1100;
 const quietMs = 12_000, againMs = 20_000, finishMs = 10_000;
 const tenths = (metres: number) => Math.round(metres * 10);
 
-type Stroke = { id: number; radius: number; began: number; released: number; lowest?: number; held: number; after: number };
-type Now = { now: number; drawing: boolean; radiusM: number };
+/** One place of a part: its brush, where the map is shown (without `at`: all of it), and what is said there. */
+type Place = { key: string; title: string; brush: keyof typeof brushes; at?: { point: readonly [number, number, number]; scale: number; over?: readonly [number, number, number] }; ask: string; help: string; next: string; opens: string };
+/** A part of the test: one map and its places, in order. */
+export type Part = { name?: string; places: readonly Place[] };
+
+type Stroke = { id: number; place?: string; radius: number; began: number; released: number; lowest?: number; held: number; after: number };
+type Now = { now: number; drawing: boolean; radiusM: number; place?: string };
 const middle = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 const both = (values: number[]) => values.length ? [Math.round(middle(values)), Math.round(Math.max(...values))] as [number, number] : null;
 
@@ -49,12 +55,12 @@ export class StrokeFigures {
   get finished() { return this.clock.ends.every((e) => e.shown !== undefined); }
   rest() { this.last = 0; }
   /** Each frame. The line that has just ended, or nothing. */
-  read({ now, drawing, radiusM }: Now) {
+  read({ now, drawing, radiusM, place }: Now) {
     const took = this.last ? now - this.last : 0;
     this.last = now;
     let ended: Stroke | undefined;
     if (drawing) {
-      if (!this.open) { this.open = { radius: tenths(radiusM), held: 0, after: 0 }; this.frames = []; }
+      if (!this.open) { this.open = { place, radius: tenths(radiusM), held: 0, after: 0 }; this.frames = []; }
       else this.open.held = Math.max(this.open.held, took);
       this.frames.push(now);
       // Every frame of the last second, but the first, is one picture. Only whole seconds count.
@@ -80,8 +86,9 @@ export class StrokeFigures {
     if (this.clock.ends.find((e) => e.id === s.id)?.shown !== undefined) this.ready.add(s.id);
     return true;
   }
-  group(large: boolean): Group {
-    const own = this.strokes.filter((s) => s.radius > small === large);
+  /** `place`: only the lines drawn there. */
+  group(large: boolean, place?: string): Group {
+    const own = this.strokes.filter((s) => s.radius > small === large && (place === undefined || s.place === place));
     if (!own.length) return { strokes: 0, radius: null, lowestRate: null, longestHeld: null, longestAfter: null, behindMs: null, finishMs: null };
     const rates = own.flatMap((s) => s.lowest === undefined ? [] : s.lowest);
     const held = Math.max(...own.map((s) => s.held)), after = Math.max(...own.map((s) => s.after));
@@ -97,6 +104,14 @@ export class StrokeFigures {
   }
 }
 
+/** The small brush on the crowded map beside the same brush on Lantern Tarn. Up to twice as long is what the test asks for. */
+export function besideTarn(tarn: Group, crowded: Group) {
+  const times = (a: Group["behindMs"], b: Group["behindMs"]) => a && b && a[0] > 0 ? (b[0] / a[0]).toFixed(1) + " times" : undefined;
+  const hand = times(tarn.behindMs, crowded.behindMs), finish = times(tarn.finishMs, crowded.finishMs);
+  if (!hand && !finish) return;
+  return "Close up, crowded beside Lantern Tarn: " + [hand && "behind your hand " + hand, finish && "finished after " + finish].filter(Boolean).join(", ") + " as long. Up to 2 is fine.";
+}
+
 /** For the visitor: what each group came to, in words. */
 export function told(name: string, g: Group) {
   if (!g.strokes) return name + ": no lines";
@@ -110,36 +125,60 @@ export function told(name: string, g: Group) {
   ].join(" · ");
 }
 
-type Step = "near" | "between" | "whole" | "finish";
-/** Three lines on the board of a said line hold about 130 letters: each of these is shorter. */
-const asks: Record<Step, string> = {
-  near: "The green dome, about a hand wide, is your brush. Hold the trigger and slowly draw a line. Three times.",
-  between: "Good. Now the whole map.",
-  whole: "The whole map. The brush is still about a hand wide. Slowly draw three more lines, two hands long.",
-  finish: "Good. One moment.",
-};
-const helps: Record<Step, string> = {
-  near: "Point at the map. Pull the trigger with your index finger, and hold it while you move your hand.",
-  between: "The whole map is still opening.",
-  whole: "Point at the map, and hold the trigger while you move your hand, as before.",
-  finish: "The ground is still being finished.",
-};
+const again = "Point at the map, and hold the trigger while you move your hand, as before.";
+/** The open meadow south of the tarn. In metres. */
+const meadow = [0, 8, 150] as const;
+/** The first part: Lantern Tarn, close up and as a whole. Three lines on the board of a said line hold about 130 letters: each of these is shorter. */
+export const tarn: Part = { places: [
+  { key: "near", title: "Close up", brush: "near", at: { point: meadow, scale: brushes.near.scale },
+    ask: "The green dome, about a hand wide, is your brush. Hold the trigger and slowly draw a line. Three times.",
+    help: "Point at the map. Pull the trigger with your index finger, and hold it while you move your hand.",
+    next: "Good. Now the whole map.", opens: "Opening the whole map…" },
+  { key: "whole", title: "The whole map", brush: "whole",
+    ask: "The whole map. The brush is still about a hand wide. Slowly draw three more lines, two hands long.",
+    help: again, next: "", opens: "" },
+] };
+/** What stands before them once a map is fitted: its middle, at the height of the plain ground. */
+const middleOfMap = [0, 5, 0] as const;
+/**
+ * The second part: the crowded map (crowded.ts). The large brush is shown at 0.0034, as a whole 320 m map is. The pieces of the
+ * ground change size near 0.0026 and 0.0052: a view there would make two runs differ.
+ */
+export const crowd: Part = { name: "Crowded map", places: [
+  { key: "heapSmall", title: "Close up", brush: "near", at: { point: heap, scale: brushes.near.scale, over: middleOfMap },
+    ask: "A crowded map. The small brush again: slowly draw three lines on the hills in front of you.",
+    help: again, next: "Good. Now the wood with the river.", opens: "Moving to the wood…" },
+  { key: "riverLarge", title: "The wood with the river", brush: "whole", at: { point: riverWood, scale: 0.0034, over: middleOfMap },
+    ask: "The large brush. Slowly draw three lines across the river in the wood, two hands long.",
+    help: again, next: "Good. Now back to the hills.", opens: "Moving to the hills…" },
+  // Last: the ridges it leaves are 22 m high, and would stand in front of the wood.
+  { key: "heapLarge", title: "The hills from further away", brush: "whole", at: { point: heap, scale: 0.0034, over: middleOfMap },
+    ask: "The last place. Slowly draw three lines over the hills in the middle, two hands long.",
+    help: again, next: "", opens: "" },
+] };
 
 /** Says one step at a time, and the next as soon as it's done. The test itself sets the view and the brush of each. */
 export class SculptGuide {
-  step: Step = "near";
+  /** The place they draw at, or what is waited for. */
+  step: string;
   made = 0;
+  private at = 0;
   private since = 0;
   private helped = false;
-  constructor(private readonly figures: StrokeFigures, private readonly say: (text: string) => void) {}
+  constructor(private readonly figures: StrokeFigures, private readonly say: (text: string) => void, private readonly part: Part = tarn) { this.step = this.place.key; }
+  /** Where they draw, or, between two places, where they go next. */
+  get place() { return this.part.places[this.at]!; }
   /** For the menu: the step they are on. */
   get line() {
-    if (this.step === "between") return "Opening the whole map…";
+    const { name, places } = this.part;
+    if (this.step === "between") return places[this.at - 1]!.opens;
     return this.step === "finish" ? "Reading the last line…" :
-      (this.step === "near" ? "Step 1 of 2 · Close up" : "Step 2 of 2 · The whole map") + " · Draw three lines · " + this.made + " of " + lines;
+      (name ? name + " · " : "") + "Step " + (this.at + 1) + " of " + places.length + " · " + this.place.title + " · Draw three lines · " + this.made + " of " + lines;
   }
-  begin(now: number) { this.since = now; this.say(asks[this.step]); }
-  private go(step: Step, now: number) {
+  private get asks() { return this.step === "between" ? this.part.places[this.at - 1]!.next : this.step === "finish" ? "Good. One moment." : this.place.ask; }
+  private get helps() { return this.step === "between" ? "The next view is still opening." : this.step === "finish" ? "The ground is still being finished." : this.place.help; }
+  begin(now: number) { this.since = now; this.say(this.asks); }
+  private go(step: string, now: number) {
     this.step = step;
     this.made = 0;
     this.helped = false;
@@ -147,24 +186,27 @@ export class SculptGuide {
   }
   /** The finished ground of the last line is in the picture, or has had long enough. */
   landed(now: number) { return this.figures.finished || now - this.since > finishMs; }
-  /** The whole map stands there, with its brush. */
-  opened(now: number) { if (this.step === "between") this.go("whole", now); }
+  /** The next view stands there, with its brush. */
+  opened(now: number) { if (this.step === "between") this.go(this.place.key, now); }
   /** While their menu is open nobody waits for a line, and its frames are nobody's. */
   rest(now: number) { this.since = now; this.figures.rest(); }
   /** Each frame. True once the last line's ground is finished, or has had long enough. */
   update(at: Now) {
-    const { now, drawing } = at, ended = this.figures.read(at);
+    const { now, drawing } = at, ended = this.figures.read({ place: this.step, ...at });
     if (this.step === "finish") return this.landed(now);
     if (ended && this.step !== "between") {
       this.since = now;
       this.helped = false;
       if (ended.released - ended.began < tooShortMs) this.say("That was quick. Take about two seconds for a line.");
-      else if (++this.made === lines) this.go(this.step === "whole" ? "finish" : "between", now);
+      else if (++this.made === lines) {
+        if (this.at === this.part.places.length - 1) this.go("finish", now);
+        else { this.at++; this.go("between", now); }
+      }
       else this.say(this.made + " of " + lines + ".");
     }
     if (drawing) this.since = now;
     else if (now - this.since > (this.helped ? againMs : quietMs)) {
-      this.say(this.helped ? asks[this.step] : helps[this.step]);
+      this.say(this.helped ? this.asks : this.helps);
       this.helped = !this.helped;
       this.since = now;
     }
