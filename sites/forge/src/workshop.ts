@@ -9,11 +9,12 @@ import { gridColors, construction, profiles } from "./catalog.js";
 import { deletePiece } from "./delete-chosen.js";
 import { flora, footOf, isLow, realScale, species, type Species } from "./flora.js";
 import { checked, MAX_BYTES } from "./library.js";
+import { CHANGED } from "./landing.js";
 import { largeLimits } from "./regional-budget.js";
 import { defaults, fonts, styles, type Sign } from "./signs.js";
 import { assetId, bodyBounds, type Pose } from "./studio-assets.js";
 import { dimensions, finishes, forms, lantern, limit as partLimit, type Model } from "./studio-model.js";
-import { validateClearance } from "./voxel/architecture.js";
+import { architecture, validateClearance } from "./voxel/architecture.js";
 import { canonical } from "./voxel/canonical.js";
 import { corners } from "./voxel/face-edit.js";
 import { angleFrame, freeWall, shifted, toPlan } from "./voxel/frame.js";
@@ -34,6 +35,10 @@ export interface Page {
   busy(): string | undefined;
   /** Takes up a layout like a change by hand: checked, drawn, written to the device, one step of Undo. Words when refused. */
   take(s: Studio): Promise<string | undefined>;
+  /** Whether a layout may stand, worked out off the page: words when not. Left out, or nothing: the workshop asks the checks itself. */
+  check?(s: Studio): Promise<string | undefined> | undefined;
+  /** Lets a picture through between two pieces of work. */
+  breathe?(): Promise<void> | undefined;
   /** Whether what is open stands on the device. */
   kept(): boolean;
   /** The state root of the saved version this session began from. Left out: none yet. */
@@ -63,7 +68,7 @@ const reach = (k: string) => Object.entries(limits).flatMap(([kind, all]) => (al
 const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   x: { on: kinds, ...num("The middle of the piece, metres. +X is right on the map.") },
   z: { on: kinds, ...num("The middle of the piece, metres. +Z is down on the map.") },
-  y: { on: kinds.filter((k) => k !== "plant"), ...num("Metres. Room: its floor, best 0.05 above the highest ground under it. Wall, floor: the underside. Sign: its middle. Thing: it stands on the ground or floor just under this. Left out: on the bare ground there.") },
+  y: { on: kinds.filter((k) => k !== "plant"), ...num("Metres. Room: its floor, best 0.05 above the highest ground under it. Wall, floor: the underside. Sign: its middle. Thing: its foot. Above the ground or floor under it, it stays at that height, as on a table. Left out: on the bare ground there.") },
   w: { on: ["room", "floor", "sign"], ...num("Width along X before turning, metres.") },
   d: { on: ["room", "floor"], ...num("Depth along Z before turning, metres.") },
   h: { on: solid, ...num("Height, metres. A floor's top is y + h.") },
@@ -204,15 +209,34 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
   if (has("roof")) { put("roof", set.roof === "none" ? undefined : true); put("roofStyle", set.roof === "none" || set.roof === "by style" ? undefined : set.roof); if (!b.roofStyle) delete b.roofPitch; }
   return b;
 }
+/** How far beside a floor's edge a foot still finds it, how far under one it is still lifted onto it (`groundBelow`), what counts as standing on it, and the highest a thing may hang (mm). */
+const FOOT = 230, STEP = 80, STANDS = 10, HIGHEST = 24000;
+/** The floors of a building piece under a point, their tops in mm. Not a number for a traced ramp. */
+function* floors(b: Block, x: number, z: number): Generator<number> {
+  if (b.sketch) { for (const s of solids(b)) if (s.support && away(s.rim.map((p) => worldPoint(b, p)), [x, z]) < FOOT) yield s.levels ? NaN : s.top; return; }
+  const p = toPlan(b.frame, x, z, true), over = (a: Pick<Block, "x" | "z" | "w" | "d">, by: number) => Math.max(0, a.x - p.x, p.x - a.x - a.w) ** 2 + Math.max(0, a.z - p.z, p.z - a.z - a.d) ** 2 < by * by;
+  // Its stairs reach a few metres out of a room.
+  if (b.type !== "wall" && over(b, FOOT + (b.steps ? 6000 : 0))) for (const a of architecture(b)) if (a.support && over(a, FOOT)) yield a.y + a.h;
+}
+/** The height of what is under a thing at this height, in mm. Nothing: it can't be told here. */
+type Under = (x: number, z: number, y: number) => number | undefined;
 /** A light, plant, sign or thing with these fields. */
-function small(kind: Kind, old: Content | undefined, set: Content, y: number): Content {
+function small(kind: Kind, old: Content | undefined, set: Content, y: number, under: Under): Content {
   const has = (k: string) => set[k] !== undefined, x = has("x") ? { x: mm(set.x) } : {}, z = has("z") ? { z: mm(set.z) } : {}, yaw = has("turn") ? { yaw: degrees(-(set.turn as number)) } : {}, color = has("color") ? { color: paintOf(set.color) } : {};
   const height = !old || has("y") ? { y: has("y") ? mm(set.y) : y } : {};
   if (kind === "light") { const next: Content = { color: 0xffdda0, power: 55, range: 8000, ...old, ...x, ...z, ...height, ...color, ...(has("power") ? { power: Math.round(set.power as number) } : {}), ...(has("range") ? { range: mm(set.range) } : {}) }; if (has("y")) delete next.aboveSoil; return next; }
   if (kind === "plant") { const of = (old?.kind ?? set.species) as Species; return { kind: of, ...old, ...x, ...z, ...(!old || has("size") ? { scale: realScale(of, (set.size as number) ?? 100) } : {}) }; }
   if (kind === "sign") { const next: Content = { ...defaults, id: crypto.randomUUID().replaceAll("-", "").slice(0, 12), ...old, ...x, ...z, ...height, ...yaw, ...color, ...(has("w") ? { width: mm(set.w) } : {}), ...(has("text") ? { text: set.text } : {}), ...(has("board") ? { style: set.board } : {}), ...(has("font") ? { font: set.font } : {}), ...(has("tilt") ? { tilt: Math.round(set.tilt as number) || 0 } : {}) }; if (has("y")) delete next.soil; return next; }
   const next: Content = { yaw: 0, scale: 100, ...old, ...x, ...z, ...height, ...yaw, ...(has("size") ? { scale: Math.round(set.size as number) } : {}) };
-  if (has("y")) delete next.liftMm;
+  // The page sets every thing down on what is under it. What is to stand higher says by how much: so `y` reads as it was written.
+  const was = old && (old.y as number) + ((old.liftMm as number) ?? 0), asked = mm(set.y);
+  if (has("y") && was === asked && next.x === old!.x && next.z === old!.z) next.y = old!.y;
+  else if (has("y")) {
+    const floor = under(next.x as number, next.z as number, asked), lift = floor === undefined ? 0 : asked - floor;
+    if (lift > HIGHEST) throw Error(`A thing hangs at most ${m(HIGHEST)} m above the floor under it.`);
+    delete next.liftMm;
+    if (lift > STANDS) Object.assign(next, { y: floor, liftMm: lift });
+  }
   if (has("solid")) { if (set.solid) next.solid = 1; else delete next.solid; }
   return next;
 }
@@ -272,10 +296,18 @@ class Draft {
       y = mm(ground);
     }
     const building = kind === "room" || kind === "wall" || kind === "floor", of = kind === "thing" && !old ? { hash: this.model(set) } : {};
-    const value = { ...of, ...(building ? (block(kind, old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y)) };
+    const value = { ...of, ...(building ? (block(kind, old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y, (x, z, at) => this.under(x, z, at + STEP))) };
     const name = old ? step.piece! : this.fresh();
     if (old) this.put("set", old.what, name, value, old.value); else this.put("add", building ? "block" : kind, name, value);
     return name;
+  }
+  private under(x: number, z: number, from: number) {
+    let best = Math.round(this.page.ground(m(x), m(z)) * 1000);
+    // In a cave or a cellar only the page knows what is under it. Without ground there are only floors.
+    if (best > from) return;
+    if (Number.isNaN(best)) best = -Infinity;
+    for (const b of this.lists.block.values()) for (const top of floors(b as unknown as Block, x, z)) { if (Number.isNaN(top)) return; if (top <= from && top > best) best = top; }
+    return best === -Infinity ? undefined : best;
   }
   /** The hash of the model to place, which is in the lists then. */
   private model(set: Content): string {
@@ -373,7 +405,15 @@ export class AgentWorkshop {
     return first.answer.then((a) => structuredClone(a));
   }
 
-  private carryOut(tag: string, command: string, i: Content): Answer | Promise<Answer> {
+  private async carryOut(tag: string, command: string, i: Content): Promise<Answer> {
+    // The person changed something while it was being prepared: once more, on the world as it is then.
+    for (let n = 0; ; n++) {
+      const a = await this.once(tag, command, i);
+      if (a.error !== CHANGED) return a;
+      if (n > 3) return { ok: false, busy: true, error: "The person keeps changing the world. Nothing was done. Send it again later." };
+    }
+  }
+  private once(tag: string, command: string, i: Content): Answer | Promise<Answer> {
     this.settle();
     if (command === "world") return this.world();
     if (command === "kinds") return this.kinds();
@@ -445,9 +485,11 @@ export class AgentWorkshop {
   }
 
   /** The editor's own checks, all of them that need no picture. Words when the layout can't stand. */
-  private problem(d: Draft): string | undefined {
+  private async problem(d: Draft): Promise<string | undefined> {
     const r = this.page.recipe();
     try {
+      const asked = this.page.check?.(write(d.state));
+      if (asked) return await asked;
       const next = checked({ ...r, studio: layout(write(d.state), r.boundsMm[3], r.boundsMm[4] > 24000) });
       validateClearance(next.studio!, r.studio ?? blank);
       if (bytes(canonical(next)) > MAX_BYTES - 4096) throw Error("The world is full: it has to stay below 1 MiB.");
@@ -456,16 +498,24 @@ export class AgentWorkshop {
   private draft(fresh?: () => string) { let n = 0; return new Draft(this.now, this.page, this.mayTouch, fresh ?? (() => "try-" + ++n)); }
   /** Has the page take it up, names what stands there then, and writes the record. Words when the page didn't. */
   private async land(d: Draft, by: string, job: string): Promise<string | undefined> {
+    await this.page.breathe?.();
+    // What was worked out stands on the world as it was then.
+    if ((this.page.recipe().studio ?? blank) !== this.shown) return CHANGED;
     this.landing = true;
     let why: string | undefined;
     try { why = await this.page.take(write(d.state)); } catch (e) { why = words(e); } finally { this.landing = false; }
+    // What is shown now may be a change of the person's own, made meanwhile.
+    if (why) return why;
     const first = this.waiting[0], was = this.now;
-    if (!first || first.other) return why ?? "The page didn't take it up.";
+    if (!first || first.other) return "The page didn't take it up.";
     this.waiting.shift();
+    await this.page.breathe?.();
     const { lists } = d.state, models = [...lists.model.keys()], things = [...lists.thing].sort(([, a], [, b]) => models.indexOf(a.hash as string) - models.indexOf(b.hash as string)).map(([name]) => name);
     this.names.carry(this.shown, sorts.flatMap((w) => (w === "thing" ? things : [...lists[w].keys()])), d.touched, first.s);
     this.shown = first.s;
+    await this.page.breathe?.();
     this.now = read(first.s, this.names, was.done);
+    await this.page.breathe?.();
     // From what the recipe holds now, not from what was asked for.
     const steps = stepsBetween(was.lists, this.now.lists, d.touched);
     if (!steps.length) return;
@@ -500,15 +550,16 @@ export class AgentWorkshop {
     const refused = (error: string, step: number) => ({ ok: false, error: [error, ...this.helps(steps[step], () => { const { d, pieces } = stage(step + 1); return { d, name: pieces[step] }; })].join(" "), step, nothingChanged: true });
     let trial: Draft;
     try { trial = stage(steps.length).d; } catch (e) { return refused(words(e), at); }
-    let error = this.problem(trial);
+    let error = await this.problem(trial);
     if (error) {
       // Which step it is: the shortest beginning found that can't stand.
       let good = 0, bad = steps.length;
-      while (bad - good > 1) { const mid = (good + bad) >> 1, w = this.problem(stage(mid).d); if (w) { bad = mid; error = w; } else good = mid; }
+      while (bad - good > 1) { const mid = (good + bad) >> 1, w = await this.problem(stage(mid).d); if (w) { bad = mid; error = w; } else good = mid; }
       return refused(error, bad - 1);
     }
     const named = new Set(steps.map((s) => s.piece)), also = (["sign", "decal"] as const).flatMap((w) => [...this.now.lists[w].keys()].filter((n) => !trial.state.lists[w].has(n) && !named.has(n))), more = also.length ? { alsoRemoved: also } : {};
     if (i.try) return { ok: true, try: true, ...more, wouldHold: counted(trial.state) };
+    await this.page.breathe?.();
     const { d, pieces } = stage(steps.length, () => this.names.next(tag)), why = await this.land(d, tag, i.job as string);
     if (why) return { ok: false, error: why, nothingChanged: true };
     return { ok: true, job: i.job, pieces, ...more, holds: counted(this.now), kept: this.page.kept() };
@@ -537,19 +588,19 @@ export class AgentWorkshop {
       if (what === "thing" && !d.state.lists.model.has(to.hash as string)) { const model = models.get(to.hash as string); if (!model) throw Error("Its model is gone."); d.put("add", "model", to.hash as string, model); }
       if (is) d.put("set", what, name, to, is); else d.put("add", what, name, to);
     };
-    const attempt = (some: typeof plan) => {
+    const attempt = async (some: typeof plan) => {
       const d = this.draft();
       try { for (const p of some) undo(d, p); } catch (e) { if (e instanceof Untouchable) throw e; return { d, why: words(e) }; }
-      return { d, why: this.problem(d) };
+      return { d, why: await this.problem(d) };
     };
     let done = plan, d: Draft;
     try {
       let why: string | undefined;
-      ({ d, why } = attempt(done));
+      ({ d, why } = await attempt(done));
       if (why) {
         // Something built since stands in the way of a part of it: take back all that can be.
         done = [];
-        for (const p of plan) { const one = attempt([...done, p]); if (one.why) stays.push({ piece: p.name, why: one.why }); else { done.push(p); d = one.d; } }
+        for (const p of plan) { const one = await attempt([...done, p]); if (one.why) stays.push({ piece: p.name, why: one.why }); else { done.push(p); d = one.d; } }
         if (!done.length) d = this.draft();
       }
     } catch (e) { return { ok: false, error: words(e), piece: at, nothingChanged: true }; }
