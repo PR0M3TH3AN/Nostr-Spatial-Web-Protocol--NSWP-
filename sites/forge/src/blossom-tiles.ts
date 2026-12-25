@@ -1,3 +1,4 @@
+import type { Before } from "./before.js";
 import type { NostrEvent } from "@nswp/core";
 import { restoreOrder } from "./page-order.js";
 import { read as readHorizon, type Horizon } from "./horizon.js";
@@ -225,6 +226,8 @@ export class BlossomTiles {
   post?:NostrEvent;
   // Beside which strokes the post is kept: after signing in they go to the account's, and it has to stand there too.
   postKept="";
+  /** What stands on it was built here before the sign-in (before.ts). */
+  before?:Before;
   draftKey(prefix:string){return prefix+"regions:"+this.index.info.root+":";}
   get spatial(){return !!this.scene;}
   get nextId(){return this.scene?.next??0;}

@@ -24,9 +24,10 @@ export interface Standing {
   /** In a headset nothing can be downloaded. */
   inXR?: boolean;
 }
-export type Press = "sign-in" | "save" | "download" | "open-newer" | "open-account" | "keep-own";
+export type Press = "sign-in" | "save" | "download" | "open-newer" | "open-account" | "keep-own" | "full-copy" | "put-back";
 export const PRESSES: Record<Press, string> = {
   "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "open-account": "Open the one from your account", "keep-own": "Keep this as a world of its own",
+  "full-copy": "Save a full copy", "put-back": "Put it back",
 };
 export interface Said {
   name: string;

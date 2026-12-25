@@ -1,6 +1,6 @@
 // The line beside a world's name: whether it is kept, and where. A guest, signed in and not saved, saved, drawn on since, and
 // not kept, each on a desk, a phone and the wrist; the guest's sentence once by itself; two fingers on a phone. No account and
-// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--shared] [--vulkan]     (SHOTS=<folder>)
+// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--shared] [--before] [--vulkan]     (SHOTS=<folder>)
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
 import { chromium } from "playwright-core";
@@ -192,7 +192,7 @@ async function second(device, browser) {
   const ctx = await browser.newContext({ serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } }) });
   if (xr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
   await serve(ctx); await simulateAccount(ctx);
-  const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), dock = page.getByLabel("Forge workspace"), card = dock.locator(".resume");
+  const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), dock = page.getByLabel("Forge workspace"), card = dock.locator(".resume"), both = dock.locator("section.said"), bar = dock.locator("button.kept");
   page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => void d.accept().catch(() => {}));
   const come = async () => {
     await arrive(page);
@@ -208,8 +208,8 @@ async function second(device, browser) {
   const reads = () => xr ? ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.find((s) => s.id === "forge").items.filter((i) => /^fg-(newer|continue.*|blank)$/.test(i.id) && !is(i.hidden)).map((i) => String(is(i.label))).join("|"); })
     : card.evaluate((c) => (c.hidden ? "" : [...c.querySelectorAll("p, button")].filter((e) => !e.hidden).map((e) => e.innerText.replace(/\s+/g, " ").trim()).join("|")));
   const press = (words, row) => { const b = card.getByRole("button", { name: words }); return xr ? ev((row) => window.__nswpTest.controls.run(row), row) : phone ? b.tap() : b.click(); };
-  const picture = async (of) => {
-    if (!xr) { const b = await card.boundingBox(); check(name("whole on the screen, " + of), b && b.x >= 0 && b.x + b.width <= page.viewportSize().width, b); }
+  const picture = async (of, what = card) => {
+    if (!xr) { const b = await what.boundingBox(); check(name("whole on the screen, " + of), b && b.x >= 0 && b.x + b.width <= page.viewportSize().width, b); }
     if (!shots) return;
     await page.waitForTimeout(700);
     const path = join(shots, "second-" + device + "-" + of + ".png");
@@ -240,10 +240,17 @@ async function second(device, browser) {
     await press(/^Go on with/, "fg-continue");
     await expects("on its way it says so, and Start new stays", /^Opening Harbor…\|Start new$/, 3000);
     await picture("2-opening");
+    await expects("after ten seconds the one on this device is offered beside it", /^Opening Harbor…\|Open the one on this device\|Start new$/, 15000);
+    await picture("2-opening-slow");
     await expects("not to be had: what this device has, and both ways", /^Couldn't get your latest Harbor\. This device has it as of .+ today\.\|Try again\|Open that one\|Start new$/, 40000);
     await picture("3-not-to-be-had");
     await press("Open that one", "fg-continue-here");
     await opens("the one on this device opens", "3,Harbor,Newer on another device");
+    await light(page, 7);
+    await opens("changed on both sides, it says so", "4,Harbor,Changed here and on another device");
+    if (!xr && !(await both.isVisible())) await (phone ? bar.tap() : bar.click());
+    check(name("with both ways"), JSON.stringify((await ev(() => window.__forge.theForge().keeping.said())).presses) === '["open-account","keep-own"]' && (xr || (await until(() => both.innerText(), (t) => t?.includes("Both stay")) ?? "").includes("Both stay, whichever you choose.")));
+    await picture("6-changed-on-both", both);
     // The list itself comes late.
     kept.late = undefined;
     await theirs(5, 5, "Orchard");
@@ -265,14 +272,20 @@ async function second(device, browser) {
   await first.close(); await ctx.close();
 }
 
-/** Ada's large world, opened in pieces: what somebody signed in builds there reaches their account with one press. */
-async function shared(browser) {
-  const name = (words) => "desk, in a shared world: " + words, errors = [], ada = crypto.getRandomValues(new Uint8Array(32)), at = Math.floor(Date.now() / 1000) - 5000;
-  kept.db.clear();
+/** Ada's large world, published, with its files. */
+async function adasWorld(ada, at) {
   const edits = [17000, 141000, 276000, -140000, -274000].map((x, i) => ({ id: i + 1, op: "add", radiusMm: 1200, pointsMm: [[x, 4000, 0], [x + 2000, 4000, 0]] })), recipe = checked({ ...newRecipe(573, 640), edits, terrain: { heightMm: 0 } });
   const doc = { recipe, info: { name: "Island", world: "5".repeat(24), root: await stateRoot(recipe), seed: recipe.seed, count: edits.length, parent: null, thumb: thumbnail([], recipe), date: at * 1000 } };
   const pins = (await prepareParts(doc, true)).map(({ body, ...p }) => { blobs.set("/" + p.hash, Buffer.from(body)); return { ...p, url: files + "/" + p.hash }; });
   for (const e of [finalizeEvent(prepareForWorld(await publicNote(doc, undefined, pins), origin, at), ada), finalizeEvent({ kind: 0, created_at: at, content: JSON.stringify({ name: "Ada" }), tags: [] }, ada)]) kept.db.set(e.id, e);
+  return edits;
+}
+
+/** Ada's large world, opened in pieces: what somebody signed in builds there reaches their account with one press. */
+async function shared(browser) {
+  const name = (words) => "desk, in a shared world: " + words, errors = [], ada = crypto.getRandomValues(new Uint8Array(32)), at = Math.floor(Date.now() / 1000) - 5000;
+  kept.db.clear();
+  const edits = await adasWorld(ada, at);
   const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
   await serve(ctx); await simulateAccount(ctx);
   const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), dock = page.getByLabel("Forge workspace"), card = dock.locator("section.said");
@@ -312,12 +325,119 @@ async function shared(browser) {
   await ctx.close();
 }
 
+/** Somebody built in Ada's world without an account. Whoever signs in there later sees whose it is, may look, put it back or take it over. */
+async function before(device, browser) {
+  const xr = device === "headset", phone = device === "phone", name = (words) => device + ", built before signing in: " + words, errors = [], ada = crypto.getRandomValues(new Uint8Array(32));
+  kept.db.clear();
+  const edits = await adasWorld(ada, Math.floor(Date.now() / 1000) - 5000);
+  const ctx = await browser.newContext({ serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } }) });
+  if (xr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
+  await serve(ctx); await simulateAccount(ctx);
+  const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), dock = page.getByLabel("Forge workspace"), card = dock.locator("section.said"), bar = dock.locator("button.kept"), list = page.getByLabel("Forge worlds");
+  page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => void d.accept().catch(() => {}));
+  const worlds = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v), s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return s && { note: String(is(s.note)), items: s.items.filter((i) => !is(i.hidden)).map((i) => ({ id: i.id, label: String(is(i.label)) })) }; });
+  const press = async (id) => { await until(worlds, (s) => s?.items.some((i) => i.id === id)); await ev((id) => window.__nswpTest.controls.run(id), id); };
+  const label = async (id, ms = 20000) => (await until(worlds, (s) => s?.items.some((i) => i.id === id), ms))?.items.find((i) => i.id === id)?.label;
+  const said = () => ev(() => window.__forge.theForge().keeping.said()), overlay = () => ev(() => window.__forge.theForge().stream?.overlay.length ?? -1);
+  /** Every stroke kept in a shared world, by whose place it stands in. */
+  const stands = () => ev(() => { const all = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), m = /^forge:(user:)?.*regions:.*:last$/.exec(k); if (m) all[m[1] ? "own" : "guest"] = JSON.parse(localStorage.getItem(k)).length; } return all; });
+  const come = async () => {
+    await arrive(page);
+    const begin = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
+    if (await begin.isVisible().catch(() => false)) await (phone ? begin.tap() : begin.click());
+  };
+  const enter = async () => {
+    if (!xr) return;
+    await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
+    await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1200);
+  };
+  const show = async (section) => { if (xr) await ev((s) => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:" + s); }, section); else if (section === "my-worlds") await ev(() => window.__forge.theForge().openWorlds()); };
+  const picture = async (of) => {
+    if (!shots) return;
+    await page.waitForTimeout(800);
+    const path = join(shots, "before-" + device + "-" + of + ".png");
+    if (!xr) return void await page.screenshot({ path });
+    const url = await ev(() => { let best; window.__nswpTest.console.group.traverse((o) => { const c = o.material?.map?.image; if (o.visible && c?.toDataURL && c.width * c.height > (best ? best.width * best.height : 0)) best = c; }); return best?.toDataURL("image/png"); });
+    if (url) writeFileSync(path, Buffer.from(url.split(",")[1], "base64"));
+  };
+  /** One more stroke, by the same road a hand takes. */
+  const draw = async (x) => {
+    await until(() => ev(() => window.__forge.theForge().ready));
+    return ev(async (x) => {
+      const f = window.__forge.theForge(), V = f.group.position.constructor, had = f.strokes;
+      f.setMode("add");
+      if (!f.begin(new V(x, 0, 0), "mouse")) return "refused";
+      f.extend(new V(x + 2, 0, 0)); await f.end();
+      for (let i = 0; i < 100 && f.strokes === had; i++) await new Promise((r) => setTimeout(r, 100));
+      return f.strokes - had;
+    }, x);
+  };
+  const looked = async (words, presses) => {
+    const s = await until(said, (s) => s?.line === "Built in this browser before you signed in", 40000);
+    check(name(words), s?.line === "Built in this browser before you signed in" && s.name === "Island" && s.presses.join() === presses, s);
+    if (xr) return show("forge");
+    if (!(await card.isVisible())) await (phone ? bar.tap() : bar.click());
+    check(name(words + ": it stands on the screen"), await until(() => card.isVisible()), await bar.innerText());
+  };
+  try {
+    kept.out = true;
+    await come();
+    await press("fg-browse-community");
+    const found = await until(worlds, (s) => s?.items.some((i) => i.id.startsWith("fg-result-") && i.label.includes("Island")), 30000);
+    await press(found.items.find((i) => i.id.startsWith("fg-result-") && i.label.includes("Island"))?.id);
+    await press("fg-travel");
+    await page.waitForFunction(() => window.__nswpTest.state.forge.exploring, null, { timeout: 30000 });
+    await press("fg-explore");
+    await page.waitForFunction(() => window.__nswpTest.state.forge.ready && !window.__nswpTest.state.forge.exploring, null, { timeout: 30000 });
+    const first = await draw(4);
+    check(name("a guest builds there"), first === 1 && (await until(stands, (s) => s.guest === 1)).guest === 1, [first, await stands()]);
+    kept.out = false;
+    await come(); await enter(); await show("my-worlds");
+    const row = await label("fg-old-0", 40000);
+    check(name("signed in, its row says what it is and from when"), /^Built in Island before you signed in · .+ today$/.test(row ?? ""), [row, await worlds()]);
+    if (!xr) check(name("the row is in sight, with its picture"), await until(() => list.locator("[data-id=fg-old-0] canvas").isVisible()), await list.innerText().catch(String));
+    await picture("1-row");
+    await press("fg-old-0");
+    await looked("a press opens it, and beside the name stands whose it is", "put-back");
+    check(name("with the stroke, and nothing is copied"), await overlay() === 1 && !("own" in await stands()), [await overlay(), await stands()]);
+    await picture("2-looked-at");
+    if (xr) await ev(() => window.__nswpTest.controls.run("fg-kept-put-back")); else { const b = card.getByRole("button", { name: "Put it back" }); await (phone ? b.tap() : b.click()); }
+    const back = await label("fg-older-0", 40000);
+    check(name("put back it is a quiet row, and the stroke stays"), back === "From before you signed in · built in Island" && !(await worlds()).items.some((i) => i.id === "fg-old-0") && (await stands()).guest === 1 && !(await stands()).own && await overlay() === 0, [back, await stands(), await overlay()]);
+    await show("my-worlds"); if (!xr) await list.locator("[data-id=fg-older-0]").scrollIntoViewIfNeeded().catch(() => {});
+    await picture("3-put-back");
+    await press("fg-older-0");
+    await looked("it opens again from there", "put-back");
+    const next = await draw(8);
+    check(name("the first stroke makes it theirs"), next === 1 && (await until(stands, (s) => s.own === 2)).own === 2 && (await stands()).guest === 1 && (await said()).line === "Only in this browser so far", [next, await stands(), await said()]);
+    check(name("and both rows are gone while it is on screen"), !(await worlds()).items.some((i) => /^fg-old(er)?-/.test(i.id)), (await worlds()).items);
+    // The guest comes back and builds on: now both have something there.
+    await ev(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^forge:regions:.*:last$/.test(k)) { const [s] = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify([s, { ...s, id: s.id + 1, pointsMm: s.pointsMm.map(([x, y, z]) => [x, y, z + 6000]) }])); } } });
+    await come(); await enter(); await show("my-worlds");
+    check(name("built on by a guest since, both rows stand there"), !!await label("fg-old-0", 40000) && await label("fg-built-0") === "What you built in Island", (await worlds()).items);
+    await picture("4-both-rows");
+    await press("fg-old-0");
+    await looked("where both built, it says so", "full-copy,put-back");
+    await picture("5-both");
+    check(name("nothing can be drawn on it"), await draw(12) === "refused" && JSON.stringify(await stands()) === '{"guest":2,"own":2}' || Object.values(await stands()).join() === "2,2", await stands());
+    if (xr) await ev(() => window.__nswpTest.controls.run("fg-kept-full-copy")); else { if (!(await card.isVisible())) await (phone ? bar.tap() : bar.click()); const b = card.getByRole("button", { name: "Save a full copy" }); await (phone ? b.tap() : b.click()); }
+    const own = await until(said, (s) => s?.name === "Island copy", 40000);
+    check(name("a full copy is a world of its own, on this device"), own?.name === "Island copy" && own.line === "Only in this browser so far" && await ev(() => window.__nswpTest.state.forge.strokes) === edits.length + 2, [own, await ev(() => window.__nswpTest.state.forge.strokes)]);
+    check(name("and both still have what they had"), Object.values(await stands()).join() === "2,2", await stands());
+    check(name("the guest's row is gone"), await until(async () => !(await worlds()).items.some((i) => i.id === "fg-old-0")), (await worlds()).items);
+    check(name("no page errors"), !errors.length, errors);
+  } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); await picture("stopped").catch(() => {}); }
+  kept.out = undefined;
+  await ctx.close();
+}
+
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-const some = process.argv.includes("--second") || process.argv.includes("--shared"), part = (name) => !some || process.argv.includes("--" + name);
+const some = ["--second", "--shared", "--before"].some((f) => process.argv.includes(f)), part = (name) => !some || process.argv.includes("--" + name);
 for (const d of devices) {
   if (!some) for (const account of [false, true]) await visit(d, account, browser);
   if (d === "desk" && part("shared")) await shared(browser);
   if (part("second")) await second(d, browser);
+  if (part("before")) await before(d, browser);
 }
 await browser.close();
 console.log(bad ? "bad " + bad : "all good"); process.exit(bad ? 1 : 0);

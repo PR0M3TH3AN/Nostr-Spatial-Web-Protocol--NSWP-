@@ -188,7 +188,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
       }
       if (b.className === "world") {
         const title = document.createElement("span");
-        const split = /^fg-(tile|before)-/.test(row.id) ? row.label.lastIndexOf(" · ") : -1;
+        const split = /^fg-(tile|before|old)-/.test(row.id) ? row.label.lastIndexOf(" · ") : -1;
         title.textContent = whole(split < 0 ? row.label : row.label.slice(0,split));
         if(split >= 0) {
           const date = document.createElement("small");

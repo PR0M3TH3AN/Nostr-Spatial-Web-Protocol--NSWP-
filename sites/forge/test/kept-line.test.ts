@@ -110,7 +110,7 @@ async function shared(page: Awaited<ReturnType<typeof open>>, recipe: ReturnType
   const f = page.f, load = f.load.bind(f), root = "cd".repeat(32);
   f.load = async (r: unknown, prefix: string, valid: unknown, stream: unknown) => { f.stream = stream; await load(r, prefix); f.unwritten = full; };
   f.stream = {
-    editing: true, spatial: true, bundled: true, allPins: [], cancel() {}, draftKey: (prefix: string) => prefix + "regions:" + root + ":", editable: async () => recipe,
+    editing: true, overlay: [], spatial: true, bundled: true, allPins: [], cancel() {}, draftKey: (prefix: string) => prefix + "regions:" + root + ":", editable: async () => recipe,
     index: { info: { root, world: "ab".repeat(12), name: "Lantern Tarn", seed: 5, count: 1, date: 1, parent: null, thumb: thumbnail([]) } },
   };
   return prefix + "regions:" + root + ":last";

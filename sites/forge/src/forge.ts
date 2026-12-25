@@ -10,6 +10,7 @@
 import type { OfferWords } from "./offer.js";
 import { writeDrawing } from "./day-names.js";
 import { begunBefore } from "./library.js";
+import { BOTH, locked, writeStrokes } from "./before.js";
 import type { Keeping } from "./kept-bar.js";
 import { NOT_WRITTEN } from "./standing.js";
 import { chosen } from "./delete-chosen.js";
@@ -1500,6 +1501,7 @@ export class Forge {
 
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
     if(this.elevation.open)return this.elevation.begin(at,hand);
+    if(locked(this.stream))return (this.refuse(BOTH),false);
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
     if (this.team?.blocked) return (this.refuse("Waiting for co-op to sync."), false);
@@ -2348,7 +2350,7 @@ export class Forge {
   async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack()):this.stepBack(); }
   async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepOn()):this.stepOn(); }
   private async stepBack(): Promise<void> {
-    if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
+    if(this.stream && (locked(this.stream) || !this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo();
     if (this.team?.active) {
@@ -2367,7 +2369,7 @@ export class Forge {
   }
 
   private async stepOn(): Promise<void> {
-    if(this.stream && (!this.stream.editing || this.hydrating))return;
+    if(this.stream && (locked(this.stream) || !this.stream.editing || this.hydrating))return;
     if (this.bench?.active) { this.bench.draft.history(true); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo(true);
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.",{tool:"history",operation:"redo",reason:"unsupported"});
@@ -2431,7 +2433,7 @@ export class Forge {
   }
 
   get canUndo(): boolean {
-    if(this.stream)return this.stream.editing&&!!this.stream.overlay.length;
+    if(this.stream)return this.stream.editing&&!locked(this.stream)&&!!this.stream.overlay.length;
     if (this.bench?.active) return !!this.bench.draft.past.length;
     if(this.pen.enabled) return !!this.pen.book?.draft;
     if (this.team?.active) return !!this.team.removable;
@@ -2717,11 +2719,7 @@ export class Forge {
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
       try{
-        const key=stream.draftKey(this.prefix);
-        // With the first stroke the post is kept too: its maker may take it down, and the strokes are of no use without it.
-        const from=stream.post&&stream.postKept!==key?[[key+"from",JSON.stringify({name:stream.index.info.name,post:stream.post})] as [string,string]]:[];
-        await device.write(key,[[key+"last",JSON.stringify(stream.overlay)],...from]);
-        if(from.length){stream.postKept=key;this.builtIn?.();}
+        if(await writeStrokes(stream,this.prefix,r.boundsMm))this.builtIn?.();
         saved=true;
       }catch{
         this.unwritten=true;

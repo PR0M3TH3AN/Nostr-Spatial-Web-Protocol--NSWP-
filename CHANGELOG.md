@@ -79,6 +79,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   world opens and says so. This device's own no longer waits until every relay has answered: a press opens it at once, and what comes
   later is told and moves nothing. If the account doesn't give it, the version on this device is one press away, and **Start new** works
   the whole time. Not tried on a Quest.
+- Forge: what somebody built in a large shared world before signing in now has a row of its own in My Worlds, with its picture and day.
+  Opening it copies nothing. Beside the name it says that it was built before you signed in, and **Put it back** leaves it as it was.
+  Your first stroke or **Save a full copy** makes it yours. If you've built in the same world too, both stay, and neither is written
+  over the other, also when you sign in with your strokes on screen. A ground that was only shaped keeps its day after a reload.
+  Not tried on a Quest.
 
 ## 0.183.0
 
