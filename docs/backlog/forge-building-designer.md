@@ -105,9 +105,9 @@ How much of a city a Quest can draw is not known. It is measured first with one 
 1. The rough bunker and the table of limits.
 2. Rooms that can't be seen are left out. Then the limits are raised as far as the figures allow.
 3. A texture on one single wall.
-4. Pieces that attach.
-5. More floors and stairs between landings.
-6. Drawing on any face, pulling and cutting it.
+4. Drawing on any face, pulling and cutting it (moved up from sixth on 2026-12-25, the owner's word).
+5. Pieces that attach.
+6. More floors and stairs between landings.
 7. A building saved once and placed many times. Then the test street.
 8. Maps side by side without a visible edge, for a city.
 
@@ -129,8 +129,8 @@ Better than Hammer: no waiting for a build before walking in, and building at li
 Studio that fasten to a wall, corner, edge or opening (pipes, vents, railings), and marks (cracks, damp, rust). Pulling a wall afterwards
 must move all four with it.
 
-**Suggested change to the order, not decided:** drawing on any face and cutting (6) straight after the material on one wall (3), because that is
-where the fun is.
+**Decided:** drawing on any face and cutting comes straight after the material on one wall, because that is where the fun is. The owner,
+2026-12-25: "yes, move drawing on walls and cutting up".
 
 ## The first test
 
