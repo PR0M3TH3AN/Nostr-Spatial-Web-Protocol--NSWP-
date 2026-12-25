@@ -45,17 +45,24 @@ export function clock(at: number, now = Date.now(), locale?: string): string {
   return new Date(at).toDateString() === new Date(now).toDateString() ? time : time + " on " + new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 }
 
+/** The moment a change couldn't be written. What to do then stands beside the world's name. */
+export const NOT_WRITTEN = "This device couldn't keep your last changes.";
+/** Told once, by itself: nothing stands above it that says where the world is. */
+export const ONLY_HERE_ONCE = "Only in this browser, which may forget it. Make this your account to keep it.";
+
 export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   const say = (line: string, more = "", presses: Press[] = [], warn = false): Said => ({ name: s.name, line, more, presses, warn });
   const at = (ms: number) => clock(ms, now, locale), into: Press = s.account ? "save" : "sign-in";
   // Lost work comes before everything else.
   if (s.built && !s.kept) {
     const line = s.keptAt ? "Not kept since " + at(s.keptAt) + ". What you built before is safe." : "Not kept.";
-    return say(line, "This device couldn't keep your last changes. Leave this page open" + (s.inXR ? "." : ", and download a copy to be safe."), s.inXR ? [into] : ["download", into], true);
+    // One press makes it safe everywhere. Without an account a file is the quickest way, but not in a headset.
+    const now = s.account ? " and save it to your account." : s.inXR ? "." : ", and download a copy to be safe.";
+    return say(line, NOT_WRITTEN + " Leave this page open" + now, s.inXR ? [into] : s.account ? ["save", "download"] : ["download", into], true);
   }
   if (s.maker) return say("Made by " + s.maker, "Yours once you change it.");
   if (!s.built) return { ...say(""), name: "New world" };
-  if (!s.account) return say("Only in this browser", "Only in this browser, which may forget it. Make this your account to keep it.", ["sign-in"]);
+  if (!s.account) return say("Only in this browser", "This browser may forget it. Make this your account to keep it.", ["sign-in"]);
   if (s.newer) return say("Newer on another device", "What you see here stays on this device, whichever you choose.", ["open-newer", "keep-own"]);
   if (s.going) return say("On its way", "This version is going to your account. It's kept in this browser meanwhile.");
   if (!s.saved) return say("Only in this browser so far", "Your other devices can't open it yet.", ["save"]);

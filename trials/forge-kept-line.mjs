@@ -20,24 +20,29 @@ let bad = 0;
 const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : typeof got === "string" ? got : JSON.stringify(got).slice(0, 700)); if (!ok) bad++; };
 const until = async (what, ok = Boolean, ms = 20000) => { const end = performance.now() + ms; for (;;) { const got = await Promise.resolve().then(what).catch(() => undefined); if (ok(got) || performance.now() > end) return got; await new Promise((r) => setTimeout(r, 100)); } };
 
+const serve = (ctx) => ctx.route("**/*", (route) => {
+  const u = new URL(route.request().url());
+  if (u.protocol === "blob:" || u.protocol === "data:") return route.continue();
+  if (u.origin !== origin) return route.abort();
+  const file = normalize(join(dist, u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname));
+  if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
+  return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: u.pathname === "/app.js" ? opened : readFileSync(file) });
+});
+const light = (page, n) => page.evaluate((n) => { const f = window.__forge.theForge(), s = f.blockout.state; return f.change({ ...s, lights: [...s.lights, { x: n * 2000, y: 2500, z: 0, color: 0xffeecc, range: 8000, power: 20 }] }); }, n);
+const arrive = async (page) => { await page.goto(origin + "/"); await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 }); };
+
 async function visit(device, account, browser) {
   const xr = device === "headset", phone = device === "phone", name = (words) => device + (account ? ", signed in: " : ", a guest: ") + words, errors = [];
   kept.db.clear();
   const ctx = await browser.newContext({ serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } }) });
   if (xr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
-  // A device without any room left, from the moment __full is set.
+  // A device without any room left, from the moment __full is set: the small store throws, the large one calls the whole change off.
   await ctx.addInitScript(() => {
-    const full = () => { if (window.__full) throw new DOMException("full", "QuotaExceededError"); };
-    for (const [of, key] of [[Storage.prototype, "setItem"], [IDBObjectStore.prototype, "put"], [IDBObjectStore.prototype, "add"]]) { const own = of[key]; of[key] = function (...a) { full(); return own.apply(this, a); }; }
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (window.__full) throw new DOMException("full", "QuotaExceededError"); set.call(this, k, v); };
+    for (const key of ["put", "add"]) { const own = IDBObjectStore.prototype[key]; IDBObjectStore.prototype[key] = function (...a) { const req = own.apply(this, a); if (window.__full) this.transaction.abort(); return req; }; }
   });
-  await ctx.route("**/*", (route) => {
-    const u = new URL(route.request().url());
-    if (u.protocol === "blob:" || u.protocol === "data:") return route.continue();
-    if (u.origin !== origin) return route.abort();
-    const file = normalize(join(dist, u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname));
-    if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
-    return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: u.pathname === "/app.js" ? opened : readFileSync(file) });
-  });
+  await serve(ctx);
   if (account) await simulateAccount(ctx);
   const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -56,7 +61,7 @@ async function visit(device, account, browser) {
   /** One more light: the same change on every device. */
   const build = async (n) => {
     await until(() => ev(() => window.__forge.theForge().ready));
-    await ev((n) => { const f = window.__forge.theForge(), s = f.blockout.state; return f.change({ ...s, lights: [...s.lights, { x: n * 2000, y: 2500, z: 0, color: 0xffeecc, range: 8000, power: 20 }] }); }, n).catch((e) => check(name("a light can be placed"), false, String(e.message).slice(0, 300)));
+    await light(page, n).catch((e) => check(name("a light can be placed"), false, String(e.message).slice(0, 300)));
   };
   /** What stands there now, and that it is really in sight. */
   const shows = async (words, line, ms) => {
@@ -65,9 +70,31 @@ async function visit(device, account, browser) {
     check(name(words), (line instanceof RegExp ? line.test(got?.line) : got?.line === line) && String(text).replace(/\s+/g, " ").includes(got.line), [got, text]);
     return got;
   };
+  /** The same account on a second device saves this world, and this one has strokes on top that were never saved. */
+  const another = async () => {
+    const ctx2 = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+    await serve(ctx2); await simulateAccount(ctx2);
+    const there = await ctx2.newPage(), run = (id) => there.evaluate((id) => window.__nswpTest.controls.run(id), id), its = () => there.evaluate(() => window.__forge.theForge().keeping.said());
+    try {
+      await arrive(there);
+      await until(async () => { await run("fg-tile-0"); await there.waitForTimeout(500); await run("fg-open"); return (await until(its, (s) => s?.line === "In your account", 4000))?.line === "In your account"; });
+      check(name("the other device opens this world from the account"), (await its())?.line === "In your account", await its());
+      await light(there, 9); await there.evaluate(() => window.__forge.theForge().keeping.press("save"));
+      check(name("and saves it with a change"), await until(async () => (await its())?.line === "In your account" && !(await there.evaluate(() => window.__forge.theForge().unfinished)), Boolean, 40000), await its());
+      const lights = () => ev(() => window.__forge.theForge().blockout.state.lights.length), had = await lights();
+      await page.waitForTimeout(500); await ev(() => window.__nswpTest.controls.run("fg-refresh"));
+      await shows("the first device sees it", "Newer on another device", 30000);
+      if (!(await card.isVisible())) await bar.click();
+      check(name("and has both ways"), (await card.innerText()).includes("What you see here stays on this device, whichever you choose.") && (await card.getByRole("button").allInnerTexts()).join() === "Open the newer one,Keep this as a world of its own", await card.innerText());
+      await picture("8-newer");
+      await card.getByRole("button", { name: "Keep this as a world of its own" }).click();
+      const got = await until(said, (s) => / copy$/.test(s?.name ?? "") && s.line === "In your account", 40000);
+      check(name("this one is a world of its own, with every stroke"), / copy$/.test(got?.name ?? "") && got.line === "In your account" && (await lights()) === had, [got, had, await lights()]);
+      await page.waitForTimeout(600); await picture("9-own");
+    } finally { await ctx2.close(); }
+  };
   try {
-    await page.goto(origin + "/");
-    await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 });
+    await arrive(page);
     const begin = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
     if (await begin.isVisible().catch(() => false)) await (phone ? begin.tap() : begin.click());
     if (account) await until(() => ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return /account revisions/.test(String(typeof s.note === "function" ? s.note() : s.note)); }));
@@ -85,7 +112,7 @@ async function visit(device, account, browser) {
     if (!account) {
       const got = await shows("built: only here", "Only in this browser");
       check(name("named by its day"), /day (morning|afternoon|evening|night)$/.test(got?.name ?? ""), got);
-      const all = "Only in this browser, which may forget it. Make this your account to keep it.";
+      const all = "This browser may forget it. Make this your account to keep it.";
       if (xr) check(name("the whole sentence and its button stand on the wrist"), JSON.stringify((await rows()).slice(1)) === JSON.stringify([["fg-kept-more", all], ["fg-kept-sign-in", "Make this your account"]]), await rows());
       else {
         check(name("the sentence comes by itself at the first pause"), await until(() => card.isVisible(), Boolean, 9000) && (await card.innerText()).includes(all), await said());
@@ -119,12 +146,17 @@ async function visit(device, account, browser) {
       await picture("4-drawn-on");
       await ev(() => { window.__full = true; }); await build(3);
       const got = await shows("not kept, and since when", /^Not kept since .+\. What you built before is safe\.$/);
-      if (!xr) { await (phone ? bar.tap() : bar.click()); await until(() => card.isVisible()); check(name("what to do about it"), (await card.innerText()).includes("Leave this page open, and download a copy to be safe.") && await card.getByRole("button", { name: "Download a copy" }).isVisible(), await card.innerText()); }
+      if (!xr) { await (phone ? bar.tap() : bar.click()); await until(() => card.isVisible()); check(name("what to do about it"), (await card.innerText()).includes("Leave this page open and save it to your account.") && (await card.getByRole("button").allInnerTexts()).join() === "Save to account,Download a copy", await card.innerText()); }
       else check(name("no download in a headset"), got.presses.join() === "save" && !/download/.test(got.more), got);
       await picture("5-not-kept");
       if (xr) { await ev(() => window.__nswpTest.controls.run("arm-raise")); check(name("with a tool in hand the warning stays in sight"), !!await until(async () => (await rows())[0]?.[1].includes("Not kept since")), await rows()); await picture("6-not-kept-tool"); await ev(() => window.__nswpTest.controls.run("arm-raise")); await ev(() => window.__nswpTest.controls.run("fg-wrist-back")); }
+      // One press, and it is safe everywhere, though this device still takes nothing.
+      if (xr) await ev(() => window.__nswpTest.controls.run("fg-kept-save")); else { if (!(await card.isVisible())) await (phone ? bar.tap() : bar.click()); const b = card.getByRole("button", { name: "Save to account" }); await (phone ? b.tap() : b.click()); }
+      await shows("saved to the account while the device refuses to write", "In your account", 40000);
+      await picture("7-saved-though-full");
       await ev(() => { window.__full = false; }); await build(4);
       await shows("and kept again with the next change", /^In your account as of /);
+      if (device === "desk") await another();
     }
     if (!xr) {
       const seen = await ev(() => { const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, root = document.querySelector('[aria-label="Forge workspace"]').shadowRoot; return [box(root.querySelector(".kept")), innerWidth, ...["Undo", "Raise"].map((t) => box(root.querySelector('[data-tool="' + t + '"]')))]; });

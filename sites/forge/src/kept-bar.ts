@@ -6,8 +6,10 @@ export interface Keeping {
   /** Nothing where nobody's work is on screen: a test map, or a world somebody else hosts. */
   said(): Said | undefined;
   press(p: Press): void;
-  /** Said once to somebody without an account, at the first pause after something was built. Whether it is still to be said; `now`: it is being said. */
-  once(now?: boolean): boolean;
+  /** Whether somebody without an account has built something and still has to hear where it is kept. Asked with every picture, so it costs next to nothing. */
+  untold(): boolean;
+  /** It is said now, once in this browser: the words, or nothing where they don't fit. */
+  tell(): string;
 }
 
 /** So long without a stroke is a pause, in ms. */
@@ -99,13 +101,12 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     /** With every picture. `busy`: a stroke is being drawn or made; `flat`: the bar is in sight, `inXR`: they are in a headset. */
     pause(busy: boolean, flat: boolean, inXR: boolean, now = performance.now()) {
       const it = keeping();
-      if (busy || (!flat && !inXR) || !it?.once()) { still = 0; return; }
+      if (busy || (!flat && !inXR) || !it?.untold()) { still = 0; return; }
       still ||= now;
       if (now - still < PAUSE_MS) return;
       still = 0;
-      const words = it.said()?.more;
+      const words = it.tell();
       if (!words) return;
-      it.once(true);
       if (inXR) return say(words);
       draw();
       open(true);

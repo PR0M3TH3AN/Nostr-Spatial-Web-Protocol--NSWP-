@@ -72,6 +72,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   a time, newer on another device, or not kept, and what to do then. It stands under the bar, on a phone under the tools, and in a
   headset on top of the Editor tab. Somebody without an account is told once, at the first pause, that this browser may forget
   their world. "Keep this version" is called "Name this version", and on a phone the hint says what fingers do.
+  When a device has no room left, one press still saves the open world to the account, and the next save goes on in the same world.
   Not tried on a Quest.
 
 ## 0.183.0

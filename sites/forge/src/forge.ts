@@ -9,6 +9,7 @@
  */
 import { begunAt, writeDrawing } from "./day-names.js";
 import type { Keeping } from "./kept-bar.js";
+import { NOT_WRITTEN } from "./standing.js";
 import { chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
@@ -2189,7 +2190,7 @@ export class Forge {
           if(this.landing?.keeps!==false){await writeDrawing(device,this.prefix,root,text,this.begun);at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
           this.unwritten=true;
-          this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
+          this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
         }
         this.updateSignSoon();
       },
@@ -2721,7 +2722,7 @@ export class Forge {
         saved=true;
       }catch{
         this.unwritten=true;
-        this.warning("Regional draft save failed. Save a full copy in Worlds before leaving.",{tool:"world",operation:"save",reason:"storage"});
+        this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
       }
     }
     if (save && !this.stream) {
@@ -2730,7 +2731,7 @@ export class Forge {
         saved = true;
       } catch {
         this.unwritten = true;
-        this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
+        this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
       }
     }
     if (saved) { this.unwritten = false; this.keptAt = Date.now(); }

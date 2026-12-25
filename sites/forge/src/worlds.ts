@@ -78,7 +78,7 @@ import { stampOf, type Made, type Table } from "./lasting-table.js";
 import { Lasting, Lost, retrieve as retrieveOf, tableFor, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
 import { isUnsure, UNREACHED, UNREAD } from "./streamed.js";
 import { dayName } from "./day-names.js";
-import { standing, type Said } from "./standing.js";
+import { ONLY_HERE_ONCE, standing, type Said } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
 
 import { browser } from "./browse.js";
@@ -552,7 +552,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const lacks = it && readLacking(near.getItem(lackingAt())).find(([world, of]) => world === it.world && of === it.root)?.[2];
     return standing({
       name: active?.name ?? openGuest?.name ?? f.stream?.index.info.name ?? (built ? unnamed() : ""), account: signed(), built,
-      kept: !f.unwritten || !!it, keptAt: f.keptAt ?? active?.date, inXR: f.inXR,
+      kept: !f.unwritten || !!it, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
       saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere(),
       ...(lacks ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
     });
@@ -563,6 +563,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (await whenFree(() => !busy && f.ready, () => owner === who && active?.world === world && Date.now() < until, () => false, 200)) return act();
     c.say("Please wait for My Worlds.");
   }
+  // Asked with every picture until it was said: the storage is read once, and a drawing looked at once.
+  const toldAt = localPrefix(null) + "told-here", toldHere = () => { try { return !!near.getItem(toldAt); } catch { return true; } };
+  let heardHere: boolean | undefined, lookedAt: Recipe | undefined, bare = true;
   f.keeping = {
     said: whereKept,
     press(p) {
@@ -577,16 +580,22 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (p === "keep-own") return void soon(() => save(title(Array.from(active!.name).slice(0, 29).join("") + " copy")!));
       if (newer) void soon(() => load(() => retrieve(newer)));
     },
-    once(now) {
-      const at = localPrefix(null) + "told-here";
-      try {
-        if (who || signer.device || near.getItem(at)) return false;
-        if (now) near.setItem(at, "1");
-      } catch {
-        return false;
-      }
+    untold() {
+      if (who || signer.device) return false;
+      heardHere ??= toldHere();
+      if (heardHere) return false;
+      const r = f.recipe();
+      if (r !== lookedAt) bare = untouched(lookedAt = r);
+      return !bare || !!active || !!f.stream;
+    },
+    tell() {
+      // Another page may have said it meanwhile.
+      if (who || signer.device || (heardHere = toldHere())) return "";
       const said = whereKept();
-      return !!said && !said.warn && said.presses.includes("sign-in");
+      if (!said || said.warn || !said.presses.includes("sign-in")) return "";
+      heardHere = true;
+      try { near.setItem(toldAt, "1"); } catch { /* It is said again on the next visit. */ }
+      return ONLY_HERE_ONCE;
     },
   };
   /** The rows whose file this device doesn't have any more, or not whole. */
@@ -860,11 +869,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const doc = snapshot(name ?? (f.team?.active && !f.team.hosting ? "Co-op copy" : undefined));
       const owner = who;
       const over = doc.info.world === active?.world ? unconfirmed(living(rows, marks), active) : [];
+      // The one before had no room on this device either, so it stands on no list.
+      if (doc.info.world === active?.world && !active.event && !over.includes(active.root)) over.unshift(active.root);
       let localSaved=true;
       try{await keep(doc)}catch(e){
         check(owner);
         if(!owner)throw Error("Device save failed. Download a world copy or sign in for account saves.");
         localSaved=false;
+        // It is what is on screen all the same: the next save goes on from it, instead of beginning another world.
+        if(doc.made&&lasting)lasting.world=doc.info.world;
+        active=doc.info;
+        f.begun=undefined;
       }
       reset();
       if (!who) return say("Saved. " + ONLY_HERE + " Sign in for account saves." + (unsure.has(doc.info.world) ? " " + unsure.get(doc.info.world) : ""));

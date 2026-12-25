@@ -15,7 +15,7 @@ test.each<[string, Partial<Standing>, string, string[]]>([
   ["drawn on since another day", { saved: { at: at(21, 4, 24), all: false } }, "In your account as of 21:04 on 24 December, the rest in this browser", ["save"]],
   ["saved, but BitRelay lacks it", { saved: all, bitrelay: {} }, "In your account", []],
   ["newer elsewhere", { saved: part, newer: true }, "Newer on another device", ["open-newer", "keep-own"]],
-  ["not kept", { kept: false, keptAt: at(20, 51), saved: part }, "Not kept since 20:51. What you built before is safe.", ["download", "save"]],
+  ["not kept", { kept: false, keptAt: at(20, 51), saved: part }, "Not kept since 20:51. What you built before is safe.", ["save", "download"]],
   ["a guest's, not kept", { account: false, kept: false, keptAt: at(20, 51) }, "Not kept since 20:51. What you built before is safe.", ["download", "sign-in"]],
   ["not kept, in a headset", { kept: false, keptAt: at(20, 51), inXR: true }, "Not kept since 20:51. What you built before is safe.", ["save"]],
   ["somebody else's", { maker: "Ada", account: false, kept: true }, "Made by Ada", []],
@@ -33,8 +33,9 @@ test("a world with nothing in it has no name of its own yet", () => {
 test("lost work is said before anything else, and never that something is safe that isn't", () => {
   for (const more of [{ newer: true }, { going: true }, { saved: all }, { maker: "Ada" }, { account: false }]) expect(say({ kept: false, ...more })).toMatchObject({ line: "Not kept.", warn: true });
   expect(JSON.stringify(say({ kept: false }))).not.toContain("What you built before is safe");
-  expect(say({ kept: false }).more).toBe("This device couldn't keep your last changes. Leave this page open, and download a copy to be safe.");
-  expect(say({ kept: false, inXR: true }).more).toBe("This device couldn't keep your last changes. Leave this page open.");
+  const more = (s: Partial<Standing>) => say({ kept: false, ...s }).more, lost = "This device couldn't keep your last changes. Leave this page open";
+  expect([more({}), more({ inXR: true })]).toEqual([lost + " and save it to your account.", lost + " and save it to your account."]);
+  expect([more({ account: false }), more({ account: false, inXR: true })]).toEqual([lost + ", and download a copy to be safe.", lost + "."]);
 });
 
 test("it says \"in your account\" only of what is there", () => {
