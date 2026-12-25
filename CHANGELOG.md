@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The names of far doors can be read.** From about six metres on, the nearest doors in a hall show their name alone, large, where their sign hangs: at least two
+  or three can be read from where you arrive, on a phone held upright too. As you walk up, the name shrinks to the sign's own letters and the sign is back with
+  its address. Names never cover each other or a doorway. A hall can leave it out (`farNames: false`).
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.
