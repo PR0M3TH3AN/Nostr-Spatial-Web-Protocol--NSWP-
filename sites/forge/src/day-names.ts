@@ -27,3 +27,14 @@ export function begunAt(text: string | null, root: string): number | undefined {
     return undefined;
   }
 }
+
+/** Writes the drawing as it is now, and its day with it. With no room for both the day is what goes. */
+export async function writeDrawing(store: { getItem(key: string): string | null; write(prefix: string, entries: [string, string][]): Promise<void> }, prefix: string, root: string, text: string, begun?: number) {
+  const drawing: [string, string][] = [[prefix + root, text], [prefix + "last", root]], slot = prefix + "begun";
+  if (!begun && !store.getItem(slot)) return store.write(prefix, drawing);
+  try {
+    await store.write(prefix, [...drawing, [slot, begun ? begunText(begun, root) : ""]]);
+  } catch {
+    await store.write(prefix, drawing);
+  }
+}

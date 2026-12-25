@@ -291,6 +291,8 @@ export class Library {
       return writeList(rows, now.marks);
     };
     const key = this.prefix + "library", list = withIt(this.shelf()), own = made?.world === info.world ? made : undefined, text = recipe && worldText(recipe, own), at = own ? this.own(info) : this.prefix + info.root, stands = (now: string | null) => (own ? keepsNames(now, text!) : text!), end: [string, string][] = last ? [[this.prefix + "last", info.root]] : [];
+    // It has an entry with a name from now on.
+    if (begunAt(this.store.getItem(this.prefix + "begun"), info.root)) end.push([this.prefix + "begun", ""]);
     // As it stands on the device at that moment: see `relist`.
     if ("write" in this.store) return this.store.write(this.prefix, [...(text ? [[at, stands] as [string, (now: string | null) => string]] : []), [key, (now) => withIt(readShelf(now))], ...end]);
     for (const [k, v] of [...(text ? [[at, stands(this.store.getItem(at))]] : []), [key, list], ...end]) this.store.setItem(k!, v!);

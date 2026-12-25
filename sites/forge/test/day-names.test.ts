@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { begunAt, begunText, dayName } from "../src/day-names.js";
+import { begunAt, begunText, dayName, writeDrawing } from "../src/day-names.js";
 import { Library } from "../src/library.js";
 import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
 
@@ -32,4 +32,26 @@ test("a drawing found again is named by the day it was begun, not the day it was
   const lib = new Library({ getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } }, null);
   await lib.recoverDraft();
   expect(lib.list().map((x) => x.name)).toEqual(["Thursday evening"]);
+  // It has an entry now, so nothing is kept beside it any more.
+  expect(map.get("forge:begun")).toBe("");
+});
+
+test("the day goes with its drawing: not to the next one, nor to an account that signs in later", async () => {
+  const map = new Map<string, string>(), store = { getItem: (k: string) => map.get(k) ?? null, async write(_: string, all: [string, string][]) { for (const [k, v] of all) map.set(k, v); } };
+  const [a, b] = ["a".repeat(64), "b".repeat(64)], mine = "forge:user:" + "c".repeat(64) + ":";
+  await writeDrawing(store, "forge:", a, "{}");
+  expect(map.has("forge:begun")).toBe(false);
+  await writeDrawing(store, "forge:", a, "{}", at(31, 19));
+  expect([begunAt(map.get("forge:begun")!, a), store.getItem(mine + "begun")]).toEqual([at(31, 19), null]);
+  await writeDrawing(store, "forge:", b, "{}");
+  expect([map.get("forge:last"), map.get("forge:begun")]).toEqual([b, ""]);
+});
+
+test("a full device loses the day before it loses the drawing", async () => {
+  const root = "a".repeat(64), map = new Map<string, string>();
+  const store = { getItem: () => null, async write(_: string, all: [string, string][]) { if (all.length > 2) throw new DOMException("full", "QuotaExceededError"); for (const [k, v] of all) map.set(k, v); } };
+  await writeDrawing(store, "forge:", root, "{}", at(31, 19));
+  expect([...map]).toEqual([["forge:" + root, "{}"], ["forge:last", root]]);
+  // And one without room for the drawing itself says so.
+  await expect(writeDrawing({ getItem: () => null, write: async () => { throw Error("full"); } }, "forge:", root, "{}", 1)).rejects.toThrow("full");
 });

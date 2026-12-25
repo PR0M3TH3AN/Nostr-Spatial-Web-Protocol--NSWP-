@@ -7,7 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
-import { begunAt, begunText } from "./day-names.js";
+import { begunAt, writeDrawing } from "./day-names.js";
 import { chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
@@ -363,11 +363,8 @@ export class Forge {
   leavingCosts?: () => boolean;
   /** The last change isn't on this device: it is being written, or couldn't be. */
   unkept = false;
-  /** When the first thing was built in what is open, as long as it has no name of its own. */
+  /** When the first thing was built in what is open since it was opened or saved. */
   begun?: number;
-  private pointers(root: string, text: string): [string, string][] {
-    return [[this.prefix+root,text],[this.prefix+"last",root],...(this.begun ? [[this.prefix+"begun",begunText(this.begun,root)] as [string,string]] : [])];
-  }
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
   /** Drawing, or the ground of what was drawn is still being made. */
   get unfinished() { return this.busyDrawing || !!this.pending; }
@@ -2163,7 +2160,7 @@ export class Forge {
       write:async(root,text)=>{
         const at=this.displayed;
         try{
-          if(this.landing?.keeps!==false){await device.write(this.prefix,this.pointers(root,text));at.saved=true;if(this.displayed===at)this.unkept=false;}
+          if(this.landing?.keeps!==false){await writeDrawing(device,this.prefix,root,text,this.begun);at.saved=true;if(this.displayed===at)this.unkept=false;}
         }catch{
           this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
         }
@@ -2697,7 +2694,7 @@ export class Forge {
     }
     if (save && !this.stream) {
       try {
-        await device.write(this.prefix,this.pointers(root,text));
+        await writeDrawing(device,this.prefix,root,text,this.begun);
         saved = true;
       } catch {
         this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
