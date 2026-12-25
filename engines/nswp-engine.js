@@ -10898,31 +10898,31 @@ ${roomName}`)));
     };
   }
   function roomImpulse(sampleRate, reverb) {
+    return [roomImpulseFor(0, sampleRate, reverb), roomImpulseFor(1, sampleRate, reverb)];
+  }
+  function roomImpulseFor(ear, sampleRate, reverb) {
     const decay = Math.min(REVERB_LIMITS.decay.most, Math.max(REVERB_LIMITS.decay.least, reverb.decay));
     const pre = Math.round(Math.min(REVERB_LIMITS.predelay.most, Math.max(0, reverb.predelay)) * sampleRate);
     const tail = Math.round(Math.min(IMPULSE_MOST_SECONDS, decay * 1.2) * sampleRate);
     const length = pre + tail;
     const fall = 6.907755 / (decay * sampleRate);
-    const ears = [new Float32Array(length), new Float32Array(length)];
-    for (let ear = 0; ear < 2; ear++) {
-      const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
-      const out = ears[ear];
-      let dull = 0;
-      let energy = 0;
-      const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
-      for (let i = 0; i < tail; i++) {
-        const corner = reverb.tone * (1 - 0.75 * (i / tail));
-        const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
-        dull += k * (next() * 2 - 1 - dull);
-        const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
-        out[pre + i] = v2;
-        energy += v2 * v2;
-      }
-      const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
-      for (let i = pre; i < length; i++)
-        out[i] *= scale;
+    const out = new Float32Array(length);
+    const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
+    let dull = 0;
+    let energy = 0;
+    const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
+    for (let i = 0; i < tail; i++) {
+      const corner = reverb.tone * (1 - 0.75 * (i / tail));
+      const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
+      dull += k * (next() * 2 - 1 - dull);
+      const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
+      out[pre + i] = v2;
+      energy += v2 * v2;
     }
-    return ears;
+    const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
+    for (let i = pre; i < length; i++)
+      out[i] *= scale;
+    return out;
   }
 
   // packages/core/dist/item-box.js
@@ -11571,13 +11571,13 @@ postMessage({ t: "started" });
     const asked2 = localMap();
     if (!onLocalHost())
       return asked2;
-    let came = false;
+    let came2 = false;
     const late = setTimeout(() => {
-      if (!came)
+      if (!came2)
         console.warn(`[nswp] local map late: still waiting for it before ${url}`);
     }, LOCAL_MAP_WAIT);
     return asked2.then((map) => {
-      came = true;
+      came2 = true;
       clearTimeout(late);
       return map;
     });
@@ -13390,14 +13390,14 @@ postMessage({ t: "started" });
   var watchers2 = /* @__PURE__ */ new Set();
   function showsPictures() {
     if (shown !== null) return shown;
-    const came = arrivedSettings().pictures;
+    const came2 = arrivedSettings().pictures;
     let kept3 = null;
     try {
       kept3 = localStorage.getItem(PICTURES_KEY);
     } catch {
     }
-    shown = came ?? kept3 !== "0";
-    if (came !== void 0) keep(shown);
+    shown = came2 ?? kept3 !== "0";
+    if (came2 !== void 0) keep(shown);
     reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown && setShowsPictures(now.pictures)));
     return shown;
   }
@@ -14311,14 +14311,14 @@ ${e.o.says}`;
   var watchers3 = /* @__PURE__ */ new Set();
   function showsChat() {
     if (shown2 !== null) return shown2;
-    const came = arrivedSettings().chat;
+    const came2 = arrivedSettings().chat;
     let kept3 = null;
     try {
       kept3 = localStorage.getItem(CHAT_KEY);
     } catch {
     }
-    shown2 = came ?? kept3 !== "0";
-    if (came !== void 0) keep2(shown2);
+    shown2 = came2 ?? kept3 !== "0";
+    if (came2 !== void 0) keep2(shown2);
     reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
     return shown2;
   }
@@ -14768,14 +14768,14 @@ ${e.o.says}`;
   };
   function ownLookOn() {
     if (on !== null) return on;
-    const came = arrivedSettings().ownLook;
+    const came2 = arrivedSettings().ownLook;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(KEY4) ?? null;
     } catch {
     }
-    on = came === true || kept3 === "on";
-    if (came === true) keep3(true);
+    on = came2 === true || kept3 === "on";
+    if (came2 === true) keep3(true);
     reportSettings(
       "own-look",
       () => ownLookOn() ? { ownLook: true } : {},
@@ -14930,8 +14930,8 @@ ${e.o.says}`;
     const movingFns = /* @__PURE__ */ new Set();
     const coverFns = /* @__PURE__ */ new Set();
     let visitor = loadVisitorTheme();
-    const came = arrivedSettings();
-    const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
+    const came2 = arrivedSettings();
+    const brought = { ...came2.text !== void 0 ? { scale: came2.text } : {}, ...came2.motion !== void 0 ? { motion: came2.motion } : {}, ...came2.wrist !== void 0 ? { wrist: came2.wrist } : {} };
     if (Object.keys(brought).length) {
       visitor = { ...visitor, ...brought };
       saveVisitorTheme(visitor);
@@ -14950,8 +14950,8 @@ ${e.o.says}`;
       }
     );
     let pins = loadPins();
-    if (came.pins !== void 0) {
-      pins = [...came.pins];
+    if (came2.pins !== void 0) {
+      pins = [...came2.pins];
       savePins(pins);
     }
     reportSettings(
@@ -15687,14 +15687,14 @@ ${e.o.says}`;
       meetClient();
       return;
     }
-    const came = arrivedSettings().full;
+    const came2 = arrivedSettings().full;
     let kept3 = false;
     try {
       kept3 = localStorage.getItem(FULL_KEY) === "1";
     } catch {
     }
-    if (came === void 0) prefers = kept3;
-    else keepFull(came);
+    if (came2 === void 0) prefers = kept3;
+    else keepFull(came2);
     reportSettings("screen", () => ({ full: prefers }));
     meetClient();
     const mayAsk = framed();
@@ -16038,14 +16038,14 @@ ${e.o.says}`;
   };
   function ownHostsOnly() {
     if (ownOnly !== null) return ownOnly;
-    const came = arrivedSettings().filesOwnHosts;
+    const came2 = arrivedSettings().filesOwnHosts;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(OWN_HOSTS_KEY) ?? null;
     } catch {
     }
-    ownOnly = came === true || kept3 === "on";
-    if (came === true) keep4(true);
+    ownOnly = came2 === true || kept3 === "on";
+    if (came2 === true) keep4(true);
     reportSettings(
       "files-own-hosts",
       () => ownHostsOnly() ? { filesOwnHosts: true } : {},
@@ -21777,9 +21777,9 @@ ${e.o.says}`;
       kept3 = JSON.parse(localStorage.getItem(DESK_PREFS_KEY) ?? "{}") ?? {};
     } catch {
     }
-    const came = arrivedSettings();
-    prefs = { look: clampLook(came.look ?? kept3.look), fov: came.fov !== void 0 ? clampFov(came.fov) : clampFov(kept3.fov) };
-    if (came.look !== void 0 || came.fov !== void 0) keep5(prefs);
+    const came2 = arrivedSettings();
+    prefs = { look: clampLook(came2.look ?? kept3.look), fov: came2.fov !== void 0 ? clampFov(came2.fov) : clampFov(kept3.fov) };
+    if (came2.look !== void 0 || came2.fov !== void 0) keep5(prefs);
     reportSettings(
       "desk",
       () => ({ look: load().look, ...load().fov === null ? {} : { fov: load().fov } }),
@@ -22028,7 +22028,7 @@ ${e.o.says}`;
     let now = null;
     let heard = true;
     const wetLevel = () => now && heard ? now.wet : 0;
-    const build = (r) => {
+    const build = (r, answer) => {
       const pre = ctx.createDelay(1);
       pre.delayTime.value = r.predelay;
       const dull = ctx.createBiquadFilter();
@@ -22042,7 +22042,7 @@ ${e.o.says}`;
       if (r.way === "room") {
         const echo = ctx.createConvolver();
         echo.normalize = false;
-        const [left, right] = roomImpulse(ctx.sampleRate, r);
+        const [left, right] = answer ?? roomImpulse(ctx.sampleRate, r);
         const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
         buffer.copyToChannel(left, 0);
         buffer.copyToChannel(right, 1);
@@ -22094,6 +22094,17 @@ ${e.o.says}`;
       m.wet.gain.cancelScheduledValues(t);
       m.wet.gain.setTargetAtTime(level2, t, 0.15);
     };
+    const put = (r, answer) => {
+      const old = made;
+      now = r;
+      made = r ? build(r, answer) : null;
+      if (made) fadeTo(made, wetLevel());
+      if (old) {
+        fadeTo(old, 0);
+        setTimeout(() => takeApart(old), 1e3);
+      }
+    };
+    let asked2 = 0;
     const bus = {
       input,
       output,
@@ -22104,20 +22115,27 @@ ${e.o.says}`;
         return heard;
       },
       set(r) {
-        const old = made;
-        now = r;
-        made = r ? build(r) : null;
-        if (made) fadeTo(made, wetLevel());
-        if (old) {
-          fadeTo(old, 0);
-          setTimeout(() => takeApart(old), 1e3);
+        asked2++;
+        put(r);
+      },
+      async setInTurns(r, turn2) {
+        const mine = ++asked2;
+        let answer;
+        if (r?.way === "room") {
+          await turn2();
+          const left = roomImpulseFor(0, ctx.sampleRate, r);
+          await turn2();
+          answer = [left, roomImpulseFor(1, ctx.sampleRate, r)];
         }
+        await turn2();
+        if (mine === asked2) put(r, answer);
       },
       setHeard(on4) {
         heard = on4;
         if (made) fadeTo(made, wetLevel());
       },
       dispose() {
+        asked2++;
         if (made) takeApart(made);
         made = null;
         input.disconnect();
@@ -22534,12 +22552,12 @@ ${e.o.says}`;
       } catch {
       }
     };
-    const came = arrivedSettings().sound;
-    let levels = cleanLevels({ ...read6(levelsKey), ...came });
+    const came2 = arrivedSettings().sound;
+    let levels = cleanLevels({ ...read6(levelsKey), ...came2 });
     let songs = cleanSongs(read6(songsKey));
     let how = cleanHow(read6(howKey));
     let disposed = false;
-    if (came) write(levelsKey, levels);
+    if (came2) write(levelsKey, levels);
     const stopReporting = reportSettings(
       "sound",
       () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo, words: levels.words, nudge: levels.nudge } }),
@@ -23227,6 +23245,10 @@ ${e.o.says}`;
       },
       setAcoustics(acoustics2) {
         room3.set(cleanAcoustics(acoustics2).reverb);
+        changed();
+      },
+      async setAcousticsInTurns(acoustics2, turn2) {
+        await room3.setInTurns(cleanAcoustics(acoustics2).reverb, turn2);
         changed();
       },
       async decode(bytes) {
@@ -24139,10 +24161,10 @@ ${e.o.says}`;
     stays: 15
   };
   function keepComfort(o) {
-    const came = arrivedSettings();
-    let answered = came.headset !== void 0 || hasComfort() || o.arrivedIntense === true;
-    let comfort = { ...loadComfort(), ...came.headset === "intense" ? INTENSE_COMFORT : came.headset === "casual" ? CASUAL_COMFORT : {}, ...came.turn !== void 0 ? { turnStep: came.turn } : {}, ...came.hand !== void 0 ? { moveHand: came.hand } : {}, ...came.narrow !== void 0 ? { narrow: came.narrow } : {}, ...came.fade !== void 0 ? { fade: came.fade } : {} };
-    if (came.turn !== void 0 || came.hand !== void 0 || came.narrow !== void 0 || came.fade !== void 0 || came.headset !== void 0) saveComfort(comfort);
+    const came2 = arrivedSettings();
+    let answered = came2.headset !== void 0 || hasComfort() || o.arrivedIntense === true;
+    let comfort = { ...loadComfort(), ...came2.headset === "intense" ? INTENSE_COMFORT : came2.headset === "casual" ? CASUAL_COMFORT : {}, ...came2.turn !== void 0 ? { turnStep: came2.turn } : {}, ...came2.hand !== void 0 ? { moveHand: came2.hand } : {}, ...came2.narrow !== void 0 ? { narrow: came2.narrow } : {}, ...came2.fade !== void 0 ? { fade: came2.fade } : {} };
+    if (came2.turn !== void 0 || came2.hand !== void 0 || came2.narrow !== void 0 || came2.fade !== void 0 || came2.headset !== void 0) saveComfort(comfort);
     reportSettings("hands", () => ({ turn: comfort.turnStep, hand: comfort.moveHand, narrow: comfort.narrow, fade: comfort.fade, ...answered ? { headset: isIntense(comfort) ? "intense" : "casual" } : {} }), (now) => {
       const patch = { ...now.headset === "intense" ? INTENSE_COMFORT : now.headset === "casual" ? CASUAL_COMFORT : {}, ...now.turn !== void 0 ? { turnStep: now.turn } : {}, ...now.hand !== void 0 ? { moveHand: now.hand } : {}, ...now.narrow !== void 0 ? { narrow: now.narrow } : {}, ...now.fade !== void 0 ? { fade: now.fade } : {} };
       if (now.headset !== void 0) answered = true;
@@ -60843,14 +60865,14 @@ void main() {
   };
   function showsItems() {
     if (shown4 !== null) return shown4;
-    const came = arrivedSettings().items;
+    const came2 = arrivedSettings().items;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(ITEMS_KEY) ?? null;
     } catch {
     }
-    shown4 = came ?? kept3 !== "off";
-    if (came !== void 0) keep6(shown4);
+    shown4 = came2 ?? kept3 !== "off";
+    if (came2 !== void 0) keep6(shown4);
     reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown4 && setShowsItems(now.items)));
     return shown4;
   }
@@ -64059,6 +64081,99 @@ if (fuv.x <= 1.0) {
     if (!runs.includes(run2)) runs.push(run2);
   }
 
+  // packages/sdk/src/hyperspace.ts
+  var hyperspaceField = `
+      float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+      vec3 hyperspace(vec3 D, vec2 o, float axial, bool surrounding){
+        float into = abs(D.z) + 1e-4;
+        vec2 dxy = D.xy;
+        vec3 c = uBlue * 0.05;
+        float a = dot(dxy, dxy) + 1e-6;
+        for (int i = 0; i < 3; i++) {
+          if (float(i) >= uLayers) break;
+          float fi = float(i);
+          float R = 1.5 + fi * 0.75;
+          float b = dot(o, dxy);
+          float cc = dot(o, o) - R * R;
+          float t = (-b + sqrt(max(b * b - a * cc, 0.0))) / a;
+          vec2 q = o + dxy * t;
+          // Signed distance keeps the same particles continuous through the side view.
+          float w = surrounding ? axial + t * D.z : t * into;
+          float ang = atan(q.y, q.x) / 6.2831853 + 0.5;
+          float N = 70.0 + fi * 40.0;
+          float cell = floor(ang * N);
+          float h = hash(cell + fi * 101.0);
+          float across = abs(fract(ang * N) - 0.5);
+          float line = 1.0 - smoothstep(0.0, 0.18, across);
+          float seg = fract(w * (0.07 + 0.05 * h) + uTime * (0.55 + 0.6 * h) + h * 9.0);
+          float streak = (1.0 - smoothstep(0.0, 0.42, seg)) * smoothstep(0.0, 0.03, seg) * step(0.35, h);
+          float fade = exp(-abs(w) * 0.045);
+          if (!surrounding) fade *= smoothstep(0.0, 1.2, w);
+          vec3 tint = mix(uBlue * 1.25, vec3(0.85, 0.94, 1.0), streak * streak * 0.6 + 0.1 * h);
+          c += tint * line * streak * fade * (1.1 - fi * 0.22);
+          // Diffuse blue light only. No opaque surface at the particle radii.
+          c += uBlue * 0.05 * fade * (1.0 - fi * 0.3);
+        }
+        // Far away, down the axis: a dark heart with a few still stars.
+        float far = 1.0 - smoothstep(0.0, 0.35, length(dxy) / into);
+        vec2 sp = D.xy / into * 45.0;
+        vec2 sc = floor(sp);
+        float star = step(0.9, hash(sc.x + sc.y * 57.0)) * (1.0 - smoothstep(0.0, 0.12, length(fract(sp) - 0.5)));
+        c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
+        return c;
+      }`;
+
+  // packages/sdk/src/stars.ts
+  var FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 ray;
+uniform vec3 front, eye, uBlue;
+uniform float uTime, uLayers, opening;
+out vec4 colour;
+${hyperspaceField}
+void main() {
+  vec3 v = normalize(ray);
+  vec3 right = vec3(-front.z, 0.0, front.x);
+  vec3 D = vec3(dot(v, right), v.y, dot(v, front));
+  float alpha = 1.0;
+  if (opening > 0.0) alpha = smoothstep(-min(0.16, 0.3 * opening), 0.0, 1.0 - D.z - 2.16 * opening * opening);
+  vec3 c = hyperspace(D, vec2(dot(eye, right), eye.y), dot(eye, front), true);
+  c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  colour = vec4(c * alpha, alpha);
+}`;
+
+  // packages/sdk/src/reduced-motion.ts
+  var reducedMotionQuery = null;
+  function prefersReducedMotion() {
+    try {
+      if (typeof matchMedia !== "function") return false;
+      if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
+      return reducedMotionQuery.query.matches;
+    } catch {
+      return false;
+    }
+  }
+
+  // packages/sdk/src/arrive.ts
+  var ARRIVAL_CHARS = 16 * 1024;
+  var came = (() => {
+    const no6 = { immersive: false };
+    try {
+      if (typeof location === "undefined" || typeof location.hash !== "string") return no6;
+      const value = new URLSearchParams(location.hash.slice(1)).get("nswp");
+      if (!value || value.length > ARRIVAL_CHARS) return no6;
+      const bytes = Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+      const json = JSON.parse(new TextDecoder().decode(bytes));
+      if (typeof json?.v !== "string" || !json.v.startsWith("nswp/arrival/")) return no6;
+      const motion = json.settings?.motion;
+      return { immersive: json.immersive === true, ...typeof motion === "boolean" ? { motion } : {} };
+    } catch {
+      return no6;
+    }
+  })();
+  var STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 };
+  var turnAt = -STARS_TURN.afterMs;
+
   // packages/sdk/src/batch-put.ts
   function batchPut(a, o, v2) {
     const f = Math.fround(v2);
@@ -64191,7 +64306,7 @@ void main() {
 }
 `
   );
-  var FRAGMENT = (
+  var FRAGMENT2 = (
     /* glsl */
     `
 uniform sampler2D atlas;
@@ -64237,7 +64352,7 @@ void main() {
         name: "nswp label atlas",
         uniforms,
         vertexShader: VERTEX,
-        fragmentShader: FRAGMENT,
+        fragmentShader: FRAGMENT2,
         depthTest: (state.flags & 1) !== 0,
         depthWrite: (state.flags & 2) !== 0,
         transparent: (state.flags & 4) !== 0,
@@ -65720,11 +65835,11 @@ void main() {
     const landedFns = /* @__PURE__ */ new Set();
     const landings = [];
     const hitsSeen = { kept: 0, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 };
-    const toldLanded = (came) => {
-      landings.push({ ...came, object: came.object ? `${came.object.type}:${came.object.name}` : null });
+    const toldLanded = (came2) => {
+      landings.push({ ...came2, object: came2.object ? `${came2.object.type}:${came2.object.name}` : null });
       if (landings.length > 16) landings.shift();
-      o.onLanded?.(came);
-      for (const fn of landedFns) fn(came);
+      o.onLanded?.(came2);
+      for (const fn of landedFns) fn(came2);
     };
     const headMiddle = (eyes, turn2) => eyes.clone().add(new Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn2 ?? new Quaternion()));
     const partOf = (thing, middle) => {
@@ -66585,9 +66700,9 @@ void main() {
   };
   function drawnAtOwnSize() {
     if (ownSizeOn !== null) return ownSizeOn;
-    const came = arrivedSettings().ownSize;
-    ownSizeOn = came ?? ownSizeStored(OWN_SIZE_KEY) !== "off";
-    if (came !== void 0) ownSizeStore(OWN_SIZE_KEY, came ? null : "off");
+    const came2 = arrivedSettings().ownSize;
+    ownSizeOn = came2 ?? ownSizeStored(OWN_SIZE_KEY) !== "off";
+    if (came2 !== void 0) ownSizeStore(OWN_SIZE_KEY, came2 ? null : "off");
     reportSettings(
       "ownSize",
       () => ownSizeOn === false ? { ownSize: false } : {},
@@ -66614,8 +66729,8 @@ void main() {
   function keptSize() {
     if (!drawnAtOwnSize()) return null;
     if (ownSizeKept !== void 0) return ownSizeKept;
-    const came = arrivedSettings().size;
-    if (came && typeof came === "object") return ownSizeKept = came;
+    const came2 = arrivedSettings().size;
+    if (came2 && typeof came2 === "object") return ownSizeKept = came2;
     try {
       const kept3 = JSON.parse(ownSizeStored(SIZE_KEY) ?? "null");
       ownSizeKept = kept3 && typeof kept3.eye === "number" && typeof kept3.reach === "number" ? { eye: kept3.eye, reach: kept3.reach, sitting: kept3.sitting === true } : null;
@@ -66835,14 +66950,14 @@ void main() {
   };
   function showsModels() {
     if (showing !== null) return showing;
-    const came = arrivedSettings().models;
+    const came2 = arrivedSettings().models;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(MODELS_KEY) ?? null;
     } catch {
     }
-    showing = came ?? kept3 !== "off";
-    if (came !== void 0) keepModels(showing);
+    showing = came2 ?? kept3 !== "off";
+    if (came2 !== void 0) keepModels(showing);
     reportSettings("models", () => ({ models: showsModels() }), (now) => void (now.models !== void 0 && now.models !== showing && setShowsModels(now.models)));
     return showing;
   }
@@ -69756,14 +69871,14 @@ void main() {
   var unseen2 = null;
   function arrivesUnseen() {
     if (unseen2 !== null) return unseen2;
-    const came = arrivedSettings().unseen;
+    const came2 = arrivedSettings().unseen;
     let kept3 = null;
     try {
       kept3 = localStorage.getItem(UNSEEN_KEY);
     } catch {
     }
-    unseen2 = came ?? kept3 === "1";
-    if (came !== void 0) keepUnseen(unseen2);
+    unseen2 = came2 ?? kept3 === "1";
+    if (came2 !== void 0) keepUnseen(unseen2);
     reportSettings("unseen", () => ({ unseen: arrivesUnseen() }), (now) => void (now.unseen !== void 0 && now.unseen !== unseen2 && setArrivesUnseen(now.unseen)));
     return unseen2;
   }
@@ -76278,9 +76393,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     let cardActs = [];
     let pinned = (() => {
-      const came = arrivedSettings().pinnedItems;
-      if (came) keepPinned(came);
-      return came ? [...came] : keptPinned();
+      const came2 = arrivedSettings().pinnedItems;
+      if (came2) keepPinned(came2);
+      return came2 ? [...came2] : keptPinned();
     })();
     const setPinned = (list) => {
       pinned = list.slice(0, PINNED_ITEMS_MOST);
@@ -76300,20 +76415,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let tookOff = false;
     let puttingOn = "";
     let cameWearing = (() => {
-      const came = arrivedSettings().wearing ?? keptWearing();
-      return came && typeof came === "object" ? came : null;
+      const came2 = arrivedSettings().wearing ?? keptWearing();
+      return came2 && typeof came2 === "object" ? came2 : null;
     })();
     const wearOn = async (has) => {
-      const came = cameWearing;
+      const came2 = cameWearing;
       cameWearing = null;
-      if (!came || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
-      const described = await items2.describe(came.item);
+      if (!came2 || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came2.item)) return;
+      const described = await items2.describe(came2.item);
       if (!described || !canBeWorn(described) || wearing()) return;
-      puttingOn = came.item;
+      puttingOn = came2.item;
       refresh();
       let done = { ok: false, said: "" };
       try {
-        done = await opts.wear(came.item, came.tints ?? bag.tints(came.item));
+        done = await opts.wear(came2.item, came2.tints ?? bag.tints(came2.item));
       } catch {
       }
       puttingOn = "";
@@ -76321,25 +76436,25 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       refresh();
     };
     let cameHolding = (() => {
-      const came = arrivedSettings().holding ?? keptHolding();
-      return came && typeof came === "object" ? came : null;
+      const came2 = arrivedSettings().holding ?? keptHolding();
+      return came2 && typeof came2 === "object" ? came2 : null;
     })();
     const carryOn = async (has) => {
-      const came = cameHolding;
+      const came2 = cameHolding;
       cameHolding = null;
-      if (!came || opts.holding() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
-      const described = await items2.describe(came.item);
+      if (!came2 || opts.holding() || opts.rule() === "none" || !showsItems() || !has.includes(came2.item)) return;
+      const described = await items2.describe(came2.item);
       if (!described || opts.holding()) return;
-      if (described.script && came.script === described.script.sha256) allowScript(described.script.sha256);
-      taking = came.item;
+      if (described.script && came2.script === described.script.sha256) allowScript(described.script.sha256);
+      taking = came2.item;
       refresh();
       let done = { ok: false, said: "" };
       try {
-        done = await opts.hold(came.item, came.tints ?? bag.tints(came.item));
+        done = await opts.hold(came2.item, came2.tints ?? bag.tints(came2.item));
       } catch {
       }
       taking = "";
-      if (done.ok) say3(`${items2.known(came.item)?.title ?? "What you were holding"} is still in your hand.`);
+      if (done.ok) say3(`${items2.known(came2.item)?.title ?? "What you were holding"} is still in your hand.`);
       refresh();
     };
     let drawnHolding = "";
@@ -79897,18 +80012,6 @@ ${who2}`;
     return off < mainHalf + seen2 * (1 - 2 * hiddenMost);
   }
   var round2 = (v2) => Math.round(v2 * 1e3) / 1e3;
-
-  // packages/sdk/src/reduced-motion.ts
-  var reducedMotionQuery = null;
-  function prefersReducedMotion() {
-    try {
-      if (typeof matchMedia !== "function") return false;
-      if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
-      return reducedMotionQuery.query.matches;
-    } catch {
-      return false;
-    }
-  }
 
   // packages/sdk/src/engine.ts
   var VERSION = 33;
