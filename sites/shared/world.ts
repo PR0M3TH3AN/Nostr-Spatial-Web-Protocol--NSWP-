@@ -23,7 +23,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
+import { createLeaveQuestion, leaveWhy, type LeaveQuestion, createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -316,8 +316,12 @@ export interface WorldConfig {
   /**
    * Whether leaving the page now would cost the visitor something they made. Left out: while a round is played
    * (`setPlaying`). For a place that is worked in, not played: then `playing` only holds the keys.
+   *
+   * With it, the kit's own ways out (a door, home, the main place, a link) ask first too, where they stand, in a
+   * headset as well (leave-question.ts). It is asked afresh at each press. A sentence instead of true is shown as the
+   * reason ("Your save is still on its way."), in place of "Something here isn't saved yet.".
    */
-  leavingCosts?(): boolean;
+  leavingCosts?(): boolean | string;
   /**
    * What this place sounds like as a room: `acoustics` from its world.json, such as
    * `{ "reverb": { "decay": 4.5, "wet": 0.35 } }` for a stone hall (core `cleanAcoustics`). Its cues, its music and the
@@ -577,6 +581,8 @@ type TestHooks = {
   menuAbove?: () => boolean;
   /** Whether this page keeps itself open while played (nswp-sdk/keep-open), and asks for the game's keys now. */
   keepOpen?: () => { holding: boolean; refusing: boolean } | null;
+  /** The question before leaving, while it is up: its reason, and in a headset where its two buttons are. */
+  leaveAsks?: () => { why: string | null; stay: number[] | null; go: number[] | null } | null;
   /** The kit's crouch now: down, and how far the eye is down in metres. */
   crouch?: () => { down: boolean; drop: number };
   /** Whether this page is drawing the chat's pane by itself, its client having the rest of the menu. */
@@ -869,7 +875,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const desk = () => controls.moving() === "intense" || controls.moving() === "casual";
   /** The game's keys are in use: at a desk, while a round is played or a world here means something. */
   const keysInUse = () => desk() && (controls.view().playing || padMeanings(controls).meant().length > 0);
-  const kept = topPage ? keepOpen({ playing: () => cfg.leavingCosts ? cfg.leavingCosts() : controls.view().playing, keysInUse, atDesk: desk, say: (w) => controls.say(w) }) : null;
+  const kept = topPage ? keepOpen({ playing: () => cfg.leavingCosts ? !!leaveWhy(cfg.leavingCosts()) : controls.view().playing, keysInUse, atDesk: desk, say: (w) => controls.say(w) }) : null;
   if (kept) controls.onMoving(() => kept.check());
   // Under a client, the client's page asks before leaving and holds the keys; a press while this frame has the focus
   // reaches this page, so the refusing alone runs here, by the same rule (nswp-sdk/keep-open, `refuseShortcuts`).
@@ -948,6 +954,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   /** Once the page can point at doors: follows a hall stood after that. */
   let followLater: ((h: { hall: DoorHall; section?: string }) => unknown) | null = null;
   let panels: Panels | null = null;
+  /** Asks before a way out that would cost them something. Only where the world says what leaving costs. */
+  let leaveQuestion: LeaveQuestion | null = null;
   const toHang: (() => void)[] = [];
   // Scores, for a world that names boards (protocol/15-scores.md). The world's own code records what a visitor
   // scored; it is kept on the device, and posted only when the visitor says to, from the menu.
@@ -1113,7 +1121,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       for (const talk of talks) if (talk.isOpen) { talk.close(); return true; }
       return false;
     },
-    editorCovered: () => renderer.xr.isPresenting || hud.open || !!panels?.keyboard.open || crossing.holding,
+    editorCovered: () => renderer.xr.isPresenting || hud.open || !!leaveQuestion?.open || !!panels?.keyboard.open || crossing.holding,
     editMenu: (tab) => hud.setOpen(true, tab),
     closeEditor: () => renderer.xr.isPresenting ? xrConsole.setOpen(false) : hud.setOpen(false),
     visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
@@ -1126,7 +1134,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     get comfort() { return input?.comfort; },
     editorPaletteOpen: () => paletteOpen(),
-    editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
+    editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || !!leaveQuestion?.open || crossing.holding,
     ...(cfg.site==="forge" && cfg.roomPresence===false ? {
       shiftDistrict(dx:number,dz:number){
         stroll.stop();
@@ -1545,10 +1553,40 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const line = stayedLine(why, link ? "link" : door ? "door" : "row");
     if (line) controls.say(line);
   };
+  /**
+   * Something here would be lost by leaving (`leavingCosts`): asked first, and gone on with only at "Go". `then` goes the
+   * way they chose. Someone who walked into the door is put back in front of it at once: they answer standing there, and
+   * "Go" is then a door chosen from where they stand. True: asked, so whoever asks this stops here.
+   */
+  let answered = false;
+  /** How far in front of the door they are put, in metres: in a headset the question hangs a metre ahead, before the door and not in it. */
+  const ASK_BEFORE_DOOR = 1.3;
+  const asksFirst = (then: () => unknown, walkedInto?: THREE.Object3D, contact?: Contact): boolean => {
+    if (answered) return false;
+    const why = leaveQuestion ? leaveWhy(cfg.leavingCosts?.()) : null;
+    if (!why) return false;
+    if (walkedInto) {
+      doorWalk.reset();
+      crossing.preview({ cover: false });
+      stepOutOfDoor(walkedInto, rig, camera, contact?.side ?? fromDoorway(walkedInto, camera.getWorldPosition(new THREE.Vector3())), ASK_BEFORE_DOOR);
+    }
+    void leaveQuestion!.ask(why).then((yes) => {
+      if (!yes || state.leaving) return;
+      // Each way out runs on from here to its `state.leaving` without a wait, so this covers it and nothing else.
+      answered = true;
+      try {
+        void then();
+      } finally {
+        answered = false;
+      }
+    });
+    return true;
+  };
   const go = async (i: number, how: "chosen" | "walked" = "chosen", contact?: Contact) => {
     if (i >= gates.length) return goHall(hallGates[i - gates.length], how, contact);
     const g = gates[i];
     if (!g || state.leaving) return;
+    if (asksFirst(() => go(i), how === "walked" ? g.gate.group : undefined, contact)) return;
     state.leaving = true;
     state.left = how;
     if (wormhole && how === "walked") crossing.coverNow();
@@ -1574,6 +1612,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (gate && gate === mainDoorGate) return goMain(how, contact);
     const door = gate ? hallOfGate.get(gate)?.doorOf(gate) : null;
     if (!gate || !door || state.leaving) return;
+    // A hall's doors come and go: gone by the time they answer, it is said, and nobody is taken through another.
+    if (asksFirst(() => (hallOfGate.get(gate)?.doorOf(gate) === door ? goHall(gate) : controls.say("That door isn't here any more.")), how === "walked" ? gate.group : undefined, contact)) return;
     state.leaving = true;
     state.left = how;
     if (wormhole && how === "walked") crossing.coverNow();
@@ -1596,7 +1636,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
   const goHome = async () => {
     const back = arrival.returnAirlock();
-    if (!back || state.leaving) return;
+    if (!back || state.leaving || asksFirst(goHome)) return;
     state.leaving = true;
     sounds.play("cross");
     const left = bagging.leftBehind();
@@ -1611,6 +1651,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const mainPlace = arrival.mainPlace();
   const goMain = async (how: "chosen" | "walked" = "chosen", contact?: Contact) => {
     if (!mainPlace || state.leaving) return;
+    if (asksFirst(() => goMain(), how === "walked" ? mainDoorGate?.group : undefined, contact)) return;
     state.leaving = true;
     state.left = how;
     stroll.stop();
@@ -1632,7 +1673,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * whether it is a world at all. A link that didn't open lets them go on, as a door does, with nothing to step out of.
    */
   const goLink = async (url: string | undefined, title = "a link from the chat", naddr?: string, entryPoint?: string) => {
-    if (state.leaving) return;
+    if (state.leaving || asksFirst(() => goLink(url, title, naddr, entryPoint))) return;
     state.leaving = true;
     state.left = "chosen";
     stroll.stop();
@@ -1998,8 +2039,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const meant = meantAt();
     if (meant && meant.thing.name === "nswp-item-in-reach-thing" && farFromThing(meant.thing) <= 4) void pressOffered(cameToSee);
   };
+  // The question before leaving is over the view as the menu is: the mouse and the keys are its own meanwhile.
+  const fpsHud = {
+    get open() {
+      return hud.open || !!leaveQuestion?.open;
+    },
+    setOpen: (open: boolean) => hud.setOpen(open),
+  };
   // Where this world's client draws the menu, the client asks how they move at a desk, once, and says the answer.
-  fps = createFps({ freeCursor: handle.freeCursor, mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse: use, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive, crouched: () => crouch.down });
+  fps = createFps({ freeCursor: handle.freeCursor, mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud: fpsHud, canStand, presenting: () => renderer.xr.isPresenting, onUse: use, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive, crouched: () => crouch.down });
   hooks.fps = fps;
   /**
    * A thing a world said a meaning of (`controls.means`, `things`) under the pointer: the meaning, the world's words
@@ -2419,7 +2467,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     onJump: () => { if (handle.jumpEnabled?.() !== false) jump.jump(); },
     // While a ray rests on the menu, a stick scrolls it and doesn't also walk or turn them.
-    sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview",
+    sticksTaken: () => xrConsole.scrolling || crossing.holding || !!leaveQuestion?.open || handle.xrEditor?.() === "overview",
   });
   toHold.begin(input);
   hooks.input = () => input!.info();
@@ -2430,6 +2478,25 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // The visitor's own panels, as in every world: a note, a picture or a video of theirs, hung where they like.
   addPanelControls(controls, panels, { presenting: () => renderer.xr.isPresenting });
   hooks.panels = panels;
+  if (cfg.leavingCosts) {
+    leaveQuestion = createLeaveQuestion({
+      panels,
+      camera,
+      flat: () => !renderer.xr.isPresenting,
+      accent: `#${accent.getHexString()}`,
+      ink: cfg.palette.text,
+      onOpen: () => {
+        stroll.stop();
+        keys.clear();
+        if (renderer.xr.isPresenting) xrConsole.setOpen(false);
+        else hud.setOpen(false);
+        if (above.has && above.menu.open) above.menu.setOpen(false);
+      },
+    });
+    renderer.xr.addEventListener("sessionstart", () => leaveQuestion!.close());
+    renderer.xr.addEventListener("sessionend", () => leaveQuestion!.close());
+  }
+  hooks.leaveAsks = () => (leaveQuestion?.open ? { why: leaveQuestion.why, stay: leaveQuestion.pointOf("stay")?.toArray() ?? null, go: leaveQuestion.pointOf("go")?.toArray() ?? null } : null);
   hooks.pointedAt = (slot) => {
     const door = aimFrom(controllers[slot]!);
     const key = panels?.keyboard.pick(raycaster);
@@ -3593,7 +3660,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       marks.update({ hover, from: [head.x, head.z], path: going, t });
       // Walking into a doorway goes through it, on foot or in a headset, with nothing brought up first. Not while the
       // kit walks them to a seat: that walk is the kit's, never a choice of a door (the Grove's bench, 2026-12-16).
-      const through = !wormhole && state.ready && !sitting.going ? walkedInto() : -1;
+      const through = !wormhole && state.ready && !sitting.going && !leaveQuestion?.open ? walkedInto() : -1;
       if (through >= 0) void go(through, "walked");
       // A doorway walked into that hasn't taken them: let go of once they walk away from it.
       if (waitingOn && (!wormhole || legacyWalk) && state.left === "walked" && Math.abs(fromDoorway(waitingOn, head)) >= DOOR_STAYED.back) letGo(null);
@@ -3660,7 +3727,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     });
     if (wormhole) guard("door plane", () => {
       // Reconcile the final rig and gates after the last hall change and before either eye draws.
-      const allowed = !!state.ready && !state.leaving && !sitting.going && !sitting.place && crossing.state === "none";
+      const allowed = !!state.ready && !state.leaving && !leaveQuestion?.open && !sitting.going && !sitting.place && crossing.state === "none";
       const { decision, index, active, surfaces: apertures } = doorWalk.update(surfaces, camera, renderer, rig, dt, allowed, handle.doorPanels?.());
       if (active >= 0 && active < surfaces.length) {
         const gate = surfaces[active]!;

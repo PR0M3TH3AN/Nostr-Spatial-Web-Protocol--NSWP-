@@ -907,3 +907,27 @@ describe("a tool that has the hands", () => {
     expect(r.con.open).toBe(false);
   });
 });
+
+describe("a panel drawn over the world", () => {
+  it("is drawn after the world whatever stands nearer, under the menu, and its light with it; another panel is as before", () => {
+    const panels = createPanels({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() });
+    const custom = () => ({ kind: "custom" as const, title: "Ask", texture: new THREE.Texture(), aspect: 2, onPress() {}, buttons: () => [{ id: "go", x: 0, y: 0, w: 1, h: 1 }] });
+    const drawn = (group: THREE.Object3D) => {
+      const seen: { order: number; depth: boolean }[] = [];
+      group.traverseVisible((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) seen.push({ order: m.renderOrder, depth: (m.material as THREE.Material).depthTest });
+      });
+      return seen;
+    };
+    const over = panels.open(custom(), { keep: false, over: true });
+    expect(drawn(over.group).length).toBeGreaterThan(2);
+    for (const d of drawn(over.group)) {
+      expect(d.depth).toBe(false);
+      expect(d.order).toBeGreaterThanOrEqual(26);
+      expect(d.order).toBeLessThan(30);
+    }
+    const plain = panels.open(custom(), { keep: false });
+    expect(drawn(plain.group).every((d) => d.depth && d.order < 26)).toBe(true);
+  });
+});

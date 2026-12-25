@@ -117,6 +117,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   bunker, and say whether the picture stands still as its walls come into view. See 149 below.
 - **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
   cave, and look into the jungle at Palm Bay. See 150 below.
+- **154. The Forge asks before a door when something isn't saved** (two minutes; not live yet): draw something, then walk into a door while
+  exploring. See 154 below.
 - **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -2993,3 +2995,13 @@ Three things you asked for on 24 December. Nobody has tried them on a Quest yet.
 
 **Say:** whether the pond's shape was the one you drew, whether anything in the cave moved that you didn't touch, and whether the wood is now
 dark enough, or too dark to see where you go.
+
+## 154. The Forge asks before a door when something isn't saved (two minutes; not live yet)
+
+1. In the headset, in the Forge's editor, draw a comment and leave it unsent. Then press **Go home** in the menu's Travel tab. **Right:** a small
+   panel ahead of you says that something isn't saved yet and asks "Go anyway?", with Stay and Go.
+2. Press **Stay**. **Right:** the panel goes and you are where you were.
+3. If a door stands in the map, choose **Explore** and walk into it. **Right:** you stand still in front of the door, not halfway through it, and the
+   same question hangs before it.
+
+**Say:** whether you could read and press it easily, and whether being put back a step in front of the door felt wrong.

@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world where something isn't saved yet asks before a door takes you away** (`packages/sdk/src/leave-question.ts`, `sites/shared/world.ts`,
+  `docs/controls-kit.md`). "Something here isn't saved yet. Go anyway?", with Stay first and Go second: at the menu's doors, home, the main place, a link
+  to a world and a door you walk into, which leaves you standing in front of it. In a headset it hangs ahead of you, over the door. The browser asked
+  only when you closed the page or typed another address. Only a world that says what leaving costs (`leavingCosts`) asks, which is the Forge's editor;
+  it may give a sentence of its own as the reason. `panels.open` takes `over`, for a panel drawn over the world. A page that sets nothing is as it was.
+
 ## 0.183.0
 
 - **The kit's plugin, cut for kit 0.183.0** (`plugins/bitportal-kit/`, version 0.183.0): nothing in it changed since kit 0.182.0, so there is nothing new to publish.
