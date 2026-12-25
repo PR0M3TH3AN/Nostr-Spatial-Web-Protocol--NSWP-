@@ -22,6 +22,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **The Forge offers your last world only where it can be opened.** With its file missing or damaged in this browser, the button on the empty map
+  opened nothing. Now it isn't offered, or, signed in, it comes from your account. A world from a newer Forge is named, with what to do.
 
 ## 0.183.0
 

@@ -315,6 +315,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       suggested = last && last !== f.root && living(rows, marks).some(r => r.root === last) ? last : null;
     }
     reset();
+    if (suggested && !await opens(owner)) suggested = null;
+    check(owner);
     display();
     // Another account's drawings, or none, until this one's are read.
     drafts = [];
@@ -345,6 +347,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       status = signer.device
         ? "Device-only pairing. Sign in fully for saves."
         : guestWords(living(rows, marks).length);
+  }
+  /** Whether the last world can be opened from here: this device has it, or the account does. A world from a newer Forge is named instead. */
+  async function opens(owner: string | null) {
+    const prefix = localPrefix(owner), root = device.getItem(prefix + "last"), row = living(rows, marks).find((r) => r.root === root);
+    try {
+      const kept: unknown = JSON.parse(await device.body(prefix + root) ?? "null");
+      if (kept && !needsNewer(kept)) return true;
+      if (kept && row && owner === who) c.say(row.name + " was made with a newer Forge. Reload this page to open it.");
+      if (kept) return false;
+    } catch {
+      /* Damaged, or the store can't be read just now. */
+    }
+    return !!row?.event;
   }
   /** The account's saves, with what this device knows of older versions. */
   function connect() {
@@ -1901,11 +1916,22 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const prefix = localPrefix(who);
       const root = device.getItem(prefix + "last");
       if (!root || (expected && expected !== root)) throw Error("Draft changed. Refresh My Worlds.");
-      const kept = JSON.parse(await device.body(prefix + root) ?? "null");
-      if (needsNewer(kept)) throw Error(newerWords(1));
-      const recipe = checked(kept);
-      if ((await stateRoot(recipe)) !== root) throw Error("Draft does not match its hash.");
-      const info = living(rows, marks).find((r) => r.root === root);
+      const info = living(rows, marks).find((r) => r.root === root), text = await device.body(prefix + root);
+      let recipe: Recipe | undefined, newer = false;
+      try {
+        const kept: unknown = JSON.parse(text ?? "null");
+        newer = needsNewer(kept);
+        recipe = checked(kept);
+        if ((await stateRoot(recipe)) !== root) recipe = undefined;
+      } catch {
+        recipe = undefined;
+      }
+      if (newer) throw Error(newerWords(1));
+      // Not here any more, or not whole: the account may have it.
+      if (!recipe) {
+        if (!info?.event) throw Error((info?.name ?? "Your last drawing") + " can't be opened. This browser doesn't have all of it any more.");
+        return { ...await complete(info, await retrieve(info)), info };
+      }
       return info ? { ...await complete(info, await retrieve(info, recipe)), info } : { recipe };
     });
   }
