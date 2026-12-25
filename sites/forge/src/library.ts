@@ -1,3 +1,4 @@
+import { begunAt, dayName } from "./day-names.js";
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
 import { UNREACHED, UNREAD } from "./streamed.js";
 import { keepsNames, MADE_BYTES, MADE_FORMAT, madeOf, worldText, type Made, type Table } from "./lasting-table.js";
@@ -290,6 +291,8 @@ export class Library {
       return writeList(rows, now.marks);
     };
     const key = this.prefix + "library", list = withIt(this.shelf()), own = made?.world === info.world ? made : undefined, text = recipe && worldText(recipe, own), at = own ? this.own(info) : this.prefix + info.root, stands = (now: string | null) => (own ? keepsNames(now, text!) : text!), end: [string, string][] = last ? [[this.prefix + "last", info.root]] : [];
+    // It has an entry with a name from now on.
+    if (begunAt(this.store.getItem(this.prefix + "begun"), info.root)) end.push([this.prefix + "begun", ""]);
     // As it stands on the device at that moment: see `relist`.
     if ("write" in this.store) return this.store.write(this.prefix, [...(text ? [[at, stands] as [string, (now: string | null) => string]] : []), [key, (now) => withIt(readShelf(now))], ...end]);
     for (const [k, v] of [...(text ? [[at, stands(this.store.getItem(at))]] : []), [key, list], ...end]) this.store.setItem(k!, v!);
@@ -316,15 +319,25 @@ export class Library {
     const recipe=checked(JSON.parse(text));
     if(await stateRoot(recipe)!==root) throw Error("Draft does not match its hash.");
     if(!recipe.studio && !recipe.edits.length && recipe.terrain.heightMm===0 && recipe.seed===1)return;
-    if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:"Recovered draft",date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
+    if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:dayName(begunAt(this.store.getItem(this.prefix+"begun"),root)??Date.now(),(name)=>this.list().some(r=>r.name===name)),date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
   }
-  async get(info: Entry) {
+  private async found(info: Pick<Entry, "world" | "root">) {
     let closed: unknown;
     // Its own place first. That may fail while the content is here all the same, under its hash.
     const at = async (key: string) => { try { return await this.body(key); } catch (e) { closed ??= e; } };
     const own = await at(this.own(info)), text = own ?? (await at(this.prefix + info.root));
     // Nothing is only said where everything was read.
-    if (!text) { if (closed) throw closed; return null; }
+    if (!text && closed) throw closed;
+    return { own, text };
+  }
+  /** What stands here for a version, read but not checked against its hash: that takes twenty times as long. Null: nothing, or not whole. */
+  async peek(info: Pick<Entry, "world" | "root">): Promise<unknown> {
+    const { text } = await this.found(info);
+    try { return JSON.parse(text ?? "null"); } catch { return null; }
+  }
+  async get(info: Entry) {
+    const { own, text } = await this.found(info);
+    if (!text) return null;
     const doc = await verifyMade(info, JSON.parse(text));
     if (own === undefined && !doc.made && !doc.lacks) return { ...doc, lacks: UNREAD };
     // The table here is damaged. The account's may not be.

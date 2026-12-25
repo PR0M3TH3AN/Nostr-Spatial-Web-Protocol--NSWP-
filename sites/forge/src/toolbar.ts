@@ -1,5 +1,6 @@
 import type { forgeWelcome } from "./welcome.js";
-import { fullscreenState } from "nswp-sdk/three";
+import { currentForm, fullscreenState } from "nswp-sdk/three";
+import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
 import { chosen } from "./delete-chosen.js";
@@ -42,7 +43,12 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     .resume{display:flex;justify-content:center;gap:4px;margin:4px auto;width:fit-content;max-width:100%;
       padding:3px;background:var(--panel);border-radius:24px;flex-wrap:wrap}
     .resume button{min-height:44px;padding:0 9px;justify-content:center;border-radius:22px}
-    .resume button:first-child{background:var(--active);color:#141414;font-weight:650}
+    .resume [hidden]{display:none}
+    .resume p{margin:0;padding:4px 10px;align-self:center;max-width:250px;font-size:13px;line-height:1.35;text-wrap:balance}
+    .resume p:not([hidden])+button{padding:0 16px}
+    .resume button:first-of-type{background:var(--active);color:#141414;font-weight:500;padding:4px 14px 4px 4px;gap:10px;white-space:normal;text-align:left;flex-direction:row;font-size:13px}
+    .resume canvas{width:52px;height:52px;border-radius:18px;flex:none}
+    .resume b{display:block;font-size:15px;font-weight:650;text-wrap:balance}
     nav[aria-busy=true]{opacity:.6;cursor:progress}
     nav[aria-busy=true] button{cursor:progress}
     nav{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:6px}
@@ -130,8 +136,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
         color:#ddd;padding:8px 13px;min-height:0;max-width:calc(100vw - 330px);border-radius:7px;background:#202020f7;line-height:1.4}
       strong{margin:0;color:white;white-space:nowrap;font-size:12px;padding-right:12px;border-right:1px solid #555}
       .resume{left:50%;transform:translateX(-50%);top:69px;margin:0;z-index:2;padding:5px}
-      .resume:not([hidden])~nav .options{top:130px}
-      .resume button:first-child{border-radius:6px}
+      .resume:not([hidden])~nav .options{top:146px}
+      .resume button:first-of-type,.resume canvas{border-radius:6px}
       :host([data-explore]) nav{display:contents}
       :host([data-explore]) .rail,:host([data-explore]) .options,:host([data-explore]) .top section:nth-of-type(2){display:none}
       :host([data-drawing]) .top,:host([data-drawing]) .rail,:host([data-drawing]) .options{pointer-events:none;opacity:.6}
@@ -540,12 +546,34 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const resume = document.createElement("div");
   resume.className = "resume";
   resume.hidden = true;
-  for (const [id, text] of [["fg-continue", "Continue your world"], ["fg-blank", "Start new"]]) {
-    const choice = document.createElement("button");
-    choice.textContent = text;
-    choice.onclick = () => c.run(id);
-    resume.append(choice);
-  }
+  const goOn = document.createElement("button"), blank = document.createElement("button"), sight = document.createElement("canvas"), its = document.createElement("span"), said = document.createElement("p");
+  sight.width = sight.height = 96;
+  sight.setAttribute("aria-hidden", "true");
+  goOn.append(sight, its);
+  goOn.onclick = () => c.run("fg-continue");
+  blank.textContent = "Start new";
+  blank.onclick = () => c.run("fg-blank");
+  said.hidden = true;
+  said.setAttribute("role", "status");
+  resume.append(said, goOn, blank);
+  /** The world they were at last, by its picture and its name. */
+  const offer = () => {
+    const name = f.startOffer!.name(), picture = f.startOffer!.picture(), newer = f.startOffer!.newer(), g = sight.getContext("2d");
+    said.hidden = !newer;
+    if (newer) {
+      if (said.textContent !== newer) said.textContent = newer;
+      sight.hidden = true;
+      its.textContent = "Reload";
+      return;
+    }
+    if (its.textContent !== "Go on with " + name) {
+      const own = document.createElement("b");
+      own.textContent = name;
+      its.replaceChildren("Go on with ", own);
+    }
+    sight.hidden = !picture;
+    if (picture) g?.drawImage(picture, 0, 0, sight.width, sight.height);
+  };
   shadow.append(style, resume, nav, meter, inspector, axes.canvas, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   function layout() {
@@ -613,7 +641,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   document.body.append(host);
   let busy = false;
   let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget;
-  let previousArrival = f.arrival;
+  let previousArrival = f.arrival, justArrived = false;
   c.subscribe(() => { dirty = true; });
   return () => {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
@@ -628,6 +656,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (!views.hidden && (hidden || f.playing || f.transitioning || f.inXR)) togglePreview(false);
     if (hidden) return;
     const showOffer = !!f.startOffer?.visible();
+    if (showOffer && (dirty || resume.hidden)) offer();
     if (resume.hidden === showOffer) resume.hidden = !showOffer;
     if (busy !== f.transitioning) {
       busy = f.transitioning;
@@ -642,6 +671,11 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     }
     if (previousArrival !== f.arrival) {
       previousArrival = f.arrival;
+      dirty = true;
+    }
+    const fresh = f.exploring && performance.now() - f.arrivedAt < WALK_WORDS_MS;
+    if (justArrived !== fresh) {
+      justArrived = fresh;
       dirty = true;
     }
 
@@ -729,8 +763,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     legend.hidden = mode !== "wire" || !!f.bench?.active;
     release.setAttribute("aria-pressed",String(idle));
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
-    const tool = b.tool ?? f.mode;
-    const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : "Escape or F2 to return.") : f.placing?"Click to place a copy · Esc to finish" :
+    const tool = b.tool ?? f.mode, touch = currentForm() === "touch";
+    const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
       f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
       f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
       f.pen.enabled ? "Tap a spot or drag to draw · Say what should change in Comments" :

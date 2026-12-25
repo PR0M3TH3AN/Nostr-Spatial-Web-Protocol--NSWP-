@@ -252,7 +252,7 @@ export const device = {
   },
   async prepare(prefix: string) {
     if (typeof indexedDB === "undefined") return;
-    for (const key of [prefix + "last", prefix + "library"]) {
+    for (const key of [prefix + "last", prefix + "library", prefix + "begun"]) {
       // Private browsing can disable IndexedDB independently of Web Storage.
       const value = await read(key).catch(() => null);
       if (value !== null) heads.set(key, value);
@@ -352,6 +352,6 @@ export const device = {
         };
       }
     }).catch((e) => { throw wrong ?? e; });
-    for (const [k, v] of written) if (k === last || k === library) heads.set(k, v);
+    for (const [k, v] of written) if (k === last || k === library || k === prefix + "begun") heads.set(k, v);
   },
 };

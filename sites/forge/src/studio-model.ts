@@ -156,10 +156,12 @@ export function decodeDraft(raw: string): Model {
   if (m.grip !== undefined && !seen.has(m.grip)) bad();
   return m;
 }
-type Snapshot = { model: Model; index: number };
+type Snapshot = { model: Model; index: number; name: string };
 export class Draft {
   model = lantern();
   index = 0;
+  /** What the thing is called; "" until somebody names it. It is no part of the model (studio-names.ts). */
+  name = "";
   readonly selection = new Selection();
   get members() {
     return this.selection.members(this.model, this.part);
@@ -237,7 +239,7 @@ export class Draft {
     return this.model.parts[this.index];
   }
   private snapshot() {
-    return { model: this.model, index: this.index };
+    return { model: this.model, index: this.index, name: this.name };
   }
   history(redo = false) {
     const state = (redo ? this.future : this.past).pop();
@@ -252,11 +254,20 @@ export class Draft {
     const raw = JSON.stringify(next);
     if (raw === JSON.stringify(this.model)) return;
     const checked = decodeDraft(raw);
+    this.step();
+    this.model = checked;
+    this.index = i ?? this.index;
+  }
+  private step() {
     this.past.push(this.snapshot());
     if (this.past.length > 32) this.past.shift();
     this.future = [];
-    this.model = checked;
-    this.index = i ?? this.index;
+  }
+  /** Undo gives the name before it back. */
+  rename(name: string) {
+    if (name === this.name) return;
+    this.step();
+    this.name = name;
   }
   add(shape?: Shape) {
     if (this.model.next >= 1e8) throw Error("No more part IDs available.");
@@ -290,7 +301,8 @@ export class Draft {
       return Math.max(this.index - 1, 0);
     });
   }
-  restore(raw: string) {
+  /** `name`: what that one is called. Another thing's name never stays on it. */
+  restore(raw: string, name = "") {
     const next = decodeDraft(raw);
     this.change((m) => {
       delete m.grip;
@@ -298,6 +310,8 @@ export class Draft {
       Object.assign(m, next);
       return 0;
     });
+    // One undo brings back the thing that was here and its name together.
+    this.name = name;
     this.selection.depth = 0;
     this.selection.marked = [];
   }

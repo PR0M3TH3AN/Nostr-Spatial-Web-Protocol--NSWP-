@@ -94,7 +94,7 @@ The editor monitor is local. Eligible unchanged public samples also offer the se
 
 ## Desktop shortcuts and sculpting
 
-The docked workspace stays open at 941 CSS pixels wide and above, even on short laptop screens. Choose **Room** for the architecture inspector. **Explore** tests the level on foot. Choose **Edit** and then **Overview** to resume tabletop editing.
+The docked workspace stays open at 941 CSS pixels wide and above, even on short laptop screens. Choose **Room** for the architecture inspector. **Explore** tests the level on foot: it puts you a few steps back from what you built last, facing it, or where you stood before if you've built nothing new. Choose **Edit** and then **Overview** to resume tabletop editing.
 
 In desktop Overview use **V** for Select, **H** for Pan, **B** for Raise and **E** for Dig. Hold **Space** while dragging to pan temporarily. **[** and **]** change brush size. Add **Shift** to change the inner radius. **G** toggles snap, **T** tilts an idle map and **F2** switches between Edit and Explore. Use **Ctrl** or **Cmd** with **Z** to undo and **Shift + Z** to redo. Typing takes precedence. In play mode Space jumps.
 
@@ -171,7 +171,7 @@ Run `node --import tsx sites/forge/review-inbox.mjs` for recent summaries. Narro
 
 1. Choose **Volumes** or **Editor → Entities → Volumes & doors**. Cycle **Type**, choose a signal or destination where needed, then close the inspector. Drag over terrain or a floor. Across a doorway, drag from jamb to jamb.
 2. Reopen **Volumes**. A light outline marks the selection. Cycle **Next** to inspect existing boxes. Set position, dimensions, elevation and rotation, or delete the selection. Choose **New volume** before changing defaults to draw another kind.
-3. Choose **Explore** to test. Put the entrance and the spot where you return to walking clear of walls. Use **Walk** to pick another landing if it is blocked. Return to Edit to reset the local signal state.
+3. Choose **Explore** to test. Put the entrance clear of walls. Explore finds the nearest free ground by itself; use **Walk** to pick another landing. Return to Edit to reset the local signal state.
 
 | Type | Behavior in Explore |
 | --- | --- |
@@ -188,7 +188,7 @@ Use a separate signal for each independent interaction. Same-channel sensing are
 
 ## Browse worlds
 
-The Forge door and the site root start a blank editor. When a local draft is available, choose **Continue your world** or **Start new** on the toolbar or in the wrist Editor. Starting new leaves the previous draft in **My Worlds**. A drawing on this device that no list shows stands there under **Not saved yet**, with **Go on** and **Delete**. Each row tells its strokes, things placed and map size; the device keeps no date for them. Two drawings begun from the same world are two rows. One that differs from another by a single step, such as an undone stroke, comes last and says "one step apart". Delete takes the drawing it names and what led up to it alone. Use `?resume=1` to request the last local workspace explicitly. A direct link to a reviewed level opens that destination as a visitor.
+The Forge door and the site root start a blank editor. A world without a name is called by the day and time it was begun, such as "Thursday evening". When a local draft is available, choose **Go on with …**, which shows its picture and name, or **Start new** on the toolbar or in the wrist Editor. Starting new leaves the previous draft in **My Worlds**. A world whose file is missing or damaged here is offered only if your account has it. A drawing on this device that no list shows stands there under **Not saved yet**, with **Go on** and **Delete**. Each row tells its strokes, things placed and map size; the device keeps no date for them. Two drawings begun from the same world are two rows. One that differs from another by a single step, such as an undone stroke, comes last and says "one step apart". Delete takes the drawing it names and what led up to it alone. Use `?resume=1` to request the last local workspace explicitly. A direct link to a reviewed level opens that destination as a visitor.
 
 Open **Worlds** or the **My Worlds** wrist tab. Browse Official for releases from the Forge key, Community for signed public #forge creations, or your own posts when signed in. Search titles, descriptions, kits or author keys. Filter by category and switch from newest to door ratings. Ratings reflect your own and available followed accounts' votes. Public results are a bounded relay sample. Newer verified posts replace older versions by maker and world. Private saves and device drafts stay separate.
 
