@@ -96,6 +96,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge, on a phone: Health and Stamina stand below the tools while you play.** They lay over the left half of them and covered the
   words on how to walk. Upright and lying down, however many rows the tools take. "Signed in as …" stands
   below them too, and lay over them before. Tried in a made-up phone.
+- **The Forge, while you play: the newest note is always seen whole.** When three came soon after each other, the newest was cut away and the
+  oldest stood there, at a desk and on a phone. A phone shows one now, a desk two, clear of the game's buttons and of the prompt to use
+  something. A note of two lines on a phone lying down needs the kit's own half (NSWP pull request 2541).
 
 ## 0.183.0
 

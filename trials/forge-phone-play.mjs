@@ -1,6 +1,7 @@
 // The Forge on a phone, in play: the game's Health and Stamina stand below the tools, upright and lying down, and no words
 // about keys or clicking stand anywhere. Signing in, "Signed in as …" stands below the tools. Every press is a finger's. No outside network.
-// node --import tsx trials/forge-phone-play.mjs [--vulkan]     (after building the Forge; SHOTS=<folder>, DIST=<folder>)
+// And the notes in play, on a phone and at a desk: the newest is whole, and none lies on a button of the game or on "Use".
+// node --import tsx trials/forge-phone-play.mjs [--vulkan] [--signed-in | --notes]     (after building the Forge; SHOTS=<folder>, DIST=<folder>)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -9,15 +10,15 @@ import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
-setTimeout(() => { console.error("forge-phone-play: over 4 minutes"); process.exit(2); }, 240000).unref();
+setTimeout(() => { console.error("forge-phone-play: over 5 minutes"); process.exit(2); }, 300000).unref();
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".svg": "image/svg+xml" };
 let bad = 0;
 const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : JSON.stringify(got)); if (!ok) bad++; };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 try {
-  for (const [way, viewport] of (process.argv.includes("--signed-in") ? [["signed in", { width: 390, height: 844 }]] : [["upright", { width: 390, height: 844 }], ["lying down", { width: 844, height: 390 }], ["signed in", { width: 390, height: 844 }]])) {
+  for (const [way, viewport] of (process.argv.includes("--signed-in") ? [["signed in", { width: 390, height: 844 }]] : [["desk", { width: 1280, height: 720 }], ["upright", { width: 390, height: 844 }], ["lying down", { width: 844, height: 390 }], ["signed in", { width: 390, height: 844 }]])) {
     const name = (words) => way + ": " + words, errors = [];
-    const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+    const ctx = await browser.newContext({ viewport, ...(way === "desk" ? {} : { hasTouch: true, isMobile: true }), serviceWorkers: "block" });
     await ctx.route("**/*", (route) => {
       const u = new URL(route.request().url());
       if (u.protocol === "blob:" || u.protocol === "data:") return route.continue();
@@ -63,11 +64,40 @@ try {
     await page.goto(origin + "/?example=woodland-dive");
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 });
     const start = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
-    if (await start.isVisible().catch(() => false)) await start.tap();
+    const press = (b) => (way === "desk" ? b.click() : b.tap());
+    if (await start.isVisible().catch(() => false)) await press(start);
     const tools = page.locator("aside", { has: page.getByRole("navigation", { name: "Editing tools" }) }).first(), game = page.getByRole("complementary", { name: "Game HUD" });
-    await tools.getByRole("button", { name: "Explore", exact: true }).tap();
+    await press(tools.getByRole("button", { name: "Explore", exact: true }));
     await game.getByText("Health").waitFor({ timeout: 30000 });
     await page.waitForTimeout(1200);
+    // Three notes, the last a short or a long one: what is seen of it, and what any of them lies on.
+    const notes = (last) => page.evaluate(async (last) => {
+      for (const words of ["The first note.", "The second note.", last]) window.__nswpTest.controls.say(words);
+      await new Promise((r) => setTimeout(r, 700));
+      const every = []; (function walk(root) { for (const el of root.querySelectorAll("*")) { every.push(el); if (el.shadowRoot) walk(el.shadowRoot); } })(document);
+      const box = (el) => el.getBoundingClientRect(), says = every.find((el) => el.matches(".says") && !el.closest(".sheet")), clip = box(says);
+      const seen = [...says.querySelectorAll(".say")].map((el) => ({ words: el.textContent, r: box(el) })).filter(({ r }) => r.height)
+        .map(({ words, r }) => ({ words, whole: r.top >= Math.max(0, clip.top) - 1 && r.bottom <= Math.min(innerHeight, clip.bottom) + 1, top: Math.max(r.top, clip.top), bottom: Math.min(r.bottom, clip.bottom), left: r.left, right: r.right }))
+        .filter((n) => n.bottom - n.top > 1);
+      const hud = every.find((el) => el.getAttribute("aria-label") === "Game HUD").shadowRoot;
+      const buttons = [...hud.querySelectorAll("button"), ...every.filter((el) => el.id === "forge-use")].map((el) => ({ words: el.textContent, r: box(el) })).filter(({ r }) => r.width && r.height);
+      const on = seen.flatMap((n) => buttons.filter(({ r }) => n.top < r.bottom && n.bottom > r.top && n.left < r.right && n.right > r.left).map((b) => [n.words.slice(0, 20), b.words]));
+      return { newest: seen.some((n) => n.words === last && n.whole), seen: seen.map((n) => [n.words.slice(0, 20), Math.round(n.top), Math.round(n.bottom), n.whole]), buttons: buttons.map((b) => [b.words, Math.round(b.r.top), Math.round(b.r.bottom)]), on };
+    }, last);
+    if (process.argv.includes("--notes") || way === "desk") {
+      const file = (of) => join(shots, "phone-notes-" + way.replace(" ", "-") + "-" + of + ".png");
+      const short = await notes("Saved.");
+      check(name("the newest of three notes is whole"), short.newest, short);
+      check(name("and no note lies on a button"), short.buttons.length > 2 && short.buttons.some(([w]) => /^(Use|E \/ F)\b/.test(w)) && !short.on.length, short);
+      if (shots) await page.screenshot({ path: file("short") });
+      const long = await notes("Your last change isn't kept in your account yet. Leave this page open until it is, please.");
+      check(name("a long one is whole too"), long.newest, long);
+      check(name("and lies on no button"), !long.on.length, long);
+      if (shots) await page.screenshot({ path: file("long") });
+      check(name("no page errors"), !errors.length, errors);
+      await ctx.close();
+      continue;
+    }
     /** Every pair of the tools and a bar of the game that lie over each other. */
     const over = () => page.evaluate(() => {
       const all = [...document.querySelectorAll("aside")], hud = all.find((a) => a.getAttribute("aria-label") === "Game HUD"), tools = all.find((a) => a.shadowRoot?.querySelector("nav[aria-label='Editing tools']")).getBoundingClientRect();
