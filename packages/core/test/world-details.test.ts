@@ -62,6 +62,11 @@ describe("a world's details", () => {
     expect(comfortWords({ comfort: {} })).toEqual([]);
     expect(hostOf("https://museum.example/")).toBe("museum.example");
     expect(hostOf("https://worlds.example/museum/")).toBe("worlds.example/museum/");
+    // A Home's address: whose it is where its site vouched for it, and else its key, cut in its middle.
+    const npub = `npub1${"q".repeat(54)}wxyz`;
+    const home = read({ title: "Ada's Home", url: `https://homes.example/${npub}` });
+    expect(worldDetails(home, { verified: true })).toMatchObject({ host: "homes.example, Ada's Home", url: `https://homes.example/${npub}` });
+    expect(worldDetails(home)).toMatchObject({ host: "homes.example/npub1qqqqq…wxyz", whose: "As announced for homes.example/npub1qqqqq…wxyz, not verified" });
     const d = worldDetails(read({ comfort: { locomotion: "smooth", intensity: "medium", seated: "supported" } }));
     expect(d).toMatchObject({ host: "museum.example", inputWords: ["controllers", "touch"], comfortWords: ["smooth movement", "medium intensity", "seated works"], intensity: "medium", seated: true });
     expect(worldDetails(read()).seated).toBe(false);

@@ -4759,6 +4759,9 @@ var NSWP = (() => {
     /** Furthest a placement may be from the home's origin, in metres. */
     reach: 50,
     noteChars: 280,
+    /** Worlds put first, and worlds hidden, in a Home's layout. */
+    first: 11,
+    hidden: 200,
     /** A picture in a frame (spec §10.1). */
     pictureBytes: 1024 * 1024
   };
@@ -6033,6 +6036,49 @@ var NSWP = (() => {
 
   // packages/core/dist/manifest.js
   var KEEPERS_MOST = OWNER_LIST_LIMITS.root;
+  var NPUB_SLOT = "{npub}";
+  var homeAddress = (homes, pubkey) => homes.entry.url.replace(NPUB_SLOT, encodeNpub(pubkey));
+  function homeKey(manifest, url) {
+    const said3 = manifest.homes ? /npub1[02-9ac-hj-np-z]+/.exec(url)?.[0] : void 0;
+    if (!said3)
+      return null;
+    try {
+      const key = decodeNpub(said3);
+      return homeAddress(manifest.homes, key) === normalizeUrl(url) ? key : null;
+    } catch {
+      return null;
+    }
+  }
+  function readHomes(c, raw, alone) {
+    const no6 = (code, path, message) => void c.warn(code, path, `${message} \`homes\` is ignored.`);
+    if (!isPlainObject(raw) || !isPlainObject(raw.entry))
+      return no6("invalid_field", "homes", "homes needs a `d` and an entry.url.");
+    if (!alone)
+      return no6("homes_not_alone", "homes", "A site of Homes has nothing under publishers and worlds.");
+    if (typeof raw.d !== "string" || !raw.d || raw.d.length > LIMITS.maxIdLength)
+      return no6("invalid_field", "homes.d", "homes.d names every Home's announcement and layout here.");
+    const url = raw.entry.url;
+    const TRY_NPUB = encodeNpub("0".repeat(63) + "1");
+    const filled3 = typeof url === "string" && url.split(NPUB_SLOT).length === 2 ? url.replace(NPUB_SLOT, TRY_NPUB) : null;
+    const at = filled3 && isHttpsUrl(filled3) ? new URL(filled3) : null;
+    if (!at || at.href !== filled3 || at.search || at.hash || !at.pathname.split("/").includes(TRY_NPUB))
+      return no6("homes_address", "homes.entry.url", "homes.entry.url must be an https URL with {npub} once, as a part of its path, and no query or fragment.");
+    const homes = {
+      d: raw.d,
+      entry: { url, modes: stringArray(raw.entry.modes) ? raw.entry.modes : [] },
+      capabilities: stringArray(raw.capabilities) ? raw.capabilities : []
+    };
+    for (const m of homes.entry.modes)
+      if (!MODES.includes(m))
+        c.warn("unknown_value", "homes.entry.modes", `Unknown mode "${m}".`);
+    if (raw.airlock !== void 0) {
+      if (isHttpsUrl(raw.airlock))
+        homes.airlock = raw.airlock;
+      else
+        c.warn("url_not_https", "homes.airlock", "airlock must be an https URL; ignored.");
+    }
+    return homes;
+  }
   var stringArray = (v2) => Array.isArray(v2) && v2.every((x) => typeof x === "string");
   var ENTRY_POINT = /^[A-Za-z0-9._-]{1,128}$/;
   function parseManifest(input, opts = {}) {
@@ -6214,9 +6260,13 @@ var NSWP = (() => {
     if (input.items_offered !== void 0 && !Array.isArray(input.items_offered))
       c.warn("invalid_field", "items_offered", "items_offered must be an array of item coordinates or naddrs.");
     const offered = itemsOffered(input);
-    return c.result({ schema: typeof schema === "string" ? schema : SCHEMAS.manifest, listing, publishers, worlds, relays, ...kit2 ? { kit: kit2 } : {}, ...offered.length ? { itemsOffered: offered } : {} });
+    const homes = input.homes === void 0 ? void 0 : readHomes(c, input.homes, isPlainObject(input.publishers) && isPlainObject(input.worlds) && !Object.keys(input.publishers).length && !Object.keys(input.worlds).length);
+    return c.result({ schema: typeof schema === "string" ? schema : SCHEMAS.manifest, listing, publishers, worlds, relays, ...kit2 ? { kit: kit2 } : {}, ...offered.length ? { itemsOffered: offered } : {}, ...homes ? { homes } : {} });
   }
   function doorFor(manifest, url) {
+    const owner = homeKey(manifest, url);
+    if (owner)
+      return { naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: owner, identifier: manifest.homes.d, relays: relayHints(manifest.relays) }), url };
     const here = normalizeUrl(url);
     const d = Object.keys(manifest.worlds).find((id2) => normalizeUrl(manifest.worlds[id2].entry.url) === here);
     const publishers = d === void 0 ? [] : Object.keys(manifest.publishers).filter((key) => manifest.publishers[key].worlds.includes(d));
@@ -6225,6 +6275,9 @@ var NSWP = (() => {
     return { naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: publishers[0], identifier: d, relays: relayHints(manifest.relays) }), url };
   }
   function accessFor(manifest, url) {
+    const owner = homeKey(manifest, url);
+    if (owner)
+      return { d: manifest.homes.d, listings: [], sellers: [owner], keepers: [owner], namedOnly: false, byInvitation: false, takesGuests: true, guestItems: true };
     const here = normalizeUrl(url);
     const d = Object.keys(manifest.worlds).find((id2) => normalizeUrl(manifest.worlds[id2].entry.url) === here);
     if (d === void 0)
@@ -16229,6 +16282,9 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/room.ts
+  var GUESTS_LOOK = "Guests can visit and look here, but not talk.";
+  var TALK_WAIT_MS = 5e3;
+  var TALK_WAITING = 5;
   var PLAY_WORD = /^(shot|hit|did|st|tint):/;
   var PLAY_SAID = { burst: 40, perSecond: 30 };
   var JUKE_WORD = /^juke:(here|now|ping|pong):/;
@@ -16319,6 +16375,7 @@ ${e.o.says}`;
       __publicField(this, "namedOnly");
       /** Whether guest accounts may be in this room (`JoinOptions.takesGuests`). */
       __publicField(this, "takesGuests");
+      __publicField(this, "talk", null);
       __publicField(this, "devicesOut");
       /** Where the world is by invitation, who may be in its rooms; null where it isn't. */
       __publicField(this, "invited", null);
@@ -16475,7 +16532,32 @@ ${e.o.says}`;
       this.invited = opts.invited ? new Set([...opts.invited].filter((k) => /^[0-9a-f]{64}$/.test(k))) : null;
       this.namedOnly = opts.namedOnly === true || this.invited !== null;
       this.takesGuests = opts.takesGuests !== false;
+      this.talk = opts.talk === "signed-in" ? "signed-in" : null;
       this.devicesOut = opts.devicesOut ?? null;
+    }
+    /** Whether a member may talk here, or, with nobody named, this visitor: everybody, or only someone who is signed in. */
+    mayTalk(member = this.self) {
+      return this.talk === null || !!member.identity && !member.guestAccount;
+    }
+    /** Who may talk here has changed (its owner turned the switch): it holds for everyone here at once. */
+    setTalk(rule) {
+      const next = rule === "signed-in" ? "signed-in" : null;
+      if (next === this.talk) return;
+      this.talk = next;
+      for (const peer of this.peers.values()) this.tendTalk(peer);
+    }
+    /** What a member says, writes and shares, let in or kept out as they may talk now. */
+    tendTalk(peer) {
+      const may = this.mayTalk(peer.member);
+      for (const t of peer.pc.getTransceivers()) if (t.receiver?.track) t.receiver.track.enabled = may;
+      this.markSharing(peer);
+      this.markTune(peer);
+      const lines = peer.linesWaiting ?? [];
+      if (may || peer.member.identity) delete peer.linesWaiting;
+      if (!may || !peer.open || this.namedOnly && !this.announced.has(peer.member.pubkey)) return;
+      for (const [name2, value] of peer.valuesWaiting ?? []) if (value !== null) this.emit("value", peer.member, name2, value);
+      delete peer.valuesWaiting;
+      for (const line3 of lines) if (Date.now() - line3.at < TALK_WAIT_MS) this.emit("said", peer.member, line3);
     }
     /** Who may be in this world's rooms, as its gate last read the owner's allow list. Anyone here not on it is let go at once. */
     setInvited(keys) {
@@ -16695,6 +16777,7 @@ ${e.o.says}`;
       this.attempts.set(pubkey, peer.attempt);
       this.peers.set(pubkey, peer);
       pc.ontrack = (e) => {
+        e.track.enabled = this.mayTalk(peer.member);
         const stream = e.streams[0] ?? new MediaStream([e.track]);
         if (e.track.kind === "video") this.emit("video", peer.member, stream);
         else this.emit(e.transceiver && e.transceiver === this.musicTransceiver(pc) ? "music" : "audio", peer.member, stream);
@@ -16850,14 +16933,19 @@ ${e.o.says}`;
               if (!had && values.size < VALUE_NAMES_PER_MEMBER) values.set(got.name, had = { seq: -1, gate: createRate(VALUE_SAID.burst, VALUE_SAID.perSecond) });
               if (had && got.seq > had.seq && had.gate.take(Date.now())) {
                 had.seq = got.seq;
-                if (this.namedOnly && !this.announced.has(peer.member.pubkey)) (peer.valuesWaiting ?? (peer.valuesWaiting = /* @__PURE__ */ new Map())).set(got.name, got.value);
-                else this.emit("value", peer.member, got.name, got.value);
+                if (this.namedOnly && !this.announced.has(peer.member.pubkey) || got.value !== null && !this.mayTalk(peer.member)) (peer.valuesWaiting ?? (peer.valuesWaiting = /* @__PURE__ */ new Map())).set(got.name, got.value);
+                else {
+                  peer.valuesWaiting?.delete(got.name);
+                  this.emit("value", peer.member, got.name, got.value);
+                }
               }
             }
           } else if (e.data.startsWith("say:")) {
             const line3 = parseSay(e.data);
             const now = Date.now();
-            if (line3 && peer.words.take(line3.id, now)) this.emit("said", peer.member, { ...line3, at: now });
+            if (!line3 || !peer.words.take(line3.id, now)) return;
+            if (this.mayTalk(peer.member)) this.emit("said", peer.member, { ...line3, at: now });
+            else if (!peer.member.identity) peer.linesWaiting = [...peer.linesWaiting ?? [], { ...line3, at: now }].slice(-TALK_WAITING);
           }
           return;
         }
@@ -16930,10 +17018,6 @@ ${e.o.says}`;
         if (peer.open) this.emit("member", peer.member);
         for (const w of this.waiting.get(peer.member.pubkey) ?? []) this.emit(w.kind, peer.member, w.stream);
         this.waiting.delete(peer.member.pubkey);
-        if (peer.open) {
-          for (const [name2, value] of peer.valuesWaiting ?? []) if (value !== null) this.emit("value", peer.member, name2, value);
-        }
-        delete peer.valuesWaiting;
       }
       if (checked.value.picture) peer.member.picture = checked.value.picture;
       else delete peer.member.picture;
@@ -16943,6 +17027,7 @@ ${e.o.says}`;
       else delete peer.member.about;
       this.emit("identity", peer.member);
       this.redraw(peer);
+      this.tendTalk(peer);
     }
     /** A pass that has run out leaves a guest behind. */
     expire(now) {
@@ -16963,6 +17048,7 @@ ${e.o.says}`;
         Object.assign(peer.member, { guest: true, name: guestName(peer.member.pubkey) });
         this.emit("identity", peer.member);
         this.redraw(peer);
+        this.tendTalk(peer);
       }
       if (this.pass && now >= this.passUntil) {
         this.pass = null;
@@ -17005,6 +17091,7 @@ ${e.o.says}`;
         Object.assign(peer.member, { guest: true, name: guestName(peer.member.pubkey) });
         this.emit("identity", peer.member);
         this.redraw(peer);
+        this.tendTalk(peer);
       });
     }
     /**
@@ -17121,7 +17208,7 @@ ${e.o.says}`;
       this.emit("recording", peer.member, on4);
     }
     markSharing(peer) {
-      const on4 = (peer.sharingUntil ?? 0) > Date.now();
+      const on4 = (peer.sharingUntil ?? 0) > Date.now() && this.mayTalk(peer.member);
       if (on4 === !!peer.member.sharing) return;
       peer.member.sharing = on4;
       if (!on4) this.watched.delete(peer.member.pubkey);
@@ -17146,7 +17233,7 @@ ${e.o.says}`;
       }
     }
     markTune(peer) {
-      const on4 = (peer.tuneUntil ?? 0) > Date.now();
+      const on4 = (peer.tuneUntil ?? 0) > Date.now() && this.mayTalk(peer.member);
       if (on4 === !!peer.member.music) return;
       peer.member.music = on4;
       if (!on4) this.heard.delete(peer.member.pubkey);
@@ -17630,12 +17717,14 @@ ${e.o.says}`;
      * Write a few words to the room. They go straight to each member, as poses do: no relay sees them and nothing
      * keeps them. They are sent a few times over, because the channel doesn't try again, and each reader takes the
      * first. Returns "said" (and `said` fires here too, with `self`), "nothing" if there was nothing to say, or
-     * "slow" if this visitor has said too much in a short while: nothing is sent then.
+     * "slow" if this visitor has said too much in a short while: nothing is sent then. "guests" where only people who
+     * are signed in may talk (`mayTalk`), and nothing is sent either.
      */
     say(text2) {
       const word = buildSay(text2);
       const line3 = word ? parseSay(word) : null;
       if (!word || !line3 || this.closed) return "nothing";
+      if (!this.mayTalk()) return "guests";
       const now = Date.now();
       if (!this.words.take(line3.id, now)) return "slow";
       this.tellAll(word);
@@ -20407,9 +20496,10 @@ ${e.o.says}`;
     return gate2;
   }
   var pageGate = null;
+  var pageTalk = null;
   var rulesWatchers = /* @__PURE__ */ new Set();
   function pageRules() {
-    return pageGate ? { blocked: pageGate.ownerBlocked, namedOnly: pageGate.namedOnly, invited: pageGate.invited, takesGuests: pageGate.takesGuests, guestItems: pageGate.guestItems } : { blocked: [], namedOnly: false, invited: null, takesGuests: true, guestItems: true };
+    return pageGate ? { blocked: pageGate.ownerBlocked, namedOnly: pageGate.namedOnly, invited: pageGate.invited, takesGuests: pageGate.takesGuests, guestItems: pageGate.guestItems, talk: pageTalk } : { blocked: [], namedOnly: false, invited: null, takesGuests: true, guestItems: true, talk: pageTalk };
   }
   function onPageRules(fn) {
     rulesWatchers.add(fn);
@@ -67208,6 +67298,19 @@ void main() {
       const now = rulesNow();
       session2?.setOwnerBlocked(now.blocked);
       session2?.setInvited(now.invited ?? null);
+      session2?.setTalk(now.talk ?? null);
+      quietGuest();
+    };
+    const refuseGuest = (track) => {
+      if (!session2 || session2.mayTalk()) return;
+      track?.stop();
+      throw new Error(GUESTS_LOOK);
+    };
+    const quietGuest = () => {
+      if (!session2 || session2.mayTalk()) return;
+      if (roomMic.track()) void presence3.setMicrophone(null);
+      if (tuneTrack) void presence3.shareMusic(null);
+      if (screenTrack) void presence3.shareScreen(null);
     };
     if (!d.worldRules) onPageRules(takeRules);
     const labelColor = d.labelColor ?? "#ffffff";
@@ -68241,7 +68344,7 @@ void main() {
       const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== void 0 ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
       if (version !== joinVersion) return;
       if (identity?.device) void devicesOut().ask(whose);
-      const s = await prepareRoom({ devicesOut: devicesOut(), ...name2 ? { name: name2 } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+      const s = await prepareRoom({ devicesOut: devicesOut(), ...name2 ? { name: name2 } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {}, ...rules.talk ? { talk: rules.talk } : {} });
       if (version !== joinVersion) {
         s.leave();
         return;
@@ -68313,6 +68416,7 @@ void main() {
           showPicture(a);
           regatePaid(a);
         }
+        if (m === s.self) quietGuest();
         changed();
       });
       s.on("member", (m) => {
@@ -68370,6 +68474,7 @@ void main() {
         const a = avatars.get(m.pubkey);
         if (a) attachAudio(a, stream);
       });
+      quietGuest();
       const mic = roomMic.track();
       if (mic) await s.setMicrophone(mic);
       if (version !== joinVersion) return;
@@ -68387,7 +68492,7 @@ void main() {
       o.position.lerp(tp.set(...t.position), k);
       o.quaternion.slerp(tq.set(...t.quaternion), k);
     };
-    return {
+    const presence3 = {
       get session() {
         return session2;
       },
@@ -68409,7 +68514,11 @@ void main() {
       get screenViewers() {
         return session2?.screenViewers ?? 0;
       },
+      get mayTalk() {
+        return session2?.mayTalk() ?? true;
+      },
       async shareScreen(track) {
+        if (track) refuseGuest(track);
         if (!session2) {
           track?.stop();
           return;
@@ -68442,6 +68551,7 @@ void main() {
       leave,
       speaking: roomMic,
       async setMicrophone(track) {
+        if (track) refuseGuest(track);
         if (!track) roomMic.track()?.stop();
         roomMic.take(track);
         await session2?.setMicrophone(track);
@@ -68772,6 +68882,7 @@ void main() {
       },
       async shareMusic(track) {
         if (!session2) return;
+        if (track) refuseGuest();
         tuneTrack = track;
         await session2.setMusic(track);
         changed();
@@ -69066,6 +69177,7 @@ void main() {
         });
       }
     };
+    return presence3;
   }
 
   // packages/sdk/src/engine-presence.ts
@@ -78763,6 +78875,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             return null;
           }
           const how = s.say(text2);
+          if (how === "guests") return GUESTS_LOOK;
           if (how === "slow") return "That is a lot at once. Wait a moment, then send it again.";
           if (how === "said" && s.members.length === 0) controls2.chat.add({ note: true, text: "Nobody else is in the room yet, so nobody read that." });
           return null;
@@ -78985,6 +79098,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             await presence3.join(invited);
             leftHere = false;
             if (VISITOR_DEFAULTS.notificationSounds) controls2.signal("join");
+            if (!presence3.mayTalk) tell2(GUESTS_LOOK);
           } catch (err) {
             const why = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
             if (/Sign in, then join\.$/.test(why)) {
@@ -79014,6 +79128,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             controls2.signal("micOff");
             return refresh();
           }
+          if (!presence3.mayTalk) return tell2(GUESTS_LOOK);
           if (micLentHere() !== true && clientSpokeMenu()) {
             const answer = await askClientForMic();
             if (answer === "again") {
@@ -79047,6 +79162,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               tell2("You stopped sharing your music.");
               return refresh();
             }
+            if (!presence3.mayTalk) return tell2(GUESTS_LOOK);
             await presence3.shareMusic(sounds2.jukebox.output());
             tell2(
               `Your music is offered to people near you. It reaches only those who have chosen to hear shared music, and fades with distance.${presence3.micOn ? " With your microphone on, wear headphones, or they hear it twice." : ""}`
@@ -79088,6 +79204,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             tell2("You stopped sharing your screen.");
             return refresh();
           }
+          if (!presence3.mayTalk) return tell2(GUESTS_LOOK);
           try {
             const track = useTestScreen ? testScreen() : (await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false })).getVideoTracks()[0];
             await presence3.shareScreen(track);
@@ -79128,6 +79245,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
       }
     );
+    let talkRule = pageRules().talk;
+    onPageRules(() => {
+      const now = pageRules().talk;
+      if (now !== talkRule && now && presence3.session && !presence3.mayTalk) tell2(GUESTS_LOOK);
+      talkRule = now;
+      refresh();
+    });
     (opts.sounds ?? null)?.onChange((l) => {
       presence3.setVolume(l.off ? 0 : l.voices);
       presence3.setHearShared(!!sounds2 && !l.off && l.hearShared, l.shared);
@@ -79148,10 +79272,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           await presence3.join(carried2.from === "refresh" ? invited : null);
           const open3 = opensMic(carried2, word);
           const lent = micLentHere() !== false;
-          const heard = open3 && lent ? await microphone() : false;
+          const heard = open3 && lent && presence3.mayTalk ? await microphone() : false;
           if (heard) refresh();
           const early2 = 2500 - performance.now();
           if (early2 > 0) await new Promise((done) => setTimeout(done, early2));
+          if (!presence3.mayTalk) return tell2(GUESTS_LOOK);
           const said3 = carriedLine(carriedSaid(carried2, word, lent), heard);
           tell2(said3.line, said3.more);
         } catch (err) {
@@ -79197,9 +79322,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       steps.tell("You left the room, and joining it again didn't work. Join it again from here.");
       return false;
     }
-    const heard = mic ? await steps.microphone().catch(() => false) : true;
+    const may = room3.mayTalk !== false;
+    const heard = mic && may ? await steps.microphone().catch(() => false) : true;
     const seen2 = room3.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room3.session?.self.name} now.`;
-    steps.tell(heard ? seen2 : `${seen2} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
+    steps.tell(!may ? `${seen2} ${GUESTS_LOOK}` : heard ? seen2 : `${seen2} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
     return true;
   }
   function carriedOver(arrived3, kept3) {

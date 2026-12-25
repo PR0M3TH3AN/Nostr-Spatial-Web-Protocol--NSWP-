@@ -430,6 +430,42 @@ owner would have no say in what ran on their own site, and one outage would
 take every world's controls with it. A world must never need anyone else's
 server to be a world.
 
+### A site of Homes
+
+A site can draw people's Homes ([NSWP-07](07-homes.md)), each at an address of
+its own, without listing anybody. Its manifest says so with `homes`, beside
+`publishers` and `worlds`, which are there and empty:
+
+```json
+{
+  "schema": "nswp/manifest/0.3",
+  "publishers": {},
+  "worlds": {},
+  "homes": {
+    "d": "public-home",
+    "entry": { "url": "https://homes.example/{npub}", "modes": ["immersive-vr", "inline-3d"] },
+    "capabilities": ["webxr", "spatial-portals", "rooms"],
+    "airlock": "https://portal.bitblocks.network/go/"
+  }
+}
+```
+
+- **The key in the address is the only one that can say what stands there.**
+  A Home's address is `entry.url` with its owner's `npub1…` in place of
+  `{npub}`: lower case, no query, no `#`. Any other spelling is another
+  address.
+- `{npub}` stands once, as a whole part of the path: never in the host, a
+  query or a `#`. `d` is the name of every Home's announcement and layout
+  here.
+- With anything under `publishers` or `worlds`, or an address that breaks
+  these rules, a reader ignores `homes` with a warning.
+- The owner is the Home's one keeper ([NSWP-10](10-identity.md), "A world's
+  own lists"): their block list for `37300:<key>:<d>` counts there, and
+  nobody else's does.
+
+A reader that doesn't know `homes` finds a site that lists nobody, and shows
+a Home as not verified. It never shows it as somebody else's.
+
 ## Verified
 
 An announcement is verified for its origin only when all four hold:
@@ -440,6 +476,10 @@ An announcement is verified for its origin only when all four hold:
 3. The event's `d` is in that publisher's `worlds`.
 4. The event's `r` equals that world's `entry.url`.
 
+On a site of Homes, 2 to 4 are: the event's `r` is exactly a Home's address
+there, the key in that address is the event's `pubkey`, and the event's `d` is
+`homes.d`.
+
 Then:
 
 - **Who wins a disagreement.** The manifest wins on what actually runs (entry
@@ -447,7 +487,9 @@ Then:
   summary, topics, pictures).
 - **A client remembers the verified key per origin** and tells the visitor if
   it has changed. A lapsed domain bought by someone else looks exactly like
-  this.
+  this. For a site of Homes it remembers that it is one, not a key, since the
+  key stands in each address; a site that was one and now lists keys, or the
+  other way round, has changed in the same way.
 - **Verification covers a whole origin.** A site on a path of a shared domain
   can't serve its own manifest and can't be verified.
 - **A manifest is optional.** A world without one can be listed, never

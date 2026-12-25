@@ -20,6 +20,185 @@
   },
   "manifests": [
     {
+      "name": "homes",
+      "description": "A site that draws people's Homes, each at an address with its owner's key in it.",
+      "manifest": {
+        "schema": "nswp/manifest/0.3",
+        "publishers": {},
+        "worlds": {},
+        "relays": [
+          "wss://relay.example"
+        ],
+        "homes": {
+          "d": "public-home",
+          "entry": {
+            "url": "https://museum.example/{npub}",
+            "modes": [
+              "immersive-vr",
+              "inline-3d"
+            ]
+          },
+          "capabilities": [
+            "webxr",
+            "rooms"
+          ]
+        }
+      },
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "name": "homes_beside_a_world",
+      "description": "A site of Homes has nothing under publishers and worlds: with either, `homes` is ignored.",
+      "manifest": {
+        "schema": "nswp/manifest/0.3",
+        "publishers": {
+          "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6": {
+            "worlds": [
+              "example-museum"
+            ]
+          }
+        },
+        "worlds": {
+          "example-museum": {
+            "entry": {
+              "url": "https://museum.example/world",
+              "modes": [
+                "immersive-vr",
+                "inline-3d"
+              ]
+            },
+            "entry_points": [
+              "main-entrance",
+              "north-wing"
+            ],
+            "capabilities": [
+              "webxr",
+              "spatial-portals"
+            ],
+            "multiplayer": {
+              "endpoint": "wss://museum.example/session",
+              "auth": "entry-assertion"
+            }
+          }
+        },
+        "relays": [
+          "wss://relay.example"
+        ],
+        "homes": {
+          "d": "public-home",
+          "entry": {
+            "url": "https://museum.example/{npub}",
+            "modes": [
+              "immersive-vr",
+              "inline-3d"
+            ]
+          },
+          "capabilities": [
+            "webxr",
+            "rooms"
+          ]
+        }
+      },
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [
+          "homes_not_alone"
+        ]
+      }
+    },
+    {
+      "name": "homes_key_in_the_host",
+      "description": "The key stands in the path, never in the host.",
+      "manifest": {
+        "schema": "nswp/manifest/0.3",
+        "publishers": {},
+        "worlds": {},
+        "relays": [
+          "wss://relay.example"
+        ],
+        "homes": {
+          "d": "public-home",
+          "entry": {
+            "url": "https://{npub}.museum.example/"
+          },
+          "capabilities": [
+            "webxr",
+            "rooms"
+          ]
+        }
+      },
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [
+          "homes_address"
+        ]
+      }
+    },
+    {
+      "name": "homes_key_twice",
+      "description": "The key stands in the address once.",
+      "manifest": {
+        "schema": "nswp/manifest/0.3",
+        "publishers": {},
+        "worlds": {},
+        "relays": [
+          "wss://relay.example"
+        ],
+        "homes": {
+          "d": "public-home",
+          "entry": {
+            "url": "https://museum.example/{npub}/{npub}"
+          },
+          "capabilities": [
+            "webxr",
+            "rooms"
+          ]
+        }
+      },
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [
+          "homes_address"
+        ]
+      }
+    },
+    {
+      "name": "homes_key_in_a_query",
+      "description": "Not in a query, nor after a #.",
+      "manifest": {
+        "schema": "nswp/manifest/0.3",
+        "publishers": {},
+        "worlds": {},
+        "relays": [
+          "wss://relay.example"
+        ],
+        "homes": {
+          "d": "public-home",
+          "entry": {
+            "url": "https://museum.example/?who={npub}"
+          },
+          "capabilities": [
+            "webxr",
+            "rooms"
+          ]
+        }
+      },
+      "expect": {
+        "valid": true,
+        "errors": [],
+        "warnings": [
+          "homes_address"
+        ]
+      }
+    },
+    {
       "name": "valid",
       "description": "A complete manifest.",
       "manifest": {
@@ -818,6 +997,533 @@
     }
   ],
   "verification": [
+    {
+      "name": "home_verified",
+      "description": "A Home, signed by the key in its address.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "public-home"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/npub1qx6nwr3e0ppsrslrg7cpxqnxawcqt3wxzsd7tqhr9nd8cdnjshrqu2kyyu"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions.",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "f09e48ecb763833411429b619b5fa0455198c089d4f237d6b76ef27a2dcd0b8c",
+        "sig": "fc537122b774c138ca8650fb712a52a2aee1c1c3f4a1466dca4b206df96f1c64347f6a208fa0fb71d249a12d1b266a4791b313a71179fd6a987b1bfd3b137b00"
+      },
+      "manifest": {
+        "schema": "nswp/manifest/0.3",
+        "publishers": {},
+        "worlds": {},
+        "relays": [
+          "wss://relay.example"
+        ],
+        "homes": {
+          "d": "public-home",
+          "entry": {
+            "url": "https://museum.example/{npub}",
+            "modes": [
+              "immersive-vr",
+              "inline-3d"
+            ]
+          },
+          "capabilities": [
+            "webxr",
+            "rooms"
+          ]
+        }
+      },
+      "manifestUrl": "https://museum.example/.well-known/nswp.json",
+      "expect": {
+        "verified": true,
+        "failed": []
+      }
+    },
+    {
+      "name": "home_of_another_key",
+      "description": "Somebody announcing the address of another key's Home.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "public-home"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/npub1qx6nwr3e0ppsrslrg7cpxqnxawcqt3wxzsd7tqhr9nd8cdnjshrqu2kyyu"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions.",
+        "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
+        "id": "a3688c64fe6a540fd9289530e84e963d784c0ab7f408953405f670a81950e93c",
+        "sig": "0ba1dd18bc2337e360ce96449247631a0c1779e1ecde6fe73084b368435ba12658b053eb83579cd639d3dd5caa3013399ff569a5a818f45ae80d70f2c65410fc"
+      },
+      "manifest": {
+        "schema": "nswp/manifest/0.3",
+        "publishers": {},
+        "worlds": {},
+        "relays": [
+          "wss://relay.example"
+        ],
+        "homes": {
+          "d": "public-home",
+          "entry": {
+            "url": "https://museum.example/{npub}",
+            "modes": [
+              "immersive-vr",
+              "inline-3d"
+            ]
+          },
+          "capabilities": [
+            "webxr",
+            "rooms"
+          ]
+        }
+      },
+      "manifestUrl": "https://museum.example/.well-known/nswp.json",
+      "expect": {
+        "verified": false,
+        "failed": [
+          "publisher_listed"
+        ]
+      }
+    },
+    {
+      "name": "home_under_another_name",
+      "description": "The site draws Homes only under its own `d`.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "home"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/npub1qx6nwr3e0ppsrslrg7cpxqnxawcqt3wxzsd7tqhr9nd8cdnjshrqu2kyyu"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions.",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "49c9962f687908b15e1b83cbeb9fb483a3a679417343a3c109c22850341a9d71",
+        "sig": "33481c87fdc56ea52a6cef347c0d75a1e09acfb4761a6c4a53a5ced6abf1ada36f62a8bb65683d5225d0b76111bd33c7e84458a7e5a51f0a4c274ae5341e1307"
+      },
+      "manifest": {
+        "schema": "nswp/manifest/0.3",
+        "publishers": {},
+        "worlds": {},
+        "relays": [
+          "wss://relay.example"
+        ],
+        "homes": {
+          "d": "public-home",
+          "entry": {
+            "url": "https://museum.example/{npub}",
+            "modes": [
+              "immersive-vr",
+              "inline-3d"
+            ]
+          },
+          "capabilities": [
+            "webxr",
+            "rooms"
+          ]
+        }
+      },
+      "manifestUrl": "https://museum.example/.well-known/nswp.json",
+      "expect": {
+        "verified": false,
+        "failed": [
+          "world_listed"
+        ]
+      }
+    },
+    {
+      "name": "home_with_a_query",
+      "description": "Only the exact address counts: no query, no #, no other spelling of the key.",
+      "event": {
+        "kind": 37300,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "public-home"
+          ],
+          [
+            "title",
+            "Example Virtual Museum"
+          ],
+          [
+            "summary",
+            "An immersive art gallery with three wings."
+          ],
+          [
+            "r",
+            "https://museum.example/npub1qx6nwr3e0ppsrslrg7cpxqnxawcqt3wxzsd7tqhr9nd8cdnjshrqu2kyyu?a=1"
+          ],
+          [
+            "image",
+            "https://blossom.example/0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0.webp",
+            "1920x1080"
+          ],
+          [
+            "mode",
+            "immersive-vr"
+          ],
+          [
+            "mode",
+            "inline-3d"
+          ],
+          [
+            "capability",
+            "webxr"
+          ],
+          [
+            "capability",
+            "spatial-portals"
+          ],
+          [
+            "capability",
+            "entry-assertion"
+          ],
+          [
+            "comfort",
+            "locomotion",
+            "teleport"
+          ],
+          [
+            "comfort",
+            "intensity",
+            "low"
+          ],
+          [
+            "comfort",
+            "seated",
+            "supported"
+          ],
+          [
+            "input",
+            "controllers"
+          ],
+          [
+            "input",
+            "hands"
+          ],
+          [
+            "perf",
+            "standalone"
+          ],
+          [
+            "t",
+            "museum"
+          ],
+          [
+            "t",
+            "art"
+          ],
+          [
+            "L",
+            "ISO-639-1"
+          ],
+          [
+            "l",
+            "en",
+            "ISO-639-1"
+          ],
+          [
+            "alt",
+            "Spatial world listing: Example Virtual Museum"
+          ]
+        ],
+        "content": "Walk through three wings of rotating exhibitions.",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "1d743383876661a7cae0c10c7ad7407ed1474571bde23bfb2ccc6705ef5c1456",
+        "sig": "c2c0c26aa1ec94e580a6c6135af84d38f280dec1f7e84ad852380e9cd08870f5c1fe6012ad8e3518691ccd9fc2360c84cb2e64c7af228503084764869cda95e7"
+      },
+      "manifest": {
+        "schema": "nswp/manifest/0.3",
+        "publishers": {},
+        "worlds": {},
+        "relays": [
+          "wss://relay.example"
+        ],
+        "homes": {
+          "d": "public-home",
+          "entry": {
+            "url": "https://museum.example/{npub}",
+            "modes": [
+              "immersive-vr",
+              "inline-3d"
+            ]
+          },
+          "capabilities": [
+            "webxr",
+            "rooms"
+          ]
+        }
+      },
+      "manifestUrl": "https://museum.example/.well-known/nswp.json",
+      "expect": {
+        "verified": false,
+        "failed": [
+          "publisher_listed",
+          "entry_url_matches"
+        ]
+      }
+    },
     {
       "name": "verified",
       "description": "All four rules hold.",

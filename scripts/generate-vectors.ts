@@ -28,7 +28,7 @@ import { readVrConfirm, VR_CONFIRM } from "../packages/core/src/vr-way.js";
 import { cleanUi, UI_SKIN, UI_TYPE_STACKS, uiHudNow, uiLookOf, uiProblems } from "../packages/core/src/ui-skin.js";
 import { decodeSettings as decodeTravel, encodeSettings as encodeTravel } from "../packages/core/src/settings.js";
 import { cleanMenuSettings, cleanMenuWorld, LEAVE_MS, MENU_CARD_PICTURE, MENU_FILE_KINDS, MENU_TURNING_HZ, MENU_KEYS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_SAVE_TYPES, MENU_SHOW_KEEP_MS, MENU_SIGN_IN, MENU_LIMITS, MENU_REPORTED, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, MENU_WORLD_TABS, menuBytes, menuVersionOf, readMenuWordDown, readMenuWordUp, reportedSettings, type MenuReadOptions } from "../packages/core/src/menu.js";
-import { accessFor } from "../packages/core/src/manifest.js";
+import { accessFor, homeAddress } from "../packages/core/src/manifest.js";
 import { COMMENT_LIMITS, COMMENT_REFUSALS, COMMENTS_ADDRESS, COMMENTS_LABEL, COMMENTS_PHRASE, commentKept, commentRefused, commentsFilter, commentWrapTags, commentWord, joinCommentParts, readCommentAnswer, readCommentWord, readSpatialComment, type SpatialComment } from "../packages/core/src/spatial-comment.js";
 import { cleanItemLists, itemAllowed, ITEM_REFUSED_WORDS, ITEMS_LISTED_MOST, itemsWords } from "../packages/core/src/item-lists.js";
 import { checkItemPicture, ITEM_PICTURE_SIDE, ITEM_THUMB_MOST, itemPictureAddresses } from "../packages/core/src/item-picture.js";
@@ -483,7 +483,17 @@ const manifest = (over: Record<string, unknown> = {}) => ({
   relays: ["wss://relay.example"],
   ...over,
 });
+/** A site that draws people's Homes: it names no publisher and no world. */
+const homesPart = { d: "public-home", entry: { url: "https://museum.example/{npub}", modes: ["immersive-vr", "inline-3d"] }, capabilities: ["webxr", "rooms"] };
+const homesManifest = (over: Record<string, unknown> = {}) => manifest({ publishers: {}, worlds: {}, homes: homesPart, ...over });
+const homesAt = (url: string) => homesManifest({ homes: { ...homesPart, entry: { url } } });
+
 const manifestVectors = [
+  { name: "homes", description: "A site that draws people's Homes, each at an address with its owner's key in it.", manifest: homesManifest(), expect: { valid: true, errors: [], warnings: [] } },
+  { name: "homes_beside_a_world", description: "A site of Homes has nothing under publishers and worlds: with either, `homes` is ignored.", manifest: manifest({ homes: homesPart }), expect: { valid: true, errors: [], warnings: ["homes_not_alone"] } },
+  { name: "homes_key_in_the_host", description: "The key stands in the path, never in the host.", manifest: homesAt("https://{npub}.museum.example/"), expect: { valid: true, errors: [], warnings: ["homes_address"] } },
+  { name: "homes_key_twice", description: "The key stands in the address once.", manifest: homesAt("https://museum.example/{npub}/{npub}"), expect: { valid: true, errors: [], warnings: ["homes_address"] } },
+  { name: "homes_key_in_a_query", description: "Not in a query, nor after a #.", manifest: homesAt("https://museum.example/?who={npub}"), expect: { valid: true, errors: [], warnings: ["homes_address"] } },
   { name: "valid", description: "A complete manifest.", manifest: manifest(), expect: { valid: true, errors: [], warnings: [] } },
   { name: "listing_deny", description: "The origin opts out of third-party listing.", manifest: manifest({ listing: "deny" }), expect: { valid: true, errors: [], warnings: [] } },
   { name: "too_large", description: "Bodies over 64 KB are rejected.", manifest: manifest(), byteLength: 70000, expect: { valid: false, errors: ["manifest_too_large"], warnings: [] } },
@@ -581,7 +591,12 @@ for (const v of manifestVectors) {
 }
 
 const WK = "https://museum.example/.well-known/nswp.json";
+const homeOf = (pubkey: string, key: typeof KEY1, over: Record<string, unknown> = {}) => sign(buildWorldEvent({ ...baseWorld, d: "public-home", url: homeAddress(homesPart, pubkey), ...over }), key);
 const verificationVectors = [
+  { name: "home_verified", description: "A Home, signed by the key in its address.", event: homeOf(PK1, KEY1), manifest: homesManifest(), manifestUrl: WK, expect: { verified: true, failed: [] as string[] } },
+  { name: "home_of_another_key", description: "Somebody announcing the address of another key's Home.", event: homeOf(PK1, KEY2), manifest: homesManifest(), manifestUrl: WK, expect: { verified: false, failed: ["publisher_listed"] } },
+  { name: "home_under_another_name", description: "The site draws Homes only under its own `d`.", event: homeOf(PK1, KEY1, { d: "home" }), manifest: homesManifest(), manifestUrl: WK, expect: { verified: false, failed: ["world_listed"] } },
+  { name: "home_with_a_query", description: "Only the exact address counts: no query, no #, no other spelling of the key.", event: homeOf(PK1, KEY1, { url: `${homeAddress(homesPart, PK1)}?a=1` }), manifest: homesManifest(), manifestUrl: WK, expect: { verified: false, failed: ["publisher_listed", "entry_url_matches"] } },
   { name: "verified", description: "All four rules hold.", event: goodWorld, manifest: manifest(), manifestUrl: WK, expect: { verified: true, failed: [] as string[] } },
   { name: "publisher_not_listed", description: "Signed by a key the origin doesn't list.", event: sign(buildWorldEvent(baseWorld), KEY2), manifest: manifest(), manifestUrl: WK, expect: { verified: false, failed: ["publisher_listed", "world_listed"] } },
   { name: "world_not_listed", description: "The publisher is listed but not for this world ID.", event: goodWorld, manifest: manifest({ publishers: { [PK1]: { worlds: ["another-world"] } } }), manifestUrl: WK, expect: { verified: false, failed: ["world_listed"] } },

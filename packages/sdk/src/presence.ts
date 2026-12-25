@@ -24,7 +24,7 @@ import { drawnOver } from "./held-over.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
 import { inPalette } from "./docent-paint.js";
-import { prepareRoom, type JoinOptions, type Member, type RoomSession } from "./room.js";
+import { GUESTS_LOOK, prepareRoom, type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { arrivalOpacity, doorPrivacy, transitPose } from "./door-privacy.js";
 import type { DoorSurface } from "./portal-threshold.js";
 import { goneFrom } from "./gone.js";
@@ -85,7 +85,7 @@ export interface PresenceOptions {
    * room is joined, and again when `rulesChanged()` is called. Left out, the page's own gate's (`pageRules` in
    * ui/identity.ts), taken again whenever that gate reads a change; with no gate, a room is as it always was.
    */
-  worldRules?: () => { blocked: readonly string[]; namedOnly: boolean; invited?: readonly string[] | null; takesGuests?: boolean; guestItems?: boolean };
+  worldRules?: () => { blocked: readonly string[]; namedOnly: boolean; invited?: readonly string[] | null; takesGuests?: boolean; guestItems?: boolean; talk?: "signed-in" | null };
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   /** The object that moves the visitor around; the camera is inside it. */
@@ -371,6 +371,11 @@ export interface Presence {
    */
   readonly roomPrivate: boolean;
   readonly micOn: boolean;
+  /**
+   * Whether this visitor may talk in the room they are in: false only for a guest where only people who are signed in
+   * may (`GUESTS_LOOK` says so in words). Turning on a microphone, or sharing a screen or music, is refused then.
+   */
+  readonly mayTalk: boolean;
   /**
    * Join the room. Refused, with plain words in the error, where the world's rules would keep this visitor out of
    * it: a guest in a world whose rooms show only named people, or someone the world's owner keeps out.
@@ -915,12 +920,27 @@ export function meterLevel(samples: Float32Array): number {
 
 export function createPresence(d: PresenceOptions): Presence {
   /** The world's rules for its rooms: as given, or as this page's gate last read them. */
-  const rulesNow = (): { blocked: readonly string[]; namedOnly: boolean; invited?: readonly string[] | null; takesGuests?: boolean; guestItems?: boolean } => d.worldRules?.() ?? pageRules();
+  const rulesNow = (): { blocked: readonly string[]; namedOnly: boolean; invited?: readonly string[] | null; takesGuests?: boolean; guestItems?: boolean; talk?: "signed-in" | null } => d.worldRules?.() ?? pageRules();
   /** A room here takes the world's rules as they now stand. */
   const takeRules = (): void => {
     const now = rulesNow();
     session?.setOwnerBlocked(now.blocked);
     session?.setInvited(now.invited ?? null);
+    session?.setTalk(now.talk ?? null);
+    quietGuest();
+  };
+  /** Turning on what nobody here would hear or see: refused, in words, and what was opened for it is closed. */
+  const refuseGuest = (track?: MediaStreamTrack): void => {
+    if (!session || session.mayTalk()) return;
+    track?.stop();
+    throw new Error(GUESTS_LOOK);
+  };
+  /** Where this visitor may no longer talk, nothing of theirs stays on: not their microphone, music or screen. */
+  const quietGuest = (): void => {
+    if (!session || session.mayTalk()) return;
+    if (roomMic.track()) void presence.setMicrophone(null);
+    if (tuneTrack) void presence.shareMusic(null);
+    if (screenTrack) void presence.shareScreen(null);
   };
   // The page's gate read a newer list: a room here takes it at once.
   if (!d.worldRules) onPageRules(takeRules);
@@ -2221,7 +2241,7 @@ export function createPresence(d: PresenceOptions): Presence {
     // Going by a headset's pass: their own identity's list of devices signed out is read now and then, as everyone
     // else's is when they meet them; a device signed out is a guest here from the next look (`arrival.identity`).
     if (identity?.device) void devicesOut().ask(whose);
-    const s = await prepareRoom({ devicesOut: devicesOut(), ...(name ? { name } : {}), ...(roomOpen ? { open: true } : {}), ...(look ? { look } : {}), ...(identity ? { identity } : {}), ...(avatar ? { avatar } : {}), blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...(rules.takesGuests === false ? { takesGuests: false } : {}) });
+    const s = await prepareRoom({ devicesOut: devicesOut(), ...(name ? { name } : {}), ...(roomOpen ? { open: true } : {}), ...(look ? { look } : {}), ...(identity ? { identity } : {}), ...(avatar ? { avatar } : {}), blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...(rules.takesGuests === false ? { takesGuests: false } : {}), ...(rules.talk ? { talk: rules.talk } : {}) });
     if (version !== joinVersion) {
       s.leave();
       return;
@@ -2308,6 +2328,7 @@ export function createPresence(d: PresenceOptions): Presence {
         // Whose proofs they hold is who their pass now says they are.
         regatePaid(a);
       }
+      if (m === s.self) quietGuest();
       changed();
     });
     s.on("member", (m) => {
@@ -2372,6 +2393,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const a = avatars.get(m.pubkey);
       if (a) attachAudio(a, stream);
     });
+    quietGuest();
     const mic = roomMic.track();
     if (mic) await s.setMicrophone(mic);
     if (version !== joinVersion) return;
@@ -2391,7 +2413,7 @@ export function createPresence(d: PresenceOptions): Presence {
     o.quaternion.slerp(tq.set(...t.quaternion), k);
   };
 
-  return {
+  const presence: Presence = {
     get session() {
       return session;
     },
@@ -2413,7 +2435,11 @@ export function createPresence(d: PresenceOptions): Presence {
     get screenViewers() {
       return session?.screenViewers ?? 0;
     },
+    get mayTalk() {
+      return session?.mayTalk() ?? true;
+    },
     async shareScreen(track) {
+      if (track) refuseGuest(track);
       if (!session) {
         track?.stop();
         return;
@@ -2448,6 +2474,7 @@ export function createPresence(d: PresenceOptions): Presence {
     leave,
     speaking: roomMic,
     async setMicrophone(track) {
+      if (track) refuseGuest(track);
       if (!track) roomMic.track()?.stop();
       roomMic.take(track);
       await session?.setMicrophone(track);
@@ -2795,6 +2822,7 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     async shareMusic(track) {
       if (!session) return;
+      if (track) refuseGuest();
       tuneTrack = track;
       await session.setMusic(track);
       changed();
@@ -3110,4 +3138,5 @@ export function createPresence(d: PresenceOptions): Presence {
       });
     },
   };
+  return presence;
 }

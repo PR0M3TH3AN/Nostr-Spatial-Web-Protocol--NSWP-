@@ -93,11 +93,14 @@ export interface WorldDetails {
   createdAt: number;
 }
 
-/** An address as a page prints it: its host, and its path where it has one. */
+/**
+ * An address as a page prints it: its host, and its path where it has one. A key in it (a Home's address, NSWP-01, "A
+ * site of Homes") is cut in its middle, as `shortNpub` does: 63 letters nobody can compare say less than twelve.
+ */
 export function hostOf(url: string): string {
   try {
     const u = new URL(url);
-    return `${u.host}${u.pathname === "/" ? "" : u.pathname}`;
+    return `${u.host}${u.pathname === "/" ? "" : u.pathname.replace(/npub1[02-9ac-hj-np-z]{58}/g, (npub) => `${npub.slice(0, 10)}…${npub.slice(-4)}`)}`;
   } catch {
     return url;
   }
@@ -167,9 +170,11 @@ export function worldDetails(world: World, o: { verified?: boolean; listings?: R
   if (door) gallery.push({ kind: door.type === "flat" ? "flat" : "pano", preview: door, alt: `The view into ${world.title}` });
   for (const m of world.media ?? []) gallery.push({ kind: isVideo(m) ? "clip" : "picture", media: m, alt: m.alt });
   const plays = playsOf(world);
+  // A Home's address is its owner's key: where its site vouched for it, whose Home it is says it better.
+  const home = verified && /^\/npub1[02-9ac-hj-np-z]{58}$/.test(new URL(world.url).pathname);
   const d: WorldDetails = {
     url: world.url,
-    host: hostOf(world.url),
+    host: home ? `${new URL(world.url).host}, ${world.title}` : hostOf(world.url),
     title: world.title,
     description: world.description,
     verified,

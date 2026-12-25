@@ -9,7 +9,7 @@ import { askClientForMic, clientRoomWord, clientSpokeMenu, mayShareScreen, micLe
 import { clientBelieved } from "./index.js";
 import { CHAT_LIMITS, emojiOnly, cleanLightningAddress, DEFAULT_RELAYS, guestName, DELETION_KIND, encodeNpub, shortNpub, verifyEvent, type NostrEvent, type SignerMore } from "@nswp/core";
 import { askOwn, relaysOf, sendWell } from "./relay-book.js";
-import { type Member, type RoomSession } from "./room.js";
+import { GUESTS_LOOK, type Member, type RoomSession } from "./room.js";
 
 import { sayWhole, type Controls } from "./ui/model.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
@@ -30,7 +30,7 @@ import { addMessagingControls, type Messaging, type MessagingHand } from "./mess
 import { createSessions } from "./sessions.js";
 import { addSessionsControls, type SessionsTab } from "./sessions-tab.js";
 import { sessionsRelayHere } from "@nswp/core";
-import { hereAs, onHereAs, paymentIsOpen, signerNamed, unansweredWords, worldPeople, worldSigner } from "./ui/identity.js";
+import { hereAs, onHereAs, paymentIsOpen, signerNamed, unansweredWords, worldPeople, worldSigner, onPageRules, pageRules } from "./ui/identity.js";
 import type { Panel, Panels } from "./panels.js";
 import type { Sounds } from "./sound.js";
 import { LEVEL_WORDS, levelStep, nextLevel } from "./sound-store.js";
@@ -811,6 +811,7 @@ export function addRoomControls(
           return null;
         }
         const how = s.say(text);
+        if (how === "guests") return GUESTS_LOOK;
         if (how === "slow") return "That is a lot at once. Wait a moment, then send it again.";
         if (how === "said" && s.members.length === 0) controls.chat.add({ note: true, text: "Nobody else is in the room yet, so nobody read that." });
         return null;
@@ -1084,6 +1085,7 @@ export function addRoomControls(
           await presence.join(invited);
           leftHere = false;
           if (VISITOR_DEFAULTS.notificationSounds) controls.signal("join");
+          if (!presence.mayTalk) tell(GUESTS_LOOK);
         } catch (err) {
           const why = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
           // A room only for people who are signed in: signing in starts there and then, as from You.
@@ -1114,6 +1116,8 @@ export function addRoomControls(
           controls.signal("micOff");
           return refresh();
         }
+        // Nobody would hear them: said before the browser is asked for a microphone.
+        if (!presence.mayTalk) return tell(GUESTS_LOOK);
         // In a client's frame that may not have lent this page the microphone, the client is asked first, so the
         // browser is never asked for what it would refuse (protocol/02-doors.md, "The client has the menu"). A client
         // that lends it now, on this press, has the page load again to take it up: the room is kept with the microphone
@@ -1157,6 +1161,7 @@ export function addRoomControls(
                 tell("You stopped sharing your music.");
                 return refresh();
               }
+              if (!presence.mayTalk) return tell(GUESTS_LOOK);
               await presence.shareMusic(sounds.jukebox.output());
               tell(
                 `Your music is offered to people near you. It reaches only those who have chosen to hear shared music, and fades with distance.${presence.micOn ? " With your microphone on, wear headphones, or they hear it twice." : ""}`,
@@ -1199,6 +1204,7 @@ export function addRoomControls(
           tell("You stopped sharing your screen.");
           return refresh();
         }
+        if (!presence.mayTalk) return tell(GUESTS_LOOK);
         try {
           const track = useTestScreen ? testScreen() : (await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false })).getVideoTracks()[0]!;
           await presence.shareScreen(track);
@@ -1238,6 +1244,14 @@ export function addRoomControls(
     },
   );
   // The visitor's volumes reach the room: how loud voices are, and whether and how loud to hear shared music.
+  // The owner turned "only signed-in people talk" on while a guest is here: what they had on is off now, and they are told why.
+  let talkRule = pageRules().talk;
+  onPageRules(() => {
+    const now = pageRules().talk;
+    if (now !== talkRule && now && presence.session && !presence.mayTalk) tell(GUESTS_LOOK);
+    talkRule = now;
+    refresh();
+  });
   (opts.sounds ?? null)?.onChange((l) => {
     presence.setVolume(l.off ? 0 : l.voices);
     presence.setHearShared(!!sounds && !l.off && l.hearShared, l.shared);
@@ -1278,12 +1292,13 @@ export function addRoomControls(
         // A frame the browser says has no microphone isn't asked for one unpressed: it is offered, one press away,
         // and that press asks the client.
         const lent = micLentHere() !== false;
-        const heard = open && lent ? await microphone() : false;
+        const heard = open && lent && presence.mayTalk ? await microphone() : false;
         if (heard) refresh();
         // Joining can be done before the page has finished coming up. Words said then are words nobody reads, so
         // these wait until the visitor has had a moment to see where they are.
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
+        if (!presence.mayTalk) return tell(GUESTS_LOOK);
         const said = carriedLine(carriedSaid(carried, word, lent), heard);
         tell(said.line, said.more);
       } catch (err) {
@@ -1320,7 +1335,7 @@ export function addRoomControls(
 }
 
 /** What `joinAgain` needs of the room: the visitor's place in it, and leaving and joining. */
-export type RoomToJoinAgain = Pick<Presence, "session" | "micOn" | "roomName" | "roomPrivate" | "leave" | "join">;
+export type RoomToJoinAgain = Pick<Presence, "session" | "micOn" | "roomName" | "roomPrivate" | "leave" | "join"> & Partial<Pick<Presence, "mayTalk">>;
 
 /**
  * Leave the room the visitor is in and join it again, as whoever signs for them now: the same room, open or private,
@@ -1341,9 +1356,11 @@ export async function joinAgain(room: RoomToJoinAgain, steps: { stopWatching: ()
     steps.tell("You left the room, and joining it again didn't work. Join it again from here.");
     return false;
   }
-  const heard = mic ? await steps.microphone().catch(() => false) : true;
+  // Only signed-in people talk here, and they no longer are one: that is why their microphone stays off, not the browser.
+  const may = room.mayTalk !== false;
+  const heard = mic && may ? await steps.microphone().catch(() => false) : true;
   const seen = room.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room.session?.self.name} now.`;
-  steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
+  steps.tell(!may ? `${seen} ${GUESTS_LOOK}` : heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
   return true;
 }
 
