@@ -8183,6 +8183,14 @@ ${roomName}`)));
   }
 
   // packages/core/dist/spatial-comment.js
+  function readCommentedWorld(raw) {
+    if (!isBag(raw))
+      return null;
+    const site = siteOf(own(raw, "site"));
+    const called = name(own(raw, "name"));
+    const rest = tokens(raw, ["id", "address"]);
+    return site && called && rest ? { site, name: called, ...rest } : null;
+  }
   var COMMENT_LIMITS = {
     /** The most characters of the words. */
     text: 500,
@@ -8445,7 +8453,7 @@ ${roomName}`)));
   var isCommentMessage = (m) => m.to.includes(COMMENTS_ADDRESS);
 
   // packages/core/dist/comment-to-session.js
-  var COMMENT_TO_SESSION = { bytes: 22e3, asked: 20, computers: 12, sessions: 60, name: 40 };
+  var COMMENT_TO_SESSION = { bytes: 22e3, asked: 20, computers: 12, sessions: 60, starts: 4, name: 40 };
   var COMMENT_STEPS = ["sent", "waiting", "given", "unsure", "unreached", "old", "gone", "late", "limited", "field"];
   var COMMENT_NOT_GONE = ["unreached", "old", "gone", "late", "limited", "field"];
   var COMMENT_BUILD = { chars: 1e3, relays: 3, world: 80, aheadS: 61 * 60 };
@@ -8471,9 +8479,17 @@ ${roomName}`)));
         if (s.kind !== "claude" && s.kind !== "codex" || s.state !== "working" && s.state !== "idle" && s.state !== "waiting")
           continue;
         seen2.add(s.id);
-        sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed) });
+        const buildsIn = readCommentedWorld(s.buildsIn);
+        sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed), ...s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}, ...buildsIn ? { buildsIn } : {} });
       }
-      computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed) });
+      const starts3 = [];
+      for (const s of (Array.isArray(c.starts) ? c.starts : []).slice(0, COMMENT_TO_SESSION.starts)) {
+        if (!isBag2(s) || !isCommentSession(s.id) || seen2.has(s.id) || s.kind !== "claude")
+          continue;
+        seen2.add(s.id);
+        starts3.push({ id: s.id, kind: s.kind });
+      }
+      computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed), ...starts3.length ? { starts: starts3 } : {} });
     }
     return { asOf: seconds(raw.asOf), computers };
   }
@@ -8502,7 +8518,7 @@ ${roomName}`)));
       return null;
     const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
     const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
-    return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build };
+    return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build, ...isCommentSession(raw.session) ? { session: raw.session } : {}, ...step === "limited" && (raw.why === "building" || raw.why === "many" || raw.why === "seat") ? { why: raw.why } : {} };
   }
   async function commentForSession(raw) {
     const comment = readSpatialComment(raw);

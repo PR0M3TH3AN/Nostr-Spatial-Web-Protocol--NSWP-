@@ -5,10 +5,10 @@
  */
 import { cleanLine } from "./chat.js";
 import { cleanRelayUrl } from "./relay.js";
-import { readSpatialComment, thinComment, writeSpatialComment, type SpatialComment } from "./spatial-comment.js";
+import { readCommentedWorld, readSpatialComment, thinComment, writeSpatialComment, type CommentedWorld, type SpatialComment } from "./spatial-comment.js";
 
 /** `bytes`: the most of one comment, as `writeSpatialComment` writes it, in UTF-8. `asked`: the most ids in one question. */
-export const COMMENT_TO_SESSION = { bytes: 22_000, asked: 20, computers: 12, sessions: 60, name: 40 } as const;
+export const COMMENT_TO_SESSION = { bytes: 22_000, asked: 20, computers: 12, sessions: 60, starts: 4, name: 40 } as const;
 
 /** One session a comment can go to. `id` is the signer's own name for it at this address, and no use at any other. */
 export interface CommentSession {
@@ -18,15 +18,30 @@ export interface CommentSession {
   state: "working" | "idle" | "waiting";
   /** When the person last sent it something, from anywhere, in seconds; 0 where that isn't known. */
   lastUsed: number;
+  /** Whether it has the tools to build in a world, given leave (`CommentBuild`). Left out where that isn't known, which is no "no". */
+  builds?: "yes" | "no";
+  /** The world it was started for (`CommentStart`): there it can be offered again, instead of a new one each time. */
+  buildsIn?: CommentedWorld;
 }
 /** What a session is doing, in the words every client shows: BitAgents' own (its list of threads), so that no two say it differently. */
 export const SESSION_STATE_WORDS = { working: "Working", waiting: "Needs you", idle: "Idle", stopped: "Stopped", unknown: "Unknown" } as const;
+
+/**
+ * A new session that a computer can start for a comment: `id` is a handle like a session's, and a comment sent to it starts
+ * one. The same comment never starts a second.
+ */
+export interface CommentStart {
+  id: string;
+  kind: "claude";
+}
 
 export interface CommentComputer {
   name: string;
   /** When it last answered, in seconds; 0 where it never has. */
   heard: number;
   sessions: CommentSession[];
+  /** The new sessions it can start. Left out where it can't, or doesn't say. */
+  starts?: CommentStart[];
 }
 export interface CommentSessions {
   asOf: number;
@@ -51,6 +66,17 @@ export interface CommentStanding {
    * has said so, whether it could be used. It may turn from true to false. Left out, it is false.
    */
   build?: boolean;
+  /**
+   * Of a comment sent to a new session (`CommentStart`): the handle of the session it started, once that stands in the
+   * list. Whatever comes after goes there.
+   */
+  session?: string;
+  /**
+   * Of one that is `limited`: `many` where too many went, or were started, lately; and of one that was to start a session,
+   * `building` where that computer has as many at work as it takes, `seat` where the leave to build given with the same comment before
+   * still stands (`CommentBuild.of`): that has to end first. Left out where that isn't known.
+   */
+  why?: "building" | "many" | "seat";
 }
 
 /** `chars`: the most of a leave to build, as JSON. `world`: of the world's name. `aheadS`: how far ahead it may end, in seconds. */
@@ -103,9 +129,17 @@ export function readCommentSessions(raw: unknown): CommentSessions | null {
       if (!isBag(s) || !isCommentSession(s.id) || seen.has(s.id)) continue;
       if ((s.kind !== "claude" && s.kind !== "codex") || (s.state !== "working" && s.state !== "idle" && s.state !== "waiting")) continue;
       seen.add(s.id);
-      sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed) });
+      const buildsIn = readCommentedWorld(s.buildsIn);
+      sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed), ...(s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}), ...(buildsIn ? { buildsIn } : {}) });
     }
-    computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed) });
+    const starts: CommentStart[] = [];
+    for (const s of (Array.isArray(c.starts) ? c.starts : []).slice(0, COMMENT_TO_SESSION.starts) as unknown[]) {
+      // A kind this kit doesn't know is left out: it couldn't say what the person would start.
+      if (!isBag(s) || !isCommentSession(s.id) || seen.has(s.id) || s.kind !== "claude") continue;
+      seen.add(s.id);
+      starts.push({ id: s.id, kind: s.kind });
+    }
+    computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed), ...(starts.length ? { starts } : {}) });
   }
   return { asOf: seconds(raw.asOf), computers };
 }
@@ -131,7 +165,7 @@ export function readCommentStanding(raw: unknown): CommentStanding | null {
   const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
   // Where nothing went, no leave did.
   const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
-  return { id: raw.id, step, ...(raw.again === true ? { again: true as const } : {}), ...build };
+  return { id: raw.id, step, ...(raw.again === true ? { again: true as const } : {}), ...build, ...(isCommentSession(raw.session) ? { session: raw.session } : {}), ...(step === "limited" && (raw.why === "building" || raw.why === "many" || raw.why === "seat") ? { why: raw.why } : {}) };
 }
 
 /**
