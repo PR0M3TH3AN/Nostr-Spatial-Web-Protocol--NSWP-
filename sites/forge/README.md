@@ -299,6 +299,8 @@ Confirm each public file through BitLogin. Check the verified hosts, then choose
 
 A public link opens as a copy after you confirm. A file host can see a request for the selected game. The visitor’s file-host preference applies. [Storage details and local browser trial](storage.md#versioned-public-game-files)
 
+A maker can ask relays to delete a post (NIP-09), and some relays keep it all the same. So the Forge asks for a deletion beside the post and waits at most 1.5 seconds for the answer. A deletion counts only with the signature of the post's own author. The link then says who took the world down, and the lists leave it out. A copy you made is yours and stays. Strokes on a large shared world are kept in this browser together with its post: **What you built in …** in My Worlds, or the old link, opens them, as long as a file host still has the world's files. **Save a full copy** makes you independent of those.
+
 ## Implementation and limits
 
 - Existing voxel recipes retain their hashes. The optional `studio` field stores bounded parametric brushes, local rotations, room connections, point lights and global settings. World units are integer millimetres. Scaling the shared terrain group leaves the recipe unchanged. The history of the layout and strokes supports undo during the session. Saved revisions preserve the scene and terrain strokes.

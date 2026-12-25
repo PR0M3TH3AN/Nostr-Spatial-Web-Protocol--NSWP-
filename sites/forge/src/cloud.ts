@@ -36,6 +36,7 @@ import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFul
 import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
+import { Missing, TakenDown, takenDown, within } from "./taken-down.js";
 import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
 import {
   beginning,
@@ -1322,14 +1323,30 @@ export async function resolveWorld(input: string, signer: Signer, latest = false
   }
   if (kind !== undefined && kind !== 1) throw Error("Not a Forge reference.");
   const filter = { ids: [id], kinds: [1], ...(author ? { authors: [author] } : {}) };
-  const got = author ? await askOwn(filter, author, { usual: DEFAULT_RELAYS }) : await queryRelays(DEFAULT_RELAYS, filter);
+  const asking = author ? askOwn(filter, author, { usual: DEFAULT_RELAYS }) : queryRelays(DEFAULT_RELAYS, filter);
+  // Whether its maker took it down is asked beside it: that way it costs next to nothing.
+  const early = author ? takenDown([{ id, pubkey: author }]) : undefined;
+  const got = await asking;
   const e = got.events.find((e) => e.id === id && (!author || e.pubkey === author));
   if (!e && kind === undefined && account(signer)) return new Cloud(signer).exact(id);
-  if (!e) throw Error("Could not find this Forge post.");
+  if (!e) {
+    if (early && (await within(early)).has(id)) throw new TakenDown(author!, id);
+    throw new Missing(id);
+  }
+  const gone = within(early ?? takenDown([e]));
   const original = await inspectPost(e);
-  if (!latest) return original.read();
+  if (!latest) {
+    // It begins to load meanwhile, and is shown only after the answer.
+    const doc = original.read();
+    doc.catch(() => {});
+    if ((await gone).has(id)) throw new TakenDown(e.pubkey, id, e);
+    return doc;
+  }
   const d = "forge-" + original.info.world;
-  const posts = await askOwn({ authors: [e.pubkey], kinds: [1], "#d": [d], limit: 8 }, e.pubkey, { usual: DEFAULT_RELAYS });
+  const updates = askOwn({ authors: [e.pubkey], kinds: [1], "#d": [d], limit: 8 }, e.pubkey, { usual: DEFAULT_RELAYS });
+  updates.catch(() => {});
+  if ((await gone).has(id)) throw new TakenDown(e.pubkey, id, e);
+  const posts = await updates;
   const next = posts.events
     .filter(
       (p) =>
@@ -1343,8 +1360,11 @@ export async function resolveWorld(input: string, signer: Signer, latest = false
     .sort(newest);
   // Bound network work. A broken update must leave the pinned release usable.
   if (next.length) {
-    try {
-      return await openPost(next[0]);
+    const first = openPost(next[0]);
+    first.catch(() => {});
+    const old = await within(takenDown(next)), last = next.find((p) => !old.has(p.id));
+    if (last) try {
+      return await (last === next[0] ? first : openPost(last));
     } catch {
       /* use the pinned revision */
     }

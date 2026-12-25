@@ -58,7 +58,10 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   header.append(brand, heading, close);
   root.append(style, header, main);
   document.body.append(host);
+  // Something that covers it for a frame or two, as the menu does while it closes, doesn't put it away.
+  let back = 0;
   function dismiss() {
+    back = 0;
     host.hidden = true;
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
   }
@@ -75,7 +78,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     const section = c.view().sections.find((s) => s.id === "my-worlds");
     if (!section) return;
     // Its line stands above the list already. The headset's menu has only the row.
-    const items = section.items.filter((row) => row.id !== "fg-status");
+    const items = section.items.filter((row) => row.id !== "fg-status" && !(row.id === "fg-taken-line" && row.label === section.note));
     const panel = items.map(row => row.id).join(" "), saving = section.note.includes("your account") && !/fg-(door|terrain|new)-/.test(panel);
     const shown = saving ? items.map((row) => [row.id, row.label, row.on, row.kind === "tile" && !!row.picture?.()].join("=")).join("\n") : "";
     const terrainChange = panel.includes("fg-flat") && previous.includes("fg-flat") &&
@@ -248,7 +251,13 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
       render();
     },
     update(covered: boolean) {
-      if (covered) host.hidden = true;
+      if (covered && !host.hidden) {
+        host.hidden = true;
+        back = performance.now() + 400;
+      } else if (!covered && back) {
+        if (performance.now() < back) { host.hidden = false; dirty = true; }
+        back = 0;
+      }
       update();
       return !host.hidden;
     },
