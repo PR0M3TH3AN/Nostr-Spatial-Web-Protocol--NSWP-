@@ -70,7 +70,7 @@ try {
     if (await start.isVisible().catch(() => false)) await press(start);
     const tools = page.locator("aside", { has: page.getByRole("navigation", { name: "Editing tools" }) }).first(), game = page.getByRole("complementary", { name: "Game HUD" });
     if (way.startsWith("panel ")) {
-      /** Three notes said over the open panel `label`: which are seen, and which of its buttons they lie on. */
+      /** Three notes said beside the open panel `label`: which are seen, which reach the panel, and which of its buttons they lie on. */
       const over = (label, last) => page.evaluate(async ([label, last]) => {
         const panel = [...document.querySelectorAll("aside")].find((a) => a.getAttribute("aria-label") === label);
         // At its end: there its last buttons are lowest.
@@ -81,13 +81,14 @@ try {
         const seen = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says .say")].filter((el) => box(el).height > 1);
         const buttons = [...panel.shadowRoot.querySelectorAll("button,input")].filter((el) => box(el).height && lies(box(el), frame));
         const at = (r) => [r.left, r.top, r.right, r.bottom].map(Math.round);
-        return { seen: seen.map((el) => [el.textContent, at(box(el))]), panel: at(frame), buttons: buttons.length, on: seen.flatMap((n) => buttons.filter((b) => lies(box(n), box(b))).map((b) => [b.textContent.slice(0, 40), at(box(b))])) };
+        return { seen: seen.map((el) => [el.textContent, at(box(el))]), panel: at(frame), buttons: buttons.length, over: seen.filter((n) => lies(box(n), frame)).length, whole: !!seen.length && box(seen.at(-1)).top >= 0 && box(seen.at(-1)).bottom <= innerHeight, on: seen.flatMap((n) => buttons.filter((b) => lies(box(n), box(b))).map((b) => [b.textContent.slice(0, 40), at(box(b))])) };
       }, [label, last]);
       const LONG = "Your last change isn't kept in your account yet. Leave this page open until it is, please.";
       const look = async (label, what) => {
         for (const last of ["Saved.", LONG]) {
           const got = await over(label, last), long = last === LONG ? "a long note, " : "";
-          check(name(what + ": " + long + "of three only the newest is seen"), got.seen.length === 1 && got.seen[0][0] === last, got);
+          // All three may stand where none of them reaches the panel. Where one does, the newest stands alone.
+          check(name(what + ": " + long + "the newest is seen whole, and alone where notes reach the panel"), got.seen.at(-1)?.[0] === last && got.whole && (got.seen.length === 1 || !got.over), got);
           check(name(what + ": " + long + "on none of its buttons"), got.buttons > 1 && !got.on.length, got);
           if (shots) await page.screenshot({ path: join(shots, "phone-" + way.replaceAll(" ", "-") + "-" + what.replaceAll(" ", "-") + (long ? "-long" : "") + ".png") });
         }
