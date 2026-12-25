@@ -1,5 +1,5 @@
 /**
- * "Comment to an agent", in every world of the kit (`addViewControls` adds it): point at a spot or draw on what is
+ * "Comment to your agents", in every world of the kit (`addViewControls` adds it): point at a spot or draw on what is
  * there, say or type a few words, and send it to one's own agents. Never by itself: at a press on "Send to: <session>",
  * where the visitor's sign-in address offers that to this world (comment-choice.ts), and otherwise laid ready in
  * BitAgents, where it waits until the visitor sends it from there (spatial-comment.ts).
@@ -58,7 +58,7 @@ export const COMMENT_TOOL = {
 } as const;
 
 export const COMMENT_TOOL_WORDS = {
-  row: "Comment to an agent",
+  row: "Comment to your agents",
   waiting: (n: number) => `Comments not sent · ${n}`,
   point: "Point at a spot, or hold and draw",
   pointVr: "Trigger on a spot, or hold it and draw",

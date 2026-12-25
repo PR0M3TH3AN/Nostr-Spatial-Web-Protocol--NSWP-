@@ -1173,7 +1173,7 @@ export function signInRows(below: Pick<MenuBelow, "world" | "signOut">, opts: { 
       section: "you",
       icon: "keep",
       hidden: () => !guest() || !opts.secure,
-      label: "Keep this guest as your account",
+      label: "Make this your account",
       detail: "It becomes a real account, with everything it has",
       short: "Keep",
       act: () => opts.secure?.(),

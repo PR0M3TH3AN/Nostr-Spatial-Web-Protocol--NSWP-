@@ -180,14 +180,14 @@ describe("a press that needs signing in, made signed out", () => {
 });
 
 describe("a guest account, where a tab needs more than a guest may do", () => {
-  it("is offered Secure this account, and its press opens that, not a sign-in or a sign-out", () => {
+  it("is offered Make this your account, and its press opens that, not a sign-in or a sign-out", () => {
     Object.assign(fake, asGuest());
     const c = createControls({ title: "A world" });
     c.add(signerAction(c));
     c.add(signInHere(c, "my-tab"));
     expect(guestHere(c)).toBe(true);
     const [first] = row(c, "my-tab");
-    expect(first).toMatchObject({ id: "sign-in-my-tab", label: "Secure this account", short: "Secure" });
+    expect(first).toMatchObject({ id: "sign-in-my-tab", label: "Make this your account", short: "Keep" });
     const said: string[] = [];
     c.onSay((t) => said.push(t));
     c.run("sign-in-my-tab");
@@ -195,7 +195,7 @@ describe("a guest account, where a tab needs more than a guest may do", () => {
       expect(fake.unlock).not.toHaveBeenCalled();
       expect(fake.lock).not.toHaveBeenCalled();
       // No client frames this page in a test: BitPortal's menu is where it can be done.
-      expect(said).toEqual(["Secure this account from BitPortal's menu: only signin.example's page there can see this guest."]);
+      expect(said).toEqual(["Make this your account from BitPortal's menu: only signin.example's page there can see this guest."]);
     });
   });
 
@@ -206,7 +206,7 @@ describe("a guest account, where a tab needs more than a guest may do", () => {
     const said: string[] = [];
     c.onSay((t) => said.push(t));
     signInFirst(c, "Sign in to follow people.");
-    expect(said[0]).toBe("Secure this account first.");
+    expect(said[0]).toBe("Make this your account first.");
     expect(fake.unlock).not.toHaveBeenCalled();
   });
 
@@ -215,7 +215,7 @@ describe("a guest account, where a tab needs more than a guest may do", () => {
     const c = createControls({ title: "A world" });
     c.add(signerAction(c), otherSignInAction(c), keepGuestAction(c));
     const you = row(c, "you");
-    expect(you.map((i) => [i.label, i.tone])).toEqual([["Sign in with your phone", "primary"], ["Other ways to sign in", "normal"], ["Keep this guest as your account", "normal"]]);
+    expect(you.map((i) => [i.label, i.tone])).toEqual([["Sign in with your phone", "primary"], ["Other ways to sign in", "normal"], ["Make this your account", "normal"]]);
     expect(you.map((i) => i.icon)).toEqual(["phone", "key", "keep"]);
   });
 
@@ -227,8 +227,8 @@ describe("a guest account, where a tab needs more than a guest may do", () => {
     const post = vi.fn(async () => ({ ok: false, said: "" }));
     addAchievementControls(c, { achievements: { list: [{ id: "first", title: "First steps" }], earned: () => ["first"], shown: () => [], holders: () => new Promise<never>(() => {}), show, onChange: () => () => {}, onEarn: () => () => {} } as never, signedIn: () => true });
     addScoreControls(c, { scores: { boards: [{ id: "laps", title: "Laps" }], best: () => 12, posted: () => null, words: (_: string, n: number) => `${n} laps`, standings: () => new Promise<never>(() => {}), post, onChange: () => () => {} } as never, signedIn: () => true });
-    expect(row(c, "achievements").map((i) => i.label).slice(0, 2)).toEqual(["Secure this account", "Secure this account to show the 1 you have earned"]);
-    expect(row(c, "scores")[0]?.label).toBe("Secure this account");
+    expect(row(c, "achievements").map((i) => i.label).slice(0, 2)).toEqual(["Make this your account", "Make this your account to show the 1 you have earned"]);
+    expect(row(c, "scores")[0]?.label).toBe("Make this your account");
     c.run("achievements-show");
     c.run("scores-post-laps");
     await new Promise((ok) => setTimeout(ok, 0));

@@ -944,7 +944,7 @@ export function addPanelControls(controls: Controls, panels: Panels, o: { presen
       icon: "panel",
       on: () => panels.library.showing,
       label: () => (panels.library.showing ? "Put your pictures and video away" : "Your pictures and video"),
-      short: "Yours",
+      short: "Pictures",
       act: () => {
         panels.library.showing = !panels.library.showing;
       },

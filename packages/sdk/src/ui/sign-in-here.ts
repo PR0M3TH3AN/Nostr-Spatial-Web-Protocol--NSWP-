@@ -43,8 +43,8 @@ export function signInHere(controls: Controls, section: string): UiAction {
     section,
     icon: "key",
     tone: "primary",
-    label: () => (offer()?.guest() ? "Secure this account" : (offer()?.label() ?? "Sign in")),
-    short: () => (offer()?.guest() ? "Secure" : "Sign in"),
+    label: () => (offer()?.guest() ? "Make this your account" : (offer()?.label() ?? "Sign in")),
+    short: () => (offer()?.guest() ? "Keep" : "Sign in"),
     hidden: () => !offer()?.wanted(),
     act: () => (offer()?.guest() ? offer()?.secure() : offer()?.press()),
   };
@@ -57,9 +57,9 @@ export function signInHere(controls: Controls, section: string): UiAction {
  */
 export function signInFirst(controls: Controls, line: string): void {
   const offer = offers.get(controlsOf(controls));
-  // A guest account is signed in already: what needs more asks them to secure it, in one press too.
+  // A guest account is signed in already: what needs more asks them to make it their account, in one press too.
   if (offer?.guest()) {
-    controls.say("Secure this account first.");
+    controls.say("Make this your account first.");
     offer.secure();
     return;
   }

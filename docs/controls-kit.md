@@ -1332,7 +1332,7 @@ told `{ type: "agents" }`, to call `NSWP.agents(state)`.
 
 ### A comment to their agents
 
-`addViewControls` also adds **"Comment to an agent"** under Travel (`addCommentTool`, packages/sdk/src/comment-tool.ts). It
+`addViewControls` also adds **"Comment to your agents"** under Travel (`addCommentTool`, packages/sdk/src/comment-tool.ts). It
 closes the menu, and then the pen has the presses:
 
 - **At a desk and by touch:** a press is a pin, a press held and moved a line. The other mouse button looks round; so does
@@ -1631,14 +1631,14 @@ kit's own Achievements and Scores tabs use it while something waits on
 signing in. And a press of the kit's that needs signing in, made signed out
 (Follow, Write, Show, Post, joining a room only for people who are signed
 in), says why and starts the sign-in there and then.
-For a guest account the same row and the same presses say "Secure this account"
+For a guest account the same row and the same presses say "Make this your account"
 (first), and open the sign-in address's page on it (`"secure"`), where the
 visitor's client draws it.
 **The You tab** (docs/backlog/you-menu-overhaul.md) is the same in every mode,
 at a desk, on a phone and in a headset:
 
-- **Its card says who you are first:** "Guest" with "Saved on this device
-  only", your name and short key, or "Not signed in" (`youCard()`). At a desk
+- **Its card says who you are first:** "Guest" with "Only in this browser",
+  your name and short key, or "Not signed in" (`youCard()`). At a desk
   "Change how you look" sits inside the card (`UiCard.acts`).
 - **One main button**, for a guest or someone signed out: **Sign in with your
   phone** (`signerAction`; `signer.signInFromPhone()`, whose `done` is true
@@ -1646,8 +1646,8 @@ at a desk, on a phone and in a headset:
   VR for a moment, and "Back into VR" is one press.
 - **Under it, smaller, each saying what it does** (a row's `detail`):
   **Other ways to sign in** (`otherSignInAction`: the sign-in address's own
-  page, in the client's panel or its window) and, for a guest, **Keep this
-  guest as your account** (`keepGuestAction`: the page's `"secure"` in the
+  page, in the client's panel or its window) and, for a guest, **Make this
+  your account** (`keepGuestAction`: the page's `"secure"` in the
   panel at a desk; in a headset BitLogin's window where the browser shows one,
   else `signer.createFromPhone()`).
 - **Signed in:** **Sign out** and **Switch account** (`switchAccountAction`),

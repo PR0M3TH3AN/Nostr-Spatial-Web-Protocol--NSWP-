@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A guest is told what is true of every browser, and the kit says one word for one thing** (docs/plans/our-words.md). As they arrive: "You're a guest, and
+  this browser may forget you. Make this your account to keep your name and your things." Their card says "Only in this browser". Nothing tells a guest any
+  more that they are the same in every world: a world on another domain meets another guest, and some browsers forget theirs when they are quit. **Make this
+  your account** takes the place of "Secure this account" and "Keep this guest as your account", **Comment to your agents** that of "Comment to an agent", and
+  the short name of "Your pictures and video" is **Pictures**. A world that names one of these rows in its own words or tests changes them with this kit;
+  the rows' ids are as they were.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.

@@ -2214,7 +2214,7 @@ export function createPresence(d: PresenceOptions): Presence {
     if (identity && invitedOnly && !invitedOnly.includes(whose)) throw new Error("this world is by invitation, and its owner hasn't invited you.");
     // A world that takes no guests (its announcement's `"guests": false`): a guest account is told so here.
     const asGuest = !!identity && identity.pass.tags.some((t) => t[0] === "nswp:guest" && t[1] === "1");
-    if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
+    if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Make this your account to come in.");
     // Their own look note, where they came as themselves with one and this world draws models: handed to each member.
     const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== undefined ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
     if (version !== joinVersion) return;

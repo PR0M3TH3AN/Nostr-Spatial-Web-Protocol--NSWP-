@@ -124,12 +124,12 @@ const run = async (STAND_IN, GUEST = false) => {
   const before = await rigAt();
   const rowLabel = (id) => page.evaluate((id) => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === id)?.label ?? null, id);
   const youLabel = () => rowLabel("signer");
-  // The You tab's rows (ui/identity.ts): a guest's "Keep this guest as your account"; with windows shown in VR,
+  // The You tab's rows (ui/identity.ts): a guest's "Make this your account"; with windows shown in VR,
   // "Other ways to sign in" is BitLogin's own window; without, the main row, "Sign in with your phone".
   const ROW = GUEST ? "keep-guest" : STAND_IN ? "sign-in-other" : "signer";
   if (GUEST) check("windows, a guest: Sign in with your phone, above", (await rowLabel("signer")) === "Sign in with your phone", await rowLabel("signer"));
   const youRow = await rowLabel(ROW);
-  const wantRow = GUEST ? "Keep this guest as your account" : STAND_IN ? "Other ways to sign in" : "Sign in with your phone";
+  const wantRow = GUEST ? "Make this your account" : STAND_IN ? "Other ways to sign in" : "Sign in with your phone";
   check(`${LABEL}: in a headset, You's ${GUEST ? "account row" : "sign-in"} reads ${wantRow}`, youRow === wantRow, youRow);
   asked.length = 0;
   said.length = 0;

@@ -1,3 +1,4 @@
+import { GUEST_WORDS } from "../src/ui/identity.js";
 import { describe, expect, it, vi } from "vitest";
 import { createControls } from "../src/ui/model.js";
 import { signInRows } from "../src/ui/port-below.js";
@@ -21,11 +22,11 @@ function client(state: State) {
 }
 
 describe("the client's You rows for the world in its frame", () => {
-  it("to a guest account: Other ways to sign in, then Keep this guest as your account, each saying what it does; no Sign out", () => {
+  it("to a guest account: Other ways to sign in, then Make this your account, each saying what it does; no Sign out", () => {
     const k = client({ named: true, guest: true, signIn: "ready" });
     expect(k.shown()).toEqual([
       { id: "world-sign-in", label: "Other ways to sign in" },
-      { id: "world-secure", label: "Keep this guest as your account" },
+      { id: "world-secure", label: "Make this your account" },
     ]);
     const items = k.c.view().sections.find((s) => s.id === "you")?.items ?? [];
     expect(items.map((i) => i.detail)).toEqual(["A passkey, a password, or a new account", "It becomes a real account, with everything it has"]);
@@ -36,6 +37,12 @@ describe("the client's You rows for the world in its frame", () => {
     return Promise.resolve().then(() => {
       expect([k.secure.mock.calls.length, k.ask.mock.calls.length, k.signOut.mock.calls.length]).toEqual([1, 1, 0]);
     });
+  });
+
+  it("tells a guest what is true of every browser, and names the row that keeps what they have", () => {
+    expect(GUEST_WORDS).toBe("You're a guest, and this browser may forget you. Make this your account to keep your name and your things.");
+    const row = client({ named: true, guest: true, signIn: "ready" }).shown().find((r) => r.id === "world-secure");
+    expect(GUEST_WORDS).toContain(String(row?.label));
   });
 
   it("to an account: Sign out, saying it is here only", () => {

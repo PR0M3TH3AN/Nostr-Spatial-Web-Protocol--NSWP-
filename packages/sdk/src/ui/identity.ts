@@ -226,7 +226,7 @@ export function youCard(): UiCard | null {
   const signer = signerNamed() ? worldSigner() : null;
   // A guest account (protocol/10-identity.md, "A guest"): what it means, in one short line.
   if (signer?.state === "unlocked" && signer.guest === true && signer.pubkey) {
-    return { title: "Guest", tag: "Guest", proven: false, sub: "Saved on this device only", copy: encodeNpub(signer.pubkey), text: "", picture: "", color: "", now: [], ...lookInCard() };
+    return { title: "Guest", tag: "Guest", proven: false, sub: "Only in this browser", copy: encodeNpub(signer.pubkey), text: "", picture: "", color: "", now: [], ...lookInCard() };
   }
   if (who) {
     const npub = encodeNpub(who.pubkey);
@@ -272,7 +272,7 @@ export const identitySection = (): UiSection => ({
   // One short line: who keeps their things, said once (not in every row), and where changing their look takes them.
   note: () => {
     const host = identityHost();
-    if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the same in every world. Changing either takes you there and back.` : "";
+    if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}. Changing either takes you there and back.` : "";
     // Signed in, and the room sees a guest for now: why, and that it is being seen to.
     const waits = waitWordsNow();
     if (waits) return waits;
@@ -674,9 +674,9 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
       outOfVr(controls, () => ({ shown: askClientForSignIn("secure"), gone: whenScreenGone(true) }), "secure");
       return;
     }
-    if (askClientForSignIn("secure")) return controls.say(`${signer.host ?? "Your sign-in address"} is open on "Secure this account", here.`);
+    if (askClientForSignIn("secure")) return controls.say(`${signer.host ?? "Your sign-in address"} is open here, to make this your account.`);
     // Only its page inside BitPortal can see this browser's guest: a window of its own is a page apart from it.
-    controls.say(`Secure this account from BitPortal's menu: only ${signer.host ?? "your sign-in address"}'s page there can see this guest.`);
+    controls.say(`Make this your account from BitPortal's menu: only ${signer.host ?? "your sign-in address"}'s page there can see this guest.`);
   };
   const isGuest = () => signer.state === "unlocked" && signer.guest === true;
   offerSignIn(controls, {
@@ -762,7 +762,7 @@ export function otherSignInAction(controls: Controls, opts: { presenting?: () =>
 }
 
 /**
- * "Keep this guest as your account" (BitLogin's "Secure this account"): the guest becomes an account with the same
+ * "Make this your account" (BitLogin's "Secure this account"): the guest becomes an account with the same
  * key and everything it has. At a desk, the sign-in address's page in the client's panel; in a headset, its window
  * over the world where the browser shows windows in VR (BitBrowser), else from their phone.
  */
@@ -772,7 +772,7 @@ export function keepGuestAction(controls: Controls, opts: { presenting?: () => b
     id: "keep-guest",
     section: "you",
     icon: "keep",
-    label: "Keep this guest as your account",
+    label: "Make this your account",
     detail: "It becomes a real account, with everything it has",
     short: "Keep",
     hidden: () => !(signer.state === "unlocked" && signer.guest === true),
@@ -795,10 +795,10 @@ export function keepGuestAction(controls: Controls, opts: { presenting?: () => b
         );
         return;
       }
-      if (askClientForSignIn("secure")) return controls.say(`${host} is open on keeping this guest as your account, here.`);
+      if (askClientForSignIn("secure")) return controls.say(`${host} is open here, to make this your account.`);
       // Only its page inside the client can see this browser's guest: a window of its own is a page apart from it.
-      if (signer.secureInWindow()) return controls.say(`A window from ${host} has opened, to keep this guest as your account.`);
-      controls.say(`Keep this guest from BitPortal's menu: only ${host}'s page there can see this guest.`);
+      if (signer.secureInWindow()) return controls.say(`A window from ${host} has opened, to make this your account.`);
+      controls.say(`Make this your account from BitPortal's menu: only ${host}'s page there can see this guest.`);
     },
   };
 }
@@ -831,8 +831,11 @@ function headsetSignInLabel(): string {
   return windowsShownInVr() ? "Sign In" : "Sign In using Phone";
 }
 
-/** What a guest account is told as it is signed in (BitLogin's docs/guest-accounts.md, G8). */
-export const GUEST_WORDS = "You're a guest, the same in every world, saved on this device only. To keep it, make it your account under You.";
+/**
+ * What a guest account is told as it is signed in. Nothing here says that a guest is the same one in every world: a world
+ * on another domain meets another guest, and some browsers forget theirs when they are quit.
+ */
+export const GUEST_WORDS = "You're a guest, and this browser may forget you. Make this your account to keep your name and your things.";
 
 /**
  * The visitor's own pages at their sign-in address, each by the end of its address, and what is said as one opens over

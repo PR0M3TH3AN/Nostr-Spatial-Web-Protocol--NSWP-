@@ -1,5 +1,5 @@
 /**
- * "Comment to an agent" (comment-tool.ts) and what it is made of: the book a browser keeps (comment-book.ts), the one
+ * "Comment to your agents" (comment-tool.ts) and what it is made of: the book a browser keeps (comment-book.ts), the one
  * mesh it draws (comment-ink.ts), what its pen meets (comment-reach.ts) and where its buttons stand (comment-sheet.ts).
  * The page, the headset's session and the sender are stand-ins; the menu's rows, its aim and the form are the kit's own.
  * Nothing here reaches a network or a key.
@@ -319,7 +319,7 @@ describe("on the page", () => {
     const heard = vi.spyOn(page, "addEventListener");
     const before = scene.children.length;
     const t = tool();
-    expect(row("comment")?.label).toBe("Comment to an agent");
+    expect(row("comment")?.label).toBe("Comment to your agents");
     expect(heard).not.toHaveBeenCalled();
     expect(scene.children).toHaveLength(before);
     expect(pointer("pointerdown", 0, 0)).toBe(true);

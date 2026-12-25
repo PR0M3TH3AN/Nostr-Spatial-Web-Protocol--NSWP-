@@ -890,7 +890,7 @@ export function addGateControls(
       // With nothing that could be read, the first row is still a way to sign in and show what is held, or to ask again.
       label: () => {
         const o = offer();
-        if (o) return `${gate.signedIn && guestHere(controls) ? "Secure this account to buy" : gate.signedIn ? "Buy" : "Sign in to buy"} ${o.name}: ${o.words}`;
+        if (o) return `${gate.signedIn && guestHere(controls) ? "Make this your account to buy" : gate.signedIn ? "Buy" : "Sign in to buy"} ${o.name}: ${o.words}`;
         if (gate.byInvitation && !gate.signedIn) return "Sign in, to show you are invited";
         return gate.signedIn ? "Ask again what this costs" : "Sign in, to show what you hold";
       },

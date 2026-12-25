@@ -400,23 +400,24 @@ guest is the same guest wherever they go there, and their pass says so:
 `["nswp:guest", "1"]`.
 
 - **Checked like any pass,** and proven by it: a guest is drawn with their own
-  key's mark and look, can be blocked by key, and keeps their bag, in every
-  world. Their pass names nobody, so a client names them as it names a guest,
+  key's mark and look, can be blocked by key, and keeps their bag, in the
+  worlds that meet the same guest. Their pass names nobody, so a client names them as it names a guest,
   "Guest" and four digits, from that key.
 - **A guest may do less.** Their sign-in address signs notes, reactions and
   their bag for them; following, messages, paying and anything private say
-  "Secure this account first". Securing keeps the same key, so nothing a guest
+  "Make this your account first". Securing keeps the same key, so nothing a guest
   did is lost.
 - **A world knows a guest only by the pass.** It can treat guests differently:
   refuse them, or not let them use items ([NSWP-01](01-worlds.md),
   [NSWP-17](17-items.md)).
-- **Said plainly to the visitor:** every world they reach knows it is the same
-  guest, and the account lives in that browser only.
+- **Said plainly to the visitor:** the account lives in that browser only, and
+  the browser may forget it. A page never tells a guest that they are the same
+  in every world: a world on another domain may meet another guest.
 - **A guest can sign in to an account of their own.** Where the sign-in
   address's page can be shown, its sign-in is offered as to anyone. In a
   headset, where it can't, both of its paths are offered from the visitor's
   phone: "Sign in with your phone", where their own account takes the guest's
-  place, and "Keep this guest as your account", where the guest becomes an
+  place, and "Make this your account", where the guest becomes an
   account with the same key (the kit: `signer.signInFromPhone()`,
   `signer.createFromPhone()`). A browser that shows windows in a headset
   (BitBrowser) is a desk for signing in: the sign-in address's own window is
