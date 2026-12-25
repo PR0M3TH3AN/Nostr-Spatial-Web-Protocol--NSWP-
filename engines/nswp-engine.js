@@ -8477,16 +8477,16 @@ ${roomName}`)));
     }
     return { asOf: seconds(raw.asOf), computers };
   }
-  var only2 = (bag, names) => Object.keys(bag).every((k) => names.includes(k));
+  var onlyThese = (bag, names) => Object.keys(bag).every((k) => names.includes(k));
   function readCommentBuild(raw, now = Math.floor(Date.now() / 1e3)) {
-    if (!isBag2(raw) || !only2(raw, ["v", "page", "relays", "seat", "place", "world", "until", "of"]) || raw.v !== 1)
+    if (!isBag2(raw) || !onlyThese(raw, ["v", "page", "relays", "seat", "place", "world", "until", "of"]) || raw.v !== 1)
       return null;
     const { page, relays, seat, place, world: world2, until, of } = raw;
     if (typeof page !== "string" || !/^[0-9a-f]{64}$/.test(page) || typeof seat !== "string" || !/^[0-9a-f]{32}$/.test(seat))
       return null;
     if (!Array.isArray(relays) || !relays.length || relays.length > COMMENT_BUILD.relays || !relays.every((r) => typeof r === "string" && r.startsWith("wss://") && !!cleanRelayUrl(r)))
       return null;
-    if (!isBag2(place) || !only2(place, ["x", "z"]) || !Number.isFinite(place.x) || !Number.isFinite(place.z))
+    if (!isBag2(place) || !onlyThese(place, ["x", "z"]) || !Number.isFinite(place.x) || !Number.isFinite(place.z))
       return null;
     if (typeof world2 !== "string" || world2.length > COMMENT_BUILD.world || /[\p{Cc}\u2028\u2029]/u.test(world2))
       return null;
@@ -19299,7 +19299,7 @@ ${e.o.says}`;
     const YES_READ_MS = 5e3;
     const UNANSWERED = { refused: "unanswered" };
     const SENT_MS = 25e3;
-    const LEAVE_MS2 = 5e3;
+    const LEAVE_TO_BUILD_MS = 5e3;
     const commentLine = {
       // The signer gives computers a moment to answer afresh, and may have relays to reach first.
       sessions: () => (agentsHere && frame2 ? askAbout({ t: "agents", id: `ag${++n}` }, (reply) => reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply), 15e3) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
@@ -19318,7 +19318,7 @@ ${e.o.says}`;
         const leave = build === void 0 ? null : readCommentBuild(build);
         if (build !== void 0 && !leave) return { refused: "build" };
         if (!agentsHere || !frame2) return UNANSWERED;
-        const said3 = await askAbout({ t: "agentsSend", id: `as${++n}`, to: session2, ...fits, ...leave ? { build: leave } : {} }, (reply) => reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply), leave ? SENT_MS + LEAVE_MS2 : SENT_MS);
+        const said3 = await askAbout({ t: "agentsSend", id: `as${++n}`, to: session2, ...fits, ...leave ? { build: leave } : {} }, (reply) => reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply), leave ? SENT_MS + LEAVE_TO_BUILD_MS : SENT_MS);
         if (!said3) return UNANSWERED;
         return leave && !("refused" in said3) ? { ...said3, build: said3.build === true } : said3;
       },
@@ -73404,7 +73404,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       // The engine does the going: it may have a headset session to end first.
       home: () => tell({ type: arrival.atHome() ? "doors" : "home" })
     });
-    return keepMenu(c, above, (only3) => mountMenu(portHere(c), only3 ? { only: only3 } : {}));
+    return keepMenu(c, above, (only2) => mountMenu(portHere(c), only2 ? { only: only2 } : {}));
   };
   var sounds = null;
   var musicAbove = false;

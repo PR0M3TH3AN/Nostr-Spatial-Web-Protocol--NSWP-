@@ -110,14 +110,14 @@ export function readCommentSessions(raw: unknown): CommentSessions | null {
   return { asOf: seconds(raw.asOf), computers };
 }
 
-const only = (bag: Bag, names: readonly string[]): boolean => Object.keys(bag).every((k) => names.includes(k));
+const onlyThese = (bag: Bag, names: readonly string[]): boolean => Object.keys(bag).every((k) => names.includes(k));
 /** A leave to build, read whole and never mended: null where a part isn't as it has to be, one is too many, or its time is over. */
 export function readCommentBuild(raw: unknown, now = Math.floor(Date.now() / 1000)): CommentBuild | null {
-  if (!isBag(raw) || !only(raw, ["v", "page", "relays", "seat", "place", "world", "until", "of"]) || raw.v !== 1) return null;
+  if (!isBag(raw) || !onlyThese(raw, ["v", "page", "relays", "seat", "place", "world", "until", "of"]) || raw.v !== 1) return null;
   const { page, relays, seat, place, world, until, of } = raw;
   if (typeof page !== "string" || !/^[0-9a-f]{64}$/.test(page) || typeof seat !== "string" || !/^[0-9a-f]{32}$/.test(seat)) return null;
   if (!Array.isArray(relays) || !relays.length || relays.length > COMMENT_BUILD.relays || !relays.every((r): r is string => typeof r === "string" && r.startsWith("wss://") && !!cleanRelayUrl(r))) return null;
-  if (!isBag(place) || !only(place, ["x", "z"]) || !Number.isFinite(place.x) || !Number.isFinite(place.z)) return null;
+  if (!isBag(place) || !onlyThese(place, ["x", "z"]) || !Number.isFinite(place.x) || !Number.isFinite(place.z)) return null;
   if (typeof world !== "string" || world.length > COMMENT_BUILD.world || /[\p{Cc}\u2028\u2029]/u.test(world)) return null;
   if (!Number.isSafeInteger(until) || (until as number) <= now || (until as number) > now + COMMENT_BUILD.aheadS) return null;
   if (of !== undefined && !isCommentId(of)) return null;

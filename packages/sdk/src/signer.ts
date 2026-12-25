@@ -984,7 +984,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const UNANSWERED: CommentSessionNo = { refused: "unanswered" };
   /** How long a comment's sending is waited for; and how much longer with leave to build, since the signer first asks whether its computer is there. */
   const SENT_MS = 25_000;
-  const LEAVE_MS = 5000;
+  const LEAVE_TO_BUILD_MS = 5000;
   const commentLine: CommentSessionsLine = {
     // The signer gives computers a moment to answer afresh, and may have relays to reach first.
     sessions: () => (agentsHere && frame ? askAbout<CommentSessions | CommentSessionNo>({ t: "agents", id: `ag${++n}` }, (reply) => (reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply)), 15_000) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
@@ -1004,7 +1004,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       const leave = build === undefined ? null : readCommentBuild(build);
       if (build !== undefined && !leave) return { refused: "build" };
       if (!agentsHere || !frame) return UNANSWERED;
-      const said = await askAbout<CommentStanding | CommentSessionNo>({ t: "agentsSend", id: `as${++n}`, to: session, ...fits, ...(leave ? { build: leave } : {}) }, (reply) => (reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply)), leave ? SENT_MS + LEAVE_MS : SENT_MS);
+      const said = await askAbout<CommentStanding | CommentSessionNo>({ t: "agentsSend", id: `as${++n}`, to: session, ...fits, ...(leave ? { build: leave } : {}) }, (reply) => (reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply)), leave ? SENT_MS + LEAVE_TO_BUILD_MS : SENT_MS);
       if (!said) return UNANSWERED;
       // Asked for, it is always said: a signer that says nothing of it sent the comment without.
       return leave && !("refused" in said) ? { ...said, build: said.build === true } : said;
