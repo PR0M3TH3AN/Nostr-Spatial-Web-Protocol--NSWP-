@@ -123,6 +123,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   picture holds while something is built beside you. See 153 below.
 - **154. The Forge: what the sun's shadows cost** (about five minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d): it runs by
   itself. See 154 below.
+- **158. The Forge: into what you just built** (three minutes; live since 2026-12-25, Forge 5cea74ab): Explore puts you in front of what you
+  built last, a stroke may begin just beside the map, and small strokes on much-shaped ground. See 158 below.
 - **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -2904,7 +2906,10 @@ fix" (23 December). Not tried on a Quest.
 - **Since Forge 4709f68d:** a world you deleted can be brought back for 30 days, and **Deleted worlds** says how many are left. Those you
   deleted before have 30 days from the first time you open that list.
 
-**Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
+- **Since Forge 5cea74ab:** your yes counts for the size BitRelay had when you gave it. If BitRelay gives you less room later, nothing more goes
+  for lack of room until you've been asked.
+
+**Say:** whether a number surprises you, and whether the versions that stay feel like enough.
 
 ## 145. The guide's answers light up under your hand (one minute; live since 2026-12-24, kit 0.181.0)
 
@@ -3057,3 +3062,15 @@ switched off, because nobody knows yet what they cost there.
    - **Right:** at the end it says what the shadows cost at each place.
 
 **Say:** whether you like how they look, and whether you felt a jump when they came on.
+
+## 158. The Forge: into what you just built (three minutes; live since 2026-12-25, Forge 5cea74ab)
+
+The steps are in point 5s of [the short list](owner-checklist.md). Tried in a made-up headset, never on a Quest.
+
+- **Explore, right:** you stand a few steps back from what you built last, facing it, on free ground. The turn happens while the picture is dark.
+- **A stroke beside the map, right:** the line begins where the ray first reaches the map, if you're still holding the trigger. A press that
+  crosses a menu on its way begins nothing.
+- **Small strokes, right:** the first one in a new place may take a little longer, and every one after it follows your hand. That was measured on
+  a laptop only.
+
+**Say:** whether the dark moment feels too long, and whether you ever stood with your face to a wall.
