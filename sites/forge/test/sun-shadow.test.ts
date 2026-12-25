@@ -104,7 +104,7 @@ it("takes only a real computer for one, and a headset's flat page for a headset"
     [`Mozilla/5.0 (Linux; Android 14; Quest 3S) ${chrome} OculusBrowser/41.0 VR Safari/537.36`],
     // The headset's browser asked for a computer's page, and BitBrowser with no name in its text.
     [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} OculusBrowser/41.0 VR Safari/537.36`],
-    [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} BitBrowser/1.5 Safari/537.36`], [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} Safari/537.36`, true],
+    [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} BitBrowser/1.5 Wolvic/1.5 Safari/537.36`], [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} Safari/537.36`, true],
     [`Mozilla/5.0 (Linux; Android 15; Pixel 9) ${chrome} Mobile Safari/537.36`],
     // An iPad says it is a Mac, and a phone asked for a computer's page says Linux: the finger gives them away.
     ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", false, 5],

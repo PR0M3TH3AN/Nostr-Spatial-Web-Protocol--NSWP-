@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **BitBrowser on a computer is read as a computer** (core `whichBitBrowser`). In a headset its text always says Wolvic too. Without that a page starts as at a
+  desk, with a mouse, and the fault log and the Forge's tests name a computer. No such version is out yet, and nothing changes in a headset.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.
