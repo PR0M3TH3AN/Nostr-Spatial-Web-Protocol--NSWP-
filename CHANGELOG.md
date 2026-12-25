@@ -9,6 +9,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   this yet." It can be looked at, and tried on the preview, and only someone who has it holds or wears it. On others it is drawn beside a proof, as paid
   things are. A thing with no such words is free, as before. Worlds and engines get this without a line of their own. For a page that uses the answers:
   `SaleAnswer` has `not-here`, `yours` may have no `thing`, and `createPaidShown` no longer takes `open` or `platform`.
+  Where their sign-in address gives no answer to whether they have it, that is never taken for a no: it is asked again by itself, and at once when they
+  press Hold, Wear or **Check again**. What they arrived wearing goes back on once the answer is there. (`haveAnswer` of the signer, `SaleAnswer`'s `waits`.)
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.

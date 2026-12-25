@@ -20,7 +20,7 @@ import { copiedRefused } from "./client-frame.js";
 import type { ItemKeep } from "./item-keep.js";
 import type { ItemPreviews } from "./item-preview.js";
 import { keptStills } from "./kept-stills.js";
-import { createSelling, NOT_SOLD_HERE, salePrice, type Buying, type SaleAnswer, type Selling } from "./selling.js";
+import { createSelling, NOT_SOLD_HERE, SALE_WAITS, salePrice, type Buying, type SaleAnswer, type Selling } from "./selling.js";
 import { onItemsChange, setShowsItems, showsItems, type ItemStore } from "./item-store.js";
 import { setShowsBought, showsBought } from "./shows-bought.js";
 import type { Items } from "./items.js";
@@ -307,6 +307,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   /** A paid thing that isn't theirs is neither held nor worn, wherever the press comes from. */
   const notTheirs = (item: string): string | null => {
     const sale = saleOf(item);
+    if ((sale.is === "not-here" || sale.is === "not-known") && sale.waits) return SALE_WAITS[sale.waits];
     if (sale.is === "not-here") return sale.asking ? "Checking whether you have it already: a moment." : `${titleOf(item)} is for sale, but not here. ${NOT_SOLD_HERE}`;
     return sale.is === "for-sale" || sale.is === "not-known" ? `${sale.thing.name} is for sale, ${salePrice(sale.thing)}. Buy it to hold it or wear it: then it's yours, in every world.` : null;
   };
@@ -314,7 +315,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   const maybeSold = (item: string) => !items.known(item) || saleOf(item).is !== "free";
   const lockedNow = async (item: string): Promise<string | null> => {
     if (!items.known(item)) await items.describe(item);
-    await selling?.settled(item);
+    await selling?.settled(item, true);
     return notTheirs(item);
   };
   const holdIt = async (item: string): Promise<{ ok: boolean; said: string }> => {
@@ -773,12 +774,25 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         add({ id: "bag-yours", kind: "line", icon: "check", label: `You have this${sale.until === null ? "" : `, until ${new Date(sale.until * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}${showsBought() ? "" : `. Only you see it held or worn: "Show what I bought" is off`}`, act: () => {} });
       if (sale.is === "not-here") {
         // For sale, and this page can't sell it: said where Hold or Wear would be. It can still be looked at.
-        const words = sale.asking ? "Checking whether you have it already: a moment." : NOT_SOLD_HERE;
+        const words = sale.waits ? SALE_WAITS[sale.waits] : sale.asking ? "Checking whether you have it already: a moment." : NOT_SOLD_HERE;
         add({ id: "bag-not-sold-here", kind: "line", icon: "save", label: words, act: () => say(words) });
+        // No answer came: it is asked again by itself, and now where they press.
+        if (sale.waits && sale.waits !== "sign-in" && !sale.asking)
+          add({
+            id: "bag-check-again",
+            icon: "check",
+            tone: "primary",
+            label: "Check again",
+            act: async () => {
+              const locked = await lockedNow(item);
+              say(locked ?? `${titleOf(item)} is yours.`);
+            },
+          });
       } else if (sale.is === "for-sale" || sale.is === "not-known") {
         // A paid thing that isn't theirs: its price and "Buy", where Hold or Wear would be. The panel that buys it is
         // their sign-in address's own, which this page can't press.
-        const buying = sale.is === "not-known";
+        // With no answer to whether they have it, Buy is there: their sign-in address looks for what was paid first.
+        const buying = sale.is === "not-known" && !sale.waits;
         const unfinished = sale.is === "for-sale" && !!sale.unfinished;
         add({
           id: "bag-buy",

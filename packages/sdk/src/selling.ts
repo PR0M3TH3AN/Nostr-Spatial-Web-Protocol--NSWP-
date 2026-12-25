@@ -13,20 +13,23 @@
  *   holder, not run out), until when it runs out.
  *
  * Whether they have it is asked of their own sign-in address (`have`), once per thing per visit, and never believed
- * without the receipt. Buying is the sign-in address's own panel (`buy`): the world never presses it. Nothing here
+ * without the receipt. No answer is never taken for "they don't": it is asked again by itself (`ASK_AGAIN_MS`), and at
+ * once when they press for the thing. Buying is the sign-in address's own panel (`buy`): the world never presses it. Nothing here
  * moves money or holds a key.
  */
 import { readReceipt, readThingForSale, saysForSale, SELLING_OPEN, type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
-import type { BuyAnswer } from "./signer.js";
+import type { BuyAnswer, HaveAnswer } from "./signer.js";
 
 /**
- * What a visitor's sign-in address answers about purchases: the kit's own signer's `have`, `buy` and `buyAnswer`. One
- * with no `buyAnswer` (a stand-in) can only say bought or not, and a "not" of its is never taken for "nothing was paid".
+ * What a visitor's sign-in address answers about purchases: the kit's own signer's `have`, `buy`, `buyAnswer` and
+ * `haveAnswer`. One with no `buyAnswer` (a stand-in) can only say bought or not, and a "not" of its is never taken for
+ * "nothing was paid". One with no `haveAnswer` says "they don't" by null, and "no answer" by failing.
  */
 export interface SellingSigner {
   have(listing: string): Promise<(Receipt & { event: NostrEvent; proof?: string | null }) | null>;
   buy(listing: string): Promise<(Receipt & { event: NostrEvent; proof?: string | null }) | null>;
   buyAnswer?(listing: string): Promise<BuyAnswer>;
+  haveAnswer?(listing: string): Promise<HaveAnswer>;
 }
 
 /** What came of pressing Buy, in words for them. */
@@ -43,14 +46,23 @@ export interface Buying {
 /** How long after a payment with no receipt it is looked for again, each after the last, in milliseconds. */
 export const LOOK_AGAIN_MS: readonly number[] = [4_000, 10_000, 20_000, 40_000, 90_000];
 
+/** Where no answer came to whether they have a thing: how long until it is asked again, each after the last, in milliseconds. */
+export const ASK_AGAIN_MS: readonly number[] = [5_000, 15_000, 45_000, 120_000];
+
 /** For anything but a certain answer: true whether or not they paid, and it says how to find out. */
 const UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
+
+/**
+ * Why it isn't known whether they have a thing: `sign-in`, nobody is signed in; `again`, no answer came and it is asked
+ * again by itself; `press`, none came each time, and it is asked again when they press.
+ */
+export type SaleWaits = "sign-in" | "again" | "press";
 
 export type SaleAnswer =
   | { readonly is: "free" }
   /** `asking`: whether they have it is being asked just now. */
-  | { readonly is: "not-here"; readonly asking: boolean }
-  | { readonly is: "not-known"; readonly thing: ThingForSale }
+  | { readonly is: "not-here"; readonly asking: boolean; readonly waits?: SaleWaits }
+  | { readonly is: "not-known"; readonly thing: ThingForSale; readonly waits?: SaleWaits }
   /** `unfinished`: they paid toward it this visit, and no receipt has come yet. */
   | { readonly is: "for-sale"; readonly thing: ThingForSale; readonly unfinished?: true }
   /** `thing` is null where this page can't sell it, and so has read no more of its sale than that there is one. */
@@ -58,6 +70,13 @@ export type SaleAnswer =
 
 /** What is said of a thing that is for sale, where this page can't sell it. */
 export const NOT_SOLD_HERE = "This world can't sell this yet.";
+
+/** What is said of a thing for sale while it isn't known whether they have it. */
+export const SALE_WAITS: Readonly<Record<SaleWaits, string>> = {
+  "sign-in": "This is for sale. Sign in if you have it already.",
+  again: "Couldn't check whether you have this. Trying again.",
+  press: "Couldn't check whether you have this. Press Check again.",
+};
 
 export interface SellingOptions {
   /** A thing's signed note, the newest known (the item store's `note`). */
@@ -82,13 +101,14 @@ export interface SellingOptions {
 export interface Selling {
   /** Whether this page sells at all (`SellingOptions.open`). */
   readonly open: boolean;
-  /** What a thing is to this visitor now. Asks their sign-in address once, the first time, where it can. */
+  /** What a thing is to this visitor now. Asks their sign-in address the first time, where it can, until it has answered. */
   answer(thing: string): SaleAnswer;
   /**
    * Whether what a thing is to them is settled, once any asking is over: false only where it is for sale and they
-   * couldn't be asked about it yet (nobody is signed in, or their sign-in address isn't ready).
+   * couldn't be asked about it yet (nobody is signed in, or their sign-in address isn't ready or gave no answer).
+   * `pressed`: they pressed for it, so it is asked now, whenever it would have been asked again.
    */
-  settled(thing: string): Promise<boolean>;
+  settled(thing: string, pressed?: boolean): Promise<boolean>;
   /** Buy it, on the sign-in address's own panel. Says what happened, in words for them. */
   buy(thing: string): Promise<Buying>;
   /** Told whenever an answer changes. */
@@ -115,12 +135,25 @@ const buyFrom = async (signer: SellingSigner, thing: string): Promise<BuyAnswer>
   return got ? { is: "bought", delivery: null, ...got, proof: got.proof ?? null } : { is: "unanswered" };
 };
 
+/** Ask whether they have it; of a stand-in with `have` alone, null is a no, and a failure is no answer. */
+const haveFrom = async (signer: SellingSigner, thing: string): Promise<HaveAnswer> => {
+  try {
+    if (signer.haveAnswer) return await signer.haveAnswer(thing);
+    const got = await signer.have(thing);
+    return got ? { is: "yours", ...got, proof: got.proof ?? null } : { is: "none" };
+  } catch {
+    return { is: "unanswered" };
+  }
+};
+
 export function createSelling(o: SellingOptions): Selling {
   const open = o.open ?? SELLING_OPEN;
   const now = o.now ?? (() => Math.floor(Date.now() / 1000));
-  /** Their receipt for each thing, as checked, and its proof; null where they were answered "none". Asked once per visit, per key. */
+  /** Their receipt for each thing, as checked, and its proof; null where they were answered "none". Answered once per visit, per key. */
   const answered = new Map<string, { event: NostrEvent; proof: string | null } | null>();
   const asking = new Map<string, Promise<void>>();
+  /** Asked with no answer, per key: how often, and the timer it is asked again by (null once that is over). */
+  const silent = new Map<string, { times: number; timer: ReturnType<typeof setTimeout> | null }>();
   /** Paid toward, with no receipt yet, per key: the looking under way for each, so that a newer one ends the older. */
   const unfinished = new Map<string, object>();
   const listeners = new Set<() => void>();
@@ -150,19 +183,36 @@ export function createSelling(o: SellingOptions): Selling {
     return r.ok ? { until: r.receipt.expiresAt } : null;
   };
   const key = (thing: string) => `${o.me() ?? ""} ${thing}`;
-  const ask = (thing: string) => {
+  const waits = (k: string): SaleWaits | null => {
+    if (!o.me()) return "sign-in";
+    const s = silent.get(k);
+    return !s ? null : s.timer || asking.has(k) ? "again" : "press";
+  };
+  /**
+   * Asks, unless it is answered or under way, or no answer came and its time to be asked again hasn't come. `atOnce`: now
+   * all the same, and after a "none" too, which their sign-in address may say before its page has been shown here.
+   */
+  const ask = (thing: string, atOnce = false) => {
     const signer = o.signer();
     const k = key(thing);
-    if (!signer || !o.me() || answered.has(k) || asking.has(k)) return;
+    if (!signer || !o.me() || answered.get(k) || asking.has(k) || (!atOnce && (answered.has(k) || silent.has(k)))) return;
+    clearTimeout(silent.get(k)?.timer ?? undefined);
     asking.set(
       k,
-      signer
-        .have(thing)
-        .then((r) => void answered.set(k, r ? { event: r.event, proof: r.proof ?? null } : null), () => void answered.set(k, null))
-        .finally(() => {
-          asking.delete(k);
-          changed();
-        }),
+      haveFrom(signer, thing).then((r) => {
+        asking.delete(k);
+        // Bought meanwhile: that is the answer.
+        if (r.is !== "unanswered" && !answered.get(k)) answered.set(k, r.is === "yours" ? { event: r.event, proof: r.proof } : null);
+        if (answered.has(k)) silent.delete(k);
+        else {
+          const times = (silent.get(k)?.times ?? 0) + 1;
+          const wait = ASK_AGAIN_MS[times - 1];
+          // Of another account by then, it isn't asked: that account's own asking says what it has.
+          const timer = wait === undefined ? null : setTimeout(() => (key(thing) === k ? ask(thing, true) : silent.delete(k)), wait);
+          silent.set(k, { times, timer });
+        }
+        changed();
+      }),
     );
   };
   /**
@@ -176,9 +226,10 @@ export function createSelling(o: SellingOptions): Selling {
     for (const ms of LOOK_AGAIN_MS) {
       await new Promise((ok) => setTimeout(ok, ms));
       if (unfinished.get(k) !== mine || key(thing) !== k) return null;
-      const got = (await o.signer()?.have(thing).catch(() => null)) ?? null;
+      const signer = o.signer();
+      const got = signer ? await haveFrom(signer, thing) : null;
       if (unfinished.get(k) !== mine || key(thing) !== k) return null;
-      if (!got || !check(thing, got.event)) continue;
+      if (got?.is !== "yours" || !check(thing, got.event)) continue;
       keep(k, got);
       return `The receipt came: ${name} is yours, in every world.`;
     }
@@ -187,13 +238,15 @@ export function createSelling(o: SellingOptions): Selling {
   const keep = (k: string, got: { event: NostrEvent; proof?: string | null }): void => {
     answered.set(k, { event: got.event, proof: got.proof ?? null });
     unfinished.delete(k);
+    clearTimeout(silent.get(k)?.timer ?? undefined);
+    silent.delete(k);
     changed();
   };
   return {
     open,
-    async settled(thing) {
+    async settled(thing, pressed = false) {
       if (!sold(thing)) return true;
-      ask(thing);
+      ask(thing, pressed);
       await asking.get(key(thing));
       return answered.has(key(thing));
     },
@@ -203,7 +256,8 @@ export function createSelling(o: SellingOptions): Selling {
       const k = key(thing);
       if (!answered.has(k)) {
         ask(thing);
-        return sale ? { is: "not-known", thing: sale } : { is: "not-here", asking: asking.has(k) };
+        const why = waits(k);
+        return { ...(sale ? { is: "not-known" as const, thing: sale } : { is: "not-here" as const, asking: asking.has(k) }), ...(why ? { waits: why } : {}) };
       }
       const got = answered.get(k) ?? null;
       const held = check(thing, got?.event ?? null);

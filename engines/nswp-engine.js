@@ -18991,6 +18991,7 @@ ${e.o.says}`;
     buy: () => Promise.resolve(null),
     buyAnswer: () => Promise.resolve({ is: "unanswered" }),
     have: () => Promise.resolve(null),
+    haveAnswer: () => Promise.resolve({ is: "unanswered" }),
     panel: false,
     lock() {
     },
@@ -19052,6 +19053,17 @@ ${e.o.says}`;
       kept3.set(request.id, { answer: (reply) => done(reply ? read6(reply) : null), timer });
       tell2(request);
     });
+    const haveAnswer = async (listing) => {
+      const asked2 = cleanListing(listing) || cleanThingSold(listing);
+      if (state !== "unlocked" || !frame2 || !asked2) return { is: "unanswered" };
+      const answer = await askAbout({ t: "have", id: `h${++n}`, listing: asked2 }, (reply) => {
+        if (reply.t === "none") return { is: "none" };
+        if (reply.t !== "receipt") return null;
+        const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
+        return checked.ok ? { is: "yours", ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : { is: "none" };
+      });
+      return answer ?? { is: "unanswered" };
+    };
     const put = /* @__PURE__ */ new Map();
     let state = "none";
     let pubkey = null;
@@ -19832,15 +19844,13 @@ ${e.o.says}`;
         );
         return answer ?? { is: "unanswered" };
       },
-      have(listing) {
-        const asked2 = cleanListing(listing) || cleanThingSold(listing);
-        if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
-        return askAbout({ t: "have", id: `h${++n}`, listing: asked2 }, (reply) => {
-          if (reply.t !== "receipt") return null;
-          const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
-          return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
-        });
+      async have(listing) {
+        const answer = await haveAnswer(listing);
+        if (answer.is !== "yours") return null;
+        const { is: _is, ...got } = answer;
+        return got;
       },
+      haveAnswer,
       async pay(invoice) {
         const answer = await payAnswer(invoice);
         return answer.is === "paid" ? { preimage: answer.preimage, proven: answer.proven } : null;
@@ -75954,8 +75964,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 
   // packages/sdk/src/selling.ts
   var LOOK_AGAIN_MS = [4e3, 1e4, 2e4, 4e4, 9e4];
+  var ASK_AGAIN_MS = [5e3, 15e3, 45e3, 12e4];
   var UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
   var NOT_SOLD_HERE = "This world can't sell this yet.";
+  var SALE_WAITS = {
+    "sign-in": "This is for sale. Sign in if you have it already.",
+    again: "Couldn't check whether you have this. Trying again.",
+    press: "Couldn't check whether you have this. Press Check again."
+  };
   function salePrice(thing) {
     const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
     if (thing.term === null) return sats;
@@ -75967,11 +75983,21 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const got = await signer.buy(thing);
     return got ? { is: "bought", delivery: null, ...got, proof: got.proof ?? null } : { is: "unanswered" };
   };
+  var haveFrom = async (signer, thing) => {
+    try {
+      if (signer.haveAnswer) return await signer.haveAnswer(thing);
+      const got = await signer.have(thing);
+      return got ? { is: "yours", ...got, proof: got.proof ?? null } : { is: "none" };
+    } catch {
+      return { is: "unanswered" };
+    }
+  };
   function createSelling(o) {
     const open3 = o.open ?? SELLING_OPEN;
     const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const answered = /* @__PURE__ */ new Map();
     const asking = /* @__PURE__ */ new Map();
+    const silent = /* @__PURE__ */ new Map();
     const unfinished = /* @__PURE__ */ new Map();
     const listeners = /* @__PURE__ */ new Set();
     const changed = () => {
@@ -75997,14 +76023,28 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return r.ok ? { until: r.receipt.expiresAt } : null;
     };
     const key = (thing) => `${o.me() ?? ""} ${thing}`;
-    const ask = (thing) => {
+    const waits = (k) => {
+      if (!o.me()) return "sign-in";
+      const s = silent.get(k);
+      return !s ? null : s.timer || asking.has(k) ? "again" : "press";
+    };
+    const ask = (thing, atOnce = false) => {
       const signer = o.signer();
       const k = key(thing);
-      if (!signer || !o.me() || answered.has(k) || asking.has(k)) return;
+      if (!signer || !o.me() || answered.get(k) || asking.has(k) || !atOnce && (answered.has(k) || silent.has(k))) return;
+      clearTimeout(silent.get(k)?.timer ?? void 0);
       asking.set(
         k,
-        signer.have(thing).then((r) => void answered.set(k, r ? { event: r.event, proof: r.proof ?? null } : null), () => void answered.set(k, null)).finally(() => {
+        haveFrom(signer, thing).then((r) => {
           asking.delete(k);
+          if (r.is !== "unanswered" && !answered.get(k)) answered.set(k, r.is === "yours" ? { event: r.event, proof: r.proof } : null);
+          if (answered.has(k)) silent.delete(k);
+          else {
+            const times = (silent.get(k)?.times ?? 0) + 1;
+            const wait = ASK_AGAIN_MS[times - 1];
+            const timer = wait === void 0 ? null : setTimeout(() => key(thing) === k ? ask(thing, true) : silent.delete(k), wait);
+            silent.set(k, { times, timer });
+          }
           changed();
         })
       );
@@ -76016,9 +76056,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       for (const ms of LOOK_AGAIN_MS) {
         await new Promise((ok) => setTimeout(ok, ms));
         if (unfinished.get(k) !== mine || key(thing) !== k) return null;
-        const got = await o.signer()?.have(thing).catch(() => null) ?? null;
+        const signer = o.signer();
+        const got = signer ? await haveFrom(signer, thing) : null;
         if (unfinished.get(k) !== mine || key(thing) !== k) return null;
-        if (!got || !check2(thing, got.event)) continue;
+        if (got?.is !== "yours" || !check2(thing, got.event)) continue;
         keep7(k, got);
         return `The receipt came: ${name2} is yours, in every world.`;
       }
@@ -76027,13 +76068,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const keep7 = (k, got) => {
       answered.set(k, { event: got.event, proof: got.proof ?? null });
       unfinished.delete(k);
+      clearTimeout(silent.get(k)?.timer ?? void 0);
+      silent.delete(k);
       changed();
     };
     return {
       open: open3,
-      async settled(thing) {
+      async settled(thing, pressed = false) {
         if (!sold(thing)) return true;
-        ask(thing);
+        ask(thing, pressed);
         await asking.get(key(thing));
         return answered.has(key(thing));
       },
@@ -76043,7 +76086,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const k = key(thing);
         if (!answered.has(k)) {
           ask(thing);
-          return sale ? { is: "not-known", thing: sale } : { is: "not-here", asking: asking.has(k) };
+          const why = waits(k);
+          return { ...sale ? { is: "not-known", thing: sale } : { is: "not-here", asking: asking.has(k) }, ...why ? { waits: why } : {} };
         }
         const got = answered.get(k) ?? null;
         const held2 = check2(thing, got?.event ?? null);
@@ -76207,13 +76251,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     const notTheirs = (item) => {
       const sale = saleOf(item);
+      if ((sale.is === "not-here" || sale.is === "not-known") && sale.waits) return SALE_WAITS[sale.waits];
       if (sale.is === "not-here") return sale.asking ? "Checking whether you have it already: a moment." : `${titleOf(item)} is for sale, but not here. ${NOT_SOLD_HERE}`;
       return sale.is === "for-sale" || sale.is === "not-known" ? `${sale.thing.name} is for sale, ${salePrice(sale.thing)}. Buy it to hold it or wear it: then it's yours, in every world.` : null;
     };
     const maybeSold = (item) => !items2.known(item) || saleOf(item).is !== "free";
     const lockedNow = async (item) => {
       if (!items2.known(item)) await items2.describe(item);
-      await selling?.settled(item);
+      await selling?.settled(item, true);
       return notTheirs(item);
     };
     const holdIt = async (item) => {
@@ -76603,10 +76648,21 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           add({ id: "bag-yours", kind: "line", icon: "check", label: `You have this${sale.until === null ? "" : `, until ${new Date(sale.until * 1e3).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}${showsBought() ? "" : `. Only you see it held or worn: "Show what I bought" is off`}`, act: () => {
           } });
         if (sale.is === "not-here") {
-          const words2 = sale.asking ? "Checking whether you have it already: a moment." : NOT_SOLD_HERE;
+          const words2 = sale.waits ? SALE_WAITS[sale.waits] : sale.asking ? "Checking whether you have it already: a moment." : NOT_SOLD_HERE;
           add({ id: "bag-not-sold-here", kind: "line", icon: "save", label: words2, act: () => say3(words2) });
+          if (sale.waits && sale.waits !== "sign-in" && !sale.asking)
+            add({
+              id: "bag-check-again",
+              icon: "check",
+              tone: "primary",
+              label: "Check again",
+              act: async () => {
+                const locked = await lockedNow(item);
+                say3(locked ?? `${titleOf(item)} is yours.`);
+              }
+            });
         } else if (sale.is === "for-sale" || sale.is === "not-known") {
-          const buying = sale.is === "not-known";
+          const buying = sale.is === "not-known" && !sale.waits;
           const unfinished = sale.is === "for-sale" && !!sale.unfinished;
           add({
             id: "bag-buy",

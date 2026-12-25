@@ -7,8 +7,8 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildItem, finalizeEvent, getPublicKey, saysForSale, SELLING_OPEN, type NostrEvent, type Receipt } from "@nswp/core";
-import { createSelling, LOOK_AGAIN_MS, salePrice, type SellingSigner } from "../src/selling.js";
-import type { BuyAnswer } from "../src/signer.js";
+import { ASK_AGAIN_MS, createSelling, LOOK_AGAIN_MS, SALE_WAITS, salePrice, type SellingSigner } from "../src/selling.js";
+import type { BuyAnswer, HaveAnswer } from "../src/signer.js";
 import { setShowsBought, showsBought } from "../src/shows-bought.js";
 import { arriveWith, resetSettings } from "../src/settings.js";
 import { createItemStore } from "../src/item-store.js";
@@ -55,6 +55,16 @@ const signerWith = (have: NostrEvent | null, buy: NostrEvent | null = null) => {
   return { signer, asked };
 };
 const settle = () => new Promise((ok) => setTimeout(ok, 0));
+/** A sign-in address that gives these answers in turn, the last of them from then on. */
+const answers = (...given: ("unanswered" | "none" | "yours" | "fails")[]) => {
+  let asked = 0;
+  const haveAnswer = async () => {
+    const is = given[Math.min(asked++, given.length - 1)]!;
+    if (is === "fails") throw new Error("gone");
+    return is === "yours" ? ({ is, event: receiptFor(ME), proof: null } as HaveAnswer) : ({ is } as HaveAnswer);
+  };
+  return { signer: { have: async () => null, haveAnswer, buy: async () => null } satisfies SellingSigner, asked: () => asked };
+};
 
 describe("a paid thing, to a visitor", () => {
   it("hands on the proof that came with their receipt, for the room, and nothing for a thing not theirs or free", async () => {
@@ -221,7 +231,7 @@ describe("a paid thing, to a visitor", () => {
 });
 
 describe("the Bag and a paid thing", () => {
-  const tab = async (have: NostrEvent | null, buy: NostrEvent | null = null, open = true, wears = false, note = hatNote(true), press = true, ready = () => true) => {
+  const tab = async (have: NostrEvent | null, buy: NostrEvent | null = null, open = true, wears = false, note = hatNote(true), press = true, ready = () => true, from?: SellingSigner) => {
     const actions = new Map<string, UiAction>();
     const said: string[] = [];
     const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t) } as unknown as Controls;
@@ -229,7 +239,7 @@ describe("the Bag and a paid thing", () => {
     const items = createItemStore({ keep: null, relays: ["wss://relay.stand-in.test"], query: (async (relays: string[]) => ({ events: [note], relays: Object.fromEntries(relays.map((r) => [r, "eose"])) })) as never });
     await items.describe(HAT);
     const s = signerWith(have, buy);
-    const selling = createSelling({ open, note: (t) => items.note(t), signer: () => (ready() ? s.signer : null), me: () => ME, issuers, now: () => T + 10 });
+    const selling = createSelling({ open, note: (t) => items.note(t), signer: () => (ready() ? (from ?? s.signer) : null), me: () => ME, issuers, now: () => T + 10 });
     let held = "";
     let wearingNow = "";
     const bagging = addBagControls(controls, { bag, items, selling, me: () => ME, rule: () => "allowed", holding: () => held, hold: async (item) => ((held = item), { ok: true, said: `You are holding ${item}.` }), ...(wears ? { wearing: () => wearingNow, wear: async (item: string) => ((wearingNow = item), { ok: true, said: "On." }) } : {}) });
@@ -353,11 +363,118 @@ describe("the Bag and a paid thing", () => {
     }
   });
 
+  it("puts what they arrived wearing back on their head once the answer comes, with no press of theirs", async () => {
+    try {
+      arriveWith({ wearing: { item: HAT } });
+      const s = answers("unanswered", "yours");
+      // Only the wait before it is asked again is handed over: the rest of the page runs as it does.
+      let again: (() => void) | null = null;
+      const real = globalThis.setTimeout;
+      vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => (ms === ASK_AGAIN_MS[0] ? ((again = fn), 0) : real(fn, ms))) as never);
+      const t = await tab(null, null, false, true, hatNote(true), false, () => true, s.signer);
+      expect(t.wearing()).toBe("");
+      expect(t.bagging.hats()).toEqual([{ item: HAT, title: "A hat", elsewhere: true }]);
+      expect(again).not.toBeNull();
+      again!();
+      await settle();
+      // A page draws its Bag again when an answer changes (`onChange`).
+      t.bagging.refresh();
+      await settle();
+      expect(t.wearing()).toBe(HAT);
+      expect(t.said.at(-1)).toBe("A hat is still on your head.");
+    } finally {
+      vi.restoreAllMocks();
+      resetSettings();
+    }
+  });
+
+  it("is said where Hold or Wear would be, with Check again beside it, and Wear asks at once", async () => {
+    const s = answers("unanswered", "unanswered", "yours");
+    const t = await tab(null, null, false, true, hatNote(true), false, () => true, s.signer);
+    await t.bagging.press(HAT);
+    t.bagging.refresh();
+    expect(t.said.at(-1)).toBe("Couldn't check whether you have this. Trying again.");
+    expect(label(t.actions.get("bag-not-sold-here"))).toBe("Couldn't check whether you have this. Trying again.");
+    expect(t.actions.has("bag-check-again")).toBe(true);
+    expect((await t.bagging.wear(HAT)).ok).toBe(true);
+    expect(t.wearing()).toBe(HAT);
+  });
+
   it("holds a free thing as ever, and offers no row about bought things where they have none", async () => {
     const t = await tab(null, null, false, false, hatNote(false));
     expect(t.held()).toBe(HAT);
     expect(t.actions.has("bag-shows-bought")).toBe(false);
     expect((await tab(receiptFor(ME), null, false)).actions.has("bag-shows-bought")).toBe(true);
+  });
+});
+
+describe("no answer to whether they have it", () => {
+  const closed = (s: { signer: SellingSigner }, me: () => string | null = () => ME) => createSelling({ note: () => hatNote(true), signer: () => s.signer, me, issuers, now: () => T + 10 });
+
+  it("is never taken for a no: it is asked again by itself, with growing gaps, until it is answered", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = answers("unanswered", "fails", "yours");
+      const selling = closed(s);
+      let told = 0;
+      selling.onChange(() => told++);
+      expect(await selling.settled(HAT)).toBe(false);
+      expect(selling.answer(HAT)).toEqual({ is: "not-here", asking: false, waits: "again" });
+      // Asked for again and again by a page that draws: nothing more is asked before its time.
+      for (let i = 0; i < 20; i++) expect(await selling.settled(HAT)).toBe(false);
+      expect(s.asked()).toBe(1);
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[0]!);
+      expect(s.asked()).toBe(2);
+      expect(selling.answer(HAT)).toMatchObject({ waits: "again" });
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]!);
+      expect(selling.answer(HAT)).toMatchObject({ is: "yours" });
+      expect(await selling.settled(HAT)).toBe(true);
+      expect(told).toBe(3);
+      await vi.advanceTimersByTimeAsync(1_000_000);
+      expect(s.asked()).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ends after the last time and says so; a press asks at once, and starts nothing over for another account", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = answers("unanswered");
+      let me = ME;
+      const selling = closed(s, () => me);
+      await selling.settled(HAT);
+      await vi.advanceTimersByTimeAsync(1_000_000);
+      expect(s.asked()).toBe(1 + ASK_AGAIN_MS.length);
+      expect(selling.answer(HAT)).toEqual({ is: "not-here", asking: false, waits: "press" });
+      await selling.settled(HAT, true);
+      expect(s.asked()).toBe(2 + ASK_AGAIN_MS.length);
+      const other = answers("unanswered");
+      const theirs = closed(other, () => me);
+      await theirs.settled(HAT);
+      me = MAKER;
+      await vi.advanceTimersByTimeAsync(1_000_000);
+      expect(other.asked()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks again after a no as well, where they press for it", async () => {
+    const s = answers("none", "yours");
+    const selling = closed(s);
+    await selling.settled(HAT);
+    await selling.settled(HAT);
+    expect(selling.answer(HAT)).toEqual({ is: "not-here", asking: false });
+    expect(s.asked()).toBe(1);
+    await selling.settled(HAT, true);
+    expect(selling.answer(HAT).is).toBe("yours");
+  });
+
+  it("says to sign in where nobody is", () => {
+    const guest = createSelling({ note: () => hatNote(true), signer: () => null, me: () => null, issuers });
+    expect(guest.answer(HAT)).toEqual({ is: "not-here", asking: false, waits: "sign-in" });
+    expect(SALE_WAITS["sign-in"]).toBe("This is for sale. Sign in if you have it already.");
   });
 });
 
@@ -381,6 +498,6 @@ describe("selling, closed", () => {
     expect(s.asked).toEqual([`have ${HAT}`]);
     const guest = createSelling({ note: () => hatNote(true), signer: () => null, me: () => null, issuers });
     expect(await guest.settled(HAT)).toBe(false);
-    expect(guest.answer(HAT)).toEqual({ is: "not-here", asking: false });
+    expect(guest.answer(HAT)).toEqual({ is: "not-here", asking: false, waits: "sign-in" });
   });
 });
