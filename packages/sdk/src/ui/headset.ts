@@ -131,7 +131,7 @@ export function offerHeadset(title: string, enter: () => void, stay: () => void,
     const now = performance.now();
     if (now - tried < TRYING_MS) return;
     tried = now;
-    hint.textContent = "Starting VR…";
+    hint.textContent = opening ? "Opening BitLogin…" : "Starting VR…";
     // Nothing came of it, and nobody said so: they aren't left reading that it is starting.
     clearTimeout(gaveUp);
     gaveUp = setTimeout(failed, GIVE_UP_MS);
@@ -141,7 +141,8 @@ export function offerHeadset(title: string, enter: () => void, stay: () => void,
     clearTimeout(gaveUp);
     if (!up) return;
     tried = -Infinity;
-    hint.textContent = "That press didn't start VR. Press again, anywhere.";
+    // The same press opens it, once they have let this site.
+    hint.textContent = opening ? "Your browser held BitLogin's window back. Allow windows for this site." : "That press didn't start VR. Press again, anywhere.";
   };
   flat.addEventListener("click", stay);
   // Dimmed while BitLogin's screen is up: a press then is that screen's, and this takes none until it has gone.

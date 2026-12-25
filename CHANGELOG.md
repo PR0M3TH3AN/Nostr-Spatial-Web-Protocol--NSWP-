@@ -4,6 +4,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A row says itself how it stands** (`packages/sdk/src/ui/row-now.ts`, `row-here.ts`). The row somebody pressed shows that BitLogin is asking (with "Show
+  it"), that it is being done, that it is done, that it didn't work ("Try again") or that nobody knows yet ("Look again"), in its own
+  place, flat and in a headset. Following, tips, the Bag and a paid door do it. A window the browser held back is offered again on the row as "Open BitLogin". BitLogin's
+  own questions in the menu have the same states, go back by themselves to the tab and the row that was pressed, and wait at the wrist instead of coming up in
+  front of the face; closing the menu on one is a no, and a long list of what a world may do has "More info". Buttons that come up under a finger
+  take no press for 0.9 seconds and look it. Nothing to do for a world that uses the kit's rows; for its own, `rowHere(controls)` from `nswp-sdk/ui`
+  (docs/controls-kit.md, "A row that waits says so itself").
+- **A comment to one of your sessions needs no second Send** (`packages/sdk/src/comment-tool.ts`). Once BitLogin has their yes, it goes by itself where they
+  have one session; with several the list comes up, and choosing one sends it: "Send to Builder".
 - **A closed window is noticed at once** (`packages/sdk/src/window-gone.ts`, `signer.ts`). When somebody closes their sign-in address's window, or their client's
   panel, without an answer, the world knows it about a second later: what was asked is over, and in a headset the way back into VR is offered. Of a tip or a purchase it says
   "Checking whether anything was paid…", then "Not paid." where their sign-in address says so. With no word from it, "We don't know yet", with "Look

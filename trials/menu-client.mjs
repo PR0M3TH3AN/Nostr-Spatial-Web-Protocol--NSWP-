@@ -796,6 +796,8 @@ say(state());
   asked.length = 0;
   await world2().evaluate(() => { window.__saved2 = window.__nswpTest.signer().saveFile({ name: "photo.txt", type: "text/plain", bytes: new Uint8Array([4]), private: true }); });
   check("vrway/headset: BitLogin's question is in the world's own menu", !!(await until2(async () => ((await tabs()).includes("bl-asks") ? true : null), 10000)), await tabs());
+  // With the menu away it waits at the wrist until it is opened (ui/vr-way.ts).
+  await world2().evaluate(() => window.__nswpTest.console?.setOpen(true));
   await page2.waitForTimeout(1200);
   const drawnYes = await world2().evaluate(() => window.__nswpTest.console?.sheet?.whereIs("Save it") ?? null);
   check("vrway/headset: its press is drawn in the headset's menu", Array.isArray(drawnYes), drawnYes);

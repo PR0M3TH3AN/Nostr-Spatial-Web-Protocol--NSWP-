@@ -882,21 +882,15 @@ const parts = {
     await v.signer(() => window.yes());
     await opened?.close().catch(() => undefined);
     await v.page.bringToFront();
-    check("straight: with their yes the button names the session used last, and nothing went by itself", !!(await has(/^Send to: Harbour builder/)) && !(await v.asks("agentsSend")).length, await says());
-    await v.shot("straight-ready");
-    await v.page.waitForTimeout(500);
-    await v.pressCard(/^Another agent/);
     const listed = await v.until(async () => ((await v.title()) === "Who gets it?" ? says() : null));
-    check("straight: the others are there, each with its computer and what it does", !!listed && /Paint shop Desktop · idle/.test(listed) && /Night shift Laptop · last heard 3 hours ago/.test(listed), listed);
+    check("straight: with their yes, and several sessions, the list comes up by itself, and nothing has gone", !!listed && !(await v.asks("agentsSend")).length, await says());
+    check("straight: each has its computer and what it does", !!listed && /Send to Paint shop Desktop · idle/.test(listed) && /Send to Night shift Laptop · last heard 3 hours ago/.test(listed), listed);
     await v.shot("straight-who");
-    await v.page.waitForTimeout(500);
-    await v.pressCard(/^Paint shop/);
-    check("straight: the one chosen stands on the button", !!(await has(/^Send to: Paint shop/)), await says());
     const kept = (await v.comments()).kept[0];
-    // The first press isn't answered: the comment stays, and pressing again sends the same one.
+    // Choosing sends. That press isn't answered: the comment stays, and pressing again sends the same one.
     await v.signer(() => (window.line.answers = false));
     await v.page.waitForTimeout(500);
-    await v.pressCard(/^Send to: Paint shop/);
+    await v.pressCard(/^Send to Paint shop/);
     check("straight: no answer isn't read as not sent", !!(await v.until(async () => /never arrives twice/.test(await v.note()), 30000)), await v.note());
     await v.signer(() => (window.line.answers = true));
     await v.page.waitForTimeout(500);
@@ -947,15 +941,15 @@ const parts = {
     await handsDown();
     await page.waitForTimeout(300);
     await v.shot("straight-vr-phone");
-    // Allowed on the phone: the next press finds it, and sends nothing yet, since they haven't read to whom.
+    // Allowed on the phone: the next press finds it, and the list comes up, where choosing sends.
     await v.signer(() => void (window.line.allowed = true));
     await pressWords("Send to an agent", BOARD);
-    check("straightVr: allowed there, the next press names who gets it and sends nothing", !!(await until(() => find("Send to: Harbour builder", BOARD), 6000)) && !(await v.asks("agentsSend")).length, await board());
+    check("straightVr: allowed there, the next press brings up who may get it and sends nothing", !!(await until(() => find("Send to Harbour builder", BOARD), 6000)) && !(await v.asks("agentsSend")).length, await board());
     await handsDown();
     await page.waitForTimeout(500);
     await v.shot("straight-vr-ready");
     await v.signer(() => void (window.line.step = "given"));
-    await pressWords("Send to: Harbour builder", BOARD);
+    await pressWords("Send to Harbour builder", BOARD);
     const sent = await until(async () => { const all = await v.asks("agentsSend"); return all.length ? all : null; }, 5000);
     check("straightVr: the press on the name sends it there, once, and the pin goes", sent?.length === 1 && sent[0].to === COMPUTERS[0].sessions[0].id && sent[0].comment.text === "Taller here." && !!(await until(async () => !(await v.comments()).kept.length, 4000)), { sent, kept: (await v.comments()).kept.length });
     v.clean();

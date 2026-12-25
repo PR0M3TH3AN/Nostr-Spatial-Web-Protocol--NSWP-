@@ -828,10 +828,9 @@ export async function addViewControls(
       offer = offerHeadset(
         title(),
         () => {
-          answered();
           const opened = open();
           if (opened.shown) back(opened.gone);
-          else controls.say("Your browser didn't let BitLogin open. Allow this site to open windows, and press again.");
+          else offer?.failed();
         },
         answered,
         { open: true },

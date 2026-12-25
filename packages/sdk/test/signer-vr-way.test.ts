@@ -75,6 +75,26 @@ describe("the VR way", () => {
     expect(await saved).toMatchObject({ name: "notes.txt", size: 3, private: true });
   });
 
+  it("tells whoever drew it how a question they said yes to ended: done, not done, or nothing heard", async () => {
+    const how: unknown[] = [];
+    signer.onAnswered!((a) => how.push(a));
+    const asks = (what: string) => {
+      const done = what === "take" ? signer.walletTake(`cashuB${"a".repeat(40)}`) : signer.saveFile({ name: "a.txt", type: "text/plain", bytes: new Uint8Array([1]) } as never);
+      const asked = last(what === "take" ? "walletTake" : "file-save");
+      say({ t: "confirm", id: asked.id, confirm: C1, what, sats: 21 });
+      vi.advanceTimersByTime(VR_CONFIRM.guardMs);
+      expect(signer.confirm(true)).toBe(true);
+      return { done, id: last("confirmed").id };
+    };
+    say({ t: "file-saved", id: asks("save").id, name: "a.txt", size: 1, private: true });
+    say({ t: "refused", id: asks("save").id, words: "Your files are full." });
+    say({ t: "refused", id: asks("take").id });
+    say({ t: "refused", id: asks("take").id, words: "That token was taken already." });
+    asks("save");
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(how).toEqual([["done", ""], ["refused", "Your files are full."], ["unheard", ""], ["refused", "That token was taken already."], ["unheard", ""]].map(([is, words]) => ({ confirm: C1, is, words })));
+  });
+
   it("takes a no at once, and lets the question go after a minute", async () => {
     const saved = signer.saveFile({ name: "a.txt", type: "text/plain", bytes: new Uint8Array([1]) } as never);
     say({ t: "confirm", id: last("file-save").id, confirm: C1, what: "save" });

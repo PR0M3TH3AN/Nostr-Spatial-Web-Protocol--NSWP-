@@ -83,6 +83,8 @@ export const COMMENT_TOOL_WORDS = {
   onItsWay: (n: number) => `Comments on their way · ${n}`,
   who: "Who gets it?",
   sendTo: (name: string) => `Send to: ${name}`,
+  /** In the list of who gets it: choosing sends. */
+  sendNow: (name: string) => `Send to ${name}`,
   sendingTo: "Sending…",
   others: "Another agent",
   toAgent: "Send to an agent",
@@ -580,7 +582,20 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     sending = false;
     if (gone) return;
     if (found !== "unread") phoneSaid = found === "ask";
+    if (found === "ready") return goOn(hand?.id);
     if (stage === "words") note = found === "ask" ? onPhone() : found === "unread" ? COMMENT_CHOICE_SAYS.unread : bareNow();
+    refresh();
+  };
+  /**
+   * They pressed Send, and may be asked no more: with one session it goes there by itself, with several the list comes
+   * up, where choosing sends. `id`: the comment they pressed it for.
+   */
+  const goOn = (id: string | undefined): void => {
+    if (stage !== "words" || !hand || hand.id !== id || !commentSays(hand)) return refresh();
+    const { targets, chosen } = choice();
+    if (targets.length === 1 && chosen) return void sendStraight();
+    note = bareNow();
+    if (targets.length) [stage, note, page, turned] = ["choose", "", 0, performance.now()];
     refresh();
   };
   /** After a press of theirs: that their list holds no computer, where it holds none. */
@@ -595,12 +610,14 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   /** In a headset, out of VR for a moment for it where its browser shows no window there. On the page, right from the press. */
   const askThem = () => {
     let asked: Promise<boolean> = Promise.resolve(false);
+    const id = hand?.id;
     outOfVr(
       controls,
       () => {
         asked = choice().allow();
         void asked.then((yes) => {
-          if (stage === "words") note = yes ? bareNow() : COMMENT_CHOICE_SAYS.notYes;
+          if (yes) return goOn(id);
+          if (stage === "words") note = COMMENT_CHOICE_SAYS.notYes;
           refresh();
         });
         return { shown: true, gone: asked.then(() => {}) };
@@ -706,7 +723,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
         title: W.who,
         note: targets.length ? "" : state === "unread" ? COMMENT_CHOICE_SAYS.unread : state === "ready" ? choice().nobody : COMMENT_CHOICE_SAYS.looking,
         buttons: [
-          ...targets.slice(at * most, (at + 1) * most).map((t): CommentButton => ({ id: `to:${t.id}`, label: t.name, detail: t.detail, wide: true, on: t.id === chosen?.id })),
+          ...targets.slice(at * most, (at + 1) * most).map((t): CommentButton => ({ id: `to:${t.id}`, label: hand && commentSays(hand) ? W.sendNow(t.name) : t.name, detail: t.detail, wide: true, on: t.id === chosen?.id })),
           ...(pages > 1 ? [{ id: "next", label: `More (${at + 1} of ${pages})`, icon: "look", wide: true } satisfies CommentButton] : []),
           { id: "leave", label: W.leave, icon: "chat", careful: true, off: sending },
           { id: "back", label: "Back", icon: "rewind" },
@@ -757,16 +774,19 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   };
   const pressed = (id: string): void => {
     if (stage === "off") return;
-    if (tooSoon() && (id === "send" || id === "leave" || id === "away" || (stage === "thrown" && id === "close"))) return;
+    if (tooSoon() && (id === "send" || id.startsWith("to:") || id === "leave" || id === "away" || (stage === "thrown" && id === "close"))) return;
     if (id.startsWith("to:")) {
+      if (sending) return;
       choice().choose(id.slice(3));
       [stage, note] = ["words", ""];
+      // Choosing is sending, where there is something to send and that session is still there.
+      if (hand && commentSays(hand) && choice().chosen?.id === id.slice(3)) return void sendStraight();
     } else if (id === "choose" || id === "pick") {
       settleWords();
       wordsMade?.stop();
       [stage, note, page] = ["choose", "", 0];
       void lookNow();
-    } else if (id === "next") page++;
+    } else if (id === "next") [page, turned] = [page + 1, performance.now()];
     else if (id === "back") [stage, note] = ["words", ""];
     else if (id === "look-again") {
       note = "";

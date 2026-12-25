@@ -748,7 +748,7 @@ function signInByPhone(controls: Controls, signer: WorldSigner, opts: { presenti
     () => {
       const phone = signer.signInFromPhone();
       void phone.done.then((signedIn) => signedIn && !justCarriedOut(controls) && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
-      if (!phone.opened && !opts.presenting?.()) controls.say(`Your browser didn't let ${signer.host ?? "your sign-in address"}'s page open. Allow pop-ups for this site and press this again.`);
+      if (!phone.opened && !opts.presenting?.()) sayOfWindow(controls, `Your browser held ${signer.host ?? "your sign-in address"}'s page back. Allow windows for this site.`);
       return { shown: phone.opened, gone: phone.done.then(() => undefined) };
     },
     "phone",

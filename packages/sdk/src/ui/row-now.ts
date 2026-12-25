@@ -266,7 +266,7 @@ export function createRowsNow(changed: () => void, tellThem: (words: string) => 
       return {
         working: (words, small) => tell({ is: "working", words, ...(small ? { small } : {}), buttons: [] }, words, ROW_WORKS_MS),
         done: (words, said = words) => tell({ is: "done", words, buttons: [] }, said, ROW_DONE_MS),
-        no: (words, small) => tell({ is: "no", words, ...(small ? { small } : {}), buttons: [] }, both(words, small), ROW_DONE_MS),
+        no: (words, small) => tell({ is: "no", words, ...(small ? { small } : {}), buttons: [] }, words, ROW_DONE_MS),
         failed: (small, again, said) => tell({ is: "failed", words: "That didn't work.", small, buttons: [ok, ...(again ? [button(id, "Try again", again, true)] : [])] }, said ?? both("That didn't work.", small)),
         unknown: (small, look, said) => tell({ is: "unknown", words: "We don't know yet.", small, buttons: [ok, button(id, "Look again", look, true)] }, said ?? both("We don't know yet.", small)),
         clear: () => drop(id),

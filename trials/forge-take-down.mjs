@@ -123,6 +123,8 @@ async function visit(what, browser) {
   const answer = async (id) => {
     if (!kept.vr) return;
     await until(() => ev((id) => window.__nswpTest.controls.view().sections.some((s) => s.items.some((i) => i.id === id)), "bitlogin-asks-yes"));
+    // A yes isn't taken in the question's first 0.9 seconds, nor in the first of coming into sight.
+    await page.waitForTimeout(1200);
     await picture("bitlogin");
     await run(id);
   };

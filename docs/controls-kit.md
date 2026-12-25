@@ -1351,7 +1351,9 @@ the words on the sheet (a second press puts the comment away until they leave), 
 
 **Straight to a session.** Where the visitor's sign-in address offers it to your world's address, the button reads
 **Send to: <session>**, with the one used last first and the others behind the button beside it. BitLogin asks them once
-whether your world may, on its own page; in a headset without windows they can say yes on their phone, under Sites you allowed. A comment that was
+whether your world may, on its own page; in a headset without windows they can say yes on their phone, under Sites you allowed. Their yes
+given, the comment they pressed Send for goes by itself where they have one session. With several the list comes up, and choosing sends:
+**Send to Builder**. A comment that was
 sent keeps its pin until the session has it, and a press on the pin says where it stands. BitLogin's list holds
 the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhere else, and inside BitPortal's frame, the card is as described above.
 
@@ -1646,6 +1648,46 @@ own, do the same: say "Not paid." only of `{ is: "declined" }`, ask
 `later` brings an answer. A paid gate says how it stands with
 `gate.closedBuy`; at "unknown", `gate.buy()` only looks. A window that reads closed from
 the start is taken to be shown some other way, and is waited for as before.
+
+**A row that waits says so itself** (after kit 0.183.0). A press that needs the visitor's sign-in address used to leave its row
+as it was, with a line in the strip that went away. Now the row they pressed shows how it stands, in its own place and height, flat
+and in a headset:
+
+| The row says | When | Its buttons |
+|---|---|---|
+| "BitLogin is asking" | Its window is up | Show it (not in VR) |
+| "Following Ada…", "Checking whether anything was paid…" | It is being done, or looked for | |
+| ✓ "You follow Ada." | Done. Four seconds, then the row as it now is | |
+| "Not paid." | By the sign-in address's own word. Four seconds | |
+| "That didn't work." and why | Certain that nothing was done. Stays until they press | OK, Try again |
+| "We don't know yet." and what may have happened | Stays until they press | OK, Look again |
+| Its own words, "The browser held the window back." | The browser opened no window | Open BitLogin |
+
+Buttons that come up under a finger are faded for 0.9 seconds and take no press; where the list moved, nothing in it does. A
+payment never says "That didn't work". With the menu away, or on another tab, the strip says it, with the same button. The kit's
+rows for following, tips, the Bag and a paid door do all of it. "Asking" and "held back" come by themselves for a row of yours. For what came of it:
+
+```js
+import { rowHere } from "nswp-sdk/ui";
+
+controls.add({ id: "join-guild", section: "guild", label: "Join the guild", act: async () => {
+  const row = rowHere(controls);                         // as the press runs, before anything is awaited
+  row.working("Joining…");
+  const joined = await join();
+  if (joined.ok) controls.say(row.done("You're in."));
+  else controls.say(row.failed("Nothing was changed.", () => controls.run("join-guild")));
+} });
+```
+
+Each gives back what is still to be said: "" where the row is in sight, else the words, for `say`. `rowHere(controls, id, still)`
+names another row, for one that goes as it is pressed, and says when it is no longer about the same thing (another person
+chosen). A client that draws the menu shows the words as the row's label.
+
+**A question of BitLogin's in the menu has the same states** (`addVrWayControls`). The answer shows at once ("Allowing…"), then
+a tick for two seconds, three for a payment, and the menu is back on the tab and at the row they pressed. A failure, and "We don't know yet", stay until they
+press. Closing the menu on a question is a no; after a yes it only puts the menu away. In a headset the question comes where
+their menu is, or waits at the wrist with the line "BitLogin is asking. Look at your wrist."; an arm that goes down answers nothing. A
+long Allow shows three plain lines and everything sensitive, with the rest behind "More info".
 
 A tab of yours that says to sign in can have the same press right there:
 `controls.add(signInHere(controls, "my-tab"))` (from `nswp-sdk/ui`), before

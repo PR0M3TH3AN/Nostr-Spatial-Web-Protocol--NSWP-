@@ -1347,7 +1347,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     } catch {
       win = null;
     }
-    if (!win) return nothing;
+    if (!win) return askWindowHeld(askedName(new URL(windowAt).host)), nothing;
     const opened = win;
     beginSignIn(opened);
     const done = new Promise<boolean>((answer) => {

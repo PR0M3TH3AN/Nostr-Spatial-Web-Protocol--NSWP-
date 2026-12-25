@@ -10,7 +10,7 @@ export function rowHere(controls: Controls, as?: string, still?: () => boolean):
   const rows = controlsOf(controls).rowsNow;
   if (rows) return rows.here(as, still);
   const both = (words: string, small = "") => [words, small].filter(Boolean).join(" ");
-  return { working: (words) => words, done: (words, said = words) => said, no: both, failed: (small, _again, said) => said ?? both("That didn't work.", small), unknown: (small, _look, said) => said ?? both("We don't know yet.", small), clear: () => {} };
+  return { working: (words) => words, done: (words, said = words) => said, no: (words) => words, failed: (small, _again, said) => said ?? both("That didn't work.", small), unknown: (small, _look, said) => said ?? both("We don't know yet.", small), clear: () => {} };
 }
 
 /**

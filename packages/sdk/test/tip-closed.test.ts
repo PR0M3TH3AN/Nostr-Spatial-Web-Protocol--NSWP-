@@ -42,7 +42,7 @@ afterEach(() => vi.useRealTimers());
 afterAll(() => vi.unstubAllGlobals());
 
 describe("a tip whose window was closed with nothing said", () => {
-  const UNKNOWN = "We don't know yet whether your 21 sats went to this world. Look again";
+  const UNKNOWN = "We don't know yet. Your 21 sats may have gone. Look again";
   const checking = async (later: Promise<PayAnswer>) => {
     answer = { is: "unanswered", later };
     const w = world();
@@ -67,9 +67,10 @@ describe("a tip whose window was closed with nothing said", () => {
     expect([w.said.at(-1), tip.mock.calls.length]).toEqual([CHECKING_PAID, 1]);
     hear({ is: "declined" });
     await settle();
-    expect([w.said.at(-1), w.row("world-tip")!.label]).toEqual(["Not paid.", "Tip this world"]);
+    expect([w.said.at(-1), w.row("world-tip")!.now]).toMatchObject(["Not paid.", { is: "no", words: "Not paid.", small: "21 sats to this world" }]);
     await vi.advanceTimersByTimeAsync(CLOSED_WORD_MS);
-    expect(w.said.at(-1)).toBe("Not paid.");
+    await vi.advanceTimersByTimeAsync(1100);
+    expect([w.said.at(-1), w.row("world-tip")!.label]).toEqual(["Not paid.", "Tip this world"]);
   });
 
   it("a plain no is no word: it stays unknown", async () => {

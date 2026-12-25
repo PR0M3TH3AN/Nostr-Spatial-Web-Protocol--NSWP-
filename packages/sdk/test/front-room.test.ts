@@ -395,7 +395,7 @@ describe("the one control", () => {
       await pass(3000);
       await pass(0);
       expect([c.said.at(-1), gate.closedBuy, gate.open]).toEqual([UNKNOWN, "unknown", false]);
-      expect([row()!.label, row()!.short]).toEqual(["We don't know yet whether An hour here is paid. Look again", "Look again"]);
+      expect([row()!.label, row()!.short]).toEqual(["We don't know yet. Your 500 sats may have gone. Look again", "Look again"]);
       if (how === "heard") hear({ is: "bought", event: receipt(), delivery: null, proof: null });
       else {
         if (how === "held") signer.holds[HOUR] = receipt();

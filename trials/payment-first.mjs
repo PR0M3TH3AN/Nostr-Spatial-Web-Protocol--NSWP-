@@ -2,7 +2,7 @@
 // Grove tips the world: the sign-in address's window opens. With it open they press "Switch account": nothing loads
 // over it, no second window opens, and the world says to finish the payment first. It is answered, and they are told.
 // Then a second tip, and its window is closed: within a second or so the world says that it is checking, and with no
-// word that it isn't known yet; the row says "Look again" and offers no amount, "Switch account" opens at once, and the tip's answer is still heard. Then a third,
+// word that it isn't known yet, on the row itself (ui/row-now.ts); it offers "Look again" and no amount, "Switch account" opens at once, and the tip's answer is still heard. Then a third,
 // closed too: "Look again" says where to look, and only then an amount is offered again.
 //
 // What is real: this checkout's own build of the Grove, in a real Chrome, pressed with the mouse, and its windows.
@@ -102,7 +102,9 @@ try {
     }, id);
     if (!at) return false;
     await page.waitForTimeout(300);
-    const row = page.locator("nswp-hud").getByRole("button", { name: at.label }).first();
+    // A row that says how it stands has its buttons in it (ui/row-now.ts): the main one is what a press on it does.
+    const own = page.locator("nswp-hud").locator(`[data-row="${id}"].now button.main`);
+    const row = (await own.count()) ? own.first() : page.locator("nswp-hud").getByRole("button", { name: at.label }).first();
     await row.scrollIntoViewIfNeeded({ timeout: 4000 });
     const box = await row.boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -127,28 +129,33 @@ try {
   check("the line is said once, and nothing of a window that couldn't open", said.filter((t) => t === FIRST).length === 1 && !said.some((t) => /pop-ups|couldn't be shown/.test(t)), said);
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "payment-first.png") });
   await signerFrame().evaluate(() => window.paid());
-  const went = () => said.filter((t) => t.startsWith("21 sats went to")).length;
-  check("the payment is answered, and they are told", await until(() => went() === 1, 3000), said);
+  /** What the tip's row says of itself, or "". The menu's line has it only while that row is out of sight. */
+  const says = () => page.evaluate(() => { const n = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "world-tip")?.now; return n ? [n.words, n.small].filter(Boolean).join(" ") : ""; });
+  const went = async () => said.some((t) => t.startsWith("21 sats went to")) || (await says()).startsWith("21 sats went to");
+  check("the payment is answered, and they are told", await until(went, 3000), { said, row: await says() });
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "payment-paid.png") });
   await windows()[0]?.close();
+  await page.waitForTimeout(4500);
+  said.length = 0;
 
   await signerFrame().evaluate(() => (window.tip = null));
   check("a second tip opens its window", (await tip()) && (await until(() => loaded === 2, 3000)), { loaded, windows: windows().length });
   // The window is looked at every 0.4 s, not in its first second, and an answer on its way has half a second more.
   await page.waitForTimeout(1200);
-  const unknown = () => said.filter((t) => t.startsWith("We don't know yet. If you pressed Pay, your 21 sats may have gone.")).length;
+  const unknown = async () => (await says()) === "We don't know yet. Your 21 sats may have gone.";
   const label = () => page.evaluate(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "world-tip")?.label);
   const closedAt = Date.now();
   await windows()[0]?.close();
-  check("its window closed: said at once that it is being checked", (await until(() => said.includes("Checking whether anything was paid…"), 5000)) && Date.now() - closedAt < 1700, { ms: Date.now() - closedAt, said });
-  check("and with no word, that it isn't known", await until(() => unknown() === 1, 5000), said);
-  check("the row offers Look again, and no amount", /^We don't know yet whether your 21 sats went to .+\. Look again$/.test(await label()) && !(await ids()).some((i) => /^world-tip-/.test(i)), { label: await label(), ids: (await ids()).filter((i) => /tip/.test(i)) });
+  check("its window closed: said at once that it is being checked", (await until(async () => (await says()).startsWith("Checking whether anything was paid…"), 5000)) && Date.now() - closedAt < 1700, { ms: Date.now() - closedAt, said, row: await says() });
+  check("and with no word, that it isn't known", await until(unknown, 5000), { said, row: await says() });
+  check("the row offers Look again, and no amount", /^We don't know yet\. Your 21 sats may have gone\. Look again$/.test(await label()) && !(await ids()).some((i) => /^world-tip-/.test(i)), { label: await label(), ids: (await ids()).filter((i) => /tip/.test(i)) });
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "payment-closed.png") });
   await until(() => windows().length === 0, 3000);
   await press("switch-account");
   check("its window closed: Switch account opens at once", await until(() => loaded === 3 && windows().length === 1, 3000), { loaded, windows: windows().length, said });
   await signerFrame().evaluate(() => window.paid());
-  check("and the tip's answer is still heard", await until(() => went() === 2, 3000), said);
-  check("and nothing is left to look for", /^Tip /.test(await label()), await label());
+  check("and the tip's answer is still heard", await until(went, 3000), { said, row: await says() });
+  check("and nothing is left to look for", await until(async () => /^Tip /.test(await label()), 6000), await label());
   await windows()[0]?.close();
   await until(() => windows().length === 0, 3000);
 
@@ -156,7 +163,7 @@ try {
   check("a third tip opens its window", await tip(), { loaded, windows: windows().length });
   await page.waitForTimeout(1200);
   await windows()[0]?.close();
-  check("closed too: not known", await until(() => unknown() === 2, 8000), said);
+  check("closed too: not known", await until(unknown, 8000), { said, row: await says() });
   await press("world-tip");
   check("Look again says where to look", await until(() => said.some((t) => /^Look in your wallet at .+: it shows whether the tip went\.$/.test(t)), 3000), said);
   await press("world-tip");
@@ -168,7 +175,7 @@ try {
   await page.waitForTimeout(1200);
   await windows()[0]?.close();
   await signerFrame().evaluate(() => window.declined());
-  check("closed, and its word is no: Not paid", await until(() => said.at(-1) === "Not paid.", 3000), said);
+  check("closed, and its word is no: Not paid", await until(async () => (await says()).startsWith("Not paid. 21 sats to "), 3000), { said, row: await says() });
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();
