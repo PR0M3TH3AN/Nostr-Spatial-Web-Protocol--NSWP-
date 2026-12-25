@@ -32,6 +32,7 @@ import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { openForgePage, opening } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
+import { keepWorlds } from "./keep-it.js";
 import { mapLabel, ourMaps, startMap } from "./map-label.js";
 import { short } from "./test-readout.js";
 
@@ -549,4 +550,5 @@ void startWorld({
 
 // startWorld has now configured the trusted signer. Start the account check
 // while the terrain loads, before the first toolbar frame.
+if (!visiting) keepWorlds(() => !!forge?.keptHere, () => !!forge?.inXR);
 if (!visiting && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);

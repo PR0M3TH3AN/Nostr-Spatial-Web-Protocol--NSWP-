@@ -34,6 +34,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   while the picture is dark, and never afterwards. Not yet tried on a Quest.
 - **Forge: signing in after you've built something no longer brings up the welcome card.** It waits for your next visit. The same goes for whoever has worlds
   from before.
+- **Forge: it asks the browser to keep what you built** (`sites/forge/src/keep-it.ts`). A world that isn't in an account lives in this browser alone, and a browser
+  may clear a site's data when the disk runs full. At the first press after something is kept, the Forge asks it once not to. Some browsers put that question
+  to you, and your answer is final. Others decide by themselves; one that says no is asked again at your next visit. Never in VR, and nothing else
+  changes with the answer: a world that has to last still belongs in your account.
 
 ## 0.183.0
 

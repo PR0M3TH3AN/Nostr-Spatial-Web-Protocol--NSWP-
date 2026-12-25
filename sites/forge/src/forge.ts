@@ -351,6 +351,11 @@ export class Forge {
   private get hand() {
     return this.elevation.hand ?? this.pen.hand ?? this.building ?? this.stroke?.hand;
   }
+  /** Something somebody built is kept on this device: the drawing in front of them, or a world on their shelf. */
+  get keptHere(): boolean {
+    const r = this.recipe(), shelf = device.getItem(this.prefix + "library");
+    return this.displayed.saved && (r.edits.length > 0 || !!r.studio) || !!shelf && shelf.length > 2;
+  }
   get editing() {
     return this.elevation.paintingRegion || !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
   }
