@@ -646,7 +646,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   return () => {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
-    const browsing = worlds.update(covered || greeting);
+    const browsing = worlds.update(covered, greeting);
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     const hidden = covered || browsing || greeting || (inspecting && !wide.matches);
     const showAxes = !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&

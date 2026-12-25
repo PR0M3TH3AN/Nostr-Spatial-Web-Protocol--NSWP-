@@ -71,7 +71,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   };
   let dirty = true,
     previous = "",
-    rows = "";
+    rows = "", waiting = false;
   function render() {
     const section = c.view().sections.find((s) => s.id === "my-worlds");
     if (!section) return;
@@ -177,13 +177,15 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
             thumb.style.objectFit="contain";
           }
           thumb.getContext("2d")?.drawImage(pic, 0, 0, thumb.width, thumb.height);
+          // One of those from before the sign-in that stays behind.
+          if (row.id.startsWith("fg-before-") && row.mark === "close") b.style.opacity = ".5";
           if(row.id==="fg-terrain-preview")watchRelief(thumb,row);
           b.append(thumb);
         }
       }
       if (b.className === "world") {
         const title = document.createElement("span");
-        const split = row.id.startsWith("fg-tile-") ? row.label.lastIndexOf(" · ") : -1;
+        const split = /^fg-(tile|before)-/.test(row.id) ? row.label.lastIndexOf(" · ") : -1;
         title.textContent = whole(split < 0 ? row.label : row.label.slice(0,split));
         if(split >= 0) {
           const date = document.createElement("small");
@@ -243,13 +245,18 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   return {
     dismiss,
     open() {
+      waiting = false;
       host.hidden = false;
       workspace.hidden = true;
       previous = "";
       render();
     },
-    update(covered: boolean) {
-      if (covered) host.hidden = true;
+    /** `greeting`: the welcome card lies over it, as when they sign in from here. It is there again afterwards. */
+    update(covered: boolean, greeting = false) {
+      if (greeting && !covered && !host.hidden) waiting = true;
+      if (covered || greeting) host.hidden = true;
+      if (covered) waiting = false;
+      if (waiting && !greeting) this.open();
       update();
       return !host.hidden;
     },

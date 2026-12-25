@@ -9,6 +9,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   make room now holds for the size BitRelay named then. In less room, for example after a plan has ended, nothing more goes for lack of room, and the page
   says after a save that this version is on your other relays, but not on BitRelay. Agreeing before the account is full covers only versions beyond the usual
   ones; the earlier days are asked about once it is. Where letting versions go hasn't made enough room, it says that, and no longer that the next save takes their place.
+- **Forge: worlds you made before signing in can come along to your account.** My Worlds says how many there are on this device. **Save them to your account…**
+  shows them with name and picture, a press leaves one out, and nothing goes up before you say so. The world that is open keeps its name, and **Save to account** goes
+  on with it. **Not now** leaves a quiet row. What you had stays on the device.
+- **Forge: a save right after opening a world goes through**, also when the world's save before that was just reaching the account.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.
