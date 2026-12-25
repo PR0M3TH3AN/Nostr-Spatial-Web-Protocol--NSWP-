@@ -1,5 +1,6 @@
 import type { forgeWelcome } from "./welcome.js";
-import { fullscreenState } from "nswp-sdk/three";
+import { currentForm, fullscreenState } from "nswp-sdk/three";
+import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
 import { chosen } from "./delete-chosen.js";
@@ -613,7 +614,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   document.body.append(host);
   let busy = false;
   let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget;
-  let previousArrival = f.arrival;
+  let previousArrival = f.arrival, justArrived = false;
   c.subscribe(() => { dirty = true; });
   return () => {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
@@ -642,6 +643,11 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     }
     if (previousArrival !== f.arrival) {
       previousArrival = f.arrival;
+      dirty = true;
+    }
+    const fresh = f.exploring && performance.now() - f.arrivedAt < WALK_WORDS_MS;
+    if (justArrived !== fresh) {
+      justArrived = fresh;
       dirty = true;
     }
 
@@ -729,8 +735,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     legend.hidden = mode !== "wire" || !!f.bench?.active;
     release.setAttribute("aria-pressed",String(idle));
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
-    const tool = b.tool ?? f.mode;
-    const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : "Escape or F2 to return.") : f.placing?"Click to place a copy · Esc to finish" :
+    const tool = b.tool ?? f.mode, touch = currentForm() === "touch";
+    const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
       f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
       f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
       f.pen.enabled ? "Tap a spot or drag to draw · Say what should change in Comments" :

@@ -75,6 +75,7 @@ import { outside, validateClearance } from "./voxel/architecture.js";
 import { studio, layout, type Block, stairCount, type Studio } from "./voxel/studio.js";
 import { checkArrival, withinWalkArea, defaultEntrance, entrance, type Spawn, type ArrivalCheck } from "./entities.js";
 import { ArrivalMarkers } from "./markers.js";
+import { facing, lastBuilt, LOOK_MS, standAt } from "./arriving.js";
 import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
@@ -363,6 +364,8 @@ export class Forge {
   private cursor = 0;
   readonly view = new Overview(this.group);
   private switching = false;
+  /** Whether they have worlds, from this device or their account; nothing while that is being looked up (worlds.ts). */
+  hasWorlds?: () => boolean | undefined;
   prepareRefresh?: () => Promise<boolean>;
   refreshSafe?: () => boolean;
   /** Leaving the page now would lose something (leaving.ts). My Worlds knows; a page without it keeps nothing. */
@@ -415,6 +418,7 @@ export class Forge {
     if(on&&!this.ready)return this.refuse("Finish editing before exploring.");
     this.resetMotion();
     this.exploring = on;
+    if (on) this.arrivedAt = performance.now();
     this.setMode("off");
     if(on)this.jobs.forget();
     if(returning){
@@ -424,7 +428,7 @@ export class Forge {
     }
     if (on) this.issues.stopSharing?.();
     if (on && this.view.active) {
-      this.toggleView(false);
+      this.toggleView(false, undefined, true);
       if (!this.switching && this.view.active) { this.exploring = false; this.setMode("off"); }
     }
     this.kit.controls.add();
@@ -2635,7 +2639,7 @@ export class Forge {
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
-        if (!resizing) { this.changes.length = 0; this.cursor = 0; }
+        if (!resizing) { this.changes.length = 0; this.cursor = 0; this.openedWith = r.edits.length; this.lookedAt = undefined; }
         this.blockout.pick = null;
         this.blockout.pickedRock=undefined;
         this.blockout.chosenWater=undefined;
@@ -3195,7 +3199,49 @@ export class Forge {
     return aim(null);
   }
 
-  toggleView(fit = false, point?: THREE.Vector3) {
+  /** How many strokes this world was opened with: what came after was made in this visit. */
+  private openedWith = 0;
+  /** What they last came down to look at. */
+  private lookedAt?: string;
+  /** When they last came down to explore. */
+  arrivedAt = -Infinity;
+  /** Whether anything was built in this visit. */
+  get worked() { return this.changes.length > 0 || this.strokes > this.openedWith; }
+  /** Where Explore puts them down (arriving.ts), or nothing where there is no ground at all. */
+  private arriveBy(h: THREE.Vector3, explore: boolean) {
+    const r = this.recipe(), high = r.boundsMm[4] / 1000, head = this.lastHead?.y ?? 1.6;
+    const last = explore ? lastBuilt(r, this.changes.slice(0, this.cursor), this.openedWith) : undefined;
+    const built = last && last.mark !== this.lookedAt ? last : undefined;
+    const look = (x: number, z: number) => {
+      if (this.stream && !this.stream.covered(x, z)) return { y: 0, good: 0 as const };
+      // Where they stood before, also under a roof or in a cave; else from above.
+      const same = !built && x === h.x && z === h.z ? this.footing(r, x, z, this.groundOffset + 0.4) : null;
+      const clear = (y: number) => y > r.boundsMm[1] / 1000 && (!this.woods || this.woods.every((g) => g.clear(x, y, z, head))) &&
+        this.blockout.planting.clear(x, y, z, head) && this.fx.clear(x, y, z, head) && this.volumes.clear(x, y, z, head) &&
+        this.displays.clear(x, y, z, head) && this.blockout.bodyClear(x, y, z, head) && this.eyeClear(r, x, y + head, z);
+      if (same !== null && Math.abs(same - this.groundOffset) < 0.05 && clear(same)) return { y: same, good: 2 as const };
+      const y = this.footing(r, x, z, high);
+      if (y === null || !clear(y)) return { y: 0, good: 0 as const };
+      const level = ([[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]] as const).every(([dx, dz]) => {
+        const beside = this.footing(r, x + dx, z + dz, y + 0.5);
+        return beside !== null && Math.abs(beside - y) <= 0.45;
+      });
+      const soil = this.blockout.soil?.(x * 1000, z * 1000) ?? NaN, water = waterHeight(this.blockout.plan, x * 1000, z * 1000);
+      // Not on a roof, not in the water, and with nothing between them and what they came to see.
+      const open = !(Math.abs(soil / 1000 - y) > 0.6) && water / 1000 < y + 0.3;
+      const sees = !built || [0.25, 0.5, 0.75].every((part) => {
+        const far = Math.hypot(x - built.x, z - built.z), way = part * Math.max(0, 1 - built.reach / far);
+        const u = x + (built.x - x) * way, v = z + (built.z - z) * way;
+        return this.sample(r, Math.round(u * 1000), Math.round((y + head) * 1000), Math.round(v * 1000)) >= 0 && this.blockout.clear(u, y + head - 0.1, v, 0);
+      });
+      return { y, good: level && open && sees && withinWalkArea(x * 1000, z * 1000, r.boundsMm[3]) ? 2 as const : 1 as const };
+    };
+    const at = standAt(h, built, r.boundsMm[3] / 1000 - 0.6, look, this.inXR ? LOOK_MS.headset : LOOK_MS.page);
+    if (at && last) this.lookedAt = last.mark;
+    return at && { ...at, moved: at.x !== h.x || at.z !== h.z, yaw: built && facing(at, built) };
+  }
+
+  toggleView(fit = false, point?: THREE.Vector3, explore = false) {
     if(this.stream&&!this.stream.editing)return this.editStream?.();
     this.closeStudio();
     if (!this.camera || !this.ready) return this.refuse("Wait for the ground to finish.");
@@ -3203,7 +3249,9 @@ export class Forge {
     if (!enter && this.team?.active) return this.refuse("End co-op to walk the landscape.");
     const h = point ?? this.lastHead;
     let level = this.groundOffset;
-    if (!enter && h) {
+    const by = !enter && h && !point ? this.arriveBy(h, explore) : undefined;
+    if (by) level = by.y;
+    else if (!enter && h) {
       const r = this.recipe(),
         from = point ? point.y + 0.4 : r.boundsMm[4] / 1000;
       const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
@@ -3228,7 +3276,7 @@ export class Forge {
             return nearby === null || Math.abs(nearby - y) > 0.45;
           }))
       )
-        return this.refuse("Choose open, level ground inside the walking area.");
+        return this.refuse(point ? "Choose open, level ground inside the walking area." : "There is no ground to stand on here.");
       level = y;
     }
     this.switching = true;
@@ -3256,7 +3304,7 @@ export class Forge {
       this.note();
       this.kit.controls.add();
     };
-    if (this.kit.editView) this.kit.editView(change, point ? [point.x, point.z] : undefined);
+    if (this.kit.editView) this.kit.editView(change, point ? [point.x, point.z] : by?.moved || by?.yaw !== undefined ? [by.x, by.z] : undefined, by?.yaw);
     else change();
   }
   private markers?: ArrivalMarkers;

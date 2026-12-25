@@ -28,6 +28,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge, in a headset: a press just beside the map still draws** (`sites/forge/src/late-press.ts`). The line begins where the ray first lands on the map, if the
   trigger is still held and went in less than a second before. "Point at the ground to sculpt it" comes only if it never lands. A press that crossed a
   menu begins nothing, and a sign, a light or a model still needs a press on the map itself. Not yet tried on a Quest.
+- **Forge: Explore puts you in front of what you built last.** A few steps back from it, facing it, on the nearest free ground. If you've built nothing new, you
+  stand where you stood before. It used to refuse where something had been built over that place, and could leave you with your face to a wall. For ten
+  seconds a line says how to walk on the device you have, and on a phone it no longer names keys (`sites/forge/src/arriving.ts`). In a headset you're turned
+  while the picture is dark, and never afterwards. Not yet tried on a Quest.
+- **Forge: signing in after you've built something no longer brings up the welcome card.** It waits for your next visit. The same goes for whoever has worlds
+  from before.
 
 ## 0.183.0
 
