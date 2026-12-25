@@ -1,7 +1,7 @@
-import { footprint, pondCells } from "./pond.js";
+import { footprint, pondBounds, pondCells } from "./pond.js";
 import type { Recipe } from "./recipe.js";
 import type { Mark } from "./studio.js";
-import { widening, widest } from "./mouths.js";
+import { lengths, widening, widest } from "./mouths.js";
 export const channel = (m: Mark) => m.points.length>0 && (m.kind === "pond" || (m.kind === "river" && !m.falls?.layer));
 export const channels = (r: Recipe) => r.studio?.marks?.filter(channel) ?? [];
 // A peer can undo the last sculpt after another peer painted water.
@@ -56,18 +56,25 @@ export function needsBanks(r: Recipe, marks: Mark[]) {
 // ordered drains, sea, base height, world extent and bank allocation affect
 // rasterization. Reapply all bank edits to a copy, including on Undo.
 export class BasinCache {
-  private previous?: { signature: string; plan: Plan };
+  private previous?: { signature: string; plan: Plan; texts?: Map<number, string> };
+  /** The same pages with the strokes over them, by what each was made from. Only the last world's. */
+  sculpted?: Map<number, { bed: Plan; text: string; page: Plan }>;
+  /** Whether the last bed was small enough to keep. */
+  get keeps() { return !!this.previous; }
   read(r: Recipe) {
     const marks = channels(r);
     if (!marks.length) {
-      this.previous = undefined;
+      this.previous = this.sculpted = undefined;
       return null;
     }
     const signature = JSON.stringify([r.boundsMm, r.seed, r.terrain, needsBanks(r, marks),
       r.studio?.sea, r.studio?.marks?.filter(m => channel(m) || m.kind === "drain")]);
     if (this.previous?.signature === signature) return this.previous.plan;
+    const was = this.previous;
     this.previous = undefined;
-    const plan = basin(r)!;
+    // A stroke across a stream moves the reach below it, and nothing else: the other pages stay as they are.
+    const texts = r.boundsMm[3] === 320000 ? pageTexts(r) : undefined;
+    const plan = basin(r, was?.texts && texts && ((key) => was.texts!.get(key) === texts.get(key) ? was.plan.pages?.get(key) : undefined))!;
     // The open recipe already holds its own bed, so keeping it here costs
     // little and saves cutting every stream again for each preview of a
     // stroke. Only a very wet map should not pin a second set of pages:
@@ -76,14 +83,15 @@ export class BasinCache {
     for (const p of plan.pages?.values() ?? [plan]) {
       bytes += p.cut.byteLength + (p.fill?.byteLength ?? 0) + (p.banks?.byteLength ?? 0) + (p.rim?.byteLength ?? 0);
     }
-    if (bytes <= 16 * 1024 * 1024) this.previous = { signature, plan };
+    if (bytes <= 16 * 1024 * 1024) this.previous = { signature, plan, texts };
+    else this.sculpted = undefined;
     return plan;
   }
 }
 
 // A channel is an implicit subtraction from terrain. Compute its target
 // bed once per horizontal sample, never once per voxel or per frame.
-export function basin(r: Recipe) {
+export function basin(r: Recipe, kept?: (key: number) => Plan | undefined) {
   const prior = cache.get(r);
   if (prior !== undefined) return prior;
   const marks = resolveMouths(channels(r),r.studio?.sea);
@@ -95,7 +103,7 @@ export function basin(r: Recipe) {
     // Retain a 32 m patch only where a bed is actually cut. The halo
     // covers all three blend passes, neighbouring water and interpolation.
     // Resolve mouths once and preserve stroke ids across all windows.
-    const plan=pageIndex(new Map([...bedPages(r,marks)].map(key=>[key,bedPage(r,marks,key)])));
+    const plan=pageIndex(new Map([...bedPages(r,marks)].map(key=>[key,kept?.(key)??bedPage(r,marks,key)])));
     cache.set(r,plan);
     return plan;
   }
@@ -146,6 +154,40 @@ export const pageBox=(key:number)=>{
   const x=pageOrigin(key%20), z=pageOrigin(Math.floor(key/20));
   return [x,z,x+144*cell,z+144*cell] as const;
 };
+/**
+ * What each page's bed is made from, as a text: the pieces of the streams, lakes and drains that reach it, in their order,
+ * and what holds for all of them. Two pages with the same text are the same bed to the last bit. So whatever `raster`,
+ * `contain` or the water's own field comes to read has to be in here too.
+ */
+function pageTexts(r:Recipe) {
+  const all=resolveMouths(r.studio?.marks?.filter(m=>m.points.length) ?? [],r.studio?.sea).filter(m=>channel(m)||m.kind==="drain");
+  const beds=all.filter(channel), base=r.terrain.baseMm, texts=new Map<number,string>();
+  const world=JSON.stringify([r.seed,r.terrain,r.boundsMm,r.studio?.sea,needsBanks(r,beds),beds.some(supported),beds.some(steepBank),all.some(m=>m.kind==="pond")]);
+  // A page's halo is up to 4 m wide.
+  const page=(v:number)=>Math.max(0,Math.min(19,Math.floor((v+320000)/32000)));
+  let bed=0;
+  for(const m of all){
+    const {points,flare,...rest}=m, along=flare&&lengths(points), reach=m.radius*widest(m)+blendReach(m,base)+cell+4000;
+    // The number a bank remembers its stream by, and what is asked of a stream as a whole.
+    const head="\n"+JSON.stringify([m.kind==="drain"?0:++bed,rest,flare,steepBank(m),blendReach(m,base)]), seen=new Set<number>();
+    const add=(from:readonly number[],to:readonly number[],text:string)=>{
+      for(let j=page(Math.min(from[1],to[1])-reach);j<=page(Math.max(from[1],to[1])+reach);j++)
+        for(let i=page(Math.min(from[0],to[0])-reach);i<=page(Math.max(from[0],to[0])+reach);i++){
+          const key=i+j*20;
+          texts.set(key,(texts.get(key)??world)+(seen.has(key)?"":head)+text);
+          seen.add(key);
+        }
+    };
+    if(m.enclosed){
+      const [x,z,u,v]=pondBounds(points);
+      add([x,z],[u,v],JSON.stringify(points));
+    }else for(let i=points.length>1?1:0;i<points.length;i++){
+      const a=points[Math.max(0,i-1)],b=points[i];
+      add(a,b,";"+a+","+b+(along?","+along[Math.max(0,i-1)]+","+along[i]:""));
+    }
+  }
+  return texts;
+}
 /** One page alone. No page reads another, so a preview can cut just the ones it shows. */
 export const bedPage=(r:Recipe,marks:Mark[],key:number)=>
   raster(r,marks,pageOrigin(key%20),pageOrigin(Math.floor(key/20)),145);

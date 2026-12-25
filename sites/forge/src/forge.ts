@@ -7,7 +7,11 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
-import { begunAt, writeDrawing } from "./day-names.js";
+import type { OfferWords } from "./offer.js";
+import { drawnFrom, writeDrawing, type From } from "./day-names.js";
+import { begunBefore } from "./library.js";
+import type { Keeping } from "./kept-bar.js";
+import { NOT_WRITTEN } from "./standing.js";
 import { chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
@@ -378,14 +382,23 @@ export class Forge {
   leavingCosts?: () => boolean;
   /** The last change isn't on this device: it is being written, or couldn't be. */
   unkept = false;
+  /** The last change couldn't be written to this device; and when one was last written, since this world was opened. */
+  unwritten = false;
+  keptAt?: number;
+  /** What My Worlds knows of where this world is kept. */
+  keeping?: Keeping;
   /** When the first thing was built in what is open since it was opened or saved. */
   begun?: number;
+  /** The saved world that what is drawn now goes on from, as My Worlds knows it. */
+  goesOnFrom?: () => From | undefined;
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
   /** Drawing, or the ground of what was drawn is still being made. */
   get unfinished() { return this.busyDrawing || !!this.pending; }
   get transitioning() { return this.switching; }
   // A world-local choice. Never overwrite the visitor's movement preference in other worlds.
-  startOffer?: { visible(): boolean; name(): string; picture(): CanvasImageSource | null; /** What to say once it was pressed and only a newer Forge opens it; `resume` then loads the page again. */ newer(): string; resume(): void; dismiss(): void };
+  startOffer?: { visible(): boolean; name(): string; picture(): CanvasImageSource | null; now(): OfferWords;
+    /** The bright button, and the one beside it. */
+    go(): void; other(): void; dismiss(): void };
   openWorlds?:()=>void;
   closeWorlds?: () => void;
   worldsShown?: () => boolean;
@@ -472,7 +485,7 @@ export class Forge {
       try{
         if(!await this.replace(r,r.edits,[],"load",false)){
           stream.editing=false;
-          throw Error("Could not restore regional draft.");
+          throw Error("What you built here couldn't be put back on this world.");
         }
         stream.overlay=r.edits.slice(-strokes.length);
         this.requested=this.strokes;
@@ -1349,6 +1362,8 @@ export class Forge {
     return r.studio?.motion?.ground === false ? 32767 : this.reader(r)(x, y, z);
   }
 
+  /** The top of the ground in mm at places the helpers read in this very recipe, by `x * 1048576 + z` in mm: the first question to a reader of its own costs the page a tenth of a second. */
+  private readonly tops = new WeakMap<Recipe, ReadonlyMap<number, number>>();
   private reader(r: Recipe) {
     let reader = this.readers.get(r);
     if (!reader) {
@@ -2180,9 +2195,10 @@ export class Forge {
       write:async(root,text)=>{
         const at=this.displayed;
         try{
-          if(this.landing?.keeps!==false){await writeDrawing(device,this.prefix,root,text,this.begun);at.saved=true;if(this.displayed===at)this.unkept=false;}
+          if(this.landing?.keeps!==false){await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.());at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
-          this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
+          this.unwritten=true;
+          this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
         }
         this.updateSignSoon();
       },
@@ -2540,7 +2556,7 @@ export class Forge {
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
-    let root: string, text: string, shore: ShoreGround | undefined;
+    let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined;
     try {
       if (prepared) text = prepared.text;
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
@@ -2556,13 +2572,19 @@ export class Forge {
       // The shore reads the same exact ground, off the page. It waits for the ground's own answers, never the other way round.
       const moved=!interfaceOnly && ground && wide && !crossing ? kind==="load"||groundChanged ? undefined : chunkColumns(kind!=="layout"||recut?keys:[],r.boundsMm[3]) : null;
       const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
+      // The plants near a stroke stand on that ground too: some thousand heights, each through all older strokes.
+      // So do the signs held above it and the figure at the map's edge, wherever the stroke was.
+      const places=prepared && wide && ground && !crossing ? [...this.blockout.plantPlaces(keys,r.grid.chunkCells*r.grid.cellMm),...this.standingPlaces(r)] : [];
+      const standing=places.length ? this.jobs.heights(r,places).catch(()=>undefined) : undefined;
       // A world opened in pieces, or by a visitor: its plants, roads and water are worked out off the page as well. An editor's
       // own map keeps what the page learns while planting, for quick strokes.
       const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
         ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
       const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
-      const [answers, hash, read, cover] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, painting]);
+      const [answers, hash, read, cover, stood] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting]);
       shore = read;
+      heights = stood;
+      if (stood) this.tops.set(r, stood);
       meshedAt = performance.now();
       made = answers;
       if (!valid()) return false;
@@ -2698,9 +2720,9 @@ export class Forge {
     }
     let saved = false;
     if(kind!=="load")this.unkept=true;
+    else if(!resizing){this.unwritten=false;this.keptAt=undefined;}
     if(kind!=="load")this.begun??=Date.now();
-    // One opened again goes on from its day. Bare ground is a new beginning.
-    else if(!resizing)this.begun=root && (r.edits.length || r.studio) ? begunAt(device.getItem(this.prefix+"begun"),root) : undefined;
+    else if(!resizing)this.begun=begunBefore(device,this.prefix,root,r);
     if(save && this.stream?.editing && kind!=="load"){
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
@@ -2712,17 +2734,21 @@ export class Forge {
         if(from.length){stream.postKept=key;this.builtIn?.();}
         saved=true;
       }catch{
-        this.warning("Regional draft save failed. Save a full copy in Worlds before leaving.",{tool:"world",operation:"save",reason:"storage"});
+        this.unwritten=true;
+        this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
       }
     }
     if (save && !this.stream) {
       try {
-        await writeDrawing(device,this.prefix,root,text,this.begun);
+        // One that is opened again keeps the world it came from. What My Worlds names is still the one before.
+        await writeDrawing(device,this.prefix,root,text,this.begun,kind==="load"&&!resizing?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.());
         saved = true;
       } catch {
-        this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
+        this.unwritten = true;
+        this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
       }
     }
+    if (saved) { this.unwritten = false; this.keptAt = Date.now(); }
     this.performanceSample=undefined;
     this.mapNamed?.();
     if(kind==="load" && !resizing){
@@ -2760,7 +2786,7 @@ export class Forge {
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
     if(prepared && wide && ground)
-      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm);
+      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights);
     else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
@@ -2893,7 +2919,7 @@ export class Forge {
       zm = Math.round(z * 1000);
     let y = Math.round(fromY * 1000);
     if(r.boundsMm[4]>24000){
-      const top=this.reader(r).top(xm,zm);
+      const top=this.tops.get(r)?.get(xm*1048576+zm) ?? this.reader(r).top(xm,zm);
       if(Number.isFinite(top) && y>=top)return floor(top/1000);
     }
     if (this.sample(r, xm, y, zm) < 0) return null;
@@ -3097,6 +3123,14 @@ export class Forge {
     this.placeSigns();
   }
 
+  /** Where the 1.8 m figure's shelf takes its height from (m). */
+  private guideAt(r: Recipe): [x: number, z: number] { return [r.boundsMm[0] / 1000 + 0.25, 0]; }
+
+  /** Where the signs and the figure ask for the ground after every stroke, x and z in turn (mm). */
+  private standingPlaces(r: Recipe): number[] {
+    return [...this.signs.map((s) => [s.x, s.z]), this.guideAt(r)].flat().map((v) => Math.round(v * 1000));
+  }
+
   /** Each held sign: whether its middle is in air, and how far above the ground under it it hangs (m): for a trial. */
   signTops(): { x: number; z: number; air: boolean; lift: number; top: number; ground: [number, number, number] }[] {
     const r = this.recipe();
@@ -3123,7 +3157,7 @@ export class Forge {
       // Stand on a little shelf at the left edge, clear of editable ground.
       const r = this.recipe();
       const x = r.boundsMm[0]/1000;
-      const y = this.groundBelow(r,x+.25,0,r.boundsMm[4]/1000) ?? r.terrain.baseMm/1000;
+      const y = this.groundBelow(r,...this.guideAt(r),r.boundsMm[4]/1000) ?? r.terrain.baseMm/1000;
       this.guide.position.set(x-2.25, y, 0);
     }
     if(this.guide) this.guide.visible = show;
@@ -3442,6 +3476,7 @@ export class Forge {
       this.blockout.cutaway(false);
       this.returnAbove=!this.published;
       this.exploring=!this.published;
+      this.jobs.forget();
       this.switching=false;
       this.setMode("off");
       this.placeSigns();

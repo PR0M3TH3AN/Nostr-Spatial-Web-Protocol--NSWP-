@@ -91,7 +91,8 @@ const NEAR = "near:";
 /** `was`: what the small store held when it refused. If that has changed since, another page wrote there later. */
 type Spilled = { value: string; was: string | null };
 const spill = new Map<string, Spilled>();
-const isFull = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
+/** Whether this refusal says that there is no room left. */
+export const isFull = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
 let large = typeof indexedDB !== "undefined", refused = false, writing: Promise<unknown> = Promise.resolve();
 function put(key: string, s: Spilled | null) {
   writing = writing.then(() => change((store) => void (s ? store.put(s, NEAR + key) : store.delete(NEAR + key)))).catch(() => {

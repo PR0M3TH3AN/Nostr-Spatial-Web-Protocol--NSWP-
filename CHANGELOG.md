@@ -78,8 +78,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a shared world that its maker took down stays down** (`sites/forge/src/taken-down.ts`). Its old link says "Ada has taken this world down." with
   a way to other worlds, and it is gone from the lists, also where a relay still has the post. Only a deletion signed by the post's own author counts. If no
   relay answers within a second and a half, the world opens as before. Whoever made a copy finds it there, and strokes on a large shared world still open,
-  with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. The Forge has no
-  button for taking a world down yet. Not tried on a Quest.
+  with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. Not tried on
+  a Quest.
 - **Forge: the sculpting test always goes on to its crowded map.** The last line could still be being written down when the second map was asked for, and then
   the test ended after its first half without saying so. It waits for that now.
 - **The Forge: small strokes on ground that many strokes have shaped take far less work.** Open ground keeps, for each of its columns, what the older
@@ -95,6 +95,37 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   gave no answer, are sent the same deletion again when the Forge opens, for a week. If an earlier version turns up later, it says so. If the public one is the last copy, it is saved to My Worlds first. Publishing
   again gives a new link; the old one stays closed. At every question in My Worlds "Keep it" now stands last, under the question. A world with a door stays open. Copies that others made stay, and so do the files
   of a large world. Tried in a made-up headset, not yet on a Quest.
+- Forge: beside the open world's name it now says where it is kept: only in this browser, in your account, in your account as of
+  a time, newer on another device, changed here and there, or not kept, and what to do then. It stands under the bar, on a phone under the tools, and in a
+  headset on top of the Editor tab. Somebody without an account is told once, at the first pause, that this browser may forget
+  their world. "Keep this version" is called "Name this version", and on a phone the hint says what fingers do.
+  When a device has no room left, one press still saves the open world to the account, and the next save goes on in the same world.
+  Not tried on a Quest.
+- Forge: on a second device the empty map offers the newest world of your account, by picture and name, and gets it when you press. Of this
+  device's last world and a later one from another device, the later is offered, with its day below the name. A later version of the same
+  world opens and says so. This device's own no longer waits until every relay has answered: a press opens it at once, and what comes
+  later is told and moves nothing. If the account doesn't give it, the version on this device is one press away, and **Start new** works
+  the whole time. Not tried on a Quest.
+- Forge: what you drew on a saved world and didn't save comes back under that world's name when the page opens again, and the line beside
+  the name says what isn't in your account. Until now it came back as a world of its own, called by the day. Drawings that already lie
+  there under such a name stay as they are.
+- Forge: with the tools out on a shared world, the line beside its name says that some tools need a copy of your own, with **Save a full
+  copy** beside it.
+- **The Forge, on a phone: Health and Stamina stand below the tools while you play.** They lay over the left half of them and covered the
+  words on how to walk. Upright and lying down, however many rows the tools take. "Signed in as …" stands
+  below them too, and lay over them before. Tried in a made-up phone.
+- **The Forge, while you play: the newest note is always seen whole.** When three came soon after each other, the newest was cut away and the
+  oldest stood there, at a desk and on a phone. A phone shows one now, a desk two, clear of the game's buttons and of the prompt to use
+  something. With one of the Forge's panels open on a phone it stands below the panel, or beside it where the phone lies down.
+- **Forge: on a 640 m map a stroke works out only the river and pond beds it reaches** (`sites/forge/src/voxel/basins.ts`, `field.ts`). It used to go through every bed
+  of the map again. A stroke across a stream also makes the beds below it again, and nothing else. On maps of every size each point of a bed asks
+  a brush for its shape once instead of twice. The beds are the same to the last bit.
+- **Forge: after a stroke, the helpers read the ground under the plants, the signs and the 1.8 m figure too** (`sites/forge/src/jobs.ts`, `voxel/worker.ts`, `blockout.ts`). On a map with many
+  strokes over each other the page asked for some thousand heights itself, each through all older strokes. They all stand exactly where they stood. What is kept
+  for sculpting also goes when you step down from the table into the world, and the texts of strokes long gone no longer pile up.
+- **Forge: sculpting with the large brush gets quicker on maps that were shaped with it before** (`sites/forge/src/voxel/field.ts`). A stroke made from the
+  map view lifts everything that was sculpted below it. How far was worked out anew for every older stroke at every point; now it is once for each point.
+  On a crowded map the ground follows the hand about a quarter sooner and is finished about a fifth sooner, on a laptop. The ground is the same to the last bit.
 
 ## 0.183.0
 
@@ -105,8 +136,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **COMBATRIG's rooms can use our TURN service** (`services/ice/`). Two players whose computers can't reach each other directly still meet there, as in every
   world of ours. It answers exactly `https://combatrig.net` and `https://www.combatrig.net` beside bitportal.network and bitblocks.network, once the service
   is deployed again. The limit per address, the hour a credential lasts and the stop at 800 GB a month are the same.
-- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
-  of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
+- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, on a map without
+  broad strokes (the largest brushes make them from the map view), what the older strokes made of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
   memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out
   about twice as fast, without keeping anything. The ground is the same to the last bit.
 - **Forge: smoothing a hill leaves the cave below it alone.** From above, Smooth used to reach down and fill or squeeze a cave a few metres under the
