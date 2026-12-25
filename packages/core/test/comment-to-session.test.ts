@@ -26,6 +26,16 @@ it("says of a session whether it can build only where the list does, in its two 
   expect(got.computers[0]!.sessions[3]).not.toHaveProperty("builds");
 });
 
+it("says for which world a session was started, read as a comment's own world is, or not at all", () => {
+  const world = { site: "https://forge.example", name: "Harbor", id: "harbor-1", address: "37300:ab:harbor" };
+  const got = readCommentSessions({ computers: [{ name: "Desk", sessions: [
+    session(1, 5, { builds: "yes", buildsIn: { ...world, folder: "/home/someone" } }), session(2, 4, { buildsIn: { site: world.site, name: "Harbor" } }),
+    session(3, 3, { buildsIn: { ...world, site: "https://forge.example/path" } }), session(4, 2, { buildsIn: { site: world.site } }), session(5, 1, { buildsIn: "Harbor" }),
+  ] }] })!;
+  expect(got.computers[0]!.sessions.map((s) => s.buildsIn)).toEqual([world, { site: world.site, name: "Harbor" }, undefined, undefined, undefined]);
+  expect(got.computers[0]!.sessions[4]).not.toHaveProperty("buildsIn");
+});
+
 it("reads the new sessions a computer can start, each handle once, and only of a kind it knows", () => {
   const start = (n: number, over = {}) => ({ id: handle(n), kind: "claude", ...over });
   const got = readCommentSessions({ computers: [
@@ -39,6 +49,7 @@ it("reads the new sessions a computer can start, each handle once, and only of a
   expect(readCommentStanding({ id, step: "given", session: "new" })).toEqual({ id, step: "given" });
   // Why none was started: two words, and only where that is the step.
   expect(readCommentStanding({ id, step: "limited", why: "building" })).toEqual({ id, step: "limited", why: "building" });
+  expect(readCommentStanding({ id, step: "limited", why: "seat" })).toEqual({ id, step: "limited", why: "seat" });
   expect(readCommentStanding({ id, step: "limited", why: "full" })).toEqual({ id, step: "limited" });
   expect(readCommentStanding({ id, step: "given", why: "many" })).toEqual({ id, step: "given" });
 });

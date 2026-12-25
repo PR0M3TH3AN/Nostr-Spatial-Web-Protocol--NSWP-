@@ -110,7 +110,7 @@ an account is signed in, not a guest.
 
 | Ask | Answer |
 |---|---|
-| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds? }], starts? }] }` |
+| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds?, buildsIn? }], starts? }] }` |
 | `{ t: "agentsAllow", id }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
 | `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build?, session?, why? } }` |
 | `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build?, session?, why? }] }` |
@@ -121,6 +121,8 @@ an account is signed in, not a guest.
   Never a key, a relay or a word of a chat. A session's `id` is a handle the signer makes for that one site.
 - **`builds`** is `"yes"` or `"no"`: whether the session has the tools to build in a world, given leave to (below). Left out, it isn't
   known, and a world never reads that as a no.
+- **`buildsIn`** is the world a session was started for (`starts`): `{ site, name, id?, address? }`, as the comment had them. A signer
+  hands it only to that site. There, a world can offer the same session again instead of a new one each time.
 - **`starts`** is there where a computer can start a new session for a comment: `[{ id, kind: "claude" }]`, `id` a handle like
   a session's. A world starts one by sending a comment `to` it, at the visitor's own choice of it, and never by itself.
   - Sent again, the same comment never starts a second one.
@@ -128,8 +130,9 @@ an account is signed in, not a guest.
     after `agents-changed`: until then it is left out, also after `given`. So a world asks at each `agents-changed`, and about once a minute besides,
     since a signer may stop listening where nobody asks. Every later comment goes `to` that handle.
   - It never waits for a computer that is off: the step is then `unreached`, or `late` where it came too late to start one, or
-    `limited` where none was started because there are too many. `why` then says which: `"building"`, as many are at work there as
-    that computer takes, or `"many"`, too many were started lately. Left out, it isn't known.
+    `limited` where none was started. `why` then says why not: `"building"`, as many are at work there as that computer takes,
+    `"many"`, too many were started lately, or `"seat"`, the leave to build given with the same comment before still stands
+    and has to end first. Left out, it isn't known.
   - `unsure` where nobody can tell whether one started: a world offers to look again, not to send a new comment.
   - Leave to build (below) can go with that first comment, so one press does both, on a button that says both. It then has no
     `of`. Where the answer's `build` is `false`, the leave goes `to` the handle in `session`, as to any other session.
