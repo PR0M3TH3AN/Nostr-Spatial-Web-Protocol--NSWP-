@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atTheDoor, cleanSettings, decodeSettings, doorsSetting, DOORS_NOTE, encodeSettings, parseAirlockFragment, buildAirlockUrl } from "../src/index.js";
+import { atTheDoor, cleanSettings, decodeSettings, doorsSetting, DOORS_NOTE, encodeSettings, firstDoorWords, parseAirlockFragment, buildAirlockUrl } from "../src/index.js";
 
 describe("doors straight through (protocol/02-doors.md)", () => {
   it("travels as `doors` and `doorsNoted`, and only as they are said", () => {
@@ -44,6 +44,28 @@ describe("doors straight through (protocol/02-doors.md)", () => {
     expect(doorsSetting({}, { doorsNoted: true })).toEqual({ doorsNoted: true });
     expect(doorsSetting({ doorsNoted: true }, {})).toEqual({ doorsNoted: true });
     expect(doorsSetting({ doors: "ask", doorsNoted: true }, { doors: "through" })).toEqual({ doors: "ask", doorsNoted: true });
+  });
+
+  it("says the first card in a line or two: where it goes with its address, and who they go as", () => {
+    const words = firstDoorWords({ host: "cathedral.bitblocks.network", title: "The Cathedral" });
+    expect(`${words.where} ${words.who}`).toBe("This door goes to The Cathedral, at cathedral.bitblocks.network. You go as a guest.");
+    expect([words.go, words.back, words.more]).toEqual(["Go in", "Go back", "More"]);
+    expect(words.warning).toBeUndefined();
+    expect(firstDoorWords({ host: "a.example", title: "A", name: "Ada" }).who).toBe("You go as Ada.");
+  });
+
+  it("always says the whole address, whatever a world calls itself", () => {
+    const host = `${"long-".repeat(10)}name.world.example`;
+    for (const title of [undefined, "", "   ", "A\nB", "x".repeat(500), host])
+      expect(firstDoorWords({ host, ...(title === undefined ? {} : { title }) }).where).toContain(`${host}.`);
+    expect(firstDoorWords({ host: "a.example", title: "x".repeat(500) }).where.length).toBeLessThan(110);
+    expect(firstDoorWords({ host: "a.example", title: "A\nB" }).where).not.toContain("\n");
+    expect(firstDoorWords({ host: "a.example" }).where).toBe("This door goes to a.example.");
+  });
+
+  it("says a content warning on the card itself, also one with no words", () => {
+    expect(firstDoorWords({ host: "a.example", warning: "loud noises" }).warning).toBe("Content warning: loud noises");
+    expect(firstDoorWords({ host: "a.example", warning: "" }).warning).toBe("It has a content warning.");
   });
 
   it("says where to turn it off", () => {

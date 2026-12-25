@@ -144,9 +144,13 @@ nothing is warned about, nothing is waiting for an answer, nothing is being
 paid, and it suits the device. Anything else stops at the whole card, as for
 somewhere new, whatever the visitor's setting.
 
-- **The first door shows the card once,** with a note on what straight
-  through means and where to turn it off, said the same in every client (core
-  `DOORS_NOTE`). After it, `doorsNoted: true` goes with the visitor's settings
+- **The first door shows the card once,** in a line or two for somebody who has
+  never met a door, said the same in every client (core `firstDoorWords`):
+  "This door goes to The Cathedral, at cathedral.bitblocks.network. You go as a
+  guest." with "Go in" and "Go back". The address is always there, whole, and
+  so is a content warning. Everything else the card has is under "More", first
+  what straight through means and where to turn it off (`DOORS_NOTE`). After
+  it, `doorsNoted: true` goes with the visitor's settings
   ([NSWP-11](11-the-visitors-console.md), "Settings that travel"), so no client
   shows the note again.
 - **"Ask at each door"** is the one setting, the same in every client and

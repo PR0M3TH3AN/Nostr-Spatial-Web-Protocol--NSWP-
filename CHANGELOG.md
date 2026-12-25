@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The card at somebody's first door says two short sentences.** "This door goes to The Cathedral, at cathedral.bitblocks.network. You go as a guest." with
+  **Go in** and **Go back**; the rest is under **More**. The address and a content warning always stay in sight. (Core `firstDoorWords`; clients draw it.)
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.
