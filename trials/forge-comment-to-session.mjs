@@ -255,12 +255,14 @@ async function visit(mode, browser) {
     if (mode === "desk") {
       const holds = () => ev(() => document.pointerLockElement !== null), { width, height } = page.viewportSize();
       const bar = page.getByLabel("Forge workspace"), forge = () => ev(() => window.__nswpTest.state.forge);
-      if (!await ev(() => window.__nswpTest.fps.enabled)) await ev(() => window.__nswpTest.controls.run("fps"));
-      await page.waitForTimeout(500);
-      check(name("with the panel up the mouse is free"), await inspector.isVisible() && !await holds() && await ev(() => window.__nswpTest.fps.enabled), await forge());
+      check(name("with the panel up the mouse is free"), await inspector.isVisible() && !await holds(), await forge());
       for (const round of ["", ", again after coming back to it"]) {
         await bar.getByRole("button", { name: "Explore", exact: true }).click();
         await until(forge, (f) => f.exploring && f.ready && !f.overview);
+        // Only here can it be read: while somebody builds, the kit says no whatever they chose.
+        if (!await ev(() => window.__nswpTest.fps.enabled)) { await ev(() => window.__nswpTest.controls.run("fps")); await page.waitForTimeout(500); }
+        check(name("(they move the way that holds the mouse" + round + ")"), await ev(() => window.__nswpTest.fps.enabled));
+        if (await holds()) await ev(() => document.exitPointerLock());
         await page.waitForTimeout(800); await page.mouse.click(width * .4, height * .6);
         check(name("exploring after it, one press on the world has the mouse" + round), !!await until(holds), await forge());
         await page.keyboard.press("F2");

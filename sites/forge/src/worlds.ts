@@ -1390,15 +1390,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       act: () => browse.show(name),
     });
   // True once the map is in. Where it was refused or failed, the builder has been told why.
-  const openLantern = f.openLantern = async () => {
+  const openOurs = (key: "lantern-tarn" | "crowded-1", name: string) => async () => {
     const was=f.recipe();
     await load(async()=>{
-      const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
-      if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
+      const result=await opening(new URL("/?recipe=/"+key+".json",location.href));
+      if(result.refused)throw Error(name+" unavailable. Try again.");
       return result;
-    },false,false,undefined,"lantern-tarn");
+    },false,false,undefined,key);
     return f.recipe()!==was;
   };
+  const openLantern = f.openLantern = openOurs("lantern-tarn", "Lantern Tarn");
+  f.openCrowded = openOurs("crowded-1", "The crowded map");
   f.openBellwater = async (arrival) => {
     const was=f.recipe();
     f.arriving=arrival;
@@ -1476,7 +1478,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   pages(sizeTest, [["shadows", "stress640", "shadows", "Sun shadows · BitBrowser only"]]);
   add({ id: "fg-test-costs-first", kind: "line", label: "Before What costs what: Close BitBrowser completely and open it again. Then headset on, controllers in hand. It takes about 8 minutes, visits four places by itself, and the picture looks wrong on purpose. At the end the result goes to BitPulse, if sharing is on.", hidden: sizeTest, act() {} });
   pages(sizeTest, [["costs", "stress640", "costs", "What costs what · BitBrowser only"]]);
-  add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
+  add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn and a crowded map", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
   add({ id: "fg-test-house", icon: "raise", label: "Watch a house go up · Bellwater", hidden: () => main() || !f.houseTest, act: () => f.houseTest?.() });
   pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
   add({

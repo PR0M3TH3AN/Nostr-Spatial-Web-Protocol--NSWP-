@@ -6,7 +6,7 @@
 // With --costs: only "What costs what": one press, four pages, every step's switch, with a picture of each. The steps are cut to two seconds. About five minutes.
 // With --shadows: only "Sun shadows": one press, two pages, the shadows on and off by themselves. The steps are cut to two seconds. About three minutes.
 // With --nature: only "Trees, land and sea", from its row to what it would send. About three minutes. REPORT=<file> keeps the body.
-// With --sculpt: only the sculpting test. About a minute.
+// With --sculpt: only the sculpting test, both its maps. About four minutes.
 // With none: sculpting, the speed test and its switch, and the empty room.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
@@ -18,7 +18,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "applic
 const minutes = process.argv.includes("--costs") ? 14 : 8;
 setTimeout(() => { console.error("forge-quest-tests: over " + minutes + " minutes"); process.exit(2); }, minutes * 60000).unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-let bad = 0; const refused = new Set(); let sends = 0, body = null, to = "", takes = false;
+let bad = 0; const refused = new Set(); let sends = 0, body = null, bodies = [], to = "", takes = false;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok && typeof got !== "string" ? "" : got ?? ""); if (!ok) bad++; };
 // The engine itself, for the station a visitor walks up to.
 const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("the engine was not found in app.js"); return out; };
@@ -37,7 +37,7 @@ try {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (["data:", "blob:"].includes(url.protocol)) return route.continue();
-    if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") { sends++; to = url.pathname; body = route.request().postData(); return route.fulfill({ status: takes ? 204 : 400, headers: { "access-control-allow-origin": WORLD } }); } return route.abort(); }
+    if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") { sends++; to = url.pathname; body = route.request().postData(); bodies.push(body); return route.fulfill({ status: takes ? 204 : 400, headers: { "access-control-allow-origin": WORLD } }); } return route.abort(); }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: size && url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : (costs || shadows) && extname(on) === ".js" ? hurried(readFileSync(on, "utf8")) : readFileSync(on) });
@@ -224,7 +224,7 @@ try {
     const first = (await items()).map(([id, label]) => [id, label]), line = first.findIndex(([id]) => id === "fg-test-size-first");
     check("what to do first stands right above the test", first[line]?.[1].endsWith("Close BitBrowser completely and open it again first. Don't open Agents before the test.") && first[line + 1]?.[0] === "fg-test-size", JSON.stringify(first.slice(line, line + 2)));
     const three = first.filter(([id]) => /^fg-test-(?!goes|share|out|size-first|costs-first|shadows-first)/.test(id)).map(([, label]) => label);
-    check("in BitBrowser it is the first of six, in the speed test's place", three.join() === "Smaller picture · BitBrowser only,Trees, land and sea · Palm Bay 640 m,Sun shadows · BitBrowser only,What costs what · BitBrowser only,Sculpting · Lantern Tarn,Watch a house go up · Bellwater", three.join());
+    check("in BitBrowser it is the first of six, in the speed test's place", three.join() === "Smaller picture · BitBrowser only,Trees, land and sea · Palm Bay 640 m,Sun shadows · BitBrowser only,What costs what · BitBrowser only,Sculpting · Lantern Tarn and a crowded map,Watch a house go up · Bellwater", three.join());
     // The station by the entrance still starts the speed test, though its row is gone.
     await ev(() => { window.__forge.it().displays.comparison(); return window.__nswpTest.controls.run("fg-open-comparison"); });
     check("the station still opens the speed test", await until(() => ev(() => location.search === "?example=stress640"), 30000) && await ready() && /^(Press VR\. )?The speed test /.test(await until(() => row("forge-route-waits"), 5000) ?? await row("forge-route") ?? ""), JSON.stringify([await row("forge-route-waits"), await row("forge-route")]));
@@ -279,10 +279,10 @@ try {
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
   check("what goes, and where, stands beside the tests", /^One press starts a test\. When a test ends, its result goes to BitPulse by itself: .+ The switch turns it off\.$/.test(words("fg-test-goes")) && words("fg-test-share") === "Share test results", words("fg-test-goes"));
   const tests = rows.filter(([id]) => /^fg-test-(?!goes|share|out)/.test(id)).map(([, label]) => label);
-  check("only the four tests that are asked for now", tests.join() === "Speed test · Bellwater 640 m,Trees, land and sea · Palm Bay 640 m,Sculpting · Lantern Tarn,Watch a house go up · Bellwater", tests.join());
-  await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");
+  check("only the four tests that are asked for now", tests.join() === "Speed test · Bellwater 640 m,Trees, land and sea · Palm Bay 640 m,Sculpting · Lantern Tarn and a crowded map,Watch a house go up · Bellwater", tests.join());
+  await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn and a crowded map", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");
   // Sculpting: the map, Raise and the frame rates are set up, the steps stand in the menu, and the ground is free.
-  await choose("Sculpting · Lantern Tarn");
+  await choose("Sculpting · Lantern Tarn and a crowded map");
   check("Lantern Tarn and the table, with the steps in the menu and no frame-rate board", await until(async () => await row("fg-sculpt-step") && await ev(() => window.__forge.recipe().boundsMm[3] === 320000 && !window.__forge.performance()), 60000));
   await page.waitForTimeout(2000); await pic("3-sculpting");
   check("still no panel", !(await panels()).length, (await panels()).join());
@@ -323,24 +323,39 @@ try {
   check("and so can the second, beside it", beside > noise + 1500, `${beside} dots`);
   await draw(-.3);
   check("after three, the whole map and a wider brush", (await until(async () => (await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), 15000), await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), await row("fg-sculpt-step"));
-  await page.waitForTimeout(5000); const farLow = await table(950), far = await table(), farNoise = await differs(far, await table());
+  await page.waitForTimeout(5000); const far = await table(), farNoise = await differs(far, await table());
   await trigger(1); await sweep(); await pic("4-wide"); await trigger(0); await page.waitForTimeout(300); const farLit = await standsOut(far, await table()); await pic("4-lit"); await page.waitForTimeout(7000);
   check("and on the whole map", farLit.dots > 1500 && farLit.ratio >= 1.5, JSON.stringify(farLit));
   const farDrawn = await differs(far, await table()); await pic("4-line");
   check("a line can be seen on the whole map too", farDrawn > farNoise + 1500, `${farDrawn} dots of the picture changed; with nothing drawn, ${farNoise}`);
   const next = await table(); await draw(-.37); const nextDrawn = await differs(next, await table());
+  check("the second can be seen on the whole map too", nextDrawn > farNoise + 1500, `${nextDrawn} dots`);
   await draw(-.32);
-  check("the question comes by itself", !!await until(() => row("fg-sculpt-asks"), 15000), await row("fg-sculpt-step"));
-  await page.waitForTimeout(4000); const all = await differs(farLow, await table(950)); await pic("4-three-lines"); // The menu is up by now, so only the ground below it.
-  check("the second and all three can be seen on the whole map", nextDrawn > farNoise + 1500 && all > nextDrawn, `${nextDrawn} and ${all} dots`);
+  const crowdStep = (n) => until(async () => (await row("fg-sculpt-step"))?.startsWith("Crowded map · Step " + n + " of 3") && (await row("fg-sculpt-step"))?.endsWith("0 of 3"), 60000);
+  const mapNow = () => ev(() => { const r = window.__forge.recipe(); return [r.boundsMm[3], r.edits.length]; });
+  check("a crowded map comes by itself, and no question yet", !!await crowdStep(1) && (await mapNow()).join() === "160000,457" && !await row("fg-sculpt-asks") && sends === 0, JSON.stringify([await row("fg-sculpt-step"), await mapNow(), sends]));
+  check("one can stop there", await row("fg-sculpt-stop") === "Stop here", await row("fg-sculpt-stop"));
+  for (const [n, what] of [[1, "the crowded hills, close up"], [2, "the wood with the river"], [3, "the same hills with the large brush"]]) {
+    if (n > 1) check("then " + what, !!await crowdStep(n), await row("fg-sculpt-step"));
+    // Until the trees and the shade stand still.
+    await page.waitForTimeout(6000); const bare = await table(), still = await differs(bare, await table()), had = (await mapNow())[1]; await pic("4-crowd-" + n);
+    // At the middle of the table, as the words ask. Each line waits until the one before is counted and finished.
+    const next = async (tip, count) => { await draw(tip); if (count < 3) await until(async () => (await row("fg-sculpt-step"))?.endsWith(count + " of 3") && await ev(() => window.__nswpTest.state["forge-ready"]), 30000); };
+    await next(-.27, 1); const seen = await differs(bare, await table()); await pic("4-crowd-" + n + "-line");
+    check(what + ": a line changes the map and can be seen", (await mapNow())[1] === had + 1 && seen > still + 1500, `${seen} dots; with nothing drawn, ${still}; ${had} → ${(await mapNow())[1]} strokes`);
+    await next(-.3, 2); await next(-.25, 3);
+  }
+  check("the question comes by itself", !!await until(() => row("fg-sculpt-asks"), 30000), await row("fg-sculpt-step"));
   await wrist(); await page.waitForTimeout(1200); await pic("4-how");
   check("until they answer, the result waits, and the tab says so", sends === 0 && /^The result goes to BitPulse with your answer/.test(await row("fg-sculpt-status") ?? ""), await row("fg-sculpt-status"));
   await ray("A beat behind"); const felt = await row("fg-sculpt-felt"), stroke = await row("fg-sculpt-result-0"); await pic("5-done");
   check("what it measured and what they said stand together", /^Your answer: a beat behind\.$/.test(felt ?? "") && /^Close up: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
-  await until(() => sends, 8000); const drawn = JSON.parse(body ?? "null");
-  check("its result went with the answer: both brushes, nothing of the map, marked as ours", sends === 1 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.felt === "behind" && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius >= 250 && drawn.small.lowestRate > 0 && drawn.large.lowestRate > 0 && !("map" in drawn) && !("keep" in drawn), to + " " + body);
+  await until(() => sends === 2, 8000); const [drawn, dense] = bodies.slice(-2).map((b) => JSON.parse(b ?? "null")).sort((a, b) => a.v - b.v);
+  check("its result went with the answer: both brushes, nothing of the map, marked as ours", sends === 2 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.felt === "behind" && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius >= 250 && drawn.small.lowestRate > 0 && drawn.large.lowestRate > 0 && !("map" in drawn) && !("keep" in drawn), to + " " + JSON.stringify(drawn));
+  check("and so did the crowded map's: three places, the same answer, no place and no height", dense?.v === 13 && dense.map === "crowded-1" && dense.synthetic === true && dense.felt === "behind" && dense.heapSmall.strokes === 3 && dense.heapSmall.radius === 45 && dense.heapLarge.strokes === 3 && dense.heapLarge.radius === 250 && dense.riverLarge.strokes === 3 && dense.riverLarge.radius === 250 && [dense.heapSmall, dense.heapLarge, dense.riverLarge].every((g) => g.finishMs && g.behindMs) && dense.nonce !== drawn.nonce && JSON.stringify(dense).length < 4096, JSON.stringify(dense));
+  const compared = await row("fg-sculpt-result-5"); check("and the tab compares the two maps", /^Close up, crowded beside Lantern Tarn: behind your hand \d+\.\d times, finished after \d+\.\d times as long\. Up to 2 is fine\.$/.test(compared ?? ""), compared);
   check("and the tab says so", (await row("fg-sculpt-status"))?.startsWith("Done and sent. BitPulse has it · "), await row("fg-sculpt-status"));
-  if (process.env.REPORT && body) (await import("node:fs")).writeFileSync(process.env.REPORT, body);
+  if (process.env.REPORT) (await import("node:fs")).writeFileSync(process.env.REPORT, JSON.stringify([drawn, dense], null, 1));
   sends = 0; takes = false;
   if (process.argv.includes("--sculpt")) { await close(); await browser.close(); process.exit(); }
   // The speed test with sharing switched off: one press, and the result stays here.

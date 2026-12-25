@@ -10,6 +10,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a test of the sun's shadows** (**Sun shadows**, in BitBrowser on a Quest). They go on and off by themselves at three places, about five minutes in
   all, and it says what they cost and whether a walk would hitch. Your own setting comes back afterwards. A result that couldn't be sent waits in the browser.
 - **Forge: a comment can go straight to one of your own sessions.** Where BitLogin offers it, **Send to: …** names the session that gets it, and one press sends. **Another agent** lists the others with their computer. The comment then says what became of it: on its way, waiting its turn, sent, or that your computer is off and gets it when it is back on. It is known after a reload too, and isn't sent twice. In a headset **B** sends only to the session it named. Until it opens, everything is as it was.
+- **Forge: the sculpting test goes on with a crowded map.** After Lantern Tarn a second map opens by itself, made up, with 350 strokes over each other in
+  its middle (`sites/forge/src/crowded.ts`). Three places, three lines each: close up on its hills, across a river in a wood, and with the large brush over
+  the hills. It takes about two minutes more, and **Stop here** ends it with what was drawn. One question at the end goes with both results, and the last
+  line compares the two maps.
+  Lantern Tarn's part and its result are as they were. The second result holds the made-up map's name and each place's figures, and nothing of your own maps.
 - **A comment can go straight to an agent's session** (`packages/sdk/src/comment-choice.ts`, `comment-tool.ts`, core `comment-to-session.ts`,
   protocol/19-spatial-comments.md). Where the visitor's sign-in address offers it to a world, the comment card's button names who gets it, "Send to:
   <session>": the session used last stands first, the others behind the button beside it. The visitor says yes once for each world, on BitLogin's own page or on
