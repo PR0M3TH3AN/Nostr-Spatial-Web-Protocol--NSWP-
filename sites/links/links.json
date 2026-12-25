@@ -1,0 +1,57 @@
+{
+  "grove": {
+    "title": "The Grove: sit and talk by the fire",
+    "line": "A clearing under lantern trees. Take a seat, and talk with whoever is there. It opens in your browser, on a phone too.",
+    "picture": "Seats round a fire of crystals, with lantern trees and a ringed world behind",
+    "looks": [[-2.6, 0.2, -50, 2], [0, 0.6, 0, 6], [1.2, 0.8, 32, 8], [1.9, -4.9, 145, 3]]
+  },
+  "gallery": {
+    "title": "The Gallery: walk round six turning sculptures",
+    "line": "Shapes made in code, whose colours move as you pass. It opens in your browser, on a phone too.",
+    "picture": "A sculpture turning on its plinth in a long blue hall",
+    "looks": [[-1.4, -0.9, 45, 5], [0, -0.2, 0, 4], [1.2, -0.6, -44, 3], [-1.5, 2.2, 45, 3]]
+  },
+  "tour": {
+    "title": "The Tour: learn your way around in five short stops",
+    "line": "Look, move, go through a door and find the way home. A guide is there to ask. It opens in your browser, on a phone too.",
+    "picture": "A guide beside a path of light that leads past five stops",
+    "looks": [[-0.6, 3.0, 38, 0], [0.2, -1.4, 0, 6], [1.0, -13.5, 12, 3], [0.4, 0.4, 70, 0]]
+  },
+  "arcade": {
+    "title": "The Arcade: catch twelve lanterns against the clock",
+    "line": "Walk into each drifting lantern. Can you catch them all in under a minute? It opens in your browser, on a phone too.",
+    "picture": "Glowing lanterns drifting over a dark field",
+    "looks": [[0, -5.2, 0, 3], [1.6, -6.2, 34, 8], [-2.2, -10.4, -35, 3], [0, -9, 20, 6]]
+  },
+  "observatory": {
+    "title": "The Observatory: stand under a ringed world",
+    "line": "A quiet terrace for looking at the sky, with an orrery turning in the middle. It opens in your browser, on a phone too.",
+    "picture": "A great ringed world over a terrace where an orrery turns",
+    "looks": [[1.5, 0.4, 24, 22], [0.2, 0.8, 8, 22], [2.6, -5.2, 40, 20], [-2.8, 0.6, -30, 18]]
+  },
+  "workshop": {
+    "title": "The Workshop: see what these worlds are made of",
+    "line": "Every part, set out with its name, and three you can pick up in a headset. It opens in your browser, on a phone too.",
+    "picture": "Parts of a world set out on lit stands, with three doors at the far end",
+    "looks": [[0, -2.2, 0, 2], [0.9, 4.1, -62, -18], [-1.6, -7.4, -38, 0], [-3.2, -10.6, 38, 4]]
+  },
+  "cathedral": {
+    "title": "The Cathedral: hear a choir sing while the snow falls",
+    "line": "Take a pew in a hall of glass trees. Twelve singers, carols and Handel. It opens in your browser, on a phone too.",
+    "picture": "A choir before a tall window of violet light, in a hall of glass trees",
+    "looks": [[0, -18.5, 0, 10], [0, -14, 0, 9], [2.6, -19, 16, 10], [0, 6, 0, 12]],
+    "wait": 40
+  },
+  "library": {
+    "title": "The Library: eight short notes in a quiet hall",
+    "line": "Why the open spatial web is built the way it is, a page at a time. It opens in your browser, on a phone too.",
+    "picture": "A long quiet hall with notes on its walls and a table to read at",
+    "looks": [[0, -1.0, 0, 5], [-0.6, 0.9, 0, 6], [-2.1, -1.5, 66, 2], [0, -5.2, 0, 4]]
+  },
+  "foundry": {
+    "title": "The Foundry: a world made in Godot",
+    "line": "Built in another engine, with the same doors and the same menu. It opens in your browser. It is about forty megabytes.",
+    "picture": "Two lit doors standing on a green grid",
+    "looks": []
+  }
+}

@@ -1,4 +1,5 @@
 // Builds the reference sites into sites/<name>/dist as plain static files.
+import { linkCard } from "./link-card.mjs";
 import { build } from "esbuild";
 import { copySitePages } from "./site-pages.mjs";
 import { sitesAsked } from "./site-names.mjs";
@@ -157,7 +158,7 @@ const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").repla
  * however early it says so (docs/controls-kit.md, "However early the grant"). A file of the site's own: the page's
  * policy runs no script written in it.
  */
-const page = (world) => `<!doctype html>
+const page = (world, link = "") => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -166,7 +167,7 @@ const page = (world) => `<!doctype html>
 <meta name="referrer" content="no-referrer">
 <title>${escape(world.title)}</title>
 <meta name="description" content="${escape(world.summary)}">
-${ICON_LINKS}
+${link}${ICON_LINKS}
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   #stage canvas { display: block; touch-action: none; }
@@ -260,7 +261,9 @@ for (const s of sites) {
   if (world) {
     // The files the world starts with are asked for together with its script, not after it (core preload-code.ts).
     const starts = loadedAtStart(built.metafile.outputs, `sites/${s.name}/dist/app.js`).map((file) => `./${file.slice(`sites/${s.name}/dist/`.length)}`);
-    writeFileSync(join(out, "index.html"), preloadCode(page(world), starts));
+    // What a chat shows for its address (sites/links): a picture, a title and a line.
+    const link = linkCard(s.name, world.url, out, { beforePictures: process.argv.includes("--before-pictures") });
+    writeFileSync(join(out, "index.html"), preloadCode(page(world, link), starts));
     cpSync(join(root, "packages", "sdk", "assets", "early.js"), join(out, "early.js"));
   }
   else cpSync(join(dir, "index.html"), join(out, "index.html"));
