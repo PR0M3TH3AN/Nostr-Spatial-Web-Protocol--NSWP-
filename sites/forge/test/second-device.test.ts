@@ -125,6 +125,22 @@ test("the account has all its time, however late the sign-in became known", asyn
   expect(offered(page)).toBe("Harbor");
 }, 30_000);
 
+test("an answer after two seconds is still in time on a phone, and too late at a desk", async () => {
+  await elsewhere("Island", 1, 1);
+  await own("Island", 1, 1);
+  await elsewhere("Harbor", 2, 2);
+  for (const [fine, name] of [[false, "Harbor"], [true, "Island"]] as const) {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: fine && /pointer: fine/.test(query), addEventListener() {}, removeEventListener() {} }));
+    const page = await arrive(true), answer = hold();
+    page.signIn();
+    setTimeout(answer, 2000);
+    expect(await page.until(() => offered(page)), name).toBe(true);
+    expect(offered(page)).toBe(name);
+    await listed(page);
+  }
+  vi.stubGlobal("matchMedia", undefined);
+}, 30_000);
+
 test("a press before the account has answered opens this device's version at once, and what it answers is told beside the name", async () => {
   await elsewhere("Island", 1, 1);
   await own("Island", 1, 1);

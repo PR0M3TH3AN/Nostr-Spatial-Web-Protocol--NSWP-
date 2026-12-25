@@ -126,6 +126,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: sculpting with the large brush gets quicker on maps that were shaped with it before** (`sites/forge/src/voxel/field.ts`). A stroke made from the
   map view lifts everything that was sculpted below it. How far was worked out anew for every older stroke at every point; now it is once for each point.
   On a crowded map the ground follows the hand about a quarter sooner and is finished about a fifth sooner, on a laptop. The ground is the same to the last bit.
+- **Forge: over a slow connection a phone or a headset offers the newest world of your account, not this device's older one** (`sites/forge/src/worlds.ts`). There the
+  empty map waits up to 2.5 seconds for the account instead of 1.5. An answer that comes sooner is shown at once, as before. At a desk nothing changes.
 
 ## 0.183.0
 

@@ -1,4 +1,4 @@
-// How often another device's later world is offered within the 1.5 s the empty map waits: a slowed-down phone, relays as far away
+// How often another device's later world is offered within the 2.5 s the empty map waits on a phone (1.5 s until release 34): a slowed-down phone, relays as far away
 // as real ones. Figures, no pass or fail. After building Forge: node --import tsx trials/forge-offer-time.mjs [--short]
 import { readFileSync, existsSync } from "node:fs"; import { join, extname, normalize } from "node:path";
 import { chromium } from "playwright-core";

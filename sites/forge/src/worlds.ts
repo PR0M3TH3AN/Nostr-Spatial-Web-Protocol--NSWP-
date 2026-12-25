@@ -31,7 +31,7 @@ import { carry, type Test } from "./carried-test.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
 import { outboxRows } from "./outbox.js";
 import { inBitBrowser } from "./ran.js";
-import { outOfVr, refusedForNow, worldSigner, type Opened as Asking } from "nswp-sdk/three";
+import { currentForm, outOfVr, refusedForNow, worldSigner, type Opened as Asking } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -96,8 +96,10 @@ const CHECKING = "Checking My Worlds…";
 const RELOADED = "forge:reloaded";
 /** Something else was asked for meanwhile, or it is said in another place: nothing went wrong. */
 class Aside extends Error {}
-/** So long the empty map waits for the account before it offers this device's own last world, in ms. */
+/** So long the empty map waits for the account before it offers this device's own last world, in ms. An answer ends it at once. */
 const OFFER_MS = 1500;
+/** On a phone or in a headset: over a slow connection the account's list came after 1.7 to 2 s (trials/forge-offer-time.mjs). */
+const OFFER_SLOWER_MS = 2500;
 export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = false) {
   const c = kit.controls,
     signer = worldSigner();
@@ -757,8 +759,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (suggested || !row) return;
     const owner = who, last = (seeking = {});
     // Signed in, the account may know of a later one.
+    const most = f.inXR || currentForm() === "touch" ? OFFER_SLOWER_MS : OFFER_MS;
     await new Promise<void>((done) => {
-      setTimeout(done, owner && !listed ? Math.max(0, seekingFrom + OFFER_MS - Date.now()) : OFFER_MS);
+      setTimeout(done, owner && !listed ? Math.max(0, seekingFrom + most - Date.now()) : OFFER_MS);
       if (!owner || listed) globalThis.requestIdleCallback?.(() => done());
     });
     const still = () => owner === who && last === seeking && offerDraft && f.recipe() === initial;
