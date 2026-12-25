@@ -233,4 +233,39 @@ describe("how long it waits", () => {
     await h.put({ id: "2", call: "build", input: build });
     expect(second.ran).toHaveLength(1);
   });
+  it("a page opened again after Stop and Go on doesn't build what the relay sends once more, nor say it twice", async () => {
+    const first = await seated(), { h, relay, kept } = first;
+    await h.put({ id: "s", call: "say", input: { text: "I'm making a street." } });
+    first.seat.pause();
+    await h.put({ id: "1", call: "build", input: build });
+    expect(h.last()).toMatchObject({ id: "1", error: "paused" });
+    first.seat.resume();
+    // It has sent it anew under another id.
+    await h.put({ id: "2", call: "build", input: build });
+    expect(first.ran).toHaveLength(1);
+    const second = made(relay, kept());
+    await settle();
+    expect([second.ran, second.said]).toEqual([[], []]);
+    // The helper itself may still ask for the first one again: that is a new message.
+    await h.put({ id: "1", call: "build", input: build });
+    expect(second.ran).toHaveLength(1);
+    // Nothing is remembered for longer than the relay may send it.
+    time.now += 400;
+    await h.put({ id: "s2", call: "say", input: { text: "Done." } });
+    expect(second.kept()!.dealt).toHaveLength(1);
+  });
+  it("a page opened again knows that its turn had ended, whatever order the relay sends things in", async () => {
+    const { h, relay, kept } = await seated();
+    await h.put({ event: "working" });
+    await h.put({ id: "g", call: "ground", input: { x: 0, z: 0 } });
+    await h.put({ event: "asleep", how: "allowance" });
+    relay.events.reverse();
+    const second = made(relay, kept());
+    await settle();
+    // Any command wakes it, so the look before the end mustn't come again either.
+    expect(second.seat).toMatchObject({ asleep: true, how: "allowance" });
+    await h.put({ event: "working" });
+    expect(second.seat.asleep).toBe(false);
+    expect(second.kept()!.rest).toBeUndefined();
+  });
 });

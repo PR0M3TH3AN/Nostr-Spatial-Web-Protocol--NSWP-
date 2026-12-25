@@ -7,7 +7,7 @@
  * builder.ts, the rows are the panel's.
  */
 import type { CommentBuild } from "@nswp/core";
-import { openRoad, SEAT_RELAY, type Road, type RoadOptions } from "./seat-road.js";
+import { LASTS_S, LATE_S, openRoad, SEAT_RELAY, type Road, type RoadOptions } from "./seat-road.js";
 import { commands as building, type Answer } from "./workshop.js";
 
 /** An hour at most, and this long with the headset off or the page away, in seconds. */
@@ -20,8 +20,11 @@ const REMEMBERED = 256;
 export interface Spot { x: number; y?: number; z: number }
 export type SeatState = "waiting" | "open" | "paused" | "over";
 export type Ending = "sent-away" | "closed" | "over" | "gone";
-/** What stands on the device while the seat is open, and goes with it. `ran`: commands begun, by id. */
-export interface KeptSeat { v: 1; secret: string; seat: string; until: number; seen: number; world: string; place: Spot; root: string; helper?: string; name?: string; session?: string; paused?: true; ran: string[] }
+/**
+ * What stands on the device while the seat is open, and goes with it. `ran`: commands begun, by id. `dealt`: messages that need nothing more, as long
+ * as the relay may send them again, so that a page that was opened again doesn't follow them twice. `rest`: its turn had ended.
+ */
+export interface KeptSeat { v: 1; secret: string; seat: string; until: number; seen: number; world: string; place: Spot; root: string; helper?: string; name?: string; session?: string; paused?: true; ran: string[]; dealt?: [id: string, at: number][]; rest?: { how: Seat["how"]; halted: boolean } }
 
 export interface SeatPage {
   /** Carries out one command of the workshop. */
@@ -99,10 +102,11 @@ export class Seat {
       this.name = this.kept.name ?? "";
       this.session = this.kept.session ?? "";
       this.heard = this.now();
+      if (this.kept.rest) { this.asleep = true; ({ how: this.how, halted: this.halted } = this.kept.rest); }
     }
     let told = !back;
     this.road = openRoad({
-      ...road, secret: bytes(this.kept.secret), until: () => this.kept.until, hear: (m, from) => this.hear(m, from),
+      ...road, secret: bytes(this.kept.secret), until: () => this.kept.until, hear: (m, from, event) => this.hear(m, from, event),
       ready: () => { if (!told) { told = true; this.tell("back", { until: this.kept.until }); } },
     });
     this.clock = setInterval(() => this.tick(), 1000);
@@ -169,30 +173,39 @@ export class Seat {
     if (away >= NOTED_S) this.keep();
   }
   private keep() {
-    this.kept.seen = this.now();
-    this.page.keep(structuredClone(this.kept));
+    this.note();
     this.page.changed();
+  }
+  private note() {
+    this.kept.seen = this.now();
+    if (this.asleep) this.kept.rest = { how: this.how, halted: this.halted }; else delete this.kept.rest;
+    this.page.keep(structuredClone(this.kept));
+  }
+  private deal({ id, at }: { id: string; at: number }) {
+    const old = this.now() - LASTS_S - LATE_S;
+    this.kept.dealt = [...(this.kept.dealt ?? []).filter(([k, t]) => t >= old && k !== id), [id, at]];
   }
   private tell(event: string, more: object = {}) { if (this.kept.helper) void this.road.say(this.kept.helper, { event, ...more }); }
 
-  private hear(m: Record<string, unknown>, from: string) {
+  private hear(m: Record<string, unknown>, from: string, event: { id: string; at: number }) {
     if (m.seat !== undefined) return this.sit(m, from);
     // Nobody else is heard, and nobody is told so.
-    if (from !== this.kept.helper) return;
+    if (from !== this.kept.helper || this.kept.dealt?.some(([id]) => id === event.id)) return;
     this.heard = this.now();
     if (m.event === "heard") return this.page.heard(line(m.id, 64));
+    if (m.event) this.deal(event);
     if (m.event === "asleep") {
       // A helper that says nothing of it means an ordinary end. A word not known here isn't one.
       this.how = m.how === undefined || m.how === "finished" ? "finished" : m.how === "allowance" || m.how === "signed-out" ? m.how : "stopped";
       // Without its allowance, signed out, or after a fault, "Go on" alone doesn't begin it again.
       this.halted = this.state === "paused" && !this.asleep && this.how !== "allowance" && this.how !== "signed-out" && m.how !== "crashed";
       this.asleep = true;
-      return this.page.changed();
+      return this.keep();
     }
     // A comment has woken it: its next turn begins, before its first command.
-    if (m.event === "working") { this.asleep = this.halted = false; return this.page.changed(); }
+    if (m.event === "working") { this.asleep = this.halted = false; return this.keep(); }
     const id = line(m.id, 64), call = line(m.call, 40);
-    if (id && call && !m.event) void this.carryOut(id, call, m.input && typeof m.input === "object" && !Array.isArray(m.input) ? m.input : {}, from);
+    if (id && call && !m.event) void this.carryOut(id, call, m.input && typeof m.input === "object" && !Array.isArray(m.input) ? m.input : {}, from, event);
   }
   private sit(m: Record<string, unknown>, from: string) {
     const answer = (a: object) => void this.road.say(from, a);
@@ -208,8 +221,13 @@ export class Seat {
     this.heard = this.now();
     this.keep();
   }
-  private async carryOut(id: string, call: string, input: object, from: string) {
-    const answer = (a: object) => void this.road.say(from, { id, ...a }), text = JSON.stringify([call, input]), before = this.answers.get(id);
+  private async carryOut(id: string, call: string, input: object, from: string, event: { id: string; at: number }) {
+    const answer = (a: object) => {
+      // One that began and may have been carried out is known by its own id. A look that is taken twice does no harm: it is written with what comes next.
+      if (!this.kept.ran.includes(id)) this.deal(event);
+      if (call === "say" || numbered.has(call)) this.note();
+      void this.road.say(from, { id, ...a });
+    }, text = JSON.stringify([call, input]), before = this.answers.get(id);
     if (before) return before.text !== text ? answer(no("again")) : before.answer ? answer(before.answer) : undefined;
     // Not remembered: when it goes on, the same id may come again and is carried out then.
     if (this.state !== "open") return answer(no(this.state === "paused" ? "paused" : this.ending ?? "over"));

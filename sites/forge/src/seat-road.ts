@@ -20,7 +20,8 @@ export interface RoadOptions {
   secret: Uint8Array;
   /** When the seat ends, in seconds: the inbox closes by itself then. */
   until(): number;
-  hear(message: Record<string, unknown>, from: string): void;
+  /** `event`: the sealed one it came in. The relay sends it again to a page that was opened again. */
+  hear(message: Record<string, unknown>, from: string, event: { id: string; at: number }): void;
   /** Signed in, for the first time or again. */
   ready?(): void;
   url?: string;
@@ -99,7 +100,7 @@ export function openRoad(o: RoadOptions): Road {
     if (seen.size > 2000) seen.delete(seen.values().next().value!);
     let message: unknown;
     try { message = JSON.parse(nip44Decrypt(e.content, between(e.pubkey))); } catch { return; }
-    if (message && typeof message === "object" && !Array.isArray(message)) o.hear(message as Record<string, unknown>, e.pubkey);
+    if (message && typeof message === "object" && !Array.isArray(message)) o.hear(message as Record<string, unknown>, e.pubkey, { id: e.id, at: e.created_at });
   }
   function shut() {
     if (over) return;
