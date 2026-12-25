@@ -665,7 +665,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
   const face = buyFace();
   const { g } = face;
   const measure: Measure = o.measure ?? ((t, f) => (g ? ((g.font = f), g.measureText(t).width) : t.length * Number.parseFloat(f.split(" ")[1]!) * 0.5));
-  let up: { panel: Panel; thing: BuyThing; at: THREE.Vector3; show: BuyShow; layout: BuyCardLayout; said: string; stake: string; since: number; waited: boolean; seen: boolean; beside: boolean; until: number; from: THREE.Vector3; lit: BuyPress | null; answered: boolean; sign?: BuyCardOver["sign"]; onPress: (press: BuyPress) => void } | null = null;
+  let up: { panel: Panel; thing: BuyThing; at: THREE.Vector3; show: BuyShow; layout: BuyCardLayout; said: string; stake: string; since: number; waited: boolean; seen: boolean; beside: boolean; until: number; from: THREE.Vector3; lit: BuyPress | null; answered: boolean; bought: boolean; sign?: BuyCardOver["sign"]; onPress: (press: BuyPress) => void } | null = null;
   const waits = (b: BuyButton) => !!up && ((!!b.spends && !up.seen) || now() - up.since < (b.spends ? BUY_CARD.waits : BUY_CARD.settles));
   /** Whether the card is in front of the eyes. On a flat screen it opens on the screen. */
   const inView = (at: THREE.Object3D, within: number = BUY_CARD.view) => {
@@ -680,7 +680,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
   // ---- the menu's lines, kept back while something about sats is up
   let letGo: (() => void) | null = null;
   const hush = () => {
-    const wants = !!worn || (!!up && BUY_UNDER_WAY.has(up.show.is));
+    const wants = !!worn || (!!up && (up.bought || BUY_UNDER_WAY.has(up.show.is)));
     if (wants && !letGo) letGo = o.hush?.() ?? null;
     else if (!wants && letGo) {
       const go = letGo;
@@ -831,6 +831,8 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
     }
     // Buying this one: a question for another thing, still on their arm, is given up for it.
     if ((b.spends || b.id.startsWith("sum-")) && worn && !isAt(worn, up.thing, up.at)) leaveWorn(up.thing, up.at);
+    // From "Buy" on it is under way, also while the question is on its way here.
+    if (b.id.startsWith("buy") || b.id.startsWith("sum-")) up.bought = true;
     const on = up.onPress;
     if (b.id === "close") up.panel.close();
     on(b.id);
@@ -891,7 +893,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
         },
         { keep: false, place },
       );
-      up = { panel, thing, at: at.clone(), show, layout, said: JSON.stringify([thing, show]), stake: stakes(thing, show), since: now(), waited: false, seen: inView(panel.group), beside: place.beside, until: now() + BUY_CARD.lasts, from: head(), lit: null, answered: false, ...(more.sign ? { sign: more.sign } : {}), onPress };
+      up = { panel, thing, at: at.clone(), show, layout, said: JSON.stringify([thing, show]), stake: stakes(thing, show), since: now(), waited: false, seen: inView(panel.group), beside: place.beside, until: now() + BUY_CARD.lasts, from: head(), lit: null, answered: false, bought: false, ...(more.sign ? { sign: more.sign } : {}), onPress };
       paint();
       felt(null, show.is);
       hush();
@@ -915,7 +917,7 @@ export function createBuyCard(o: BuyCardOptions): BuyCard {
       // Another card is a new one, and its buttons wait: so is another question, and another price where it can be bought.
       // The same one with its clock gone on isn't.
       if (was !== show.is || (up.stake !== stake && up.layout.buttons.some((b) => b.spends))) {
-        up.answered = false;
+        up.answered = up.bought = false;
         up.since = now();
         up.seen = inView(up.panel.group);
         up.until = up.since + BUY_CARD.lasts;

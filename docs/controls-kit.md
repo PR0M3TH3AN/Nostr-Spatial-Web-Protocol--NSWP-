@@ -853,7 +853,7 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
   100 sats". Don't show the three sums again before it is known whether the last tip went.
 - **A thing they try** (`{ is: "trying", left, of, safe }`): `presence.holdOwn(thing, how, { back: true })` gives back what they held as the
   try ends, and its `before` says what that is, for the card's "Your paper lantern is safe. You get it back after."
-- **The menu's own lines wait** (`hush: () => controls.holdSays()`) from the question until "It's yours" has gone, and are said then. What
+- **The menu's own lines wait** (`hush: () => controls.holdSays()`) from "Buy" until "It's yours" has gone, and are said then. What
   somebody needs at once is said all the same: `controls.say(words, undefined, { now: true })`.
 - **It stands still** from the first press to the last, and "Pay" is where "Buy" was. What buys or pays can't be pressed for
   the card's first 0.9 seconds in view, and is drawn waiting so long, so nobody pays by pressing twice in haste. Where the price or the

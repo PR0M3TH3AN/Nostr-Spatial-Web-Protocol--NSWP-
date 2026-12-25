@@ -543,6 +543,13 @@ describe("pressing it", () => {
     expect(held).toBe(1);
     s.card.close();
     expect([held, at({ is: "no-answer" })]).toEqual([0, 0]);
+    // From the press on, not only once the question has come.
+    s.card.show({ is: "not-paid" });
+    s.wait(BUY_CARD.waits);
+    expect(held).toBe(0);
+    s.press(s.rayAt("buy-again"));
+    s.wait(16);
+    expect([held, at({ is: "pay", asks }), at({ is: "sale", unpaid: true })]).toEqual([1, 1, 0]);
   });
 
   it("tells somebody who has walked on in a line that is heard and felt as the card is", () => {
