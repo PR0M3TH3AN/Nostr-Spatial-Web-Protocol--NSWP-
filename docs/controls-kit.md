@@ -829,7 +829,8 @@ card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Your
   where the menu shows it: the 0.9 seconds begin again as it comes into view there. Tell the menu when `ready()` changes
   (`controls.signal`), and take the question out of it at the next press.
   Walking away pays nothing and refuses nothing. Out of VR before an answer is a "no".
-- **What a press means:** "buy": look for an order they began before, then have that address ask. "pay" comes only from its question.
+- **What a press means:** "buy": look for an order they began before, then have that address ask. "buy-again", the "Buy" beside
+  "Look again" on "No payment seen": go on with the order there is and have that address ask again, never a new order. "pay" comes only from its question.
 - **"It's yours"** says where the thing is and where they find it again: "In your hand. You'll find it again under Yours." It goes by
   itself after six seconds, or as they step away, and the page hears "close".
 - **No answer after paying:** this never goes by itself. Remember it at the thing, and open the card there with `{ is: "no-answer" }` until it is known,

@@ -73,7 +73,7 @@ describe("what the card says", () => {
   });
 
   it("leads somebody whose payment wasn't seen to look again, and pays only in the sign-in address's question", () => {
-    expect(buttons({ is: "no-payment" }).map((b) => [b.id, b.label, !!b.main])).toEqual([["buy", "Buy", false], ["look", "Look again", true]]);
+    expect(buttons({ is: "no-payment" }).map((b) => [b.id, b.label, !!b.main])).toEqual([["buy-again", "Buy", false], ["look", "Look again", true]]);
     for (const s of shows) if (s.is !== "pay") expect(buttons(s).some((b) => b.id === "pay"), s.is).toBe(false);
   });
 
@@ -85,7 +85,9 @@ describe("what the card says", () => {
   });
 
   it("marks everything that buys or pays as spending", () => {
-    for (const s of shows) for (const b of buttons(s)) expect(!!b.spends, `${s.is}: ${b.label}`).toBe(b.id === "buy" || b.id === "pay");
+    for (const s of shows) for (const b of buttons(s)) expect(!!b.spends, `${s.is}: ${b.label}`).toBe(["buy", "buy-again", "pay"].includes(b.id));
+    // "buy" only where nothing has been paid: after a payment that isn't seen yet, "Buy" is a press of its own.
+    expect([...new Set(shows.filter((s) => buttons(s).some((b) => b.id === "buy")).map((s) => s.is))].sort()).toEqual(["ran-out", "sale", "tried", "trying"]);
   });
 });
 

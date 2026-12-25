@@ -119,10 +119,10 @@ export type BuyShow =
   | { is: "tipped"; to: string; sats: number };
 
 /**
- * What was pressed. "buy": look for an order they began before, then have the sign-in address ask. "pay" comes only from
- * that address's own question. "ran-out" and, after "It's yours", "close" also come by themselves.
+ * What was pressed. "buy": look for an order they began before, then have the sign-in address ask. "buy-again", after
+ * "No payment seen": go on with the order there is, never a new one. "pay" comes only from that address's own question. "ran-out" and, after "It's yours", "close" also come by themselves.
  */
-export type BuyPress = "ran-out" | "try" | "buy" | "stop" | "pay" | "no" | "close" | "use" | "look" | "flat" | "walk-on" | `sum-${number}`;
+export type BuyPress = "ran-out" | "try" | "buy" | "buy-again" | "stop" | "pay" | "no" | "close" | "use" | "look" | "flat" | "walk-on" | `sum-${number}`;
 
 type BuyTone = "accent" | "good" | "wait" | "calm" | "asks";
 export interface BuyButton {
@@ -190,7 +190,7 @@ export function buyCardSpec(t: BuyThing, show: BuyShow, pretend = false): BuyCar
     case "looking":
       return card("calm", title("Looking…", true), soft(priced), text("One moment."), row(b("close", "Close")));
     case "no-payment":
-      return card("calm", title("No payment seen", true), soft(priced), text("We looked and see no payment yet. If your wallet says it's paid, don't pay again: look again in a minute."), row(b("buy", "Buy", { spends: true }), b("look", "Look again", { main: true })));
+      return card("calm", title("No payment seen", true), soft(priced), text("We looked and see no payment yet. If your wallet says it's paid, don't pay again: look again in a minute."), row(b("buy-again", "Buy", { spends: true }), b("look", "Look again", { main: true })));
     case "paused":
       return card("calm", title("Not on sale right now", true), soft(t.name), text("It may be back later."), row(b("close", "Close")));
     case "over":
