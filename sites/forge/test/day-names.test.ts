@@ -48,7 +48,7 @@ test("a ground shaped without a single stroke keeps its day over a reload, and i
     const day = begunBefore(store, "forge:", root, r);
     expect(day).toBe(at(31, 19));
     await writeDrawing(store, "forge:", root, JSON.stringify(r), day);
-    const lib = new Library(store, null);
+    const lib = new Library({ getItem: store.getItem, setItem: store.setItem }, null);
     await lib.recoverDraft();
     expect(lib.list().map((x) => x.name)).toEqual(["Thursday evening"]);
   }
