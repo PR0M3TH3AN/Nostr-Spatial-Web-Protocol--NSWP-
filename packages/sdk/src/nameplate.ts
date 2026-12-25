@@ -14,7 +14,7 @@ export interface NameplateSays {
 }
 
 /** The plate's picture: dots to a metre, and where things stand on it. */
-const PLATE = { dots: 200, pad: 26, face: 128, name: 74, about: 32, line: 40 } as const;
+const PLATE = { dots: 200, pad: 26, face: 150, name: 84, about: 42, line: 50 } as const;
 const FONT = "system-ui, sans-serif";
 
 /** Words on at most `most` lines, the last cut with "…". */
@@ -53,8 +53,8 @@ export function createNameplate(says: NameplateSays, o: { color?: string; accent
   const aboutFont = `${PLATE.about}px ${FONT}`;
   const name = plateLines(says.name, 1, room, measure(nameFont));
   // As wide as its name, and at least a hand's few words: so a short name isn't lost on a wide plate.
-  const least = Math.max(620, ...name.map(measure(nameFont)));
-  const about = plateLines(says.about ?? "", 2, Math.min(room, Math.max(least, 1000)), measure(aboutFont));
+  const least = Math.max(700, ...name.map(measure(nameFont)));
+  const about = plateLines(says.about ?? "", 2, Math.min(room, Math.max(least, 1060)), measure(aboutFont));
   const wide = Math.ceil(Math.max(...name.map(measure(nameFont)), ...about.map(measure(aboutFont)), 1));
   canvas.width = wide + 2 * PLATE.pad + face;
   canvas.height = H;

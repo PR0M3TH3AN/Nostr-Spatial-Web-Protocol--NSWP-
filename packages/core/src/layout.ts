@@ -40,10 +40,10 @@ export const LAYOUT_LIMITS = {
  * in, in the order they are filled: `[x, y, z, degrees]`.
  */
 export const FOYER = {
-  back: -6,
+  back: -6.8,
   side: 7.5,
   open: 4,
-  height: 4.5,
+  height: 5,
   doors: [
     [0, 0, -5.8, 0],
     [-2.5, 0, -5.8, 0],
@@ -58,7 +58,7 @@ export const FOYER = {
     [6.3, 0, 2, -90],
   ],
   /** The name on the back wall: its middle's height, and how wide and high it may be. */
-  nameplate: { y: 3.95, wide: 8, high: 0.9 },
+  nameplate: { y: 4.42, wide: 8, high: 1 },
 } as const;
 
 export type RoomTemplate = (typeof ROOM_TEMPLATES)[number];
