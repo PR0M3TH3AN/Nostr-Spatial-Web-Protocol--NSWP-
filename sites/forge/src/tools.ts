@@ -84,7 +84,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom."),
   });
   const actions: UiAction[] = [
-    { id: "fg-continue", label: "Continue your world", section: "forge", icon: "rewind",
+    { id: "fg-continue", label: () => "Go on with " + (f.startOffer?.name() ?? ""), picture: () => f.startOffer?.picture() ?? null, section: "forge", icon: "rewind",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.resume() },
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },

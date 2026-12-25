@@ -385,7 +385,7 @@ export class Forge {
   get unfinished() { return this.busyDrawing || !!this.pending; }
   get transitioning() { return this.switching; }
   // A world-local choice. Never overwrite the visitor's movement preference in other worlds.
-  startOffer?: { visible(): boolean; resume(): void; dismiss(): void };
+  startOffer?: { visible(): boolean; name(): string; picture(): CanvasImageSource | null; resume(): void; dismiss(): void };
   openWorlds?:()=>void;
   closeWorlds?: () => void;
   exploring = false;

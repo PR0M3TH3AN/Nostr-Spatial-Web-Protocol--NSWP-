@@ -1001,7 +1001,7 @@ async function testLinksTrial() {
         }
       }
       if (vr) await ev(()=>window.__nswpTest.controls.run("fg-draft"));
-      else await page.getByRole("button",{name:"Continue your world",exact:true}).click({timeout:15000});
+      else await page.getByRole("button",{name:/^Go on with /}).click({timeout:15000});
       check("reopened draft "+vr,!!await h.until(async()=>(await h.forge())?.root===draft,15000),[await h.forge(),h.errors]);
       if(vr && process.argv.includes("--soak")){
         await wristWorlds();

@@ -153,7 +153,7 @@ try {
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await load("/");
-  await click(dock, "Continue your world");
+  await dock.getByRole("button", { name: /^Go on with / }).click();
   await wait(() => window.__forge.recipe()?.studio?.zones?.[0]?.kind === "sound");
   assert.equal(await page.evaluate(() => window.__nswpTest.state.forge.root), draft);
   await page.setViewportSize(size);
@@ -161,7 +161,7 @@ try {
   await click(dock, "Start new");
   await wait(() => window.__nswpTest.state.forge.zones === 0);
   assert.equal(await page.evaluate(() => localStorage.getItem("forge:last")), draft);
-  await dock.getByText("Continue your world").waitFor({ state: "hidden" });
+  await dock.getByRole("button", { name: /^Go on with / }).waitFor({ state: "hidden" });
   console.log("Phone resumes the exact draft and desktop can dismiss without overwriting it");
   await wait(() => window.__nswpTest.state.forge.overview && window.__nswpTest.state.forge.ready);
   await click(dock, "Volumes");

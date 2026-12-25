@@ -225,12 +225,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     shared = "";
   if (who) f.prefix = localPrefix(who);
   const initial = f.recipe();
-  let suggested: string | null = null;
+  /** The world last built in here. */
+  let suggested: Entry | null = null;
   if (offerDraft && !link && !level) {
     f.startOffer = {
       visible: () => !!suggested && !busy && !f.exploring && !f.editing && !f.team?.active && f.recipe() === initial,
+      name: () => suggested?.name ?? "",
+      picture: () => suggested && image(suggested),
       resume() {
-        if (suggested && this.visible()) void resume(suggested);
+        if (suggested && this.visible()) void resume(suggested.root);
       },
       dismiss() { offerDraft = false; suggested = null; c.add(); },
     };
@@ -316,7 +319,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     marks = library().marks();
     if (offerDraft && f.startOffer && f.recipe() === initial) {
       const last = device.getItem(localPrefix(owner) + "last");
-      suggested = last && last !== f.root && living(rows, marks).some(r => r.root === last) ? last : null;
+      suggested = (last && last !== f.root && living(rows, marks).find(r => r.root === last)) || null;
     }
     reset();
     display();

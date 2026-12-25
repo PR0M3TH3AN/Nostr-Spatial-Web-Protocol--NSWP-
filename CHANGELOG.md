@@ -41,6 +41,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a world nobody has named is called by the day it was begun,** "Thursday evening" in place of "Landscape 1" and "Recovered draft"
   (`sites/forge/src/day-names.ts`). The second of that name says its date, "Thursday evening, 31 December". It keeps its day when you come back to it before
   its first save. Worlds that have the old names keep them.
+- **Forge: coming back, the empty map offers the world you were in last by its picture and name,** "Go on with Island", in place of "Continue your world". One press
+  opens it, at a desk, on a phone and on the wrist. **Start new** stands beside it as before.
 
 ## 0.183.0
 
