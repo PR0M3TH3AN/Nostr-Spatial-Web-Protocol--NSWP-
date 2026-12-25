@@ -146,6 +146,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a comment on a world you never saved is found again, however the page ended.** After more building with Comments closed, a headset or
   browser that ended the page at once left the comment behind, unseen. Now every version is noted before it is written. Comments left behind by an older
   Forge come back when Comments opens, where the drawings kept in this browser show that one led to the other. Their old place stays as it was.
+- **Forge: "Build here with a new Claude" (built, still off).** First in the list of who gets a comment, where a computer of theirs that is on can
+  start such a chat. Choosing it sends nothing: Send then reads "Send, and let Claude build here", with the words of the yes under it, and that one
+  press keeps this version, sends the comment and lets Claude in. A world already built that way offers the same chat again. Under a comment that
+  went to a chat without the tools, "Let Claude build here" brings a new one, which gets what was said. If nobody has come after a minute, a new
+  Claude can be let in instead; the first leave ends before that. Not tried in a browser or on a Quest yet.
 
 ## 0.183.0
 

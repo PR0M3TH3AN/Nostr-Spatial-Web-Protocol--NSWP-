@@ -15,6 +15,9 @@ type Session = [name: string, lastUsed: number];
 const handle = (name: string) => Buffer.from(name.padEnd(16, ".")).toString("hex").slice(0, 32);
 const list = (sessions: Session[], heard = NOW - 3): CommentSessions => ({ asOf: NOW, computers: [{ name: "Desktop", heard,
   sessions: sessions.map(([name, lastUsed]) => ({ id: handle(name), name, kind: "claude" as const, state: "idle" as const, lastUsed })) }] });
+/** The same list, where the computer can start a chat that builds; and what it knows of those it has. */
+const able = (got: CommentSessions, more: { builds?: Record<string, "yes" | "no">; buildsIn?: Record<string, { site: string; name: string; id?: string }>; heard?: number } = {}): CommentSessions => ({ ...got, computers: got.computers.map((c) => ({ ...c, heard: more.heard ?? c.heard,
+  sessions: c.sessions.map((s) => ({ ...s, ...(more.builds?.[s.name] ? { builds: more.builds[s.name] } : {}), ...(more.buildsIn?.[s.name] ? { buildsIn: more.buildsIn[s.name] } : {}) })), starts: [{ id: handle("new on " + c.name), kind: "claude" as const }] })) });
 const TWO = list([["Forge", 9], ["Worlds", 5]]);
 
 /** BitLogin and a computer, made up: who may be asked, what it answers, and all it was given. */
@@ -25,6 +28,8 @@ function made(got: CommentSessions | { refused: string } = TWO) {
     answer: "sent" as CommentStanding["step"] | { refused: string }, allows: 0,
     /** What went along with each: leave to build, or nothing. `leave`: what its computer says of it. */
     builds: [] as (CommentBuild | undefined)[], leave: true,
+    /** Of a comment to a new chat: the one that was started, and why none was. */
+    session: undefined as string | undefined, why: undefined as CommentStanding["why"],
     sent: [] as [string, SpatialComment][], stands: new Map<string, CommentStanding["step"]>(), asked: [] as string[][],
     change() { for (const f of [...hears]) f(); },
     signer() { for (const f of [...signs]) f(); },
@@ -39,9 +44,9 @@ function made(got: CommentSessions | { refused: string } = TWO) {
       if (build && !readCommentBuild(JSON.parse(JSON.stringify(build)))) return { id: c.id, step: null, refused: "build" } as never;
       if (typeof l.answer !== "string") return l.answer as never;
       l.stands.set(c.id, l.answer);
-      return { id: c.id, step: l.answer, ...(build ? { build: l.leave } : {}) };
+      return { id: c.id, step: l.answer, ...(build ? { build: l.leave } : {}), ...(l.session ? { session: l.session } : {}), ...(l.why ? { why: l.why } : {}) };
     },
-    standing: async (ids: readonly string[]) => { l.asked.push([...ids]); return ids.flatMap((id) => (l.stands.has(id) ? [{ id, step: l.stands.get(id)!, ...(l.builds[l.sent.findIndex(([, c]) => c.id === id)] ? { build: l.leave } : {}) }] : [])); },
+    standing: async (ids: readonly string[]) => { l.asked.push([...ids]); return ids.flatMap((id) => (l.stands.has(id) ? [{ id, step: l.stands.get(id)!, ...(l.builds[l.sent.findIndex(([, c]) => c.id === id)] ? { build: l.leave } : {}), ...(l.session ? { session: l.session } : {}), ...(l.why ? { why: l.why } : {}) }] : [])); },
     onChange: (f: () => void) => { hears.add(f); return () => void hears.delete(f); },
   };
   const way: StraightWay = {
@@ -345,9 +350,9 @@ it("one Send; what it doesn't do is said, and where Send stood they can let it b
   await p.press("let-in");
   await later();
   expect(l.builds).toEqual([undefined]);
-  expect([p.row("sent-only")?.label, p.row("let-in")]).toMatchObject(["It can answer, but not build.", { label: "Let Forge build here", detail: "In Bellwater only, for one hour." }]);
-  const lines = [2, 3, 4, 5].flatMap((n) => p.row("let-in-" + n)?.label ?? []);
-  expect(lines.join(" ")).toBe("It can also change or remove what's there. Bellwater is kept as it is now, so you can go back. Forge can't save or publish.");
+  expect([p.row("sent-only")?.label, p.row("let-in")]).toMatchObject(["It can answer, but not build.", { label: "Let Forge build here", detail: "Forge goes on here." }]);
+  const lines = [1, 2, 3, 4, 5].flatMap((n) => p.row("let-in-" + n)?.label ?? []);
+  expect(lines.join(" ")).toBe("In Bellwater only, for one hour. It can also change or remove what's there. Bellwater is kept as it is now, so you can go back. Forge can't save or publish.");
   expect(Math.max(...lines.map((s) => s.length))).toBeLessThanOrEqual(47);
 });
 it("no other press lets anybody in: not Send, not B, not opening or leaving", async () => {
@@ -521,4 +526,168 @@ it("what an agent that builds here has heard isn't offered again, also after a r
   await after.press("to-agent");
   await later();
   expect(l.sent).toEqual([]);
+});
+
+// ---- "Build here with a new Claude".
+const NEW = handle("new on Desktop"), HOUSE = handle("House");
+const build = (p: { rows: UiAction[] }) => p.rows.filter((r) => !is(r.hidden) && /build here|New chat/i.test(String(is(r.label)))).map((r) => r.id.replace("fg-comment-", ""));
+/** A comment is written and kept, and the list of who can get it stands open. */
+async function chooses(l: ReturnType<typeof made>, xr = true) {
+  const p = await panel(l, { xr }), g = letsIn(p);
+  await p.write("Build a hut here.");
+  if (xr) await p.press("step-other"); else await p.press("other");
+  await later();
+  return { l, p, ...g };
+}
+
+it("the first row builds with a new Claude: choosing it sends nothing, and Send then says what it does", async () => {
+  const { l, p, guest } = await chooses(made(able(TWO)));
+  expect(p.row("who-new")).toEqual({ label: "Build here with a new Claude", detail: "On Desktop. Knows this world, not your other chats.", on: false });
+  expect(p.rows.filter((r) => /comment-who/.test(r.id) && !is(r.hidden)).map((r) => is(r.label))).toEqual(["Who gets it?", "Build here with a new Claude", "Forge", "Worlds", "Leave it in BitAgents", "Back"].map((s, i) => (i === 0 || i === 4 ? expect.any(String) : s)));
+  await p.press("who-new");
+  await later();
+  expect([l.sent, guest.taken]).toEqual([[], false]);
+  expect(p.row("step-send")).toMatchObject({ label: "Send, and let Claude build here", detail: "On Desktop. Knows this world, not your other chats." });
+  expect([1, 2, 3, 4, 5].flatMap((n) => p.row("step-yes-" + n)?.label ?? []).join(" ")).toBe("In Bellwater only, for one hour. It can also change or remove what's there. Bellwater is kept as it is now, so you can go back. Claude can't save or publish.");
+  // Another one after all: Send is a plain one again.
+  await p.press("step-other"); await later(); await p.press("who-1"); await later();
+  expect([p.row("step-send")!.label, p.row("step-yes-1")]).toEqual(["Send to: Forge", undefined]);
+});
+
+it("one press: this version is kept, and the comment and the leave go together, once", async () => {
+  const l = made(able(TWO)), { p, guest, aside } = await chooses(l);
+  l.session = HOUSE;
+  await p.press("who-new"); await later(); await p.press("step-send");
+  await later();
+  expect([l.sent.map(([to]) => to), aside.length > 0, guest.taken]).toEqual([[NEW], true, true]);
+  expect([l.sent[0]![1].text, l.builds[0]]).toMatchObject(["Build a hut here.", { v: 1, world: "Bellwater" }]);
+  expect(l.builds[0]!.of).toBeUndefined();
+  await later(120_000);
+  await p.press("to-agent"); await p.press("let-in"); await later();
+  expect([l.sent.length, build(p)]).toEqual([1, []]);
+  expect(p.row("sent")!.label).not.toMatch(/New chat that can build/);
+  // The chat that was started stands in the list: the next comment goes there, and starts none.
+  l.got = able(list([["House", 20], ["Forge", 9]]));
+  l.change(); await later();
+  expect(p.pen.straight.send().label).toBe("Send to: House");
+});
+
+it("a press that stood for something else, B, opening and leaving start nobody", async () => {
+  const l = made(able(TWO)), { p, guest } = await chooses(l);
+  // The second half of a double press on the row.
+  p.rows.find((r) => r.id === "fg-comment-who-new")!.act();
+  p.rows.find((r) => r.id === "fg-comment-step-send")!.act();
+  await settled();
+  expect([l.sent, guest.taken]).toEqual([[], false]);
+  await later();
+  const before = p.opened.mock.calls.length;
+  expect([p.said.at(-1), p.pen.finish(), p.opened.mock.calls.length - before, l.sent.length]).toEqual([expect.stringContaining("B opens your wrist to send it."), true, 1, 0]);
+  p.pen.open(); await later(120_000);
+  expect([l.sent.length, guest.taken]).toEqual([0, false]);
+});
+
+it("a world that was built with a Claude: the same chat, not another new one", async () => {
+  const at = { site: "https://forge.bitblocks.network", name: "Bellwater" };
+  const l = made(able(list([["Forge", 9], ["House", 5]]), { builds: { House: "yes" }, buildsIn: { House: { ...at, id: world } } })), { p } = await chooses(l);
+  expect(p.row("who-new")).toMatchObject({ label: "Claude · builds in Bellwater", detail: "On Desktop. Knows what you built together." });
+  // A new one stands under it, at the end.
+  expect(p.row("who-new-2")!.label).toBe("Build here with a new Claude");
+  await p.press("who-new"); await later(); await p.press("step-send"); await later();
+  expect([l.sent.map(([to]) => to), !!l.builds[0]]).toEqual([[HOUSE], true]);
+  for (const not of [{ ...at, id: "c".repeat(24) }, { ...at, site: "https://elsewhere.example", id: world }]) {
+    const other = await chooses(made(able(TWO, { buildsIn: { Forge: not } })));
+    expect(other.p.row("who-new")!.label).toBe("Build here with a new Claude");
+  }
+});
+
+it("offered only where somebody can be let in and a computer that is on can start one", async () => {
+  for (const [l, open] of [[made(TWO), true], [made(able(TWO)), false], [made(able(TWO, { heard: NOW - 86_400 })), true]] as const) {
+    const { p } = await chooses(l);
+    guests.open = open;
+    expect(p.row("who-new")).toBeUndefined();
+  }
+  // Chosen, and then the switch goes, or the computer: a plain Send never starts one.
+  const l = made(able(TWO)), { p } = await chooses(l);
+  await p.press("who-new"); await later();
+  guests.open = false;
+  expect(p.row("step-send")!.label).not.toMatch(/build|new chat/i);
+  await p.press("step-send"); await later();
+  expect(l.sent).toEqual([]);
+});
+
+it("the chat has no tools for it: a new Claude goes on with what they said, by one press", async () => {
+  const { l, p, id, guest } = await went(made(able(TWO, { builds: { Forge: "no" } })));
+  expect(p.row("let-in")).toMatchObject({ label: "Let Claude build here", detail: "A new Claude does it. It gets what you just said." });
+  await p.press("let-in"); await later();
+  // Whether the first chat has the comment by now doesn't matter: this one gets it along.
+  expect(l.sent.map(([to]) => to)).toEqual([handle("Forge"), NEW]);
+  expect([l.sent[1]![1].text, l.sent[1]![1].id === id, l.builds[1]!.of, guest.taken]).toEqual(["Build a hut here.", false, id, true]);
+});
+
+it("no computer can build: said, with the one thing to do", async () => {
+  for (const [heard, words] of [[undefined, "No computer of yours can build yet. Update BitAgents there first."], [NOW - 86_400, "Desktop can build here, but it's off. Switch it on first."]] as const) {
+    const got = able(TWO, { builds: { Forge: "no" }, ...(heard ? { heard } : {}) });
+    const { p } = await went(made(heard ? got : { ...got, computers: got.computers.map(({ starts: _, ...c }) => c) }));
+    expect([p.row("let-in"), [1, 2, 3, 4, 5].flatMap((n) => p.row("let-in-" + n)?.label ?? []).join(" ")]).toEqual([undefined, words]);
+  }
+});
+
+it("it hasn't come after a minute: the first leave ends, and only then does a new Claude get one", async () => {
+  const { l, p, id, guest, arrives } = await went(made(able(TWO)));
+  await p.press("let-in"); await arrives();
+  expect([l.sent.length, p.row("let-new")]).toEqual([2, undefined]);
+  await later(62_000);
+  expect(p.row("let-new")).toMatchObject({ label: "Let a new Claude build here", detail: "It hasn't come." });
+  const order: string[] = [], end = guest.noMore.bind(guest), invite = guest.invite.bind(guest);
+  vi.spyOn(guest, "noMore").mockImplementation((w) => { end(w); order.push("ended " + guest.taken); });
+  vi.spyOn(guest, "invite").mockImplementation((...a) => { order.push("next, after " + l.sent.length); return invite(...a); });
+  await p.press("let-new"); await later();
+  expect(order).toEqual(["ended false", "next, after 2"]);
+  expect([l.sent.map(([to]) => to), l.builds[2]!.of]).toEqual([[handle("Forge"), handle("Forge"), NEW], id]);
+  expect(l.builds[2]!.page).not.toBe(l.builds[1]!.page);
+  // Once: it is that new one who is awaited now.
+  await later(62_000);
+  expect([p.row("let-new"), l.sent.length]).toEqual([undefined, 3]);
+});
+
+it("their computer has two at work, or many were started: no chat, it says why, and another press may try again", async () => {
+  for (const [why, words] of [["building", SAYS.enoughBuild], ["many", SAYS.manyChats]] as const) {
+    const l = made(able(TWO)), { p, guest } = await chooses(l);
+    l.answer = "limited"; l.why = why;
+    await p.press("who-new"); await later(); await p.press("step-send"); await later();
+    expect([l.sent.length, guest.taken, p.row("sent")!.label]).toEqual([1, false, words]);
+    expect(p.said).toContain(words);
+    await later(180_000);
+    expect(l.sent.length).toBe(1);
+    // The same comment under the same id: it never starts a second.
+    l.answer = "sent"; l.why = undefined;
+    expect(p.row("to-agent")!.label).toBe("Send, and let Claude build here");
+    await p.press("to-agent"); await later();
+    expect([l.sent.length, l.sent[1]![1].id === l.sent[0]![1].id, guest.taken]).toEqual([2, true, true]);
+  }
+});
+
+it("the leave before still stands on that computer: the same again half a minute later", async () => {
+  const l = made(able(TWO)), { p, guest } = await chooses(l);
+  l.answer = "limited"; l.why = "seat";
+  await p.press("who-new"); await later(); await p.press("step-send"); await later();
+  expect([l.sent.length, guest.taken]).toEqual([1, true]);
+  l.answer = "sent"; l.why = undefined;
+  await later(31_000);
+  expect([l.sent.length, l.sent[1]![1].id === l.sent[0]![1].id, l.builds[1]]).toEqual([2, true, l.builds[0]]);
+});
+
+it("it went off, and the computer says later that no chat was started: nobody is awaited any more", async () => {
+  const l = made(able(TWO)), { p, guest } = await chooses(l);
+  await p.press("who-new"); await later(); await p.press("step-send"); await later();
+  expect(guest.taken).toBe(true);
+  l.why = "building"; l.stands.set(l.sent[0]![1].id, "limited"); l.change(); await later();
+  expect([guest.taken, guest.state(), l.sent.length]).toEqual([false, SAYS.enoughBuild, 1]);
+});
+
+it("there is no room to keep this version: no chat is started", async () => {
+  const l = made(able(TWO)), { p, guest, it: at } = await chooses(l);
+  at.full = true;
+  await p.press("who-new"); await later(); await p.press("step-send"); await later(120_000);
+  expect([l.sent, guest.taken, guest.state()]).toEqual([[], false, NO_ROOM("Claude")]);
 });

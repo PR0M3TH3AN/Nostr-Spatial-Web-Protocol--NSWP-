@@ -676,7 +676,7 @@ export class CommentPen {
     };
     const comes = () => { const to = this.letsIn; return !to ? "" : !to.by ? `${to.name} goes on here.` : `${to.by.starts ? "A new Claude does it" : "Claude goes on here"}. It gets what you just said.`; };
     row("let-in", () => `Let ${lets()?.name ?? "it"} build here`, () => this.letIn(), () => !!lets(), { tone: "primary", careful: true, detail: comes });
-    row("let-other", () => (this.letsOther?.starts ? "Let a new Claude build here" : "Let Claude build here"), () => this.letOther(), () => !!this.letsOther, { careful: true, detail: "It hasn't come." });
+    row("let-new", () => (this.letsOther?.starts ? "Let a new Claude build here" : "Let Claude build here"), () => this.letOther(), () => !!this.letsOther, { careful: true, detail: "It hasn't come." });
     for (let n = 0; n < 5; n++) row("let-in-" + (n + 1), () => yes(n), () => {}, () => selected() && !!yes(n), { kind: "line" });
     if (straight.agentCard) {
       row("other", () => this.straight.other(this.selected).label, () => this.straight.pressOther(this.selected),
