@@ -59,7 +59,9 @@ async function person(kind = "desk") {
     const file = join(dist, u.pathname === "/" ? "/index.html" : u.pathname);
     if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
     const types = { ".js": "text/javascript", ".wasm": "application/wasm", ".html": "text/html", ".json": "application/json", ".svg": "image/svg+xml", ".ogg": "audio/ogg", ".png": "image/png", ".webp": "image/webp" };
-    return fulfill(route, { headers: rules(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+    return fulfill(route, { headers: rules(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: extname(file) === ".js"
+      // Lets the trial reach the running Forge.
+      ? readFileSync(file, "utf8").replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&") : readFileSync(file) });
   });
   return ctx;
 }
@@ -110,14 +112,28 @@ try {
   await v.until((s) => s.note.includes("Regional sculpt"));
   await v.page.waitForFunction(() => window.__nswpTest.state.forge.ready && !window.__nswpTest.state.forge.exploring);
   const before = await v.forge();
+  const draw = async () => {
+    const { strokes } = await v.forge();
+    await v.page.mouse.move(640, 360);
+    await v.page.mouse.down();
+    await v.page.mouse.move(700, 380, { steps: 8 });
+    await v.page.mouse.up();
+    await v.page.waitForFunction((n) => window.__nswpTest.state.forge.ready && window.__nswpTest.state.forge.strokes > n, strokes);
+    await v.page.waitForTimeout(600);
+  };
   await v.page.getByLabel("Forge workspace").locator('[data-tool="Raise"]').click();
-  await v.page.mouse.move(640, 360);
-  await v.page.mouse.down();
-  await v.page.mouse.move(700, 380, { steps: 8 });
-  await v.page.mouse.up();
-  await v.page.waitForFunction((n) => window.__nswpTest.state.forge.ready && window.__nswpTest.state.forge.strokes > n, before.strokes);
+  await draw();
   const drawn = await v.forge();
-  await v.page.waitForTimeout(600);
+  // Signed in while it is open, the next stroke goes to the account's place, and the post with it.
+  const account = "forge:user:" + "a1".repeat(32) + ":";
+  await v.page.evaluate((to) => { window.__forge.theForge().prefix = to; }, account);
+  await draw();
+  const beside = await v.page.evaluate((to) => new Promise((done) => {
+    const near = Object.keys(localStorage), open = indexedDB.open("forge-device");
+    open.onsuccess = () => { open.result.transaction("revisions").objectStore("revisions").getAllKeys().onsuccess = (e) => {
+      open.result.close(); done([...near, ...e.target.result.map(String)].filter((k) => k.includes(to + "regions:")).map((k) => k.split(":").at(-1)).sort()); }; };
+  }), account);
+  check("2b after signing in the post stands beside the account's strokes too", beside.join() === "from,last", beside);
   await v.page.close();
 
   // A stranger asks for its deletion: nothing changes. Nobody answers: it opens as before.
