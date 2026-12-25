@@ -302,7 +302,7 @@ export class Straight {
     yes.build = { ...build, of: w.as ?? yes.c.id };
     yes.as ??= id();
     yes.going = true;
-    const sent = await this.sendTo(yes.to, { ...spatialComment(yes.c, yes.about, location.origin), id: yes.as }, yes.build);
+    const sent = await this.sendTo(yes.to, { ...spatialComment(yes.c, { ...yes.about, name: yes.build.world }, location.origin), id: yes.as }, yes.build);
     if (this.yes !== yes) return;
     delete yes.going;
     if (sent.went && sent.step) {

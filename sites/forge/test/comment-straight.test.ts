@@ -389,6 +389,24 @@ it("the comment arrives late: the press counts at once, and the invitation goes 
   await later(300_000);
   expect([l.sent.length, guest.state()]).toEqual([2, "Forge hasn't come yet. Is your computer on?"]);
 });
+it("while it is let in, every comment calls the world what the invitation called it, also after another name", async () => {
+  const { l, p, guest, arrives } = await went();
+  await p.press("let-in");
+  await arrives();
+  const name = l.builds[1]!.world;
+  p.f.reviewAbout = () => ({ name: "Harbor", versions: [] });
+  await p.write("And a roof.");
+  await p.press("step-send");
+  await later();
+  expect([name, ...l.sent.slice(1).map(([, c]) => [c.text, c.world.name])]).toEqual(["Bellwater", ["Build a hut here.", "Bellwater"], ["And a roof.", "Bellwater"]]);
+  expect(l.builds[2]).toBeUndefined();
+  // Once nobody is let in any more, it goes by its new name.
+  guest.noMore();
+  await p.write("Look here.");
+  await p.press("step-send");
+  await later();
+  expect(l.sent.at(-1)![1].world.name).toBe("Harbor");
+});
 it("the id it names is the one the comment really went under", async () => {
   const { l, p, arrives, id } = await went();
   await arrives("unsure");

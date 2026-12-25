@@ -111,7 +111,7 @@ export class CommentPen {
     return !!c && c.id === this.fresh && !this.f.guest?.wasTold(c.id) && !this.finishing && !this.speaking && !this.sends.busy(c) && !this.sends.done(c) &&
       !(this.straight.offered && (this.straight.has(c) || this.straight.busy()));
   }
-  private get about() { return { name: this.f.reviewAbout().name ?? "A world that isn't saved", id: this.book!.world }; }
+  private get about() { return { name: this.f.guest?.worldSaid ?? this.f.reviewAbout().name ?? "A world that isn't saved", id: this.book!.world }; }
   /** Goes on by itself: what the sender says is shown, and the comment stays in the list whatever comes of it. */
   send() {
     const c = this.selected;

@@ -151,6 +151,11 @@ export class AgentGuest {
   get onItsWay() { return `${this.name} is on its way. You can walk on.`; }
   private split(words: string) { return this.page.headset() ? inLines(words) : words ? [words] : []; }
   get name() { return this.seat?.name || this.asked || "The agent"; }
+  /**
+   * What the invitation called this world. While the seat stands every comment calls it so, whatever it is called by now: the
+   * agent's computer knows by that name that a comment belongs to the world its chat builds in.
+   */
+  get worldSaid() { return this.seat && this.seat.state !== "over" ? this.seat.world : undefined; }
   /** Somebody is in, on the way, or being let in. */
   get taken() { return this.wish || this.keeping || (!!this.seat && this.seat.state !== "over"); }
   /** What the person says at a spot goes straight to it. Once its turn is over, a comment starts the next one as ever. */
