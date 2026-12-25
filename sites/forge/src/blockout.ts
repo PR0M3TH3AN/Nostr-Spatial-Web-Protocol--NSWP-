@@ -312,7 +312,7 @@ export class Blockout {
     if(found){this.chosenWater=found;this.oneWater=true;}
     return found;
   }
-  private get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
+  get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
   road:Road={surface:"asphalt",line:"Dashed",walk:0};
   /** The ground layer set the region brush paints, 1–3, or 0 to restore the world's own rules. */
   regionSet=1;

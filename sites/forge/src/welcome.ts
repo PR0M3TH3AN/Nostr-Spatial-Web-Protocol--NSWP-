@@ -79,8 +79,18 @@ export function mobileWelcome() {
   };
 }
 
+/** How long the card waits to hear whether somebody who signs in has worlds. */
+export const ASK_MS = 4000;
+/**
+ * Somebody signs in while they have the editor open. Is this the moment to greet them? Not when they have built something
+ * or have worlds from before: then the card waits for their next visit. `busy` says so, or nothing while it isn't known.
+ */
+export const greetNow = (busy: boolean | undefined, waitedMs: number): "yes" | "next visit" | "wait" =>
+  busy === false ? "yes" : busy || waitedMs > ASK_MS ? "next visit" : "wait";
+
 /** Only mounted by the editor. Let sign-in, world pickers and immersive entry finish first. */
-export function forgeWelcome(phone = false, ready?: () => void) {
+export function forgeWelcome(phone = false, ready?: () => void, signedInLate?: () => boolean, atWork?: () => boolean | undefined) {
+  let asking = -1;
   let hashing = false;
   let pending = phone ? "phone" : "", dialog: HTMLDialogElement | undefined;
   const seen = new Set<string>();
@@ -98,6 +108,7 @@ export function forgeWelcome(phone = false, ready?: () => void) {
       if (seen.has(id)) return;
       try { if (localStorage.getItem(id)) return; } catch { /* session only */ }
       pending = id;
+      asking = signedInLate?.() ? performance.now() : -1;
       ready?.();
     }
     signer.onChange(refresh);
@@ -112,6 +123,12 @@ export function forgeWelcome(phone = false, ready?: () => void) {
     dialog?.close();
   }
   return (busy: boolean) => {
+    if (pending && asking >= 0) {
+      const now = greetNow(atWork?.(), performance.now() - asking);
+      if (now === "wait") return false;
+      if (now === "next visit") pending = "";
+      asking = -1;
+    }
     if (!pending || busy) {
       if (dialog?.open) dialog.close();
       return hashing && !busy;
@@ -124,8 +141,10 @@ export function forgeWelcome(phone = false, ready?: () => void) {
 
 /** Start the same once-per-account notice while the editor is booting.
  * A slow device query or missing signer must never strand a guest. */
-export function desktopWelcome() {
-  const show = forgeWelcome(false, () => refresh());
+export function desktopWelcome(atWork?: () => boolean | undefined) {
+  // Whether a guest has had the editor to themselves: who signs in after that was in the middle of something.
+  let guest = false;
+  const show = forgeWelcome(false, () => refresh(), () => guest, atWork);
   let blocked = false, immersive = false, checking = !!navigator.xr?.isSessionSupported;
   const signer = worldSigner();
   const deadline = performance.now() + 1200;
@@ -139,5 +158,10 @@ export function desktopWelcome() {
   }
   signer.onChange(refresh);
   refresh();
-  return (busy: boolean) => { blocked = busy; return refresh(); };
+  return (busy: boolean) => {
+    blocked = busy;
+    const showing = refresh();
+    guest ||= !showing && !busy && !account(signer);
+    return showing;
+  };
 }
