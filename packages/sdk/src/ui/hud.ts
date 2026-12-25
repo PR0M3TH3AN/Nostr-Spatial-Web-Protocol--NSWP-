@@ -52,7 +52,7 @@ import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
 import { asPlace, pressedOnPage } from "./as-place.js";
-import { SAYS_LIFT_CARD, saysLift } from "./says-place.js";
+import { SAYS_LIFT_CARD, saysLift, saysOverPage } from "./says-place.js";
 /** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
 export { SAYS_LIFT_MOST } from "./says-place.js";
 
@@ -257,7 +257,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); margin: ${LOOK.says.before}px ${LOOK.rows.pad}px ${LOOK.says.after}px; }
 .sheet > .says.one { height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
-.sheet > .says .say:not(:last-child) { display: none; }
+.sheet > .says .say:not(:last-child), .says.over-page .say:not(:last-child) { display: none; }
 /* More, beside a line that has the rest of its words behind it: pressed, the rest shows in place. */
 .say-more { margin-left: .35em; padding: 0 .25em; border: 0; background: none; color: rgb(var(--accent)); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; pointer-events: auto; }
 .sheet > .says .say.opened { -webkit-line-clamp: 8; }
@@ -3093,6 +3093,13 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (place !== saysPlace) {
       saysPlace = place;
       says.style.bottom = place ? `${place}px` : "";
+    }
+    // Over a panel of the page's own (`addViewCover`): the newest alone. Measured with all of them there, in one go.
+    says.classList.remove("over-page");
+    const panels = says.children.length > 1 ? viewCovers(["page"]) : [];
+    if (panels.length) {
+      const all = says.getBoundingClientRect();
+      if (saysOverPage({ x: all.left, y: all.top, w: all.width, h: all.height }, panels)) says.classList.add("over-page");
     }
     // Both on the right: the chat's foot just above the lines said, while there are any.
     const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";

@@ -13,8 +13,10 @@
  * number row is the menu bar's (the owner, in the playground: "we need to not use numbers to select dialogue
  * options. Because those collide with the menu bars items").
  *
- * - **Intense desk:** ↑ and ↓, or the wheel, move the mark; F (or Enter) says it. While it is open those are its own:
- *   they don't walk or use what is ahead. W and S still walk, ← and → still step aside. Escape stays the menu's.
+ * - **Intense desk:** ↑ and ↓, or the wheel, move the mark; a click, F or Enter says it. While it is open those are its
+ *   own: they don't walk, and use, shoot or take nothing behind it. A reply can't be taken back, so a click counts only
+ *   once the replies have stood for `CLICK_AFTER_MS`, with the lit one in view, and one click says one. While the mouse is still free its pointer
+ *   shows, and a press on a reply says that one. W and S still walk, ← and → still step aside. Escape stays the menu's.
  * - **Casual desk:** click a line; ↑ ↓ or the wheel and F too; Escape leaves.
  * - **Phone:** tap a line. The panel hangs nearer, so its lines are larger.
  * - **Headset:** point at a line and pull the trigger, as the kit's menus are pressed. The line pointed at is lit, and
@@ -40,6 +42,7 @@ import { kitBoard } from "./kit-boards.js";
 import { MEAN_REACH, type Means } from "./means.js";
 import type { PressBoard } from "./press-boxes.js";
 import { noteHit } from "./press-pointer.js";
+import { tellReplies } from "./replies-up.js";
 import type { Controls, ControlsMoving } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 
@@ -47,6 +50,8 @@ import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 export const WALK_AWAY = 4.5;
 /** How long after it opens a press on it is still the press that opened it, in ms. */
 export const OPENING_MS = 400;
+/** How long replies have stood before a click says the lit one, where the mouse is the view, in ms: a click already on its way says none. */
+export const CLICK_AFTER_MS = 600;
 /** How long the last line stays up when a conversation ends with nothing more to answer, in seconds. */
 export const ENDED_STAYS_S = 3;
 /**
@@ -66,7 +71,7 @@ export const TALK_PANEL = { wide: 0.62, far: 1.05, phoneFar: 0.78, below: 0.14, 
 
 /** What the hint under the lines says, in each way of playing. Never a number key. */
 export const TALK_HINT: Readonly<Record<ControlsMoving, string>> = {
-  intense: "↑ ↓ or the wheel, then F to say it",
+  intense: "↑ ↓ or the wheel to choose, then click or F to say it",
   casual: "Click a line, or ↑ ↓ and F. Esc leaves",
   touch: "Tap a line",
   headset: "Point at a line and pull the trigger",
@@ -192,6 +197,9 @@ const ROW = LOOK.row.height;
 const GAP = LOOK.rows.gap;
 const ORDER = 25;
 
+/** The press a talk has already taken: with two up, one press is still one reply. */
+let replyPress: Event | null = null;
+
 /** A CSS colour at this alpha. */
 function alpha(css: string, a: number): string {
   const c = new THREE.Color(css);
@@ -256,6 +264,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
   let board: PressBoard | null = null;
   let open = false;
   let openedAt = -Infinity;
+  /** When the replies now up came up. */
+  let repliesAt = -Infinity;
   let endsIn = 0;
   let menuUp = false;
   let lineMeans: Means | null = null;
@@ -414,7 +424,10 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     if (i >= talkLines(turn).own) return close();
     said = "";
     turn = r.choose(turn!.options[i]!.index);
+    repliesAt = now();
     marked = 0;
+    // The new reply under a resting dot is looked for anew, moving the intense way.
+    if (byMouse()) aimed = null;
     if (!turn) return close();
     if (turn.ended) endsIn = ENDED_STAYS_S;
     draw();
@@ -461,6 +474,74 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     if (Math.abs(e.deltaY) < 4 || t - wheelAt < 120) return;
     wheelAt = t;
     mark(marked + Math.sign(e.deltaY));
+  };
+
+  // ---- The mouse, moving the intense way, where a press's place is otherwise the dot's: heard first, as the keys are.
+  // With the mouse the view's, a click says the lit reply, as F does. With the mouse still free, a press on a reply says
+  // that reply and leaves the mouse free; one beside the panel goes on, to take the mouse.
+  const byClick = () => !o.presenting() && controls.moving() === "intense";
+  const byMouse = () => open && !menuUp && byClick();
+  const locked = () => typeof document !== "undefined" && !!document.pointerLockElement;
+  const mouseRay = new THREE.Raycaster();
+  const spot = new THREE.Vector2();
+  const litAt = new THREE.Vector3();
+  const overView = (e: Event): e is MouseEvent => (e.target as Element | null)?.tagName === "CANVAS";
+  const under = (e: MouseEvent): string | null => {
+    const r = (e.target as Element).getBoundingClientRect();
+    spot.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+    mouseRay.setFromCamera(spot, o.camera);
+    return pick(mouseRay);
+  };
+  /** Whether the lit reply is on the screen: a panel that stands in the room can be behind them, and a click says nothing unseen. */
+  const litInView = () => {
+    const row = rows[marked];
+    if (!row) return false;
+    row.updateWorldMatrix(true, false);
+    o.camera.updateWorldMatrix(true, false);
+    const p = row.getWorldPosition(litAt).project(o.camera);
+    return Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && Math.abs(p.z) <= 1;
+  };
+  /** A press begun here: what follows of it (its mousedown, its letting go, its click) is no one else's either. */
+  let taken = false;
+  /** That press is over: replies it put away are now gone for everybody (`repliesUp`). */
+  const pressOver = () => {
+    taken = false;
+    if (!open) tellReplies(panel, null);
+  };
+  const onPress = (e: PointerEvent) => {
+    pressOver();
+    if (!byMouse() || e.pointerType === "touch" || e.button !== 0 || !overView(e)) return;
+    const on = locked() ? null : under(e);
+    if (!locked() && !on) return;
+    taken = true;
+    e.stopPropagation();
+    if (replyPress === e) return;
+    replyPress = e;
+    if (on) return press(on);
+    if (now() - repliesAt >= CLICK_AFTER_MS && litInView()) sayLine(marked);
+  };
+  const onRest = (e: MouseEvent) => {
+    // A mousedown with no press of ours before it: the rest of a press begun before the replies came up.
+    const theirs = e.type === "mousedown" && e.button === 0 && byMouse() && locked() && overView(e);
+    if (!theirs && !(taken && e.button === 0)) return;
+    e.stopPropagation();
+    if (e.type === "click") pressOver();
+  };
+  const onHover = (e: PointerEvent) => {
+    if (byMouse() && !locked() && e.pointerType !== "touch" && overView(e)) aim(under(e));
+  };
+  const REST = ["mousedown", "pointerup", "mouseup", "click"] as const;
+  // From the start, not only while it is open: a press that closes it is still wholly its own.
+  if (typeof addEventListener === "function") {
+    addEventListener("pointerdown", onPress, true);
+    addEventListener("pointermove", onHover, true);
+    for (const by of REST) addEventListener(by, onRest, true);
+  }
+  const stopMouse = () => {
+    if (typeof removeEventListener !== "function") return;
+    removeEventListener("pointerdown", onPress, true);
+    removeEventListener("pointermove", onHover, true);
+    for (const by of REST) removeEventListener(by, onRest, true);
   };
   const stopMenu = controls.onSignal((name) => {
     if (name === "menuOpen") menuUp = true;
@@ -549,7 +630,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     const r = runnerOf();
     if (!r || open) return open;
     open = true;
-    openedAt = now();
+    openedAt = repliesAt = now();
+    tellReplies(panel, byClick);
     said = "";
     marked = 0;
     aimed = null;
@@ -566,6 +648,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
   const close = () => {
     if (!open) return;
     open = false;
+    // Put away by a press: they count as up until it is over, for whoever hears the rest of it.
+    if (!taken) tellReplies(panel, null);
     runner?.leave();
     o.face?.speaking(0);
     voice?.hush?.();
@@ -578,6 +662,28 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     view = { ...view, open: false };
     // The story kept now, where the store keeps it by the minute.
     void (store as { flush?: () => Promise<unknown> } | null)?.flush?.()?.catch?.(() => {});
+  };
+
+  const pick = (raycaster: THREE.Raycaster): string | null => {
+    if (!open) return null;
+    const met = raycaster.intersectObjects(rows, false)[0];
+    const on = met ?? raycaster.intersectObject(sheet, false)[0];
+    if (!on) return null;
+    noteHit(raycaster, on);
+    return met ? `line:${rows.indexOf(met.object as THREE.Mesh)}` : "sheet";
+  };
+  const aim = (hit: string | null): void => {
+    if (!open || hit === aimed) return;
+    const was = lineOf(aimed);
+    const i = lineOf(hit);
+    aimed = hit;
+    if (o.presenting()) {
+      if (i !== was) draw();
+    } else if (i >= 0 && i !== marked) mark(i);
+  };
+  const press = (hit: string): void => {
+    const i = lineOf(hit);
+    if (open && i >= 0) pressLine(i);
   };
 
   return {
@@ -598,28 +704,16 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
       if (endsIn > 0 && (endsIn -= dt) <= 0) return close();
       if (view.way !== way()) draw();
       place();
+      // A panel that stands still in the room can come under the dot: the reply there is the lit one, so that a click
+      // never says another than the one they look at.
+      if (byMouse() && locked()) {
+        mouseRay.setFromCamera(spot.set(0, 0), o.camera);
+        aim(pick(mouseRay));
+      }
     },
-    pick(raycaster) {
-      if (!open) return null;
-      const met = raycaster.intersectObjects(rows, false)[0];
-      const on = met ?? raycaster.intersectObject(sheet, false)[0];
-      if (!on) return null;
-      noteHit(raycaster, on);
-      return met ? `line:${rows.indexOf(met.object as THREE.Mesh)}` : "sheet";
-    },
-    aim(hit) {
-      if (!open || hit === aimed) return;
-      const was = lineOf(aimed);
-      const i = lineOf(hit);
-      aimed = hit;
-      if (o.presenting()) {
-        if (i !== was) draw();
-      } else if (i >= 0 && i !== marked) mark(i);
-    },
-    press(hit) {
-      const i = lineOf(hit);
-      if (open && i >= 0) pressLine(i);
-    },
+    pick,
+    aim,
+    press,
     boards: () => (open && board ? [board] : []),
     describe: () => ({ ...view, lines: [...view.lines] }),
     whereIs(line) {
@@ -633,6 +727,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     },
     dispose() {
       close();
+      tellReplies(panel, null);
+      stopMouse();
       useMeans.done();
       stopMenu();
       unread();

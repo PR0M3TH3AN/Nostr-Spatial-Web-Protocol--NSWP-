@@ -10,6 +10,13 @@
 //   node scripts/sign-as.mjs <npub> bitgate-list new <list> [--namespace <ns>] [--relays <urls>] [--yes]
 //   node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>] [--topics <a,b>]
 //   node scripts/sign-as.mjs <npub> tessera-stack-publish <slug>
+//   node scripts/sign-as.mjs <npub> sign-profile <profile.json> --out <file>
+//   node scripts/sign-as.mjs <npub> sign-listing <live-listing.json> --topics <a,b> --out <file>
+//
+// `sign-profile` signs the key's public profile (kind 0): only `name`, `about`, `website` and `picture`, plain text and
+// https addresses. `sign-listing` takes one of the key's own Tessera listings (kind 33600), signed and as it is live,
+// and signs the same listing again with only its topics changed: every other tag, the pointer to the newest release
+// among them, and the content stay as they are. Neither publishes: they write the signed event to `--out`.
 //
 // `bitgate-list` runs BitGate's own `bitgate lists add|remove|new` (its packages/cli/src/bin.js), in the BitGate checkout
 // named by `BITGATE_CHECKOUT` (left out, ~/Documents/GitHub/bitgate-lists), handed the same checked key file. Without
@@ -51,7 +58,7 @@
 //   - a key file that isn't the person running this's own, isn't a plain file, or that group or others can read or
 //     write (chmod 600 it);
 //   - a key that doesn't derive to the npub asked for;
-//   - any command but those seven, and any flag but `--out` (and `--out-dir` for sign-item), or, for bitgate-list,
+//   - any command but those nine, and any flag but `--out` (and `--out-dir` for sign-item), or, for bitgate-list,
 //     anything but `add` or `remove`, a list's name, one entry, and `--yes`, `--new` (with add), `--namespace` and
 //     `--relays`, or `new`, a list's name and no entry, and only `--yes`, `--namespace` and `--relays`, or, for tessera-release, anything but a plugin's folder, `--version`, `--changelog` and `--topics`, or, for tessera-stack-publish, anything but a slug;
 //   - for tessera-release, a folder with no plugin.json, or a `--version` that isn't its plugin.json's.
@@ -72,6 +79,8 @@ const CLI = join(ROOT, "packages", "cli", "dist", "nswp.mjs");
 /** The kit's commands this hands a key to: signing only. */
 export const SIGN_COMMANDS = ["sign-world", "sign-list", "sign-item", "sign-layout"];
 const FLAGS = { "sign-world": ["--out"], "sign-list": ["--out"], "sign-item": ["--out", "--out-dir"], "sign-layout": ["--out"] };
+/** What this signs itself, with the kit's own signing code: one event to a file, published by nothing here. */
+export const OWN_COMMANDS = ["sign-profile", "sign-listing"];
 /** BitGate's list command, where the owner's operator lists are kept: only adding to one, taking from one, and starting one empty. */
 const BITGATE_OPS = ["add", "remove", "new"];
 const BITGATE_FLAGS = ["--namespace", "--relays"];
@@ -80,8 +89,9 @@ export const bitgateCheckout = (home = homedir(), env = process.env) => env.BITG
 
 /** Tessera's release command: only a plugin's folder, its version and words on what changed. */
 const TESSERA_FLAGS = ["--version", "--changelog", "--topics"];
-/** `--topics`: one to eight topic words, each lower-case letters, digits and hyphens, at most 32, comma-separated. */
-const TOPICS = /^[a-z0-9][a-z0-9-]{0,31}(,[a-z0-9][a-z0-9-]{0,31}){0,7}$/;
+/** `--topics`: one to eight topics, each words of letters, digits and hyphens, single spaces between, at most 32, comma-separated. */
+const TOPICS = /^(?=[^,]{1,32}(,[^,]{1,32}){0,7}$)[A-Za-z0-9][A-Za-z0-9-]*( [A-Za-z0-9-]+)*(,[A-Za-z0-9][A-Za-z0-9-]*( [A-Za-z0-9-]+)*)*$/;
+const TOPICS_SAID = "--topics is one to eight topics, comma-separated with no space after the comma, each of letters, digits, hyphens and single spaces, at most 32 (such as games,sign in).";
 /** A stack's slug, as `tessera stack create` was given it. */
 const STACK_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** The longest `--changelog` taken: a few lines on what changed. */
@@ -143,7 +153,8 @@ export function signingArgs(args) {
   if (command === "bitgate-list") return bitgateArgs(args.slice(1));
   if (command === "tessera-release") return tesseraArgs(args.slice(1));
   if (command === "tessera-stack-publish") return stackArgs(args.slice(1));
-  if (!SIGN_COMMANDS.includes(command)) return { refused: `Only ${SIGN_COMMANDS.join(", ")}, bitgate-list, tessera-release and tessera-stack-publish: this never publishes anything else, and does nothing else.` };
+  if (OWN_COMMANDS.includes(command)) return ownArgs(args);
+  if (!SIGN_COMMANDS.includes(command)) return { refused: `Only ${[...SIGN_COMMANDS, ...OWN_COMMANDS].join(", ")}, bitgate-list, tessera-release and tessera-stack-publish: this never publishes anything else, and does nothing else.` };
   if (!input || input.startsWith("--")) return { refused: `${command} needs its input file.` };
   const out = [];
   for (let i = 0; i < rest.length; i += 2) {
@@ -154,6 +165,73 @@ export function signingArgs(args) {
     out.push(flag, value);
   }
   return { command, input, flags: out };
+}
+
+/** `sign-profile` and `sign-listing`, checked: an input file, `--out` (needed), and `--topics` for a listing. */
+export function ownArgs(args) {
+  const [command, input, ...rest] = args;
+  if (!input || input.startsWith("--")) return { refused: `${command} needs its input file.` };
+  const takes = command === "sign-listing" ? ["--out", "--topics"] : ["--out"];
+  const got = {};
+  for (let i = 0; i < rest.length; i += 2) {
+    const flag = rest[i];
+    const value = rest[i + 1];
+    if (!takes.includes(flag)) return { refused: `${command} here takes only ${takes.join(" and ")}${flag === "--sec" || flag === "--key-file" ? ": the key is the one keys.json names" : ""}.` };
+    if (flag in got) return { refused: `${flag} is given twice.` };
+    if (typeof value !== "string" || !value || value.startsWith("--")) return { refused: `${flag} needs a value.` };
+    got[flag] = value;
+  }
+  if (!got["--out"]) return { refused: `${command} needs --out: the file the signed event is written to.` };
+  if (command === "sign-listing" && !TOPICS.test(got["--topics"] ?? "")) return { refused: TOPICS_SAID };
+  return { command, input, out: got["--out"], ...(command === "sign-listing" ? { topics: got["--topics"].split(",") } : {}) };
+}
+
+/** What a public profile may hold here, and how long each is at most. */
+const PROFILE = { name: 64, about: 500, website: 200, picture: 300 };
+const UNSEEN = /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
+
+/** The profile (kind 0) to sign, from its input: only the four fields, or a refusal. */
+export function profileToSign(input, now) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { refused: "a profile is { name, about, website, picture }." };
+  for (const [field, value] of Object.entries(input)) {
+    if (!Object.hasOwn(PROFILE, field)) return { refused: `a profile here holds only ${Object.keys(PROFILE).join(", ")}, not ${JSON.stringify(field.slice(0, 40))}.` };
+    if (typeof value !== "string" || !value || value.length > PROFILE[field] || UNSEEN.test(value)) return { refused: `${field} is plain text of at most ${PROFILE[field]} characters.` };
+    if ((field === "website" || field === "picture") && !(URL.canParse(value) && new URL(value).protocol === "https:")) return { refused: `${field} is an https address.` };
+  }
+  if (!input.name) return { refused: "a profile needs a name." };
+  return { template: { kind: 0, created_at: now, tags: [], content: JSON.stringify(input) } };
+}
+
+/**
+ * The same Tessera listing with other topics (`t` tags), to sign again: only a listing of this very key, signed and
+ * whole, and only its topics change. Never older than the one it takes the place of, or relays would keep that one.
+ */
+export function listingToSign(live, topics, pubkey, now, core) {
+  if (!core.verifyEvent(live)) return { refused: "the listing isn't a whole signed event, as a relay gives it." };
+  if (live.kind !== 33600) return { refused: `a Tessera listing is kind 33600, and this is kind ${live.kind}.` };
+  if (live.pubkey !== pubkey) return { refused: "the listing is another key's." };
+  if (live.created_at > now) return { refused: "the listing is dated later than now." };
+  const tags = [...live.tags.filter(([name]) => name !== "t"), ...topics.map((topic) => ["t", topic])];
+  return { template: { kind: live.kind, created_at: Math.max(now, live.created_at + 1), tags, content: live.content } };
+}
+
+/** Sign a profile or a listing's topics with the checked key, to `--out`. Its exit: 0, or 1 with a reason. */
+export function runOwn(asked, key, { core, now = Math.floor(Date.now() / 1000) } = {}) {
+  let input;
+  try {
+    input = JSON.parse(readFileSync(asked.input, "utf8"));
+  } catch {
+    return (console.error(`sign-as: ${asked.input} isn't there, or isn't JSON. Nothing was signed.`), 1);
+  }
+  const made = asked.command === "sign-profile" ? profileToSign(input, now) : listingToSign(input, asked.topics, key.pubkey, now, core);
+  if (made.refused) return (console.error(`sign-as: ${made.refused} Nothing was signed.`), 1);
+  const secret = Uint8Array.from(readFileSync(key.file, "utf8").trim().match(/../g), (b) => parseInt(b, 16));
+  const event = core.finalizeEvent(made.template, secret);
+  secret.fill(0);
+  if (event.pubkey !== key.pubkey || !core.verifyEvent(event)) return (console.error("sign-as: what was signed doesn't check out. Nothing was written."), 1);
+  writeFileSync(asked.out, `${JSON.stringify(event)}\n`);
+  console.log(`sign-as: ${asked.out} is signed as ${core.shortNpub(key.pubkey)}. Nothing was published.`);
+  return 0;
 }
 
 /**
@@ -212,7 +290,7 @@ export function tesseraArgs(args) {
   // Words on what changed: plain text, lines allowed, nothing unseen, and not a page of it.
   if (changelog !== undefined && (changelog.length > CHANGELOG_MOST || /[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(changelog))) return { refused: `--changelog is plain text of at most ${CHANGELOG_MOST} characters.` };
   const topics = got["--topics"];
-  if (topics !== undefined && !TOPICS.test(topics)) return { refused: "--topics is one to eight topic words, comma-separated with no spaces, each lower-case letters, digits and hyphens, at most 32 (such as nswp-skill,agents)." };
+  if (topics !== undefined && !TOPICS.test(topics)) return { refused: TOPICS_SAID };
   return { command: "tessera-release", dir, version, flags: ["--version", version, ...(changelog !== undefined ? ["--changelog", changelog] : []), ...(topics !== undefined ? ["--topics", topics] : [])], publishes: true };
 }
 
@@ -390,6 +468,9 @@ async function main(argv) {
     console.log("tessera-release runs `tessera release` with the key in TESSERA_SEC. It PUBLISHES, and a version can't be replaced: run it only at the owner's word.");
     console.log("       node scripts/sign-as.mjs <npub> tessera-stack-publish <slug>");
     console.log("tessera-stack-publish runs `tessera stack publish <slug>` the same way: it signs and PUBLISHES the stack drafted under that slug. Only at the owner's word.");
+    console.log("       node scripts/sign-as.mjs <npub> sign-profile <profile.json> --out <file>");
+    console.log("       node scripts/sign-as.mjs <npub> sign-listing <live-listing.json> --topics <a,b> --out <file>");
+    console.log("sign-profile signs the key's public profile; sign-listing signs a live Tessera listing of the key's again with only its topics changed. Neither publishes.");
     console.log("Both Tessera commands run only the Tessera SIGN_AS_TESSERA names by path (a clone's packages/cli/bin/tessera.js), never the tessera on PATH.");
     console.log("Each first runs it once with a throwaway key against a stand-in nak, and refuses unless that key reached nak only by its environment or standard input.");
     console.log("To save a key for it from its nsec, run this yourself in your own terminal and paste the key when asked: node scripts/save-key.mjs");
@@ -405,6 +486,7 @@ async function main(argv) {
   if (asked.command === "bitgate-list") return runBitgate(asked, key);
   if (asked.command === "tessera-release") return runTessera(asked, key, { core });
   if (asked.command === "tessera-stack-publish") return runTesseraStack(asked, key, { core });
+  if (OWN_COMMANDS.includes(asked.command)) return runOwn(asked, key, { core });
   if (!existsSync(CLI)) return (console.error("sign-as: build the kit's command first: npm run build -w @nswp/cli"), 1);
   const ran = spawnSync(process.execPath, [CLI, asked.command, asked.input, "--key-file", key.file, ...asked.flags], { stdio: "inherit" });
   if (ran.status !== 0) return ran.status ?? 1;

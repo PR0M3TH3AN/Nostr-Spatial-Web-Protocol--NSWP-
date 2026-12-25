@@ -9,6 +9,9 @@
   the systems we are using. We could setup a nostr channel that each agent sends and recieves from so i can see each
   session and add or send text, voice to text or screenshots to and get text or voice to text back. IDK what the best
   path is but there are ways."
+- **Asked again:** 2026-12-25, by the owner, about the worlds that aren't made in the Forge: "I know our other bitportal worlds are using githubs repos as a live site. Could they also be updated my
+  an agent which the user is inside the level?" The orchestrator's first shape, not settled: a comment goes to the chat that works on that world; the agent changes a preview and never
+  the public world; the person stands in the preview; "Put it live" is the owner's press.
 - **Who:** the NSWP builder (the kit's dev mode and the Sessions tab), BitBrowser (Dev builds re-enter VR on a reload),
   BitPortal (Your computers, already being built), and the Nostr channel for Claude Code sessions: the nswp-agents
   session (the owner, 2026-12-11: "Agents session"), a design note and a proof first.

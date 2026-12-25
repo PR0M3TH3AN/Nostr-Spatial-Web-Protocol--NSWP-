@@ -23,7 +23,7 @@ import type { Landed } from "./landing-job.js";
 import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
-import {handsOff,heardPad,noteWorld,startingForm} from "nswp-sdk/three";
+import {handsOff,heardPad,noteWorld,repliesUp,startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { firstShaders, warmLights } from "./first-shaders.js";
@@ -3749,7 +3749,8 @@ export class Forge {
     addEventListener(
       "pointerdown",
       (e) => {
-        if(this.playing && this.camera && !this.inXR && !this.switching && !this.kit.editorCovered?.() &&
+        // A character's replies are up: the click is theirs, and what stands behind them is left alone.
+        if(this.playing && this.camera && !this.inXR && !this.switching && !repliesUp() && !this.kit.editorCovered?.() &&
             e.button===0 && e.target===this.renderer?.domElement && this.displays.signals.holdMask){
           const canvas=this.renderer!.domElement;
           const rect=canvas.getBoundingClientRect();
@@ -3763,7 +3764,7 @@ export class Forge {
             return;
           }
         }
-        if (this.playing && this.camera && !this.inXR && !this.switching && e.button === 0 && e.pointerType === "mouse" && e.target === this.renderer?.domElement) {
+        if (this.playing && this.camera && !this.inXR && !this.switching && !repliesUp() && e.button === 0 && e.pointerType === "mouse" && e.target === this.renderer?.domElement) {
           this.ray.setFromCamera(middle, this.camera);
           const target = this.kit.editorCovered?.() ? undefined : this.displays.clicked(this.ray);
           if (document.pointerLockElement === this.renderer!.domElement) this.displays.click(target);
