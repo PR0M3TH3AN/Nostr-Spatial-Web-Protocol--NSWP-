@@ -12,6 +12,7 @@ import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
 import { BasinCache } from "./basins.js";
 import { BrushCache, fieldReader, parseKey, previewBasin, sculptedBasin } from "./field.js";
+import { KeptHeights } from "./kept-heights.js";
 import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
 import { shoreGround, type ShoreGround } from "./shore-ground.js";
@@ -59,10 +60,13 @@ export interface MeshAnswer {
   error?: string;
 }
 
-const fields = new BrushCache();
+const fields = new BrushCache(), surfaces = new KeptHeights();
 // Five minutes without a change to the ground, and the memory goes back.
 const REST = 300000;
 let rest: ReturnType<typeof setTimeout> | undefined;
+const forget = () => { fields.forget(); surfaces.forget(); };
+const later = () => { clearTimeout(rest); rest = setTimeout(forget, REST); };
+const heights = () => { later(); return surfaces; };
 /** As the last message said it: ground asked for while editing may be read only once they explore. */
 let visit = false;
 const beds = new BasinCache();
@@ -76,8 +80,7 @@ function deferredField(recipe:Recipe):Field {
   return c=>{
     if(!read){
       read=fields.prepare(recipe,!visit);
-      clearTimeout(rest);
-      rest=setTimeout(()=>fields.forget(),REST);
+      later();
     }
     return read(c);
   };
@@ -87,8 +90,9 @@ let resident:Resident|undefined;
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
 
 scope.onmessage = async (e) => {
-  if (e.data.forget) { clearTimeout(rest); fields.forget(); return; }
+  if (e.data.forget) { clearTimeout(rest); forget(); return; }
   visit = !!e.data.visit;
+  if (visit) surfaces.forget();
   const { job, revision, keys, digest } = e.data;
   // A worker's message port is FIFO. Capture the revision before the first
   // await so a late simplification cannot swap in a newer recipe.
@@ -168,7 +172,7 @@ async function make(job: number, recipe: Recipe, key: string, field: Field, dige
     // Coarse profiles use the same signed brush operations. Caves stay exact.
     const f = tile?.surface ? undefined : cellMm===recipe.grid.cellMm ? field(chunk) : tile?.volume ? volumeField(recipe,tile,tile.cy) : undefined;
     const t1 = performance.now();
-    const m = !f && tile ? hillGrid(recipe,tile) : !digest && f?.crosses ? meshChunk(f, cellMm,true,tile?.volume ? recipe.boundsMm : undefined) : null;
+    const m = !f && tile ? hillGrid(recipe,tile,visit ? undefined : heights()) : !digest && f?.crosses ? meshChunk(f, cellMm,true,tile?.volume ? recipe.boundsMm : undefined) : null;
 
     let mesh: MeshAnswer["mesh"] = null;
     const transfer: Transferable[] = [];

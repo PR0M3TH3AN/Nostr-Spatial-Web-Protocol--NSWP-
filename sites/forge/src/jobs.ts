@@ -17,14 +17,14 @@ type Batch = {
 };
 
 /**
- * Which worker makes which piece. An 8 m piece always goes to the same one, by its column on the map, because that worker
- * keeps what the older strokes made of it (BrushCache) and the hills of the whole column. Everything else, and every
+ * Which worker makes which piece. An 8 m piece and a piece of open surface up to 32 m always go to the same one, by their
+ * place on the map, because that worker keeps what the older strokes made of them (BrushCache, KeptHeights) and the hills of the whole column. Everything else, and every
  * other question, goes where the least is waiting. Coarser columns stay together too: they sample the same hills.
  */
 export function meshParts(keys: Set<string>, count: number, tiles?: ReadonlyMap<string, Tile>) {
   const parts: string[][] = Array.from({ length: count }, () => []), rest: string[] = [];
   for (const key of keys) {
-    const tile = tiles?.get(key), at = tile ? !tile.surface && tile.span === 8 ? [tile.x / 8, tile.z / 8] : undefined : /^(-?\d+),-?\d+,(-?\d+)$/.exec(key)?.slice(1).map(Number);
+    const tile = tiles?.get(key), at = tile ? tile.span === 8 || tile.span < 64 && !tile.volume ? [tile.x / tile.span, tile.z / tile.span] : undefined : /^(-?\d+),-?\d+,(-?\d+)$/.exec(key)?.slice(1).map(Number);
     if (at) parts[(((at[0]! + at[1]!) % count) + count) % count]!.push(key);
     else rest.push(key);
   }

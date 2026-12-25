@@ -94,7 +94,7 @@ The editor monitor is local. Eligible unchanged public samples also offer the se
 
 ## Desktop shortcuts and sculpting
 
-The docked workspace stays open at 941 CSS pixels wide and above, even on short laptop screens. Choose **Room** for the architecture inspector. **Explore** tests the level on foot. Choose **Edit** and then **Overview** to resume tabletop editing.
+The docked workspace stays open at 941 CSS pixels wide and above, even on short laptop screens. Choose **Room** for the architecture inspector. **Explore** tests the level on foot: it puts you a few steps back from what you built last, facing it, or where you stood before if you've built nothing new. Choose **Edit** and then **Overview** to resume tabletop editing.
 
 In desktop Overview use **V** for Select, **H** for Pan, **B** for Raise and **E** for Dig. Hold **Space** while dragging to pan temporarily. **[** and **]** change brush size. Add **Shift** to change the inner radius. **G** toggles snap, **T** tilts an idle map and **F2** switches between Edit and Explore. Use **Ctrl** or **Cmd** with **Z** to undo and **Shift + Z** to redo. Typing takes precedence. In play mode Space jumps.
 
@@ -171,7 +171,7 @@ Run `node --import tsx sites/forge/review-inbox.mjs` for recent summaries. Narro
 
 1. Choose **Volumes** or **Editor → Entities → Volumes & doors**. Cycle **Type**, choose a signal or destination where needed, then close the inspector. Drag over terrain or a floor. Across a doorway, drag from jamb to jamb.
 2. Reopen **Volumes**. A light outline marks the selection. Cycle **Next** to inspect existing boxes. Set position, dimensions, elevation and rotation, or delete the selection. Choose **New volume** before changing defaults to draw another kind.
-3. Choose **Explore** to test. Put the entrance and the spot where you return to walking clear of walls. Use **Walk** to pick another landing if it is blocked. Return to Edit to reset the local signal state.
+3. Choose **Explore** to test. Put the entrance clear of walls. Explore finds the nearest free ground by itself; use **Walk** to pick another landing. Return to Edit to reset the local signal state.
 
 | Type | Behavior in Explore |
 | --- | --- |
@@ -188,7 +188,7 @@ Use a separate signal for each independent interaction. Same-channel sensing are
 
 ## Browse worlds
 
-The Forge door and the site root start a blank editor. When a local draft is available, choose **Continue your world** or **Start new** on the toolbar or in the wrist Editor. Starting new leaves the previous draft in **My Worlds**. A drawing on this device that no list shows stands there under **Not saved yet**, with **Go on** and **Delete**. Each row tells its strokes, things placed and map size; the device keeps no date for them. Two drawings begun from the same world are two rows. One that differs from another by a single step, such as an undone stroke, comes last and says "one step apart". Delete takes the drawing it names and what led up to it alone. Use `?resume=1` to request the last local workspace explicitly. A direct link to a reviewed level opens that destination as a visitor.
+The Forge door and the site root start a blank editor. A world without a name is called by the day and time it was begun, such as "Thursday evening". When a local draft is available, choose **Go on with …**, which shows its picture and name, or **Start new** on the toolbar or in the wrist Editor. Starting new leaves the previous draft in **My Worlds**. A world whose file is missing or damaged here is offered only if your account has it. A drawing on this device that no list shows stands there under **Not saved yet**, with **Go on** and **Delete**. Each row tells its strokes, things placed and map size; the device keeps no date for them. Two drawings begun from the same world are two rows. One that differs from another by a single step, such as an undone stroke, comes last and says "one step apart". Delete takes the drawing it names and what led up to it alone. Use `?resume=1` to request the last local workspace explicitly. A direct link to a reviewed level opens that destination as a visitor.
 
 Open **Worlds** or the **My Worlds** wrist tab. Browse Official for releases from the Forge key, Community for signed public #forge creations, or your own posts when signed in. Search titles, descriptions, kits or author keys. Filter by category and switch from newest to door ratings. Ratings reflect your own and available followed accounts' votes. Public results are a bounded relay sample. Newer verified posts replace older versions by maker and world. Private saves and device drafts stay separate.
 
@@ -252,6 +252,7 @@ A worker samples a 1 m terrain grid and combines it with buildings, roofs and si
 
 1. Open **Forge → My Worlds**. Desktop and phone also have a **Worlds** shortcut. In a headset use the Forge tile beside the arch in the wrist menu.
 2. Sign in to your existing BitLogin account on both devices. Use the same Forge origin on both. A guest or device-only pairing can keep local drafts. Securing a guest creates an account.
+   Worlds you made before you signed in stay on this device, and **My Worlds** tells you how many there are. **Save them to your account…** shows them: press a world to leave it out, then **Save 3 worlds to your account**. Each is copied and read again before it counts as brought along, with its older versions on this device's list, and the guest's own copy stays. If your account already has a newer one of the same world, yours comes along as **… copy**. **Not now** leaves one quiet row further down. Those you left out can be deleted: **Delete … from this device…** names them and asks first; signed out, **Deleted worlds** can bring it back.
 3. Choose **Save as** and type a project name. For later edits use **Save to account**. It is safe on this device at once, and goes to your account while you build on: **Saving to your account: 4 of 9.** Wait for **Saved to your account** before changing devices. The version saved before stays the good one until then. When a relay is slow, or BitLogin takes no more saves this hour (60, a large world needs up to eleven), it says so and goes on by itself, also after the page was closed: open the Forge again on the same browser, signed in. **2 worlds aren't in your account yet** means their newest version is on this device only and nothing is sending it. **Save them to your account** sends them all, one after the other.
 4. On the other device open **My Worlds**, press **Refresh My Worlds** and select a thumbnail. Choose **Open world** to continue. **Version history** restores an earlier state as a separate local copy. Use **Save to account** to take that copy with you.
 
@@ -298,6 +299,8 @@ In **My Worlds**, open Woodland Dive or your own game. Choose **Share current la
 Confirm each public file through BitLogin. Check the verified hosts, then choose **Publish public Nostr post**. Canceling a post leaves already uploaded files public. Keep the files available so older releases can still be opened. For unpublished work choose **Save to account** or **Save private copy to Files** instead.
 
 A public link opens as a copy after you confirm. A file host can see a request for the selected game. The visitor’s file-host preference applies. [Storage details and local browser trial](storage.md#versioned-public-game-files)
+
+A maker can ask relays to delete a post (NIP-09), and some relays keep it all the same. So the Forge asks for a deletion beside the post and waits at most 1.5 seconds for the answer. A deletion counts only with the signature of the post's own author. The link then says who took the world down, and the lists leave it out. A copy you made is yours and stays. Strokes on a large shared world are kept in this browser together with its post: **What you built in …** in My Worlds, or the old link, opens them, as long as a file host still has the world's files. **Save a full copy** makes you independent of those.
 
 ## Implementation and limits
 

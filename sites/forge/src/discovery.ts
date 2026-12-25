@@ -4,6 +4,7 @@ import { askOwn } from "../../../packages/sdk/src/relay-book.js";
 import { newest, inspectPost, openPost } from "./cloud.js";
 import { catalog, publisher, readLevel, type Door } from "./doors.js";
 import type { Document } from "./library.js";
+import { stillThere, takenDown, within } from "./taken-down.js";
 
 export type Listing = {
   author: string;
@@ -17,6 +18,8 @@ export type Listing = {
   details?:DoorDetails;
   candidate: boolean;
   tiles?: import("./release-codec.js").Release;
+  /** The post itself, where it was read from one. */
+  event?: NostrEvent;
   read: () => Promise<Document & {details?: DoorDetails}>;
 };
 export type Feed = "Official" | "Community" | "My posts";
@@ -100,7 +103,9 @@ export async function scan(events: NostrEvent[], doors: Door[], current: () => b
         details:doorDetails(e),
         candidate: e.tags.some((t) => t[0] === "forge-door"),
         tiles,
-        read: () => openPost(e),
+        event: e,
+        // The list may not have waited for the answer.
+        read: async () => { if (!door) await stillThere(e); return openPost(e); },
       };
       seen.add(identity(row));
       rows.push(row);
@@ -111,13 +116,18 @@ export async function scan(events: NostrEvent[], doors: Door[], current: () => b
   }
   return rows;
 }
-export async function publicFeed(feed: Feed, who: string | null, current: () => boolean) {
+/** `gone`: told of each post that its maker took down. */
+export async function publicFeed(feed: Feed, who: string | null, current: () => boolean, gone?: (e: NostrEvent) => void) {
   const filter = { kinds: [1], "#t": ["forge"], limit: 64 };
   const author = feed === "Official" ? publisher : feed === "My posts" ? who : null;
   if (feed === "My posts" && !author) return [];
   const request = author
     ? askOwn({ ...filter, authors: [author] }, author, { usual: DEFAULT_RELAYS })
     : queryRelays(DEFAULT_RELAYS, filter);
-  const got = await request;
-  return scan(got.events, catalog, current);
+  const events = (await request).events.sort(newest).slice(0, 96);
+  // Read meanwhile. Only where something was taken down is it read again: an older post of that world may still stand.
+  const [rows, old] = await Promise.all([scan([...events], catalog, current), within(takenDown(events))]);
+  if (!old.size || !current()) return rows;
+  for (const e of events) if (old.has(e.id)) gone?.(e);
+  return scan(events.filter((e) => !old.has(e.id)), catalog, current);
 }

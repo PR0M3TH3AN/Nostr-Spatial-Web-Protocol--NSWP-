@@ -76,6 +76,8 @@ async function fixture(input?: Document) {
 }
 
 it("keeps Woodland Dive inline by default and never fetches a public file to browse an index", async () => {
+  // Whether it was taken down is asked when it is opened: nobody says so.
+  vi.spyOn(relays, "askOwn").mockResolvedValue({ own: [], relays: {}, state: "found", events: [] });
   const { game, event, get } = await fixture();
   expect(await openPost(sign(await publicNote(game)))).toEqual(game);
   const rows = await scan([event], [], () => true);
@@ -210,9 +212,8 @@ it("falls back to a pinned post when the latest Blossom release is missing", asy
   const earlier = sign(await publicNote(game), event.created_at - 1);
   const ref = eventRef(earlier.id, pubkey, 1);
   const reply = { own: [], relays: {}, state: "found" as const };
-  vi.spyOn(relays, "askOwn")
-    .mockResolvedValueOnce({ ...reply, events: [earlier] })
-    .mockResolvedValueOnce({ ...reply, events: [event] });
+  // The post by its id, whether it was taken down, and newer ones.
+  vi.spyOn(relays, "askOwn").mockImplementation(async (f) => ({ ...reply, events: f.ids ? [earlier] : f.kinds?.includes(5) ? [] : [event] }));
   files.clear();
   expect(await resolveWorld(ref, signer, true)).toEqual(game);
 });
