@@ -1015,6 +1015,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       answered = true;
       asking = false;
       if (!reply.unlocked || (reply.pubkey ?? null) !== pubkey) letPast();
+      const asThemselves = state === "unlocked" && guest !== true;
       state = reply.unlocked ? "unlocked" : "locked";
       pubkey = reply.unlocked ? (reply.pubkey ?? null) : null;
       name = reply.unlocked ? (reply.name ?? null) : null;
@@ -1032,6 +1033,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       allowInVr = reply.allowInVr === true;
       filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
       wantOwn();
+      // Just signed in, with the folder's line in the Allow.
+      if (ownWanted && !asThemselves && state === "unlocked" && guest !== true) ownFiles.lookForYes();
       // A question up stays only while the signer still lets it be drawn: its VR way, or for an Allow, allowInVr.
       if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
       // The answer to a press on an Allow drawn in VR (`confirmed`): that question is done.

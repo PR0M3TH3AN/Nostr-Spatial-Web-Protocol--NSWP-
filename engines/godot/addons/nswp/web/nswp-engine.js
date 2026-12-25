@@ -18710,7 +18710,15 @@ ${e.o.says}`;
     /** For their yes, as long as the sign-in address keeps the question. */
     yesMs: 5 * 6e4,
     /** After its page has gone, for the signer to say how it stands. */
-    graceMs: 3e3
+    graceMs: 3e3,
+    /**
+     * When the signer is asked again how it stands, after a sign-in whose Allow had the line, or a page that has gone: their
+     * yes is written beside the sign-in, and it may be a few seconds before the signer reads it.
+     */
+    looksMs: [4e3, 1e4, 2e4, 4e4, 6e4],
+    /** For a press in VR once they were told to allow it on their phone, and when in that time the signer is asked again: it may keep a no for 5 s. */
+    phoneMs: 8e3,
+    againMs: 5200
   };
   var allowOwnFilesWords = (site, saves = "") => `Allow ${site || "this world"} to save ${saves || "its work"} in your files, on your phone or outside VR. It sees only the files it made.`;
   async function hashAside(bytes) {
@@ -18755,15 +18763,49 @@ ${e.o.says}`;
       return { is: "refused", ...why ? { why } : {}, ...says };
     };
     const barred = () => !line3.who() ? refused("signed-out") : line3.allowed() ? null : refused("not-allowed");
+    let looks = [];
+    const stopLooking = () => {
+      for (const t of looks) clearTimeout(t);
+      looks = [];
+    };
+    const lookForYes = () => {
+      stopLooking();
+      if (!line3.allowed()) looks = W.looksMs.map((ms) => setTimeout(() => line3.look(), ms));
+    };
     let asking = null;
     let askedInPut = false;
     let toldInVr = false;
     const wordsInVr = () => allowOwnFilesWords(line3.site().name, line3.site().saves);
     const canAsk = () => !pageInVr() || windowsShownInVr();
-    const ask = () => {
+    let finding2 = null;
+    let wayToldOf = false;
+    const findInVr = () => finding2 ?? (finding2 = new Promise((done2) => {
+      const end = (yes) => {
+        clearTimeout(moment);
+        clearTimeout(again);
+        off();
+        finding2 = null;
+        wayToldOf = !yes;
+        if (!yes) lookForYes();
+        done2(yes ? { is: "done" } : refused("in-headset"));
+      };
+      stopLooking();
+      const moment = setTimeout(() => end(false), wayToldOf ? W.phoneMs : W.graceMs);
+      const again = wayToldOf ? setTimeout(() => line3.look(), W.againMs) : void 0;
+      const off = line3.onChange(() => {
+        if (line3.allowed()) end(true);
+      });
+      line3.look();
+    }));
+    const ask = (inPut = false) => {
       if (line3.allowed()) return Promise.resolve({ is: "done" });
       if (asking) return asking;
-      if (!canAsk()) return Promise.resolve(refused("in-headset", { words: wordsInVr() }));
+      if (!canAsk())
+        return findInVr().then((how) => {
+          if (how.is === "done" || inPut && toldInVr) return how;
+          if (inPut) toldInVr = true;
+          return { ...how, words: wordsInVr() };
+        });
       if (line3.busy()) return Promise.resolve(refused("open"));
       const page = line3.show();
       if (!page) return Promise.resolve(refused("no-window"));
@@ -18781,7 +18823,10 @@ ${e.o.says}`;
         const look = setInterval(() => {
           if (grace !== void 0 || page.still()) return;
           line3.look();
-          grace = setTimeout(() => end(refused("not-allowed")), W.graceMs);
+          grace = setTimeout(() => {
+            end(refused("not-allowed"));
+            lookForYes();
+          }, W.graceMs);
         }, 400);
         const off = line3.onChange(() => {
           if (line3.allowed()) end({ is: "done" });
@@ -18806,12 +18851,8 @@ ${e.o.says}`;
     const put = async (v2) => {
       let yes = null;
       if (v2.ask === true && !line3.allowed()) {
-        if (!canAsk()) {
-          const words2 = toldInVr ? {} : { words: wordsInVr() };
-          toldInVr = true;
-          return refused("in-headset", words2);
-        }
-        if (!askedInPut || asking) {
+        if (!canAsk()) yes = ask(true);
+        else if (!askedInPut || asking) {
           askedInPut = true;
           yes = ask();
         }
@@ -18870,6 +18911,7 @@ ${e.o.says}`;
     };
     line3.onChange(() => {
       const now = line3.who();
+      if (looks.length && (line3.allowed() || !now)) stopLooking();
       if (now === whose) return;
       if (whose && now) askedInPut = false;
       whose = now;
@@ -18883,7 +18925,7 @@ ${e.o.says}`;
       get canAsk() {
         return canAsk();
       },
-      ask,
+      ask: () => ask(),
       put,
       list,
       get: (file) => turn2(async () => {
@@ -18915,7 +18957,11 @@ ${e.o.says}`;
         else w.answer(reply);
         return true;
       },
-      lost: dropAll
+      lost() {
+        stopLooking();
+        dropAll();
+      },
+      lookForYes
     };
   }
 
@@ -19318,6 +19364,7 @@ ${e.o.says}`;
         answered = true;
         asking = false;
         if (!reply.unlocked || (reply.pubkey ?? null) !== pubkey) letPast();
+        const asThemselves = state === "unlocked" && guest !== true;
         state = reply.unlocked ? "unlocked" : "locked";
         pubkey = reply.unlocked ? reply.pubkey ?? null : null;
         name = reply.unlocked ? reply.name ?? null : null;
@@ -19334,6 +19381,7 @@ ${e.o.says}`;
         allowInVr = reply.allowInVr === true;
         filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
         wantOwn();
+        if (ownWanted && !asThemselves && state === "unlocked" && guest !== true) ownFiles.lookForYes();
         if (confirming && !vr2.length && !(allowInVr && confirming.what === "allow")) confirming = null;
         const pressed = reply.id ? answering.get(reply.id) : void 0;
         if (pressed !== void 0) {

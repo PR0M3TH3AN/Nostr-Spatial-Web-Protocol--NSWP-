@@ -188,6 +188,48 @@ describe("their yes", () => {
     expect(await signer.own!.ask()).toEqual({ is: "refused", why: "no-window" });
   });
 
+  it("a yes given with the sign-in, or in a window that has gone, may come late: it is looked for, for a minute and no longer", async () => {
+    const looks = () => sent("state").length;
+    const whole = OWN_FILES_WAIT.looksMs.at(-1)! + 1000;
+    // A visitor who comes back signed in was asked nothing just now, and neither was one whose site uses no folder.
+    state({ more: [] });
+    let before = looks();
+    await pass(whole);
+    expect(looks()).toBe(before);
+    signer.useOwnFiles({ name: "the Forge" });
+    say({ t: "state", unlocked: false, offers: [...OFFERS] });
+    state({ guest: true, more: [] });
+    before = looks();
+    await pass(whole);
+    expect(looks()).toBe(before);
+    // As themselves, from a phone or a window: each look is answered with how it stands so far.
+    state({ guest: false, more: [] });
+    await pass(OWN_FILES_WAIT.looksMs[1]!);
+    expect(looks()).toBe(before + 2);
+    state({ more: [] });
+    await pass(whole);
+    expect(looks()).toBe(before + OWN_FILES_WAIT.looksMs.length);
+    // Once it is there, and once they have signed out, nothing more is asked.
+    for (const end of [() => state(), () => say({ t: "state", unlocked: false, offers: [...OFFERS] })]) {
+      say({ t: "state", unlocked: false, offers: [...OFFERS] });
+      state({ more: [] });
+      end();
+      before = looks();
+      await pass(whole);
+      expect(looks()).toBe(before);
+    }
+    // The window has gone, and the site was told no: the yes is still heard when it comes.
+    state({ more: [] });
+    await pass(whole);
+    const done = signer.own!.ask();
+    win.closed = true;
+    await pass(400 + OWN_FILES_WAIT.graceMs + 1);
+    expect(await done).toEqual({ is: "refused", why: "not-allowed" });
+    before = looks();
+    await pass(whole);
+    expect(looks()).toBe(before + OWN_FILES_WAIT.looksMs.length);
+  });
+
   it("in VR it asks nothing where no window can be seen, says the way once, and asks where one can", async () => {
     signer.useOwnFiles({ name: "the Forge", saves: "worlds" });
     state({ more: [] });
@@ -196,15 +238,36 @@ describe("their yes", () => {
     expect(words).toBe("Allow the Forge to save worlds in your files, on your phone or outside VR. It sees only the files it made.");
     expect(allowOwnFilesWords("")).toBe("Allow this world to save its work in your files, on your phone or outside VR. It sees only the files it made.");
     expect(signer.own!.canAsk).toBe(false);
-    expect(await signer.own!.put(world(bytesOf("w"), { ask: true }))).toEqual({ is: "refused", why: "in-headset", words });
-    expect(await signer.own!.put(world(bytesOf("w"), { ask: true }))).toEqual({ is: "refused", why: "in-headset" });
-    expect(await signer.own!.ask()).toEqual({ is: "refused", why: "in-headset", words });
+    // A press looks first whether they have allowed it since, on their phone say: a moment, and then the way is said.
+    // The first is told soon. After that they may come from the phone, and a signer keeps a no for a few seconds: it is asked twice.
+    const pressed = async (press: () => Promise<unknown>, first = false) => {
+      const before = sent("state").length;
+      const said = press();
+      expect(sent("state").length).toBe(before + 1);
+      await pass((first ? OWN_FILES_WAIT.graceMs : OWN_FILES_WAIT.phoneMs) + 1);
+      expect(sent("state").length).toBe(before + (first ? 1 : 2));
+      return said;
+    };
+    expect(await pressed(() => signer.own!.put(world(bytesOf("w"), { ask: true })), true)).toEqual({ is: "refused", why: "in-headset", words });
+    expect(await pressed(() => signer.own!.put(world(bytesOf("w"), { ask: true })))).toEqual({ is: "refused", why: "in-headset" });
+    expect(await pressed(() => signer.own!.ask())).toEqual({ is: "refused", why: "in-headset", words });
+    // They were told the way, and may be on it: looked for by itself for a while.
+    const before = sent("state").length;
+    await pass(OWN_FILES_WAIT.looksMs.at(-1)! + 1);
+    expect(sent("state").length).toBe(before + OWN_FILES_WAIT.looksMs.length);
+    // Allowed on the phone after that: the next press on Save finds it, and is the one that saves.
+    const found = signer.own!.put(world(bytesOf("v"), { ask: true }));
+    state();
+    await pass();
+    saved(sent("own-put")[0]!.id, bytesOf("v"));
+    expect((await found).is).toBe("saved");
+    state({ more: [] });
     expect(opened).not.toHaveBeenCalled();
     // Allowed on the phone: a save in VR, and no question.
     state();
     const done = signer.own!.put(world(bytesOf("w"), { ask: true }));
     await pass();
-    saved(sent("own-put")[0]!.id, bytesOf("w"));
+    saved(sent("own-put")[1]!.id, bytesOf("w"));
     expect((await done).is).toBe("saved");
     state({ more: [] });
     vi.stubGlobal("nswp", { can: (what: string) => what === "windows" });

@@ -25,6 +25,14 @@ export const OWN_FILES_WAIT = {
   yesMs: 5 * 60_000,
   /** After its page has gone, for the signer to say how it stands. */
   graceMs: 3000,
+  /**
+   * When the signer is asked again how it stands, after a sign-in whose Allow had the line, or a page that has gone: their
+   * yes is written beside the sign-in, and it may be a few seconds before the signer reads it.
+   */
+  looksMs: [4000, 10_000, 20_000, 40_000, 60_000],
+  /** For a press in VR once they were told to allow it on their phone, and when in that time the signer is asked again: it may keep a no for 5 s. */
+  phoneMs: 8000,
+  againMs: 5200,
 } as const;
 
 /** What a site is told it may do about a no in VR, where no page of the sign-in address can be shown. */
@@ -111,8 +119,11 @@ export interface OwnFilesLine {
   site(): { name: string; saves: string };
 }
 
-/** `heard`: whether that reply was one of these. `lost`: the signer's frame is another, or gone. */
-export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: SignerReply): boolean; lost(): void } {
+/**
+ * `heard`: whether that reply was one of these. `lost`: the signer's frame is another, or gone. `lookForYes`: they were
+ * asked, and their yes may still be on its way.
+ */
+export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: SignerReply): boolean; lost(): void; lookForYes(): void } {
   const W = OWN_FILES_WAIT;
   type Waiting = { answer: (reply: SignerReply | null) => void; step: (reply: SignerReply) => void };
   const waiting = new Map<string, Waiting>();
@@ -156,15 +167,54 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
   const barred = (): OwnRefused | null => (!line.who() ? refused("signed-out") : line.allowed() ? null : refused("not-allowed"));
 
   // ---- Their yes.
+  let looks: ReturnType<typeof setTimeout>[] = [];
+  const stopLooking = () => {
+    for (const t of looks) clearTimeout(t);
+    looks = [];
+  };
+  const lookForYes = () => {
+    stopLooking();
+    if (!line.allowed()) looks = W.looksMs.map((ms) => setTimeout(() => line.look(), ms));
+  };
   let asking: Own<object> | null = null;
   let askedInPut = false;
   let toldInVr = false;
   const wordsInVr = () => allowOwnFilesWords(line.site().name, line.site().saves);
   const canAsk = () => !pageInVr() || windowsShownInVr();
-  const ask = (): Own<object> => {
+  let finding: Own<object> | null = null;
+  let wayToldOf = false;
+  /**
+   * In VR, where no page of the sign-in address can be shown: whether they have allowed it since, on their phone say. A
+   * moment for the signer to say so, and then the way is said, and the yes looked for while they may be on it.
+   */
+  const findInVr = (): Own<object> =>
+    (finding ??= new Promise<{ is: "done" } | OwnRefused>((done) => {
+      const end = (yes: boolean) => {
+        clearTimeout(moment);
+        clearTimeout(again);
+        off();
+        finding = null;
+        wayToldOf = !yes;
+        if (!yes) lookForYes();
+        done(yes ? { is: "done" } : refused("in-headset"));
+      };
+      stopLooking();
+      const moment = setTimeout(() => end(false), wayToldOf ? W.phoneMs : W.graceMs);
+      const again = wayToldOf ? setTimeout(() => line.look(), W.againMs) : undefined;
+      const off = line.onChange(() => {
+        if (line.allowed()) end(true);
+      });
+      line.look();
+    }));
+  const ask = (inPut = false): Own<object> => {
     if (line.allowed()) return Promise.resolve({ is: "done" });
     if (asking) return asking;
-    if (!canAsk()) return Promise.resolve(refused("in-headset", { words: wordsInVr() }));
+    if (!canAsk())
+      return findInVr().then((how) => {
+        if (how.is === "done" || (inPut && toldInVr)) return how;
+        if (inPut) toldInVr = true;
+        return { ...how, words: wordsInVr() };
+      });
     if (line.busy()) return Promise.resolve(refused("open"));
     const page = line.show();
     if (!page) return Promise.resolve(refused("no-window"));
@@ -182,7 +232,10 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
       const look = setInterval(() => {
         if (grace !== undefined || page.still()) return;
         line.look();
-        grace = setTimeout(() => end(refused("not-allowed")), W.graceMs);
+        grace = setTimeout(() => {
+          end(refused("not-allowed"));
+          lookForYes();
+        }, W.graceMs);
       }, 400);
       const off = line.onChange(() => {
         if (line.allowed()) end({ is: "done" });
@@ -211,13 +264,9 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
   const put: OwnFiles["put"] = async (v) => {
     let yes: Own<object> | null = null;
     if (v.ask === true && !line.allowed()) {
-      if (!canAsk()) {
-        const words = toldInVr ? {} : { words: wordsInVr() };
-        toldInVr = true;
-        return refused("in-headset", words);
-      }
+      if (!canAsk()) yes = ask(true);
       // Once in a visit, by itself. After a no, a button of the site's own asks again (`ask`).
-      if (!askedInPut || asking) {
+      else if (!askedInPut || asking) {
         askedInPut = true;
         yes = ask();
       }
@@ -279,6 +328,7 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
   };
   line.onChange(() => {
     const now = line.who();
+    if (looks.length && (line.allowed() || !now)) stopLooking();
     if (now === whose) return;
     // Another person's files, or nobody's: what was asked before isn't answered to them.
     if (whose && now) askedInPut = false;
@@ -294,7 +344,7 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     get canAsk() {
       return canAsk();
     },
-    ask,
+    ask: () => ask(),
     put,
     list: list as OwnFiles["list"],
     get: (file) =>
@@ -327,6 +377,10 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
       else w.answer(reply);
       return true;
     },
-    lost: dropAll,
+    lost() {
+      stopLooking();
+      dropAll();
+    },
+    lookForYes,
   };
 }

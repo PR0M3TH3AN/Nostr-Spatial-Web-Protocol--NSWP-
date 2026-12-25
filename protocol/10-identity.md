@@ -933,6 +933,10 @@ choose one, and deletes nothing for good.
 - **Never drawn by a world,** in VR neither. In a headset it is allowed on
   the phone, at the sign-in, or in a window the browser shows over the
   world.
+- **A yes may come late.** It is written beside the sign-in, or given on
+  another device, and `state` says it once the signer has read it. A site
+  that has just asked asks for `state` again for about a minute before it
+  takes the answer to be no. The kit does that by itself.
 
 | From the site | The signer answers |
 |---|---|
