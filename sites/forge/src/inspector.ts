@@ -228,7 +228,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   let talkPage="";
   const panelKey=()=>(focus??"")+talkPage+f.panel+":"+f.mode+":"+f.blockout.tool+
-    (f.blockout.tool==="land"&&f.blockout.layer==="river"?":"+f.blockout.riverMode:"")+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
+    (f.blockout.tool==="land"&&f.blockout.layer==="river"?":"+f.blockout.riverMode:"")+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id+(f.pen.choosing?":who":""):"");
   function render() {
     restoreSky();
     const section = c.view().sections.find((s) => s.id === (focus==="Settings"?"world-settings":"forge"));
@@ -503,6 +503,13 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           b.append(title,preview);
           if (line) b.title = line.replies.map(r=>r.say+" → "+r.to).join("\n") || "End";
         } else b.append(row.label);
+        // A few words under it, as the headset's menu draws them.
+        if (row.detail && row.id.startsWith("fg-comment-")) {
+          const under=document.createElement("small");
+          under.textContent=row.detail;
+          under.style.cssText="display:block;opacity:.78;font-size:12px";
+          b.append(under);
+        }
         b.onclick = () => {
           // What a pond or river can be told stands at the top.
           if (/^fg-land-(pond|river)$/.test(row.id)) main.scrollTop = 0;
