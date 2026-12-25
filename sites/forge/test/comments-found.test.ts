@@ -106,3 +106,27 @@ it("what was said on another drawing stays with that one", async () => {
   expect(new Map(raw)).toEqual(before);
   expect(device.getItem("forge:last")).toBe(f.root);
 });
+
+it("opened again by ?resume=1 the drawing still has no world: its comment goes along, though Comments is never opened", async () => {
+  const kept = memory(), first = await forge(kept), oak = (x: number) => ({ kind: "oak" as const, x, z: 0, size: 1000, turn: 0 });
+  await first.f.change({ ...first.f.blockout.state, plants: [oak(4000)] as never });
+  await comment(first.f, "A hut here.");
+  const drawn = first.f.recipe(), root = first.f.root!;
+  // Another page: nothing in it has read a comment.
+  const { f } = await forge(kept);
+  await f.load(drawn, "forge:");
+  expect(f.root).toBe(root);
+  // Not a step the older drawing leads to: what was there is gone.
+  await f.change({ ...f.blockout.state, plants: [oak(-8000)] as never });
+  expect(f.pen.book).toBeUndefined();
+  expect(found(f.root!)).toEqual(["A hut here."]);
+});
+
+it("a drawing is written down also where its comments can't be read", async () => {
+  const { f, raw } = await forge();
+  vi.spyOn(near, "getItem").mockImplementation(() => { throw Error("closed"); });
+  vi.spyOn(near, "key").mockImplementation(() => { throw Error("closed"); });
+  await sun(f, 90);
+  vi.restoreAllMocks();
+  expect(raw.get("forge:last")).toBe(f.root);
+});
