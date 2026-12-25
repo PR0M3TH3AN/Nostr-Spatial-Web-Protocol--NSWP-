@@ -54,6 +54,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: your last world is offered only where it can be opened.** With its file missing or damaged in this browser, the button on the empty map opened
   nothing. Now it isn't offered, and My Worlds says "This device no longer has this world." Signed in, it opens from your account. One from a newer
   Forge says so at the press, with **Reload** beside it.
+- **Forge: a shared world that its maker took down stays down** (`sites/forge/src/taken-down.ts`). Its old link says "Ada has taken this world down." with
+  a way to other worlds, and it is gone from the lists, also where a relay still has the post. Only a deletion signed by the post's own author counts. If no
+  relay answers within a second and a half, the world opens as before. Whoever made a copy finds it there, and strokes on a large shared world still open,
+  with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. The Forge has no
+  button for taking a world down yet. Not tried on a Quest.
 
 ## 0.183.0
 

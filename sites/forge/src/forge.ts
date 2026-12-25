@@ -388,8 +388,11 @@ export class Forge {
   startOffer?: { visible(): boolean; name(): string; picture(): CanvasImageSource | null; /** What to say once it was pressed and only a newer Forge opens it; `resume` then loads the page again. */ newer(): string; resume(): void; dismiss(): void };
   openWorlds?:()=>void;
   closeWorlds?: () => void;
+  worldsShown?: () => boolean;
   exploring = false;
   published = false;
+  /** Strokes on somebody's shared world stand in this browser for the first time. */
+  builtIn?: () => void;
   hudInspect = false;
   inspectingComments = false;
   /** Something covers the panel of Comments, or somebody signed in from there: it opens again once nothing covers it. */
@@ -560,7 +563,7 @@ export class Forge {
   }
 
   stream?:BlossomTiles;
-  editStream?:()=>void;
+  editStream?:()=>void|Promise<void>;
   /** The sculpting test, from its row under My Worlds. */
   sculptTest?:()=>void;
   /** "Watch a house go up" (watch-house.ts). */
@@ -2703,7 +2706,10 @@ export class Forge {
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
       try{
         const key=stream.draftKey(this.prefix);
-        await device.write(key,[[key+"last",JSON.stringify(stream.overlay)]]);
+        // With the first stroke the post is kept too: its maker may take it down, and the strokes are of no use without it.
+        const from=stream.post&&!stream.postKept?[[key+"from",JSON.stringify({name:stream.index.info.name,post:stream.post})] as [string,string]]:[];
+        await device.write(key,[[key+"last",JSON.stringify(stream.overlay)],...from]);
+        if(from.length){stream.postKept=true;this.builtIn?.();}
         saved=true;
       }catch{
         this.warning("Regional draft save failed. Save a full copy in Worlds before leaving.",{tool:"world",operation:"save",reason:"storage"});

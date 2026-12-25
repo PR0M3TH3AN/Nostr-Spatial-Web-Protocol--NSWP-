@@ -34,10 +34,11 @@ import { refusedForNow, worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { type Beside, type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
+import { type Beside, type Look, Cloud, account, eventRef, headRef, inspectPost, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
 import { Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
-import { isHex64 } from "@nswp/core";
+import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
+import { type From, makerName, Missing, readFrom, STILL_YOURS, stillThere, TakenDown, takenWords } from "./taken-down.js";
 import {
   checked,
   Library,
@@ -60,6 +61,7 @@ import {
   released,
   type Document,
   type Entry,
+  untouched,
   type Mark,
 } from "./library.js";
 import { asBackdrop } from "./scenery.js";
@@ -378,6 +380,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       dismiss() { offerDraft = false; suggested = null; c.add(); },
     };
   }
+  /** Opening says nothing of its own: whoever asked for it has a sentence for the end. */
+  let quietly = false;
+  /** A shared world that isn't there any more, as somebody asked for it: what is said, and what they still have of it. */
+  let taken: { words: string; down: boolean; mine?: From; copy?: Entry } | undefined;
+  /** It is gone, and nothing of theirs is on screen: there is nothing to save, only somewhere else to go. */
+  const nothingHere = () => !!taken && !taken.mine && !active && !openGuest && !f.stream && untouched(f.recipe());
+  /** Shared worlds with strokes of theirs in this browser. */
+  let built: From[] = [];
   const library = () => new Library(device, who);
   const local = () => library().list();
   const say = (text: string) => {
@@ -433,7 +443,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await task();
     } catch (e) {
       status=(e instanceof Error ? e.message : "World unavailable.").slice(0, 180);
-      f.warning(status,{tool:"world",operation:text.startsWith("Saving")?"save":text.startsWith("Opening")?"load":"other"});
+      // Nothing is wrong when a maker takes a world down.
+      if (!(e instanceof TakenDown)) f.warning(status,{tool:"world",operation:text.startsWith("Saving")?"save":text.startsWith("Opening")?"load":"other"});
     } finally {
       busy = false;
       display();
@@ -458,6 +469,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     rows = local();
     marks = library().marks();
+    void findBuilt().then(() => c.add());
     if (offerDraft && f.startOffer && f.recipe() === initial) {
       const last = device.getItem(localPrefix(owner) + "last");
       void offerLast((last && last !== f.root && living(rows, marks).find(r => r.root === last)) || null);
@@ -1161,6 +1173,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(example)f.mapNamed?.(ourMaps[example]);
       previewFor(f)?.reset();
       level = undefined;
+      taken = undefined;
       reviewAfterLogin = undefined;
       check(owner);
       reset();
@@ -1185,7 +1198,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(stream){
         f.arrivePublished();
         if(!kit.editingBlocked?.())kit.closeEditor?.();
-        say("Streaming "+info!.name+(stream.spatial?" · Edit to sculpt locally. Save for all tools.":" · Edit loads a verified local copy."));
+        if(!quietly)say("Streaming "+info!.name+(stream.spatial?" · Edit to sculpt locally. Save for all tools.":" · Edit loads a verified local copy."));
         return;
       }
       // Take the complete snapshot before starting the asynchronous view transition.
@@ -1253,8 +1266,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     say(shut.get(row.world)!);
   }
   async function fullCopy(name?:string){
-    const stream=f.stream;
-    if(!stream||busy||f.hydrating||!f.ready)return;
+    const stream=f.stream, free=()=>!busy&&!f.hydrating&&f.ready;
+    if(!stream)return;
+    // Pressed while the list is read or the ground comes in: it saves right after, instead of not at all.
+    if(!free()){
+      const until=Date.now()+15000;
+      if(!await whenFree(free,()=>f.stream===stream&&Date.now()<until,()=>false,200))return;
+    }
     if(tooNew(f.recipe().studio))return f.refuse(comingNext);
     f.hydrating=true;
     const owner=who, prefix=f.prefix;
@@ -1269,9 +1287,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(stream.editing){
         const key=stream.draftKey(prefix);
         await device.write(key,[[key+"last","[]"]]).catch(()=>say("Copy saved. The regional draft is still available."));
+        await findBuilt();
+        c.add();
       }
     }finally{f.hydrating=false;}
   }
+  f.builtIn=()=>void findBuilt().then(()=>c.add());
   f.editStream=()=>{
     const stream=f.stream;
     if(!stream||busy||f.hydrating||!f.ready)return;
@@ -1279,13 +1300,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const owner=who,key=stream.draftKey(f.prefix);
     f.hydrating=true;
     stream.cancel();
-    void run("Checking regional draft…",async()=>{
+    return run("Checking regional draft…",async()=>{
       await device.prepare(key);
       const strokes=JSON.parse(device.getItem(key+"last")??"[]");
       check(owner);
       if(stream!==f.stream||!f.ready)throw Error("Landscape changed. Try again.");
       await f.startRegionalEdit(strokes);
-      say("Regional sculpt · Undo and redo locally. Worlds → Save full copy unlocks every tool.");
+      if(!quietly)say("Regional sculpt · Undo and redo locally. Worlds → Save full copy unlocks every tool.");
     }).finally(()=>{f.hydrating=false;});
   };
   const retrieve = (row: Entry, seen?: Recipe) => {
@@ -1404,10 +1425,106 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     },true,true);
   }
   const fromRef = (s: string, latest = false) =>
-    load(
+    loadShared(
       () => resolveWorld(s, signer, latest || (s.startsWith("https://") && new URL(s).searchParams.get("latest") === "1")),
       true,
     );
+  const strokesOf = async (root: string): Promise<unknown[]> => {
+    const at = localPrefix(who) + "regions:" + root + ":";
+    await device.prepare(at);
+    try {
+      const strokes: unknown = JSON.parse(device.getItem(at + "last") ?? "[]");
+      return Array.isArray(strokes) ? strokes : [];
+    } catch {
+      return [];
+    }
+  };
+  async function findBuilt() {
+    const owner = who, prefix = localPrefix(owner), found: From[] = [];
+    for (const root of await device.regions(prefix).catch(() => [])) {
+      const from = readFrom(root, await device.body(prefix + "regions:" + root + ":from").catch(() => null));
+      if (from && (await strokesOf(root)).length) found.push(from);
+    }
+    if (owner === who) built = found;
+  }
+  /** Strokes from before a post was kept beside them: it is kept now, while a relay still has it. */
+  async function keepPost(post: NostrEvent) {
+    const root = getTagValue(post, "x") ?? "", at = localPrefix(who) + "regions:" + root + ":";
+    if (!isHex64(root) || built.some((b) => b.root === root) || !(await strokesOf(root)).length) return;
+    const from: From = { root, name: (await inspectPost(post)).info.name, post };
+    await device.write(at, [[at + "from", JSON.stringify({ name: from.name, post })]]);
+    if (!built.some((b) => b.root === root)) built.push(from);
+  }
+  /** The world itself comes from its files, and their strokes from this browser. */
+  async function openBuilt(from: From) {
+    // One sentence at the end, not one for every step.
+    quietly = true;
+    try {
+      return await openQuietly(from);
+    } finally {
+      quietly = false;
+    }
+  }
+  async function openQuietly(from: From) {
+    await load(async () => {
+      const { tiles } = await inspectPost(from.post);
+      if (!tiles) throw Error("This world can't be opened here.");
+      const doc = await BlossomTiles.start(tiles).catch(() => { throw Error("The files of this world can't be loaded right now. What you built is still in this browser."); });
+      doc.stream.post = from.post;
+      doc.stream.postKept = true;
+      return doc;
+    }, true);
+    const here = () => f.stream?.post?.id === from.post.id;
+    // The list may be read again just now, and the ground is still coming in.
+    if (!here() || !await whenFree(() => !busy && f.ready && !f.hydrating, here, () => false, 200)) return false;
+    await f.editStream?.();
+    if (f.exploring && f.stream?.editing) f.explore(false);
+    return !!f.stream?.editing;
+  }
+  /** Opens what somebody else shared. Where it is gone, it says so, and what they built there still opens. */
+  async function loadShared(get: () => ReturnType<Parameters<typeof load>[0]>, copy: boolean, play = false) {
+    let gone: typeof taken;
+    await load(async () => {
+      try {
+        return await get();
+      } catch (e) {
+        if (!(e instanceof TakenDown) && !(e instanceof Missing)) throw e;
+        const post = e instanceof TakenDown ? e.post : undefined, d = post && getTagValue(post, "d");
+        const [name] = await Promise.all([e instanceof TakenDown ? makerName(e.author) : "", findBuilt()]);
+        if (post) await keepPost(post).catch(() => {});
+        const mine = built.find((b) => b.post.id === e.id) ?? built.find((b) => post && b.post.pubkey === post.pubkey && getTagValue(b.post, "d") === d);
+        const root = post && getTagValue(post, "x"), child = root && living(rows, marks).find((r) => r.parent === root);
+        const copy = child ? living(rows, marks).find((r) => r.world === child.world) : undefined;
+        gone = {
+          words: e instanceof TakenDown ? takenWords(name) : mine ? "This world can't be found right now." : e.message,
+          down: e instanceof TakenDown,
+          // Offered only where it can be opened: from this device, or from the account.
+          mine, copy: copy && !copy.event && await hereOf(copy) === "lost" ? undefined : copy,
+        };
+        e.message = gone.words;
+        throw e;
+      }
+    }, copy, play);
+    if (!gone) return;
+    if (gone.mine) {
+      if (!await openBuilt(gone.mine)) return;
+      gone.words += " " + STILL_YOURS;
+    }
+    taken = gone;
+    // Said once: where the list is open, it stands on top of it.
+    status = gone.words;
+    c.add();
+    // Opening closed the menu. The sentence and the button for it stay in sight, beside the world.
+    if (!gone.mine) {
+      if (!f.inXR && !kit.editorCovered?.() && !f.worldsShown?.()) c.say(gone.words);
+      return;
+    }
+    if (f.inXR) return c.signal("show:my-worlds");
+    kit.closeEditor?.();
+    const until = Date.now() + 3000;
+    if (await whenFree(() => !kit.editorCovered?.(), () => taken === gone && Date.now() < until, () => false, 100)) f.openWorlds?.();
+    else if (taken === gone) c.say(gone.words);
+  }
   const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   let previewSeed=randomSeed();
   const preferences=new Map<TerrainChoice,GenerationOptions>();
@@ -1434,9 +1551,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     (row, play) => {
       const latest = living(rows, marks).find((r) => r.world === row.world);
       const mine = who === row.author && (!latest || latest.root === row.root);
-      void load(
+      void loadShared(
         async () => {
-          if(play && row.tiles)return BlossomTiles.start(row.tiles);
+          if(play && row.tiles){
+            const start=BlossomTiles.start(row.tiles);
+            start.catch(()=>{});
+            if(row.event && !row.door)await stillThere(row.event);
+            const doc=await start;
+            doc.stream.post=row.event;
+            return doc;
+          }
           const doc = await row.read();
           const details=row.details??doc.details;
           if(mine && details)priorDoor={author:row.author,world:row.world,root:row.root,details};
@@ -1462,6 +1586,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(f.inXR||kit.editorCovered?.())c.signal("show:forge");
       else f.openInspector?.()
     }),
+    (post)=>void keepPost(post).then(()=>c.add()).catch(()=>{}),
   );
   const actions: UiAction[] = [...browse.actions];
   const add = (a: UiAction) => {
@@ -1484,7 +1609,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   c.addSection({ id: "world-settings", label: "World Settings", icon: "look",
     note: () => "Visitor permissions apply in play mode. Save the world to keep changes." });
-  c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => (!busy && sendingNow) || status });
+  c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save",
+    // The sentence about a world that is gone is a row of its own, on top.
+    note: () => (!busy && sendingNow) || (taken && !main() && status === taken.words ? "" : status) });
   actions.push({
     id: "fg-performance", section: "world-settings", label: "Performance monitor",
     hidden: () => !kit.monitor || !f.inXR || f.playing || !!confirm,
@@ -1726,9 +1853,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     icon: "link",
     label: "Open linked world as a copy",
     tone: "primary",
-    hidden: () => !link || main(),
+    hidden: () => !link || main() || !!taken?.down,
     act: () => fromRef(link!, params.get("latest") === "1"),
   });
+  add({ id: "fg-taken-line", kind: "line", label: () => taken!.words, hidden: () => !taken || main(), act() {} });
+  add({ id: "fg-taken-copy", icon: "folder", tone: "primary", label: () => "Open your copy · " + taken!.copy!.name, hidden: () => !taken?.copy || !!taken.mine || main(),
+    act() { selected = taken!.copy; return open(); } });
+  add({ id: "fg-taken-others", icon: "look", tone: () => taken?.copy ? "normal" : "primary", label: "See other worlds", hidden: () => !taken || !!taken.mine || main(), act: () => browse.show("Community") });
+  for (let i = 0; i < 8; i++) {
+    const at = () => built.filter((b) => b.root !== f.stream?.index.info.root)[i];
+    add({ id: "fg-built-" + i, icon: "folder", label: () => "What you built in " + at()!.name, hidden: () => main() || !at(), act: async () => {
+      const from = at()!;
+      if (await openBuilt(from)) say("What you built in " + from.name + ". Save a full copy to use every tool.");
+    } });
+  }
   add({
     id:"fg-door", icon:"link", label:"Publish or update a door…", hidden:()=>main()||f.playing,
     act:()=>run("Preparing door…",async()=>{
@@ -1743,8 +1881,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-save",
     icon: "save",
     tone: "primary",
-    hidden: main,
-    label: () => f.stream?"Save full copy · Verify all regions":
+    hidden: () => main() || nothingHere(),
+    label: () => taken?.mine && f.stream?.editing ? "Save a full copy" : f.stream?"Save full copy · Verify all regions":
       f.team?.active && !f.team.hosting
         ? "Save a co-op copy"
         : (who ? "Save to account" : "Save locally") +
@@ -1907,7 +2045,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         : shown.length
         ? (history ? "Versions" : "Worlds") + " · " + (page + 1) + " / " + Math.ceil(shown.length / pageSize)
         : "Save a landscape to see it here.",
-    hidden: () => makingRoom || !!selected || !!confirm || droppingGuests,
+    hidden: () => makingRoom || !!selected || !!confirm || droppingGuests || !shown.length && !bin && !loose && !choosing && nothingHere(),
     act() {},
   });
   for (let i = 0; i < pageSize; i++) {
@@ -2069,7 +2207,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     },
   });
   add({ id: "fg-delete-yes", icon: "close", tone: "warn", label: "Delete world", hidden: () => !removing, act: remove });
-  add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: main, act: (name) => save(name ?? "") });
+  add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: () => main() || nothingHere(), act: (name) => save(name ?? "") });
   const policy = () => visitorPolicy(f.blockout.state.visitors ?? (level ?? defaults));
   let settings = false;
   add({
@@ -2601,9 +2739,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   actions.push(...inputRows(f,false,()=>f.playing||!!confirm));
   // The builder's own worlds come first in My Worlds; everything else keeps the order it is written in.
-  const first = ["status", "back", "details", "meta", "lost", "login", "secure", "guest", "save", "as", "behind", "stayed", "count", "bring-yes", "tile", "before", "gone", "prev", "next", "bring", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "earlier", "draft"];
+  const first = ["status", "back", "taken", "details", "meta", "lost", "login", "secure", "guest", "save", "as", "behind", "stayed", "count", "bring-yes", "tile", "before", "gone", "prev", "next", "built", "bring", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "earlier", "draft"];
   const place = (a: UiAction) => {
-    const n = a.section === "my-worlds" ? first.indexOf(/^fg-(bring-yes$|(?:tile|gone|before|guest|bring|room|browse|test|behind|stayed)(?=-)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
+    const n = a.section === "my-worlds" ? first.indexOf(/^fg-(bring-yes$|(?:tile|gone|before|guest|bring|room|browse|test|behind|stayed|taken|built)(?=-)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
     return n < 0 ? first.length : n;
   };
   c.add(...actions.sort((a, b) => place(a) - place(b)));
@@ -2650,6 +2788,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     suggested = null;
     lost.clear();
     active = undefined;
+    taken = undefined;
+    built = [];
     priorDoor=undefined;
     shared = "";
     staging=lastPost=visit=undefined;

@@ -264,8 +264,11 @@ export const device = {
     return legacy(key) ?? nearOwn(key);
   },
   /** The states of drawings kept under this prefix, by their hash. */
-  async roots(prefix: string) {
-    const found = new Set<string>(), hash = /^([0-9a-f]{64})(:[0-9a-f]{24})?$/;
+  roots: (prefix: string) => device.hashes(prefix, /^([0-9a-f]{64})(:[0-9a-f]{24})?$/),
+  /** The shared worlds that strokes and their post are kept of, by their hash. */
+  regions: (prefix: string) => device.hashes(prefix + "regions:", /^([0-9a-f]{64}):from$/),
+  async hashes(prefix: string, hash: RegExp): Promise<string[]> {
+    const found = new Set<string>();
     const take = (key: unknown) => {
       const root = typeof key === "string" && key.startsWith(prefix) ? hash.exec(key.slice(prefix.length)) : null;
       if (root) found.add(root[1]!);

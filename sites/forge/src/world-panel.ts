@@ -59,7 +59,10 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   header.append(brand, heading, close);
   root.append(style, header, main);
   document.body.append(host);
+  // Something that covers it for a frame or two, as the menu does while it closes, doesn't put it away.
+  let back = 0;
   function dismiss() {
+    back = 0;
     host.hidden = true;
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
   }
@@ -100,7 +103,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     host.toggleAttribute("data-door",doorPanel);
     heading.textContent = doorPanel?"Publish a door":"My Worlds";
     main.replaceChildren();
-    text(section.note);
+    if (section.note) text(section.note);
     for (const row of items) {
       if (elevationRow(main,row,c)) continue;
       if (row.kind === "line") {
@@ -244,6 +247,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   );
   return {
     dismiss,
+    get shown() { return !host.hidden; },
     open() {
       waiting = false;
       host.hidden = false;
@@ -253,9 +257,18 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     },
     /** `greeting`: the welcome card lies over it, as when they sign in from here. It is there again afterwards. */
     update(covered: boolean, greeting = false) {
-      if (greeting && !covered && !host.hidden) waiting = true;
-      if (covered || greeting) host.hidden = true;
-      if (covered) waiting = false;
+      if (covered) {
+        if (!host.hidden) back = performance.now() + 400;
+        host.hidden = true;
+        waiting = false;
+      } else if (back) {
+        if (performance.now() < back) { host.hidden = false; dirty = true; }
+        back = 0;
+      }
+      if (greeting && !host.hidden) {
+        waiting = true;
+        host.hidden = true;
+      }
       if (waiting && !greeting) this.open();
       update();
       return !host.hidden;

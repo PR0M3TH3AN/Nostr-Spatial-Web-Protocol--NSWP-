@@ -102,7 +102,8 @@ test("a drawing nobody saved is one of them too, also after a reload", async () 
   const next = await open(empty);
   expect(await next.until(() => next.label("fg-guest-line"))).toBe(true);
   await next.press("fg-guest-look");
-  expect(tiles(next)).toEqual(["Landscape 5"]);
+  // Called by the day it was begun.
+  expect(tiles(next)).toEqual([expect.stringMatching(/^[A-Z][a-z]+day (morning|afternoon|evening|night)$/)]);
   await next.press("fg-bring-yes");
   const { world: of } = guestShelf().rows[0];
   expect(await next.until(() => JSON.parse(account.read("fg-h-" + of) ?? "null")?.root === root)).toBe(true);
