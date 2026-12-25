@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { begunAt, begunText } from "./day-names.js";
 import { chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
@@ -377,6 +378,11 @@ export class Forge {
   leavingCosts?: () => boolean;
   /** The last change isn't on this device: it is being written, or couldn't be. */
   unkept = false;
+  /** When the first thing was built in what is open, as long as it has no name of its own. */
+  begun?: number;
+  private pointers(root: string, text: string): [string, string][] {
+    return [[this.prefix+root,text],[this.prefix+"last",root],...(this.begun ? [[this.prefix+"begun",begunText(this.begun,root)] as [string,string]] : [])];
+  }
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
   /** Drawing, or the ground of what was drawn is still being made. */
   get unfinished() { return this.busyDrawing || !!this.pending; }
@@ -2174,7 +2180,7 @@ export class Forge {
       write:async(root,text)=>{
         const at=this.displayed;
         try{
-          if(this.landing?.keeps!==false){await device.write(this.prefix,[[this.prefix+root,text],[this.prefix+"last",root]]);at.saved=true;if(this.displayed===at)this.unkept=false;}
+          if(this.landing?.keeps!==false){await device.write(this.prefix,this.pointers(root,text));at.saved=true;if(this.displayed===at)this.unkept=false;}
         }catch{
           this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
         }
@@ -2220,6 +2226,7 @@ export class Forge {
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,root:a.hash,revision:before.revision+1,saved:false};
       // What a test builds is nobody's to keep.
       if(this.landing?.keeps!==false)this.unkept=true;
+      this.begun??=Date.now();
       this.historyLength=history.length;
       if(branch){
         this.changes.splice(this.cursor);
@@ -2691,6 +2698,9 @@ export class Forge {
     }
     let saved = false;
     if(kind!=="load")this.unkept=true;
+    if(kind!=="load")this.begun??=Date.now();
+    // One opened again goes on from its day. Bare ground is a new beginning.
+    else if(!resizing)this.begun=root && (r.edits.length || r.studio) ? begunAt(device.getItem(this.prefix+"begun"),root) : undefined;
     if(save && this.stream?.editing && kind!=="load"){
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
@@ -2704,7 +2714,7 @@ export class Forge {
     }
     if (save && !this.stream) {
       try {
-        await device.write(this.prefix,[[this.prefix+root,text],[this.prefix+"last",root]]);
+        await device.write(this.prefix,this.pointers(root,text));
         saved = true;
       } catch {
         this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});

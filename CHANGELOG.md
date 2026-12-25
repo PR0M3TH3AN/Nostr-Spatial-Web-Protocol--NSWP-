@@ -38,6 +38,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   may clear a site's data when the disk runs full. At the first press after something is kept, the Forge asks it once not to. Some browsers put that question
   to you, and your answer is final. Others decide by themselves; one that says no is asked again at your next visit. Never in VR, and nothing else
   changes with the answer: a world that has to last still belongs in your account.
+- **Forge: a world nobody has named is called by the day it was begun,** "Thursday evening" in place of "Landscape 1" and "Recovered draft"
+  (`sites/forge/src/day-names.ts`). The second of that name says its date, "Thursday evening, 31 December". It keeps its day when you come back to it before
+  its first save. Worlds that have the old names keep them.
 
 ## 0.183.0
 

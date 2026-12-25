@@ -1,3 +1,4 @@
+import { begunAt, dayName } from "./day-names.js";
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
 import { UNREACHED, UNREAD } from "./streamed.js";
 import { keepsNames, MADE_BYTES, MADE_FORMAT, madeOf, worldText, type Made, type Table } from "./lasting-table.js";
@@ -316,7 +317,7 @@ export class Library {
     const recipe=checked(JSON.parse(text));
     if(await stateRoot(recipe)!==root) throw Error("Draft does not match its hash.");
     if(!recipe.studio && !recipe.edits.length && recipe.terrain.heightMm===0 && recipe.seed===1)return;
-    if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:"Recovered draft",date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
+    if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:dayName(begunAt(this.store.getItem(this.prefix+"begun"),root)??Date.now(),(name)=>this.list().some(r=>r.name===name)),date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
   }
   async get(info: Entry) {
     let closed: unknown;
