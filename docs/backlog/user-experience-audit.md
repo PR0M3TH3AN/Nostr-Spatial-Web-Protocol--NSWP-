@@ -8,9 +8,9 @@
   web apps."
 - **Who:** an auditor that builds nothing and reports to the orchestrator,
   who decides and passes it on; each app's session mends its own.
-- **State:** running. BitPortal's first five minutes done on 2026-12-24;
-  BitLogin next, then BitBrowser, the Forge, BitAgents, BitRoad and the rest,
-  then the ways between them.
+- **State:** the first round through every app is done (2026-12-25), and the
+  ways between them. Each app's session has its own list. The same ways are
+  walked again when BitPortal's arrival and its way back by the door are live.
 
 ## How it works
 
@@ -35,3 +35,34 @@ no account, and one stands in a beautiful place.
 | A link in a chat shows a picture, a title and one line | BitPortal, Worlds, the kit's template | briefed |
 | The first door's card in words a newcomer knows. The real address always stays | NSWP builder, BitPortal | briefed |
 | Help on a phone speaks of tapping, not of keys. "Doors" comes first in a guest's menu. "Leave room" isn't the lit button. The early-prototype sheet becomes a line | BitPortal | briefed |
+
+## The other apps, decided on 24 and 25 December
+
+The five or fewer that matter most for each, in the order they are built.
+Which words we use is in [one word for each thing](../plans/our-words.md).
+
+| App | What changes |
+|---|---|
+| BitLogin | Words a newcomer knows on the first page and at sign-in; an account page that shows how somebody is signed in and where; one page for making an account |
+| BitBrowser | One Menu instead of three; Places and Account as pages of it; film controls that fit; downloads that are easy to find again |
+| Forge | Explore arrives in a world; the world's name and whether it is saved in the top bar; a shared link opens on foot; three pictures at an empty start; My Worlds in three parts |
+| BitAgents | "Needs you" says what it waits for; before sign-in it says what is needed; Sent, On your computer, Read; "Send when it's back" |
+| BitRoad | Sign-in that lasts over a reload; the Library shows what isn't finished; pictures for links; "Sell" goes on after sign-in |
+| BitVid and BitFeed | A link opens a video from any Nostr app; the first page shows approved creators; the first upload ends with "It's up" and a link; BitFeed says whom it is for |
+| Tessera | A skill's text can be read, with what it does on the computer, and copied for an agent; publishing says what is still missing; search by what one wants |
+| BitRelay's account page | Arriving when it's full leads on; one heading, "Your storage", three tabs |
+| Satisfied | "Log again", free; it says where the diary is kept |
+
+## The ways between them (25 December)
+
+| What | Who | State |
+|---|---|---|
+| "Save to your doors" in the menu over every world, and a sent link that leads through BitPortal, so the row is there for whoever opens it | BitPortal | briefed, with "Send to a friend" |
+| A seller hears of the first sale of each thing, then at most once a day, without the buyer's name | BitUnlock | half a page first |
+| A thing made in the Forge's Studio gets a name, then "Put it in your Bag" and "Copy its link" | Forge | briefed |
+| After making room, the save that didn't fit goes on by itself when one comes back | Forge | briefed |
+| "Your doors" as the first row of the headset's Places | BitBrowser | briefed |
+| "Go back there" on a comment in BitAgents, through BitPortal's own door | BitPortal | briefed |
+| "Announce a world" sends a maker with a Forge address to the Forge | BitPortal | waits for the Forge's own publishing |
+| "Yours" means only what one has bought | the kit, BitPortal | briefed |
+| Publishing a world ends with "Your world is open.": Go in, Copy the link, Tell your followers | Forge | in the plan for one press |
