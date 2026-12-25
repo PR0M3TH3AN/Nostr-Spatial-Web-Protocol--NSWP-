@@ -141,7 +141,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   deployed): see 78 below.
 - **79. The menu lying along your arm** (five minutes; live since kit 0.153.0): your drawings and "aligned
   with the arm. Not angled to the face" of 2026-12-11. See 79 below.
-- **80. A new build while you stand in VR** (ten minutes; served from your own computer): part 1 of building from
+- **80. A new build while you stand in VR** (two minutes for the short way, no computer needed): part 1 of building from
   inside a world. Whether a reload in BitBrowser brings you back into VR, where you stood. See 80 below.
 - **81. Phone sign-in back into VR, and tabs in VR** (eight minutes; build bitbrowser-signin-vr-2026-12-11 with kit
   0.153.0, live): the fixes for this afternoon's failed sign-in. See 81 below.
@@ -1695,6 +1695,17 @@ Try it in the Quest's own browser or BitBrowser, in VR, in the Gallery:
 - Say: whether losing "palm down puts it away" bothers you.
 
 ## 80. A new build while you stand in VR (ten minutes; served from your own computer, 2026-12-11)
+
+**The short way first (two minutes, no computer, 2026-12-25).** It answers the question that decides whether an agent can
+change one of our websites' worlds while you stand in it. In BitBrowser, in VR:
+
+1. Go into any of our worlds through a door, for example The Gallery. Walk a few steps and turn to something you'll know again.
+2. Open the menu, **Help**, press **Refresh World**, then **Refresh now**. (It says "This leaves VR". That may be wrong in
+   BitBrowser, and is what we want to know.)
+
+- Say: did you come back into VR with no press? Were you where you stood, at the same height, facing the same way?
+
+The long way below also tries a new build arriving. It's only worth doing if the short way brought you back.
 
 **Why:** your ask of 2026-12-11, to "walk around in a world while we are building in it" with "my position and head
 height carried over after the changes and a refresh". Your laptop's server now tells a world each time it is built
