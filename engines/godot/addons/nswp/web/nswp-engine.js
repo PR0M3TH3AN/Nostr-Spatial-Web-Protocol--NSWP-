@@ -67256,7 +67256,7 @@ void main() {
     let sendTimer;
     const roomMic = createRoomMic();
     setSpeakRoomOfPage(roomMic);
-    let offsetApplied = false;
+    let arrivedIn = null;
     let arriving = null;
     let clock = 0;
     const arrived3 = () => {
@@ -67279,9 +67279,9 @@ void main() {
       if (arriving.moving?.()) return;
       const i = pickEntryPlace(arriving.places, others, arriving.canStand);
       const to = arriving.places[i];
-      const jump = arriving.jump ?? ((fn) => fn());
+      const { canStand, jump = (fn) => fn() } = arriving;
       arrived3();
-      if (!to) return;
+      if (!to || canStand && !canStand(to.position[0], to.position[2])) return;
       const dx = to.position[0] - head.x;
       const dz = to.position[2] - head.z;
       jump(() => {
@@ -68249,11 +68249,16 @@ void main() {
       s.start();
       session2 = s;
       roomSay2.attach(s);
-      if (!offsetApplied) {
-        offsetApplied = true;
+      const room3 = roomName ? `${roomOpen ? "open" : "own"}:${roomName}` : "";
+      if (arrivedIn !== room3) {
+        const first = arrivedIn === null;
+        arrivedIn = room3;
         const at = d.arrival?.() ?? null;
-        if (at && at.places.length) {
-          arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: /* @__PURE__ */ new Set(), from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
+        const head = d.camera.getWorldPosition(new Vector3());
+        if (!first) arrived3();
+        if (!first && !at?.places.some((p) => hypot(p.position[0] - head.x, p.position[2] - head.z) < ENTRY_CLEAR)) {
+        } else if (at && at.places.length) {
+          arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: /* @__PURE__ */ new Set(), from: head, places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
         } else {
           const off = spawnOffset(s.self.pubkey);
           (at?.jump ?? ((fn) => fn()))(() => {

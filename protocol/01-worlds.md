@@ -381,7 +381,11 @@ can always find a clear area to spawn if someone else is there"):
   after they join. Someone who was there first may be seen only later,
   their connection having taken longer: the client looks once then too, as
   they are first drawn, but only for a visitor who has not moved, turned or
-  touched anything since they arrived. After anything they do, never. Only
+  touched anything since they arrived. After anything they do, never.
+  Joining another room on the same page is an arrival again, where they
+  stand at one of the entry point's places; elsewhere in the world, and in
+  the same room joined again, it isn't. Where none of the places may be
+  stood on, they stay where they are. Only
   the one arriving is moved, never anyone already there; and never while
   they are stepping or turning. In a headset it is the same instant cut a step is, never a
   slide.
