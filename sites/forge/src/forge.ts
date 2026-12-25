@@ -532,6 +532,8 @@ export class Forge {
   sculptTest?:()=>void;
   /** It opens Lantern Tarn in place of this map, and the way back. Both keep the current edit first. */
   openLantern?:()=>Promise<boolean>;
+  /** The same with the sculpting test's crowded map. */
+  openCrowded?:()=>Promise<boolean>;
   leaveTest?:()=>void;
   /** Bellwater's speed test, from this map. */
   speedTest?:()=>void;

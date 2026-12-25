@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the sculpting test goes on with a crowded map.** After Lantern Tarn a second map opens by itself, made up, with 350 strokes over each other in
+  its middle (`sites/forge/src/crowded.ts`). Three places, three lines each: close up on its hills, across a river in a wood, and with the large brush over the hills. It takes about
+  two minutes more, and **Stop here** ends it with what was drawn. One question at the end goes with both results, and the last line compares the two maps.
+  Lantern Tarn's part and its result are as they were. The second result holds the made-up map's name and each place's figures, and nothing of your own maps.
 - **Forge: worlds with smoothed cave walls and ceilings can be read** (format 24). No tool makes such a stroke yet; that comes at least one release
   later, so nobody is given a world their page can't open.
 - **The stars keep moving between two worlds** (`packages/sdk/src/hyperspace.ts`, `docs/wormhole-crossing.md`). Walk through a door in a headset and they keep moving round you for as long as the crossing lasts, at one gentle pace. The world you arrive at draws the same ones from its first frame, where it showed a plain dark room. While the arriving page is busy building its world, they wait with it. The card with the world's name keeps one place and one width on the whole way, under the far end instead of over it. They stand still for anyone who asked for less motion. A page of your own changes nothing: it needs `style: "wormhole"` on `arriveImmersive` and `createCrossing`, as before. New for a page that wants more: `motion` on `arriveImmersive`, and `nswp-sdk/stars`, the same stars as a small drawing with no three.js, for a page of your own or a worker.
