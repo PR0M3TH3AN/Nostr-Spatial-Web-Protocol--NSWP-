@@ -322,7 +322,7 @@ describe("the end", () => {
       await settle();
       return w;
     };
-    for (const [how, words] of [["allowance", "Claude's allowance is used up."], ["cut-off", "Claude had to stop."], ["crashed", "Claude had to stop."], ["a word of a later helper", "Claude had to stop."]] as const) {
+    for (const [how, words] of [["allowance", "Claude's allowance is used up."], ["signed-out", "Claude is signed out on your computer. Sign it in there to go on."], ["cut-off", "Claude had to stop."], ["crashed", "Claude had to stop."], ["a word of a later helper", "Claude had to stop."]] as const) {
       const w = await broken(how);
       expect([w.ended(), w.shown()[0], w.said.at(-1)]).toEqual([1, words + " What it built stays.", words + " What it built stays."]);
       expect(w.shown()).toContain("Take back what Claude built");
@@ -345,7 +345,7 @@ describe("the end", () => {
     expect(w.shown()[0]).toBe("Claude is done. Kept in your account as Harbor.");
   });
   it("Stop, and then its turn breaks off: Go on doesn't say that it builds", async () => {
-    for (const [how, words] of [["allowance", "Claude's allowance is used up."], ["crashed", "Claude had to stop."]] as const) {
+    for (const [how, words] of [["allowance", "Claude's allowance is used up."], ["signed-out", "Claude is signed out on your computer. Sign it in there to go on."], ["crashed", "Claude had to stop."]] as const) {
       const w = await inside();
       await build(w);
       w.press("Stop");

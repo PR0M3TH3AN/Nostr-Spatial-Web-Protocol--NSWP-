@@ -421,7 +421,8 @@ export class AgentGuest {
       return quiet >= QUIET_S ? `${name} has gone quiet. What it built stays.` : quiet >= THINKS_S ? `${name} is thinking.` : `${name} may build until ${clock(seat.until)}.`;
     }
     // Never "done" after a turn that broke off.
-    const end = seat.how === "finished" ? `${name} is done.` : seat.how === "allowance" ? `${name}'s allowance is used up.` : `${name} had to stop.`;
+    const end = seat.how === "finished" ? `${name} is done.` : seat.how === "allowance" ? `${name}'s allowance is used up.`
+      : seat.how === "signed-out" ? `${name} is signed out on your computer. Sign it in there to go on.` : `${name} had to stop.`;
     if (!this.tried) return end;
     const { account, kept } = this.page.saves(), on = this.page.headset() ? "headset" : "device";
     return !this.did && kept !== "none" ? end

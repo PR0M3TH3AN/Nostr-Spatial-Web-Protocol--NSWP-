@@ -75,8 +75,8 @@ export class Seat {
   session = "";
   /** Its turn has ended: the next words start a new one the ordinary way. */
   asleep = false;
-  /** How that turn ended: by itself, because its allowance was used up, or because it had to stop. */
-  how: "finished" | "allowance" | "stopped" = "finished";
+  /** How that turn ended: by itself, because its allowance was used up, because it is signed out on their computer, or because it had to stop. */
+  how: "finished" | "allowance" | "signed-out" | "stopped" = "finished";
   /** When its program was last heard, in seconds, and how many of its commands are being carried out. */
   heard = 0;
   working = 0;
@@ -182,9 +182,9 @@ export class Seat {
     if (m.event === "heard") return this.page.heard(line(m.id, 64));
     if (m.event === "asleep") {
       // A helper that says nothing of it means an ordinary end. A word not known here isn't one.
-      this.how = m.how === undefined || m.how === "finished" ? "finished" : m.how === "allowance" ? "allowance" : "stopped";
-      // Without its allowance, or after a fault, "Go on" alone doesn't begin it again.
-      this.halted = this.state === "paused" && !this.asleep && this.how !== "allowance" && m.how !== "crashed";
+      this.how = m.how === undefined || m.how === "finished" ? "finished" : m.how === "allowance" || m.how === "signed-out" ? m.how : "stopped";
+      // Without its allowance, signed out, or after a fault, "Go on" alone doesn't begin it again.
+      this.halted = this.state === "paused" && !this.asleep && this.how !== "allowance" && this.how !== "signed-out" && m.how !== "crashed";
       this.asleep = true;
       return this.page.changed();
     }
