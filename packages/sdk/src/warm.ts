@@ -133,22 +133,33 @@ export async function warmPrograms(renderer: THREE.WebGLRenderer, scene: THREE.O
 const warming = new WeakMap<THREE.Object3D, Promise<void>>();
 /** What was warmed already, so a second ask makes only what came since. */
 const warmedHere = new WeakSet<THREE.Object3D>();
-/** How many things are given to three at a time: their programs are few, and the time is looked at between. */
-const PIECE = 6;
+/**
+ * How much is given to three at a time: so many new programs, or so many things in all. Each time three walks the whole
+ * scene for its lights, so not one thing at a time.
+ */
+const PIECE = { programs: 6, things: 24 } as const;
+/** How a thing is drawn, where that alone gives its material another program. */
+const wayOf = (o: Drawn): string => {
+  const x = o as Drawn & { isInstancedMesh?: boolean; instanceColor?: unknown; isBatchedMesh?: boolean; isSkinnedMesh?: boolean; geometry?: THREE.BufferGeometry };
+  return [x.isInstancedMesh && (x.instanceColor ? "many, coloured" : "many"), x.isBatchedMesh && "batch", x.isSkinnedMesh && "skin", x.receiveShadow && "shadow", x.geometry?.morphAttributes && Object.keys(x.geometry.morphAttributes).length > 0 && "morph"].filter(Boolean).join(" ");
+};
 
 /** Every program of `scene`, a few at a time. True when they are all made; it never throws. */
 async function warmInPieces(renderer: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera, within: number): Promise<boolean> {
   let whole = true;
   const parallel = renderer.extensions?.has?.("KHR_parallel_shader_compile") ?? true;
   const until = performance.now() + Math.max(0, within);
+  // All a material has: drawn plain and in many copies, say, it has a program for each.
   const check = (material: THREE.Material): boolean => {
-    const program = (renderer.properties.get(material) as { currentProgram?: ProgramLike }).currentProgram;
-    if (!program) return true;
-    if (program.isReady?.() === false) return false;
-    try {
-      program.getUniforms?.();
-    } catch {
-      /* its fault is told at its first frame, as before */
+    const { programs, currentProgram } = renderer.properties.get(material) as { programs?: Map<string, ProgramLike>; currentProgram?: ProgramLike };
+    const all = programs?.size ? [...programs.values()] : currentProgram ? [currentProgram] : [];
+    if (all.some((p) => p.isReady?.() === false)) return false;
+    for (const program of all) {
+      try {
+        program.getUniforms?.();
+      } catch {
+        /* its fault is told at its first frame, as before */
+      }
     }
     return true;
   };
@@ -159,41 +170,52 @@ async function warmInPieces(renderer: THREE.WebGLRenderer, scene: THREE.Object3D
       scene.updateMatrixWorld();
       labelAtlas.frame(renderer as unknown as AtlasRenderer, scene, camera);
       await pauseForStars();
-      // What the kit makes as a scene is drawn (its doors' shared shapes, their pictures), made now: one at a time, and
-      // what is put back after a drawing put back.
+      // What the kit makes as a scene is drawn (its doors' shared shapes, their pictures), made now, and what is put back
+      // after a drawing put back. In one go: between the two the scene is as for a drawing, and nobody else may see it so.
       const { before, after } = sceneFrames(scene as THREE.Scene);
-      for (const run of before) {
-        run(renderer, scene as THREE.Scene, camera);
-        await pauseForStars();
+      for (const run of [...before, ...after]) {
+        try {
+          run(renderer, scene as THREE.Scene, camera);
+        } catch {
+          /* it says so at its first frame; the programs are made all the same */
+        }
       }
-      for (const run of after) run(renderer, scene as THREE.Scene, camera);
+      await pauseForStars();
     }
     const things: Drawn[] = [];
     scene.traverse((o) => {
       if (materialsOf(o as Drawn).length && !warmedHere.has(o)) things.push(o as Drawn);
     });
-    const seen = new Set<THREE.Material>();
-    for (let i = 0; i < things.length; i += PIECE) {
-      const some = things.slice(i, i + PIECE);
+    const seen = new Map<THREE.Material, Set<string>>();
+    // With nobody else to compile them, a piece ends at its first new program: the graphics are worked through in order,
+    // so of several given over together the first would be waited for as long as all of them.
+    const most = parallel ? PIECE.programs : 1;
+    for (let i = 0; i < things.length; ) {
+      const some: Drawn[] = [];
+      const fresh = new Set<THREE.Material>();
+      for (let made = 0; i < things.length && made < most && some.length < PIECE.things; i++) {
+        const o = things[i]!;
+        const way = wayOf(o);
+        some.push(o);
+        for (const material of materialsOf(o)) {
+          const ways = seen.get(material) ?? new Set<string>();
+          seen.set(material, ways);
+          if (ways.has(way)) continue;
+          ways.add(way);
+          fresh.add(material);
+          made++;
+        }
+      }
       // three compiles what a walk through its first argument meets, in the light of the scene: here, these few.
       const piece = { traverse: (fn: (o: THREE.Object3D) => void) => some.forEach(fn), traverseVisible: () => {} } as unknown as THREE.Object3D;
       renderer.compile(piece, camera, scene as THREE.Scene);
-      for (const o of some) {
-        warmedHere.add(o);
-        for (const material of materialsOf(o)) {
-          if (seen.has(material)) continue;
-          seen.add(material);
-          // With nobody else to compile it, the wait is here: one program's, not all of them.
-          if (!parallel) {
-            check(material);
-            await pauseForStars();
-          }
-        }
-      }
+      for (const o of some) warmedHere.add(o);
+      // With nobody else to compile it, the wait is here.
+      if (!parallel) for (const material of fresh) check(material);
       await pauseForStars();
     }
     if (parallel) {
-      for (const material of seen) {
+      for (const material of seen.keys()) {
         while (!check(material)) {
           if (performance.now() >= until) {
             whole = false;
@@ -204,11 +226,12 @@ async function warmInPieces(renderer: THREE.WebGLRenderer, scene: THREE.Object3D
         await pauseForStars();
       }
     }
-    // The pictures they are drawn with, sent up one by one: else the first frame sends them all.
+    // The pictures they are drawn with, sent up one by one: else the first frame sends them all. Those there is no time
+    // left for are the frames': nobody is kept behind the stars by a world with many large ones.
     const pictures = new Set<THREE.Texture>();
     for (const o of things) for (const material of materialsOf(o)) if (seenFrom(o, scene)) picturesOf(material, pictures);
     for (const picture of pictures) {
-      if (renderer.xr?.isPresenting) break;
+      if (renderer.xr?.isPresenting || performance.now() >= until) break;
       renderer.initTexture(picture);
       await pauseForStars();
     }

@@ -445,14 +445,18 @@ void main() {
   let last = start;
   let middle: DOMPointReadOnly | null = null;
   let ahead: [number, number] = [0, -1];
+  // Whether the room's own layer was in place yet: before that a session has none, and nothing has ended.
+  let placed = false;
   const frame = (_now: number, f: XRFrame) => {
     if (stopped) return;
-    const layer = session.renderState.baseLayer;
+    const { baseLayer: layer, layers } = session.renderState;
     // The world's own layer has taken its place (`renderer.xr.setSession`): the quiet room is done. Until then it draws
     // on, taken or not, while the world makes its programs behind it (warm.ts), rather than standing still.
-    if (layer && layer !== mine) return void quiet.stop();
+    // A projection layer leaves no base layer at all: three takes one wherever the browser offers it.
+    if (layer !== mine && (layer || placed || layers?.length)) return void quiet.stop();
     session.requestAnimationFrame(frame);
     if (!layer) return;
+    placed = true;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
     if (tunnel) gl.clearColor(HYPERSPACE.ground[0] / 255, HYPERSPACE.ground[1] / 255, HYPERSPACE.ground[2] / 255, 1);
     else gl.clearColor(glass[0] * 0.35, glass[1] * 0.35, glass[2] * 0.35, 1);

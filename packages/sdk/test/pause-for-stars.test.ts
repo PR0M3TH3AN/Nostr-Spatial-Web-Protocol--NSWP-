@@ -155,6 +155,34 @@ describe("a frame for the stars between two pieces of a world's start", () => {
     expect(h.arrive.starsHeld()).toBe(false);
   });
 
+  // three takes a projection layer wherever the browser offers one, and then there is no base layer at all.
+  for (const [how, early] of [["after the room has drawn", false], ["before its first frame", true]] as const) {
+    it(`and as the world's picture comes as a projection layer, with no base layer left (${how})`, async () => {
+      const h = await held();
+      if (!early) h.frame();
+      h.worked(1000);
+      const p = watch(h.arrive.pauseForStars());
+      Object.assign(h.session.renderState, { baseLayer: null, layers: [{}] });
+      h.frame();
+      await task();
+      expect(p.over).toBe(true);
+      expect(h.arrive.starsHeld()).toBe(false);
+      // Its frames have ended too: nothing is asked of the session any more.
+      expect(h.waiting()).toBe(0);
+    });
+  }
+
+  it("but waits for its own layer to be put in place first: a frame before that ends nothing", async () => {
+    const h = await held();
+    const mine = h.session.renderState.baseLayer;
+    Object.assign(h.session.renderState, { baseLayer: null, layers: [] });
+    h.frame();
+    expect(h.arrive.starsHeld()).toBe(true);
+    h.session.renderState.baseLayer = mine;
+    h.frame();
+    expect([h.arrive.starsHeld(), h.waiting()]).toEqual([true, 1]);
+  });
+
   it("gives only a turn while the browser hasn't answered yet, and holds nothing once it refused", async () => {
     const later = await held({ answer: "later" });
     expect(later.arrive.starsHeld()).toBe(true);
@@ -169,17 +197,20 @@ describe("a frame for the stars between two pieces of a world's start", () => {
 describe("a world's programs, made while the stars are up", () => {
   const renderer = (parallel: boolean) => {
     const order: string[] = [];
-    const programs = new Map<THREE.Material, { isReady(): boolean; getUniforms(): unknown }>();
+    const programs = new Map<THREE.Material, Map<string, { isReady(): boolean; getUniforms(): unknown }>>();
     const r = {
       info: { programs: [] as unknown[] },
       extensions: { has: () => parallel },
-      properties: { get: (m: THREE.Material) => ({ currentProgram: programs.get(m) }) },
+      properties: { get: (m: THREE.Material) => ({ programs: programs.get(m), currentProgram: [...(programs.get(m)?.values() ?? [])].at(-1) }) },
       compile: vi.fn((piece: THREE.Object3D) => {
         const names: string[] = [];
         piece.traverse((o) => {
           const m = (o as THREE.Mesh).material as THREE.Material;
           names.push(o.name);
-          if (!programs.has(m)) programs.set(m, { isReady: () => true, getUniforms: () => order.push(`checked ${m.name}`) });
+          const way = (o as THREE.InstancedMesh).isInstancedMesh ? " many" : "";
+          const made = programs.get(m) ?? new Map();
+          programs.set(m, made);
+          if (!made.has(way)) made.set(way, { isReady: () => true, getUniforms: () => order.push(`checked ${m.name}${way}`) });
         });
         order.push(`compile ${names.join(" ")}`);
       }),
@@ -217,7 +248,10 @@ describe("a world's programs, made while the stars are up", () => {
       clearInterval(beat);
       expect(warmed.whole).toBe(true);
       expect(r.compileAsync).not.toHaveBeenCalled();
-      expect(order.filter((x) => x.startsWith("compile"))).toEqual(["compile t0 t1 t2 t3 t4 t5", "compile t6 t7 hidden"]);
+      expect(order.filter((x) => x.startsWith("compile"))).toEqual(
+        // With nobody else to compile them, each waits for its own program only: given over together, the first would wait for all.
+        parallel ? ["compile t0 t1 t2 t3 t4 t5", "compile t6 t7 hidden"] : ["t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "hidden"].map((n) => `compile ${n}`),
+      );
       expect(order.filter((x) => x.startsWith("checked"))).toHaveLength(9);
       expect(order.filter((x) => x.startsWith("picture"))).toEqual(["picture wall"]);
       expect(frames).toBeGreaterThanOrEqual(2);
@@ -230,4 +264,63 @@ describe("a world's programs, made while the stars are up", () => {
       expect(order.filter((x) => x.startsWith("compile"))).toEqual(["compile late"]);
     });
   }
+
+  /** A warm with the held room beating beside it. */
+  const run = async (r: ReturnType<typeof renderer>["r"], scene: THREE.Scene, worked = 0, within?: number) => {
+    const h = await held();
+    const { warmPrograms } = await import("../src/warm.js");
+    if (worked) {
+      const sent = r.initTexture.getMockImplementation()!;
+      r.initTexture.mockImplementation((t) => (h.worked(worked), sent(t)));
+    }
+    const beat = setInterval(() => h.frame(), 1);
+    const warmed = await warmPrograms(r as unknown as THREE.WebGLRenderer, scene, new THREE.PerspectiveCamera(), within);
+    clearInterval(beat);
+    return warmed;
+  };
+  const mesh = (name: string, material: THREE.Material) => Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), material), { name });
+
+  it("goes on past a material met before, and stops for its second program where it is drawn in another way", async () => {
+    const { r, order } = renderer(false);
+    const [wood, iron] = ["wood", "iron"].map((name) => Object.assign(new THREE.MeshBasicMaterial(), { name }));
+    const scene = new THREE.Scene();
+    const many = Object.assign(new THREE.InstancedMesh(new THREE.BufferGeometry(), wood, 3), { name: "many" });
+    scene.add(mesh("a", wood!), mesh("b", wood!), mesh("c", wood!), many, mesh("d", iron!), mesh("e", iron!));
+    await run(r, scene);
+    expect(order).toEqual(["compile a", "checked wood", "compile b c many", "checked wood", "checked wood many", "compile d", "checked iron", "compile e"]);
+  });
+
+  it("makes the programs all the same when something done before each drawing fails, and lets nobody in between", async () => {
+    const { r, order } = renderer(true);
+    const scene = new THREE.Scene();
+    scene.add(mesh("a", new THREE.MeshBasicMaterial()));
+    // The fresh modules' own hooks, as warm.ts reads them.
+    vi.resetModules();
+    const h = await held();
+    const { onSceneFrame, onSceneFrameEnd } = await import("../src/scene-frame.js");
+    const { warmPrograms } = await import("../src/warm.js");
+    onSceneFrame(scene, () => { throw new Error("broken"); });
+    onSceneFrame(scene, () => {
+      h.worked(1000);
+      order.push("before");
+      queueMicrotask(() => order.push("somebody else"));
+    });
+    onSceneFrameEnd(scene, () => order.push("after"));
+    const beat = setInterval(() => h.frame(), 1);
+    const warmed = await warmPrograms(r as unknown as THREE.WebGLRenderer, scene, new THREE.PerspectiveCamera());
+    clearInterval(beat);
+    expect(warmed.whole).toBe(true);
+    expect(order.slice(0, 4)).toEqual(["before", "after", "somebody else", "compile a"]);
+  });
+
+  it("sends no more pictures once its time is up: the rest are the frames'", async () => {
+    const { r, order } = renderer(true);
+    const scene = new THREE.Scene();
+    for (let i = 0; i < 6; i++) {
+      const map = Object.assign(new THREE.Texture({ width: 1, height: 1 } as never), { name: `p${i}`, needsUpdate: true });
+      scene.add(mesh(`m${i}`, new THREE.MeshBasicMaterial({ map })));
+    }
+    await run(r, scene, 400, 1000);
+    expect(order.filter((x) => x.startsWith("picture"))).toEqual(["picture p0", "picture p1", "picture p2"]);
+  });
 });
