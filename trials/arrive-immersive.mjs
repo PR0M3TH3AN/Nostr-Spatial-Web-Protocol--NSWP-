@@ -12,6 +12,9 @@
 //   node scripts/build-sites.mjs grove && npm run trial -- trials/arrive-immersive.mjs
 //   WORLD_DIST=<a world's dist> WORLD_ORIGIN=https://<its address> [EXPECT=slow] npm run trial -- trials/arrive-immersive.mjs
 //
+// The longest the held room stands still while the world is built behind it (docs/backlog/hyperspace-never-stops.md) is
+// measured too, frame to frame, with what the browser says kept the page busy. It is reported, not judged.
+//
 // EXPECT=fast (the default) fails an ask at or past 1 s; EXPECT=slow only measures (a world from before the kit had it).
 // Then the kit's quiet room alone, as a visitor sees it while a world is still being built: a page with nothing but
 // `arriveImmersive` (bundled here from this checkout's kit), granted, and never taken over. A world being built keeps
@@ -46,6 +49,16 @@ const INIT = `${IWER};
 window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
 window.__xr.installRuntime({ forceInstall: true });
 window.__asks = [];
+// Every frame the page is given, and what held it up between two of them.
+window.__framesAt = [];
+const beat = (t) => { window.__framesAt.push(performance.now()); requestAnimationFrame(beat); };
+requestAnimationFrame(beat);
+window.__busy = [];
+try {
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) window.__busy.push({ at: Math.round(e.startTime), ms: Math.round(e.duration), scripts: e.scripts.map((s) => ({ ms: Math.round(s.duration), by: s.invokerType + " " + s.invoker, fn: s.sourceFunctionName, char: s.sourceCharPosition, file: s.sourceURL.split("/").pop() })) });
+  }).observe({ type: "long-animation-frame", buffered: true });
+} catch {}
 window.__violations = [];
 // three's controller spaces (the world's \`xrSpaces\` hook), heard from the moment the world sets the hook, before its view
 // takes the session over: each "connected". Set, not looked for: the world's start runs on without a pause for a timer.
@@ -153,6 +166,13 @@ try {
   });
   const times = { granted: granted && Math.round(granted), asked: asked && Math.round(asked), presenting: presentingAt && Math.round(presentingAt), throttle: THROTTLE };
   console.log(`arrive-immersive (${label}, ${WORLD}): ${JSON.stringify(times)} asks ${JSON.stringify(asks)}`);
+  const stood = await ev((until) => {
+    const from = window.__given, t = window.__framesAt.filter((x) => x >= from - 100 && x <= until + 1500);
+    const gaps = t.slice(1).map((x, i) => ({ at: Math.round(t[i]), ms: Math.round(x - t[i]) })).sort((a, b) => b.ms - a.ms);
+    return { gaps: gaps.slice(0, 6), over100: gaps.filter((g) => g.ms > 100).length, still: gaps.filter((g) => g.ms > 100).reduce((n, g) => n + g.ms, 0), busy: window.__busy.filter((b) => b.ms > 100 && b.at + b.ms >= from).sort((a, b) => b.ms - a.ms).slice(0, 6) };
+  }, presentingAt ?? 0);
+  console.log(`arrive-immersive (${label}): the longest standstill from the session to 1.5 s after the world took it: ${stood.gaps[0]?.ms ?? "none"} ms; ${stood.over100} over 100 ms, ${stood.still} ms together. Longest first: ${JSON.stringify(stood.gaps)}`);
+  for (const b of stood.busy) console.log(`  busy at ${b.at} ms for ${b.ms} ms: ${JSON.stringify(b.scripts)}`);
   check("the browser's grant was given as the page's scripts had run", granted !== null, granted);
   // The kit's early listener (early.js, a file of the site's own: its policy runs no script written in the page), where
   // the world's page loads it: it ran under the site's own policy, before the kit, and counted the grant.
@@ -293,7 +313,7 @@ try {
     const url = new URL(route.request().url());
     if (url.origin !== "https://quiet.test") return route.abort();
     if (url.pathname === "/arrive.js") return fulfill(route, { status: 200, contentType: "text/javascript; charset=utf-8", body: bundled });
-    return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>${label}</title><body style="margin:0;background:#fff"><script type="module">import { arriveImmersive, arrivalTimes } from "/arrive.js"; arriveImmersive({ title: "The Grove", accent: "#ffb65c" }); window.__times = arrivalTimes;</script>` });
+    return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: `<!doctype html><title>${label}</title><body style="margin:0;background:#fff"><script type="module">import { arriveImmersive, arrivalTimes } from "/arrive.js"; arriveImmersive({ title: "The Grove", accent: "#ffb65c"${url.searchParams.has("stars") ? ', style: "wormhole"' : ""}${url.searchParams.has("motion") ? `, motion: () => ${url.searchParams.get("motion") === "yes"}` : ""} }); window.__times = arrivalTimes;</script>` });
   });
   const qp = await quiet.newPage();
   const qerrors = [];
@@ -314,6 +334,64 @@ try {
   check("the quiet room: a page with only arriveImmersive, granted, asks at once and holds the session", given !== null && qt.asked !== null && qt.taken === null, qt);
   check("the quiet room: nothing thrown", qerrors.length === 0, qerrors);
   console.log(`quiet room: ${room}`);
+
+  // The same room among the crossing's stars: there from the first moment, moving on by themselves with the head at
+  // rest, and still for someone who chose that, on this page or on the one before.
+  const looks = async (name, { hash = "", less = false, kept = false, says = "" } = {}) => {
+    const p = await quiet.newPage();
+    p.on("pageerror", (e) => qerrors.push(String(e).slice(0, 200)));
+    if (less) await p.emulateMedia({ reducedMotion: "reduce" });
+    if (kept) await p.addInitScript(() => localStorage.setItem("nswp:ui", JSON.stringify({ motion: false })));
+    await p.goto(`https://quiet.test/?stars${says && `&motion=${says}`}${hash}`, { timeout: 30_000 });
+    for (let i = 0; i < 100 && (await p.evaluate(() => window.__times?.().given ?? null)) === null; i++) await p.waitForTimeout(50);
+    await p.waitForTimeout(500);
+    const one = await p.screenshot({ path: join(shots, `stars-${name}-1.png`) });
+    await p.waitForTimeout(400);
+    const two = await p.screenshot({ path: join(shots, `stars-${name}-2.png`) });
+    // The room round the card, read back: how much of it is lit streaks, and how much of it changed.
+    const read = await p.evaluate(async (urls) => {
+      const px = [];
+      for (const u of urls) {
+        const img = new Image();
+        img.src = u;
+        await img.decode();
+        const c = new OffscreenCanvas(img.width, img.height).getContext("2d");
+        c.drawImage(img, 0, 0);
+        px.push(c.getImageData(0, 0, img.width, img.height).data);
+      }
+      let lit = 0, changed = 0;
+      for (let i = 0; i < px[0].length; i += 4) {
+        if (px[0][i + 2] > 170 && px[0][i + 1] > 110) lit++;
+        if (Math.abs(px[0][i + 1] - px[1][i + 1]) > 24) changed++;
+      }
+      // The card, by its own ground: where its upper edge is, and how wide it is.
+      const wide = innerWidth, across = new Map();
+      for (let i = 0; i < px[0].length; i += 4) {
+        const [r, g, b] = px[0].subarray(i, i + 3);
+        if (Math.abs(r - 16) < 4 && Math.abs(g - 30) < 4 && Math.abs(b - 52) < 4) {
+          const y = Math.floor(i / 4 / wide), x = (i / 4) % wide, row = across.get(y) ?? [x, x, 0];
+          across.set(y, [Math.min(row[0], x), Math.max(row[1], x), row[2] + 1]);
+        }
+      }
+      const rows = [...across].filter(([, r]) => r[2] > 40);
+      const card = rows.length ? { top: Math.min(...rows.map(([y]) => y)) - innerHeight / 2, wide: Math.max(...rows.map(([, r]) => r[1])) - Math.min(...rows.map(([, r]) => r[0])) + 1 } : null;
+      return { lit, changed, all: px[0].length / 4, card };
+    }, [one, two].map((b) => `data:image/png;base64,${b.toString("base64")}`));
+    await p.close();
+    return read;
+  };
+  const chose = (motion) => `#nswp=${Buffer.from(JSON.stringify({ v: "nswp/arrival/1", immersive: true, settings: { motion } })).toString("base64url")}`;
+  for (const [name, how] of [["moving", {}], ["page-says-yes", { kept: true, says: "yes" }]]) {
+    const got = await looks(name, how);
+    check(`among the stars: they are there, and moving (${name})`, got.lit > 3000 && got.changed > 3000, got);
+    // 0.45 m below the eyes and 0.82 m wide (crossing-sign.ts): the same on every page, whatever the picture's scale.
+    check(`among the stars: the card is under their far end, in its one place (${name})`, !!got.card && Math.abs(got.card.top / got.card.wide - 0.549) < 0.05, got.card);
+  }
+  for (const [name, how] of [["less", { less: true }], ["kept", { kept: true }], ["brought", { hash: chose(false) }], ["both", { hash: chose(true), less: true }], ["page-says-no", { says: "no" }], ["device-over-page", { says: "yes", less: true }]]) {
+    const got = await looks(name, how);
+    check(`among the stars: they are there and stand still (${name})`, got.lit > 3000 && got.changed === 0, got);
+  }
+  check("among the stars: nothing thrown", qerrors.length === 0, qerrors);
   await quiet.close();
 } finally {
   await browser.close();
