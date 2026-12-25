@@ -125,6 +125,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   itself. See 154 below.
 - **158. The Forge: into what you just built** (three minutes; live since 2026-12-25, Forge 5cea74ab): Explore puts you in front of what you
   built last, a stroke may begin just beside the map, and small strokes on much-shaped ground. See 158 below.
+- **159. The Forge: the question before a world is taken down** (one minute; live since 2026-12-25, Forge c2568769): read it in VR and end
+  on **Keep it**. See 159 below.
 - **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -141,7 +143,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   deployed): see 78 below.
 - **79. The menu lying along your arm** (five minutes; live since kit 0.153.0): your drawings and "aligned
   with the arm. Not angled to the face" of 2026-12-11. See 79 below.
-- **80. A new build while you stand in VR** (ten minutes; served from your own computer): part 1 of building from
+- **80. A new build while you stand in VR** (two minutes for the short way, no computer needed): part 1 of building from
   inside a world. Whether a reload in BitBrowser brings you back into VR, where you stood. See 80 below.
 - **81. Phone sign-in back into VR, and tabs in VR** (eight minutes; build bitbrowser-signin-vr-2026-12-11 with kit
   0.153.0, live): the fixes for this afternoon's failed sign-in. See 81 below.
@@ -1696,6 +1698,17 @@ Try it in the Quest's own browser or BitBrowser, in VR, in the Gallery:
 
 ## 80. A new build while you stand in VR (ten minutes; served from your own computer, 2026-12-11)
 
+**The short way first (two minutes, no computer, 2026-12-25).** It answers the question that decides whether an agent can
+change one of our websites' worlds while you stand in it. In BitBrowser, in VR:
+
+1. Go into any of our worlds through a door, for example The Gallery. Walk a few steps and turn to something you'll know again.
+2. Open the menu, **Help**, press **Refresh World**, then **Refresh now**. (It says "This leaves VR". That may be wrong in
+   BitBrowser, and is what we want to know.)
+
+- Say: did you come back into VR with no press? Were you where you stood, at the same height, facing the same way?
+
+The long way below also tries a new build arriving. It's only worth doing if the short way brought you back.
+
 **Why:** your ask of 2026-12-11, to "walk around in a world while we are building in it" with "my position and head
 height carried over after the changes and a refresh". Your laptop's server now tells a world each time it is built
 again, and a reload puts you back where you stood, facing the same way, at the same height (NSWP 1561, 1562). BitBrowser
@@ -3074,3 +3087,13 @@ The steps are in point 5s of [the short list](owner-checklist.md). Tried in a ma
   a laptop only.
 
 **Say:** whether the dark moment feels too long, and whether you ever stood with your face to a wall.
+
+## 159. The Forge: the question before a world is taken down (one minute; live since 2026-12-25, Forge c2568769)
+
+The steps are in point 5t of [the short list](owner-checklist.md). Tried in a made-up headset, never on a Quest. It ends on **Keep it**, so
+nothing is taken down and BitLogin isn't asked.
+
+- **Right:** the question stands above its two answers, with **Keep it** last. After it the world is as it was, and still public.
+- With no published world in the list there is no **Take it down…**, and nothing to check.
+
+**Say:** whether any word made you unsure what would happen.

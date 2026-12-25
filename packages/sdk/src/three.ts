@@ -1030,5 +1030,6 @@ export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./c
 export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, fetchWorldFile, layDetails, markdownToText, priceWords, type DetailsFetch, type DetailsHandle, type DetailsOpen, type DetailsPanel, type DetailsPanelOptions, type DetailsTarget } from "./world-details-panel.js";
 
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
-export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";
+export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, CLICK_AFTER_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";
+export { repliesUp } from "./replies-up.js";
 export { createPortalThreshold, createPortalProbe, createPortalWalk, type DoorSurface, type Contact, type Sample, type Decision, type Threshold } from "./portal-threshold.js";

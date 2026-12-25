@@ -10,6 +10,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **`nswp publish` says where a note is and where it isn't.** It ends with how many relays took it, and names those that didn't ("On 4 of 5 relays. Not on
   wss://nos.lol."), and warns where only one did. It waits for every relay, BitRelay too, which it could leave unmentioned until now. The usual relays are as
   they were, BitRelay first. The guides for a site of your own no longer send its announcement to two relays only.
+- **At a computer, a click says a character's reply** (`packages/sdk/src/talk.ts`, `fps.ts`, `item-controls.ts`). Where the mouse looks round, the replies
+  looked like buttons and only F said one. A click now says the lit reply, once they have stood for 0.6 seconds and it is in view: one click, one reply, and
+  never the click that opened the conversation. While the mouse is still free its pointer shows, and a press on a reply says that one. Such a click uses,
+  fires and takes nothing behind the replies. The line under them reads "↑ ↓ or the wheel to choose, then click or F to say it". The casual way, a phone and
+  a headset are as they were. A page of your own that hears presses on the window asks `repliesUp()` from `nswp-sdk/three` first.
+  The Forge does: a click on a reply leaves a sign or a switch behind it alone, and a finger still holds a sign on a phone.
+- **Notes stand clear of a game's own buttons** (`packages/sdk/src/game-hud.ts`). The game HUD (`createGameHud`) says where its buttons along the foot of the
+  view are, and the lines said over the view stand above them, in a world's own menu and under a client's. On an upright phone and at a desk they lay on the
+  buttons for a few seconds. Nothing to do for a world; what the visitor holds doesn't move for it.
 - **The first note in a headset no longer closes the menu under somebody's hand** (`packages/sdk/src/comfort-controls.ts`). "How you move" still goes by itself, menu and all, after 15 seconds where nobody touches it. Once a visitor has pressed or scrolled anything there, the menu stays until they put it away. And a way of moving they chose in that menu meanwhile is kept: it used to go back to smooth as the note went. The same in Godot worlds.
 - **Forge: less room at BitRelay than before lets no older version go unasked** (`sites/forge/src/older.ts`, `cloud.ts`). The yes that older versions may
   make room now holds for the size BitRelay named then. In less room, for example after a plan has ended, nothing more goes for lack of room, and the page
