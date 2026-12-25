@@ -13647,6 +13647,29 @@ postMessage({ t: "started" });
       return mendedHere;
     }
   };
+  var BLOCKED_KEY = "nswp:relays:blocked";
+  var BLOCKED_KEPT = 300;
+  var blockedHere = {};
+  var blockedThere = () => {
+    try {
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(BLOCKED_KEY) ?? "null");
+      return kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : blockedHere;
+    } catch {
+      return blockedHere;
+    }
+  };
+  var saidBlocked = (said3) => /^rejected: blocked:/.test(said3);
+  var keepBlocked = (id2, said3, at) => {
+    const no6 = Object.keys(said3).filter((url) => saidBlocked(said3[url]));
+    if (!no6.length) return said3;
+    const all = { ...blockedThere(), ...Object.fromEntries(no6.map((url) => [`${url} ${id2}`, at])) };
+    blockedHere = Object.fromEntries(Object.entries(all).sort((x, y) => y[1] - x[1]).slice(0, BLOCKED_KEPT));
+    try {
+      globalThis.localStorage?.setItem(BLOCKED_KEY, JSON.stringify(blockedHere));
+    } catch {
+    }
+    return Object.fromEntries(Object.entries(said3).filter(([, s]) => !saidBlocked(s)));
+  };
   var refusedReading = (said3) => /^closed: (auth-required|restricted):/.test(said3);
   var ASK_WIDER = 2;
   var askEach = async (urls, filter, ms, query, now, into, events2) => {
@@ -13669,8 +13692,9 @@ postMessage({ t: "started" });
     if (!o.publish && typeof document === "undefined") return;
     if (note.kind === WRAP_KIND) return;
     const done = mended();
+    const blocked = blockedThere();
     const at = o.now();
-    const missing = [...asked2.entries()].filter(([url, a]) => a.said === "eose" && !a.ids.has(note.id) && !(at - (done[`${url} ${note.id}`] ?? -Infinity) < MENDED_FOR_MS)).map(([url]) => url);
+    const missing = [...asked2.entries()].filter(([url, a]) => a.said === "eose" && !a.ids.has(note.id) && !(`${url} ${note.id}` in blocked) && !(at - (done[`${url} ${note.id}`] ?? -Infinity) < MENDED_FOR_MS)).map(([url]) => url);
     const ownFirst = [...missing.filter((u) => o.first?.includes(u)), ...missing.filter((u) => !o.first?.includes(u))];
     const to = openOf(ownFirst, "write", at).slice(0, RELAY_PICK.mend);
     if (!to.length) return;
@@ -13681,7 +13705,7 @@ postMessage({ t: "started" });
       globalThis.localStorage?.setItem(MENDED_KEY, JSON.stringify(next));
     } catch {
     }
-    void (o.publish ?? publishEvent)(to, note).then((sent) => learnFrom(sent.relays, o.now())).catch(() => null);
+    void (o.publish ?? publishEvent)(to, note).then((sent) => learnFrom(keepBlocked(note.id, sent.relays, o.now()), o.now())).catch(() => null);
   };
   var askFirst = (urls, filter, most, grace, query, now, into, events2, pending) => new Promise((done) => {
     let left = urls.length;
