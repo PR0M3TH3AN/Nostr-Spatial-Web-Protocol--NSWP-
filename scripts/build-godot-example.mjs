@@ -5,6 +5,7 @@
 //
 // Needs Godot 4 with its web export templates installed. Without GODOT set, it looks for `godot` on the PATH and
 // then in ~/Applications.
+import { linkPictureOf, withLinkTags } from "./link-preview.mjs";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -125,6 +126,12 @@ for (const p of doorPictures)
 // A world must have one. `--before-pictures` builds it without, which is how the first one gets taken.
 if (!(world.previews ?? []).some((p) => p.type === "pano") && !process.argv.includes("--before-pictures"))
   throw new Error("engines/godot/world.json has no 360° picture for doors to show, and a world must have one. Take it: npm run build:godot -- --before-pictures, then npm run previews -- --only foundry, then npm run build:godot.");
+// And what a link to it shows, in a chat or on a social site (scripts/link-preview.mjs).
+const linked = linkPictureOf(root, "foundry");
+if (linked) {
+  mkdirSync(join(dist, "previews"), { recursive: true });
+  cpSync(join(root, "sites", "previews", `${linked.sha256}.jpg`), join(dist, "previews", `${linked.sha256}.jpg`));
+}
 if (pictures.length || doorPictures.length) mkdirSync(join(dist, "previews"), { recursive: true });
 for (const p of [...pictures, ...doorPictures]) {
   const from = join(root, "sites", "previews", `${p.sha256}.webp`);
@@ -187,6 +194,6 @@ writeFileSync(
 );
 // The page is marked with this kit and with everything it is served with, so that it changes whenever either does:
 // a browser keeps a page's old content rules for as long as the page itself is unchanged (core stamp.ts).
-writeFileSync(join(dist, "index.html"), stampPage(readFileSync(join(dist, "index.html"), "utf8"), KIT_VERSION, readFileSync(join(dist, "vercel.json"), "utf8")));
+writeFileSync(join(dist, "index.html"), stampPage(withLinkTags(readFileSync(join(dist, "index.html"), "utf8"), world, linked), KIT_VERSION, readFileSync(join(dist, "vercel.json"), "utf8")));
 stampBuild(readdirSync(dist, { recursive: true }), n => readFileSync(join(dist, n)), (n, data) => writeFileSync(join(dist, n), data));
 console.log(`exported engines/godot/dist: ${readdirSync(dist).join(", ")}`);

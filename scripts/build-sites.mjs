@@ -1,4 +1,5 @@
 // Builds the reference sites into sites/<name>/dist as plain static files.
+import { linkPictureOf, withLinkTags } from "./link-preview.mjs";
 import { build } from "esbuild";
 import { copySitePages } from "./site-pages.mjs";
 import { sitesAsked } from "./site-names.mjs";
@@ -260,7 +261,9 @@ for (const s of sites) {
   if (world) {
     // The files the world starts with are asked for together with its script, not after it (core preload-code.ts).
     const starts = loadedAtStart(built.metafile.outputs, `sites/${s.name}/dist/app.js`).map((file) => `./${file.slice(`sites/${s.name}/dist/`.length)}`);
-    writeFileSync(join(out, "index.html"), preloadCode(page(world), starts));
+    // And what a link to it shows, in a chat or on a social site (scripts/link-preview.mjs).
+    const picture = linkPictureOf(root, s.name);
+    writeFileSync(join(out, "index.html"), preloadCode(withLinkTags(page(world), world, picture), starts));
     cpSync(join(root, "packages", "sdk", "assets", "early.js"), join(out, "early.js"));
   }
   else cpSync(join(dir, "index.html"), join(out, "index.html"));
@@ -309,6 +312,8 @@ for (const s of sites) {
     for (const f of readdirSync(join(root, "sites", "previews"))) {
       if (/^[0-9a-f]{64}\.webp$/.test(f)) cpSync(join(root, "sites", "previews", f), join(out, "previews", f));
     }
+    const linked = linkPictureOf(root, s.name);
+    if (linked) cpSync(join(root, "sites", "previews", `${linked.sha256}.jpg`), join(out, "previews", `${linked.sha256}.jpg`));
     // The starter items' models (protocol/17-items.md), named by hash, kept by one world for every world to fetch.
     if (config.keepsItems === s.name) {
       mkdirSync(join(out, "items"), { recursive: true });

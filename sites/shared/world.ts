@@ -3191,8 +3191,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const main = cfg.entryPoints["main-entrance"]!;
     // Left out: the sign of welcome, anything about one visitor, and the views
     // through the doors, since a preview that held another world's preview
-    // would change every time either was retaken.
-    const hide: THREE.Object3D[] = [welcome, ...(monitor.panel ? [monitor.panel] : []), ...(handle.hideFromPreview ?? []), ...gates.flatMap((g) => (g.window ? [g.window] : []))];
+    // would change every time either was retaken. And the main door, which is the visitor's client's and in every
+    // world the same: a picture is of this one.
+    const hide: THREE.Object3D[] = [welcome, ...(mainDoorGate ? [mainDoorGate.group] : []), ...(monitor.panel ? [monitor.panel] : []), ...(handle.hideFromPreview ?? []), ...gates.flatMap((g) => (g.window ? [g.window] : []))];
     const blob = await capturePanorama(renderer, scene, new THREE.Vector3(main.position[0], 1.6, main.position[2]), { width, hide });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = "";

@@ -10,6 +10,8 @@
 //   npm run previews -- --only foundry    take only the named worlds' pictures, and keep the rest
 //   npm run previews -- --soft-only       take no pictures: make each kept picture's small, soft copy from it
 //
+//   npm run previews -- --link-only       take only what a link to each world shows (scripts/link-preview.mjs)
+//
 // Each picture comes with its small, soft copy (`pano-soft`, protocol/04-previews.md): the same capture drawn down to
 // 256x128, soft, at most 16 KB, its own file under its own hash. Both go into each world.json's `previews`.
 //
@@ -23,6 +25,7 @@ import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { cutLinkPicture, LINK_PICTURE } from "./link-preview.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sites = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
@@ -50,13 +53,15 @@ const elsewhereOnly = process.argv.includes("--elsewhere-only");
 const onlyAt = process.argv.indexOf("--only");
 const only = onlyAt < 0 ? null : process.argv.slice(onlyAt + 1).filter((a) => !a.startsWith("--"));
 const softOnly = process.argv.includes("--soft-only");
+// --link-only: no 360° picture is kept, so no hash that a signed note names changes.
+const linkOnly = process.argv.includes("--link-only");
 const wanted = (name) => !elsewhereOnly && !softOnly && (!only || only.includes(name));
 const before = existsSync(join(outDir, "index.json")) ? JSON.parse(readFileSync(join(outDir, "index.json"), "utf8")) : {};
 // Sealed to this machine: a picture is of the world as it is built, and a world taking it reaches no relay, room or host
 // (every name but 127.0.0.1 is refused, as in the trials' SEALED).
 const SEALED_ARGS = ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--disable-background-networking"];
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED_ARGS, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const index = elsewhereOnly || only || softOnly ? Object.fromEntries(Object.entries(before).filter(([, p]) => !p.elsewhere)) : {};
+const index = elsewhereOnly || only || softOnly || linkOnly ? Object.fromEntries(Object.entries(before).filter(([, p]) => !p.elsewhere)) : {};
 /** The soft picture's size and ceiling (core's PREVIEW_LIMITS["pano-soft"]). */
 const SOFT = { width: 256, height: 128, bytes: 16 * 1024 };
 /** A page to draw the soft copies in: nothing loads in it. */
@@ -100,6 +105,23 @@ const keepFile = (name, shot, what) => {
   console.log(`${name}${what}: ${shot.width}x${shot.height}, ${bytes.length} bytes, ${sha256}`);
   return { sha256, width: shot.width, height: shot.height, bytes: bytes.length };
 };
+/** What a link to each world shows: 1200x630, cut from a sharper capture than the doors' picture. By name, in links.json. */
+const linksFile = join(outDir, "links.json");
+const links = existsSync(linksFile) ? JSON.parse(readFileSync(linksFile, "utf8")) : {};
+const keepLink = async (name, sharp, yaw) => {
+  softPage ??= await browser.newPage();
+  const bytes = Buffer.from(await cutLinkPicture(softPage, sharp.base64, yaw), "base64");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  writeFileSync(join(outDir, `${sha256}.jpg`), bytes);
+  console.log(`${name} (link): ${LINK_PICTURE.width}x${LINK_PICTURE.height}, ${bytes.length} bytes, ${sha256}`);
+  links[name] = { sha256, ...LINK_PICTURE, bytes: bytes.length };
+};
+/** Which way somebody faces as they arrive, from the world's own source. */
+const yawOf = (name) => {
+  const at = readFileSync(join(root, "sites", name, "src", "main.ts"), "utf8").match(/"main-entrance":\s*\{[^}]*?yaw:\s*(-?[\d.]+)/);
+  if (!at) throw new Error(`${name}: which way its main entrance faces can't be read from src/main.ts`);
+  return Number(at[1]);
+};
 /** A picture taken, and its soft copy made from the same capture. */
 const keep = async (name, shot) => ({ ...keepFile(name, shot, ""), soft: keepFile(name, await softOf(shot.base64), " (soft)") });
 try {
@@ -114,11 +136,13 @@ try {
     // Ready, and, for a world whose ground comes after (the Forge makes its terrain in a worker), its `picture-ready`.
     await page.waitForFunction(() => window.__nswpTest?.state?.ready === true && window.__nswpTest.state["picture-ready"] !== false, null, { timeout: 120000 });
     await page.waitForTimeout(800); // let the scene settle for a frame or two
-    const shot = await page.evaluate(() => window.__nswpTest.capturePreview(2048));
+    const shot = linkOnly ? null : await page.evaluate(() => window.__nswpTest.capturePreview(2048));
+    const sharp = await page.evaluate(() => window.__nswpTest.capturePreview(4096));
     await page.close();
     server.close();
     if (errors.length) throw new Error(`${name}: ${errors.join("; ")}`);
-    index[name] = await keep(name, shot);
+    if (shot) index[name] = await keep(name, shot);
+    await keepLink(name, sharp, yawOf(name));
   }
   // The world made with Godot. Its engine takes the views; the page hands back the finished picture.
   if (wanted(GODOT.name)) {
@@ -130,11 +154,13 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForFunction(() => typeof window.NSWP?.capturePreview === "function" && !!window.nswpExample, null, { timeout: 120000 });
     await page.waitForTimeout(1500); // let the scene settle
-    const shot = await page.evaluate(() => window.NSWP.capturePreview(2048));
+    const shot = linkOnly ? null : await page.evaluate(() => window.NSWP.capturePreview(2048));
+    const sharp = await page.evaluate(() => window.NSWP.capturePreview(4096));
     await page.close();
     server.close();
     if (errors.length) throw new Error(`${GODOT.name}: ${errors.join("; ")}`);
-    index[GODOT.name] = { ...(await keep(GODOT.name, shot)), godot: true };
+    if (shot) index[GODOT.name] = { ...(await keep(GODOT.name, shot)), godot: true };
+    await keepLink(GODOT.name, sharp, 0);
   }
   // --soft-only: each kept picture's soft copy, made from its file, so the picture's own hash stays as it is.
   if (softOnly) {
@@ -146,6 +172,13 @@ try {
   }
 } finally {
   await browser.close();
+}
+
+for (const f of readdirSync(outDir)) if (f.endsWith(".jpg") && !Object.values(links).some((l) => `${l.sha256}.jpg` === f)) rmSync(join(outDir, f));
+writeFileSync(linksFile, `${JSON.stringify(Object.fromEntries(Object.entries(links).sort(([a], [b]) => (a < b ? -1 : 1))), null, 2)}\n`);
+if (linkOnly) {
+  console.log("updated sites/previews/links.json: nothing to sign, build and deploy");
+  process.exit(0);
 }
 
 // Worlds kept elsewhere that a door here leads to: their previews are mirrored
