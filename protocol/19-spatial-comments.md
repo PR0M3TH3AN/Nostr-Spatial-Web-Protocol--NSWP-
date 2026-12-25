@@ -132,7 +132,9 @@ an account is signed in, not a guest.
   - It never waits for a computer that is off: the step is then `unreached`, or `late` where it came too late to start one, or
     `limited` where none was started. `why` then says why not: `"building"`, as many are at work there as that computer takes,
     `"many"`, too many were started lately, or `"seat"`, the leave to build given with the same comment before still stands
-    and has to end first. Left out, it isn't known.
+    and has to end first. Left out, it isn't known. (A comment to a session that is there can be `limited` with `"many"` too.)
+  - One that has started and never comes to stand in the list keeps its step, `given` say, without `session`: a world doesn't
+    wait for another.
   - `unsure` where nobody can tell whether one started: a world offers to look again, not to send a new comment.
   - Leave to build (below) can go with that first comment, so one press does both, on a button that says both. It then has no
     `of`. Where the answer's `build` is `false`, the leave goes `to` the handle in `session`, as to any other session.

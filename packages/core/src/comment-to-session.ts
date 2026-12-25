@@ -72,8 +72,8 @@ export interface CommentStanding {
    */
   session?: string;
   /**
-   * Of one that is `limited` because no new session was started: `building` where that computer has as many at work as it
-   * takes, `many` where too many were started lately, `seat` where the leave to build given with the same comment before
+   * Of one that is `limited`: `many` where too many went, or were started, lately; and of one that was to start a session,
+   * `building` where that computer has as many at work as it takes, `seat` where the leave to build given with the same comment before
    * still stands (`CommentBuild.of`): that has to end first. Left out where that isn't known.
    */
   why?: "building" | "many" | "seat";
