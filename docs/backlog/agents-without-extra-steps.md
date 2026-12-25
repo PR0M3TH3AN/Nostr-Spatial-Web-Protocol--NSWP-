@@ -27,7 +27,7 @@ after a reload, not on another device.
 - The window the owner met was the Forge's own question before somebody's first comment to an agent. It comes once for each account
   and counts on all devices. It goes away with the line below.
 - BitPortal also opened BitLogin's window for BitAgents without checking whether there was anything to ask. Mended in BitPortal's
-  pull request 820: it asks without a window first. In testing, not live yet.
+  pull request 820: it asks without a window first. Live since 2026-12-25.
 - The shape of a phone is BitBrowser's: every window a page opens over a world has one fixed size, however wide the page asks for.
   It gets the size of BitBrowser's menu and a Close button in its larger update after the next.
 
