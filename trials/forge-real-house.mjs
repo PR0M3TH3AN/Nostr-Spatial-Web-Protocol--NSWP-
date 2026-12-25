@@ -76,8 +76,8 @@ export async function startRealPage({ relay, text = "Put a small house here, wit
     }, words);
     /** No picture is taken while they press: that holds the page up. */
     let pressing = false;
-    /** The wrist opens, the ray goes to the row, the trigger is pulled. It counts once `taken` says so. */
-    const pull = async (id, taken) => {
+    /** The wrist opens, the ray goes to the row, the trigger is pulled. It counts once `taken` says so. `first`: right before the trigger. */
+    const pull = async (id, taken, first) => {
       const label = () => ev((id) => { const is = (v) => (typeof v === "function" ? v() : v), i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === id && !is(i.hidden)); return i && String(is(i.label)); }, id);
       const words = await until(label, "the row " + id + " never came");
       pressing = true;
@@ -93,6 +93,7 @@ export async function startRealPage({ relay, text = "Put a small house here, wit
         }
         // The page may still be coming up to the eyes: aimed once more before the trigger.
         for (let i = 0; i < 2; i++) { if (!(await aim(words))) throw Error("The Forge's page: \"" + words + "\" isn't on the wrist"); await sleep(300); }
+        await first?.();
         await button(1, "trigger"); await sleep(180); await button(0, "trigger");
         await until(taken, "the press on \"" + words + "\" wasn't taken", 5000);
       } finally { pressing = false; }
@@ -142,7 +143,10 @@ export async function startRealPage({ relay, text = "Put a small house here, wit
         await say(more); await press("fg-comment-to-agent");
       },
       /** While it builds: waits for the row if nobody is building at that moment. */
-      stop: () => pull("fg-agent-stop", () => ev(() => window.__forge.theForge().guest.halted)),
+      stop: (first) => pull("fg-agent-stop", () => ev(() => window.__forge.theForge().guest.halted), first),
+      goOn: () => pull("fg-agent-resume", () => ev(() => !window.__forge.theForge().guest.halted)),
+      /** The light shapes of what comes next are showing, and not all of them yet: nothing of it stands. */
+      preparing: () => ev(() => { const f = window.__forge.theForge().builder?.figure; return !!f && f.shapes.count > 0 && !f.built(); }),
       /** All of it, also while it is stopped. `said()` tells when it is done: "One moment…" stands there until then. */
       takeBack: () => pull("fg-agent-undo", () => ev(() => /^(One moment…|Taken back\.|Not all of it)/.test(window.__forge.theForge().guest.state()))),
       picture, wrist,

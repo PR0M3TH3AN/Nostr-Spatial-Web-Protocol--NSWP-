@@ -39,6 +39,8 @@ export interface Here {
   run(command: string, input?: object): Promise<Answer>;
   /** What the person themself asks for: also where they stand, and with what they hold. */
   firmly<T>(work: () => Promise<T>): Promise<T>;
+  /** Stop: what doesn't stand yet is dropped, and nothing goes up until it is let go. */
+  hold(on: boolean): void;
   /** Words on its card, and where it goes to say them. */
   speak(words: string, at?: Spot): void;
   gone(): void;
@@ -170,7 +172,7 @@ export class AgentGuest {
   /** So long (s) nothing was heard of it: its computer may be off. While one of its commands is carried out it is waiting for this page. */
   private get silent() { return !this.seat || this.seat.working ? 0 : this.now - this.seat.heard; }
   /** Stop, wherever it is pressed. */
-  pause() { if (this.building) this.seat!.pause(); }
+  pause() { if (this.building) { this.here?.hold(true); this.seat!.pause(); } }
   /** Whether "Let … build here" can be offered at all. */
   get welcome() { return guests.open && !this.taken && !this.left && !this.page.busy(); }
 
@@ -442,7 +444,7 @@ export class AgentGuest {
     const { here } = this;
     if (!here || this.undoing) return;
     this.undoing = true;
-    if (this.building) this.seat!.pause();
+    this.pause();
     this.page.refresh();
     const from = this.page.steps();
     let stays = 0, whole = !this.lost && !here.workshop.partly(here.tag), why = "";
@@ -506,7 +508,7 @@ export class AgentGuest {
     row("stop", "Stop", () => is("open") && this.building, () => this.pause(), { tone: () => (this.waits ? "normal" : "primary"), careful: false });
     row("longer", "Yes, one more hour", () => is("open") && this.ending, () => this.seat!.longer(), { careful: true });
     row("enough", "No", () => is("open") && this.ending, () => { this.enough = true; this.page.refresh(); }, { careful: true });
-    row("resume", "Go on", () => is("paused"), () => { this.enough = false; this.seat!.resume(); }, { tone: "primary", careful: true });
+    row("resume", "Go on", () => is("paused"), () => { this.enough = false; this.here?.hold(false); this.seat!.resume(); }, { tone: "primary", careful: true });
     row("save", "Save", () => is("open") && !this.gone && !!this.done && this.tried && this.page.saves().kept === "none", () => this.page.save(), { tone: "primary", careful: true });
     row("sign-in", "Sign in", () => is("open") && !this.gone && !!this.done && this.keptAs === "device" && !this.page.saves().account, () => this.page.signIn(), { tone: "primary", careful: true });
     row("try-again", "Try again", () => is("open") && !this.gone && !!this.done && this.keptAs === "device" && this.page.saves().account, () => this.page.save(), { tone: "primary", careful: true });

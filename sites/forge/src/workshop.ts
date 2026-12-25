@@ -9,7 +9,7 @@ import { gridColors, construction, profiles } from "./catalog.js";
 import { deletePiece } from "./delete-chosen.js";
 import { flora, footOf, isLow, realScale, species, type Species } from "./flora.js";
 import { checked, MAX_BYTES } from "./library.js";
-import { CHANGED } from "./landing.js";
+import { CHANGED, STOPPED } from "./landing.js";
 import { largeLimits } from "./regional-budget.js";
 import { defaults, fonts, styles, type Sign } from "./signs.js";
 import { assetId, bodyBounds, type Pose } from "./studio-assets.js";
@@ -442,6 +442,8 @@ export class AgentWorkshop {
     // The person changed something while it was being prepared: once more, on the world as it is then.
     for (let n = 0; ; n++) {
       const a = await this.once(tag, command, i);
+      // Nothing was done, so the same command may come again.
+      if (a.error === STOPPED) return { ok: false, busy: true, error: STOPPED };
       if (a.error !== CHANGED) return a;
       if (n > 3) return { ok: false, busy: true, error: "The person keeps changing the world. Nothing was done. Send it again later." };
     }

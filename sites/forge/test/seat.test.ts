@@ -155,6 +155,23 @@ describe("the person's presses", () => {
     await h.put({ id: "1", call: "build", input: build });
     expect(ran).toHaveLength(1);
   });
+  it("a command that Stop reached while it was prepared is answered as paused, and may come again under its id", async () => {
+    const { seat, h, ran, answers } = await seated();
+    let done!: (a: object) => void;
+    answers(() => new Promise((r) => (done = r)));
+    await h.put({ id: "1", call: "build", input: build });
+    expect(ran).toHaveLength(1);
+    seat.pause();
+    done({ ok: false, busy: true, error: "The person pressed Stop." });
+    await settle();
+    expect(h.last()).toMatchObject({ id: "1", ok: false, error: "paused" });
+    answers(async () => ({ ok: true }));
+    seat.resume();
+    await settle();
+    await h.put({ id: "1", call: "build", input: build });
+    expect(ran).toHaveLength(2);
+    expect(h.last()).toMatchObject({ id: "1", ok: true });
+  });
   it("send away ends it: told, the inbox shut, nothing left on the device", async () => {
     const { seat, h, ran, kept, relay } = await seated();
     expect(kept()).toBeTruthy();

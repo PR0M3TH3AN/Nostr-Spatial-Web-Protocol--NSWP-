@@ -1195,7 +1195,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     keepAside: (agent) => f.keepAside(agent),
     come(name, from) {
       const b = new Builder(f, kit, name, undefined, from);
-      return { tag: b.tag, workshop: b.workshop, run: (command, input) => b.run(command, input), firmly: (work) => b.firmly(work), speak: (words, at) => b.figure.speak(words, at), gone: () => b.gone() };
+      return { tag: b.tag, workshop: b.workshop, run: (command, input) => b.run(command, input), firmly: (work) => b.firmly(work), hold: (on) => b.hold(on), speak: (words, at) => b.figure.speak(words, at), gone: () => b.gone() };
     },
     goBack: () => f.goBack(), keepAfter: () => f.keepAfter(), headset: () => f.inXR,
     steps: () => f.steps, undo: () => f.undoBuilt(), forget: () => f.pen.straight.forget(), signIn: () => { c.run("fg-login"); },

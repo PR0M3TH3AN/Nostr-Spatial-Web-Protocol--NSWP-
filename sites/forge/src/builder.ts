@@ -194,6 +194,8 @@ export class Builder {
     this.landing.firm = true;
     try { return await work(); } finally { this.landing.firm = false; }
   }
+  /** Stop, and go on. What is still being prepared doesn't go up. */
+  hold(on: boolean) { this.landing.halt(on); }
   /** Each frame, from the Forge. */
   update(dt: number) {
     // The headset comes off: it stops at once, and goes on when it is put on again. At the desk they see it, so it goes on.

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Builder } from "../src/builder.js";
 import { Forge } from "../src/forge.js";
 import { handed, land, wayAgain } from "../src/landing-job.js";
-import { AWAY_MS, CHANGED, LANDING_MS } from "../src/landing.js";
+import { AWAY_MS, CHANGED, LANDING_MS, STOPPED } from "../src/landing.js";
 import { made } from "./workshop-page.js";
 import { RegionStage } from "../src/region-stage.js";
 import { house } from "../src/watch-house.js";
@@ -300,4 +300,34 @@ it("works no longer than its limit in one picture, and not at all while it rests
   // It looks at the clock after each step, so at most the last one goes over.
   expect(Math.max(...per)).toBeLessThan(LANDING_MS + 0.31);
   expect(per.length).toBeGreaterThanOrEqual(5);
+});
+
+it("Stop: a command with eight pieces still being prepared puts none of them up, and the same command can come again", async () => {
+  const w = await forge(), place = vi.spyOn(w.b.landing, "place"), street = { id: "street", job: "s", steps: Array.from({ length: 8 }, (_, n) => wall((n % 4) * 5 - 10, n > 3 ? 8 : 0)) };
+  await w.build(wall(-10, -10));
+  const going = w.b.run("build", street);
+  await vi.waitFor(() => expect(place).toHaveBeenCalledTimes(2));
+  w.b.hold(true);
+  expect(await going).toMatchObject({ ok: false, busy: true, error: STOPPED });
+  // Neither does one that comes while it is stopped.
+  expect(await w.b.run("build", street)).toMatchObject({ ok: false, busy: true, error: STOPPED });
+  expect(w.f.recipe().studio!.blocks).toHaveLength(1);
+  // The light shapes of what was to come are gone, and their own changes and Undo go on.
+  expect(w.b.figure.built()).toBe(true);
+  await w.f.change({ ...w.f.blockout.state, sun: 100 });
+  await w.f.undo();
+  expect(w.f.recipe().studio!.blocks).toHaveLength(1);
+  w.b.hold(false);
+  expect(await w.b.run("build", street)).toMatchObject({ ok: true });
+  expect(w.f.recipe().studio!.blocks).toHaveLength(9);
+  w.stop();
+});
+
+it("Take back goes on while it is stopped", async () => {
+  const w = await forge();
+  await w.build(wall(0), wall(5));
+  w.b.hold(true);
+  expect(await w.b.firmly(w.back)).toMatchObject({ ok: true, stays: [] });
+  expect(w.f.recipe().studio?.blocks ?? []).toHaveLength(0);
+  w.stop();
 });

@@ -117,6 +117,21 @@ try {
   await page.takeBack();
   check("Take back takes it, though it is stopped", !!await until(() => /^Taken back\.$/.test(page.said()), 40000), page.said());
   check("every list is as it was before it came", !!await until(() => lists(page.world.state()) === "[]"), lists(page.world.state()));
+  // One command with eight houses, and Stop while its light shapes show: none of the eight goes up, and Go on lets it come again.
+  await page.goOn();
+  check("Go on: it hears so", !!await until(() => a.got.find((o) => o.event === "resumed")), a.got.slice(-3));
+  const eight = { job: "eight", steps: Array.from({ length: 8 }, (_, n) => ({ ...hut, set: { ...hut.set, x: x + 6 * ((n % 4) - 2), z: z - 12 - 6 * Math.floor(n / 4), w: 3, d: 3 } })) };
+  let going, seen = false;
+  await page.stop(async () => { going = a.run("build", eight); seen = !!await until(page.preparing); });
+  const cut = await going;
+  check("Stop came while all eight were being prepared", seen, cut);
+  check("the command is answered as paused", cut?.error === "paused", cut);
+  await sleep(4000);
+  check("none of the eight went up", blocks() === 0, blocks());
+  await page.picture("stopped-before-eight");
+  await page.goOn();
+  const again = await a.run("build", eight);
+  check("let go on, the same command puts up all eight", !!again?.ok && !!await until(() => blocks() === 8), [again, blocks()]);
   check("no page errors", !page.errors.length, page.errors);
   a.close();
   await page.close();

@@ -110,6 +110,7 @@ export class Seat {
   }
   private readonly url: string;
   get until() { return this.kept.until; }
+  private get halts() { return this.state === "paused"; }
   get world() { return this.kept.world; }
   /** What a comment brings the agent's program. */
   get invitation(): CommentBuild {
@@ -231,6 +232,8 @@ export class Seat {
       this.answers.delete(id);
       this.kept.ran = this.kept.ran.filter((r) => r !== id);
       this.keep();
+      // Stopped while it was being prepared: the same word as for one that comes later.
+      if (this.halts) return answer(no("paused"));
     } else one.answer = a;
     answer(a);
   }

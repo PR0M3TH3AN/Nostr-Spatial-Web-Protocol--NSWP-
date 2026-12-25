@@ -7,7 +7,7 @@ import { made } from "./workshop-page.js";
 
 const text = (v: unknown) => (typeof v === "function" ? (v as () => string)() : (v as string));
 function world(t = made(), shelf = new Map<string, string>(), relay = new Relay()) {
-  const said: string[] = [], aside: string[] = [], spoken: string[] = [], at = { root: "r0", name: "Harbor", id: "w1" as string | null, busy: undefined as string | undefined, account: true, kept: "account" as "account" | "going" | "device" | "none", headset: false, back: true };
+  const said: string[] = [], aside: string[] = [], spoken: string[] = [], held: boolean[] = [], at = { root: "r0", name: "Harbor", id: "w1" as string | null, busy: undefined as string | undefined, account: true, kept: "account" as "account" | "going" | "device" | "none", headset: false, back: true };
   let full = false, gone = 0, forgot = 0, ended = 0, undone = 0, step = 0, asks = 0, drawn = 0;
   const page: GuestPage = {
     store: { getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => void shelf.set(k, v), removeItem: (k) => void shelf.delete(k) },
@@ -16,7 +16,7 @@ function world(t = made(), shelf = new Map<string, string>(), relay = new Relay(
     come(name, from?: { tag: string; memory: Memory }) {
       const workshop = from ? new AgentWorkshop(t.page, undefined, "Adam", from.memory) : t.w;
       const tag = from?.tag ?? workshop.author({ name, kind: "agent" });
-      return { tag, workshop, run: (c, i) => workshop.run(tag, c, i), firmly: (work) => work(), speak: (w) => void spoken.push(w), gone: () => void gone++ };
+      return { tag, workshop, run: (c, i) => workshop.run(tag, c, i), firmly: (work) => work(), hold: (on) => void held.push(on), speak: (w) => void spoken.push(w), gone: () => void gone++ };
     },
     saves: () => ({ account: at.account, kept: at.kept }), save() {}, signIn() {}, ask: () => void asks++, forget: () => void forgot++, headset: () => at.headset,
     steps: () => step, undo: async () => { step--; undone++; }, goBack: async () => { if (at.back) step++; return at.back; }, keepAfter: async () => void ended++, say: (s) => void said.push(s), refresh: () => void drawn++,
@@ -24,7 +24,7 @@ function world(t = made(), shelf = new Map<string, string>(), relay = new Relay(
   const guest = new AgentGuest(page, { socket: relay.socket, now }), rows: UiAction[] = [];
   guest.rows((r) => rows.push(r));
   return {
-    t, shelf, relay, said, aside, spoken, at, guest, gone: () => gone, forgot: () => forgot, ended: () => ended, undone: () => undone, asks: () => asks, drawn: () => drawn, stepped: (by = 1) => void (step += by), fill: () => (full = true),
+    t, shelf, relay, said, aside, spoken, held, at, guest, gone: () => gone, forgot: () => forgot, ended: () => ended, undone: () => undone, asks: () => asks, drawn: () => drawn, stepped: (by = 1) => void (step += by), fill: () => (full = true),
     shown: () => rows.filter((r) => !r.hidden?.()).map((r) => text(r.label)),
     bright: (label: string) => { const t = rows.find((x) => !x.hidden?.() && text(x.label) === label)?.tone as unknown; return (typeof t === "function" ? t() : t) === "primary"; },
     press: (label: string) => { const r = rows.find((x) => !x.hidden?.() && text(x.label) === label); if (!r) throw Error("No row " + label); r.act(); },
@@ -144,6 +144,8 @@ describe("while it builds", () => {
     await build(w);
     expect(w.shown()).toEqual([OPEN, "Stop"]);
     w.press("Stop");
+    // The builder itself is stopped too: what it was preparing doesn't go up.
+    expect(w.held).toEqual([true]);
     await settle();
     expect(w.h.told("paused")).toBeTruthy();
     expect(w.shown()).toEqual(["Claude has stopped. What it built stays.", "Go on", "Take back what Claude built", "Send Claude away"]);
@@ -151,6 +153,7 @@ describe("while it builds", () => {
     await w.h.put({ event: "asleep" });
     expect(w.shown()[0]).toBe("Claude has stopped. What it built stays.");
     w.press("Go on");
+    expect(w.held).toEqual([true, false]);
     expect(w.shown()).toEqual([OPEN, "Stop"]);
   });
   it("says when it is thinking, and when it has gone quiet", async () => {
