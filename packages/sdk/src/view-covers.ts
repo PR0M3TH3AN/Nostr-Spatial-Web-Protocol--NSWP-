@@ -19,7 +19,8 @@ export interface ViewBox {
 /**
  * What a cover is: a `bar` (the kit's own bar, a client's menu over the world), `buttons` (an item's thumb buttons, the
  * touch pad), or a page's own thing. Buttons keep above the bars; what is held keeps clear of all of them. A `card`
- * (a comment's, comment-sheet.ts) is up for a moment and lies over what is held: only the lines said keep clear of it.
+ * (a comment's, comment-sheet.ts, and a game's own buttons, game-hud.ts) lies over what is held: only the lines said keep
+ * clear of it.
  */
 export type ViewCoverKind = "bar" | "buttons" | "page" | "card";
 
