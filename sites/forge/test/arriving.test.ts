@@ -77,3 +77,14 @@ test("the words fit the device and change after ten seconds", () => {
   expect(walkWords(true, WALK_WORDS_MS)).not.toMatch(/Escape|F2/);
   expect(walkWords(false, WALK_WORDS_MS)).toMatch(/F2/);
 });
+
+test("stops looking for a better place when its time is up, but never before it has one", () => {
+  let time = 0, looks = 0;
+  const at = (good: (n: number) => 0 | 1 | 2) => { time = looks = 0; return standAt({ x: 0, z: 20 }, { x: 0, z: 0, reach: 3, high: 3, mark: "" }, 100, () => { looks++; time += looks === 1 ? 40 : 1; return { y: looks, good: good(looks) }; }, 6, () => time); };
+  // The first look is dear and doesn't count; six more follow.
+  expect([at(() => 1)?.y, looks]).toEqual([1, 7]);
+  expect([at((n) => (n === 5 ? 2 : 1))?.y, looks]).toEqual([5, 5]);
+  // Nothing to stand on for long after the time is up: the first place there is.
+  expect([at((n) => (n < 60 ? 0 : 1))?.y, looks]).toEqual([60, 60]);
+  expect(at(() => 0)).toBeUndefined();
+});

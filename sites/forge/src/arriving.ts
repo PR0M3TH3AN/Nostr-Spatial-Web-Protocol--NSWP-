@@ -109,13 +109,20 @@ export function* places(stood: Boxed, built: Built | undefined, half: number): G
 
 /** How good a place is: 2 open ground with a view of it, 1 somewhere one can stand, 0 nowhere. */
 export type Look = (x: number, z: number) => { y: number; good: 0 | 1 | 2 };
-/** The first good place, else the first one can stand on at all. */
-export function standAt(stood: Boxed, built: Built | undefined, half: number, look: Look): { x: number; y: number; z: number } | undefined {
-  let second: { x: number; y: number; z: number } | undefined;
+/** How long to go on looking for a good place once one is known that will do, in ms: the picture stands still meanwhile. */
+export const LOOK_MS = { page: 25, headset: 6 };
+/**
+ * The first good place, else the first one can stand on at all. The clock starts after the first look, which works out the
+ * ground after a change and is needed anyway. Without any place to stand it goes on: arriving late is better than nowhere.
+ */
+export function standAt(stood: Boxed, built: Built | undefined, half: number, look: Look, ms = Infinity, now = () => performance.now()): { x: number; y: number; z: number } | undefined {
+  let second: { x: number; y: number; z: number } | undefined, until: number | undefined;
   for (const { x, z } of places(stood, built, half)) {
     const { y, good } = look(x, z);
     if (good === 2) return { x, y, z };
     if (good) second ??= { x, y, z };
+    until ??= now() + ms;
+    if (second && now() >= until) break;
   }
   return second;
 }

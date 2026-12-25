@@ -74,7 +74,7 @@ import { outside, validateClearance } from "./voxel/architecture.js";
 import { studio, layout, type Block, stairCount, type Studio } from "./voxel/studio.js";
 import { checkArrival, withinWalkArea, defaultEntrance, entrance, type Spawn, type ArrivalCheck } from "./entities.js";
 import { ArrivalMarkers } from "./markers.js";
-import { facing, lastBuilt, standAt } from "./arriving.js";
+import { facing, lastBuilt, LOOK_MS, standAt } from "./arriving.js";
 import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
@@ -3228,7 +3228,7 @@ export class Forge {
       });
       return { y, good: level && open && sees && withinWalkArea(x * 1000, z * 1000, r.boundsMm[3]) ? 2 as const : 1 as const };
     };
-    const at = standAt(h, built, r.boundsMm[3] / 1000 - 0.6, look);
+    const at = standAt(h, built, r.boundsMm[3] / 1000 - 0.6, look, this.inXR ? LOOK_MS.headset : LOOK_MS.page);
     if (at && last) this.lookedAt = last.mark;
     return at && { ...at, moved: at.x !== h.x || at.z !== h.z, yaw: built && facing(at, built) };
   }
