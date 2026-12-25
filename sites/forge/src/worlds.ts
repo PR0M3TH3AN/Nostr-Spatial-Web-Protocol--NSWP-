@@ -3026,7 +3026,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     hadWorlds = !previous && living(rows, marks).length > 0;
     who = next;
     f.pen.reviews.restore(signer);
+    // Another account's offer begins anew, with all its time to be asked.
+    halt?.();
     suggested = null;
+    step = undefined;
+    fromNewer = toldLate = false;
+    seekingFrom = 0;
     lost.clear();
     active = undefined;
     taken = undefined;

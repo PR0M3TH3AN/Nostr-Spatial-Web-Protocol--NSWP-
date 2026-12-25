@@ -112,6 +112,19 @@ test("while the account doesn't answer, this device's own stands there, and it s
   expect([...seen]).toEqual(["Island"]);
 }, 30_000);
 
+test("the account has all its time, however late the sign-in became known", async () => {
+  await elsewhere("Island", 1, 1);
+  await own("Island", 1, 1);
+  await elsewhere("Harbor", 2, 2);
+  const page = await arrive(true);
+  await page.until(() => false, 1700);
+  const answer = hold();
+  page.signIn();
+  setTimeout(answer, 900);
+  expect(await page.until(() => offered(page))).toBe(true);
+  expect(offered(page)).toBe("Harbor");
+}, 30_000);
+
 test("a press before the account has answered opens this device's version at once, and what it answers is told beside the name", async () => {
   await elsewhere("Island", 1, 1);
   await own("Island", 1, 1);
