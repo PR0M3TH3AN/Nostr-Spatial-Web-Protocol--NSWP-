@@ -20,7 +20,7 @@ import { copiedRefused } from "./client-frame.js";
 import type { ItemKeep } from "./item-keep.js";
 import type { ItemPreviews } from "./item-preview.js";
 import { keptStills } from "./kept-stills.js";
-import { CHECKING_PAID } from "./pay-answer.js";
+import { CHECKING_PAID, NOT_PAID } from "./pay-answer.js";
 import { salePrice, type Buying, type SaleAnswer, type Selling } from "./selling.js";
 import { onItemsChange, setShowsItems, showsItems, type ItemStore } from "./item-store.js";
 import { setShowsBought, showsBought } from "./shows-bought.js";
@@ -29,6 +29,9 @@ import type { Keyboard } from "./keyboard.js";
 import { allowScript, scriptAllowed } from "./hold.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 import type { Controls, UiAction } from "./ui/model.js";
+import { rowHere } from "./ui/row-here.js";
+import { askedName } from "./ui/row-now.js";
+import { worldSigner } from "./ui/identity.js";
 
 export interface BaggingOptions {
   bag: Bag;
@@ -283,8 +286,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    */
   /** What a thing is to this visitor: free where nothing sells it. */
   /** Buy it, and where the receipt is still to come, say later how that went. */
-  const buyIt = async (item: string): Promise<Buying> => {
-    const done = await opts.selling!.buy(item, say);
+  const buyIt = async (item: string, meanwhile = say): Promise<Buying> => {
+    const done = await opts.selling!.buy(item, meanwhile);
     refresh();
     void done.later?.then((words) => {
       if (words) say(words);
@@ -759,8 +762,16 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           act: async () => {
             if (buying) return say("Checking whether you have it already: a moment.");
             if (unsure === "checking") return say(CHECKING_PAID);
-            say(unsure === "unknown" ? `Looking for ${sale.thing.name}…` : `Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
-            say((await buyIt(item)).said);
+            const priceOf = `${sale.thing.name}: ${salePrice(sale.thing)}`;
+            // How it stands is said on the row, for as long as that is about this thing and it isn't theirs.
+            const row = rowHere(controls, undefined, () => chosen === item && saleOf(item).is === "for-sale");
+            say(unsure === "unknown" ? row.working(`Looking for ${sale.thing.name}…`) : row.working(`Asking ${askedName(worldSigner().host ?? "your sign-in address")}…`, priceOf));
+            const { said } = await buyIt(item, (words) => say(row.working(words)));
+            const after = saleOf(item);
+            if (after.is === "for-sale" && after.closed === "unknown") return say(row.unknown(`Your ${sale.thing.sats.toLocaleString("en-US")} sats may have gone.`, () => void controls.run("bag-buy"), said));
+            if (said === NOT_PAID) return say(row.no(NOT_PAID, priceOf));
+            row.clear();
+            say(said);
           },
         });
       } else if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on…`, act: () => say("It is on its way: its files are being fetched and checked.") });

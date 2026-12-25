@@ -12,6 +12,8 @@ import { askOwn, relaysOf, sendWell } from "./relay-book.js";
 import { type Member, type RoomSession } from "./room.js";
 
 import { sayWhole, type Controls } from "./ui/model.js";
+import { rowHere } from "./ui/row-here.js";
+import { askedName } from "./ui/row-now.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { vrOrAside } from "./ui/vr-way.js";
@@ -286,12 +288,26 @@ export function addRoomControls(
     if (!controls.run("wallet")) tell(`Look in your wallet at ${worldSigner().host ?? "your sign-in address"}: it shows whether the tip went.`);
     refresh();
   };
-  const sendTip = (to: string | null, name: string, sats: number): void => {
+  /** `key`: whose rows these are. The amounts go as one is pressed, so the row over them says how it stands. */
+  const sendTip = (key: string, to: string | null, name: string, sats: number): void => {
     if (paymentIsOpen(worldSigner())) return;
+    const row = rowHere(controls, `${key}-tip`, () => !to || presence.people().find((m) => m.pubkey === chosen)?.identity === to);
+    const tipped = `${sats} sats to ${name}`;
+    const notKnown = (said: string) => tell(row.unknown(`Your ${sats} sats may have gone.`, () => lookAtTip(to), said));
+    /** How it ended, once that is known. */
+    const ended = (answer: PayAnswer | boolean): void => {
+      const said = tipEnded(answer, sats, name);
+      const is = typeof answer === "object" ? answer.is : answer ? "paid" : "refused";
+      if (is === "paid") return tell(row.done(said));
+      if (is === "declined") return tell(row.no(NOT_PAID, tipped));
+      // Their sign-in address's own words, whole: more than a row has room for.
+      row.clear();
+      tell(said);
+    };
     const host = notes.host?.() ?? worldSigner().host ?? "your sign-in address";
     tipping = null;
-    tell(`${host} is asking: ${sats} sats to ${name}. Say yes there, and it goes.`);
     if (!tipper) return;
+    tell(row.working(`Asking ${askedName(host)}…`, tipped));
     // Money is BitLogin's own screen to ask: in a headset, out of VR for a moment for it (ui/vr-aside.ts).
     outOfVr(
       controls,
@@ -299,23 +315,27 @@ export function addRoomControls(
         const going = tipper({ sats, ...(to ? { to } : {}) })
           .catch((): PayAnswer => ({ is: "unanswered" }))
           .then((answer) => {
-            if (typeof answer !== "object" || answer.is !== "unanswered" || !answer.later) return tell(tipEnded(answer, sats, name));
+            if (typeof answer !== "object" || answer.is !== "unanswered") return ended(answer);
             const who = to ?? "world";
-            const mine = { sats, checking: true };
+            const mine = { sats, checking: !!answer.later };
             unsureTips.set(who, mine);
-            tell(CHECKING_PAID);
+            if (!answer.later) {
+              notKnown(tipEnded(answer, sats, name));
+              return refresh();
+            }
+            tell(row.working(CHECKING_PAID));
             refresh();
             void closedWord(answer.later).then((word) => {
               if (word || unsureTips.get(who) !== mine) return;
               mine.checking = false;
-              tell(paymentClosed(sats));
+              notKnown(paymentClosed(sats));
               refresh();
             });
             // Whenever it is heard of: said, and nothing is left to look for.
             void answer.later.then((after) => {
               if (after.is === "unanswered" || (after.is === "refused" && !after.words)) return;
               if (unsureTips.get(who) === mine) unsureTips.delete(who);
-              tell(after.is === "declined" ? NOT_PAID : tipEnded(after, sats, name));
+              ended(after);
               refresh();
             });
           });
@@ -355,7 +375,7 @@ export function addRoomControls(
     if (tipping === (to ?? "world")) {
       for (const sats of TIP_AMOUNTS) {
         rows.push({ id: `${key}-tip-${sats}` });
-        controls.add({ id: `${key}-tip-${sats}`, section, icon: "check", label: `${sats} sats to ${name}`, act: () => sendTip(to, name, sats) });
+        controls.add({ id: `${key}-tip-${sats}`, section, icon: "check", label: `${sats} sats to ${name}`, act: () => sendTip(key, to, name, sats) });
       }
     }
     return rows;
@@ -422,7 +442,7 @@ export function addRoomControls(
       sessionsTab?.refresh();
     });
   }
-  const followPress = (key: string, name: string, adding: boolean) => following.press(key, name, adding);
+  const followPress = (key: string, name: string, adding: boolean) => following.press(key, name, adding, () => presence.people().find((m) => m.pubkey === chosen)?.identity === key);
 
   const refresh = () => {
     const s = presence.session;
@@ -1117,7 +1137,7 @@ export function addRoomControls(
             ? here
               ? `${host} is asking, here. Sign in there if it asks, and say yes. Then your public feed opens.`
               : `A window from ${host} has opened. Sign in there if it asks, and say yes. Then your public feed opens here.`
-            : `Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`,
+            : `Your browser held the window of ${host} back. Allow windows for this site. Nothing is typed in this world: ${host} asks.`,
         );
       },
     },

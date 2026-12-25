@@ -34,6 +34,8 @@ import { askSoon, askWell, sendWell } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
 import { CHECKING_PAID, closedWord, NO_RECEIPT_YET, NOT_PAID, paymentClosed } from "./pay-answer.js";
 import type { Controls } from "./ui/model.js";
+import { rowHere } from "./ui/row-here.js";
+import { askedName, type RowHandle } from "./ui/row-now.js";
 import { guestHere, signInFirst, wishOnceSignedIn } from "./ui/sign-in-here.js";
 import { vrOrAside } from "./ui/vr-way.js";
 import { refusedWords } from "./refused.js";
@@ -894,8 +896,11 @@ export function addGateControls(
   /** What they were buying as its page was closed: said once the way opens after all. */
   let waitsFor: GateOffer | null = null;
   let closedWas: PaidGate["closedBuy"] = "";
+  /** The row that was pressed to buy, to say on it how that stands. */
+  let buyRow: RowHandle | null = null;
   const opened = (offer: GateOffer): void => {
     waitsFor = null;
+    buyRow?.clear();
     controls.say(`Bought: ${offer.name}. The way is open ${untilWords(gate.until)}.`);
   };
 
@@ -941,15 +946,18 @@ export function addGateControls(
     }
     if (gate.buying) return controls.say(`${gate.host} is still asking. Answer there.`);
     if (gate.closedBuy === "checking") return controls.say(CHECKING_PAID);
+    const row = rowHere(controls, undefined, () => showing() && gate.offers.some((o) => o.listing === offer.listing));
     if (gate.closedBuy === "unknown") {
       waitsFor ??= offer;
-      controls.say("Looking for your receipt…");
+      controls.say(row.working("Looking for your receipt…"));
       return void gate.buy(offer.listing).then((theirs) => {
+        row.clear();
         if (theirs) return void (waitsFor && opened(waitsFor));
         controls.say(NO_RECEIPT_YET);
       });
     }
-    controls.say(`${gate.host} is asking: ${offer.name}, ${offer.words}. Say yes there, and the way opens.`);
+    buyRow = row;
+    controls.say(row.working(`Asking ${askedName(gate.host)}…`, `${offer.name}: ${offer.words}`));
     // Buying is BitLogin's own screen to ask: in a headset, out of VR for a moment for it (ui/vr-aside.ts), unless the
     // visitor chose BitLogin inside VR for buying: then its question is drawn here (ui/vr-way.ts).
     vrOrAside(
@@ -960,8 +968,9 @@ export function addGateControls(
           if (bought) return opened(offer);
           if (gate.closedBuy) {
             waitsFor = offer;
-            return controls.say(CHECKING_PAID);
+            return controls.say(row.working(CHECKING_PAID));
           }
+          row.clear();
           controls.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
         });
         return { shown: true, gone: buying };
@@ -1006,8 +1015,9 @@ export function addGateControls(
     // How a purchase ended whose page was closed: said once, as it is known, or known not to be.
     if (gate.closedBuy !== closedWas) {
       closedWas = gate.closedBuy;
-      if (closedWas === "not-paid") controls.say(NOT_PAID);
-      if (closedWas === "unknown" && waitsFor) controls.say(paymentClosed(waitsFor.sats));
+      const offer = waitsFor;
+      if (closedWas === "not-paid") controls.say(buyRow && offer ? buyRow.no(NOT_PAID, `${offer.name}: ${offer.words}`) : NOT_PAID);
+      if (closedWas === "unknown" && offer) controls.say(buyRow ? buyRow.unknown(`Your ${offer.sats} sats may have gone.`, () => press(offer.listing), paymentClosed(offer.sats)) : paymentClosed(offer.sats));
       if (closedWas === "not-paid") waitsFor = null;
     }
     if (!closed) saidFor = "";

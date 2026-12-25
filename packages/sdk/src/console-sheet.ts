@@ -9,7 +9,7 @@
  */
 import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
-import { barPresses, boxAt, caretAt, chatAt, keyRound, chatPresses, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sheetPresses, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout, type Writing } from "./menu-drawing.js";
+import { barPresses, boxAt, caretAt, chatAt, keyRound, chatPresses, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, kindLaid, layChat, sheetPresses, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout, type Writing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
 import { readersOf } from "./ui/chat-box.js";
 import type { Controls } from "./ui/model.js";
@@ -397,6 +397,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   let kept: { L: SheetLayout; rows: number; tabs: number; boxes: PressBox[] } | null = null;
   let keptChat: { L: ChatLayout; boxes: PressBox[] } | null = null;
   let keptBar: { B: NonNullable<MenuDrawing["barLayout"]>; boxes: PressBox[] } | null = null;
+  controls.rowsNow?.seenBy((id) => opts.shown() && !!controls.view().sections.find((x) => x.id === desk.section)?.items.some((i) => i.id === id && kindLaid(i) !== "run"));
   const s: SheetMenu = {
     surface: sheet,
     get far() { return far; },

@@ -7,7 +7,8 @@
 import type { SignerMore } from "@nswp/core";
 import { controlsOf, type Controls } from "./ui/model.js";
 import { PAYMENT_FIRST, refusedWords } from "./refused.js";
-import { paymentIsOpen, worldSigner } from "./ui/identity.js";
+import { worldSigner } from "./ui/identity.js";
+import { askAnswerFirst, askedName } from "./ui/row-now.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 
 export type SignerAsk = (what: SignerMore, to: string, then: () => void) => string;
@@ -37,7 +38,8 @@ export function askWorldSigner(controls: Controls, opts: { presenting: () => boo
     const where = signer.host ?? "your sign-in address";
     // A sign-in address that says what it offers, and doesn't offer this: its window would have nothing to ask.
     if (signer.offers && !signer.offers.includes(what)) return `${where} doesn't let a world ${to} yet. It can be done at your home.`;
-    if (paymentIsOpen(signer)) return refusedWords(PAYMENT_FIRST);
+    if (signer.paymentFirst?.()) return refusedWords(PAYMENT_FIRST);
+    if (askAnswerFirst()) return `Answer ${askedName(where)} first.`;
     waitingFor.set(what, { then, at: Date.now(), who: signer.pubkey ?? null });
     // Everything they have let it do already is asked for again beside it: an answer is for the whole of it.
     signer.want([...signer.more, what]);
@@ -56,8 +58,10 @@ export function askWorldSigner(controls: Controls, opts: { presenting: () => boo
       return `This world needs your say before it can ${to}: once. ${where} asks it here, in VR.`;
     }
     const shown = toWindow();
+    // The row they pressed says that it is asking, or offers to open it where the browser held it back.
+    if (!here && controlsOf(controls).rowsNow?.asks()) return "";
     if (inVr) return `This world needs your say before it can ${to}: once. ${where} asks it outside VR for a moment.`;
-    return shown ? (here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.`) : `The window of ${where} couldn't be opened. Allow this site to open windows, and press again.`;
+    return shown ? (here ? `This world needs your say before it can ${to}: once. ${where} is asking, here.` : `This world needs your say before it can ${to}: once, in the window of ${where} that has opened.`) : `Your browser held the window of ${where} back. Allow windows for this site.`;
   };
   askers.set(controlsOf(controls), askSigner);
   return askSigner;

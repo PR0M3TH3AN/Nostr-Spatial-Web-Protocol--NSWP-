@@ -24,6 +24,7 @@ import { MENU_LIMITS, MENU_SHOW_KEEP_MS, menuFileKind, type MenuFileKind } from 
 import { onClientSignIn, setMenuPlace } from "../client-frame.js";
 import { plainPress } from "../means.js";
 import { placeAll, rowsKept } from "./rows-kept.js";
+import { createListHold, type RowNowView } from "./row-now.js";
 import { createChatBox, readersOf } from "./chat-box.js";
 import { signerKeyNow } from "./identity.js";
 import { keysKept } from "./bar-keys.js";
@@ -258,6 +259,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .sheet > .says.one { height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
 .sheet > .says .say:not(:last-child), .says.over-page .say:not(:last-child) { display: none; }
+/* The sign-in address is asking, and the row it asks for isn't in sight: said here for as long as it does. */
+.says .say.asks, .sheet > .says .say.asks:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 6px ${LOOK.row.gap}px; }
+.sheet > .says .say.asks { cursor: default; }
 /* More, beside a line that has the rest of its words behind it: pressed, the rest shows in place. */
 .say-more { margin-left: .35em; padding: 0 .25em; border: 0; background: none; color: rgb(var(--accent)); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; pointer-events: auto; }
 .sheet > .says .say.opened { -webkit-line-clamp: 8; }
@@ -443,6 +447,30 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .row[aria-pressed="true"] { border-color: rgba(var(--accent), ${a(LOOK.row.onEdge)}); }
 .row[aria-pressed="true"] .state { color: rgb(var(--accent)); }
 .row.warn { color: rgb(var(--warn)); }
+/* A row that waits, or says what came of it (row-now.ts): in the row's own place, at the height it had. */
+.now { --edge: var(--accent); }
+.now.done { --edge: 79, 209, 139; }
+.now.unknown { --edge: 255, 180, 84; }
+.now.failed { --edge: var(--warn); }
+.row.now { flex-wrap: wrap; padding-block: ${LOOK.now.pad}px; }
+.row.now, .row.now:hover { background: rgba(var(--ink), ${a(LOOK.row.fill)}); border-color: rgba(var(--edge), ${a(LOOK.row.hoverEdge)}); }
+.row.now:is(.working, .no), .row.now:is(.working, .no):hover { border-color: rgba(var(--ink), ${a(LOOK.row.edge)}); }
+.now .grow { flex: 1 1 ${LOOK.now.words}px; min-width: 0; font-weight: 400; }
+.now .grow.two { font-weight: ${LOOK.now.weight}; }
+.now .grow small { display: block; font-size: ${a(LOOK.row.detail)}em; font-weight: 400; color: rgba(var(--ink), ${a(LOOK.row.detailInk)}); }
+.now .does { display: flex; gap: ${LOOK.now.button.gap}px; margin-left: auto; }
+.now .does button { position: relative; min-height: ${LOOK.now.button.height}px; padding: 0 ${LOOK.now.button.padX}px; border-radius: ${LOOK.now.button.corners}px; border: 1px solid rgba(var(--ink), ${a(LOOK.foot.close.edge)}); background: rgba(var(--ink), ${a(LOOK.row.fill)}); pointer-events: auto; }
+.now .does button.main { background: rgba(var(--accent), ${a(LOOK.row.primaryFill)}); border-color: rgba(var(--accent), ${a(LOOK.row.primaryEdge)}); font-weight: ${LOOK.row.primaryWeight}; }
+.now .does button:not(:disabled):hover { border-color: rgba(var(--accent), ${a(LOOK.row.hoverEdge)}); background: rgba(var(--accent), ${a(LOOK.row.hoverFill)}); }
+.now .does button:disabled { opacity: ${a(LOOK.now.off)}; cursor: default; }
+/* A finger's press just beside it is its own. */
+.now .does button::after { content: ""; position: absolute; inset: -6px -3px; }
+.now .mark { flex: none; box-sizing: border-box; width: ${a(LOOK.text.icon)}em; height: ${a(LOOK.text.icon)}em; display: grid; place-items: center; border-radius: 50%; border: 2px solid rgb(var(--edge)); color: rgb(var(--edge)); font-weight: 800; font-size: 1em; line-height: 1; }
+.now .mark svg { width: 1.05em; height: 1.05em; stroke-width: 3; }
+.now.done .mark { background: rgb(var(--edge)); color: rgb(var(--glass)); }
+.now:is(.asking, .working) .mark { border-color: rgba(var(--ink), .25); border-top-color: rgb(var(--accent)); }
+:host(.moving) .now:is(.asking, .working) .mark { animation: now-turns 1.1s linear infinite; }
+@keyframes now-turns { to { rotate: 1turn; } }
 .row.primary { background: rgba(var(--accent), ${a(LOOK.row.primaryFill)}); border-color: rgba(var(--accent), ${a(LOOK.row.primaryEdge)}); }
 .row.primary .grow { font-weight: ${LOOK.row.primaryWeight}; }
 .row.primary .detail { font-weight: 400; }
@@ -1241,7 +1269,51 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // The rows drawn last time, by what each shows: one that shows the same is the same element (`rows-kept.ts`).
   const kept = rowsKept<HTMLElement>();
   const keepRow = (item: UiItemView, make: () => HTMLElement, also = ""): HTMLElement =>
-    measuringOnly ? make() : kept.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
+    measuringOnly ? make() : kept.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", item.now ?? 0, also]), make);
+  /** How tall each row was before it began to wait, and what waits in the list now. */
+  const rowTall = new Map<string, number>();
+  let waitsFor = "";
+  /** The row that is put away by their own press on it moves the list as they meant to: not held then. */
+  let nowPressed = false;
+  const listHold = createListHold();
+  rows.addEventListener("click", (e) => {
+    if (!listHold.held) return;
+    e.stopPropagation();
+    e.preventDefault();
+  }, { capture: true });
+  /** The kinds drawn as a row of their own: a tile or a swatch has no room to say how it stands, and the strip says it. */
+  const ALONE: ReadonlySet<UiItemView["kind"]> = new Set(["button", "copy", "save", "file", "field"]);
+  const stopSeen = controls.rowsNow?.seenBy((id) => open && !host.hidden && !!controls.view().sections.find((s) => s.id === section)?.items.some((i) => i.id === id && ALONE.has(i.kind)));
+  /** The parts of a row that waits, for the row and for the strip: its sign, its words, its buttons. */
+  const nowParts = (id: string, now: RowNowView, own: IconName | null): (Node | null)[] => {
+    const sign = now.is === "held" || now.is === "no" ? icon(own) : el("span", { class: "mark", "aria-hidden": "true" }, now.is === "done" ? icon("check") : now.is === "failed" ? "!" : now.is === "unknown" ? "?" : "");
+    const does = now.buttons.map((button, n) => {
+      const b = el("button", { type: "button", ...(button.main && now.is !== "asking" ? { class: "main" } : {}), ...(now.ready ? {} : { disabled: "" }) }, button.label);
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        nowPressed = true;
+        controls.rowsNow?.press(id, n);
+      });
+      return b;
+    });
+    return [sign, el("span", { class: `grow${now.small ? " two" : ""}` }, now.words, now.small ? el("small", {}, now.small) : null), does.length ? el("span", { class: "does" }, ...does) : null];
+  };
+  /** The strip's line for a question whose row isn't in sight: the menu is away, or on another tab. */
+  let asksLine: HTMLElement | null = null;
+  let asksDrawn = "";
+  const drawAsks = (waits: UiView["asks"] | null, view: UiView) => {
+    const at = view.sections.find((s) => s.id === section);
+    const asks = waits && !(open && at?.items.some((i) => i.id === waits.row && ALONE.has(i.kind))) ? waits : null;
+    const now = asks ? JSON.stringify(asks) : "";
+    if (now === asksDrawn) return;
+    asksDrawn = now;
+    asksLine?.remove();
+    asksLine = asks && el("div", { class: `say glass asks now ${asks.is}` }, ...nowParts(asks.row, asks, "key"));
+    // First of them, so that what is said meanwhile is over it, and it is there again afterwards.
+    if (asksLine) says.prepend(asksLine);
+    fitSays();
+    keepSaysClear();
+  };
   const drawField = (item: UiItemView, whose: string): HTMLElement => {
     // Its shape and its words, and not the row's own box, which stays where it is with whatever is typed in it.
     if (measuringOnly) return el("form", { class: "field" }, el("input", { type: "text" }), el("button", { type: "submit" }, item.label), el("p", { class: "to" }, whose ? `What you type here goes to ${whose}.` : ""));
@@ -2274,6 +2346,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const inSight = open ? view.sections.find((s) => s.id === section) : undefined;
     const pictured = inSight ? [inSight.card?.face ? markOf(inSight.card.face) : 0, ...inSight.items.map((i) => (i.picture ? markOf(i.picture()) : 0))] : [];
     const now = JSON.stringify([view.hotbar, view.pins, view.pinsFull, view.sections, section, open, view.presence, pictured, controls.menuOf, whole.world?.name ?? "", whole.world?.tabs ?? []]);
+    drawAsks(whole.asks ?? null, view);
     if (now === drawn) return;
     drawn = now;
 
@@ -2377,11 +2450,20 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       b.addEventListener("click", () => press(item));
       return b;
     };
+    // One that waits, or says what came of it: as tall as the row it stands in was, or taller where its buttons go under.
+    const drawNow = (item: UiItemView, now: RowNowView) => {
+      const b = el("div", { class: `row now ${now.is}${item.world ? " world" : ""}`, role: "group", tabindex: "-1", "data-row": item.id, "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label }, ...nowParts(item.id, now, item.icon));
+      const was = measuringOnly ? null : [...rows.querySelectorAll<HTMLElement>("[data-row]")].find((r) => r.dataset.row === item.id && !r.classList.contains("now"));
+      if (was) rowTall.set(item.id, was.offsetHeight);
+      const tall = rowTall.get(item.id);
+      if (tall) b.style.minHeight = `${tall}px`;
+      return b;
+    };
     const drawRow = (item: UiItemView) => {
       const b = el(
         "button",
         // A world's row says whose it is to someone who can't see its look.
-        { class: `row ${item.tone}${item.world ? " world" : ""}`, type: "button", ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
+        { "data-row": item.id, class: `row ${item.tone}${item.world ? " world" : ""}`, type: "button", ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
         icon(item.icon),
         el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
         item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
@@ -2411,7 +2493,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         }
         // Every kind is drawn here, and in the headset's drawing (menu-drawing.ts, `kindLaid`): a kind added to
         // ui/model.ts fails the type check in both until it is.
-        const alone = ((kind: UiItemView["kind"]): HTMLElement | null => {
+        const { now } = item;
+        const alone = now && ALONE.has(item.kind) ? keepRow(item, () => drawNow(item, now)) : ((kind: UiItemView["kind"]): HTMLElement | null => {
           switch (kind) {
             case "line":
               return keepRow(item, () => drawLine(item));
@@ -2465,8 +2548,17 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // come up again, or a card about something else (below).
     const scrolled = rows.scrollTop;
     const anotherTab = section !== rowsFor || !rowsOpen;
+    // What of it waits: where that moves the list, nothing in it takes a press for a moment.
+    const waits = JSON.stringify([section, ...(current?.items ?? []).flatMap((i) => (i.now ? [i.id, i.now.is] : []))]);
+    const tallWas = !anotherTab && waits !== waitsFor ? rows.scrollHeight : null;
+    waitsFor = waits;
+    const keysOn = (root.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-row]")?.dataset.row;
     placeAll(rows, [...(current?.card ? [drawCard(current.card, beside)] : []), ...laid].filter((n): n is HTMLElement => typeof n !== "string") as ChildNode[]);
     rows.scrollTop = anotherTab ? 0 : scrolled;
+    if (tallWas !== null && !nowPressed && Math.abs(rows.scrollHeight - tallWas) > 1) listHold.moved();
+    nowPressed = false;
+    // The keys stay with the row, whatever it says now.
+    if (keysOn && !root.activeElement) [...rows.querySelectorAll<HTMLElement>("[data-row]")].find((r) => r.dataset.row === keysOn)?.focus({ preventScroll: true });
     cue();
     // Rows come in when a tab is chosen or the menu comes up, and only then: drawn again for any other reason (a world
     // saying something changed), they are simply there.
@@ -3033,6 +3125,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
+      stopSeen?.();
       if (saysClear) clearInterval(saysClear);
       clearChoice();
       removeEventListener("wheel", wheel);

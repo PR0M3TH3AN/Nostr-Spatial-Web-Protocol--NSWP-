@@ -226,6 +226,7 @@ export function createSaidLine(controls: Controls): SaidLine {
     // The newest in place of the last: where it is, if one is up.
     if (!words) placed = false;
     if (!words || next !== words) since = now();
+    asks = false;
     words = next;
     more = String(rest ?? "").trim();
     opened = false;
@@ -241,6 +242,16 @@ export function createSaidLine(controls: Controls): SaidLine {
     until = now() + sayStays(words) / 1000;
     paint();
   });
+
+  /**
+   * Their sign-in address is asking in its own window, over the world (ui/row-now.ts): said for as long as that is up,
+   * and again once anything said meanwhile has gone. Nothing in the world can be pressed then, so there is no button.
+   */
+  let asks = false;
+  const asking = (): string => {
+    const now = controls.rowsNow?.asks();
+    return now?.is === "asking" ? `${now.words}.` : "";
+  };
 
   const hits: THREE.Intersection[] = [];
   return {
@@ -261,10 +272,26 @@ export function createSaidLine(controls: Controls): SaidLine {
     },
     board: () => (more && !opened && words && object.visible ? { surface: object, width: 1, height: 1, boxes: [{ id: SAID_MORE, ...moreAt, careful: true }], areas: [moreAt], menu: false } : null),
     update(dt, head, facing, parent, presenting, beside) {
+      const stands = presenting && (asks || !words) ? asking() : "";
+      if (asks && !stands) {
+        words = "";
+        asks = false;
+      } else if (stands && !words) {
+        asks = true;
+        placed = false;
+        words = stands;
+        more = "";
+        since = now();
+        until = Infinity;
+        paint();
+      }
       if (!presenting || !words) {
         object.visible = false;
         material.opacity = 0;
-        if (!presenting) words = "";
+        if (!presenting) {
+          words = "";
+          asks = false;
+        }
         return;
       }
       const t = now();

@@ -17,7 +17,8 @@
  */
 import { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
-import { askWindowShown, watchWindowGone } from "./window-gone.js";
+import { askWindowShown, watchWindowGone, windowsShownInVr } from "./window-gone.js";
+import { askedName, askWindowHeld, askWindowOpened } from "./ui/row-now.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedWords, tellOpen, tellRefused, tellSlow } from "./refused.js";
 import type { PayAnswer } from "./pay-answer.js";
@@ -860,11 +861,19 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     // It is over the world already: nothing to bring forward, and asking for it again would load it again.
     return { still: () => !gone && (was || Date.now() - asked < PANEL_UP_MS), front: () => {}, whenGone: (fn) => (told.add(fn), () => void told.delete(fn)) };
   };
+  /** Its window is up: known to whoever waits for it to close, and to the row whose press opened it (ui/row-now.ts). */
+  const shownForRow = (opened: Window, money: boolean): Page => {
+    askWindowShown(opened);
+    const page: Page = { still: () => !opened.closed, front: () => opened.focus?.(), shut: () => opened.close?.(), whenGone: (fn) => watchWindowGone(opened, fn) };
+    // BitBrowser doesn't bring a window forward yet: no "Show it" there that would do nothing.
+    askWindowOpened({ name: askedName(new URL(windowAt).host), money, front: windowsShownInVr() ? null : page.front, still: page.still, whenGone: page.whenGone });
+    return page;
+  };
   /**
    * Show the sign-in address's own page, at the visitor's press: its panel, where this world is in the frame of a
    * client that has one for this address (client-frame.ts), and otherwise its window. Null if neither could be.
    */
-  const showPage = (signIn = false): Page | null => {
+  const showPage = (signIn = false, money = false): Page | null => {
     if (!windowAt) return null;
     if (!test && clientSignsInAt() === real.origin) {
       // Followed from before it is asked for, so that its coming up isn't missed.
@@ -879,8 +888,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // page: that is how it finds the signer here. So no "noopener".
       const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
       if (opened && signIn) beginSignIn(opened);
-      if (opened) askWindowShown(opened);
-      return opened && { still: () => !opened.closed, front: () => opened.focus?.(), shut: () => opened.close?.(), whenGone: (fn) => watchWindowGone(opened, fn) };
+      if (!opened) return askWindowHeld(askedName(new URL(windowAt).host)), null;
+      return shownForRow(opened, money);
     } catch {
       return null;
     }
@@ -1175,7 +1184,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       personal.since = Date.now();
       personal.timer = setTimeout(() => end(null), ASK_PERSON_MS);
       // The page where they are asked: nothing to wait for if it can't be shown.
-      const page = showPage();
+      const page = showPage(false, personal.money);
       if (page) {
         personal.at = "page";
         personal.up = page;
@@ -1455,9 +1464,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (state !== "unlocked" || guest !== true || !windowAt || paymentFirst()) return false;
       try {
         const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
-        if (opened) askWindowShown(opened);
-        if (opened) beginSignIn(opened);
-        return !!opened;
+        if (!opened) return askWindowHeld(askedName(new URL(windowAt).host)), false;
+        shownForRow(opened, false);
+        beginSignIn(opened);
+        return true;
       } catch {
         return false;
       }

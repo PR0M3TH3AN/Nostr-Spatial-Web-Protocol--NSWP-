@@ -6,6 +6,19 @@
 const LOOK_EVERY_MS = 400;
 const NOT_BEFORE_MS = 1000;
 
+/**
+ * Whether the browser shows a window this page opens where the visitor is, a headset included (browser/spec.md,
+ * section 4, `nswp.can("windows")`: BitBrowser draws it as a panel over the world). Found by asking, never by which
+ * browser it is; a browser that doesn't say so is taken not to.
+ */
+export function windowsShownInVr(): boolean {
+  try {
+    return (globalThis as { nswp?: { can?: (name: string) => unknown } }).nswp?.can?.("windows") === true;
+  } catch {
+    return false;
+  }
+}
+
 /** The last window that was shown for a question of the sign-in address's (signer.ts): `whenScreenGone` looks at it. */
 let lastShown: { closed: boolean } | null = null;
 export const askWindowShown = (win: { closed: boolean }): void => void (lastShown = win);

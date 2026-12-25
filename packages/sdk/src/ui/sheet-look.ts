@@ -30,6 +30,11 @@ export const SHEET_LOOK = {
   aimed: { fill: 0.2, edge: 0.95, line: 2 },
   /** A row to press. */
   row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailAt: 2, detailInk: 0.68 },
+  /**
+   * A row that waits, or says what came of it (row-now.ts): its words closer to its edges, so that two lines and two
+   * buttons fit the height the row had. The buttons go under the words where less than `words` is left for those.
+   */
+  now: { pad: 5, words: 140, weight: 650, line: 0.45, done: "#4fd18b", unknown: "#ffb454", off: 0.4, button: { height: 32, padX: 10, gap: 6, under: 6, corners: 9 } },
   /** A line to read. */
   line: { pad: [4, 12], gap: 12, dim: 0.55, iconDim: 0.55, iconAt: 1 },
   /** A row typed into: a box and its button, and a line under them. */

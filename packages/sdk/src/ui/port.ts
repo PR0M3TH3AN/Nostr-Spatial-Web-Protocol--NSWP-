@@ -18,6 +18,7 @@
 import type { UiChat } from "./chat.js";
 import type { UiFeed } from "./feed.js";
 import type { UiLetters } from "./letters.js";
+import type { RowsNow } from "./row-now.js";
 import type { Controls, Presence, UiView } from "./model.js";
 import type { UiTheme } from "./theme.js";
 
@@ -56,6 +57,8 @@ export interface WorldPort {
   readonly chat: UiChat;
   readonly feed: UiFeed;
   readonly letters: UiLetters;
+  /** How pressed rows stand (ui/row-now.ts), for a menu drawn in the world's own page: one drawn above it has the words. */
+  readonly rowsNow?: RowsNow;
 }
 
 /** The direct carrier: a world's own controls, as a port. Exactly the port's members, and nothing else of the controls. */
@@ -90,6 +93,9 @@ export function portHere(controls: Controls): WorldPort {
     },
     get letters() {
       return controls.letters;
+    },
+    get rowsNow() {
+      return controls.rowsNow;
     },
   };
 }

@@ -16,6 +16,8 @@ import type { PersonLines } from "./person-lines.js";
 import { showsPictures } from "./picture.js";
 import { createProfiles, type Profiles } from "./profiles.js";
 import type { Controls, UiAction } from "./ui/model.js";
+import { rowHere } from "./ui/row-here.js";
+import type { RowHandle } from "./ui/row-now.js";
 import { guestHere, signInFirst, signInHere } from "./ui/sign-in-here.js";
 
 /** What follows and unfollows someone for the visitor (three.ts gives a world's; a visitor's own client gives its own). */
@@ -50,8 +52,8 @@ export interface Following {
   refresh(): void;
   /** Put someone at the head of the tab, as choosing them in the list does. */
   choose(pubkey: string): void;
-  /** Follow or unfollow someone, asking the visitor first where this place hasn't been let. Says what happened. */
-  press(pubkey: string, name: string, adding: boolean): void;
+  /** Follow or unfollow someone, asking the visitor first where this place hasn't been let. The row they pressed says how it stands and what happened, as long as it is `still` about that person. */
+  press(pubkey: string, name: string, adding: boolean, still?: () => boolean): void;
   profiles: Profiles;
 }
 
@@ -85,18 +87,27 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
   const nameOf = (pubkey: string) => profiles.get(pubkey)?.name || shortNpub(pubkey);
   const say = (text: string) => controls.say(text);
 
-  const press = (pubkey: string, name: string, adding: boolean) => {
-    const now = async (): Promise<string> => {
+  const press = (pubkey: string, name: string, adding: boolean, still?: () => boolean, row: RowHandle = rowHere(controls, undefined, still)) => {
+    /** Returns what happened, whole. `tell` hears only what the row in sight doesn't say itself. */
+    const now = async (tell?: (left: string) => void): Promise<string> => {
+      row.working(adding ? `Following ${name}…` : `Unfollowing ${name}…`);
       const done = await (adding ? f.people.follow(pubkey, name) : f.people.unfollow(pubkey, name));
       if (done.ok && adding) void profiles.fetch([pubkey], { fresh: true });
       refresh();
+      let left = done.said;
+      if (done.ok) left = row.done(adding ? `You follow ${name}.` : `You no longer follow ${name}.`, done.said);
+      else if (done.why === "unreachable") left = row.failed("Nothing was changed.", () => void now(say), done.said);
+      // Signed, and it may have got there after all: looked for anew, and then the row is as it is.
+      else if (done.why === "not-sent") left = row.unknown("Look before you try again.", () => void f.people.load(true).then(refresh), done.said);
+      // They said no, or closed it, or their sign-in address didn't: which of these isn't told, so none is said of it.
+      else row.clear();
+      tell?.(left);
       return done.said;
     };
-    const go = (): string | Promise<string> => (f.allowed() ? now() : f.ask(() => void now().then(say)));
+    const go = (tell?: (left: string) => void): string | Promise<string> => (f.allowed() ? now(tell) : f.ask(() => void now(say)));
     if (!f.pubkey() || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.", { more: "follows", then: (asked) => (asked && !f.allowed() ? FOLLOW_NOT_LET : go()) });
-    const said = go();
-    if (typeof said === "string") return say(said);
-    void said.then(say);
+    const said = go(say);
+    if (typeof said === "string") say(said);
   };
 
   /**
@@ -106,6 +117,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
   const byKey = async (typed?: string): Promise<void> => {
     const me = f.pubkey();
     if (!me || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.", { more: "follows", then: (asked) => (asked && !f.allowed() ? FOLLOW_NOT_LET : byKey(typed)) });
+    const row = rowHere(controls, undefined, () => true);
     let text = typed ?? "";
     const keyboard = opts.presenting?.() ? (opts.keyboard?.() ?? null) : null;
     if (typed !== undefined) {
@@ -123,7 +135,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
     if (key === me) return say("That is your own key.");
     chosen = key;
     await profiles.fetch([key], { fresh: true });
-    press(key, nameOf(key), true);
+    press(key, nameOf(key), true, undefined, row);
   };
 
   const refresh = () => {
@@ -214,7 +226,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
     if (chosen) {
       const them = chosen;
       const following = follows.includes(them);
-      add({ id: "following-toggle", icon: "check", on: () => following, label: following ? `Unfollow ${nameOf(them)}` : `Follow ${nameOf(them)}`, act: () => press(them, nameOf(them), !following) });
+      add({ id: "following-toggle", icon: "check", on: () => following, label: following ? `Unfollow ${nameOf(them)}` : `Follow ${nameOf(them)}`, act: () => press(them, nameOf(them), !following, () => chosen === them) });
       add(...(opts.more?.({ pubkey: them, name: nameOf(them) }) ?? []));
     }
     // Named people first, by name; then the rest, as their list has them.
