@@ -1,7 +1,8 @@
 /**
  * When the first-time hint for the menu on the wrist (`FIND_ARM_LINE`) is said in a headset: once no board has been read
  * for half a second (board-read.ts). In front of one all the while, it comes after half a minute all the same, by the board
- * and not over it: it is how the menu is found. Somebody who opens the menu first has found it, and never hears it. It
+ * and not over it: it is how the menu is found. Somebody who opens the menu first has found it, and never hears it. While a
+ * menu is open that came another way (the first-time note brings it up by itself), it waits until that is put away. It
  * follows the owner's rule for everything of this kind: "they should be there when the user needs them and gone when they
  * are not needed or might get in the way".
  *
@@ -17,7 +18,7 @@ export interface ArmHint {
    * read, and `busy` while another line is up, which the hint never takes the place of.
    */
   frame(now: number, reading: boolean, busy: boolean): boolean;
-  /** Out of the headset: the waiting begins again next time. */
+  /** Out of the headset, or a menu is open: the waiting begins again after. */
   away(): void;
   /** The menu was opened, or the hint said on another visit: nothing more to say. */
   stop(): void;

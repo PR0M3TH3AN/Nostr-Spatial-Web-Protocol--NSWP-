@@ -65,6 +65,8 @@ export interface SaidLine {
   object: THREE.Mesh;
   /** The words up now, or "" (for tests). */
   readonly showing: string;
+  /** Take this line away, if it is the one up: what it says is of no use any more. */
+  hush(line: string): void;
   /** Up now with the rest of its words behind More, not yet pressed: the console picks it then (`hit`). */
   readonly pressable: boolean;
   /** Whether a ray falls on the word More (only while `pressable`): the console's `pick` asks. */
@@ -247,6 +249,12 @@ export function createSaidLine(controls: Controls): SaidLine {
     object,
     get showing() {
       return words;
+    },
+    hush(line) {
+      if (words !== line) return;
+      words = "";
+      object.visible = false;
+      material.opacity = 0;
     },
     get pressable() {
       return !!more && !opened && !!words && object.visible;

@@ -40,6 +40,9 @@ comes half a second into the session instead of in its first frame.
 seconds. Now, while a board is being read, every line goes over its top edge at once (`packages/sdk/src/board-read.ts`). Nothing
 but the hint waits, and a line stays by a board for half a second after the eyes leave it, so a glance aside doesn't move it.
 
+**Not over an open menu** (24 December 2026, asked by the orchestrator): the first-time note brings the menu up by itself, which isn't finding it. The
+hint waits until that menu is put away, and goes if one opens while it is up. In Godot it waits, but a line already up stays its time.
+
 **Godot** keeps saying it at once (`engine-hands.ts`): the kit's script there isn't told what boards the world has.
 
 ## Done looks like

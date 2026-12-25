@@ -48,6 +48,9 @@ let armBar: number | undefined;
 export const sayArmBar = (wide: number | undefined): void => void (armBar = wide);
 let saidArm = false;
 let handsControls: Controls | undefined;
+/** Whether the menu is open, by what it says of itself; and how to stop hearing it. */
+let menuIsUp = false;
+let stopHearingMenu: (() => void) | undefined;
 
 /**
  * Keep how the visitor moves in a headset, with the rows in Moving that change it, for this world's controls. Called
@@ -57,6 +60,11 @@ export function meetHands(controls: Controls | undefined, arrivedIntense = false
   keeper?.dispose();
   starts.clear();
   handsControls = controls;
+  stopHearingMenu?.();
+  menuIsUp = false;
+  stopHearingMenu = controls?.onSignal((name) => {
+    if (name === "menuOpen" || name === "menuClose") menuIsUp = name === "menuOpen";
+  });
   // The first-time note ("you move smoothly; steps are a press away") is shown in the headset's console, the first
   // time they are in a headset. So it is shown once an engine shows that it draws the console (`askHowTheyMove`,
   // called from engine-console.ts), and never by a world whose engine draws none: there nobody could press it. Such
@@ -207,9 +215,9 @@ export function hands(input: string): string {
   return JSON.stringify(answer);
 }
 
-/** The first time grips are given in a headset: once ever, how to find the menu. */
+/** The first time grips are given in a headset and no menu is open: once ever, how to find it. */
 function tellOfArm(): void {
-  if (saidArm || !handsControls) return;
+  if (saidArm || menuIsUp || !handsControls) return;
   saidArm = true;
   try {
     if (localStorage.getItem(FOUND_ARM)) return;

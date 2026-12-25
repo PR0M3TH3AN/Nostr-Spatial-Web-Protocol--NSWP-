@@ -333,5 +333,18 @@ describe("the menu on the arm, for an engine that gives its grips", () => {
     ask([pad("left", -1)]);
     expect(lines).toEqual([FIND_ARM_LINE]);
   });
+
+  it("waits with that while the menu is open", () => {
+    const controls = createControls({ title: "A world" });
+    const lines: string[] = [];
+    controls.onSay((text) => void lines.push(text));
+    meetHands(controls);
+    controls.signal("menuOpen");
+    ask([pad("left", -1)]);
+    expect(lines).toEqual([]);
+    controls.signal("menuClose");
+    ask([pad("left", -1)]);
+    expect(lines).toEqual([FIND_ARM_LINE]);
+  });
 });
 
