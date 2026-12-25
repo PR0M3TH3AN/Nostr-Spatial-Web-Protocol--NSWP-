@@ -41,7 +41,9 @@ const query = async (urls: string[], filter: Filter | Filter[]) => {
   return { relays: Object.fromEntries(urls.map((u) => [u, quiet ? "timeout" : "eose"])), events: quiet ? [] : [...account.db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !account.hide(slotOf(e), f)) };
 };
 const publish = async (urls: string[], e: NostrEvent) => { if (net.send && (e.kind === 1 || e.kind === 5)) return { relays: Object.fromEntries(urls.map((u) => [u, net.send!(u, e) ?? "timeout"])) }; account.db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }; };
-vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), worldSigner: () => signer, refusedForNow: () => account.slow }));
+/** How BitLogin's screen comes up out of a headset; straight away where a test says nothing else. */
+export const aside: { way?: (c: unknown, put: () => { shown: boolean; gone: Promise<void> }) => { shown: boolean; gone: Promise<void> } } = {};
+vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), outOfVr: (c: unknown, put: () => { shown: boolean; gone: Promise<void> }) => (aside.way ? aside.way(c, put) : put()), worldSigner: () => signer, refusedForNow: () => account.slow }));
 vi.mock("@nswp/core", async (real) => ({ ...(await real<object>()), queryRelays: (...a: [string[], Filter]) => query(...a), publishEvent: (...a: [string[], NostrEvent]) => publish(...a) }));
 
 /** Whatever the panel asks of a part that plays no role here: nothing there, and calling it does nothing. */

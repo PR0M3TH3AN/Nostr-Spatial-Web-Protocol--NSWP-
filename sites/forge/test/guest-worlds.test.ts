@@ -184,7 +184,7 @@ test("not now makes it a quiet row, a later world asks again; deleting asks firs
   expect(page.label("fg-bring-drop")).toBe("Delete Island from this device…");
   await page.press("fg-bring-drop");
   expect(page.label("fg-bring-ask")).toBe("Delete Island from this device? Signed out, Deleted worlds can bring it back.");
-  expect(page.label("fg-back")).toBe("Keep it");
+  expect(page.label("fg-keep-it")).toBe("Keep it");
   await page.press("fg-bring-sure");
   // The one they want to keep still stands there, ready to be saved.
   expect(await page.until(() => tiles(page).join() === "Harbor" && page.label("fg-bring-yes") === "Save 1 world to your account")).toBe(true);
@@ -205,8 +205,8 @@ test("two are left out: the question and the button name those two, and only the
   expect(page.label("fg-bring-drop")).toBe("Delete the 2 left out from this device…");
   await page.press("fg-bring-drop");
   expect(page.label("fg-bring-ask")).toBe("Delete Orchard, Island from this device? Signed out, Deleted worlds can bring them back.");
-  expect([page.label("fg-back"), page.label("fg-bring-sure")]).toEqual(["Keep them", "Delete 2 worlds"]);
-  await page.press("fg-back");
+  expect([page.label("fg-keep-it"), page.label("fg-bring-sure")]).toEqual(["Keep them", "Delete 2 worlds"]);
+  await page.press("fg-keep-it");
   expect([page.label("fg-before-0"), page.label("fg-before-2")]).toEqual(["Orchard · left out", "Island · left out"]);
   await page.press("fg-bring-drop");
   await page.press("fg-bring-sure");

@@ -70,9 +70,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   Not yet tried on a Quest.
 - **The Forge: a published world can be taken down.** "Take it down…" stands at every published world in My Worlds, in "My published
   worlds", and in the question before a world is deleted. BitLogin is asked once for every time it was published. Then the Forge asks each
-  relay what it still has and says only that: "Island is taken down.", or how many places haven't answered yet. Those are sent the
-  same deletion again when the Forge opens, for a week. If the public one is the last copy, it is saved to My Worlds first. Publishing
-  again gives a new link; the old one stays closed. A world with a door stays open. Copies that others made stay, and so do the files
+  relay what it still has and says only that: "Island is taken down.", or how many places still keep it. Those, and any that
+  gave no answer, are sent the same deletion again when the Forge opens, for a week. If an earlier version turns up later, it says so. If the public one is the last copy, it is saved to My Worlds first. Publishing
+  again gives a new link; the old one stays closed. At every question in My Worlds "Keep it" now stands last, under the question. A world with a door stays open. Copies that others made stay, and so do the files
   of a large world. Tried in a made-up headset, not yet on a Quest.
 
 ## 0.183.0

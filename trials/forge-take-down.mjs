@@ -145,6 +145,11 @@ async function visit(what, browser) {
     await picture("the-world");
     await press("fg-down-world");
     check(name("the question"), await until(() => label("fg-down-ask"), (l) => l === QUESTION) === QUESTION, await rows());
+    if (!xr) {
+      const order = await panel.evaluate((el) => { const all = [...(el.shadowRoot ?? el).querySelectorAll("p,button")], top = (says) => all.find((e) => e.textContent.trim().startsWith(says))?.getBoundingClientRect().top; return [top("Take Island down?"), top("Take it down"), top("Keep it")]; });
+      check(name("the question stands first, then its yes, then the way back"), order.every(Number.isFinite) && order[0] < order[1] && order[1] < order[2], order);
+    }
+    check(name("nothing else is said over it"), !await note(), await note());
     await picture("the-question");
 
     // No at BitLogin.
@@ -154,6 +159,10 @@ async function visit(what, browser) {
     check(name("and nothing was sent"), [...relays.values()].every((r) => !r.dels.length));
     if (what === "aside") { check(name("out of VR for BitLogin"), await ev(() => window.__nswpTest.state.xr !== "presenting")); await island(); }
     await picture("after-no");
+    await press("fg-delete");
+    check(name("deleting it asks about the public one too"), (await until(() => label("fg-delete-ask"), (l) => l.endsWith("Take it down too?"))).endsWith("Island is still public. Take it down too?"), await rows());
+    await picture("deleting-it");
+    await press("fg-keep-it");
     await press("fg-down-world");
     await until(() => label("fg-down-yes"));
 
@@ -163,8 +172,8 @@ async function visit(what, browser) {
     const before = questions.length;
     await press("fg-down-yes");
     await answer("bitlogin-asks-yes");
-    const two = "The link no longer opens Island. 2 places that keep it haven't answered yet, so other apps may still show it.";
-    check(name("two places haven't answered"), await until(() => label("fg-down-told"), Boolean, 40000) === two, [await rows(), await note()]);
+    const two = "The link no longer opens Island. 2 places still keep it, so other apps may still show it.";
+    check(name("two places still keep it"), await until(() => label("fg-down-told"), Boolean, 40000) === two, [await rows(), await note()]);
     check(name("one question for all five"), questions.length === before + 1 && questions.at(-1).kind === 5 && posts.every((p) => questions.at(-1).tags.some((t) => t[0] === "e" && t[1] === p.id)), questions);
     check(name("gone where it was deleted"), at(0).posts.size === 0 && at(1).posts.size === 5);
     if (what === "aside") await island();
@@ -181,7 +190,7 @@ async function visit(what, browser) {
     if (xr) await ev(() => window.__xr.activeSession?.end?.()).catch(() => {});
     await go("/");
     await island();
-    check(name("it goes on by itself, one is left"), (await until(() => label("fg-down-told"), (l) => l.includes(" 1 place "), 30000)).includes(" 1 place that keeps it hasn't answered yet") && at(2).posts.size === 0, await rows());
+    check(name("it goes on by itself, one is left"), (await until(() => label("fg-down-told"), (l) => l.includes(" 1 place "), 30000)).includes(" 1 place still keeps it, so") && at(2).posts.size === 0, await rows());
     at(1).keeps = false;
     await press("fg-down-again");
     check(name("all gone"), await until(note, (s) => s === "Island is taken down.") === "Island is taken down.", await note());
