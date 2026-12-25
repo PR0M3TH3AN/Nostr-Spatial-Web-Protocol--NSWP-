@@ -28,6 +28,7 @@ import { pinchTaken } from "./pinch-taken.js";
 import * as THREE from "three";
 import { FADE_S, Locomotion, NO_PAD, readPad, type Comfort, type Handedness, type HeldPad, type PadLike, type PadState, isIntense } from "./actions.js";
 import { createAlloy, type Alloy } from "./alloy.js";
+import { createHeldClear } from "./held-clear.js";
 import { heldHand, wantsHeldHands, type HeldModel } from "./held-hands.js";
 import { MeshBuilder } from "./mesh.js";
 import { turnVisitor } from "./turn.js";
@@ -537,6 +538,8 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   const handSamples = new Map<number, HandSample[]>();
   let lastThrow: { slot: number; thrown: HandThrow } | null = null;
   /** Things thrown, in the air: their way and speed, their spin, and the floor they come to rest on. */
+  // What a hand picked up is faint while it is before a card or a key (held-clear.ts).
+  const heldClear = createHeldClear({ renderer, camera });
   const flying: { object: THREE.Object3D; velocity: THREE.Vector3; spin: THREE.Vector3; floor: number; t: number }[] = [];
   const spun = new THREE.Quaternion();
   const spinAxis = new THREE.Vector3();
@@ -1055,6 +1058,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
         r.object.quaternion.slerpQuaternions(r.fromQ, r.toQ, k);
         if (r.t === 1) returning.splice(i, 1);
       }
+      heldClear.tend(dt, [...held.values()].map((h) => h.thing.object));
     });
   };
 

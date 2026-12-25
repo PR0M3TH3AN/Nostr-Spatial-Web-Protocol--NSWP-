@@ -20,6 +20,7 @@ import { heldModelOn, type HeldModel } from "./held-hands.js";
 import { createRoomSay } from "./room-say.js";
 import { createHeldTag } from "./held-tag.js";
 import { clearParts, HELD_HOLD, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
+import { createHeldClear } from "./held-clear.js";
 import { drawnOver } from "./held-over.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
@@ -1076,6 +1077,8 @@ export function createPresence(d: PresenceOptions): Presence {
   /** The last hold asked for, so the next waits its turn. */
   let holdTurn: Promise<unknown> = Promise.resolve();
   let mineModel: THREE.Object3D | null = null;
+  // Faint while it is before a card or a key (held-clear.ts).
+  const heldClear = createHeldClear(d);
   /** The hash the held model was made from, for a trial (`heldDrawn`). */
   let mineSha = "";
   let mineTints: Record<string, string> = {};
@@ -1289,6 +1292,9 @@ export function createPresence(d: PresenceOptions): Presence {
     // The thumb on B or Y (xr-standard's sixth button), touched or pressed.
     const upper = source?.gamepad?.buttons[5];
     heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
+    // Nor does its tag cover what is read through it.
+    const thing = heldThing();
+    if (thing && heldClear.faint(thing)) heldTag.group.visible = false;
   };
   /** What the visitor holds, drawn again in their hand: its files may have come since it was drawn as a box. */
   const redrawMine = async (item: string) => {
@@ -2899,6 +2905,7 @@ export function createPresence(d: PresenceOptions): Presence {
       tendMusic(dt);
       if (d.renderer.xr.isPresenting) tendSwap();
       placeMine(dt);
+      heldClear.tend(dt, [heldThing()]);
       // A tracked hand's grip, read from the frame being drawn; and how closed each hand is, said to the room.
       if (d.renderer.xr.isPresenting) {
         ownGrips.tend();

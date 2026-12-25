@@ -103,6 +103,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
 - **145. The guide's answers light up under your hand** (one minute; live since kit 0.181.0): in the Tour, talk to
   the guide and point at the answers. See 145 below.
+- **156. What you hold never covers a card** (one minute; once a kit release has it): hold the dart blaster in front of a panel, and read
+  the panel through it. See 156 below.
 - **143. A comment from a world to your agents** (three minutes; live since kit 0.181.0): mark a spot in the Gallery, say what it is about, send
   it, and find it waiting in BitAgents. See 143 below.
 - **147. The Forge: say a comment, and send it to an agent** (four minutes; live since 2026-12-24, Forge d290ada8): hold A or X, say what
@@ -2909,6 +2911,19 @@ it after that, with BitPortal's own next release. Tried only on a computer so fa
    - **Right:** that one is said. A press just beside an answer says nothing: an answer can't be taken back.
 
 **Say:** whether you still had to look for a button anywhere, and where.
+
+## 156. What you hold never covers a card (one minute; once a kit release has it)
+
+You asked that nothing in your hand ever hides a card or a key. Tried only on a computer so far.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Grove, and enter VR. Take the dart blaster from your Bag.
+
+1. Open a panel and move the hand with the blaster in front of it, so that it covers some of the words.
+   - **Right:** the blaster turns faint at once and you can read the words through it. It doesn't flicker.
+2. Move the hand to the side.
+   - **Right:** the blaster is solid again, and it never left your hand.
+
+**Say:** whether you could read everything, and whether it was too faint or not faint enough.
 
 ## 146. A door opens right after you arrive (one minute; live since 2026-12-24, kit 0.181.0)
 

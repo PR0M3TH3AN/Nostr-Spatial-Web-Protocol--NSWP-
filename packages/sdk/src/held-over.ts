@@ -59,6 +59,8 @@ const trueDepthAgain = (copy: THREE.Material): THREE.Material => {
  * copy of its own; points, lines and sprites are left as they are.
  */
 export function drawnOver(root: THREE.Object3D, drawOver: boolean): void {
+  // Faint just now: what is asked is of the materials under that. `drawnFaint` is asked again each frame.
+  heldSolidAgain(root);
   // One copy for each material, however many of its meshes share it.
   const copies = new Map<THREE.Material, THREE.Material>();
   const made = (m: THREE.Material): THREE.Material => copies.get(m) ?? copies.set(m, heldOverCopy(m)).get(m)!;
@@ -72,5 +74,70 @@ export function drawnOver(root: THREE.Object3D, drawOver: boolean): void {
     const now = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     if (now.every((m) => madeFrom.has(m) === drawOver || (drawOver && (m as THREE.RawShaderMaterial).isRawShaderMaterial))) return;
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
+  });
+}
+
+type HeldPart = THREE.Object3D & { material: THREE.Material | THREE.Material[] };
+type Faint = { copies: Map<THREE.Material, THREE.Material>; under: Map<HeldPart, THREE.Material | THREE.Material[]> };
+/** What is held and has been faint, by its root: its see-through copies, and what each part is drawn with otherwise. */
+const heldFaints = new WeakMap<THREE.Object3D, Faint>();
+
+const heldFaintCopy = (from: THREE.Material): THREE.Material => {
+  const copy = from.clone() as THREE.Material & Record<string, unknown>;
+  const was = from as THREE.Material & Record<string, unknown>;
+  copy.onBeforeCompile = from.onBeforeCompile.bind(from);
+  copy.customProgramCacheKey = from.customProgramCacheKey.bind(from);
+  // Its colours are the same objects, so a tint changed meanwhile is both's.
+  for (const k of Object.keys(was)) if ((was[k] as THREE.Color | null)?.isColor || k === "uniforms") copy[k] = was[k];
+  copy.depthWrite = false;
+  if ((from as THREE.MeshPhysicalMaterial).transmission) (copy as unknown as THREE.MeshPhysicalMaterial).transmission = 0;
+  if (from.transparent) {
+    // See-through by its own opacity. A shader of its own may know none: left out for as long.
+    if ((from as THREE.ShaderMaterial).isShaderMaterial) copy.visible = false;
+  } else {
+    // By a share of the blend, not of the material: every shader has it, a world's own too.
+    copy.transparent = true;
+    copy.blending = THREE.CustomBlending;
+    copy.blendSrc = THREE.ConstantAlphaFactor;
+    copy.blendDst = THREE.OneMinusConstantAlphaFactor;
+  }
+  return copy;
+};
+
+function heldSolidAgain(root: THREE.Object3D): void {
+  const f = heldFaints.get(root);
+  if (!f?.under.size) return;
+  // Not where something else was put there meanwhile.
+  const ours = new Set(f.copies.values());
+  for (const [part, m] of f.under) if ([part.material].flat().every((x) => ours.has(x))) part.material = m;
+  f.under.clear();
+}
+
+/**
+ * Draw a held thing at this share of itself, 0 to 1, so that what is behind it can be read; 1 is as it was. Over the world
+ * or at true depth, as it is. Asked each frame it is less than 1, after `drawnOver`. Its copies are kept for the next time:
+ * `null` lets them go.
+ */
+export function drawnFaint(root: THREE.Object3D, share: number | null): void {
+  heldSolidAgain(root);
+  const f = heldFaints.get(root) ?? { copies: new Map(), under: new Map() };
+  if (share === null) {
+    for (const copy of f.copies.values()) copy.dispose();
+    heldFaints.delete(root);
+    return;
+  }
+  if (share >= 1) return;
+  heldFaints.set(root, f);
+  const one = (m: THREE.Material): THREE.Material => {
+    const copy = f.copies.get(m) ?? f.copies.set(m, heldFaintCopy(m)).get(m)!;
+    if (m.transparent) copy.opacity = m.opacity * share;
+    else copy.blendAlpha = share;
+    return copy;
+  };
+  root.traverse((o) => {
+    const part = o as HeldPart;
+    if (!part.material) return;
+    f.under.set(part, part.material);
+    part.material = Array.isArray(part.material) ? part.material.map(one) : one(part.material);
   });
 }
