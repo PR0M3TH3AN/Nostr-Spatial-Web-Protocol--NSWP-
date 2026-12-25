@@ -7,6 +7,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: on a 640 m map a stroke works out only the river and pond beds it reaches** (`sites/forge/src/voxel/basins.ts`, `field.ts`). It used to go through every bed
   of the map again. A stroke across a stream also makes the beds below it again, and nothing else. On maps of every size each point of a bed asks
   a brush for its shape once instead of twice. The beds are the same to the last bit.
+- **Forge: worlds with smoothed cave walls and ceilings can be read** (format 24). No tool makes such a stroke yet; that comes at least one release
+  later, so nobody is given a world their page can't open.
 - **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
   of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
   memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out
