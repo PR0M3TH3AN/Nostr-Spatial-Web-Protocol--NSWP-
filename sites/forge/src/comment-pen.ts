@@ -156,8 +156,26 @@ export class CommentPen {
   /** An unsaved world has no name to keep comments under: its place goes along with it through its versions. */
   private trail?: Notebook;
   private noteVersion() {
+    const { f } = this;
+    if (f.root) this.following()?.seen(f.root);
+  }
+  private following() {
     const { trail, f } = this;
-    if (trail && !trail.empty && f.root && f.prefix === this.trailPrefix && f.reviewWorld() === null) trail.seen(f.root);
+    return trail && !trail.empty && f.prefix === this.trailPrefix && f.reviewWorld() === null ? trail : undefined;
+  }
+  /** This version is about to be written down. The comments are found by it from then on, however the page ends. */
+  becomes(root: string) { this.following()?.remember(root); }
+  /**
+   * An older Forge noted the versions of an unsaved drawing only while its comments were open, or when the page closed in peace.
+   * What was left behind is found by the drawings this browser keeps: one of them led to the one that is open.
+   */
+  private async findOlder(book: Notebook) {
+    if (!book.astray) return;
+    const from = await this.f.cameFrom().catch(() => []), shown = this.selected?.id;
+    if (this.book !== book || !book.cameFrom(from)) return;
+    if (shown) this.index = book.saved.findIndex((c) => c.id === shown);
+    this.redraw();
+    this.refresh();
   }
   private trailPrefix = "";
   /** Another world is about to be opened in this page. */
@@ -354,6 +372,7 @@ export class CommentPen {
       // Asks for nothing yet. It only finds out who could listen, so that the first hold is heard.
       if (f.inXR) this.listen();
       this.straight.look();
+      void this.findOlder(book);
       if (book.unread) this.say("Some older comments here can't be read. They are left as they are.");
     });
   }
