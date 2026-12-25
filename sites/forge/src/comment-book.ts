@@ -138,6 +138,8 @@ export class Notebook {
       return [];
     }
   }
+  /** Whether this world has been that version. */
+  was(root: string | null) { return !!root && this.known.has(root); }
   /** An unsaved world is now this version: its comments are found again by it. */
   seen(root: string) {
     this.root = root;

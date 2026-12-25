@@ -127,6 +127,29 @@ it("a comment goes only at a press: not when it is written, chosen for, or the l
   expect(l.sent.map(([to]) => to)).toEqual([handle("Worlds")]);
 });
 
+it("a drawing that is saved for the first time stays open with its comment", async () => {
+  const l = made(), t = await panel(l), off = vi.spyOn(t.f, "setMode");
+  // Begun in a drawing nobody saved.
+  t.f.reviewWorld = (() => null) as never;
+  t.pen.close();
+  t.pen.open();
+  await later();
+  await t.write("Make the porch wider.");
+  await t.press("step-save");
+  await t.write("And a lamp.");
+  await t.press("step-save");
+  const shown = t.pen.selected!.id;
+  t.f.reviewWorld = () => world;
+  t.pen.update();
+  expect([off.mock.calls.length, t.pen.enabled, t.pen.selected?.id, t.pen.book!.world, t.pen.book!.saved.length]).toEqual([0, true, shown, world, 2]);
+  await t.press("to-agent");
+  expect(l.sent[0]![1]).toMatchObject({ id: shown, text: "And a lamp." });
+  // Another world: that closes it, as ever.
+  t.f.reviewWorld = () => "c".repeat(24);
+  t.pen.update();
+  expect(off).toHaveBeenCalledWith("off");
+});
+
 it("B sends only to the one it named", async () => {
   const l = made(), t = await panel(l);
   await t.write("Make the porch wider.");

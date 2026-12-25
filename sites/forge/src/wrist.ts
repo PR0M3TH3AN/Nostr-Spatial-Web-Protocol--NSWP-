@@ -264,6 +264,11 @@ export class Wrist {
   /** Somebody builds here: the wrist has opened on Stop, and on nothing else until they ask for their tools. */
   private asked = false;
   private get stopFirst() { const { guest } = this.f; return this.asked && this.f.inXR && !!guest && (guest.building || guest.halted); }
+  /**
+   * A row of whoever builds here. It belongs to no panel: in a headset `show` says where it stands, on the first page, beside the
+   * comments and, while somebody builds, before everything else. At a desk it is the comments' own.
+   */
+  agent(row: UiAction): UiAction { return { ...row, section: "forge", hidden: () => (!this.f.inXR && this.f.panel !== "comments") || !!row.hidden?.() }; }
   /** Everything else again, though somebody builds. */
   tools() { this.asked = false; this.home(); }
   /** The wrist is being opened. */

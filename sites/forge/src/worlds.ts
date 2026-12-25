@@ -539,7 +539,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const got = await hereOf(row);
     if (!still() || (got !== "whole" && got !== "newer" && !row.event)) return;
     // An agent was building in it when the page closed: they come back to its work, not to an empty map.
-    if (got === "whole" && f.guest?.waitsIn(row.root, row.world)) return void resume(row.root);
+    if (got === "whole" && f.guest?.waitsIn(row.root, row.world)) {
+      // The account's list may still be on its way, and nothing opens beside that. If it can't be opened, it is offered.
+      if (await whenFree(free, still, () => false, 100)) await resume(row.root);
+      if (!still()) return;
+    }
     suggested = row;
     fromNewer = got === "newer" ? "there" : undefined;
     c.add();

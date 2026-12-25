@@ -53,6 +53,26 @@ describe("the invitation", () => {
     await settle();
     expect(h.got().find((o) => o.commands)?.place).toEqual({ x: 1, y: 7.5, z: 2 });
   });
+  it("an answer too long for one message is a no in words, and never silence", async () => {
+    const t = await seated(), long = { ok: true, pieces: Array.from({ length: 3000 }, (_, n) => ({ piece: "0a1b2c3d-" + n, text: "Ä".repeat(20) })) };
+    t.answers(async () => long);
+    await t.h.put({ id: "l1", call: "look", input: { x: 0, z: 0, within: 500 } });
+    await settle();
+    expect(t.h.last()).toEqual({ id: "l1", ok: false, error: "too-much", words: "That is too much for one look. Look at a smaller place." });
+    // Built is built: it isn't told that nothing was done, and the same id builds nothing twice.
+    await t.h.put({ id: "l2", call: "build", input: build });
+    await settle();
+    expect(t.h.last()).toMatchObject({ id: "l2", ok: true, result: { done: true } });
+    const n = t.ran.length;
+    await t.h.put({ id: "l2", call: "build", input: build });
+    await settle();
+    expect(t.ran).toHaveLength(n);
+    // As much as just fits goes out whole.
+    t.answers(async () => ({ ok: true, text: "x".repeat(64_900) }));
+    await t.h.put({ id: "l3", call: "look", input: { x: 0, z: 0 } });
+    await settle();
+    expect(t.h.last()).toMatchObject({ id: "l3", ok: true });
+  });
   it("offers what the page can do and nothing that saves, publishes, deletes or opens", () => {
     expect(offered.map((c) => c.name)).toEqual([...commands.map((c) => c.name), "say"]);
     expect(offered.map((c) => c.name).join(" ")).not.toMatch(/save|publish|delete|open/);

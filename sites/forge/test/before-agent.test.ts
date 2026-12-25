@@ -3,7 +3,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { memory } from "./device-memory.js";
 import { largeStore } from "./device-large.js";
-import { account, open, pubkey } from "./worlds-page.js";
+import { account, open, pubkey, signer } from "./worlds-page.js";
 
 const small = memory(), large = largeStore();
 vi.stubGlobal("localStorage", small.store);
@@ -127,3 +127,19 @@ test("the page opens again: the world with what was built comes by itself, any o
     expect(page.root()).toBe(root);
   }
 }, 60_000);
+
+test("it opens also where the account's list takes longer than the page", async () => {
+  const mine = "forge:user:" + pubkey + ":", recipe = drawing(3), root = await stateRoot(recipe);
+  small.raw.set(mine + root, recipeText(recipe));
+  small.raw.set(mine + "last", root);
+  const page = await open(newRecipe(1), false, true), find = signer.find;
+  let come = () => {};
+  const list = new Promise<void>((r) => (come = r));
+  signer.find = async (slot: string) => { await list; return find(slot); };
+  page.f.guest = { waitsIn: (r: string) => r === root, opened() {}, leaving() {} };
+  await new Promise((r) => setTimeout(r, 2500));
+  expect(page.root()).not.toBe(root);
+  come();
+  expect(await page.until(() => page.root() === root)).toBe(true);
+  expect(page.said).not.toContain("Please wait for My Worlds.");
+}, 30_000);

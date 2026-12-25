@@ -181,10 +181,11 @@ it("the way back out of the color editor stands above its rows, below the wrist'
 it("while an agent builds it opens on Stop, whatever was open last, and on nothing else until they ask for their tools", () => {
   const { editor, wrist, press, ids } = menu(), guest = { building: true, halted: false };
   Object.assign(editor, { guest });
-  const agent = wrist.rows({ id: "fg-agent-stop", section: "forge", label: "Stop", act() {} }), stop = () => !agent[0]!.hidden?.();
+  const agent = wrist.rows(wrist.agent({ id: "fg-agent-stop", section: "comments", label: "Stop", act() {} })), stop = () => !agent[0]!.hidden?.();
   press("fg-tab-terrain");
   expect(ids()).toContain("forge-add");
   wrist.opens();
+  expect(editor.panel).toBe("terrain");
   expect([ids(), stop(), wrist.focused, wrist.workspace()]).toEqual([["fg-wrist-tools"], true, true, undefined]);
   // Stopped: what comes after it stands in the same place.
   Object.assign(guest, { building: false, halted: true });
@@ -203,4 +204,9 @@ it("while an agent builds it opens on Stop, whatever was open last, and on nothi
   guest.building = guest.halted = false;
   wrist.opens();
   expect(ids()).toEqual(["fg-explore"]);
+  // At a desk it stands with the comments.
+  editor.exploring = editor.inXR = false;
+  expect(stop()).toBe(false);
+  editor.panel = "comments";
+  expect(stop()).toBe(true);
 });

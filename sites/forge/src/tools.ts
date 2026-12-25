@@ -1198,7 +1198,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     saves: () => f.saveState(), save: () => f.saveNow(), say: (words) => c.say(words), refresh: () => c.add(),
     heard: (comment, name) => f.pen.straight.arrived(comment, name),
   });
-  f.guest.rows(add);
+  f.guest.rows((row) => actions.push(f.wrist.agent(row)));
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
     () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
     () => c.run("messages-setup"));

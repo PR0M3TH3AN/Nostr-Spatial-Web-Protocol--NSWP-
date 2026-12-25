@@ -403,8 +403,19 @@ export class CommentPen {
       f.panel === "comments"
     );
   }
+  /** The drawing was saved for the first time while its comments are open: it is still the same one, and so is what is shown. */
+  private named(): boolean {
+    const { book, f, active, finishing } = this, shown = this.selected?.id;
+    if (!book || book.world !== null || f.reviewWorld() === null || f.prefix !== this.prefix || f.panel !== "comments" || f.playing || active || finishing || !book.was(f.root)) return false;
+    if (!f.ready) return true;
+    this.open();
+    if (!this.current()) return false;
+    this.show(this.book!.saved.findIndex((c) => c.id === shown));
+    this.refresh();
+    return true;
+  }
   update() {
-    if (!this.current()) {
+    if (!this.current() && !this.named()) {
       this.f.setMode("off");
       this.refresh();
       return;

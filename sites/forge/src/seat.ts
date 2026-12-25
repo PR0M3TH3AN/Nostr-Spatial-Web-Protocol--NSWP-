@@ -59,6 +59,12 @@ const refusals = {
   closed: "The person has closed the world.", gone: "The person was away for too long.", paused: "Paused by the person. Wait for resumed.",
   unsure: "The page was opened again meanwhile, and this may have been carried out before. Look before you send it anew.", again: "This id was used for another command. Choose a new one.",
 } as const;
+/** One sealed message holds 65,535 bytes, its id and the marks round the answer among them. */
+const HOLDS = 65_000;
+/** An answer too long for one message would never go out, and whoever asked would wait for nothing. */
+const fitting = (a: object, did: boolean): object => new TextEncoder().encode(JSON.stringify(a)).length <= HOLDS ? a
+  : did ? { ok: true, result: { done: true, words: "It was done, but the answer is too long for one message. Look at the place to see it." } }
+  : { ok: false, error: "too-much", words: "That is too much for one look. Look at a smaller place." };
 const no = (error: keyof typeof refusals) => ({ ok: false, error, words: refusals[error] });
 
 export class Seat {
@@ -207,7 +213,8 @@ export class Seat {
       this.keep();
     }
     this.working++;
-    const a = await this.done(id, call, input).finally(() => { this.working--; this.heard = this.now(); });
+    const got = await this.done(id, call, input).finally(() => { this.working--; this.heard = this.now(); });
+    const a = fitting(got, numbered.has(call) && "ok" in got && got.ok === true && !("try" in input && input.try));
     if ("busy" in a) {
       // Nothing was tried, so it may come again under the same id.
       this.answers.delete(id);

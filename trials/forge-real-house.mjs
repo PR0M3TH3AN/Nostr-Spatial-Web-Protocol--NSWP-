@@ -99,7 +99,12 @@ export async function startRealPage({ relay, text = "Put a small house here, wit
       comment: sent[0].comment, errors, said: () => at.said,
       world: { state: () => at.state, page: { ground: (a, b) => { if (a !== x || b !== z) throw Error("Only at the comment's own place."); return ground; }, recipe: () => at.recipe } },
       /** Their next words, by the same press as theirs. */
-      words: async (more) => { await ev(() => window.__nswpTest.controls.run("fg-tab-comments")); await say(more); await press("fg-comment-to-agent"); },
+      words: async (more) => {
+        // Answer where something is asked. Else the pen, which lies behind Stop once the wrist was opened.
+        if (await row("fg-agent-answer")) await press("fg-agent-answer");
+        else { if (await row("fg-wrist-tools")) await press("fg-wrist-tools"); await ev(() => window.__nswpTest.controls.run("fg-tab-comments")); }
+        await say(more); await press("fg-comment-to-agent");
+      },
       picture, wrist,
       async close() {
         over = true;

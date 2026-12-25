@@ -182,7 +182,7 @@ async function visit(mode, browser) {
     await press("comment-to-agent");
     await says("comment-let-in", "Let Claude build here", "where Send stood they can let it build");
     const said = await rows(), about = said.filter(([i]) => i.startsWith("comment-let-in")).flatMap(([i, l, d]) => (i === "comment-let-in" ? [d] : [l])).join(" ");
-    check(name("it says what a plain comment does"), said.some(([, l]) => l === "Sent to Claude.") && said.some(([, l]) => l === "It can answer, but not build."), said);
+    check(name("it says what a plain comment does"), said.some(([, l]) => /^(On its way|Sent) to Claude\.$/.test(l)) && said.some(([, l]) => l === "It can answer, but not build."), said);
     check(name("and what the yes is to"), /^In .* only, for one hour\. It can also change or remove what's there\. .* is kept as it is now, so you can go back\. Claude can't save or publish\.$/.test(about), about);
     check(name("a plain comment has no invitation"), sent.length === 1 && !sent[0].build, sent);
     await wrist("let-it-build");
