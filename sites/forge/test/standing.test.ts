@@ -12,7 +12,7 @@ test.each<[string, Partial<Standing>, string, string[]]>([
   ["being saved", { going: true, saved: part }, "On its way", []],
   ["saved", { saved: all }, "In your account", []],
   ["drawn on since", { saved: part }, "In your account as of 21:04, the rest in this browser", ["save"]],
-  ["drawn on since another day", { saved: { at: at(21, 4, 24), all: false } }, "In your account as of 24 December 21:04, the rest in this browser", ["save"]],
+  ["drawn on since another day", { saved: { at: at(21, 4, 24), all: false } }, "In your account as of 21:04 on 24 December, the rest in this browser", ["save"]],
   ["saved, but BitRelay lacks it", { saved: all, bitrelay: {} }, "In your account", []],
   ["newer elsewhere", { saved: part, newer: true }, "Newer on another device", ["open-newer", "keep-own"]],
   ["not kept", { kept: false, keptAt: at(20, 51), saved: part }, "Not kept since 20:51. What you built before is safe.", ["download", "save"]],
@@ -33,6 +33,8 @@ test("a world with nothing in it has no name of its own yet", () => {
 test("lost work is said before anything else, and never that something is safe that isn't", () => {
   for (const more of [{ newer: true }, { going: true }, { saved: all }, { maker: "Ada" }, { account: false }]) expect(say({ kept: false, ...more })).toMatchObject({ line: "Not kept.", warn: true });
   expect(JSON.stringify(say({ kept: false }))).not.toContain("What you built before is safe");
+  expect(say({ kept: false }).more).toBe("This device couldn't keep your last changes. Leave this page open, and download a copy to be safe.");
+  expect(say({ kept: false, inXR: true }).more).toBe("This device couldn't keep your last changes. Leave this page open.");
 });
 
 test("it says \"in your account\" only of what is there", () => {
@@ -44,6 +46,13 @@ test("what BitRelay lacks is said on a press, with its own words where it is ful
   expect(say({ saved: all, bitrelay: { full: "Your BitRelay storage is full." } }).more).toBe("Your BitRelay storage is full.");
 });
 
+test("the day stands after the time in every sentence", () => {
+  const old = { at: at(21, 4, 24), all: true };
+  expect(say({ saved: old }).more).toBe("Saved at 21:04 on 24 December. Your other devices can open it.");
+  expect(say({ saved: { ...old, all: false } }).more).toBe("Your other devices open it as it was at 21:04 on 24 December.");
+  expect(say({ kept: false, keptAt: at(20, 51, 30) }).line).toBe("Not kept since 20:51 on 30 December. What you built before is safe.");
+});
+
 test("a time has its day once that isn't today, also just after midnight", () => {
-  expect([clock(at(21, 4), now, "en-GB"), clock(at(23, 59, 30), at(0, 5), "en-GB")]).toEqual(["21:04", "30 December 23:59"]);
+  expect([clock(at(21, 4), now, "en-GB"), clock(at(23, 59, 30), at(0, 5), "en-GB")]).toEqual(["21:04", "23:59 on 30 December"]);
 });

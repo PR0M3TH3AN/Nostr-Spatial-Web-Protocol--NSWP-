@@ -39,10 +39,10 @@ export interface Said {
   warn: boolean;
 }
 
-/** "21:04", and with its day once that isn't today: "24 December 21:04". */
+/** "21:04", and with its day once that isn't today: "21:04 on 24 December". */
 export function clock(at: number, now = Date.now(), locale?: string): string {
   const time = new Date(at).toLocaleTimeString(locale ? [locale] : [], { hour: "numeric", minute: "2-digit" });
-  return new Date(at).toDateString() === new Date(now).toDateString() ? time : new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) + " " + time;
+  return new Date(at).toDateString() === new Date(now).toDateString() ? time : time + " on " + new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 }
 
 export function standing(s: Standing, now = Date.now(), locale?: string): Said {
@@ -51,7 +51,7 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   // Lost work comes before everything else.
   if (s.built && !s.kept) {
     const line = s.keptAt ? "Not kept since " + at(s.keptAt) + ". What you built before is safe." : "Not kept.";
-    return say(line, "This device couldn't keep your last changes. Leave this page open." + (s.inXR ? "" : " A copy you download is safe."), s.inXR ? [into] : ["download", into], true);
+    return say(line, "This device couldn't keep your last changes. Leave this page open" + (s.inXR ? "." : ", and download a copy to be safe."), s.inXR ? [into] : ["download", into], true);
   }
   if (s.maker) return say("Made by " + s.maker, "Yours once you change it.");
   if (!s.built) return { ...say(""), name: "New world" };
