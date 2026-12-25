@@ -125,6 +125,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   itself. See 154 below.
 - **158. The Forge: into what you just built** (three minutes; live since 2026-12-25, Forge 5cea74ab): Explore puts you in front of what you
   built last, a stroke may begin just beside the map, and small strokes on much-shaped ground. See 158 below.
+- **159. The Forge: the question before a world is taken down** (one minute; live since 2026-12-25, Forge c2568769): read it in VR and end
+  on **Keep it**. See 159 below.
 - **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -3085,3 +3087,13 @@ The steps are in point 5s of [the short list](owner-checklist.md). Tried in a ma
   a laptop only.
 
 **Say:** whether the dark moment feels too long, and whether you ever stood with your face to a wall.
+
+## 159. The Forge: the question before a world is taken down (one minute; live since 2026-12-25, Forge c2568769)
+
+The steps are in point 5t of [the short list](owner-checklist.md). Tried in a made-up headset, never on a Quest. It ends on **Keep it**, so
+nothing is taken down and BitLogin isn't asked.
+
+- **Right:** the question stands above its two answers, with **Keep it** last. After it the world is as it was, and still public.
+- With no published world in the list there is no **Take it down…**, and nothing to check.
+
+**Say:** whether any word made you unsure what would happen.

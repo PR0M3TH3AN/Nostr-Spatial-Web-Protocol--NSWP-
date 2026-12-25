@@ -163,6 +163,10 @@ You never type an address on the Quest: each step names the menu or button.
   2. As the picture goes dark and comes back: does anything jump, or feel like you're being turned?
   3. Back in the editor, begin a stroke with the ray just beside the map and move onto it. Does it draw from where the ray reaches the map?
   4. On ground you've shaped a lot, make a few small strokes in one place. Do they keep up with your hand?
+- [ ] **5t. The Forge: the question before a world is taken down** (Quest check 159, one minute; live since 2026-12-25, Forge c2568769).
+  Only read it, and end on **Keep it**: nothing is taken down.
+  1. In VR, open My Worlds and choose a world you've published. Press **Take it down…**.
+  2. Can you read the whole question, and is it clear what goes and what stays? Then press **Keep it**.
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
