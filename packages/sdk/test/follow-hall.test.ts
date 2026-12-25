@@ -87,6 +87,15 @@ describe("a feeder may not make the kit's claims", () => {
     hall.dispose();
   });
 
+  it("lights every tile the announcement says, by invitation and paid too", async () => {
+    const says = finalizeEvent(buildWorldEvent({ d: "world-0", title: "World 0", url: urlOf(0), modes: ["inline-3d"], capabilities: [], byInvitation: true, access: [`30078:${maker}:ticket`], createdAt: T }), MAKER);
+    const { hall, follow } = await followed([[doorAt(0, { announcement: says }), doorAt(1, { announcement: announce(1) })]]);
+    const lit = (i: number) => follow.checked(hall.gates().find((gate) => hall.doorOf(gate)?.label === `World ${i}`)!)!.offers!.filter((o) => o.on && o.onDoor).map((o) => o.id);
+    expect(lit(0)).toEqual(["by-invitation", "paid"]);
+    expect(lit(1)).not.toContain("by-invitation");
+    expect(lit(1)).not.toContain("paid");
+  });
+
   it("says 'Listed by' only for a signed list that names the door's world; never a feeder's mark, vouching or offers", async () => {
     const tampered = { ...listOf([4]), content: "edited after signing" };
     const { hall, follow, controls } = await followed([
