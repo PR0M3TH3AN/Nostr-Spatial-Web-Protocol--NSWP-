@@ -180,7 +180,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     try {
       // What another page of this browser saved meanwhile is on the list too.
       await device.prepare(prefix);
-      const found = await search(prefix, () => new Set([f.root ?? "", ...[...rows, ...library().list()].map((r) => r.root)]));
+      const found = await search.unsaved(prefix, () => new Set([f.root ?? "", ...[...rows, ...library().list()].map((r) => r.root)]));
       if (!current()) return;
       drafts = found;
       sure = listed;
@@ -350,6 +350,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     say("Deleted the drawing from this device");
   });
   f.reviewWorld = () => active?.world ?? level?.world ?? null;
+  f.cameFrom = async () => {
+    const prefix = f.prefix, root = f.root;
+    if (!root || f.stream) return [];
+    await device.prepare(prefix);
+    return search.before(prefix, root, () => f.recipe());
+  };
   f.reviewAbout = () => {
     const world = f.reviewWorld();
     return { name: active?.name ?? level?.name ?? null, versions: world ? rows.filter((r) => r.world === world) : [] };

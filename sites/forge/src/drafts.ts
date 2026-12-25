@@ -88,6 +88,8 @@ function ledTo(a: State, b: State) {
   }
   return size(a) < size(b);
 }
+/** The states that `to` goes on from: all they have is its beginning. */
+export const earlier = (states: readonly State[], to: State) => states.filter((s) => ledTo(s, to)).map((s) => s.root);
 /** "step": at most one stroke or thing of `a` isn't in `b`. "kin": more, but they began or end alike. Else nothing. */
 function beside(a: State, b: State): "step" | "kin" | undefined {
   if (a.base !== b.base) return;

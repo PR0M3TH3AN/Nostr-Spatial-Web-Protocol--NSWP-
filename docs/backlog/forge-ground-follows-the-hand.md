@@ -141,7 +141,7 @@ fast it follows stay as they are.
 
 ## Ten times faster on complex maps (2026-12-25)
 
-The owner, from the headset, sent as a comment out of the live Forge (one smoothing stroke of 93 points, about 20 m): "I need
+The owner, from the headset, sent as a comment out of the live Forge: "I need
 smoothing and other terrain tools to work like 10x faster on complex maps like this. Its bassicicly so slow its unusable."
 
 **Decided:** this comes before the Forge's other work, right after the release that was already nearly ready.
@@ -150,8 +150,20 @@ smoothing and other terrain tools to work like 10x faster on complex maps like t
    take the large brush from 3.4 to 2.8 s until the ground is finished, and shorten the pause after letting go. That isn't ten times.
 2. **Then the cause:** a new stroke is worked out through every older one below it. The older ground is to be kept as finished
    ground, with only the new stroke worked out on top. The list of strokes stays what counts for Undo, saving and other people.
-   An attempt at this on 24 December never used the ground it had kept, because a stroke there touches surface pieces; see
-   the notes above. Smoothing also asks for the ground around each point and hasn't been measured by itself yet.
+   Out in the open the ground is kept that way since the release of 25 December. Beside caves, water and graded buildings it wasn't:
+   there every stroke was slow, and not only the first. The attempt of 24 December helps exactly there. It had been set aside
+   because the crowded map had no such place. `crowdedCave()` in `sites/forge/src/crowded.ts` now has all three.
+3. **Next:** the first touch at a place, which still works through every older stroke, and the large brush, which throws away
+   everything that is kept. Then showing the finished ground as soon as its pieces are there, and Smooth's own look at the heights.
+
+**Live since 2026-12-25 (Forge e66c95d5, NSWP 2565):** the kept ground beside caves, water and buildings. On the desktop, on `crowdedCave()`, with the
+small brush and Smooth, from the hand to the ground behind it: beside a room 445 and 437 → 31 and 31 ms, over a tunnel 113 and 110 → 27 and 28,
+at the river 39 and 40 → 33 and 33. Finished after letting go: 565 and 576 → 209 and 202, 423 and 401 → 144 and 139, 255 and 256 → 188 and 185.
+Not measured on a Quest.
+
+**What got worse with it, cause not known yet:** the large brush at the wood with the river on the crowded map. The finished ground comes after
+2645 and 2716 ms instead of 1914 and 1947. On the crowded hills the middle stayed (2798 and 2760 → 2696 and 2645), but the slowest single line
+took longer (3056 and 2913 → 4590 and 3574). **First goal of the next step:** back to 1.9 and 2.8 s at least, then towards 300 ms.
 
 **Goals, on the crowded map and on one with ten times as many strokes:** the ground behind the hand in under 50 ms, finished in under
 300 ms after letting go.

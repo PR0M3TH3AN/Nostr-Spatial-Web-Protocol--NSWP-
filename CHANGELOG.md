@@ -135,6 +135,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   **Send Claude away**. When it asks something, its question stands there with **Answer**. Taking back can be brought back, and somebody who stands upstairs is let down softly. When it is done a version is kept by itself, and
   the wrist says where. It can't save or publish, and it is let in by a press on that row and nothing else. A page that was closed opens the world with
   what was built, and nothing that was said or sent before goes up or is said a second time.
+- **Forge: sculpting beside caves, water and buildings no longer works through every older stroke again** (`sites/forge/src/voxel/field.ts`). On maps with
+  high ground, which is every map that was once shaped with the large brush, the ground there was made anew from the first stroke for each new look. Now each
+  helper keeps what the older strokes made of a piece, as it already did on low maps, and works out only the newest. The first touch at a place still takes as
+  long as before. The ground is the same to the last bit: over a tunnel, beside a graded room and at a river, through Undo, somebody else's strokes and large
+  strokes in between (`sites/forge/test/kept-beside-caves.test.ts`). `trials/forge-beside-caves.mjs` measures it. Not tried on a Quest.
+- **Forge: a comment on a world you never saved is found again, however the page ended.** After more building with Comments closed, a headset or
+  browser that ended the page at once left the comment behind, unseen. Now every version is noted before it is written. Comments left behind by an older
+  Forge come back when Comments opens, where the drawings kept in this browser show that one led to the other. Their old place stays as it was.
 
 ## 0.183.0
 
