@@ -1105,6 +1105,18 @@ describe("straight to a session of theirs", () => {
     c.dispose();
   });
 
+  it("says of a target whether it can build, only where the list does", async () => {
+    const got = list([1, "Forge", 9], [2, "Harbour", 8], [3, "Tarn", 7]);
+    got.computers[0]!.sessions[0]!.builds = "yes";
+    got.computers[0]!.sessions[1]!.builds = "no";
+    const l = lineOf(got);
+    const c = createCommentChoice({ line: () => l.line, who: () => "a" });
+    await c.look();
+    expect(c.targets.map((t) => [t.name, t.builds])).toEqual([["Forge", "yes"], ["Harbour", "no"], ["Tarn", undefined]]);
+    expect(c.targets[2]).not.toHaveProperty("builds");
+    c.dispose();
+  });
+
   it("gives a session leave to build only where a world's own card hands it over, and hands its answer back", async () => {
     const l = lineOf(list([1, "Forge", 9]));
     const calls: unknown[][] = [];

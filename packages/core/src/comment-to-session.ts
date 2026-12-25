@@ -18,6 +18,8 @@ export interface CommentSession {
   state: "working" | "idle" | "waiting";
   /** When the person last sent it something, from anywhere, in seconds; 0 where that isn't known. */
   lastUsed: number;
+  /** Whether it has the tools to build in a world, given leave (`CommentBuild`). Left out where that isn't known, which is no "no". */
+  builds?: "yes" | "no";
 }
 /** What a session is doing, in the words every client shows: BitAgents' own (its list of threads), so that no two say it differently. */
 export const SESSION_STATE_WORDS = { working: "Working", waiting: "Needs you", idle: "Idle", stopped: "Stopped", unknown: "Unknown" } as const;
@@ -103,7 +105,7 @@ export function readCommentSessions(raw: unknown): CommentSessions | null {
       if (!isBag(s) || !isCommentSession(s.id) || seen.has(s.id)) continue;
       if ((s.kind !== "claude" && s.kind !== "codex") || (s.state !== "working" && s.state !== "idle" && s.state !== "waiting")) continue;
       seen.add(s.id);
-      sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed) });
+      sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed), ...(s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}) });
     }
     computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed) });
   }
