@@ -306,6 +306,10 @@ export class PlacedModels {
     return missing.length ? new PreparedModels(this.parent,missing) : undefined;
   }
   apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false, prepared?: PreparedModels) {
+    for (const _ of this.placing(assets, ground, effects, region, prepared)) { /* all at once */ }
+  }
+  /** The same, one model after the other: each is whole when it pauses. */
+  *placing(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false, prepared?: PreparedModels) {
     // During a page swap, simulation batches are pinned by the scene.
     // Keep the original motions, collision references and live body matrices.
     if (!region) {
@@ -349,6 +353,7 @@ export class PlacedModels {
         if (motion) this.tracks.push(motion);
       }
       batch.draw();
+      yield;
     }
   }
 }

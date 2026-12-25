@@ -16,10 +16,10 @@ import { id, validId } from "./library.js";
 
 const SITE = "the Forge";
 
-/** Closed until both halves have been tried together. Shut, a comment is laid ready in BitAgents, as ever. */
-export const straight = { agentCard: false };
+/** The way to shut it again at once: then a comment is laid ready in BitAgents, as ever. */
+export const straight = { agentCard: true };
 
-/** What the kit's own card is told in a published world visited here: it opens with this panel, and not before. */
+/** What the kit's own card is told in a published world visited here: it is open and shut with this panel. */
 export const visitedCard = (): CommentToolWorld => ({ siteName: SITE, ...(straight.agentCard ? {} : { toSession: false }) });
 
 /** The sessions on one page of the list. */

@@ -1122,6 +1122,17 @@ describe("straight to a session of theirs", () => {
     expect(l.sent).toHaveLength(1);
   });
 
+  it("a press on the world ends the offer to bring one back, and is the world's; the second half of a double press isn't one", async () => {
+    const t = await ready(lineOf(list([1, "Forge", 9])));
+    t.press("away");
+    expect(clientFreesMouse()).toBe(true);
+    pointer("pointerdown", 0.9, 0.9);
+    expect(t.state.stage).toBe("thrown");
+    vi.advanceTimersByTime(600);
+    expect(pointer("pointerdown", 0.9, 0.9)).toBe(true);
+    expect([t.state.stage, t.state.waiting.length, clientFreesMouse()]).toEqual(["off", 0, false]);
+  });
+
   it("one thrown away comes back whole at a press, and is gone after a few seconds or by Close", async () => {
     const l = lineOf(list([1, "Forge", 9]));
     const t = await ready(l);

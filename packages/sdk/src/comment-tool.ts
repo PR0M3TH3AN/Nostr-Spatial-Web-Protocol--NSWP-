@@ -861,6 +861,8 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
       if (mine !== null && drawing() && e.target === canvas) return stopped(e); // a second finger
       swallow = false;
       if (e.target !== canvas || e.button !== 0 || presenting() || menuUp || document.pointerLockElement) return;
+      // Thrown away, and they go on with the world: that press is the world's, which has its mouse back for it.
+      if (stage === "thrown" && !tooSoon()) putAway();
       if (!drawing() && !book().list.length) return;
       alongPointer(e);
       if (onKitFront(raycaster)) return; // a crossing's card, in front of everything

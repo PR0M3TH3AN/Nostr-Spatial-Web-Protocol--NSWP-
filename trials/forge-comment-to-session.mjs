@@ -19,7 +19,6 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".json": "applic
 let bad = 0;
 const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : typeof got === "string" ? got : JSON.stringify(got)); if (!ok) bad++; };
 const until = async (what, ok = Boolean, ms = 12000) => { const end = performance.now() + ms; for (;;) { const got = await Promise.resolve().then(what).catch(() => undefined); if (ok(got) || performance.now() > end) return got; await new Promise((r) => setTimeout(r, 150)); } };
-const OPEN = /agentCard:!1/g;
 
 // ---- BitLogin's half, and a computer behind it.
 // No session has a name that a button of the Forge has too: a press goes by the words.
@@ -63,7 +62,7 @@ async function visit(mode, browser) {
     const file = normalize(join(dist, u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname));
     if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
     let body = readFileSync(file);
-    if (file.endsWith("/app.js")) body = Buffer.from(body.toString("utf8").replace(OPEN, () => (opened++, "agentCard:!0")));
+    if (file.endsWith("/app.js")) opened += (body.toString("utf8").match(/agentCard:!0/g) ?? []).length;
     return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body });
   });
   await simulateAccount(ctx);
@@ -169,7 +168,7 @@ async function visit(mode, browser) {
   }
   try {
     await open();
-    check(name("the card is opened for this trial alone"), opened === 1, opened);
+    check(name("the panel is open in this build"), opened === 1, opened);
 
     // Not allowed.
     await comment("The path is too steep here", true);

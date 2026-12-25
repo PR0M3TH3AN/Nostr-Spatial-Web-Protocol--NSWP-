@@ -75,7 +75,7 @@ async function panel(l: ReturnType<typeof made>, { xr = true, store = memory(), 
   };
 }
 beforeEach(() => { straight.agentCard = true; vi.useFakeTimers(); vi.stubGlobal("location", { origin: "https://forge.bitblocks.network" }); });
-afterEach(() => { straight.agentCard = false; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { straight.agentCard = true; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("in a headset one press sends it to the session it names, with its drawing, and says what became of it", async () => {
   const l = made(), t = await panel(l);
