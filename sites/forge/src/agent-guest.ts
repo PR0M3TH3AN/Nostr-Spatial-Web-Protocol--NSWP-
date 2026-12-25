@@ -30,7 +30,7 @@ const THINKS_S = 60, QUIET_S = 180;
 /** The memory is written once the world has stood still for so long. */
 const STILL_MS = 1500;
 /** A wrist's line. Longer ones are squeezed until nobody can read them, so sentences go on in the next row. */
-const LINE = 47, LINES = 5;
+const LINE = 47, LINES = 5, SAYS = 8;
 
 /** The builder, as it is used here (builder.ts). */
 export interface Here {
@@ -115,6 +115,8 @@ export class AgentGuest {
   private note = "";
   private words = "";
   private spoken = 0;
+  /** How much it had built when it asked something. The question stands until they answer, it says something else, or it builds on. */
+  private question?: number;
   private readonly told = new Map<string, { id: string; heard: boolean }>();
   private seen = 0;
   private still = { place: "", since: 0 };
@@ -216,7 +218,13 @@ export class AgentGuest {
   private linked(): SeatPage {
     return {
       run: (command, input) => this.here?.run(command, input) ?? Promise.resolve({ ok: false, busy: true, error: "The person isn't there yet. Send it again later." }),
-      said: (text, at) => { this.words = text; this.spoken = performance.now(); this.here?.speak(text, at); this.page.refresh(); },
+      said: (text, at) => {
+        this.words = text;
+        this.spoken = performance.now();
+        this.question = /\?["”’)\s]*$/.test(text) ? this.here?.workshop.changes ?? 0 : undefined;
+        this.here?.speak(text, at);
+        this.page.refresh();
+      },
       heard: (id) => { for (const [of, t] of this.told) if (t.id === id && !t.heard) { t.heard = true; this.page.heard?.(of, this.name); this.page.say(`${this.name} has heard it.`); } this.page.refresh(); },
       changed: () => this.changed(),
       keep: (seat) => { this.kept = seat; this.write(); },
@@ -261,6 +269,7 @@ export class AgentGuest {
     this.before = undefined;
     this.slept = false;
     this.words = "";
+    this.question = undefined;
     this.told.clear();
   }
 
@@ -329,12 +338,17 @@ export class AgentGuest {
   tell(comment: string, text: string, at?: Spot) {
     if (!this.hears || this.told.has(comment)) return;
     this.told.set(comment, { id: this.seat!.words(text, at), heard: false });
+    this.quiet();
     this.page.refresh();
   }
   saidOf(comment?: string): string {
     const t = comment && this.told.get(comment);
     return t ? (t.heard ? `${this.name} has heard it.` : this.seat?.state === "paused" ? `${this.name} hears it when you let it go on.` : `Told ${this.name}.`) : "";
   }
+  /** Its last words go, on the wrist and beside it. */
+  private quiet() { this.words = ""; this.question = undefined; this.here?.speak(""); this.page.refresh(); }
+  /** It has asked something and waits. */
+  private get waits() { return this.question !== undefined && !!this.words && !this.left && !this.undoing && !this.back && !this.gone && this.seat?.state === "open"; }
   /** It has a bright button of its own: no other beside it is one. */
   get asks() { return !!this.left || this.back || this.building || (!!this.done && !this.gone && this.keptAs !== "account" && this.keptAs !== "going"); }
   wasTold(comment?: string) { return !!comment && this.told.has(comment); }
@@ -342,7 +356,8 @@ export class AgentGuest {
   /** Each frame. */
   update(now = performance.now()) {
     const place = this.page.prefix() + this.page.root();
-    if (this.words && now - this.spoken > SPOKEN_MS) { this.words = ""; this.here?.speak(""); this.page.refresh(); }
+    if (this.question !== undefined && (this.here?.workshop.changes ?? 0) > this.question) this.question = undefined, this.page.refresh();
+    if (this.words && this.question === undefined && now - this.spoken > SPOKEN_MS) this.quiet();
     const gap = this.seen && now - this.seen > GAP_MS;
     this.seen = now;
     if (gap && this.seat && this.seat.state !== "waiting" && this.seat.state !== "over" && this.seat.back() && this.building) this.page.say(`${this.name} is going on where it was.`);
@@ -373,6 +388,7 @@ export class AgentGuest {
     if (seat.state === "paused") return `${name} has stopped. What it built stays.`;
     if (this.ending) return `${name}'s hour is almost over. Let it finish?`;
     if (!seat.asleep) {
+      if (this.waits) return `${name} asks:`;
       const quiet = seat.working ? 0 : this.now - seat.heard;
       return quiet >= QUIET_S ? `${name} has gone quiet. What it built stays.` : quiet >= THINKS_S ? `${name} is thinking.` : `${name} may build until ${clock(seat.until)}.`;
     }
@@ -447,19 +463,22 @@ export class AgentGuest {
       add({ id: "fg-agent-" + id, label, hidden: () => !show(), act: () => { if (show()) act(); }, ...extra } as UiAction);
     const is = (...of: Seat["state"][]) => !!this.seat && of.includes(this.seat.state) && !this.left && !this.undoing && !this.back;
     for (let n = 0; n < LINES; n++) row(n ? "state-" + (n + 1) : "state", () => this.split(this.state())[n] ?? "", () => !!this.split(this.state())[n], () => {}, { kind: "line" });
-    row("words", () => `${this.name}: ${this.words}`, () => !!this.words, () => {}, { kind: "line" });
+    // What it asks stands under "… asks:", in its own words alone. Beside any other state its name goes before them.
+    const says = () => !this.words ? [] : this.split(this.waits && this.state().endsWith(" asks:") ? this.words : `${this.name}${this.waits ? " asks" : ""}: ${this.words}`);
+    for (let n = 0; n < SAYS; n++) row(n ? "words-" + (n + 1) : "words", () => says()[n] ?? "", () => !!says()[n], () => {}, { kind: "line" });
+    row("answer", "Answer", () => this.waits, () => this.page.ask(), { tone: () => (this.building ? "primary" : "normal"), careful: false });
     row("go-on", "Yes, go on", () => !!this.left, () => this.goOn(), { tone: "primary", careful: true });
     row("not-on", "No", () => !!this.left, () => { this.goOn(); this.seat?.end("sent-away"); }, { careful: true });
     row("stop-waiting", "Stop waiting", () => this.wish || is("waiting"), () => { this.page.forget(); this.noMore(); }, { careful: false });
     // The first thing under the eyes while it is at work, and never in the way of a hand that wants it: beside it counts too.
-    row("stop", "Stop", () => is("open") && this.building, () => this.seat!.pause(), { tone: "primary", careful: false });
+    row("stop", "Stop", () => is("open") && this.building, () => this.seat!.pause(), { tone: () => (this.waits ? "normal" : "primary"), careful: false });
     row("longer", "Yes, one more hour", () => is("open") && this.ending, () => this.seat!.longer(), { careful: true });
     row("enough", "No", () => is("open") && this.ending, () => { this.enough = true; this.page.refresh(); }, { careful: true });
     row("resume", "Go on", () => is("paused"), () => { this.enough = false; this.seat!.resume(); }, { tone: "primary", careful: true });
     row("save", "Save", () => is("open") && !this.gone && !!this.done && this.tried && this.page.saves().kept === "none", () => this.page.save(), { tone: "primary", careful: true });
     row("sign-in", "Sign in", () => is("open") && !this.gone && !!this.done && this.keptAs === "device" && !this.page.saves().account, () => this.page.signIn(), { tone: "primary", careful: true });
     row("try-again", "Try again", () => is("open") && !this.gone && !!this.done && this.keptAs === "device" && this.page.saves().account, () => this.page.save(), { tone: "primary", careful: true });
-    row("more", "Ask for more", () => is("open") && !!this.done, () => this.page.ask(), { careful: true });
+    row("more", "Ask for more", () => is("open") && !!this.done && !this.waits, () => this.page.ask(), { careful: true });
     row("undo", () => `Take back what ${this.name} built`, () => this.built && !this.building && !this.left, () => void this.takeBack(), { careful: true });
     row("bring", "Bring it back", () => !!this.gone && !this.undoing && this.gone.steps > 0, () => void this.bringBack(), { careful: true });
     row("before", "Go back", () => this.back, () => void this.goBack(), { tone: "primary", careful: true });

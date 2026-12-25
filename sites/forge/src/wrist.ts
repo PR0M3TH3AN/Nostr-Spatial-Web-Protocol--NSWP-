@@ -264,6 +264,8 @@ export class Wrist {
   /** Somebody builds here: the wrist has opened on Stop, and on nothing else until they ask for their tools. */
   private asked = false;
   private get stopFirst() { const { guest } = this.f; return this.asked && this.f.inXR && !!guest && (guest.building || guest.halted); }
+  /** Everything else again, though somebody builds. */
+  tools() { this.asked = false; this.home(); }
   /** The wrist is being opened. */
   opens() {
     const { guest, pen } = this.f;
@@ -316,7 +318,7 @@ export class Wrist {
       {
         id: "fg-wrist-tools", section: "forge", label: "All tools", careful: true,
         hidden: () => !this.stopFirst,
-        act: () => { this.asked = false; this.home(); this.resetScroll?.(); },
+        act: () => { this.tools(); this.resetScroll?.(); },
       },
       {
         id: "fg-wrist-home",

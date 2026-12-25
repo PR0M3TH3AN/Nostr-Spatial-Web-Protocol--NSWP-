@@ -8,7 +8,7 @@ import { made } from "./workshop-page.js";
 const text = (v: unknown) => (typeof v === "function" ? (v as () => string)() : (v as string));
 function world(t = made(), shelf = new Map<string, string>(), relay = new Relay()) {
   const said: string[] = [], aside: string[] = [], spoken: string[] = [], at = { root: "r0", name: "Harbor", id: "w1" as string | null, busy: undefined as string | undefined, account: true, kept: "account" as "account" | "going" | "device" | "none", headset: false, back: true };
-  let full = false, gone = 0, forgot = 0, ended = 0, undone = 0, step = 0;
+  let full = false, gone = 0, forgot = 0, ended = 0, undone = 0, step = 0, asks = 0;
   const page: GuestPage = {
     store: { getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => void shelf.set(k, v), removeItem: (k) => void shelf.delete(k) },
     prefix: () => "forge:", root: () => at.root, world: () => ({ name: at.name, id: at.id }), busy: () => at.busy,
@@ -18,14 +18,15 @@ function world(t = made(), shelf = new Map<string, string>(), relay = new Relay(
       const tag = from?.tag ?? workshop.author({ name, kind: "agent" });
       return { tag, workshop, run: (c, i) => workshop.run(tag, c, i), firmly: (work) => work(), speak: (w) => void spoken.push(w), gone: () => void gone++ };
     },
-    saves: () => ({ account: at.account, kept: at.kept }), save() {}, signIn() {}, ask() {}, forget: () => void forgot++, headset: () => at.headset,
+    saves: () => ({ account: at.account, kept: at.kept }), save() {}, signIn() {}, ask: () => void asks++, forget: () => void forgot++, headset: () => at.headset,
     steps: () => step, undo: async () => { step--; undone++; }, goBack: async () => { if (at.back) step++; return at.back; }, keepAfter: async () => void ended++, say: (s) => void said.push(s), refresh() {},
   };
   const guest = new AgentGuest(page, { socket: relay.socket, now }), rows: UiAction[] = [];
   guest.rows((r) => rows.push(r));
   return {
-    t, shelf, relay, said, aside, spoken, at, guest, gone: () => gone, forgot: () => forgot, ended: () => ended, undone: () => undone, stepped: (by = 1) => void (step += by), fill: () => (full = true),
+    t, shelf, relay, said, aside, spoken, at, guest, gone: () => gone, forgot: () => forgot, ended: () => ended, undone: () => undone, asks: () => asks, stepped: (by = 1) => void (step += by), fill: () => (full = true),
     shown: () => rows.filter((r) => !r.hidden?.()).map((r) => text(r.label)),
+    bright: (label: string) => { const t = rows.find((x) => !x.hidden?.() && text(x.label) === label)?.tone as unknown; return (typeof t === "function" ? t() : t) === "primary"; },
     press: (label: string) => { const r = rows.find((x) => !x.hidden?.() && text(x.label) === label); if (!r) throw Error("No row " + label); r.act(); },
   };
 }
@@ -178,6 +179,49 @@ describe("while it builds", () => {
     w.guest.update(performance.now() + 16_000);
     expect(w.shown()).not.toContain("Claude: The door is wider.");
     expect(w.spoken).toEqual(["The door is wider.", ""]);
+  });
+  it("a question stands until it is answered, with Answer as the bright row", async () => {
+    const ask = async (w: Awaited<ReturnType<typeof inside>>, text = "Shall the door be wider?") => { await w.h.put({ id: "q" + ++n, call: "say", input: { text } }); };
+    const w = await inside();
+    await build(w);
+    await ask(w);
+    w.guest.update(performance.now() + 60_000);
+    expect(w.shown()).toEqual(["Claude asks:", "Shall the door be wider?", "Answer", "Stop"]);
+    expect([w.bright("Answer"), w.bright("Stop")]).toEqual([true, false]);
+    w.press("Answer");
+    expect(w.asks()).toBe(1);
+    // Not yet said: it still asks.
+    expect(w.shown()).toContain("Answer");
+    w.guest.tell("c2", "Yes, much wider.", spot);
+    expect(w.shown()).toEqual([OPEN, "Stop"]);
+    expect([w.bright("Stop"), w.spoken.at(-1)]).toEqual([true, ""]);
+    await w.h.put({ event: "asleep" });
+    await settle();
+    expect(w.shown().join()).not.toMatch(/door|asks/);
+
+    // It builds on without an answer: it doesn't wait any more.
+    const b = await inside();
+    await ask(b);
+    await build(b);
+    b.guest.update(performance.now());
+    expect(b.shown()).not.toContain("Answer");
+    // Its turn ends with the question: that is still there to be answered, beside where the work is kept.
+    const c = await inside();
+    await build(c);
+    await ask(c);
+    await c.h.put({ event: "asleep" });
+    await settle();
+    expect(c.shown()).toEqual(["Claude is done. Kept in your account as Harbor.", "Claude asks: Shall the door be wider?", "Answer", "Take back what Claude built", "Send Claude away"]);
+  });
+  it("long words go on in the next row on the wrist, whole", async () => {
+    const w = world();
+    w.at.headset = true;
+    const g = await inside(w), long = "I would put a hut here with two windows to the sea and a wide porch for the evening sun, and then a path of flat stones down to the water where a small boat could lie. Would you like the roof in dark wood or in light straw, and shall I leave the old tree beside it?";
+    await g.h.put({ id: "l1", call: "say", input: { text: long } });
+    const rows = g.shown();
+    expect(rows[0]).toBe("Claude asks:");
+    expect(rows.slice(1, rows.indexOf("Answer")).join(" ")).toBe(long);
+    expect(Math.max(...rows.map((r) => r.length))).toBeLessThanOrEqual(47);
   });
   it("asks shortly before the hour is over, and only while it is at work", async () => {
     const w = await inside();

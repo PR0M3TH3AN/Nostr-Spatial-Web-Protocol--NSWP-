@@ -1,7 +1,7 @@
 // The panel's way straight to a session, against a made-up sign-in address with a made-up computer. Nothing leaves this file.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as T from "three";
-import { readSpatialComment, type CommentBuild, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
+import { readCommentBuild, readSpatialComment, type CommentBuild, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
 import { COMMENT_CHOICE_SAYS as SAYS } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import { AgentGuest, CANT_BUILD, guests, NOT_COME, NO_ROOM } from "../src/agent-guest.js";
@@ -35,6 +35,8 @@ function made(got: CommentSessions | { refused: string } = TWO) {
     async send(to: string, c: SpatialComment, build?: CommentBuild) {
       l.sent.push([to, c]);
       l.builds.push(build);
+      // As the sign-in address does it, with the same reader: one wrong part, and nothing goes.
+      if (build && !readCommentBuild(JSON.parse(JSON.stringify(build)))) return { id: c.id, step: null, refused: "build" } as never;
       if (typeof l.answer !== "string") return l.answer as never;
       l.stands.set(c.id, l.answer);
       return { id: c.id, step: l.answer, ...(build ? { build: l.leave } : {}) };

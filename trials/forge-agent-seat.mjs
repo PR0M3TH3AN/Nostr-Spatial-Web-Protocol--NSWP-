@@ -1,23 +1,25 @@
-// From a comment to a finished house, in a made-up headset by its ray and trigger: Send, "Let Claude build here", the agent's
-// figure, words back and forth, Stop, Go on, a page that was closed, taking all of it back and bringing it back, Send away. BitLogin, the computer, the agent and the relay are
-// made up here; nothing reaches a real one, and there is no outside network. The page keeps this shut until it is said to open,
-// so the trial opens it for itself. After building Forge:
+// From a comment to a finished house, in a made-up headset by its ray and trigger: Send, "Let Claude build here" before the comment has
+// arrived, the agent's figure, its question and the Answer, Stop, Go on, a page that was closed, the headset off for ten minutes, taking all
+// of it back and bringing it back, Send away, and an hour that ends while it builds. BitLogin, the computer, the agent and the relay are made
+// up here; nothing reaches a real one, and there is no outside network. The page keeps this shut until it is said to open, so the trial
+// opens it for itself. After building Forge:
 //   node --import tsx trials/forge-agent-seat.mjs [headset] [desk]     (DIST=<folder>, SHOTS=<folder>, --vulkan)
-import { readFileSync, existsSync, mkdirSync } from "node:fs";
-import { join, extname, normalize, resolve } from "node:path";
+import { mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright-core";
 import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, readCommentBuild, verifyEvent } from "@nswp/core";
-import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
+import { ROOT, SEALED, GRAPHICS } from "./lib.mjs";
+import { headset, inPage, origin, serveForge } from "./forge-seat-page.mjs";
 import { simulateAccount, kept } from "./forge-private.mjs";
 
-const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS, SEAT = "wss://seat.trial.test/";
+const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), shots = process.env.SHOTS, SEAT = "wss://seat.trial.test/";
 if (shots) mkdirSync(shots, { recursive: true });
 const asked = process.argv.slice(2).filter((a) => !a.startsWith("--")), modes = asked.length ? asked : ["headset", "desk"];
-setTimeout(() => { console.error("forge-agent-seat: over 8 minutes"); process.exit(2); }, 480000).unref();
-const IWER = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
-const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".ogg": "audio/ogg", ".svg": "image/svg+xml" };
-const now = () => Math.floor(Date.now() / 1000), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+setTimeout(() => { console.error("forge-agent-seat: over 14 minutes"); process.exit(2); }, 840000).unref();
+/** So far ahead (s) everybody's clock is: ten minutes without the headset, and the hour, in a moment. */
+let later = 0, arrived = true;
+const now = () => Math.floor(Date.now() / 1000) + later, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : JSON.stringify(got)?.slice(0, 900)); if (!ok) bad++; };
 const until = async (what, ok = Boolean, ms = 12000) => { const end = performance.now() + ms; for (;;) { const got = await Promise.resolve().then(what).catch(() => undefined); if (ok(got) || performance.now() > end) return got; await sleep(100); } };
@@ -64,43 +66,20 @@ function agent({ page, seat }) {
 const sent = [];
 kept.agents = (d) => {
   if (d.t === "agents") return { t: "agents", asOf: now(), count: 1, computers: [{ name: "Desktop", heard: now() - 3, sessions: [{ id: "1".repeat(32), name: "Claude", kind: "claude", state: "idle", lastUsed: now() - 60 }] }] };
-  if (d.t === "agentsComments") return { t: "agents-comments", comments: sent.filter((s) => d.ids.includes(s.comment.id)).map((s) => ({ id: s.comment.id, step: "given", ...(s.build ? { build: true } : {}) })) };
+  if (d.t === "agentsComments") return { t: "agents-comments", comments: sent.filter((s) => d.ids.includes(s.comment.id)).map((s) => ({ id: s.comment.id, step: arrived ? "given" : "sent", ...(s.build ? { build: true } : {}) })) };
   if (d.t !== "agentsSend") return { t: "refused", why: "not-allowed" };
+  // As BitLogin does it, with the same reader: one part too many, and neither the leave nor the comment goes.
+  if (d.build && !readCommentBuild(d.build)) return { t: "refused", why: "build" };
   sent.push(d);
-  return { t: "agents-sent", comment: { id: d.comment.id, step: "given", ...(d.build ? { build: true } : {}) } };
+  return { t: "agents-sent", comment: { id: d.comment.id, step: arrived ? "given" : "sent", ...(d.build ? { build: true } : {}) } };
 };
-const inPage = (url) => {
-  // Open from the first moment on: a page that was closed asks whether somebody was building here as soon as it looks for its last world.
-  const opening = setInterval(() => { const guest = window.__forge?.theForge?.().guest; if (guest) { guest.allowed.open = true; guest.road.url = url; clearInterval(opening); } }, 4);
-  window.__says = "";
-  window.SpeechRecognition = class {
-    static async available() { return "available"; }
-    start() { setTimeout(() => this.onstart?.(), 0); }
-    stop() { const r = [{ transcript: window.__says }]; r.isFinal = true; this.onresult?.({ resultIndex: 0, results: [r] }); this.onend?.(); }
-    abort() { setTimeout(() => this.onend?.(), 0); }
-  };
-};
-
 async function visit(mode, browser) {
-  sent.length = relay.events.length = 0;
+  sent.length = relay.events.length = later = 0;
   const xr = mode === "headset", name = (words) => mode + ": " + words, errors = [];
   const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(inPage, SEAT);
-  if (xr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
-  await ctx.route("**/*", (route) => {
-    const u = new URL(route.request().url());
-    if (u.protocol === "blob:" || u.protocol === "data:") return route.continue();
-    if (u.origin !== origin) return route.abort();
-    const file = normalize(join(dist, u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname));
-    if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
-    let body = readFileSync(file);
-    if (file.endsWith("/app.js")) {
-      const js = body.toString("utf8"), out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&");
-      if (out === js) throw Error("the engine wasn't found in app.js");
-      body = out;
-    }
-    return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body });
-  });
+  if (xr) await headset(ctx);
+  await serveForge(ctx, dist);
   await simulateAccount(ctx);
   await ctx.routeWebSocket(SEAT, serve);
   const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a);
@@ -108,6 +87,9 @@ async function visit(mode, browser) {
   page.on("dialog", (d) => void d.accept().catch(() => {}));
   let n = 0;
   const picture = (what) => shots && page.screenshot({ path: join(shots, "seat-" + mode + "-" + ++n + "-" + what + ".png") });
+  const ahead = async (s) => { later += s; await ev((s) => window.__later(s), later); };
+  /** BitLogin says that something changed at the computers. */
+  const news = () => page.frames().find((f) => f.url().includes("bitlogin.network"))?.evaluate((o) => parent.postMessage({ nswp: "nswp-signer", v: 1, t: "agents-changed" }, o), origin);
   /** What stands on the wrist, as its own picture. */
   const wrist = async (what) => {
     if (!shots || !xr) return picture(what);
@@ -195,6 +177,8 @@ async function visit(mode, browser) {
     await says("comment-to-agent", "Send to: Claude", "there is one Send");
     check(name("and nothing beside it that lets anybody build"), !(await rows()).some(([, l]) => /build here/.test(l)), await rows());
     await wrist("one-send");
+    // Their computer takes its time with the comment.
+    arrived = false;
     await press("comment-to-agent");
     await says("comment-let-in", "Let Claude build here", "where Send stood they can let it build");
     const said = await rows(), about = said.filter(([i]) => i.startsWith("comment-let-in")).flatMap(([i, l, d]) => (i === "comment-let-in" ? [d] : [l])).join(" ");
@@ -204,6 +188,12 @@ async function visit(mode, browser) {
     await wrist("let-it-build");
     const before = await blocks();
     await press("comment-let-in");
+    await state(/^Claude is let in as soon as it has your comment\.$/, "pressed before the comment has arrived: it says what it waits for");
+    await sleep(2500);
+    check(name("and no invitation goes yet"), sent.length === 1, sent.length);
+    await wrist("waits-for-the-comment");
+    arrived = true;
+    await news();
     const went = await until(() => sent[1], Boolean, 15000), i = readCommentBuild(went?.build);
     check(name("one press: the invitation goes, and names the comment it has"), sent.length === 2 && !!i && i.of === sent[0].comment.id && went.comment.id !== i.of, went);
     check(name("this version was kept first"), await ev(() => { const l = JSON.stringify(Object.entries(localStorage)); return l.includes(" before Claude"); }));
@@ -219,25 +209,32 @@ async function visit(mode, browser) {
     const hut = { do: "place", kind: "room", set: { x, z: z - 6, w: 5, d: 4, h: 3, y, door: "+Z", style: "timber", roof: "gable" } };
     const built = await a.run("build", { job: "hut", steps: [hut] });
     check(name("the hut goes up"), built?.ok && await blocks() === before + 1, built);
-    await a.run("say", { text: "The hut stands. Shall the door be wider?" });
-    await says("agent-words", "Claude: The hut stands. Shall the door be wider?", "its words stand on the wrist");
-    check(name("the comment that brought it isn't offered to it again"), !(await row("comment-to-agent")).length, await rows());
-    if (xr) await ev(() => window.__nswpTest.console.setOpen(false));
-    await sleep(900);
-    await picture("the-hut-and-its-words");
     if (xr) {
+      await ev(() => { window.__nswpTest.console.setOpen(false); });
+      await sleep(300);
       await ev(() => window.__nswpTest.controls.signal("show:forge"));
       await until(() => row("wrist-tools"), (r) => r.length);
-      const first = (await rows()).map(([i]) => i).filter((i) => !/^agent-(state|words)/.test(i));
-      check(name("the wrist opens on Stop, with one way to the tools"), first.join() === "agent-stop,wrist-tools" || first.join() === "wrist-tools,agent-stop", first);
+      const first = (await rows()).map(([i]) => i).filter((i) => !/^agent-(state|words)/.test(i)).sort();
+      check(name("the wrist opens on Stop, with one way to the tools"), first.join() === "agent-stop,wrist-tools", first);
+      await wrist("is-building");
     }
-    await wrist("is-building");
+    await a.run("say", { text: "The hut stands. Shall the door be wider?" });
+    await says("agent-state", "Claude asks:", "a question is one");
+    await says("agent-words", "The hut stands. Shall the door be wider?", "and stands under it in its own words");
+    await wrist("asks");
+    if (xr) await ev(() => window.__nswpTest.console.setOpen(false));
+    await sleep(900);
+    await picture("the-hut-and-its-question");
+    await press("agent-answer");
+    check(name("Answer opens the comments"), await until(() => ev(() => window.__nswpTest.state.forge.panel === "comments")));
+    check(name("the comment that brought it isn't offered to it again"), !(await row("comment-to-agent")).length, await rows());
 
     await comment("Yes, much wider please.");
     await says("comment-to-agent", "Tell Claude", "the next words go straight to it");
     await press("comment-to-agent");
     const words = await a.told("words");
     check(name("one press, and it has them with their place"), words?.text === "Yes, much wider please." && Number.isFinite(words.place?.x) && sent.length === 2, [words, sent.length]);
+    check(name("answered: it asks no more"), !(await rows()).some(([i]) => /^agent-(answer|words)/.test(i)) && !/asks/.test(await stands()), await rows());
     a.say({ event: "heard", id: words?.id });
     await says("comment-sent", "Claude has heard it.", "and says that it heard them");
 
@@ -264,6 +261,23 @@ async function visit(mode, browser) {
     await a.told("back");
     const tower = await a.run("build", { job: "tower", steps: [{ ...hut, set: { ...hut.set, x: x - 9, w: 3, d: 3, h: 5 } }] });
     check(name("and it builds on"), tower?.ok && await blocks() === before + 2, tower);
+    let all = before + 2;
+    if (xr) {
+      // The headset comes off in the middle of the work, for ten minutes.
+      await ev(() => window.__xr.updateVisibilityState("hidden"));
+      await sleep(600);
+      await ev(() => { window.__off = true; });
+      const shed = a.run("build", { job: "shed", steps: [{ ...hut, set: { ...hut.set, x: x + 9, w: 3, d: 3 } }] });
+      await sleep(4000);
+      check(name("the headset is off: nothing goes up"), await blocks() === all, await blocks());
+      await ahead(600);
+      await ev(() => { window.__xr.updateVisibilityState("visible"); window.__on(); });
+      check(name("on again after ten minutes: it hears so"), !!await until(() => a.got.filter((o) => o.event === "back").length > 1), a.got.slice(-3));
+      const up = await shed;
+      check(name("and what was asked meanwhile goes up, once"), up?.ok && await until(blocks, (b) => b === all + 1) === all + 1, [up, await blocks()]);
+      all++;
+      await state(BUILDS, "the same hour goes on");
+    }
     a.say({ event: "asleep" });
     await state(/^Claude is done\. Kept in your account as .+\.$/, "done: a version is kept by itself, and it says where", 60000);
     await wrist("done");
@@ -272,7 +286,7 @@ async function visit(mode, browser) {
     await state(/^Taken back\./, "and says so");
     await wrist("taken-back");
     await press("agent-bring");
-    check(name("it can be brought back"), await until(blocks, (b) => b === before + 2, 30000) === before + 2, await blocks());
+    check(name("it can be brought back"), await until(blocks, (b) => b === all, 30000) === all, await blocks());
     await press("agent-undo");
     check(name("and taken back again"), await until(blocks, (b) => b === before, 30000) === before, await blocks());
     await press("agent-away");
@@ -280,6 +294,34 @@ async function visit(mode, browser) {
     await state(/^Taken back\.|^Claude has left\./, "and the wrist says so");
     const late = await Promise.race([a.run("build", { job: "late", steps: [hut] }), sleep(3000)]);
     check(name("and nothing it sends is built"), !late && await blocks() === before, late);
+
+    // Another comment, and the hour ends while it builds.
+    await comment("Now a small tower here.");
+    await press("comment-to-agent");
+    await press("comment-let-in");
+    const next = readCommentBuild((await until(() => sent[3], Boolean, 15000))?.build);
+    check(name("let in again by a press of its own"), !!next && next.seat !== i.seat && next.of === sent[2]?.comment.id, sent.slice(2));
+    if (!next) throw Error("no second invitation");
+    const b = agent(next);
+    b.sit();
+    await until(() => b.got.find((o) => o.commands));
+    const first = await b.run("build", { job: "tower", steps: [hut] });
+    check(name("it builds"), first?.ok && await blocks() === before + 1, first);
+    await ahead(3600 - 170);
+    await state(/^Claude's hour is almost over\. Let it finish\?$/, "shortly before the hour is over it asks");
+    await wrist("almost-over");
+    b.say({ id: "last", call: "build", input: { job: "tower", steps: [1, 2, 3, 4].map((n) => ({ ...hut, set: { ...hut.set, x: x + 7 * n, w: 3, d: 3 } })) } });
+    await sleep(150);
+    await ahead(175);
+    await state(/^Claude has left\. What it built stays\.$/, "no answer: the hour ends while it builds");
+    await sleep(3000);
+    const stood = await blocks();
+    b.say({ id: "after", call: "build", input: { job: "more", steps: [hut] } });
+    await sleep(3000);
+    check(name("nothing more is built after it, and what stands is whole"), await blocks() === stood && [before + 1, before + 5].includes(stood), [stood, await blocks()]);
+    await wrist("the-hour-is-over");
+    await press("agent-undo");
+    check(name("and all of it can still be taken back"), await until(blocks, (n) => n === before, 30000) === before, await blocks());
     check(name("no page errors"), !errors.length, errors);
   } catch (e) {
     check(name("got to the end"), false, String(e.message ?? e).slice(0, 600));

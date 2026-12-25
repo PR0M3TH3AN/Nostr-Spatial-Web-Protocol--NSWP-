@@ -1188,7 +1188,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     },
     goBack: () => f.goBack(), keepAfter: () => f.keepAfter(), headset: () => f.inXR,
     steps: () => f.steps, undo: () => f.undoBuilt(), forget: () => f.pen.straight.forget(), signIn: () => { c.run("fg-login"); },
-    ask: () => { c.run("fg-tab-comments"); f.pen.another(); if (f.inXR) c.say("Point, hold A or X, and say what comes next."); },
+    ask: () => {
+      // The pen lies behind Stop, and isn't there on foot. They stay where they stand.
+      f.wrist.tools();
+      f.exploring = false;
+      c.run("fg-tab-comments");
+      f.pen.another(); if (f.inXR) c.say("Point, hold A or X, and say it.");
+    },
     saves: () => f.saveState(), save: () => f.saveNow(), say: (words) => c.say(words), refresh: () => c.add(),
     heard: (comment, name) => f.pen.straight.arrived(comment, name),
   });

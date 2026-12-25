@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readCommentBuild } from "@nswp/core";
 import { AWAY_S, HOUR_S, offered, Seat, type KeptSeat, type SeatPage } from "../src/seat.js";
 import { commands } from "../src/workshop.js";
 import { helper, now, Relay, settle, time } from "./seat-relay.js";
 
-function made(relay = new Relay(), from?: KeptSeat) {
+function made(relay = new Relay(), from?: KeptSeat, place: KeptSeat["place"] = { x: 1, z: 2 }) {
   const ran: [string, Record<string, unknown>][] = [], said: unknown[] = [], heard: string[] = [];
   let kept: KeptSeat | undefined, answer: () => Promise<any> = async () => ({ ok: true, pieces: ["a-1"] });
   const page: SeatPage = { run: (c, i) => { ran.push([c, i as Record<string, unknown>]); return answer(); }, said: (...s) => said.push(s), heard: (id) => heard.push(id), changed() {}, keep: (s) => (kept = s) };
-  const seat = new Seat(page, from ?? { world: "Harbor", place: { x: 1, z: 2 }, root: "ab" }, { socket: relay.socket, now });
+  const seat = new Seat(page, from ?? { world: "Harbor", place, root: "ab" }, { socket: relay.socket, now });
   return { relay, seat, ran, said, heard, kept: () => kept, answers: (f: typeof answer) => (answer = f) };
 }
 async function seated() {
@@ -30,6 +31,27 @@ describe("the invitation", () => {
     expect(i.seat).toMatch(/^[0-9a-f]{32}$/);
     expect(JSON.stringify(i).length).toBeLessThan(1000);
     expect(seat.state).toBe("waiting");
+  });
+  it("is taken by the kit's own reader as it is, whatever the world is called and wherever it was said", () => {
+    const page: SeatPage = { run: async () => ({ ok: true }), said() {}, heard() {}, changed() {}, keep() {} };
+    for (const world of ["Harbor", "", "Two\nlines\u2028and\ta tab", "🏝️".repeat(60), "x".repeat(200)])
+      for (const place of [{ x: 1, z: 2 }, { x: -12.25, y: 7.5, z: 1e5 }]) {
+        const seat = new Seat(page, { world, place, root: "ab" }, { socket: new Relay().socket, now }), i = seat.invitation;
+        expect(readCommentBuild(JSON.parse(JSON.stringify(i)), time.now)).toEqual(i);
+        // With the name of the comment it belongs to, as it goes.
+        const goes = { ...i, of: "c".repeat(24) };
+        expect(readCommentBuild(goes, time.now)).toEqual(goes);
+        seat.end("closed");
+      }
+  });
+  it("leaves the height out, and tells it to the one who came: upstairs stays upstairs", async () => {
+    const t = made(new Relay(), undefined, { x: 1, y: 7.5, z: 2 });
+    await settle();
+    const { invitation } = t.seat, h = helper(t.relay, invitation.page);
+    expect(invitation.place).toEqual({ x: 1, z: 2 });
+    await h.put({ seat: invitation.seat, name: "Claude", session: "House" });
+    await settle();
+    expect(h.got().find((o) => o.commands)?.place).toEqual({ x: 1, y: 7.5, z: 2 });
   });
   it("offers what the page can do and nothing that saves, publishes, deletes or opens", () => {
     expect(offered.map((c) => c.name)).toEqual([...commands.map((c) => c.name), "say"]);

@@ -209,4 +209,13 @@ it("on the map the figure stays over its work, as a pin whose words can be read 
   // Down in the world it has its own size again, and stands on its light.
   f.update(1 / 72, new T.Vector3(0, 13.6, 0));
   expect([ball.scale.x, board.scale.x, card.center.y]).toEqual([1, 1, 0]);
+  // Its words can be read from across a clearing there too, and are no larger than they are when somebody stands beside it.
+  f.speak("Shall the door be wider?");
+  for (const metres of [2, 9, 30]) {
+    const eye = ball.position.clone();
+    eye.x -= metres;
+    f.place(ball.position.x, ball.position.y, ball.position.z);
+    f.update(1 / 72, eye);
+    expect(board.scale.x * 1.1).toBeCloseTo(Math.max(1.1, 0.32 * ball.position.distanceTo(eye)), 2);
+  }
 });

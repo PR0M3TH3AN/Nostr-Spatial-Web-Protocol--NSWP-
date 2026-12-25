@@ -87,7 +87,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   Quest. A comment goes to a session as before; it can answer, but not build. Where Send stood there is then **Let Claude build here**, which may be
   pressed at once: the agent is let in by itself as soon as it has the comment. That is for one hour and this world only, and the world is kept first as it
   is. The agent is a figure with its name. While it builds the wrist opens on one large **Stop**; then come **Go on**, **Take back what Claude built** and
-  **Send Claude away**. Taking back can be brought back, and somebody who stands upstairs is let down softly. When it is done a version is kept by itself, and
+  **Send Claude away**. When it asks something, its question stands there with **Answer**. Taking back can be brought back, and somebody who stands upstairs is let down softly. When it is done a version is kept by itself, and
   the wrist says where. It can't save or publish, and it is let in by a press on that row and nothing else. A page that was closed opens the world with
   what was built.
 

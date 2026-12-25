@@ -18,6 +18,8 @@ const AWAY = 1.5, BESIDE = 0.7, SPEED = 4;
 const OVER = 1.4, LEAST = 0.5, LOOK = 0.25;
 /** On the map it is a pin: its light, its name and its words are as wide as this much of the way to the eye. */
 const PIN = 0.024, NAMED = 0.11, SPOKEN = 0.28, WIDE = 1.1;
+/** Down in the world its words are never narrower than so much of the way to the eye: some 38 letters in 18 degrees. */
+const READ = 0.32;
 /** None of them a colour of the ground's or of ink. */
 export const colors = [0xff8ad8, 0x8fd0ff, 0xc9a2ff, 0xffb27a];
 
@@ -122,7 +124,7 @@ export class Figure implements Show {
       this.low = Number.isFinite(y) ? y : -Infinity;
     }
     if (p.y < this.low + LEAST) p.y = this.low + LEAST;
-    const wide = map ? Math.max(1, (away * (this.said ? SPOKEN : NAMED)) / WIDE) : 1;
+    const wide = Math.max(1, (away * (this.said ? (map ? SPOKEN : READ) : map ? NAMED : 0)) / WIDE);
     this.board.scale.setScalar(wide);
     this.board.position.set(p.x, p.y + 0.2 * size, p.z);
     // Its lower edge is over the light, however many lines it has. Seen from straight above, over the light is on the work: there
