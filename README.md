@@ -291,6 +291,11 @@ first; a new world with no picture yet builds with `-- --before-pictures`):
 npm run previews -- --only foundry
 ```
 
+What a link to a world shows in a chat or on a social site is a picture of its
+own, the view as you arrive (1200x630, `scripts/link-preview.mjs`). `npm run
+previews` takes it with the others; `npm run previews -- --link-only` takes only
+these, and then no hash changes that a signed note names.
+
 `npm run previews` opens each built world in headless Chrome (it needs Google
 Chrome installed), asks the world to photograph itself, and saves the file
 under its SHA-256 in `sites/previews/`, with its small, soft copy (`pano-soft`,

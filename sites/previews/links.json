@@ -1,0 +1,56 @@
+{
+  "arcade": {
+    "sha256": "c20cbbe45655f99d504de5de3a02d676735abf473c080cc2c7ec81d720323486",
+    "width": 1200,
+    "height": 630,
+    "bytes": 88453
+  },
+  "cathedral": {
+    "sha256": "0ce9839b7df3c38c151e25d6020fc5199b45a2f68d4ec9cc04a4b6574f110e68",
+    "width": 1200,
+    "height": 630,
+    "bytes": 147707
+  },
+  "foundry": {
+    "sha256": "878b8997df1d3f8e5e0ded7cd5543e1479c667a467cdb188dc4dd8728b7d1186",
+    "width": 1200,
+    "height": 630,
+    "bytes": 49975
+  },
+  "gallery": {
+    "sha256": "20af9a2f32b6059c2b2d0fe54088df27cba649e10742ace78751cc449f93fa2a",
+    "width": 1200,
+    "height": 630,
+    "bytes": 84252
+  },
+  "grove": {
+    "sha256": "931b8a3f7ae3620f7a0df17d334c5ac47fa0e5d715fe2b2321da7bbbb947ce41",
+    "width": 1200,
+    "height": 630,
+    "bytes": 103512
+  },
+  "library": {
+    "sha256": "0f1fd92a16f026756dc38bec844b18a0c2b563110c2721c59382aadef433ce9b",
+    "width": 1200,
+    "height": 630,
+    "bytes": 96058
+  },
+  "observatory": {
+    "sha256": "67abcbe7581f9b4e1e6be148e49a13f292b0e37c968049f50c7df7e76a8ff52d",
+    "width": 1200,
+    "height": 630,
+    "bytes": 108467
+  },
+  "tour": {
+    "sha256": "f1bf561915f912e638b349e7187466b85b58b14db194607d4f6b2ab215172d5b",
+    "width": 1200,
+    "height": 630,
+    "bytes": 108466
+  },
+  "workshop": {
+    "sha256": "d89c3a69946c75fdb9a17995ee70825e78813093fc88f34ec68599e3df044910",
+    "width": 1200,
+    "height": 630,
+    "bytes": 108497
+  }
+}
