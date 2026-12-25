@@ -163,8 +163,20 @@ export class CommentPen {
     const { trail, f } = this;
     return trail && !trail.empty && f.prefix === this.trailPrefix && f.reviewWorld() === null ? trail : undefined;
   }
-  /** This version is about to be written down. The comments are found by it from then on, however the page ends. */
-  becomes(root: string) { this.following()?.remember(root); }
+  /**
+   * This version is about to be written down. The comments are found by it from then on, however the page ends. A drawing opened
+   * again without a world (`?resume=1`) brings its own along, though nobody opens them. Whatever goes wrong here, it is written.
+   */
+  becomes(root: string) {
+    const { f } = this;
+    try {
+      if (near.loaded && f.reviewWorld() === null && (!this.trail || this.trailPrefix !== f.prefix)) {
+        this.trail = new Notebook(near, f.prefix, root, null);
+        this.trailPrefix = f.prefix;
+      }
+      this.following()?.remember(root);
+    } catch { /* Closed storage: the comments are found from the versions known before. */ }
+  }
   /**
    * An older Forge noted the versions of an unsaved drawing only while its comments were open, or when the page closed in peace.
    * What was left behind is found by the drawings this browser keeps: one of them led to the one that is open.
