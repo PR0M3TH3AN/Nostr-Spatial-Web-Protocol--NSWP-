@@ -135,7 +135,8 @@ You never type an address on the Quest: each step names the menu or button.
   2. Is there a version you want for good? Press **Not now**. Open the world's version history, choose the version, and give it a name
      under **Keep this version**.
   3. Go back and press **Let … older versions go**. Those can't be brought back. Then save a world and open it again.
-  4. Later it may say once more that your BitRelay storage is full. The new words say that the earlier days go too while it is full.
+  4. Later it may ask once more because your BitRelay storage is full. Nothing goes before you answer. Since Forge 5cea74ab a yes counts for the
+     size BitRelay had when you gave it: with less room, nothing more goes unasked.
 - [ ] **5m. The Forge: say a comment and send it to an agent** (Quest check 147, four minutes; live since 2026-12-24,
   Forge d290ada8).
   1. Reload the Forge once and open a world of yours in VR. Choose **Comments** on your wrist.
@@ -157,6 +158,11 @@ You never type an address on the Quest: each step names the menu or button.
   My Worlds → Performance tests → **Watch a house go up · Bellwater**, then **Start**. Did the picture ever stand still?
 - [ ] **5r. The Forge: what the sun's shadows cost** (Quest check 154, about five minutes, in BitBrowser; live since 2026-12-25, Forge
   3da55e8d). My Worlds → Performance tests → **Sun shadows · BitBrowser only**. It does everything by itself. Do you like the shadows?
+- [ ] **5s. The Forge: into what you just built** (Quest check 158, three minutes; live since 2026-12-25, Forge 5cea74ab).
+  1. Open a world of yours in VR, build a wall or a room, and press **Explore**. Do you stand in front of it, facing it?
+  2. As the picture goes dark and comes back: does anything jump, or feel like you're being turned?
+  3. Back in the editor, begin a stroke with the ray just beside the map and move onto it. Does it draw from where the ray reaches the map?
+  4. On ground you've shaped a lot, make a few small strokes in one place. Do they keep up with your hand?
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
