@@ -154,10 +154,20 @@ function columnIndex<T extends {b:number[]}>(entries:T[],initial:number) {
 }
 
 const layers=new WeakMap<Recipe,{length:number;last?:Stroke;data:Layer[]}>();
+// A stroke in hand makes a new recipe for each of its pictures. With the same broad strokes over the same ground the list
+// stays the same one, and with it everything that was worked out for it.
+let latest:{terrain:Recipe["terrain"];seed:number;district:Recipe["district"];bounds:string;data:Layer[]}|undefined;
+function sameLayers(r:Recipe,data:Layer[]) {
+  const bounds=String(r.boundsMm);
+  if(latest && latest.terrain===r.terrain && latest.seed===r.seed && latest.district===r.district && latest.bounds===bounds &&
+     latest.data.length===data.length && data.every((l,i)=>l===latest!.data[i]))return latest.data;
+  latest={terrain:r.terrain,seed:r.seed,district:r.district,bounds,data};
+  return data;
+}
 function landscape(r:Recipe) {
   const saved=layers.get(r),length=r.edits.length,last=r.edits[length-1];
   if(saved && saved.length===length && saved.last===last)return saved.data;
-  const data=r.edits.filter(s=>s.profile?.pitchMm).map(s=>layer(r,s));
+  const data=sameLayers(r,r.edits.filter(s=>s.profile?.pitchMm).map(s=>layer(r,s)));
   layers.set(r,{length,last,data});
   return data;
 }
@@ -209,15 +219,15 @@ function liftFrom(r:Recipe,first:number,n:number,x:number,z:number) {
   const initial=baseHeight(r,x,z)+before;
   return clipHeight(r,initial+after)-clipHeight(r,initial);
 }
-const liftedBoxes=new WeakMap<Recipe,WeakMap<Stroke,ReturnType<typeof strokeBox>>>();
+const liftedBoxes=new WeakMap<Layer[],WeakMap<Stroke,ReturnType<typeof strokeBox>>>();
 export function liftedBox(r:Recipe,s:Stroke):ReturnType<typeof strokeBox> {
   if(r.boundsMm[1]!==-128000 || s.profile?.pitchMm)return strokeBox(s);
-  let cache=liftedBoxes.get(r);
-  if(!cache) liftedBoxes.set(r,cache=new WeakMap());
+  const all=landscape(r);
+  let cache=liftedBoxes.get(all);
+  if(!cache) liftedBoxes.set(all,cache=new WeakMap());
   const prior=cache.get(s);
   if(prior)return prior;
   const b=strokeBox(s);
-  const all=landscape(r);
   if(all.length && all[all.length-1].s.id>s.id){
     const reach=baseReach(r);
     let low=r.terrain.baseMm-reach, high=r.terrain.baseMm+reach, min=0,max=0;
@@ -898,7 +908,7 @@ export class HillCache {
 
 /** One chunk's field, from the recipe alone: the hills, then every stroke that reaches it, in the recipe's order. */
 export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: ChunkField,
-  start = prefix ? r.edits.length - 1 : 0, indexed = false, cell = r.grid.cellMm): ChunkField {
+  start = prefix ? r.edits.length - 1 : 0, indexed = false, cell = r.grid.cellMm, end = r.edits.length): ChunkField {
   const { origin, size } = chunkSpan(r, c);
   const values = prefix ? prefix.values.slice() : new Int16Array(size * size * size);
   let wear = prefix?.wear?.slice();
@@ -908,7 +918,7 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       values[i + size * (j + size * k)] = clamp16((origin[1] + j) * cell - heights[i + k * size]!);
   }
   // A cached prefix already contains all edits except the current gesture.
-  for (let e = start; e < r.edits.length; e++) {
+  for (let e = start; e < end; e++) {
     const s = r.edits[e]!;
     if(s.profile?.pitchMm) continue;
     const b = liftedBox(r,s);
@@ -1202,6 +1212,9 @@ const holds = (kept: Kept, of: readonly number[]) => kept.of.length <= of.length
  * without options stays an independent, complete replay for comparisons and recovery. Undo and other people's strokes
  * can use a number again, so strokes are told apart by their whole text, piece by piece: a change leaves alone what it
  * doesn't reach, and a reader of an older world can't be given ground of a newer one.
+ *
+ * On high ground a broad stroke is part of the hills, and lifts everything sculpted before it. So ground is kept there only
+ * with every broad stroke that reaches the piece in it, and is good only while no other one does.
  */
 export class BrushCache {
   private readonly fields = new Map<string, Kept>();
@@ -1223,22 +1236,24 @@ export class BrushCache {
   /** With `keep` false nothing is kept, and what there was goes: for a visit, where nobody sculpts. */
   prepare(r: Recipe, keep = true) {
     if (!keep) this.forget();
-    // Broad lifts move earlier detail. A cached prefix at fixed Y would
-    // point into the wrong band, so rebuild only the requested surface tiles.
-    if (r.boundsMm[1]===-128000) return (c:ChunkKey)=>chunkField(r,c,undefined,undefined,0,true);
     if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
     const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
     if (ground !== this.ground) this.clear();
     this.ground = ground;
     this.resting = false;
     const run = ++this.run, start = r.edits.length - 1, base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
-    const all = r.edits.map((s) => ({ s, b: strokeBox(s), text: JSON.stringify(s) }));
+    const all = r.edits.map((s, at) => {
+      const broad = !!s.profile?.pitchMm, b = broad ? strokeBox(s) : liftedBox(r, s);
+      return { s, at, broad, b: broad ? [b[0], -Infinity, b[2], b[3], Infinity, b[5]] : b, text: JSON.stringify(s) };
+    });
     return (c: ChunkKey) => {
       const { origin, size } = chunkSpan(r, c), cell = r.grid.cellMm, span = cell * r.grid.chunkCells;
       if ([c.cx,c.cy,c.cz].some((v,i) => v*span < r.boundsMm[i]! || v*span >= r.boundsMm[i+3]!)) return chunkField(r, c, this.hills);
       const over = all.filter(({ b }) => !origin.some((v, i) => v*cell > b[i+3]! || (v+size-1)*cell < b[i]!));
-      const newest = over.at(-1)?.s === r.edits[start] ? over.pop() : undefined, edits = over.map(({ s }) => s);
-      if (!edits.length) return chunkField(r, c, this.hills, undefined, start, true);
+      const newest = over.at(-1)?.at === start ? over.pop() : undefined;
+      // A broad stroke moves all of it, and reaches far more pieces than there is room for.
+      if (newest?.broad) return chunkField(r, c, this.hills, undefined, 0, true);
+      if (!over.length) return chunkField(r, c, this.hills, undefined, start, true);
       const of = over.map(({ text }) => {
         let n = this.names.get(text);
         if (n === undefined) this.names.set(text, (n = ++this.named));
@@ -1252,17 +1267,21 @@ export class BrushCache {
         return chunkField(r, c, this.hills, prior.field, start + 1, true);
       }
       const back = !!prior && asked < prior.asked;
-      let kept = prior && holds(prior, of) ? prior : undefined;
+      // Everything up to the last broad stroke stands or falls with it.
+      let least = over.length;
+      while (least && !over[least - 1]!.broad) least--;
+      let kept = prior && prior.of.length >= least && holds(prior, of) ? prior : undefined;
+      const upTo = (from: Kept | undefined, n: number) =>
+        chunkField(base, c, this.hills, from?.field, from ? over[from.of.length - 1]!.at + 1 : 0, true, cell, over[n - 1]!.at + 1);
       if (kept) again(kept);
       // Going back stroke by stroke, a piece is kept a little below, so that the next step back needs a few strokes and not all.
-      const count = back ? Math.max(kept?.of.length ?? 0, of.length - BACK) : of.length;
+      const count = back ? Math.max(kept?.of.length ?? 0, of.length - BACK, least, 1) : of.length;
       if (!kept || (kept.of.length < count && !back)) {
-        const field = chunkField({ ...base, edits: edits.slice(0, count) }, c, this.hills, kept?.field, kept?.of.length ?? 0, true);
         const from = kept;
-        kept = { field, of: of.slice(0, count), asked, run };
+        kept = { field: upTo(from, count), of: of.slice(0, count), asked, run };
         this.keep(key, kept, from ?? prior);
       }
-      const field = kept.of.length === of.length ? kept.field : chunkField({ ...base, edits }, c, this.hills, kept.field, kept.of.length, true);
+      const field = kept.of.length === of.length ? kept.field : upTo(kept, of.length);
       return chunkField(r, c, this.hills, field, start, true);
     };
   }
