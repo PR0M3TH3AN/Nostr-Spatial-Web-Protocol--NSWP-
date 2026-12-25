@@ -21906,6 +21906,7 @@ ${e.o.says}`;
       }
     };
   }
+  var EDGE_TURNS = [10, 20, 30, 40, 50, 60, 70, 80, 88].map((d) => d * Math.PI / 180);
 
   // packages/sdk/src/ask-once.ts
   function mayAskHowTheyMove() {

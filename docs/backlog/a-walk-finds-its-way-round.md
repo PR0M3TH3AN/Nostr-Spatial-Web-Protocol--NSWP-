@@ -41,3 +41,9 @@ Cyberspace's search box stays walked through.
 On a phone, a tapped walk in Cyberspace stops at an edge nobody sees, and
 every further tap halts at once (see [the audit](user-experience-audit.md)).
 Sliding along an edge is briefed by itself, ahead of the way round.
+
+Built (`packages/sdk/src/stroll.ts`): a tapped walk slides along an edge,
+and where that brings it no nearer it looks once for a way round of at most
+8 m along the edge, to either side. A headset's step slides too, with no
+way round. Left for later: the shortest way through a place full of things,
+and a way longer than that.
