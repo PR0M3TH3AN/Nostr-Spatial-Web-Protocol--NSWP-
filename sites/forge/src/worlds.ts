@@ -582,6 +582,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     f.prefix = lib.prefix;
     rows = merge(rows, lib.list());
     active = rows.find((r) => key(r) === key(doc.info))!;
+    f.begun = undefined;
   }
   function save(name?: string) {
     if(f.stream)return fullCopy(name);

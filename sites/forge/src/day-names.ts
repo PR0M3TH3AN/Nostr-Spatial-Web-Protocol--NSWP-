@@ -3,17 +3,17 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const HOUR = 3600000;
 
-/** "Thursday evening". A second one says the date too, "Thursday evening, 31 December", and one more that day has a number. */
+/** "Thursday evening". A second one says the date too, "Thursday evening, 31 December", and one more that day is "Thursday evening 2, 31 December". */
 export function dayName(at: number, taken: (name: string) => boolean): string {
   // Building at one in the morning still belongs to the night before.
   const hour = new Date(at).getHours(), day = new Date(hour < 5 ? at - 5 * HOUR : at);
   const name = DAYS[day.getDay()] + " " + (hour < 5 || hour >= 22 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening");
   if (!taken(name)) return name;
-  const dated = name + ", " + day.getDate() + " " + MONTHS[day.getMonth()];
-  if (!taken(dated)) return dated;
+  const date = ", " + day.getDate() + " " + MONTHS[day.getMonth()];
+  if (!taken(name + date)) return name + date;
   let n = 2;
-  while (taken(dated + " " + n)) n++;
-  return dated + " " + n;
+  while (taken(name + " " + n + date)) n++;
+  return name + " " + n + date;
 }
 
 /** Kept beside the last drawing, which has no entry in any list before its first save. An older Forge moves on without it. */
@@ -25,5 +25,16 @@ export function begunAt(text: string | null, root: string): number | undefined {
     return of === root && Number.isSafeInteger(at) && (at as number) > 0 ? (at as number) : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** Writes the drawing as it is now, and its day with it. With no room for both the day is what goes. */
+export async function writeDrawing(store: { getItem(key: string): string | null; write(prefix: string, entries: [string, string][]): Promise<void> }, prefix: string, root: string, text: string, begun?: number) {
+  const drawing: [string, string][] = [[prefix + root, text], [prefix + "last", root]], slot = prefix + "begun";
+  if (!begun && !store.getItem(slot)) return store.write(prefix, drawing);
+  try {
+    await store.write(prefix, [...drawing, [slot, begun ? begunText(begun, root) : ""]]);
+  } catch {
+    await store.write(prefix, drawing);
   }
 }
