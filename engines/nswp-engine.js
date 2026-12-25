@@ -20926,7 +20926,6 @@ ${e.o.says}`;
         });
       });
       controls2.signal(`show:${VR_ASKS_TAB}`);
-      setTimeout(() => controls2.signal("signer"), VR_CONFIRM.guardMs + 20);
     };
     signer.onChange(() => {
       lay();
@@ -20957,11 +20956,12 @@ ${e.o.says}`;
           const c = up();
           return c ? vrYesWords(c) : "";
         },
-        // Not there until 0.9 s after the question came up, and not taken sooner either.
-        hidden: () => !up() || up().what === "pick" || !ready2(),
+        // There from the first, beside the no, so that neither answer moves: one coming in later would stand where the no had been,
+        // under a press meant for it. Not taken sooner than 0.9 s after the question came up.
+        hidden: () => !up() || up().what === "pick",
         act: () => {
           const c = up();
-          if (!signer.confirm(true, void 0, c?.what === "allow" ? allowingAs(c) : void 0)) controls2.say("A moment: press again.");
+          if (!ready2() || !signer.confirm(true, void 0, c?.what === "allow" ? allowingAs(c) : void 0)) controls2.say("A moment: press again.");
         }
       },
       {
