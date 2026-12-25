@@ -88,10 +88,37 @@ try {
   a.say({ event: "heard", id: words?.id });
   a.say({ event: "asleep" });
   check("done: it says where the work is kept", !!await until(() => /Claude is done\. Kept/.test(page.said()), 60000), page.said());
-  check("no page errors", !page.errors.length, page.errors);
-  a.close();
   const file = join(shots, "world.json");
   writeFileSync(file, JSON.stringify(page.world.page.recipe()) + "\n");
+  // Then a whole street, one house after the other, and their hand comes between.
+  const lists = (s) => JSON.stringify(Object.entries(s).filter(([, v]) => Array.isArray(v) && v.length)), blocks = () => page.world.state().blocks.length;
+  a.say({ event: "working" });
+  const answers = [];
+  const street = (async () => {
+    for (let n = 0; n < 18 && answers.at(-1) !== "paused"; n++) {
+      const got = await a.run("build", { job: "street", steps: [{ ...hut, set: { ...hut.set, x: x + 6 * ((n % 6) - 4), z: z - 12 - 6 * Math.floor(n / 6), w: 3, d: 3 } }] });
+      answers.push(got?.ok ? "ok" : got?.error ?? "nothing");
+      await sleep(500);
+    }
+  })();
+  await until(() => blocks() > 2);
+  const asked = Date.now();
+  await page.stop();
+  console.log("      Stop took " + (Date.now() - asked) + " ms, from opening the wrist to standing still");
+  check("Stop stops it, and it hears so", !!await until(() => a.got.find((o) => o.event === "paused")), a.got.slice(-3));
+  check("and the page says so", !!await until(() => /^Claude has stopped\. What it built stays\.$/.test(page.said())), page.said());
+  await street;
+  check("it came in the middle: what followed was refused", answers.at(-1) === "paused" && answers.slice(0, -1).every((r) => r === "ok"), answers);
+  await sleep(1000);
+  const stood = blocks();
+  await sleep(4000);
+  check("nothing more is built, and what stood still stands", stood > 2 && blocks() === stood, [stood, blocks()]);
+  await page.picture("stopped-in-the-middle");
+  await page.takeBack();
+  check("Take back takes it, though it is stopped", !!await until(() => /^Taken back\.$/.test(page.said()), 40000), page.said());
+  check("every list is as it was before it came", !!await until(() => lists(page.world.state()) === "[]"), lists(page.world.state()));
+  check("no page errors", !page.errors.length, page.errors);
+  a.close();
   await page.close();
   page = undefined;
   const drawn = spawnSync(process.execPath, [join(ROOT, "trials/forge-spot-pictures.mjs"), file, shots, "--vulkan"], { stdio: "inherit", timeout: 240000 });
