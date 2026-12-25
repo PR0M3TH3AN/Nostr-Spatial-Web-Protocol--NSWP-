@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A comment can go straight to an agent's session** (`packages/sdk/src/comment-choice.ts`, `comment-tool.ts`, core `comment-to-session.ts`,
+  protocol/19-spatial-comments.md). Where the visitor's sign-in address offers it to a world, the comment card's button names who gets it, "Send to:
+  <session>": the session used last stands first, the others behind the button beside it. The visitor says yes once for each world, on BitLogin's own page or on
+  their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
+  has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
+  world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+
 ## 0.183.0
 
 - **The kit's plugin, cut for kit 0.183.0** (`plugins/bitportal-kit/`, version 0.183.0): nothing in it changed since kit 0.182.0, so there is nothing new to publish.
