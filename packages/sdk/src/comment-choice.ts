@@ -76,6 +76,8 @@ export interface CommentTarget {
   buildsIn?: CommentedWorld;
   /** It isn't there yet: a comment sent to it starts it (`CommentChoice.starts`). */
   starts?: true;
+  /** Only with `starts`: they are to be asked first, once, whether this world may start one (`CommentChoice.allow` with `start`). */
+  ask?: true;
 }
 /** What is written down of a comment that was sent, to find it again after a reload. */
 export interface CommentWent {
@@ -119,7 +121,7 @@ export function commentTargets(list: CommentSessions): CommentTarget[] {
 export function commentStarts(list: CommentSessions): CommentTarget[] {
   return list.computers.flatMap((c) => {
     const off = !c.heard || list.asOf - c.heard > COMMENT_CHOICE.offS;
-    return (c.starts ?? []).map((s) => ({ id: s.id, name: COMMENT_CHOICE_SAYS.newChat, computer: c.name, off, detail: `Claude · ${c.name}${off ? ` · ${c.heard ? agoWords(list.asOf - c.heard) : "never heard"}` : ""}`, starts: true as const }));
+    return (c.starts ?? []).map((s) => ({ id: s.id, name: COMMENT_CHOICE_SAYS.newChat, computer: c.name, off, detail: `Claude · ${c.name}${off ? ` · ${c.heard ? agoWords(list.asOf - c.heard) : "never heard"}` : ""}`, starts: true as const, ...(s.ask ? { ask: true as const } : {}) }));
   });
 }
 
@@ -167,8 +169,12 @@ export interface CommentChoice {
    * `asked`: at a press, so a look already on its way from before it is no answer to it.
    */
   look(asked?: boolean): Promise<CommentLooked>;
-  /** Ask for their yes, from a press; then the list. */
-  allow(): Promise<boolean>;
+  /**
+   * Ask for their yes, straight from a press (a window opened later is held back); then the list. `start`: for a new session
+   * that is still to be asked for (`CommentTarget.ask`), from the press that is to start it. What is known, and who is
+   * chosen, stays up meanwhile, and after a no as well.
+   */
+  allow(o?: { start?: boolean }): Promise<boolean>;
   /** Send to the chosen one, from a press. `build`: leave to build here, only from their own press for that (`CommentSessionsLine.send`). */
   send(comment: SpatialComment, build?: CommentBuild): Promise<CommentResult>;
   /** Where these stand now; null where nothing could be asked. */
@@ -319,12 +325,14 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
         });
       return (looking = mine);
     },
-    async allow() {
+    async allow(o) {
       const at = line();
       const of = whose;
-      if (!at || !(await at.allow()) || at !== line() || of !== whose) return false;
-      state = "looking";
-      tell();
+      if (!at || !(await (o?.start ? at.allow({ start: true }) : at.allow())) || at !== line() || of !== whose) return false;
+      if (!o?.start) {
+        state = "looking";
+        tell();
+      }
       await choice.look(true);
       return true;
     },
@@ -334,7 +342,10 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
       if (!at || !to) return { went: false, step: null, said: W.gone };
       const said = await (build === undefined ? at.send(to.id, comment) : at.send(to.id, comment, build));
       if ("refused" in said) {
-        const words = to.starts && said.refused === "slow" ? W.manyChats : refusedAs(said.refused);
+        // That no session may be started says nothing of the ones that are there: the list stays as it is.
+        const words = to.starts && said.refused === "slow" ? W.manyChats : to.starts && said.refused === "not-allowed" ? W.notAllowed : refusedAs(said.refused);
+        // Refused though the list didn't say they are to be asked: it is read again, and says which yes is missing.
+        if (to.starts && !to.ask && said.refused === "not-allowed") void choice.look(true);
         tell();
         return { went: false, step: null, said: words, refused: said.refused };
       }
