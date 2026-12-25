@@ -3108,7 +3108,8 @@ The steps are in point 5u of [the short list](owner-checklist.md). Tried in a ma
   device" under it. Over a slow connection it may offer this device's own world first, and say once that the other one is newer.
 - **The line, right:** "In your account" once a save is there. After a change it says up to when your account has it. "Only in this browser"
   stands there while you aren't signed in.
-- **Shaping:** on ground that was shaped a lot, the wait after a large stroke should be shorter. That was measured on computers only.
+- **Shaping (Forge e66c95d5, live since 2026-12-25):** beside a cave, water or a building the ground should follow the small brush like out in the
+  open. The first touch at a place may still take a moment. That was measured on a computer only.
 
 **Say:** whether the line ever said something that wasn't so, and whether shaping still feels slow, near a cave, water or a building, or
 out on open ground.
