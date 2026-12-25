@@ -212,12 +212,12 @@ export const behindWords = (n: number) => n === 1 ? "1 world isn't in your accou
 /** So many days a world deleted from the account can be brought back. */
 export const BACK_DAYS = 30;
 /** What the owner is asked. `door`: the name of its public door, null for none, undefined when that isn't known. */
-export function deleteQuestion(name: string, versions: number, inAccount: boolean, door?: string | null) {
+export function deleteQuestion(name: string, versions: number, inAccount: boolean, door?: string | null, open = false) {
   const what = "Delete " + name + (versions > 1 ? " and its " + versions + " versions" : "") + "? It leaves My Worlds";
-  if (!inAccount) return what + " on this device. You can bring it back from Deleted worlds.";
+  if (!inAccount) return what + " on this device. You can bring it back from Deleted worlds." + (open ? " " + name + " is still public. Take it down too?" : "");
   return what + " on all your devices. You can bring it back from Deleted worlds for " + BACK_DAYS + " days." +
     (door ? " Its public door “" + door + "” stays open to visitors." : door === null ? "" : " If it has a public door, that stays open.") +
-    " Copies stay on your relays, and anything you published stays public.";
+    " Copies stay on your relays" + (open ? ". " + name + " is still public. Take it down too?" : ", and anything you published stays public.");
 }
 export function living(rows: Entry[], marks: Mark[]): Entry[] {
   const gone = new Set(deleted(rows, marks).map((m) => m.world));
