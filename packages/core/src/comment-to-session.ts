@@ -69,6 +69,11 @@ export interface CommentStanding {
    * list. Whatever comes after goes there.
    */
   session?: string;
+  /**
+   * Of one that is `limited` because no new session was started: `building` where that computer has as many at work as it
+   * takes, `many` where too many were started lately. Left out where that isn't known.
+   */
+  why?: "building" | "many";
 }
 
 /** `chars`: the most of a leave to build, as JSON. `world`: of the world's name. `aheadS`: how far ahead it may end, in seconds. */
@@ -156,7 +161,7 @@ export function readCommentStanding(raw: unknown): CommentStanding | null {
   const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
   // Where nothing went, no leave did.
   const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
-  return { id: raw.id, step, ...(raw.again === true ? { again: true as const } : {}), ...build, ...(isCommentSession(raw.session) ? { session: raw.session } : {}) };
+  return { id: raw.id, step, ...(raw.again === true ? { again: true as const } : {}), ...build, ...(isCommentSession(raw.session) ? { session: raw.session } : {}), ...(step === "limited" && (raw.why === "building" || raw.why === "many") ? { why: raw.why } : {}) };
 }
 
 /**

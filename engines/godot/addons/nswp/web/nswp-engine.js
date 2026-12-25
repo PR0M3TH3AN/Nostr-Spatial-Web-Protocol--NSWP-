@@ -8509,7 +8509,7 @@ ${roomName}`)));
       return null;
     const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
     const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
-    return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build, ...isCommentSession(raw.session) ? { session: raw.session } : {} };
+    return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build, ...isCommentSession(raw.session) ? { session: raw.session } : {}, ...step === "limited" && (raw.why === "building" || raw.why === "many") ? { why: raw.why } : {} };
   }
   async function commentForSession(raw) {
     const comment = readSpatialComment(raw);
