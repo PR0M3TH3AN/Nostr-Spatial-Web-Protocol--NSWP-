@@ -70853,6 +70853,9 @@ void main() {
 
   // packages/sdk/src/ui/says-place.ts
   var SAYS_LIFT_MOST = 0.5;
+  function saysOverPage(lines, covers) {
+    return lines.w > 0 && lines.h > 0 && covers.some((c) => c.x < lines.x + lines.w && c.x + c.w > lines.x && c.y < lines.y + lines.h && c.y + c.h > lines.y);
+  }
   var SAYS_LIFT_CARD = 0.8;
   function saysLift(buttons, view2, from, most = SAYS_LIFT_MOST) {
     if (!buttons.length || !(view2.h > 0)) return null;
@@ -71030,7 +71033,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); margin: ${SHEET_LOOK.says.before}px ${SHEET_LOOK.rows.pad}px ${SHEET_LOOK.says.after}px; }
 .sheet > .says.one { height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
-.sheet > .says .say:not(:last-child) { display: none; }
+.sheet > .says .say:not(:last-child), .says.over-page .say:not(:last-child) { display: none; }
 /* More, beside a line that has the rest of its words behind it: pressed, the rest shows in place. */
 .say-more { margin-left: .35em; padding: 0 .25em; border: 0; background: none; color: rgb(var(--accent)); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; pointer-events: auto; }
 .sheet > .says .say.opened { -webkit-line-clamp: 8; }
@@ -73322,6 +73325,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (place !== saysPlace) {
         saysPlace = place;
         says.style.bottom = place ? `${place}px` : "";
+      }
+      says.classList.remove("over-page");
+      const panels = says.children.length > 1 ? viewCovers(["page"]) : [];
+      if (panels.length) {
+        const all = says.getBoundingClientRect();
+        if (saysOverPage({ x: all.left, y: all.top, w: all.width, h: all.height }, panels)) says.classList.add("over-page");
       }
       const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
       if (chatOver !== chatPlace) {

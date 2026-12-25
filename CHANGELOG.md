@@ -19,6 +19,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Notes stand clear of a game's own buttons** (`packages/sdk/src/game-hud.ts`). The game HUD (`createGameHud`) says where its buttons along the foot of the
   view are, and the lines said over the view stand above them, in a world's own menu and under a client's. On an upright phone and at a desk they lay on the
   buttons for a few seconds. Nothing to do for a world; what the visitor holds doesn't move for it.
+- **Notes don't pile up over a page's own panel** (`packages/sdk/src/ui/hud.ts`, `says-place.ts`). Where a page says its panel with `addViewCover`, only the
+  newest of the lines said shows over it, as in the menu, and the others show again as it closes. On a phone three of them lay over an editor's foot. "Signed
+  in as" stood clear of such a panel already; the docs say so now. A panel nobody names, and every page without one, is as it was.
 - **The first note in a headset no longer closes the menu under somebody's hand** (`packages/sdk/src/comfort-controls.ts`). "How you move" still goes by itself, menu and all, after 15 seconds where nobody touches it. Once a visitor has pressed or scrolled anything there, the menu stays until they put it away. And a way of moving they chose in that menu meanwhile is kept: it used to go back to smooth as the note went. The same in Godot worlds.
 - **Forge: less room at BitRelay than before lets no older version go unasked** (`sites/forge/src/older.ts`, `cloud.ts`). The yes that older versions may
   make room now holds for the size BitRelay named then. In less room, for example after a plan has ended, nothing more goes for lack of room, and the page
