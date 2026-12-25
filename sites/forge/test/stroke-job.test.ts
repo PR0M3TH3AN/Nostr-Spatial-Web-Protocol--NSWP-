@@ -96,6 +96,13 @@ it("distributes tiled layers together without changing the requested keys", asyn
   const where = new Map(parts.flatMap((p, n) => p.map((k) => [k, n] as const)));
   for (const some of [[...keys].slice(0,3), [...keys].slice(5,12), [...keys].reverse()]) for (const plan of [tiles, undefined])
     meshParts(new Set(some),3,plan).forEach((p, n) => p.forEach((k) => expect(where.get(k), k).toBe(n)));
+  // So does open surface, at every step of its size: what older strokes made of its columns is kept there.
+  for (const span of [8,16,32]) {
+    const open = new Map([0,1,2,3,4,5].map((i) => [`${i},0,0/${span}`, {x:i*span,cy:0,z:0,span,surface:true as const,edges:[1,1,1,1]}]));
+    const first = meshParts(new Set(open.keys()),3,open), one = [...open.keys()][4]!;
+    expect(first.map((p) => p.length)).toEqual([2,2,2]);
+    expect(meshParts(new Set([one]),3,open).findIndex((p) => p.length)).toBe(first.findIndex((p) => p.includes(one)));
+  }
   // Anything else goes where the least is waiting.
   expect(meshParts(new Set(["shore0","shore1","shore2","shore3"]),3).map((p) => p.length)).toEqual([2,1,1]);
 });

@@ -22,6 +22,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **The Forge: small strokes on ground that many strokes have shaped take far less work.** Open ground keeps, for each of its columns, what the older
+  strokes made of it, so a small stroke on top is worked out alone and not together with every stroke below it. The ground is the same to the last bit.
+  The first stroke in a new place takes a little longer than before, every one after it much less. Large strokes made from the map view are as they were.
+  Not yet tried on a Quest.
 
 ## 0.183.0
 
