@@ -117,6 +117,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge, while you play: the newest note is always seen whole.** When three came soon after each other, the newest was cut away and the
   oldest stood there, at a desk and on a phone. A phone shows one now, a desk two, clear of the game's buttons and of the prompt to use
   something. With one of the Forge's panels open on a phone it stands below the panel, or beside it where the phone lies down.
+- **Forge: on a 640 m map a stroke works out only the river and pond beds it reaches** (`sites/forge/src/voxel/basins.ts`, `field.ts`). It used to go through every bed
+  of the map again. A stroke across a stream also makes the beds below it again, and nothing else. On maps of every size each point of a bed asks
+  a brush for its shape once instead of twice. The beds are the same to the last bit.
+- **Forge: after a stroke, the helpers read the ground under the plants, the signs and the 1.8 m figure too** (`sites/forge/src/jobs.ts`, `voxel/worker.ts`, `blockout.ts`). On a map with many
+  strokes over each other the page asked for some thousand heights itself, each through all older strokes. They all stand exactly where they stood. What is kept
+  for sculpting also goes when you step down from the table into the world, and the texts of strokes long gone no longer pile up.
+- **Forge: sculpting with the large brush gets quicker on maps that were shaped with it before** (`sites/forge/src/voxel/field.ts`). A stroke made from the
+  map view lifts everything that was sculpted below it. How far was worked out anew for every older stroke at every point; now it is once for each point.
+  On a crowded map the ground follows the hand about a quarter sooner and is finished about a fifth sooner, on a laptop. The ground is the same to the last bit.
 
 ## 0.183.0
 
@@ -127,8 +136,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **COMBATRIG's rooms can use our TURN service** (`services/ice/`). Two players whose computers can't reach each other directly still meet there, as in every
   world of ours. It answers exactly `https://combatrig.net` and `https://www.combatrig.net` beside bitportal.network and bitblocks.network, once the service
   is deployed again. The limit per address, the hour a credential lasts and the stop at 800 GB a month are the same.
-- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
-  of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
+- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, on a map without
+  broad strokes (the largest brushes make them from the map view), what the older strokes made of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
   memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out
   about twice as fast, without keeping anything. The ground is the same to the last bit.
 - **Forge: smoothing a hill leaves the cave below it alone.** From above, Smooth used to reach down and fill or squeeze a cave a few metres under the
