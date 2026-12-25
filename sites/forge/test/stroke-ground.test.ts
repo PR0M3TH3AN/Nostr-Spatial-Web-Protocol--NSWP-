@@ -3,8 +3,15 @@ import {expect,it,vi} from "vitest";
 import {Group,Scene} from "three";
 import {Blockout,groundMaterial} from "../src/blockout.js";
 import {studio,type Studio} from "../src/voxel/studio.js";
+import {paint} from "../src/leaf-pictures.js";
 import {adjustedStudio,chunksTouched,fieldReader,keyOf} from "../src/voxel/field.js";
 import {normalize,type Stroke} from "../src/voxel/recipe.js";
+
+// A page paints the pine's bark and needles once, for its one Blockout. These tests make many and never look at that
+// picture, which took nine tenths of each: they share one.
+let needles:ReturnType<typeof paint.needles>|undefined;
+const paintNeedles=paint.needles;
+paint.needles=()=>needles??=paintNeedles();
 
 const build=(state:Studio,terrain:(x:number,z:number)=>number)=>{
   const b=new Blockout(new Scene(),new Group(),groundMaterial());
