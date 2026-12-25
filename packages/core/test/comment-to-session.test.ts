@@ -26,6 +26,19 @@ it("says of a session whether it can build only where the list does, in its two 
   expect(got.computers[0]!.sessions[3]).not.toHaveProperty("builds");
 });
 
+it("reads the new sessions a computer can start, each handle once, and only of a kind it knows", () => {
+  const start = (n: number, over = {}) => ({ id: handle(n), kind: "claude", ...over });
+  const got = readCommentSessions({ computers: [
+    { name: "Desk", sessions: [session(1, 4)], starts: [start(9, { path: "/home" }), start(1), start(9), start(8, { kind: "other" }), start(7, { id: "new" })] },
+    { name: "Lap", sessions: [], starts: "yes" }, { name: "Old", sessions: [] },
+  ] })!;
+  expect(got.computers[0]!.starts).toEqual([{ id: handle(9), kind: "claude" }]);
+  for (const c of got.computers.slice(1)) expect(c).not.toHaveProperty("starts");
+  // The comment's answer names the one it started, by a handle and nothing else.
+  expect(readCommentStanding({ id, step: "given", session: handle(5) })).toEqual({ id, step: "given", session: handle(5) });
+  expect(readCommentStanding({ id, step: "given", session: "new" })).toEqual({ id, step: "given" });
+});
+
 it("never reads a step it doesn't know as sent, nor as not sent", () => {
   expect(readCommentStanding({ id, step: "given", again: true, text: "x" })).toEqual({ id, step: "given", again: true });
   expect(readCommentStanding({ id, step: "delivered" })).toEqual({ id, step: "unsure" });

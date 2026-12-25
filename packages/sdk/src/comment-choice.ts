@@ -42,6 +42,15 @@ export const COMMENT_CHOICE_SAYS = {
   onItsWay: (name: string) => `On its way to ${name}.`,
   waiting: (name: string) => `Waiting its turn in ${name}.`,
   given: (name: string) => `Sent to ${name}.`,
+  /** A session that isn't there yet, as a row names it. */
+  newChat: "New chat that can build",
+  /** Of a comment that is to start one (`CommentTarget.starts`), where the words above wouldn't be true. */
+  starting: "Starting a new chat…",
+  started: "Your new chat has it.",
+  notThere: "That computer isn't there now, so no chat was started.",
+  tooLate: "It came too late, so no chat was started.",
+  manyChats: "No chat was started: that's many new ones at once. Try again in a few minutes.",
+  startUnsure: "Not confirmed. Look for a new chat before you send it again.",
 } as const;
 
 /** A session as a row shows it. */
@@ -54,11 +63,15 @@ export interface CommentTarget {
   detail: string;
   /** Whether it can build in a world, given leave to (`CommentSession.builds`). Left out where that isn't known: it may still be asked. */
   builds?: "yes" | "no";
+  /** It isn't there yet: a comment sent to it starts it (`CommentChoice.starts`). */
+  starts?: true;
 }
 /** What is written down of a comment that was sent, to find it again after a reload. */
 export interface CommentWent {
   name: string;
   off?: true;
+  /** It went to a new session, to be started for it (`CommentTarget.starts`): its steps read otherwise. */
+  starts?: true;
 }
 export interface CommentResult {
   /** It went, or may have: the comment is not to be sent anew by itself. */
@@ -70,6 +83,8 @@ export interface CommentResult {
   refused?: CommentSessionNo["refused"];
   /** With a step, and only where leave to build was given with it: whether that went along (`CommentStanding.build`). */
   build?: boolean;
+  /** Sent to a new session: the handle of the one it started, once that is known (`CommentStanding.session`). */
+  session?: string;
 }
 
 const agoWords = (s: number): string => {
@@ -89,9 +104,22 @@ export function commentTargets(list: CommentSessions): CommentTarget[] {
     .map(({ lastUsed: _lastUsed, ...t }) => t);
 }
 
+/** The new sessions their computers can start, one row each, in the list's own order. */
+export function commentStarts(list: CommentSessions): CommentTarget[] {
+  return list.computers.flatMap((c) => {
+    const off = !c.heard || list.asOf - c.heard > COMMENT_CHOICE.offS;
+    return (c.starts ?? []).map((s) => ({ id: s.id, name: COMMENT_CHOICE_SAYS.newChat, computer: c.name, off, detail: `Claude · ${c.name}${off ? ` · ${c.heard ? agoWords(list.asOf - c.heard) : "never heard"}` : ""}`, starts: true as const }));
+  });
+}
+
 /** Where a comment stands, in one sentence. `quiet`: its computer has had time to answer. */
 export function commentStandingSaid(step: CommentStep, to: CommentWent, quiet = false): string {
   const W = COMMENT_CHOICE_SAYS;
+  if (to.starts) {
+    if (step === "sent" || step === "waiting") return quiet && step === "sent" ? W.quiet : W.starting;
+    const own = { given: W.started, unsure: W.startUnsure, unreached: W.notThere, late: W.tooLate, limited: W.manyChats } as Partial<Record<CommentStep, string>>;
+    if (own[step]) return own[step];
+  }
   if (step === "sent") return to.off ? W.off : quiet ? W.quiet : W.onItsWay(to.name);
   if (step === "waiting") return W.waiting(to.name);
   if (step === "given") return W.given(to.name);
@@ -106,6 +134,12 @@ export interface CommentChoice {
   /** `ask`: their yes is needed first, once. `looking`: nothing is known yet. `unread`: it couldn't be read. */
   readonly state: "ask" | "looking" | "ready" | "unread";
   readonly targets: readonly CommentTarget[];
+  /**
+   * New sessions their computers can start for a comment, apart from `targets`: only a card that has a row for them shows
+   * them, and none is ever chosen by itself. Empty where no computer offers one. Once a comment has gone to one, nobody is
+   * chosen until the new session stands in the list, and then that is: so the next comment never starts another by itself.
+   */
+  readonly starts: readonly CommentTarget[];
   readonly chosen: CommentTarget | null;
   /**
    * Why there is nobody to send to, in one sentence, for any card to show as it is; "" while there is somebody, or nothing
@@ -138,7 +172,11 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
   const W = COMMENT_CHOICE_SAYS;
   let state: CommentChoice["state"] = "looking";
   let targets: CommentTarget[] = [];
+  let starts: CommentTarget[] = [];
   let chosen: CommentTarget | null = null;
+  /** A comment that went to a new session, until it is known which that is; and then that one, until the list holds it. */
+  let startedBy = "";
+  let started = "";
   /** They chose, or were shown, one: another never takes its place by itself. */
   let shown = false;
   /** Their list holds no computer; and a look at their own press has said so. */
@@ -159,6 +197,7 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
     stop();
     whose = o.who();
     [heardFrom, state, targets, chosen, shown, looking, bare, bareSaid] = [now, "looking", [], null, false, null, false, false];
+    [starts, startedBy, started] = [[], "", ""];
     stop = now?.onChange(() => tell(true)) ?? (() => {});
     return now;
   };
@@ -173,6 +212,17 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
     }
     return no === "unreadable" ? W.field : no === "slow" ? W.limited : no === "build" ? W.build : no === "unread" ? W.unread : W.unanswered;
   };
+  /** The comment that started a session says which: that one is chosen next, unless they chose another meanwhile. */
+  const heardOf = (s: CommentStanding): void => {
+    if (!startedBy || s.id !== startedBy || !s.session) return;
+    [startedBy, started] = ["", s.session];
+    if (chosen) return void (started = "");
+    const one = targets.find((t) => t.id === started);
+    if (one) {
+      [chosen, started] = [one, ""];
+      tell();
+    } else void choice.look(true);
+  };
   const choice: CommentChoice = {
     get offered() {
       return !!line();
@@ -182,6 +232,9 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
     },
     get targets() {
       return targets;
+    },
+    get starts() {
+      return line() ? starts : [];
     },
     get chosen() {
       return chosen;
@@ -194,9 +247,10 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
       return !bare ? W.none : bareSaid ? W.noComputer : "";
     },
     choose(id) {
-      const one = targets.find((t) => t.id === id);
+      const one = [...targets, ...starts].find((t) => t.id === id);
       if (!one) return;
       [chosen, shown] = [one, true];
+      [startedBy, started] = ["", ""];
       tell();
     },
     look(asked = false) {
@@ -211,16 +265,19 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
           if (at !== line() || looking !== mine) return null;
           if ("refused" in got) {
             // What was known stays, the list or that their yes is needed: only a missing yes takes the list away.
-            if (got.refused === "not-allowed") [state, targets, chosen, shown] = ["ask", [], null, false];
+            if (got.refused === "not-allowed") [state, targets, starts, chosen, shown] = ["ask", [], [], null, false];
             else if (state === "looking") state = "unread";
             return got.refused === "not-allowed" ? "ask" : "unread";
           } else {
             state = "ready";
             targets = commentTargets(got);
+            starts = commentStarts(got);
             bare = !got.computers.length;
             bareSaid = bare && (bareSaid || asked);
             const was = chosen;
-            chosen = shown && was ? (targets.find((t) => t.id === was.id) ?? null) : shown ? null : (targets[0] ?? null);
+            chosen = shown && was ? ([...targets, ...starts].find((t) => t.id === was.id) ?? null) : shown ? null : (targets[0] ?? null);
+            const fresh = !chosen && started ? targets.find((t) => t.id === started) : undefined;
+            if (fresh) [chosen, started] = [fresh, ""];
             // The first list with something in it decides what is shown first; from then on only they change it.
             if (targets.length) shown = true;
             return "ready";
@@ -248,14 +305,26 @@ export function createCommentChoice(o: { line: () => CommentSessionsLine | null;
       if (!at || !to) return { went: false, step: null, said: W.gone };
       const said = await (build === undefined ? at.send(to.id, comment) : at.send(to.id, comment, build));
       if ("refused" in said) {
-        const words = refusedAs(said.refused);
+        const words = to.starts && said.refused === "slow" ? W.manyChats : refusedAs(said.refused);
         tell();
         return { went: false, step: null, said: words, refused: said.refused };
       }
       if (said.step === "gone") [chosen, shown] = [null, true];
-      return { went: !COMMENT_NOT_GONE.includes(said.step), step: said.step, said: commentStandingSaid(said.step, { name: to.name, ...(to.off ? { off: true as const } : {}) }), ...(build === undefined ? {} : { build: said.build === true }) };
+      const went = !COMMENT_NOT_GONE.includes(said.step);
+      if (to.starts && went && at === line()) {
+        // The next comment is not to start another by itself.
+        if (chosen?.id === to.id) [chosen, shown, startedBy, started] = [null, true, said.id, ""];
+        tell();
+        heardOf(said);
+      }
+      return { went, step: said.step, said: commentStandingSaid(said.step, { name: to.name, ...(to.off ? { off: true as const } : {}), ...(to.starts ? { starts: true as const } : {}) }), ...(said.session ? { session: said.session } : {}), ...(build === undefined ? {} : { build: said.build === true }) };
     },
-    standing: (ids) => line()?.standing(ids) ?? Promise.resolve(null),
+    async standing(ids) {
+      const at = line();
+      const got = (await at?.standing(ids)) ?? null;
+      if (at === line()) for (const s of got ?? []) heardOf(s);
+      return got;
+    },
     onChange(fn) {
       watchers.add(fn);
       return () => void watchers.delete(fn);
