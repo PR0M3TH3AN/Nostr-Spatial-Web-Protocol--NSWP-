@@ -66,8 +66,10 @@ joining a room only for people who are signed in). So:
   as `signer-ask.ts` does after an Allow. Follow, Write, a score, Show, Join, the post box and the way in to a paid
   world use it, and it is in `nswp-sdk/ui` for a world's own rows. Follow and Write are beside a person for somebody
   signed out too, where they can sign in.
-- **Its end:** five minutes, another account, another page; the newest press only; a guest once the account is their own.
-- **Never by itself:** a payment, a deletion, a public post. Those open ready and wait for a press.
+- **Its end:** five minutes, another account, another page; the sign-in closed without a yes; a plain "Sign in" pressed since;
+  the newest press only. A guest's is done once the account is their own.
+- **What the row named exactly is done,** what becomes public included (a score, what they have earned). What they would
+  still write or could still change is only opened (a post, a message). A payment or a deletion is never done by itself.
 - **The check:** `trials/sign-in-then-follow.mjs`, and `packages/sdk/test/sign-in-wish.test.ts`.
 
 ## A game's own save screen (the owner, 2026-12-14)

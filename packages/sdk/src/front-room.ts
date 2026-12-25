@@ -33,7 +33,7 @@ import { createProfiles, type Profiles, type ProfilesOptions } from "./profiles.
 import { askSoon, askWell, sendWell } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
 import type { Controls } from "./ui/model.js";
-import { forgetWish, guestHere, signInFirst, wishOnceSignedIn } from "./ui/sign-in-here.js";
+import { guestHere, signInFirst, wishOnceSignedIn } from "./ui/sign-in-here.js";
 import { vrOrAside } from "./ui/vr-way.js";
 import { refusedWords } from "./refused.js";
 
@@ -873,11 +873,11 @@ export function addGateControls(
     // A guest account has no wallet: asked to secure it first, in the same press.
     if (gate.signedIn && guestHere(controls)) return signInFirst(controls, "Sign in to buy.", offer ? { then: thenBuy(offer.listing) } : undefined);
     if (!gate.signedIn) {
-      if (offer) wishOnceSignedIn(controls, { then: thenBuy(offer.listing) });
       // Signing in is their own sign-in address's to do: this only starts it, as the row under You does.
-      if (signIn()) return;
-      forgetWish(controls);
-      return controls.say("No sign-in address answered here, so nothing can be bought just now. Reload the page to try again.");
+      if (!signIn()) return controls.say("No sign-in address answered here, so nothing can be bought just now. Reload the page to try again.");
+      // Kept once that row's own press has run (`controls.run`, a moment later): pressed plainly, it lets a wish go.
+      if (offer) void Promise.resolve().then(() => wishOnceSignedIn(controls, { then: thenBuy(offer.listing) }));
+      return;
     }
     if (!offer) {
       controls.say("Asking again what this costs.");

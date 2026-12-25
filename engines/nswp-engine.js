@@ -15430,6 +15430,7 @@ ${e.o.says}`;
       short: () => offer()?.guest() ? "Secure" : "Sign in",
       hidden: () => !offer()?.wanted(),
       act: () => {
+        forgetWish(controls2);
         if (offer()?.guest()) offer()?.secure();
         else offer()?.press();
       }
@@ -20511,9 +20512,12 @@ ${e.o.says}`;
     const signer = worldSigner();
     let was = signer.state;
     let wasAsking = false;
+    let wasSigningIn = signer.signingIn;
     const short = () => shortNpub(signer.pubkey ?? "");
     signer.onChange(() => {
       const wished = carryOutWish(controls2);
+      if (wasSigningIn && !signer.signingIn) void Promise.resolve().then(() => !signer.signingIn && forgetWish(controls2));
+      wasSigningIn = signer.signingIn;
       if (signer.state === "unlocked" && was !== "unlocked") {
         let asked2 = true;
         const pass = seekPass().then(() => void (asked2 = false));
@@ -20612,7 +20616,10 @@ ${e.o.says}`;
       // Nothing to offer where no signer was named. One that was named and doesn't answer is said so, not hidden:
       // a row that isn't there can't be asked about.
       hidden: () => signer.state === "none" && !signer.unanswered && !signer.asking,
-      act: () => isAccount() ? signer.lock() : stuck() ? signIn2() : signInByPhone(controls2, signer, opts)
+      act: () => {
+        forgetWish(controls2);
+        return isAccount() ? signer.lock() : stuck() ? signIn2() : signInByPhone(controls2, signer, opts);
+      }
     };
   }
   function signedOutStuck(signer) {
@@ -20643,6 +20650,7 @@ ${e.o.says}`;
       hidden: () => signer.state === "none" || signer.state === "unlocked" && signer.guest !== true || signer.asking || signer.unanswered,
       act: () => {
         if (paymentIsOpen(signer)) return;
+        forgetWish(controls2);
         const host = signer.host ?? "your own client";
         if (opts.presenting?.()) {
           outOfVr(controls2, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
@@ -20666,6 +20674,7 @@ ${e.o.says}`;
       hidden: () => !(signer.state === "unlocked" && signer.guest === true),
       act: () => {
         if (paymentIsOpen(signer)) return;
+        forgetWish(controls2);
         const host = signer.host ?? "Your sign-in address";
         if (opts.presenting?.()) {
           if (windowsShownInVr()) {
@@ -20701,6 +20710,7 @@ ${e.o.says}`;
       hidden: () => !(signer.state === "unlocked" && signer.guest !== true),
       act: () => {
         if (paymentIsOpen(signer)) return;
+        forgetWish(controls2);
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("switch") || signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -21659,10 +21669,9 @@ ${e.o.says}`;
       const offer = gate2.offers.find((o) => o.listing === listing) ?? gate2.offers[0];
       if (gate2.signedIn && guestHere(controls2)) return signInFirst(controls2, "Sign in to buy.", offer ? { then: thenBuy(offer.listing) } : void 0);
       if (!gate2.signedIn) {
-        if (offer) wishOnceSignedIn(controls2, { then: thenBuy(offer.listing) });
-        if (signIn2()) return;
-        forgetWish(controls2);
-        return controls2.say("No sign-in address answered here, so nothing can be bought just now. Reload the page to try again.");
+        if (!signIn2()) return controls2.say("No sign-in address answered here, so nothing can be bought just now. Reload the page to try again.");
+        if (offer) void Promise.resolve().then(() => wishOnceSignedIn(controls2, { then: thenBuy(offer.listing) }));
+        return;
       }
       if (!offer) {
         controls2.say("Asking again what this costs.");
@@ -79103,10 +79112,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const host = notes2.host?.() ?? "your sign-in address";
           if (presence3.presenting) return signInFirst(controls2, "Sign in first to send out a post.", { then: () => void openFeed() });
           const here = !!notes2.panel?.();
-          wantsFeed = notes2.unlock?.() ? Date.now() : 0;
-          if (wantsFeed) forgetWish(controls2);
+          const wish = !opts.notes && signInStarts(controls2);
+          const unlocking = !!notes2.unlock?.();
+          wantsFeed = unlocking && !wish ? Date.now() : 0;
+          if (unlocking && wish) wishOnceSignedIn(controls2, { then: () => void openFeed() });
           tell2(
-            wantsFeed ? here ? `${host} is asking, here. Sign in there if it asks, and say yes. Then your public feed opens.` : `A window from ${host} has opened. Sign in there if it asks, and say yes. Then your public feed opens here.` : `Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`
+            unlocking ? here ? `${host} is asking, here. Sign in there if it asks, and say yes. Then your public feed opens.` : `A window from ${host} has opened. Sign in there if it asks, and say yes. Then your public feed opens here.` : `Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`
           );
         }
       },

@@ -1641,9 +1641,11 @@ signing in. And a press of the kit's that needs signing in, made signed out
 in), says why and starts the sign-in there and then. **What they pressed is
 remembered, and done once they are signed in:** "Signed in. You follow Ada."
 It is done once, within five minutes, on the same page, and only the newest
-press counts. Signing in as a guest doesn't do it: a guest is asked to make
-the account their own first, and then it is done. A post, a message and a
-purchase are only opened, ready: sending and paying stay a press of their own.
+press counts. Closing the sign-in without a yes ends it, and so does pressing
+a plain "Sign in" row: they are signing in for something else then. Signing in as a guest doesn't do it: a guest is asked to make
+the account their own first, and then it is done. What the row named exactly
+is done (follow Ada, post this score, show these). What they would still
+write, or could still change, is only opened: a post, a message, a purchase.
 
 A row of yours that needs somebody signed in does the same with
 `signInFirst(controls, line, wish)`, from `nswp-sdk/ui`:
@@ -1664,8 +1666,10 @@ return nothing where what it opened speaks for itself. `more: "follows"` (or
 `"messages"`, `"items"`) names what the press needs their say for besides, so
 that it is asked on the sign-in's own page and not in a second window; `then`
 is told whether it was (`asked`), and where it still isn't allowed, they said
-no. Never pay, delete or post in public from `then`: open it, and let them
-press.
+no. Do in `then` only what your row named exactly, what becomes public
+included: "Post my best: 42 s". What they would still write or could still
+change, only open. And never pay or delete from it: that is always a press of
+their own.
 For a guest account the same row and the same presses say "Secure this account"
 (first), and open the sign-in address's page on it (`"secure"`), where the
 visitor's client draws it.

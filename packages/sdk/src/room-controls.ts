@@ -15,7 +15,7 @@ import { sayWhole, type Controls } from "./ui/model.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { vrOrAside } from "./ui/vr-way.js";
-import { forgetWish, SIGN_IN_WISH_MS, signInFirst, signInStarts } from "./ui/sign-in-here.js";
+import { SIGN_IN_WISH_MS, signInFirst, signInStarts, wishOnceSignedIn } from "./ui/sign-in-here.js";
 import { fileFaultLine, ownHostsOnly, setOwnHostsOnly } from "./file-hosts.js";
 import { arrivesUnseen, chatSwitch, modelsSwitch, picturesSwitch, unseenSwitch } from "./visitor-switches.js";
 import { sizeSwitch } from "./own-size.js";
@@ -1063,10 +1063,13 @@ export function addRoomControls(
         // In a headset, signing in is the sign-in row's own: from their phone, out of VR for a moment (ui/vr-aside.ts).
         if (presence.presenting) return signInFirst(controls, "Sign in first to send out a post.", { then: () => void openFeed() });
         const here = !!notes.panel?.();
-        wantsFeed = notes.unlock?.() ? Date.now() : 0;
-        if (wantsFeed) forgetWish(controls);
+        // A world's own signer: as any press made signed out. A client signing in its own room tells no such thing.
+        const wish = !opts.notes && signInStarts(controls);
+        const unlocking = !!notes.unlock?.();
+        wantsFeed = unlocking && !wish ? Date.now() : 0;
+        if (unlocking && wish) wishOnceSignedIn(controls, { then: () => void openFeed() });
         tell(
-          wantsFeed
+          unlocking
             ? here
               ? `${host} is asking, here. Sign in there if it asks, and say yes. Then your public feed opens.`
               : `A window from ${host} has opened. Sign in there if it asks, and say yes. Then your public feed opens here.`

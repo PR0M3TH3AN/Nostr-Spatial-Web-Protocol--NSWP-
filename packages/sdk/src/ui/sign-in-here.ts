@@ -53,6 +53,7 @@ export function signInHere(controls: Controls, section: string): UiAction {
     short: () => (offer()?.guest() ? "Secure" : "Sign in"),
     hidden: () => !offer()?.wanted(),
     act: () => {
+      forgetWish(controls);
       if (offer()?.guest()) offer()?.secure();
       else offer()?.press();
     },
@@ -65,7 +66,8 @@ export interface SignInWish {
   more?: SignerMore;
   /**
    * Do it. The words it returns are said after "Signed in." ("Signed in. You follow Ada."); with none, what it opened
-   * speaks for itself. Never a payment, a deletion or a public post: open those ready, and let them press.
+   * speaks for itself. Only what the row named exactly ("Follow Ada", "Post my best: 42 s"): what they would still write
+   * or could still change, open ready. Never a payment or a deletion.
    * `asked`: whether `more` stood on the page they signed in on. Not allowed then, they said no to it: don't ask again.
    */
   then(asked: boolean): unknown;
@@ -104,7 +106,10 @@ export function signInStarts(controls: Controls): boolean {
   return !!offers.get(controlsOf(controls))?.wanted();
 }
 
-/** A newer press of theirs is carried out some way of its own: the one before it is let go. */
+/**
+ * What they pressed is let go: they pressed a plain "Sign in" since, for a reason of its own, or closed the sign-in
+ * without a yes. Signing in later, for something else, must not do it.
+ */
 export function forgetWish(controls: Controls): void {
   wishes.delete(controlsOf(controls));
 }
@@ -144,7 +149,8 @@ export function justCarriedOut(controls: Controls): boolean {
 /**
  * A press that needs the visitor signed in, made while they aren't (Follow, Write, Show, Post): says why, and starts
  * signing in there and then, so no line sends them elsewhere to do it. With a `wish`, what they pressed for is done by
- * itself once they are signed in, within five minutes, on this page and once; a newer press takes its place. A guest
+ * itself once they are signed in, within five minutes, on this page and once; a newer press takes its place, and closing
+ * the sign-in without a yes ends it. A guest
  * account is asked to be kept as their own first, and then it is done as that same account. Where nobody can sign in
  * here, it only says why.
  */

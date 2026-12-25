@@ -21,7 +21,7 @@ import { leavingOnPurpose } from "../leaving.js";
 import { createSaves, OTHER_SAVES, type Saves } from "../saves.js";
 import { createWorldSigner, type WorldSigner } from "../signer.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
-import { carryOutWish, justCarriedOut, offerSignIn } from "./sign-in-here.js";
+import { carryOutWish, forgetWish, justCarriedOut, offerSignIn } from "./sign-in-here.js";
 import { outOfVr, whenScreenGone, windowsShownInVr } from "./vr-aside.js";
 
 /**
@@ -590,10 +590,15 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
   const signer = worldSigner();
   let was = signer.state;
   let wasAsking = false;
+  let wasSigningIn = signer.signingIn;
   const short = () => shortNpub(signer.pubkey ?? "");
   signer.onChange(() => {
     // What they pressed before they were signed in is done now, and what came of it is said in place of the line below.
     const wished = carryOutWish(controls);
+    // Their sign-in is over with no yes in it (its window closed, its time out): what they pressed goes with it. Looked at
+    // a moment later, since a second press ends the first sign-in and begins its own at once.
+    if (wasSigningIn && !signer.signingIn) void Promise.resolve().then(() => !signer.signingIn && forgetWish(controls));
+    wasSigningIn = signer.signingIn;
     if (signer.state === "unlocked" && was !== "unlocked") {
       // A pass may be on its way from the signer: what is said waits a moment for it.
       let asked = true;
@@ -718,7 +723,10 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
     // Nothing to offer where no signer was named. One that was named and doesn't answer is said so, not hidden:
     // a row that isn't there can't be asked about.
     hidden: () => signer.state === "none" && !signer.unanswered && !signer.asking,
-    act: () => (isAccount() ? signer.lock() : stuck() ? signIn() : signInByPhone(controls, signer, opts)),
+    act: () => {
+      forgetWish(controls);
+      return isAccount() ? signer.lock() : stuck() ? signIn() : signInByPhone(controls, signer, opts);
+    },
   };
 }
 
@@ -762,6 +770,7 @@ export function otherSignInAction(controls: Controls, opts: { presenting?: () =>
     hidden: () => signer.state === "none" || (signer.state === "unlocked" && signer.guest !== true) || signer.asking || signer.unanswered,
     act: () => {
       if (paymentIsOpen(signer)) return;
+      forgetWish(controls);
       const host = signer.host ?? "your own client";
       if (opts.presenting?.()) {
         outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
@@ -791,6 +800,7 @@ export function keepGuestAction(controls: Controls, opts: { presenting?: () => b
     hidden: () => !(signer.state === "unlocked" && signer.guest === true),
     act: () => {
       if (paymentIsOpen(signer)) return;
+      forgetWish(controls);
       const host = signer.host ?? "Your sign-in address";
       if (opts.presenting?.()) {
         if (windowsShownInVr()) {
@@ -829,6 +839,7 @@ export function switchAccountAction(controls: Controls, opts: { presenting?: () 
     hidden: () => !(signer.state === "unlocked" && signer.guest !== true),
     act: () => {
       if (paymentIsOpen(signer)) return;
+      forgetWish(controls);
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("switch") || signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);

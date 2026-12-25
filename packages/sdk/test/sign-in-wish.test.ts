@@ -8,7 +8,7 @@ type State = { state: "locked" | "unlocked"; pubkey: string | null; guest: boole
 const heard = new Set<() => void>();
 const fake = {
   state: "locked" as State["state"], pubkey: null as string | null, guest: null as boolean | null, more: [] as string[], name: null as string | null,
-  asking: false, unanswered: false, host: "signin.example", panel: false, remembered: true, vr: [] as string[], offers: ["follows", "messages"],
+  asking: false, unanswered: false, signingIn: false, host: "signin.example", panel: false, remembered: true, vr: [] as string[], offers: ["follows", "messages"],
   want: vi.fn((_more: string[]) => true), unlock: vi.fn(() => true), lock: vi.fn(), secureInWindow: vi.fn(() => true),
   /** The phone's page: done a moment after they are signed in here, as BitLogin's is. */
   signInFromPhone: vi.fn(() => ({ opened: true, done: new Promise<boolean>((ok) => heard.add(() => fake.state === "unlocked" && setTimeout(() => ok(true), 1500))) })), paymentFirst: () => false,
@@ -16,8 +16,8 @@ const fake = {
 };
 vi.mock("../src/signer.js", async (original) => ({ ...(await original<typeof import("../src/signer.js")>()), createWorldSigner: () => fake }));
 const { createControls } = await import("../src/ui/model.js");
-const { signInFirst, SIGN_IN_WISH_MS } = await import("../src/ui/sign-in-here.js");
-const { signerAction } = await import("../src/ui/identity.js");
+const { signInFirst, signInHere, SIGN_IN_WISH_MS } = await import("../src/ui/sign-in-here.js");
+const { otherSignInAction, signerAction } = await import("../src/ui/identity.js");
 const { addFollowingControls } = await import("../src/following.js");
 const { addMessagingControls } = await import("../src/messaging.js");
 const { addScoreControls } = await import("../src/scoring.js");
@@ -27,7 +27,7 @@ const { addGateControls } = await import("../src/front-room.js");
 const ME = "a".repeat(64);
 const ADA = "b".repeat(64);
 const GUEST = "c".repeat(64);
-const is = (next: Partial<State>) => {
+const is = (next: Partial<State & { signingIn: boolean }>) => {
   Object.assign(fake, next);
   for (const fn of [...heard]) fn();
 };
@@ -56,7 +56,7 @@ vi.stubGlobal("addEventListener", (type: string, fn: () => void) => void (type =
 beforeEach(() => {
   vi.useFakeTimers();
   // The page keeps one signer, and the kit listens to it once: it is signed out between tests, never made again.
-  is({ state: "locked", pubkey: null, guest: null, more: [], name: null });
+  is({ state: "locked", pubkey: null, guest: null, more: [], name: null, signingIn: false });
   vi.clearAllMocks();
 });
 afterEach(() => vi.useRealTimers());
@@ -111,6 +111,43 @@ describe("Follow, pressed signed out", () => {
     signIn(["follows"]);
     await pass(5000);
     expect(f.follow).not.toHaveBeenCalled();
+  });
+
+  it("is let go by a plain press on a Sign in row, which is for something else", async () => {
+    for (const row of ["signer", "sign-in-other", "sign-in-scores"]) {
+      is({ state: "locked", pubkey: null });
+      const { c } = world();
+      c.add(otherSignInAction(c), signInHere(c, "scores"));
+      const f = following(c);
+      f.tab.press(ADA, "Ada", true);
+      c.run(row);
+      await pass(0);
+      signIn(["follows"]);
+      await pass(5000);
+      expect(f.follow, row).not.toHaveBeenCalled();
+    }
+  });
+
+  it("ends with the sign-in closed without a yes, and not where a second press begins it afresh", async () => {
+    const { c } = world();
+    const f = following(c);
+    f.tab.press(ADA, "Ada", true);
+    is({ signingIn: true });
+    is({ signingIn: false });
+    await pass(0);
+    signIn(["follows"]);
+    await pass(5000);
+    expect(f.follow).not.toHaveBeenCalled();
+
+    is({ state: "locked", pubkey: null });
+    is({ signingIn: true });
+    // The signer ends the sign-in that was open and begins the new press's in the same moment.
+    fake.unlock.mockImplementationOnce(() => (is({ signingIn: false }), is({ signingIn: true }), true));
+    f.tab.press(ADA, "Ada", true);
+    await pass(0);
+    is({ signingIn: false, state: "unlocked", pubkey: ME, guest: false, more: ["follows"] });
+    await pass(5000);
+    expect(f.follow).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing for whoever takes the account's place before it has begun", async () => {

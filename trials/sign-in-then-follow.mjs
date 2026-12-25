@@ -1,5 +1,5 @@
 // A press made signed out is done by itself once the visitor has signed in (docs/backlog/sign-in-where-it-is-asked.md;
-// `signInFirst` with a wish, packages/sdk/src/ui/sign-in-here.ts). Three visitors, each in a browser of their own, in
+// `signInFirst` with a wish, packages/sdk/src/ui/sign-in-here.ts). Four visitors, each in a browser of their own, in
 // this checkout's Gallery as built. Ada is in the room by name. What should hold:
 //   A. Ben, signed out, picks Ada in People, and Follow is there. One real press of it opens one sign-in window; what
 //      following needs his say for is named to the sign-in address before that window opens; nothing is followed yet.
@@ -8,6 +8,7 @@
 //   C. Signing out and in again follows nobody.
 //   D. Cara presses the same, signs in, and says no to that part there: she isn't asked again, nothing is signed or
 //      sent, and the line says so.
+//   E. Dan presses the same and closes the window without a yes. Signing in later, for something else, follows nobody.
 // What is real: the Gallery as built, its rules, a real Chrome, its WebRTC, and the mouse's press on Follow. Made up:
 // the relay (this script), and the sign-in address: its hidden signer, which signs with throwaway keys what the kit
 // asks, and its window, where nothing is asked. The names are made up. Sealed: no name resolves but those served here.
@@ -46,11 +47,11 @@ const relay = [];
 const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
 
-const keys = { Ada: generateSecretKey(), Ben: generateSecretKey(), Cara: generateSecretKey() };
+const keys = { Ada: generateSecretKey(), Ben: generateSecretKey(), Cara: generateSecretKey(), Dan: generateSecretKey() };
 const ADA = getPublicKey(keys.Ada);
-// Somebody Ben and Cara follow already: a list that must not be lost.
+// Somebody the others follow already: a list that must not be lost.
 const FRIEND = getPublicKey(generateSecretKey());
-for (const name of ["Ben", "Cara"]) relay.push(finalizeEvent({ kind: 3, content: "", tags: [["p", FRIEND]], created_at: now() - 1000 }, keys[name]));
+for (const name of ["Ben", "Cara", "Dan"]) relay.push(finalizeEvent({ kind: 3, content: "", tags: [["p", FRIEND]], created_at: now() - 1000 }, keys[name]));
 const followsOf = (name) => followsIn(newestFollows(relay.filter((e) => e.kind === 3), getPublicKey(keys[name])));
 
 /** The sign-in address's hidden signer. Who is signed in, and what they let this world do, is the trial's to say. */
@@ -214,7 +215,18 @@ try {
   await cara.page.waitForTimeout(3000);
   check("D: a no to that part, said as she signed in, is a no: nothing asked again, signed or sent", cara.popups.length === 1 && !cara.heard.includes("follow") && followsOf("Cara").join() === FRIEND, { popups: cara.popups.length, heard: cara.heard, follows: followsOf("Cara") });
   check("D: and the line says so", cara.said.at(-1) === "Signed in. This place may not change who you follow, so nothing was changed. Follow asks you again.", cara.said);
-  const errors = [...ada.errors, ...ben.errors, ...cara.errors];
+
+  const dan = await visitor("Dan");
+  await joined(dan);
+  await pressFollow(dan, session);
+  check("E: Dan's press opened the window", dan.popups.length === 1, dan.popups.length);
+  await closeWindows(dan);
+  // The kit sees the window gone within half a second, and gives the signer three more to say that they are signed in.
+  await dan.page.waitForTimeout(6000);
+  await dan.signIn(["follows"]);
+  await dan.page.waitForTimeout(6000);
+  check("E: the window closed without a yes, signing in later follows nobody", !dan.heard.includes("follow") && followsOf("Dan").join() === FRIEND, { heard: dan.heard, follows: followsOf("Dan"), said: dan.said });
+  const errors = [...ada.errors, ...ben.errors, ...cara.errors, ...dan.errors];
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();
