@@ -94,7 +94,7 @@ The editor monitor is local. Eligible unchanged public samples also offer the se
 
 ## Desktop shortcuts and sculpting
 
-The docked workspace stays open at 941 CSS pixels wide and above, even on short laptop screens. Choose **Room** for the architecture inspector. **Explore** tests the level on foot. Choose **Edit** and then **Overview** to resume tabletop editing.
+The docked workspace stays open at 941 CSS pixels wide and above, even on short laptop screens. Choose **Room** for the architecture inspector. **Explore** tests the level on foot: it puts you a few steps back from what you built last, facing it, or where you stood before if you've built nothing new. Choose **Edit** and then **Overview** to resume tabletop editing.
 
 In desktop Overview use **V** for Select, **H** for Pan, **B** for Raise and **E** for Dig. Hold **Space** while dragging to pan temporarily. **[** and **]** change brush size. Add **Shift** to change the inner radius. **G** toggles snap, **T** tilts an idle map and **F2** switches between Edit and Explore. Use **Ctrl** or **Cmd** with **Z** to undo and **Shift + Z** to redo. Typing takes precedence. In play mode Space jumps.
 
@@ -171,7 +171,7 @@ Run `node --import tsx sites/forge/review-inbox.mjs` for recent summaries. Narro
 
 1. Choose **Volumes** or **Editor → Entities → Volumes & doors**. Cycle **Type**, choose a signal or destination where needed, then close the inspector. Drag over terrain or a floor. Across a doorway, drag from jamb to jamb.
 2. Reopen **Volumes**. A light outline marks the selection. Cycle **Next** to inspect existing boxes. Set position, dimensions, elevation and rotation, or delete the selection. Choose **New volume** before changing defaults to draw another kind.
-3. Choose **Explore** to test. Put the entrance and the spot where you return to walking clear of walls. Use **Walk** to pick another landing if it is blocked. Return to Edit to reset the local signal state.
+3. Choose **Explore** to test. Put the entrance clear of walls. Explore finds the nearest free ground by itself; use **Walk** to pick another landing. Return to Edit to reset the local signal state.
 
 | Type | Behavior in Explore |
 | --- | --- |

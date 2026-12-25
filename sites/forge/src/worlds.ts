@@ -267,6 +267,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     page = Math.max(0, Math.min(page, Math.ceil(count() / pageSize) - 1));
     c.add();
   }
+  // What a guest had made before signing in counts as theirs (the welcome card asks).
+  let hadWorlds = false;
+  f.hasWorlds = () => hadWorlds || living(rows, marks).length > 0 || (who === account(signer) && (listed || !who) ? false : undefined);
   let pendingRefresh = false;
   // Returning to the same public key never revives a previous public review.
   let accountSession = Symbol();
@@ -2411,6 +2414,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     tries = 0;
     currentAtlas=undefined;
     heads=undefined;
+    hadWorlds = !previous && living(rows, marks).length > 0;
     who = next;
     f.pen.reviews.restore(signer);
     suggested = null;

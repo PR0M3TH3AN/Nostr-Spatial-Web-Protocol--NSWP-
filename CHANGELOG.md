@@ -22,6 +22,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **Forge: Explore puts you in front of what you built last.** A few steps back from it, facing it, on the nearest free ground. If you've built nothing new, you
+  stand where you stood before. It used to refuse where something had been built over that place, and could leave you with your face to a wall. For ten
+  seconds a line says how to walk on the device you have, and on a phone it no longer names keys (`sites/forge/src/arriving.ts`). In a headset you're turned
+  while the picture is dark, and never afterwards. Not yet tried on a Quest.
+- **Forge: signing in after you've built something no longer brings up the welcome card.** It waits for your next visit. The same goes for whoever has worlds
+  from before.
 
 ## 0.183.0
 
