@@ -41,7 +41,7 @@ try {
     console.log(`\n${world.edits.length} strokes`);
     for (const place of list("PLACES", "heap,tunnel,bank")) for (const tool of list("TOOLS", "smooth,add,level")) {
       const [X, Z] = maps.places[place], R = 2500;
-      const kept = Object.fromEntries(names.map((n) => { const { f, b, k } = code[n]; return [n, { fields: new f.BrushCache(), surfaces: new k.KeptHeights(), beds: new b.BasinCache(), took: [], beds1: [] }]; }));
+      const kept = Object.fromEntries(names.map((n) => { const { f, b, k } = code[n]; return [n, { fields: new f.BrushCache(), surfaces: new k.KeptHeights(), beds: new b.BasinCache(), took: [], beds1: [], whole: [] }]; }));
       let edits = world.edits, count;
       for (let line = 0; line < LINES; line++) {
         const at = (i) => { const x = X * 1000 + line * 300 + i * 625, z = Z * 1000 + line * 250, y = Math.round(g.top(x, z)); return [x, tool === "smooth" ? maps.smoothTarget(g.top, x, y, z, R) : y, z]; };
@@ -57,6 +57,7 @@ try {
           const tiles = [...t.tilePlan(r, [t.activeFocus({ x: X, z: Z }, { x: X, z: Z, radius: R / 1000 }, undefined, 1)]).values()].filter(reach);
           const surface = tiles.filter((p) => p.surface || (p.span > 8 && !p.volume)), exact = tiles.filter((p) => p.span === 8 && !p.surface);
           const fresh = structuredClone(r), made = [];
+          const wholeBefore = mine.surfaces.misses;
           let from = performance.now();
           f.sculptedBasin(fresh, mine.beds);
           mine.beds1.push(performance.now() - from);
@@ -64,6 +65,7 @@ try {
           for (const p of surface) made.push(t.hillGrid(fresh, p, mine.surfaces).positions);
           if (exact.length) { const field = mine.fields.prepare(fresh); for (const p of exact) made.push(field({ cx: p.x / 8, cy: p.cy, cz: p.z / 8 }).values); }
           mine.took.push(performance.now() - from);
+          mine.whole.push(mine.surfaces.misses - wholeBefore);
           const sum = createHash("sha256");
           for (const a of made) sum.update(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
           sums.add(sum.digest("hex"));
@@ -73,8 +75,8 @@ try {
       }
       if (!count[kinds[place]]) { failed = true; console.log(`NO ANSWER: ${place} has no ${kinds[place]} ground`); }
       console.log(`${place}, ${tool} (${count.surface} surface, ${count.exact} exact): ` + names.map((n) => {
-        const { took, beds1, fields, surfaces } = kept[n], after = took.slice(1);
-        return `${n} first ${ms(took[0])}, then ${ms(mid(after))} (${ms(Math.min(...after))}-${ms(Math.max(...after))}), beds ${ms(mid(beds1.slice(1)))}, kept used ${surfaces.hits} columns ${fields.checkpointHits} cubes`;
+        const { took, beds1, fields, surfaces, whole } = kept[n], after = took.slice(1);
+        return `${n} first ${ms(took[0])}, then ${ms(mid(after))} (${ms(Math.min(...after))}-${ms(Math.max(...after))}), beds ${ms(mid(beds1.slice(1)))}, kept used ${surfaces.hits} columns ${fields.checkpointHits} cubes, columns worked out whole by line ${whole.join("/")}, ms by line ${took.map(ms).join("/")}`;
       }).join(" | "));
     }
   }
