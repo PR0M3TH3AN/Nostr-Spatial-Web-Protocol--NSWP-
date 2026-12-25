@@ -4,7 +4,8 @@
  * as it is made, so a page has nothing to remember: what the visitor holds is kept clear of all of it (held-view.ts),
  * and the item's own buttons are placed clear of the bar.
  *
- * A page with something of its own over the view (a search box, say) says it with `addViewCover`.
+ * A page with something of its own over the view (a search box, an editor's panel) says it with `addViewCover`. The words
+ * who somebody is signed in as then stand below it, and of the lines said over it only the newest shows (ui/hud.ts).
  */
 import type { HeldCover } from "./held-view.js";
 
