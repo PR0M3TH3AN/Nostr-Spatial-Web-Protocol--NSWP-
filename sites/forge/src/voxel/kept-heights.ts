@@ -16,6 +16,8 @@ export class Piece {
   of: number[] = [];
   /** The broad strokes over it. Each lifts the ground and all older strokes with it, so another one makes everything here anew. */
   broad: number[] = [];
+  /** Filled ahead, and nobody has drawn here yet. */
+  guess = false;
   run = 0;
   private others = new Map<number, number>();
   private size = 0;
@@ -111,17 +113,26 @@ export class KeptHeights {
     if (!p) {
       if (!ahead && strokes.at(-1) !== r.edits.at(-1)) return;
       p = new Piece(x * 1000, z * 1000, span * 1000 / 32, depth);
-      // The longest unused goes first, but never one of the same stroke: one piece too many would cost all of them.
-      let room = this.limit - this.kept;
+      p.guess = ahead;
+      // The longest unused goes first, but never one drawn on by the same stroke: one piece too many would cost all of them.
+      // What is made ahead gets a third of the room at most, so ground somebody drew on always keeps the rest.
+      const most = this.limit / 3;
+      let room = this.limit - this.kept, guesses = p.bytes;
+      if (ahead) for (const old of this.pieces.values()) if (old.guess) guesses += old.bytes;
+      if (ahead && p.bytes > most) return;
       for (const [k, old] of this.pieces) {
-        if (room >= p.bytes || old.run === this.run) break;
+        const over = ahead && guesses > most;
+        if (room >= p.bytes && !over) break;
+        if (!old.guess && (over || old.run === this.run)) continue;
         this.pieces.delete(k);
         room += old.bytes;
+        if (old.guess) guesses -= old.bytes;
       }
       if (room < p.bytes) return;
     } else this.pieces.delete(key);
     this.pieces.set(key, p);
     p.run = this.run;
+    p.guess &&= ahead;
     const of = strokes.map((s, i) => this.name(s, ahead || i < strokes.length - 1)), broad = lifts.map(({ s }) => this.name(s));
     if (broad.length !== p.broad.length || broad.some((n, i) => n !== p!.broad[i])) p.done.fill(UNKNOWN);
     p.broad = broad;

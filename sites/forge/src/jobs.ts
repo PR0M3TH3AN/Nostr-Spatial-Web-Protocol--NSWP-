@@ -61,7 +61,7 @@ export class MeshJobs {
   private readonly makers = new Map<number, Map<string, number>>();
   private readonly filling = new Map<number, number>();
   /** What the next stroke is likely to touch, nearest first, on this ground. `seen`: what was asked for already, since when. */
-  private next?: { recipe: Recipe; tiles: ReadonlyMap<string, Tile> };
+  private next?: { recipe: Recipe; tiles: ReadonlyMap<string, Tile>; most: number };
   private seen = { recipe: undefined as Recipe | undefined, keys: new Set<string>(), since: 0 };
   private jobs = 0;
   private stopped = false;
@@ -130,9 +130,10 @@ export class MeshJobs {
   /**
    * Workers with nothing else to do make these ready for a stroke that hasn't begun. Without a list it ends. Asked again and
    * again while somebody aims: a whole world goes to one worker at a time, because sending it takes the page a moment.
+   * `most`: how many workers at once.
    */
-  ahead(recipe?: Recipe, tiles?: ReadonlyMap<string, Tile>) {
-    this.next = recipe && tiles?.size && !this.stopped && !this.visit() ? { recipe, tiles } : undefined;
+  ahead(recipe?: Recipe, tiles?: ReadonlyMap<string, Tile>, most = 2) {
+    this.next = recipe && tiles?.size && !this.stopped && !this.visit() ? { recipe, tiles, most } : undefined;
     if (!this.next) return;
     let told = false;
     this.workers.forEach((worker, n) => {
@@ -141,7 +142,7 @@ export class MeshJobs {
     });
   }
   private fill(n: number) {
-    if (!this.next || this.owes[n] || [...this.filling.values()].includes(n)) return false;
+    if (!this.next || this.owes[n] || this.filling.size >= this.next.most || [...this.filling.values()].includes(n)) return false;
     const { recipe, tiles } = this.next, now = performance.now();
     // The workers give everything back after five minutes of rest.
     if (this.seen.recipe !== recipe || now - this.seen.since > 240000) this.seen = { recipe, keys: new Set(), since: now };
@@ -254,7 +255,8 @@ export class MeshJobs {
     const ahead = this.filling.get(a.job);
     if (ahead !== undefined) {
       this.filling.delete(a.job);
-      this.goOn(ahead);
+      // The nearest piece still missing may be another worker's.
+      for (let i = 0; i < this.workers.length; i++) this.goOn((ahead + 1 + i) % this.workers.length);
       return;
     }
     const by = this.makers.get(a.job), n = by?.get(a.key);

@@ -107,3 +107,31 @@ it("keeps no more than its room, and nothing once it is told to forget", () => {
   expect(small.kept).toBe(0);
   expect(profileHeight(r, 0, 0, 8, small)(1000, 1000)).toBe(profileHeight(r, 0, 0, 8)(1000, 1000));
 });
+
+it("what is made ahead gets a third of the room, and ground somebody drew on keeps the rest", () => {
+  const low = (id: number, x = 0): Stroke => ({ id, op: "add", radiusMm: 30000, pointsMm: [[x, 3000, 0]], profile: { curve: "round", core: 30, height: 100, noise: 0, scale: 4000 } });
+  const under = (k: number) => world(low(1), low(2), low(k));
+  const world = (...edits: Stroke[]) => normalize({ ...newRecipe(7), edits }), at = (x: number, z: number): Patch => ({ x, z, span: 8, surface: true, edges: [.25, .25, .25, .25] });
+  const one = new KeptHeights(); hillGrid(world(low(1), low(2)), at(0, 0), one);
+  const keep = new KeptHeights(one.kept * 6 + 10), r = world(low(1), low(2)), fill = (p: Patch) => { for (const _ of heightsAhead(r, p, keep)); return keep.last !== undefined; };
+  // How many columns have to be worked out anew to have the piece ready.
+  const misses = (p: Patch) => { const was = keep.misses; fill(p); return keep.misses - was; }, draw = (p: Patch) => hillGrid(r, p, keep);
+  const drawn = [at(0, 0), at(0, -8), at(-8, 0), at(-8, -8)], ahead = [at(8, 0), at(-16, 0), at(0, 8)];
+  drawn.forEach(draw);
+  expect(ahead.map(fill)).toEqual([true, true, true]);
+  // The third one took the first one's place. All that was drawn on is there.
+  expect(misses(at(0, 8))).toBeLessThan(20);
+  for (const p of drawn) expect(misses(p)).toBeLessThan(20);
+  expect(misses(at(8, 0))).toBeGreaterThan(100);
+  // Drawn on until everything is full, a new place still gets its piece: the longest unused goes.
+  for (const p of [at(8, 0), at(0, 8), ...drawn]) draw(p);
+  expect(keep.kept).toBeLessThanOrEqual(one.kept * 6 + 10);
+  const next = under(3);
+  for (const _ of heightsAhead(next, at(8, -8), keep));
+  expect(keep.last).toBeDefined();
+  // Never one that the stroke in hand has just drawn on.
+  const busy = under(4);
+  for (const p of [at(8, 0), at(0, 8), ...drawn]) hillGrid(busy, p, keep);
+  for (const _ of heightsAhead(busy, at(-16, 0), keep));
+  expect(keep.last).toBeUndefined();
+});

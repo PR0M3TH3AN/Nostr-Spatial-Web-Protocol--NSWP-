@@ -44,7 +44,7 @@ try {
     // Close up, as in the sculpting test's first place.
     await ev(([x, y, z]) => window.__forge.theForge().view.zoom(x, y, z, 0.012, [0, 5, 0]), at); await page.waitForTimeout(3000); await settle();
     await ev(() => {
-      window.__pics = []; const ask = XRSession.prototype.requestAnimationFrame;
+      window.__pics = []; window.__gaps = (from, to) => window.__pics.filter((t) => t >= from && t < to).map((t, i, all) => i ? t - all[i - 1] : 0); const ask = XRSession.prototype.requestAnimationFrame;
       XRSession.prototype.requestAnimationFrame = function (cb) { return ask.call(this, (t, x) => { window.__pics.push(performance.now()); cb(t, x); }); };
       const jobs = window.__forge.theForge().jobs, run = jobs.run; window.__exact = 0;
       jobs.run = async function (...a) { const out = await run.apply(this, a); for (const m of out) { const t = a[6]?.get?.(m.key); if (t ? t.span === 8 && !t.surface : true) window.__exact++; } return out; };
@@ -61,13 +61,13 @@ try {
         const point = (p = way[0]) => { f.brush.position.copy(p); f.brush.visible = true; }, aims = setInterval(() => point(), 11);
         setTimeout(() => {
           clearInterval(aims);
-          const t0 = performance.now(); if (!f.begin(way[0].clone(), "mouse")) return done(false);
+          const t0 = window.__from = performance.now(); if (!f.begin(way[0].clone(), "mouse")) return done(false);
           const tick = () => { const s = performance.now() - t0; if (s < 1500) { point(way[Math.floor(s / 50)]); f.extend(way[Math.floor(s / 50)].clone()); return setTimeout(tick, 11); } window.__let = performance.now(); void f.end(); done(true); };
           setTimeout(tick, 11);
         }, aim);
       }), [tool, at[0], at[2], n, Number(process.env.AIM ?? 700)]);
       if (!drew) { check(place + ": a stroke begins", false); break; }
-      const got = await until(() => ev(() => { const s = window.__forge.strokes(), end = s.ends.at(-1); return end?.shown !== undefined ? { behind: s.batches.filter((b) => b.shown !== undefined).map((b) => b.shown - b.asked), after: end.shown - end.released, work: end.workMs, exact: window.__exact, held: window.__pics.filter((t) => t < window.__let).slice(1).map((t, i) => t - window.__pics[i]) } : null; }), 60000);
+      const got = await until(() => ev(() => { const s = window.__forge.strokes(), end = s.ends.at(-1); return end?.shown !== undefined ? { behind: s.batches.filter((b) => b.shown !== undefined).map((b) => b.shown - b.asked), after: end.shown - end.released, work: end.workMs, exact: window.__exact, aimed: window.__gaps(0, window.__from), held: window.__gaps(window.__from, window.__let) } : null; }), 60000);
       if (!got) { check(place + ": a stroke is finished", false); break; }
       rows.push({ place, tool, first, ...got });
       if (n === 1) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, "forge-beside-caves-" + place.split(" ").at(-1) + ".png") }); }
@@ -77,7 +77,7 @@ try {
     }
     const here = rows.filter((r) => r.place === place);
     check(place + ": every stroke needed exact pieces", here.length === rounds * 2 + 1 && here.every((r) => r.exact > 0), "at least " + Math.min(...here.map((r) => r.exact)));
-    const line = (what, list) => list.length && console.log("     " + place + " · " + what + ": behind the hand " + mid(list.flatMap((r) => r.behind)) + " ms, longest " + most(list.flatMap((r) => r.behind)) + " | finished after " + mid(list.map((r) => r.after)) + ", longest " + most(list.map((r) => r.after)) + " | longest picture while held " + most(list.flatMap((r) => r.held)) + " | helpers' work " + mid(list.map((r) => r.work ?? 0)) + " | each stroke behind " + list.map((r) => mid(r.behind)).join());
+    const line = (what, list) => list.length && console.log("     " + place + " · " + what + ": behind the hand " + mid(list.flatMap((r) => r.behind)) + " ms, longest " + most(list.flatMap((r) => r.behind)) + " | finished after " + mid(list.map((r) => r.after)) + ", longest " + most(list.map((r) => r.after)) + " | longest picture while pointing " + most(list.flatMap((r) => r.aimed)) + ", while held " + most(list.flatMap((r) => r.held)) + " | helpers' work " + mid(list.map((r) => r.work ?? 0)) + " | each stroke behind " + list.map((r) => mid(r.behind)).join());
     line("the very first, Smooth", here.filter((r) => r.first)); line("Smooth", here.filter((r) => !r.first && r.tool === "smooth")); line("Raise", here.filter((r) => r.tool === "add"));
     check(place + ": no page errors", !errors.length, errors.join(" ; ")); await ctx.close();
   }

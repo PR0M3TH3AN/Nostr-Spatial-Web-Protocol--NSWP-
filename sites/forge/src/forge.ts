@@ -1735,9 +1735,12 @@ export class Forge {
 
   private aimed?: { recipe: Recipe; tiles: ReadonlyMap<string,Tile>; x: number; y: number; z: number; radius: number; near: ReadonlyMap<string,Tile> };
   private lookedAhead = 0;
+  /** Where the brush came to rest, and when. */
+  private resting = { x: 0, z: 0, since: 0 };
   /**
    * While a sculpting brush is over the ground, helpers with nothing to do work out what the older strokes made of the pieces
-   * under it and around it, nearest first. The first stroke at a place then finds them ready, and so does one that goes on.
+   * under it and around it, nearest first. The first stroke at a place then finds them ready. While one is drawn, it looks a
+   * little ahead of the hand, and what the hand itself waits for always goes first.
    */
   private lookAhead(now: number): void {
     if (now - this.lookedAhead < 100) return;
@@ -1750,19 +1753,23 @@ export class Forge {
       this.aimed = undefined;
       return;
     }
-    const recipe = this.editBase(), [x,y,z] = this.toMm(this.brush.position), was = this.aimed;
+    const recipe = this.editBase(), [x,y,z] = this.toMm(this.brush.position), was = this.aimed, still = this.resting;
+    // A hand that only passes over the map asks for nothing.
+    if (Math.hypot(still.x-x,still.z-z) > 2000) this.resting = { x, z, since: now };
+    if (!this.stroke && now - this.resting.since < 200) return this.jobs.ahead();
     if (!was || was.recipe !== recipe || was.tiles !== tiles || was.radius !== radius || hypot3(was.x-x,was.y-y,was.z-z) > 1000) {
       const wanted = new Map<string,Tile>(), reach = radius + 4000;
       previewTiles(recipe, tiles, { id: 1, op: "add", radiusMm: reach, pointsMm: [[x,y,z]],
         ...(this.spherical ? {} : { profile: { curve: "round", core: 0, height: this.brushHeight, noise: 0, scale: 4000 } }) }, wanted);
+      const on = this.stroke && was ? Math.min(3, 4000/Math.max(1,Math.hypot(x-was.x,z-was.z))) : 0, X = x + (was ? x-was.x : 0)*on, Z = z + (was ? z-was.z : 0)*on;
       const far = ({ x: a, z: c, cy, span, surface }: Tile) => {
         const off = (v: number, from: number) => Math.max(0, from*1000 - v, v - (from + span)*1000);
-        return Math.hypot(off(x,a), off(z,c), surface ? 0 : off(y,cy*span));
+        return Math.hypot(off(X,a), off(Z,c), surface ? 0 : off(y,cy*span));
       };
       const near = new Map([...wanted].map(([key,tile]) => [far(tile),key,tile] as const).sort((a,b) => a[0] - b[0]).slice(0,24).map(([,key,tile]) => [key,tile] as const));
       this.aimed = { recipe, tiles, x, y, z, radius, near };
     }
-    this.jobs.ahead(recipe, this.aimed!.near);
+    this.jobs.ahead(recipe, this.aimed!.near, this.inXR ? 1 : 2);
   }
 
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */

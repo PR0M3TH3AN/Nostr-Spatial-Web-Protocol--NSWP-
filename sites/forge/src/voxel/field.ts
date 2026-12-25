@@ -1233,7 +1233,7 @@ export function profileSegments(s: Stroke, x:number, z:number, span:number) {
 /** How much ground of older strokes one worker keeps, and how many strokes lower it stays while one takes strokes back. */
 const KEEP_BYTES = 12 * 1024 * 1024, KEEP_LETTERS = 4_000_000, BACK = 8;
 /** A piece of ground before water and floors. `of` names the strokes in it, in order; `asked` is how many the last question had. */
-type Kept = { field: ChunkField; of: number[]; asked: number; run: number };
+type Kept = { field: ChunkField; of: number[]; asked: number; run: number; /** Made ahead, and nobody has drawn here yet. */ guess?: boolean };
 const holds = (kept: Kept, of: readonly number[]) => kept.of.length <= of.length && kept.of.every((n, i) => n === of[i]);
 
 /**
@@ -1300,7 +1300,7 @@ export class BrushCache {
       if (!over.length) return chunkField(r, c, this.hills, undefined, start, true);
       const of = over.map(({ s }) => this.name(s));
       const key = keyOf(c), prior = this.fields.get(key), asked = of.length + (newest ? 1 : 0);
-      const again = (kept: Kept) => { this.fields.delete(key); this.fields.set(key, kept); kept.asked = asked; kept.run = run; this.checkpointHits++; };
+      const again = (kept: Kept) => { this.fields.delete(key); this.fields.set(key, kept); kept.asked = asked; kept.run = run; kept.guess = false; this.checkpointHits++; };
       // One stroke was taken back: what is kept is this very ground.
       if (prior && newest && prior.of.length === asked && holds(prior, [...of, this.name(newest.s, false)])) {
         again(prior);
@@ -1357,18 +1357,25 @@ export class BrushCache {
     }
     // Let go meanwhile, or made by somebody who couldn't wait.
     if (!field || this.gone !== gone || this.fields.get(key) !== prior) return;
-    this.keep(key, { field, of, asked: of.length, run }, prior);
+    this.keep(key, { field, of, asked: of.length, run, guess: !prior || prior.guess }, prior);
   }
   private keep(key: string, kept: Kept, prior?: Kept) {
     if (prior && this.fields.delete(key)) this.bytes -= fieldBytes(prior.field);
     const size = fieldBytes(kept.field);
     if (this.resting || size > this.limit) return;
-    // The longest unused goes first, but never for another piece of the same stroke: one piece too many would cost all of them.
+    // The longest unused goes first, but never one drawn on by the same stroke: one piece too many would cost all of them.
+    // What is made ahead gets a third of the room at most, so ground somebody drew on always keeps the rest.
+    const most = this.limit / 3;
+    let guesses = size;
+    if (kept.guess) for (const old of this.fields.values()) if (old.guess) guesses += fieldBytes(old.field);
+    if (kept.guess && size > most) return;
     for (const [k, old] of this.fields) {
-      if (this.bytes + size <= this.limit) break;
-      if (old.run === kept.run) return;
+      const over = !!kept.guess && guesses > most;
+      if (this.bytes + size <= this.limit && !over) break;
+      if (!old.guess && (over || old.run === kept.run)) continue;
       this.fields.delete(k);
       this.bytes -= fieldBytes(old.field);
+      if (old.guess) guesses -= fieldBytes(old.field);
     }
     if (this.bytes + size > this.limit) return;
     this.fields.set(key, kept);

@@ -54,6 +54,19 @@ it("fills one piece at a time, only in helpers with nothing to do, and sends a w
   } finally { vi.unstubAllGlobals(); }
 });
 
+it("in a headset only one helper at a time makes pieces ahead, and the other goes on when it is done", () => {
+  try {
+    const { jobs, all } = helpers(2), [a, b] = all, aim = () => jobs.ahead(world, tiles, 1);
+    aim(); aim(); aim();
+    expect([a!.sent.length, b!.sent.length]).toEqual([1, 0]);
+    // The other one hasn't heard of this world: it gets it at the next look, not in the same picture as the answer.
+    a!.back();
+    expect([a!.sent.length, b!.sent.length]).toEqual([2, 0]);
+    a!.back(); aim();
+    expect([a!.sent.length, b!.sent.map((m) => m.keys[0])]).toEqual([2, ["-1,0,0"]]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it("makes nothing ahead where nobody can sculpt", () => {
   try {
     const { jobs, all } = helpers(1, () => true);
