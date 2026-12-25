@@ -385,21 +385,42 @@ async function profile(mode) {
     assert.ok(!(await talk()).lines.includes("Show the ridge trail."));
     await page.waitForTimeout(430);
     await shot("talk");
+    const lineAt = (line) => page.evaluate((line) => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      let cam;
+      top.traverse((o) => {
+        if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+      });
+      const pt = cam.position.clone().fromArray(window.__nswpTest.talkLine(0, line)).project(cam);
+      return [((pt.x + 1) * innerWidth) / 2, ((1 - pt.y) * innerHeight) / 2];
+    }, line);
+    const frame = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    /** Where the reply stands once it stands still. The mouse turns the view and the panel follows a frame later: a press in the same moment as the move lands beside it. */
+    const still = async (line) => {
+      let was = await lineAt(line);
+      for (let same = 0, n = 0; same < 2 && n < 120; n++) {
+        if (mode !== "mobile") await page.mouse.move(...was);
+        await frame();
+        const now = await lineAt(line);
+        same = Math.hypot(now[0] - was[0], now[1] - was[1]) < 1 ? same + 1 : 0;
+        was = now;
+      }
+      return was;
+    };
     const answer = async (line) => {
-      const [x, y] = await page.evaluate((line) => {
-        let top = window.__nswpTest.console.group;
-        while (top.parent) top = top.parent;
-        let cam;
-        top.traverse((o) => {
-          if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
-        });
-        const pt = cam.position.clone().fromArray(window.__nswpTest.talkLine(0, line)).project(cam);
-        return [((pt.x + 1) * innerWidth) / 2, ((1 - pt.y) * innerHeight) / 2];
-      }, line);
-      const { width, height } = page.viewportSize();
-      assert.ok(x > 0 && x < width && y > 0 && y < height, "Visible reply " + line + " at " + x + "," + y);
-      if (mode === "mobile") await page.touchscreen.tap(x, y);
-      else await page.mouse.click(x, y);
+      const before = (await talk())?.says, { width, height } = page.viewportSize();
+      for (let n = 1; ; n++) {
+        const [x, y] = await still(line);
+        assert.ok(x > 0 && x < width && y > 0 && y < height, "Visible reply " + line + " at " + x + "," + y);
+        if (mode === "mobile") await page.touchscreen.tap(x, y);
+        else await page.mouse.click(x, y);
+        // Pressed again only if nothing was taken, and never in silence.
+        const taken = await page.waitForFunction((before) => { const t = window.__nswpTest.talks()[0]; return !t?.open || t.says !== before; }, before, { timeout: 3000 }).then(() => true, () => false);
+        if (taken) return;
+        console.log(mode, "press", n, "on", JSON.stringify(line), "at", x, y, "took nothing; it stands at", ...(await lineAt(line)));
+        assert.ok(n < 3, "Three presses on " + line + " took nothing");
+      }
     };
     await answer("Which way is the ridge?");
     await page.waitForFunction(() => window.__nswpTest.talks()[0]?.says.includes("stone path"));

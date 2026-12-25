@@ -8,7 +8,8 @@
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
 import type { OfferWords } from "./offer.js";
-import { begunAt, writeDrawing } from "./day-names.js";
+import { writeDrawing } from "./day-names.js";
+import { begunBefore } from "./library.js";
 import type { Keeping } from "./kept-bar.js";
 import { NOT_WRITTEN } from "./standing.js";
 import { chosen } from "./delete-chosen.js";
@@ -2711,8 +2712,7 @@ export class Forge {
     if(kind!=="load")this.unkept=true;
     else if(!resizing){this.unwritten=false;this.keptAt=undefined;}
     if(kind!=="load")this.begun??=Date.now();
-    // One opened again goes on from its day. Bare ground is a new beginning.
-    else if(!resizing)this.begun=root && (r.edits.length || r.studio) ? begunAt(device.getItem(this.prefix+"begun"),root) : undefined;
+    else if(!resizing)this.begun=begunBefore(device,this.prefix,root,r);
     if(save && this.stream?.editing && kind!=="load"){
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);

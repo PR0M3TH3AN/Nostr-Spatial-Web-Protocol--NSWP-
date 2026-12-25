@@ -243,6 +243,8 @@ export function merge(...sets: Entry[][]): Entry[] {
 
 /** The flat ground the Forge begins with, and nothing done to it. */
 export const untouched = (r: Recipe) => !r.studio && !r.edits.length && r.terrain.heightMm === 0 && r.seed === 1;
+/** The day of a drawing that is opened again, if one was written down for just this state of it: strokes, a heightmap or a sky. The empty map is a new beginning. */
+export const begunBefore = (store: { getItem(key: string): string | null }, prefix: string, root: string | null, r: Recipe) => root && !untouched(r) ? begunAt(store.getItem(prefix + "begun"), root) : undefined;
 export class Library {
   constructor(
     private store: Pick<Storage, "getItem" | "setItem"> | typeof import("./device.js").device,
