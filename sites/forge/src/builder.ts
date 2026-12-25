@@ -3,6 +3,7 @@
  * the next pieces will stand. At most three draw calls while something goes up, two between, none when nobody builds.
  */
 import * as T from "three";
+import { readingPlace } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import { handsOff } from "./around.js";
 import type { Forge } from "./forge.js";
@@ -33,6 +34,11 @@ export class Figure implements Show {
   /** Holds the cards, and gives them their size. */
   private readonly board = new T.Group();
   private said = "";
+  /** Where the card is drawn, which is over its own middle: in a headset the kit's short lines keep clear of it. */
+  private readonly read = readingPlace(1, 1);
+  private readonly unread?: () => void;
+  private readonly turn = new T.Matrix4();
+  private readonly rise = new T.Vector3();
   /** Half of how far its last piece goes back (m): on the map the card stands clear of it. */
   private reach = 0;
   private readonly to = new T.Vector3();
@@ -43,7 +49,7 @@ export class Figure implements Show {
   private low = -Infinity;
   private askedX = NaN;
   private askedZ = NaN;
-  constructor(private kit: Pick<WorldKit, "sign">, private name: string, color: number) {
+  constructor(private kit: Pick<WorldKit, "sign" | "readable">, private name: string, color: number) {
     this.body.material.color.setHex(color);
     this.shapes.material.color.setHex(color);
     this.shapes.count = 0;
@@ -51,7 +57,8 @@ export class Figure implements Show {
     this.shapes.frustumCulled = false;
     this.shapes.raycast = this.body.raycast = () => {};
     this.group.name = "forge-builder";
-    this.group.add(this.body, this.shapes, this.board);
+    this.group.add(this.body, this.shapes, this.board, this.read);
+    this.unread = this.kit.readable?.(this.read);
     this.say("");
   }
   /** At once at this place, in the recipe's frame. */
@@ -130,6 +137,13 @@ export class Figure implements Show {
     // Its lower edge is over the light, however many lines it has. Seen from straight above, over the light is on the work: there
     // it moves up the picture, past the piece, but never far from the light.
     if (this.card) this.card.center.set(0.5, map ? -Math.min(1.5, (this.reach + 0.2 * size) / Math.max(1e-3, this.card.scale.y * wide)) : 0);
+    if (this.card) {
+      const { scale, center } = this.card, at = this.read.position.copy(this.board.position), up = this.read.up;
+      // Up the picture, as it is drawn: straight up for eyes on its level, and away from them for eyes above it.
+      this.read.quaternion.setFromRotationMatrix(this.turn.lookAt(eye, at, up));
+      this.read.scale.set(scale.x * wide, scale.y * wide, 1);
+      at.addScaledVector(this.rise.setFromMatrixColumn(this.turn, 1), (0.5 - center.y) * scale.y * wide);
+    }
     if (this.shapes.count < this.all) {
       this.since += dt * 1000;
       this.shapes.count = Math.min(this.all, 1 + Math.floor(this.since / EACH_MS));
@@ -137,6 +151,7 @@ export class Figure implements Show {
     }
   }
   dispose() {
+    this.unread?.();
     this.group.removeFromParent();
     this.body.geometry.dispose();
     this.body.material.dispose();
@@ -157,7 +172,7 @@ export class Builder {
   private readonly eye = new T.Vector3();
   /** Off: it goes on though nobody sees it, to put everything back. */
   waits = true;
-  constructor(private f: Forge, kit: Pick<WorldKit, "sign">, name: string, color = colors[0]!, from?: { tag: string; memory: Memory }) {
+  constructor(private f: Forge, kit: Pick<WorldKit, "sign" | "readable">, name: string, color = colors[0]!, from?: { tag: string; memory: Memory }) {
     if (f.builder) throw Error("Somebody is building here already.");
     this.workshop = new AgentWorkshop(f.workshopPage(), undefined, undefined, from?.memory);
     const theirs = handsOff(() => f.held(), this.workshop.names);

@@ -160,7 +160,10 @@ export class AgentGuest {
   /** The person has stopped it, and it is still here. */
   get halted() { return this.seat?.state === "paused"; }
   /** One line for every panel, while it builds or has been stopped. */
-  get atWork() { return this.halted ? `${this.name} has stopped.` : !this.building ? "" : this.waits ? `${this.name} asks you something` : `${this.name} is building`; }
+  get atWork() { return this.halted ? `${this.name} has stopped.` : !this.building ? "" : this.waits ? `${this.name} asks you something`
+    : this.silent >= QUIET_S ? `${this.name} has gone quiet` : `${this.name} is building`; }
+  /** So long (s) nothing was heard of it: its computer may be off. While one of its commands is carried out it is waiting for this page. */
+  private get silent() { return !this.seat || this.seat.working ? 0 : this.now - this.seat.heard; }
   /** Stop, wherever it is pressed. */
   pause() { if (this.building) this.seat!.pause(); }
   /** Whether "Let … build here" can be offered at all. */
@@ -404,7 +407,7 @@ export class AgentGuest {
     if (this.ending) return `${name}'s hour is almost over. Let it finish?`;
     if (!seat.asleep) {
       if (this.waits) return `${name} asks:`;
-      const quiet = seat.working ? 0 : this.now - seat.heard;
+      const quiet = this.silent;
       return quiet >= QUIET_S ? `${name} has gone quiet. What it built stays.` : quiet >= THINKS_S ? `${name} is thinking.` : `${name} may build until ${clock(seat.until)}.`;
     }
     if (!this.tried) return `${name} is done.`;

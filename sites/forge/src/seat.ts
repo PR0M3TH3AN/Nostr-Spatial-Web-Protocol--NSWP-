@@ -179,6 +179,8 @@ export class Seat {
     this.heard = this.now();
     if (m.event === "heard") return this.page.heard(line(m.id, 64));
     if (m.event === "asleep") { this.halted = this.state === "paused" && !this.asleep; this.asleep = true; return this.page.changed(); }
+    // A comment has woken it: its next turn begins, before its first command.
+    if (m.event === "working") { this.asleep = this.halted = false; return this.page.changed(); }
     const id = line(m.id, 64), call = line(m.call, 40);
     if (id && call && !m.event) void this.carryOut(id, call, m.input && typeof m.input === "object" && !Array.isArray(m.input) ? m.input : {}, from);
   }

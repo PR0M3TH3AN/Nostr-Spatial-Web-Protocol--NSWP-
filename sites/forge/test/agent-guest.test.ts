@@ -8,7 +8,7 @@ import { made } from "./workshop-page.js";
 const text = (v: unknown) => (typeof v === "function" ? (v as () => string)() : (v as string));
 function world(t = made(), shelf = new Map<string, string>(), relay = new Relay()) {
   const said: string[] = [], aside: string[] = [], spoken: string[] = [], at = { root: "r0", name: "Harbor", id: "w1" as string | null, busy: undefined as string | undefined, account: true, kept: "account" as "account" | "going" | "device" | "none", headset: false, back: true };
-  let full = false, gone = 0, forgot = 0, ended = 0, undone = 0, step = 0, asks = 0;
+  let full = false, gone = 0, forgot = 0, ended = 0, undone = 0, step = 0, asks = 0, drawn = 0;
   const page: GuestPage = {
     store: { getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => void shelf.set(k, v), removeItem: (k) => void shelf.delete(k) },
     prefix: () => "forge:", root: () => at.root, world: () => ({ name: at.name, id: at.id }), busy: () => at.busy,
@@ -19,12 +19,12 @@ function world(t = made(), shelf = new Map<string, string>(), relay = new Relay(
       return { tag, workshop, run: (c, i) => workshop.run(tag, c, i), firmly: (work) => work(), speak: (w) => void spoken.push(w), gone: () => void gone++ };
     },
     saves: () => ({ account: at.account, kept: at.kept }), save() {}, signIn() {}, ask: () => void asks++, forget: () => void forgot++, headset: () => at.headset,
-    steps: () => step, undo: async () => { step--; undone++; }, goBack: async () => { if (at.back) step++; return at.back; }, keepAfter: async () => void ended++, say: (s) => void said.push(s), refresh() {},
+    steps: () => step, undo: async () => { step--; undone++; }, goBack: async () => { if (at.back) step++; return at.back; }, keepAfter: async () => void ended++, say: (s) => void said.push(s), refresh: () => void drawn++,
   };
   const guest = new AgentGuest(page, { socket: relay.socket, now }), rows: UiAction[] = [];
   guest.rows((r) => rows.push(r));
   return {
-    t, shelf, relay, said, aside, spoken, at, guest, gone: () => gone, forgot: () => forgot, ended: () => ended, undone: () => undone, asks: () => asks, stepped: (by = 1) => void (step += by), fill: () => (full = true),
+    t, shelf, relay, said, aside, spoken, at, guest, gone: () => gone, forgot: () => forgot, ended: () => ended, undone: () => undone, asks: () => asks, drawn: () => drawn, stepped: (by = 1) => void (step += by), fill: () => (full = true),
     shown: () => rows.filter((r) => !r.hidden?.()).map((r) => text(r.label)),
     bright: (label: string) => { const t = rows.find((x) => !x.hidden?.() && text(x.label) === label)?.tone as unknown; return (typeof t === "function" ? t() : t) === "primary"; },
     press: (label: string) => { const r = rows.find((x) => !x.hidden?.() && text(x.label) === label); if (!r) throw Error("No row " + label); r.act(); },
@@ -160,6 +160,33 @@ describe("while it builds", () => {
     time.now += 120;
     expect(w.shown()[0]).toBe("Claude has gone quiet. What it built stays.");
     await w.h.put({ id: "s1", call: "say", input: { text: "I'm making the walls." } });
+    expect(w.shown()[0]).toBe(OPEN);
+  });
+  it("a computer that went off: the page finds out by itself, says so in every panel, and the hour ends it", async () => {
+    const w = await inside();
+    await build(w);
+    expect(w.guest.atWork).toBe("Claude is building");
+    // Not a word comes any more. Whatever shows the rows is told to draw them again all the while.
+    const pass = async (s: number) => { const before = w.drawn(); for (let i = 0; i < s; i += 30) { time.now += 30; await vi.advanceTimersByTimeAsync(1000); } expect(w.drawn() - before).toBeGreaterThanOrEqual(s / 60); };
+    await pass(180);
+    expect([w.shown()[0], w.guest.atWork]).toEqual(["Claude has gone quiet. What it built stays.", "Claude has gone quiet"]);
+    expect(w.shown()).toContain("Stop");
+    await pass(3300);
+    expect(w.shown()[0]).toBe("Claude's hour is almost over. Let it finish?");
+    await pass(180);
+    expect([w.shown()[0], w.guest.atWork, w.ended()]).toEqual(["Claude has left. What it built stays.", "", 1]);
+    expect(w.shown()).toContain("Take back what Claude built");
+  });
+  it("its turn is over, and a comment wakes it: the page follows both", async () => {
+    const w = await inside();
+    await build(w);
+    await w.h.put({ event: "asleep" });
+    await settle();
+    expect([w.shown()[0], w.guest.building, w.guest.atWork]).toEqual(["Claude is done. Kept in your account as Harbor.", false, ""]);
+    await w.h.put({ event: "working" });
+    expect([w.shown()[0], w.guest.building, w.guest.atWork]).toEqual([OPEN, true, "Claude is building"]);
+    // A word the page doesn't know changes nothing.
+    await w.h.put({ event: "resting" });
     expect(w.shown()[0]).toBe(OPEN);
   });
   it("words at a spot reach it by one press, and it says it heard them", async () => {

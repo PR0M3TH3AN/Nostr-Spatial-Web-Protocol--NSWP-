@@ -95,7 +95,7 @@ try {
   await page.close();
   page = undefined;
   const drawn = spawnSync(process.execPath, [join(ROOT, "trials/forge-spot-pictures.mjs"), file, shots, "--vulkan"], { stdio: "inherit", timeout: 240000 });
-  check("two pictures: at the door, and from above", drawn.status === 0 && ["1-door", "2-above"].every((p) => existsSync(join(shots, p + ".png"))), drawn.status);
+  check("three pictures: at the door, from above, and from a hill", drawn.status === 0 && ["1-door", "2-above", "3-from-a-hill"].every((p) => existsSync(join(shots, p + ".png"))), drawn.status);
 } catch (e) { check("got to the end", false, String(e?.stack ?? e).slice(0, 700)); }
 finally { await page?.close().catch(() => {}); relay.stop(); }
 console.log(bad ? `forge-real-house-check: ${bad} FAILED` : "forge-real-house-check: all checks passed");

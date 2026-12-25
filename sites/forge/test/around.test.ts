@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import * as T from "three";
+import { boardRead, byBoard } from "../../../packages/sdk/src/board-read.js";
 import { HELD, handsOff, tooNear } from "../src/around.js";
 import { Figure } from "../src/builder.js";
 import { checkArrival } from "../src/entities.js";
@@ -12,6 +13,44 @@ import { stressWorld640 } from "../src/stress640.js";
 import { newRecipe, normalize, recipeText, stateRoot } from "../src/voxel/recipe.js";
 import { studio, type Block, type Studio } from "../src/voxel/studio.js";
 import { made } from "./workshop-page.js";
+
+/** Where the kit's line would hang, and where it goes instead (console.ts): over the words it says so, and how far off them. */
+function lineBy(read: T.Object3D, head: T.Vector3, facing: T.Vector3) {
+  const board = boardRead([read], head, facing), at = new T.Vector3();
+  return board && { up: byBoard(board, head, at), at };
+}
+it("a short line of the kit's keeps clear of what somebody says, on the map in a headset", () => {
+  const named: T.Object3D[] = [], scene = new T.Scene(), map = new T.Group(), sign = () => { const s = new T.Sprite(); s.scale.set(1.1, 0.4, 1); return s; };
+  const f = new Figure({ sign, readable: (o: T.Object3D) => { named.push(o); return () => void named.splice(named.indexOf(o), 1); } } as never, "Claude", 0xff8ad8);
+  scene.add(map);
+  // As the made-up headset stood in the trial: the world is small in front of them, and a little under their eyes.
+  map.scale.setScalar(0.017);
+  map.position.set(0, 1, -1);
+  map.add(f.group);
+  const head = new T.Vector3(0, 1.6, 0), eye = head.clone().sub(map.position).divideScalar(0.017);
+  f.place(0, 6, 0);
+  f.say("The hut stands. Shall the door be wider?");
+  for (let i = 0; i < 60; i++) f.update(1 / 72, eye, true);
+  scene.updateMatrixWorld(true);
+  const card = f.group.children[2]!.children.at(-1) as T.Sprite, camera = new T.PerspectiveCamera(70, 1, 0.01, 100);
+  camera.position.copy(head);
+  // What the sprite covers of the picture, as it is drawn: about its own middle, by its `center`.
+  const at = card.getWorldPosition(new T.Vector3()), size = card.getWorldScale(new T.Vector3());
+  camera.lookAt(at);
+  camera.updateMatrixWorld(true);
+  const up = new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), high = (v: T.Vector3) => v.clone().project(camera).y;
+  const top = high(at.clone().addScaledVector(up, (1 - card.center.y) * size.y)), bottom = high(at.clone().addScaledVector(up, -card.center.y * size.y));
+  expect(top).toBeGreaterThan(bottom);
+  expect(named).toHaveLength(1);
+  const read = named[0]!, middle = high(read.getWorldPosition(new T.Vector3()));
+  expect(middle).toBeGreaterThan(bottom);
+  expect(middle).toBeLessThan(top);
+  const by = lineBy(read, head, at.clone().sub(head).normalize())!;
+  // Its lower edge over their upper one, or its upper edge under their lower one.
+  if (by.up) expect(high(by.at)).toBeGreaterThanOrEqual(top); else expect(high(by.at)).toBeLessThanOrEqual(bottom);
+  f.dispose();
+  expect(named).toHaveLength(0);
+});
 
 const box = (x: number, y: number, z: number, w: number, h: number, d: number, kind = SOLID, yaw = 0) => Float32Array.from([x, y, z, w, h, d, yaw, kind]);
 const me = { x: 0, y: 0, z: 0, head: 1.6 };
@@ -104,7 +143,7 @@ it("shows one shape after the other, and never comes nearer than a metre and a h
   expect(seen.at(-1)).toBe(2);
   f.clear();
   expect(shapes.visible).toBe(false);
-  const drawn = f.group.children.filter((o) => o.visible), triangles = (ball as T.Mesh).geometry.getAttribute("position").count / 3;
+  const drawn = f.group.children.filter((o) => o.visible && o.name !== "nswp-reading-place"), triangles = (ball as T.Mesh).geometry.getAttribute("position").count / 3;
   expect(drawn).toHaveLength(2);
   expect(triangles).toBeLessThanOrEqual(500);
 });
