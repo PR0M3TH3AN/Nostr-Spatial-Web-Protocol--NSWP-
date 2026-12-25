@@ -107,6 +107,10 @@ nswp validate announcement.json
 nswp publish announcement.json --relays wss://nos.lol,wss://relay.primal.net
 ```
 
+`sign-world` stops at a name written slightly wrong, such as `acces` for
+`access`, and says which was meant. It passes over names it doesn't know at
+all, since `world.json` may hold your site's own.
+
 Publishing is public and can't be taken back, so deploy the manifest first and
 publish last.
 
