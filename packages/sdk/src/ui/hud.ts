@@ -52,7 +52,7 @@ import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
 import { asPlace, pressedOnPage } from "./as-place.js";
-import { SAYS_LIFT_CARD, saysLift, saysOverPage } from "./says-place.js";
+import { SAYS_LIFT_CARD, saysAboveRing, saysLift, saysOverPage } from "./says-place.js";
 /** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
 export { SAYS_LIFT_MOST } from "./says-place.js";
 
@@ -736,6 +736,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // the left, and the chat's foot above them then.
   let heldLeft = false;
   let saysPlace = "";
+  let saysOverRing = false;
   let chatPlace = "";
   // Who they are signed in as: a picture and a name, top centre, for a few seconds when it becomes so.
   const asFace = el("span", { class: "face", "aria-hidden": "true" });
@@ -3077,6 +3078,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // While something is held in the left they stand on the right (`.says.right`), worked out the same way on the view
   // seen in a mirror: above the buttons where they don't fit beside them. The chat's lines then stand above them, never
   // under them, as both are on the right.
+  //
+  // And of the ring in the middle of a touch screen, where a thing goes (a `ring` in view-covers.ts): three lines on an
+  // upright phone reach it, on a small one the very line that explains it does. Then they stand above it.
   function keepSaysClear(): void {
     const right = heldLeft && says.parentElement !== sheet;
     says.classList.toggle("right", right);
@@ -3090,10 +3094,12 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     };
     const lift = Math.max(over("buttons") ?? 0, over("card", SAYS_LIFT_CARD) ?? 0) || null;
     const place = lift === null ? "" : `${lift}`;
-    if (place !== saysPlace) {
-      saysPlace = place;
-      says.style.bottom = place ? `${place}px` : "";
-    }
+    const stand = (at: string) => {
+      if (at === saysPlace) return;
+      saysPlace = at;
+      says.style.bottom = at ? `${at}px` : "";
+    };
+    stand(place);
     // Over a panel of the page's own (`addViewCover`): the newest alone. Measured with all of them there, in one go.
     says.classList.remove("over-page");
     const panels = says.children.length > 1 ? viewCovers(["page"]) : [];
@@ -3101,6 +3107,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       const all = says.getBoundingClientRect();
       if (saysOverPage({ x: all.left, y: all.top, w: all.width, h: all.height }, panels)) says.classList.add("over-page");
     }
+    const [ring] = says.children.length ? viewCovers(["ring"]) : [];
+    const at = ring ? says.getBoundingClientRect() : null;
+    const above = ring && at ? saysAboveRing({ x: at.left, y: at.top, w: at.width, h: at.height }, ring, { h: innerHeight }, saysOverRing) : null;
+    saysOverRing = above !== null;
+    if (above !== null) stand(`${above}`);
     // Both on the right: the chat's foot just above the lines said, while there are any.
     const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
     if (chatOver !== chatPlace) {

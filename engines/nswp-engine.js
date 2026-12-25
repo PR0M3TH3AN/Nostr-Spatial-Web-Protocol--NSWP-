@@ -65056,6 +65056,7 @@ void main() {
   }
 
   // packages/sdk/src/view-covers.ts
+  var middleRing = () => ({ x: innerWidth / 2 - 17, y: innerHeight / 2 - 17, width: 34, height: 34 });
   var sources = /* @__PURE__ */ new Map();
   function addViewCover(source, kind = "page") {
     sources.set(source, kind);
@@ -65078,7 +65079,7 @@ void main() {
   function viewCovers(kinds) {
     const out = [];
     for (const [source, kind] of sources) {
-      if (kinds ? !kinds.includes(kind) : kind === "card") continue;
+      if (kinds ? !kinds.includes(kind) : kind === "card" || kind === "ring") continue;
       let boxes = [];
       try {
         boxes = source();
@@ -70856,6 +70857,12 @@ void main() {
   function saysOverPage(lines, covers) {
     return lines.w > 0 && lines.h > 0 && covers.some((c) => c.x < lines.x + lines.w && c.x + c.w > lines.x && c.y < lines.y + lines.h && c.y + c.h > lines.y);
   }
+  function saysAboveRing(lines, ring, view2, was = false) {
+    const beside = lines.x >= ring.x + ring.w + 4 || lines.x + lines.w + 4 <= ring.x;
+    if (!(lines.w > 0 && lines.h > 0) || beside) return null;
+    if (!was && (lines.y >= ring.y + ring.h + 4 || lines.y + lines.h + 4 <= ring.y)) return null;
+    return ring.y - 8 - lines.h < 72 ? null : Math.ceil(view2.h - ring.y + 8);
+  }
   var SAYS_LIFT_CARD = 0.8;
   function saysLift(buttons, view2, from, most = SAYS_LIFT_MOST) {
     if (!buttons.length || !(view2.h > 0)) return null;
@@ -71470,6 +71477,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const says = el("div", { class: "says", role: "status" });
     let heldLeft = false;
     let saysPlace = "";
+    let saysOverRing = false;
     let chatPlace = "";
     const asFace = el("span", { class: "face", "aria-hidden": "true" });
     const asLead = el("small");
@@ -73322,16 +73330,23 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       };
       const lift = Math.max(over("buttons") ?? 0, over("card", SAYS_LIFT_CARD) ?? 0) || null;
       const place = lift === null ? "" : `${lift}`;
-      if (place !== saysPlace) {
-        saysPlace = place;
-        says.style.bottom = place ? `${place}px` : "";
-      }
+      const stand = (at2) => {
+        if (at2 === saysPlace) return;
+        saysPlace = at2;
+        says.style.bottom = at2 ? `${at2}px` : "";
+      };
+      stand(place);
       says.classList.remove("over-page");
       const panels = says.children.length > 1 ? viewCovers(["page"]) : [];
       if (panels.length) {
         const all = says.getBoundingClientRect();
         if (saysOverPage({ x: all.left, y: all.top, w: all.width, h: all.height }, panels)) says.classList.add("over-page");
       }
+      const [ring] = says.children.length ? viewCovers(["ring"]) : [];
+      const at = ring ? says.getBoundingClientRect() : null;
+      const above2 = ring && at ? saysAboveRing({ x: at.left, y: at.top, w: at.width, h: at.height }, ring, { h: innerHeight }, saysOverRing) : null;
+      saysOverRing = above2 !== null;
+      if (above2 !== null) stand(`${above2}`);
       const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
       if (chatOver !== chatPlace) {
         chatPlace = chatOver;
@@ -77233,6 +77248,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     if (typeof addEventListener === "function") addEventListener("keydown", onKey);
     refresh();
     const stopCover = addViewCover(() => thumbs.info().buttons.map((b) => ({ x: b.x, y: b.y, width: b.w, height: b.h })), "buttons");
+    const stopRing = addViewCover(() => thumbs.info().sight ? [middleRing()] : [], "ring");
     return {
       refresh,
       tap(ray, heldMs, pointerType) {
@@ -77251,6 +77267,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (watching3) clearInterval(watching3);
         stopSignals();
         stopCover();
+        stopRing();
         thumbs.dispose();
         controls2.remove("item-thumbs");
         controls2.remove("item-swap-hands");

@@ -15,7 +15,7 @@
  * here has isn't shown. The sizes are the playground's (nswp-agents D177).
  */
 import { rgb, type UiTheme } from "./ui/theme.js";
-import { addViewCover, keepAboveBars } from "./view-covers.js";
+import { addViewCover, keepAboveBars, middleRing } from "./view-covers.js";
 import { hypot } from "@nswp/core";
 
 /** Pushed this far out of the stick's reach (0 to 1), a walk is a run. */
@@ -191,6 +191,7 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
   };
   // The stick and buttons over the view: the kit's own, so what the visitor holds keeps clear of them (view-covers.ts).
   const stopCover = addViewCover(() => pad.info().parts.map((b) => ({ x: b.x, y: b.y, width: b.w, height: b.h })), "buttons");
+  const stopRing = addViewCover(() => (shown && !sightEl.hidden ? [middleRing()] : []), "ring");
   // Above the bars at the foot of the view, whoever draws them: the kit's own, or a client's menu over this world,
   // which used to be drawn over the buttons (the owner, 2026-12-03: "hidden behind the HUB bar").
   let barFoot = 0;
@@ -244,6 +245,7 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
     dispose() {
       removeEventListener("resize", onResize);
       stopCover();
+      stopRing();
       stopAbove();
       host.remove();
       attached = false;

@@ -6,6 +6,7 @@
 // - At a desk and on a phone: the dart blaster held, swapped into the left hand. A line is said: it stands on the
 //   right, and nowhere over the blaster as drawn (`heldOnView`). The blaster didn't move for it. A chat line comes as
 //   well: it stands above the said line, never under it. On the phone, the said line is above Fire and Reload.
+// - On the phone, with three lines: they stand above the ring in the middle, where a dart goes, and never on it.
 // - Swapped back to the right: the lines are on the left again, as before.
 // - In the stand-in client (trials/stand-in-client/main.ts, the kit's portBelow and mountMenu, as BitPortal's shell
 //   has them) over the Grove: the world held in the left, the client's own lines stand on the right.
@@ -143,6 +144,19 @@ try {
       check(`${where}: and above Fire and Reload`, !buttons?.length || buttons.every((b) => !overlap(lines.says, b)), { says: lines.says, buttons });
     }
     await v.page.screenshot({ path: join(shots, `left-${phone ? "phone" : "desk"}.png`) });
+    if (phone) {
+      // The ring in the middle, where a dart goes: three lines would reach it, and stand above it.
+      await w.evaluate(() => window.__nswpTest.controls.say("A message first, of two lines as well, said anew so that all three of them are fresh."));
+      await w.evaluate(() => window.__nswpTest.controls.say("A second message, long enough to take two lines where the view is as narrow as this one."));
+      await w.evaluate(() => window.__nswpTest.controls.say("And a third one, which is just as long as the second, so that the three of them are tall."));
+      await v.page.waitForTimeout(700);
+      const three = await linesIn(w, "world");
+      const ring = await v.page.evaluate(() => ({ x: innerWidth / 2 - 17, y: innerHeight / 2 - 17, w: 34, h: 34 }));
+      check(`${where}: the ring is there to aim by`, (await w.evaluate(() => window.__nswpTest.thumbs?.()?.sight ?? null)) === true);
+      check(`${where}: three lines are clear of the ring, all in the view`, !overlap(three.says, ring) && three.says.h > 120 && three.says.y > 60, { says: three.says, ring });
+      check(`${where}: and the chat's line clear of them`, !three.chat || !overlap(three.chat, three.says), { chat: three.chat, says: three.says });
+      await v.page.screenshot({ path: join(shots, "three-and-the-ring.png") });
+    }
     // Back into the right hand: the lines on the left again.
     await w.evaluate(() => window.__nswpTest.controls.run("item-swap-hands"));
     await w.evaluate(() => window.__nswpTest.controls.say("And now in the right hand."));

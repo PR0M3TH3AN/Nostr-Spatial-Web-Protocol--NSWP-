@@ -37,7 +37,7 @@ import { meaningBindings, PRESS } from "@nswp/core";
 import { currentForm } from "./form.js";
 import { repliesUp } from "./replies-up.js";
 import { createThumbPresses, setThumbSide, thumbSide } from "./thumb-presses.js";
-import { addViewCover } from "./view-covers.js";
+import { addViewCover, middleRing } from "./view-covers.js";
 
 export interface ItemControlsOptions {
   /** What is in play now (`presence.play`), or null in a world with no items. */
@@ -196,6 +196,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   refresh();
   // The thumb buttons over the view: the kit's own, so what the visitor holds keeps clear of them (view-covers.ts).
   const stopCover = addViewCover(() => thumbs.info().buttons.map((b) => ({ x: b.x, y: b.y, width: b.w, height: b.h })), "buttons");
+  const stopRing = addViewCover(() => (thumbs.info().sight ? [middleRing()] : []), "ring");
   return {
     refresh,
     tap(ray, heldMs, pointerType) {
@@ -215,6 +216,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
       if (watching) clearInterval(watching);
       stopSignals();
       stopCover();
+      stopRing();
       thumbs.dispose();
       controls.remove("item-thumbs");
       controls.remove("item-swap-hands");

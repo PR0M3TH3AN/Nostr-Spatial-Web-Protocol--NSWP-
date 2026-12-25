@@ -92,6 +92,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   gave no answer, are sent the same deletion again when the Forge opens, for a week. If an earlier version turns up later, it says so. If the public one is the last copy, it is saved to My Worlds first. Publishing
   again gives a new link; the old one stays closed. At every question in My Worlds "Keep it" now stands last, under the question. A world with a door stays open. Copies that others made stay, and so do the files
   of a large world. Tried in a made-up headset, not yet on a Quest.
+- **On a phone, the lines said never lie on the ring you aim by** (`packages/sdk/src/ui/says-place.ts`, `view-covers.ts`). With something in hand, three
+  lines reached the ring in the middle of the view, and on a small phone even the line that explains it did. Where they would, they stand above it.
 
 ## 0.183.0
 
