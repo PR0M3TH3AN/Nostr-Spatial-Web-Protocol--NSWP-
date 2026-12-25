@@ -8,6 +8,7 @@ import {
   nowSeconds,
   openSave,
   openWrap,
+  prepareForWorld,
   saveAddress,
   sealMessage,
   sealSave,
@@ -43,6 +44,11 @@ export const kept = {
   slots: () => new Map([...kept.bitrelay.values()].map((e) => [openSave(e, options).slot, e.id])),
   addressOf: (slot) => saveAddress(conversationKey, origin, slot),
   opened: (id) => openSave(db.get(id), options)?.data,
+  pubkey,
+  /** Signs a note as this person, marked for the Forge. */
+  sign: (note, when = ++at) => finalizeEvent(prepareForWorld(note, origin, when), user),
+  /** A careful kind, as BitLogin signs it after its own question. */
+  signCareful: (note) => finalizeEvent({ kind: note.kind, content: note.content, tags: [...note.tags.filter(([k]) => k !== "nswp:world"), ["nswp:world", origin]], created_at: nowSeconds() }, user),
   slotOf: (id) => openSave(db.get(id), options)?.slot,
   read: (slot) => [...db.values()].filter((e) => e.kind === SAVE_KIND).map((e) => openSave(e, options)).filter((r) => r?.slot === slot).sort((a, b) => b.at - a.at)[0],
   /** The comments that wait for this person in BitAgents, read as it reads them: strictly, and only what they wrote themselves. */
@@ -86,13 +92,16 @@ export async function simulateAccount(ctx) {
       case "state":
         // Signed out until a trial says otherwise.
         if (kept.out) return { t: "state", unlocked: false, more: [] };
-        return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: allowed ? ["messages"] : [], ...(kept.agents ? { agents: true } : {}) };
+        return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: allowed ? ["messages"] : [], ...(kept.agents ? { agents: true } : {}), ...(kept.vr ? { vr: kept.vr } : {}) };
       case "trial-allow":
         allowed = true;
         return { t: "state", unlocked: true, pubkey, name: "Trial", guest:false, more: ["messages"] };
       case "agents": case "agentsAllow": case "agentsSend": case "agentsComments":
         // A computer of theirs, made up by the trial: `kept.agents(ask)` answers as BitLogin does (docs/agents-comment.md there).
         return kept.agents ? kept.agents(d) : { t: "refused", why: "not-allowed" };
+      case "propose": case "confirmed":
+        // `kept.proposed(ask)`: how this person answers a careful question of BitLogin's.
+        return kept.proposed ? kept.proposed(d) : { t: "refused" };
       case "find":
         return { t: "found", d: saveAddress(conversationKey, origin, d.slot) };
       case "save":
@@ -135,6 +144,8 @@ export async function simulateAccount(ctx) {
       if (reached) await reached;
       const [t, id, ...filters] = JSON.parse(String(raw));
       const send = (...data) => ws.send(JSON.stringify(data));
+      // `kept.relay(url, t, id, filters, send)`: true where a trial answers for this relay itself.
+      if (kept.relay?.(ws.url(), t, id, filters, send)) return;
       if (t === "EVENT" && [SAVE_KIND, WRAP_KIND].includes(id.kind)) {
         assert.ok(verifyEvent(id));
         // The content is sealed text and nothing else (NIP-44 v2, base64). Its letters spell "pond" by chance now and then,

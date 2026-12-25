@@ -193,9 +193,9 @@ async function visit(what, browser) {
     if (!xr) {
       check(name("only the one left out can be deleted"), await label("fg-bring-drop") === "Delete Harbor from this device…", await rows());
       await press("fg-bring-drop");
-      check(name("the question names it"), (await until(() => label("fg-bring-ask"))).startsWith("Delete Harbor from this device?") && await label("fg-back") === "Keep it", await rows());
+      check(name("the question names it"), (await until(() => label("fg-bring-ask"))).startsWith("Delete Harbor from this device?") && await label("fg-keep-it") === "Keep it", await rows());
       await picture("asked");
-      await press("fg-back");
+      await press("fg-keep-it");
     }
     await press("fg-bring-yes");
     check(name("the other is in the account"), await until(inAccount, (n) => n === 1, 30000) === 1, inAccount());
