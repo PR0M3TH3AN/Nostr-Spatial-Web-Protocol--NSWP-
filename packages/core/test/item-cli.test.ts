@@ -21,7 +21,9 @@ beforeAll(() => {
   if (!existsSync(CLI)) execFileSync("npm", ["run", "build", "-w", "@nswp/cli"], { cwd: root, stdio: "ignore" });
   dir = mkdtempSync(join(tmpdir(), "item-cli-"));
   copyFileSync(join(root, "sites", "items", "models", `${mug.model.sha256}.glb`), join(dir, "mug.glb"));
-  expect(nswp("make-item", "mug.glb", "--title", "My mug", "--host", "https://me.example/items/", "--out", "mug.json").status).toBe(0);
+  // It runs the command line as it is built, and builds it only where there is none.
+  const first = nswp("make-item", "mug.glb", "--title", "My mug", "--host", "https://me.example/items/", "--out", "mug.json");
+  expect(first.status, `${said(first)}\nIf the source changed since the command line was built, build it first: npm run build -w @nswp/cli`).toBe(0);
   expect(nswp("keygen", "k.key").status).toBe(0);
 }, 120000);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -154,10 +156,10 @@ describe("nswp make-item --price: selling a thing through a platform", () => {
     expect(make("--price", "1000", "--terms", `${terms("terms")},${terms("terms")}`, ...policy(), ...sandbox).stdout).toMatch(/names one platform twice/);
   });
 
-  it("refuses a price too low to be sold at, with the reason and the least, read from the service's own policy", () => {
+  it("refuses a price too low to be sold at, with the reason and the next that works, read from the service's own policy", () => {
     const small = make("--price", "249", "--terms", terms("terms"), ...policy(), ...sandbox);
     expect(small.status).toBe(1);
-    expect(small.stdout).toMatch(/249 sats is too low a price: .*charge \(1%, 10 sats at least\).* The least here is 250 sats\./);
+    expect(small.stdout).toMatch(/249 sats can't be the price: .*charge \(1%, 10 sats at least\).* The next price that works is 250 sats\./);
     expect(make("--price", "250", "--terms", terms("terms"), ...policy(), ...sandbox).status).toBe(0);
     // A policy that can't be believed is refused, never guessed past.
     writeFileSync(join(dir, "policy.json"), JSON.stringify(sell.terms[0]!.event));

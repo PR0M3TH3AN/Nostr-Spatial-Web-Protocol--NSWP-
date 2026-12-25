@@ -198,6 +198,48 @@
       }
     },
     {
+      "name": "a_second_platform_at_1_1_percent",
+      "description": "Another platform's terms, at little more than the service's charge.",
+      "event": {
+        "kind": 30078,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "bitunlock:platform-terms:v1"
+          ],
+          [
+            "br:platform-rate",
+            "110"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:makers",
+            "open"
+          ]
+        ],
+        "content": "A test platform: makers' things are sold through it at 1.1%.",
+        "pubkey": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+        "id": "2e2d119a73d353197379987f01bcb208a5cf3af0ba0052d8c56b1468ee55a334",
+        "sig": "6e14ba7e4a5e285c9cdcbec6476f6a6ec3fc905f39057b3e909d41d2910cb726008c8720572a755e7155c7362cfb9b29f99b0e2d62b9c9dc80223a4f72578ef5"
+      },
+      "expect": {
+        "ok": true,
+        "platform": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+        "rate": 110,
+        "placeMax": null,
+        "service": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+        "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+      }
+    },
+    {
       "name": "withdrawn",
       "description": "Terms its platform withdrew: no new things.",
       "event": {
@@ -1046,6 +1088,100 @@
         "ok": false,
         "why": "too-small",
         "least": 400
+      }
+    },
+    {
+      "name": "a_price_that_rounding_leaves_short",
+      "description": "At 1.1% the least is 9,091, and 9,100 can't be sold at all the same: the platform's 100 less a charge of 91 is 9. This very price is asked about, and the next that can be is said.",
+      "terms": [
+        "a_second_platform_at_1_1_percent"
+      ],
+      "ask": {
+        "sats": 9100
+      },
+      "expect": {
+        "ok": false,
+        "why": "too-small",
+        "least": 9182
+      }
+    },
+    {
+      "name": "the_next_that_can",
+      "description": "And that one can.",
+      "terms": [
+        "a_second_platform_at_1_1_percent"
+      ],
+      "ask": {
+        "sats": 9182
+      },
+      "expect": {
+        "ok": true,
+        "sale": {
+          "sats": 9182,
+          "platforms": [
+            {
+              "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+              "rate": 110
+            }
+          ],
+          "service": "https://unlock.test",
+          "servicePubkey": "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465",
+          "policy": "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+        },
+        "tags": [
+          [
+            "price",
+            "9182",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "110"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "110",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9890",
+            "maker"
+          ]
+        ],
+        "words": "for sale through 0eae\u2026, 9,182 sats: you keep 98.9%",
+        "leastPrice": 9091
       }
     },
     {
@@ -1920,6 +2056,115 @@
           {
             "to": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
             "parts": 9200,
+            "label": "maker"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the_next_that_can",
+      "coordinate": "37303:89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525:thing-the-next-that-can",
+      "event": {
+        "kind": 37303,
+        "created_at": 1796300000,
+        "tags": [
+          [
+            "d",
+            "thing-the-next-that-can"
+          ],
+          [
+            "title",
+            "A thing"
+          ],
+          [
+            "model",
+            "https://files.example/a.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.2 0.2 0.2"
+          ],
+          [
+            "alt",
+            "Item: A thing"
+          ],
+          [
+            "price",
+            "9182",
+            "SAT"
+          ],
+          [
+            "br:status",
+            "active"
+          ],
+          [
+            "br:delivery",
+            "seller-unlock-service-v1"
+          ],
+          [
+            "br:delivery-mode",
+            "access"
+          ],
+          [
+            "br:unlock-service",
+            "https://unlock.test"
+          ],
+          [
+            "br:unlock-service-pubkey",
+            "1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465"
+          ],
+          [
+            "br:unlock-policy",
+            "30078:1674745e96e5d0d91b4d1addf430b89bbf0e4fa445d1b8f4e3c8052d311bf465:bitunlock:service-policy:v1"
+          ],
+          [
+            "br:claim-epoch",
+            "1"
+          ],
+          [
+            "nswp:platform",
+            "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "110"
+          ],
+          [
+            "nswp:share",
+            "platform",
+            "110",
+            "platform"
+          ],
+          [
+            "nswp:share",
+            "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "9890",
+            "maker"
+          ]
+        ],
+        "content": "",
+        "pubkey": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "id": "ed4ab203e4f3c35487e82468fdd4628ad9ea975797eb11521eb821dd76424cb3",
+        "sig": "73d15d7c6dd74adfac69622f2702a416632c47d72b9eda06f736ca669ad456db3c22fb76518cef6a512dde8404a83ee30e5e04a85b13436ed21cefe8c7636add"
+      },
+      "expect": {
+        "sats": 9182,
+        "term": null,
+        "platforms": [
+          {
+            "key": "0eaea937a73c85b9c1e09a4bd5d957e260a73ff2ece9a23823e70862d3852e9e",
+            "rate": 110
+          }
+        ],
+        "maker": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+        "shares": [
+          {
+            "to": "platform",
+            "parts": 110,
+            "label": "platform"
+          },
+          {
+            "to": "89d82dbe32a796e52b3fef2d903926f5420bd71b03b2e514aa8fd0902c684525",
+            "parts": 9890,
             "label": "maker"
           }
         ]

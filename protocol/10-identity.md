@@ -1609,8 +1609,11 @@ service charges, which is read from the service's own signed policy (kind
 30078, `d` `bitunlock:service-policy:v1`, `feePolicy` in its content;
 `readServiceCharge`) and never fixed in a kit. Every platform named must be
 able to sell it: with a charge of 10 sats at least, 250 sats at 8% and 400
-at 5% (`leastSalePrice`). A kit refuses a lower price before anything is
-signed, and says the least. Where it can't read the charge it says that,
+at 5% (`leastSalePrice`). Where a rate is little more than the charge,
+rounding leaves some higher prices that can't be sold at either: so this
+very price is asked about, not only whether it is under the least. A kit
+refuses one that can't be sold at before anything is signed, and says the
+next that can. Where it can't read the charge it says that,
 and guesses none. The 500-sat least of a seller's own listing doesn't hold
 here. A note so signed is for sale only once it is registered with the
 selling service.

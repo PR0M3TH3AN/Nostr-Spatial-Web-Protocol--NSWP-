@@ -337,8 +337,8 @@ function validateItemInput(input: ItemInput): number {
       const charge = has("policy") ? chargeFrom(flag("policy")) : null;
       if (typeof charge === "string") console.log(`  ${WARN} ${charge}`);
       else if (charge) {
-        const least = leastSalePrice(input.sale, charge);
-        if (input.sale.sats < least) return console.log(`  ${BAD} ${tooSmall(input.sale.sats, least, charge)}`), 1;
+        const least = leastSalePrice(input.sale, charge, input.sale.sats);
+        if (least !== input.sale.sats) return console.log(`  ${BAD} ${tooSmall(input.sale.sats, least, charge)}`), 1;
       }
     }
   }
@@ -488,8 +488,8 @@ function issuersFor(): readonly ReceiptIssuer[] {
 /** Why a price can't be sold at, and the least one that can. */
 const tooSmall = (sats: number, least: number, charge: ServiceCharge): string =>
   Number.isFinite(least)
-    ? `${sats.toLocaleString("en-US")} sats is too low a price: the platform's share has to cover the selling service's charge (${charge.bps / 100}%, ${charge.least} sats at least), and everyone paid gets ${SHARE_LIMITS.least} sats or more. The least here is ${least.toLocaleString("en-US")} sats.`
-    : "the shares are too small to be paid at any price up to a million sats.";
+    ? `${sats.toLocaleString("en-US")} sats can't be the price: the platform's share has to cover the selling service's charge (${charge.bps / 100}%, ${charge.least} sats at least), and everyone paid gets ${SHARE_LIMITS.least} sats or more. The next price that works is ${least.toLocaleString("en-US")} sats.`
+    : "the shares are too small to be paid at any price within a million sats of it.";
 
 /** What a selling service charges, from its signed policy in a file: the note itself, or the answer the service gives with the note in it. Words where it can't be read. */
 function chargeFrom(path: string | undefined, text?: string): ServiceCharge | string {

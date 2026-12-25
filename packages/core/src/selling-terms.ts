@@ -150,8 +150,8 @@ export type SaleMade = { ok: true; sale: ItemSale } | { ok: false; why: Exclude<
  * A thing's sale, from the terms of every platform it is to be sold through, its price in whole sats, and a term in days
  * and a world's percent where given. All of them sell through one service: the note names one.
  *
- * With the service's `charge` (`readServiceCharge`), a price too low to be sold at is refused (`too-small`), with the
- * least one that isn't. Left out, that isn't looked at: whoever calls says so, and never guesses it.
+ * With the service's `charge` (`readServiceCharge`), a price it can't be sold at is refused (`too-small`: somebody's
+ * part comes out too small), with the next one up that it can (`least`). Left out, that isn't looked at: whoever calls says so, and never guesses it.
  */
 export function saleFromTerms(terms: PlatformTerms | readonly PlatformTerms[], o: { sats: number; days?: number; placePercent?: number; charge?: ServiceCharge }): SaleMade {
   const all: readonly PlatformTerms[] = "platform" in terms ? [terms] : terms;
@@ -173,8 +173,8 @@ export function saleFromTerms(terms: PlatformTerms | readonly PlatformTerms[], o
   if (highestRate(platforms) + (place ?? 0) >= SHARE_LIMITS.whole) return { ok: false, why: "no-maker-share" };
   const sale: ItemSale = { sats: o.sats, ...(o.days !== undefined ? { term: o.days * 86_400 } : {}), ...(place !== undefined ? { place } : {}), platforms, service: first.service.service, servicePubkey: first.service.pubkey, policy: first.policy };
   if (o.charge) {
-    const least = leastSalePrice(sale, o.charge);
-    if (o.sats < least) return { ok: false, why: "too-small", least };
+    const least = leastSalePrice(sale, o.charge, o.sats);
+    if (least !== o.sats) return { ok: false, why: "too-small", least };
   }
   return { ok: true, sale };
 }
@@ -232,14 +232,18 @@ export function thingForSaleTags(sale: ItemSale, maker: string): string[][] {
 /**
  * The least price a sale can be sold at through every platform it names, each at its signed rate: every one payment at
  * least `SHARE_LIMITS.least`, the platform's after the service's `charge`, with a world paid where one is offered. 250
- * sats at 8% and a charge of 10 at least; 400 at 5%. `Infinity` where no price does.
+ * sats at 8% and a charge of 10 at least; 400 at 5%. `Infinity` where none within a million sats does.
+ *
+ * `from` asks from that price on: the price itself where it can be sold at, else the next that can. Asked of every
+ * price, not only of the least: where a platform's rate is little more than the service's charge, rounding leaves some
+ * prices above the least that can't be sold at (at 1.1%, 9,091 sats sells and 9,100 doesn't).
  */
-export function leastSalePrice(sale: Pick<ItemSale, "place" | "platforms">, charge: ServiceCharge): number {
+export function leastSalePrice(sale: Pick<ItemSale, "place" | "platforms">, charge: ServiceCharge, from = 1): number {
   // Keys that are nobody's here: only that they are none of the platforms, and not each other, matters.
   const [maker, place] = ["f", "e", "d", "c"].map((c) => c.repeat(64)).concat(Array.from({ length: SHARE_LIMITS.platforms }, (_, i) => i.toString(16).padStart(64, "0"))).filter((k) => !sale.platforms.some((p) => p.key === k)) as [string, string];
   const shares = sharesOfSale(sale, maker);
   const sells = (price: number) => sale.platforms.every((p) => splitPrice(price, shares, maker, { platforms: sale.platforms, platform: p.key, charge: chargeOn(price, charge), ...(sale.place !== undefined ? { place } : {}) }).ok);
-  for (let price = 1; price <= 1_000_000; price++) if (sells(price)) return price;
+  for (let price = from; price < from + 1_000_000; price++) if (sells(price)) return price;
   return Infinity;
 }
 

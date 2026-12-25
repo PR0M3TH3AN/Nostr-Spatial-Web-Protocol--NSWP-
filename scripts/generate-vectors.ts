@@ -2852,6 +2852,7 @@ const files: Record<string, unknown> = {
     { name: "terms_with_a_most_for_a_world", description: "Terms that let a world be offered 5% at most.", event: termsNote([["br:place-max", "500"]]) },
     { name: "a_second_platform", description: "Another platform's terms, at the same rate.", event: termsNote([], SECOND_KEY) },
     { name: "a_second_platform_at_5_percent", description: "Another platform's terms, at a lower rate.", event: termsNote([], SECOND_KEY, "500") },
+    { name: "a_second_platform_at_1_1_percent", description: "Another platform's terms, at little more than the service's charge.", event: termsNote([], SECOND_KEY, "110") },
     { name: "withdrawn", description: "Terms its platform withdrew: no new things.", event: termsNote([["status", "withdrawn"]]) },
     { name: "a_rate_in_percent", description: "A rate is parts in ten thousand, digits only.", event: finalizeEvent({ kind: 30078, created_at: 1796300000, content: "", tags: [["d", "bitunlock:platform-terms:v1"], ["br:platform-rate", "8%"], ["br:unlock-service-pubkey", service.pubkey], ["br:unlock-policy", POLICY]] }, PLATFORM_KEY, AUX) },
     { name: "a_service_not_believed", description: "Terms binding a service the reader doesn't believe.", event: finalizeEvent({ kind: 30078, created_at: 1796300000, content: "", tags: [["d", "bitunlock:platform-terms:v1"], ["br:platform-rate", "800"], ["br:unlock-service-pubkey", "9".repeat(64)], ["br:unlock-policy", POLICY]] }, PLATFORM_KEY, AUX) },
@@ -2894,6 +2895,8 @@ const files: Record<string, unknown> = {
     { name: "the_least_at_8_percent", description: "250 sats at 8%: the platform's part is 20, of which the service takes 10.", terms: ["terms"], ask: { sats: 250 } },
     { name: "one_sat_under_the_least", description: "249 is refused, and the least that isn't is said.", terms: ["terms"], ask: { sats: 249 } },
     { name: "the_least_at_5_percent", description: "Every platform named must be able to sell it: with one at 5% among them the least is 400.", terms: ["terms", "a_second_platform_at_5_percent"], ask: { sats: 399 } },
+    { name: "a_price_that_rounding_leaves_short", description: "At 1.1% the least is 9,091, and 9,100 can't be sold at all the same: the platform's 100 less a charge of 91 is 9. This very price is asked about, and the next that can be is said.", terms: ["a_second_platform_at_1_1_percent"], ask: { sats: 9100 } },
+    { name: "the_next_that_can", description: "And that one can.", terms: ["a_second_platform_at_1_1_percent"], ask: { sats: 9182 } },
     { name: "no_price", description: "A price is a whole number of sats, 1 or more.", terms: ["terms"], ask: { sats: 0 } },
     { name: "a_fraction_of_a_sat", description: "Nor a fraction.", terms: ["terms"], ask: { sats: 300.5 } },
     { name: "a_world_over_the_terms", description: "A world's share over what the terms let it be.", terms: ["terms_with_a_most_for_a_world"], ask: { sats: 1000, placePercent: 10 } },
@@ -2954,8 +2957,8 @@ const files: Record<string, unknown> = {
     return { ...v, coordinate: HAT, expect: read.ok ? { ok: true, sats: read.thing.sats, platform: read.thing.platform, platforms: read.thing.platforms } : read };
   });
   expectEqual("selling/through", through.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "other-platform", "other-platform", "ok", "ok", "shares", "shares", "shares"]);
-  expectEqual("selling/terms", readTerms.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "ok", "ok", "withdrawn", "not-terms", "unknown-service"]);
-  expectEqual("selling/making", making.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "ok", "ok", "ok", "ok", "too-small", "too-small", "not-a-price", "not-a-price", "place-over-terms", "place-over-terms", "ok", "no-maker-share", "platform-twice", "no-platform"]);
+  expectEqual("selling/terms", readTerms.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "ok", "ok", "ok", "withdrawn", "not-terms", "unknown-service"]);
+  expectEqual("selling/making", making.map((v) => (v.expect.ok ? "ok" : (v.expect as { why: string }).why)), ["ok", "ok", "ok", "ok", "ok", "ok", "too-small", "too-small", "too-small", "ok", "not-a-price", "not-a-price", "place-over-terms", "place-over-terms", "ok", "no-maker-share", "platform-twice", "no-platform"]);
   const least = (...rates: number[]) => leastSalePrice({ platforms: rates.map((rate, i) => ({ key: [PLATFORM, SECOND][i]!, rate })) }, charge);
   expectEqual("selling/least_prices", [least(800), least(500), least(800, 500)], [250, 400, 400]);
   expectEqual("selling/one_sat_under_the_least", making.find((v) => v.name === "one_sat_under_the_least")!.expect, { ok: false, why: "too-small", least: 250 });

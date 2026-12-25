@@ -9,7 +9,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   share for the word `platform`. The one that sold a thing is paid, the others nothing, and the maker is the seller. A cheaper platform counts at once; a
   dearer one never takes more than was signed for. The selling service's charge is read from its own signed policy (`readServiceCharge`). A receipt may name
   the shop (`shopPubkey`) and the note that was bought (`listingEventId`); older ones read as before.
-  `make-item --price` refuses too low a price with the reason and the least, takes several platforms' terms (`--terms one.json,another.json`), and calls a
+  `make-item --price` refuses a price it can't be sold at with the reason and the next that works, takes several platforms' terms (`--terms one.json,another.json`), and calls a
   world's share `--place` (it was `--shop`). For code that reads these notes: `readPlatforms`, `readShares`, `splitPrice`, `ThingForSale` and `ItemSale`
   changed their shape, and `PLATFORM_SALE_FEE` is gone. Notes written the first way aren't read any more.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,

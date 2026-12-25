@@ -62,6 +62,20 @@ describe("selling a thing through a platform", () => {
     expect(r.ok ? { ok: true, sats: r.thing.sats, platform: r.thing.platform, platforms: r.thing.platforms } : r).toEqual(want);
   });
 
+  it("asks about the very price, not only whether it is under the least", () => {
+    const charge = v.charges[0]!.expect.charge!;
+    const at = (rate: number) => ({ platforms: [{ key: "1".repeat(64), rate }] });
+    const failing = (rate: number) => {
+      const least = leastSalePrice(at(rate), charge);
+      let n = 0;
+      for (let sats = least; sats < least + 20_000; sats++) if (leastSalePrice(at(rate), charge, sats) !== sats) n++;
+      return [least, n];
+    };
+    expect(failing(110)).toEqual([9091, 414]);
+    expect(failing(150)).toEqual([1867, 34]);
+    for (const rate of [200, 500, 800]) expect(failing(rate)[1], String(rate)).toBe(0);
+  });
+
   it("makes a sale without the service's charge, and then says nothing of the least price", () => {
     expect(saleFromTerms(termsOf("terms"), { sats: 1 }).ok).toBe(true);
   });

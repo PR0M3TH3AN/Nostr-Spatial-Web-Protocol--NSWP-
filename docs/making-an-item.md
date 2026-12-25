@@ -330,8 +330,8 @@ opens it (the kit's `SELLING_OPEN`), `--price` is refused, but for a trial again
 nswp make-item crown.glb --title "Crown" --host https://my-site.example/items/ --price 1000 --terms bitportal-terms.json --out crown.item.json
 ```
 
-- `--price` is whole sats: one price, wherever it is sold. Too low a one is refused with the reason and the least there
-  is: the platform's share has to cover the selling service's charge, and everyone paid gets 10 sats or more. With a
+- `--price` is whole sats: one price, wherever it is sold. One it can't be sold at is refused with the reason and the next
+  that works: the platform's share has to cover the selling service's charge, and everyone paid gets 10 sats or more. With a
   charge of 10 sats that is 250 sats at 8%, and 400 at 5%. The charge is asked of the service itself. Where it can't be
   read, `make-item` says so and doesn't guess; `--policy <file>` gives it the service's signed policy.
 - `--days <n>` sells it for a time; left out, it is bought for good.
@@ -350,7 +350,7 @@ nswp make-item crown.glb --title "Crown" --host https://my-site.example/items/ -
 - **It isn't for sale until it is registered** with the selling service: that is "Sell this" on your sign-in
   address, not a command here. Signing it again changes its note, and a sale holds to the note registered: register
   it again after any change.
-- **Before you sell:** you are the seller of what you make; trying a thing first stands in for refunds; and what others
+- **Before you sell:** you are the seller of what you make; and what others
   see on you is proved by the proof that comes with your receipt.
 - Shares for others who made it with you (`--share`) come later.
 

@@ -2,9 +2,7 @@
  * Shares: how the price of one thing is divided between several people (docs/plans/paying-for-things.md, section 8;
  * protocol/10-identity.md, "Shares").
  *
- * WRITTEN DOWN, AND NOT IN FORCE. Nothing in the kit, and no service, pays a share yet: a listing is paid to its
- * seller whole, as it always was. The owner asked for this to be built and tried and left switched off (2026-11-21),
- * and it stays off until they say, which waits on a lawyer's answer. This file is the one statement of the rule, so
+ * Written down, and not in force: nothing in the kit, and no service, pays a share yet. This file is the one statement of the rule, so
  * that the three who must agree on it (the service that sells, the sign-in address that pays, and anything that shows
  * a price) can each be checked against the same examples (`vectors/shares.json`).
  *
