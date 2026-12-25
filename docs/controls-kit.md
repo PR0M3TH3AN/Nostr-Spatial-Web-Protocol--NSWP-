@@ -1635,13 +1635,16 @@ answer, the kit knows it about a second later. Whatever was asked comes back as 
 done, and in a headset they are offered the way back into VR. Of a payment nobody knows
 yet, so it is never called unpaid: `payAnswer`, `tipAnswer`,
 `walletSendAnswer` and `buyAnswer` give `{ is: "unanswered", later }`, where
-`later` is a promise of what is heard after all. The kit's own rows say "We
+`later` is a promise of what is heard after all. The kit's own rows first say
+"Checking whether anything was paid…", for three seconds at most, and "Not
+paid." where the sign-in address says so. Without its word they say "We
 don't know yet" and offer **Look again** in place of the price: for a purchase
 it looks for their receipt, for a tip it opens their wallet, and only then can
 they be asked to pay again. If your world sells or takes tips with rows of its
-own, do the same: ask `signer.have(listing)` before you offer to buy again,
-and say it when `later` brings an answer. A paid gate says it with
-`gate.unsure`: `gate.buy()` then only looks. A window that reads closed from
+own, do the same: say "Not paid." only of `{ is: "declined" }`, ask
+`signer.have(listing)` before you offer to buy again, and say it whenever
+`later` brings an answer. A paid gate says how it stands with
+`gate.closedBuy`; at "unknown", `gate.buy()` only looks. A window that reads closed from
 the start is taken to be shown some other way, and is waited for as before.
 
 A tab of yours that says to sign in can have the same press right there:

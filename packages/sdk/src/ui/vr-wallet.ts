@@ -18,7 +18,7 @@ import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 import { worldSigner } from "./identity.js";
 import { vrHas } from "./vr-way.js";
 import { setKeptElsewhere } from "../save-file.js";
-import { PAY_UNHEARD, type PayAnswer } from "../pay-answer.js";
+import { CHECKING_PAID, closedWord, NOT_PAID, PAY_UNHEARD, type PayAnswer } from "../pay-answer.js";
 
 // Twelve letters at most, as a client's menu takes a tab's id (core menu.ts, `TAB_NAME`): "bl" for BitLogin.
 export const VR_WALLET_TAB = "bl-wallet";
@@ -168,14 +168,20 @@ export function vrWalletActions(controls: Controls): UiAction[] {
       hidden: home,
       act: async (typed) => {
         if (!String(typed ?? "").trim()) return controls.say("Paste or type the invoice to pay, then press Pay.");
-        const answer = await signer.walletSendAnswer(String(typed)).catch((): PayAnswer => ({ is: "unanswered" }));
+        let answer = await signer.walletSendAnswer(String(typed)).catch((): PayAnswer => ({ is: "unanswered" }));
+        // Its page was closed with nothing said: asked after first, and what is heard later still is said then.
+        const later = answer.is === "unanswered" ? answer.later : undefined;
+        if (later) {
+          controls.say(CHECKING_PAID);
+          answer = (await closedWord(later)) ?? answer;
+          if (answer.is === "declined") return controls.say(NOT_PAID);
+        }
         if (answer.is === "paid") {
           controls.say("Paid.");
           void load();
         }
-        // Its page was closed with nothing said: what is heard after all is said then.
         if (answer.is === "unanswered")
-          void answer.later?.then((after) => {
+          void later?.then((after) => {
             if (after.is !== "paid") return;
             controls.say("Paid.");
             void load();

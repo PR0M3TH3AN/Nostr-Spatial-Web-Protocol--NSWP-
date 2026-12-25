@@ -20,6 +20,7 @@ import { copiedRefused } from "./client-frame.js";
 import type { ItemKeep } from "./item-keep.js";
 import type { ItemPreviews } from "./item-preview.js";
 import { keptStills } from "./kept-stills.js";
+import { CHECKING_PAID } from "./pay-answer.js";
 import { salePrice, type Buying, type SaleAnswer, type Selling } from "./selling.js";
 import { onItemsChange, setShowsItems, showsItems, type ItemStore } from "./item-store.js";
 import { setShowsBought, showsBought } from "./shows-bought.js";
@@ -283,7 +284,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   /** What a thing is to this visitor: free where nothing sells it. */
   /** Buy it, and where the receipt is still to come, say later how that went. */
   const buyIt = async (item: string): Promise<Buying> => {
-    const done = await opts.selling!.buy(item);
+    const done = await opts.selling!.buy(item, say);
     refresh();
     void done.later?.then((words) => {
       if (words) say(words);
@@ -748,16 +749,17 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         // their sign-in address's own, which this page can't press.
         const buying = sale.is === "not-known";
         const unfinished = sale.is === "for-sale" && !!sale.unfinished;
-        const unsure = sale.is === "for-sale" ? sale.unsure : undefined;
+        const unsure = sale.is === "for-sale" ? sale.closed : undefined;
         add({
           id: "bag-buy",
           icon: "save",
           tone: "primary",
-          label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it…` : unsure === "look" ? `We don't know yet whether ${sale.thing.name} is paid. Look again` : unsure ? `Buy ${sale.thing.name} again: anything you paid is looked for first` : unfinished ? `Buy ${sale.thing.name} again: what you paid is looked for first` : `Buy ${sale.thing.name} · ${salePrice(sale.thing)}`,
-          short: unsure === "look" ? "Look again" : unfinished ? "Buy again" : "Buy",
+          label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it…` : unsure === "checking" ? CHECKING_PAID : unsure === "unknown" ? `We don't know yet whether ${sale.thing.name} is paid. Look again` : unsure ? `Buy ${sale.thing.name} again: anything you paid is looked for first` : unfinished ? `Buy ${sale.thing.name} again: what you paid is looked for first` : `Buy ${sale.thing.name} · ${salePrice(sale.thing)}`,
+          short: unsure === "checking" ? "Checking…" : unsure === "unknown" ? "Look again" : unfinished ? "Buy again" : "Buy",
           act: async () => {
             if (buying) return say("Checking whether you have it already: a moment.");
-            say(unsure === "look" ? `Looking for ${sale.thing.name}…` : `Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
+            if (unsure === "checking") return say(CHECKING_PAID);
+            say(unsure === "unknown" ? `Looking for ${sale.thing.name}…` : `Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
             say((await buyIt(item)).said);
           },
         });

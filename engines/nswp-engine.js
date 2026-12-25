@@ -15632,12 +15632,21 @@ ${e.o.says}`;
   // packages/sdk/src/pay-answer.ts
   var PAY_UNHEARD = "We didn't hear whether this was paid. Check your wallet before you send it again.";
   var NO_RECEIPT_YET = "No receipt yet. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
+  var CHECKING_PAID = "Checking whether anything was paid\u2026";
+  var NOT_PAID = "Not paid.";
+  var CLOSED_WORD_MS = 3e3;
+  var closedWord = (later) => new Promise((done) => {
+    setTimeout(() => done(null), CLOSED_WORD_MS);
+    void later.then(
+      (a) => done(a.is === "unanswered" || a.is === "refused" && !a.words ? null : a),
+      () => done(null)
+    );
+  });
   var paymentClosed = (sats) => `We don't know yet. If you pressed Pay, your ${sats.toLocaleString("en-US")} sat${sats === 1 ? "" : "s"} may have gone. If you didn't, nothing was paid. Press "Look again".`;
   function tipEnded(answer, sats, name2) {
     const is = answer === true ? "paid" : answer === false ? "refused" : answer.is;
     if (is === "paid") return `${sats} sats went to ${name2}.`;
     if (is === "declined") return `The tip to ${name2} didn't go.`;
-    if (typeof answer === "object" && answer.is === "unanswered" && answer.later) return paymentClosed(sats);
     if (is === "unanswered") return `We didn't hear whether your tip to ${name2} was paid. Check your wallet before you send it again.`;
     return typeof answer === "object" && answer.is === "refused" && answer.words || `The tip to ${name2} wasn't finished.`;
   }
@@ -21199,8 +21208,8 @@ ${e.o.says}`;
     const asked2 = /* @__PURE__ */ new Map();
     let endsAt = 0;
     let buying = false;
-    let unsure = null;
-    const isUnsure = () => !!unsure && !isOpen() && unsure.me === (opts.signer()?.pubkey ?? null);
+    let closedBuy = null;
+    const closedIs = () => closedBuy && !isOpen() && closedBuy.me === (opts.signer()?.pubkey ?? null) ? closedBuy.is : "";
     const isOpen = () => state === "open";
     let changing = false;
     let starting = null;
@@ -21562,8 +21571,8 @@ ${e.o.says}`;
       get buying() {
         return buying;
       },
-      get unsure() {
-        return isUnsure();
+      get closedBuy() {
+        return closedIs();
       },
       get keeper() {
         const signer = opts.signer();
@@ -21617,12 +21626,14 @@ ${e.o.says}`;
         const signer = opts.signer();
         if (disposed || buying || !wanted || !offers3.has(wanted) || !signer || signer.state !== "unlocked") return false;
         if (state === "free" || state === "open" || reason === "blocked" || isBlocked(signer.pubkey)) return false;
-        if (isUnsure()) {
+        if (closedIs() === "checking") return false;
+        if (closedIs() === "unknown") {
           await look();
-          unsure = null;
+          closedBuy = null;
           changed();
           return isOpen();
         }
+        closedBuy = null;
         const me = signer.pubkey;
         buying = true;
         changed();
@@ -21630,12 +21641,21 @@ ${e.o.says}`;
         const got = signer.buyAnswer ? answer?.is === "bought" ? answer : null : await signer.buy(wanted).catch(() => null);
         buying = false;
         if (answer?.is === "unanswered" && answer.later) {
-          const mine = unsure = { me };
+          const mine = closedBuy = { me, is: "checking" };
+          const still = () => !disposed && !isOpen() && opts.signer()?.pubkey === me;
+          void closedWord(answer.later).then(async (word) => {
+            if (word?.is === "declined" || word?.is === "bought" || !still()) return;
+            await look();
+            if (closedBuy !== mine || mine.is !== "checking" || !still()) return;
+            mine.is = "unknown";
+            changed();
+          });
           void answer.later.then((after2) => {
-            if (disposed || isOpen() || opts.signer()?.pubkey !== me) return;
-            if (after2.is === "declined" && unsure === mine) unsure = null;
-            if (after2.is === "bought") takeBought(after2.event, wanted);
-            else changed();
+            if (!still()) return;
+            if (after2.is === "bought") return void takeBought(after2.event, wanted);
+            if (after2.is !== "declined" || closedBuy !== mine) return;
+            mine.is = "not-paid";
+            changed();
           });
         }
         return takeBought(got?.event ?? null, wanted);
@@ -21672,6 +21692,7 @@ ${e.o.says}`;
     const signIn2 = opts.signIn ?? (() => controls2.run("signer"));
     let saidFor = "";
     let waitsFor = null;
+    let closedWas = "";
     const opened = (offer) => {
       waitsFor = null;
       controls2.say(`Bought: ${offer.name}. The way is open ${untilWords(gate2.until)}.`);
@@ -21688,7 +21709,8 @@ ${e.o.says}`;
         return void gate2.check();
       }
       if (gate2.buying) return controls2.say(`${gate2.host} is still asking. Answer there.`);
-      if (gate2.unsure) {
+      if (gate2.closedBuy === "checking") return controls2.say(CHECKING_PAID);
+      if (gate2.closedBuy === "unknown") {
         waitsFor ?? (waitsFor = offer);
         controls2.say("Looking for your receipt\u2026");
         return void gate2.buy(offer.listing).then((theirs) => {
@@ -21703,9 +21725,9 @@ ${e.o.says}`;
         () => {
           const buying = gate2.buy(offer.listing).then((bought) => {
             if (bought) return opened(offer);
-            if (gate2.unsure) {
+            if (gate2.closedBuy) {
               waitsFor = offer;
-              return controls2.say(paymentClosed(offer.sats));
+              return controls2.say(CHECKING_PAID);
             }
             controls2.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
           });
@@ -21723,11 +21745,12 @@ ${e.o.says}`;
         icon: "key",
         tone: "primary",
         hotbar: i === 0,
-        short: () => gate2.unsure ? "Look again" : gate2.signedIn ? "Buy" : "Sign in",
+        short: () => gate2.closedBuy === "checking" ? "Checking\u2026" : gate2.closedBuy === "unknown" ? "Look again" : gate2.signedIn ? "Buy" : "Sign in",
         // With nothing that could be read, the first row is still a way to sign in and show what is held, or to ask again.
         label: () => {
           const o = offer();
-          if (o && gate2.unsure) return `We don't know yet whether ${o.name} is paid. Look again`;
+          if (o && gate2.closedBuy === "checking") return CHECKING_PAID;
+          if (o && gate2.closedBuy === "unknown") return `We don't know yet whether ${o.name} is paid. Look again`;
           if (o) return `${gate2.signedIn && guestHere(controls2) ? "Secure this account to buy" : gate2.signedIn ? "Buy" : "Sign in to buy"} ${o.name}: ${o.words}`;
           if (gate2.byInvitation && !gate2.signedIn) return "Sign in, to show you are invited";
           return gate2.signedIn ? "Ask again what this costs" : "Sign in, to show what you hold";
@@ -21740,6 +21763,12 @@ ${e.o.says}`;
       const closed = gate2.state === "shut" || gate2.state === "ending";
       if (!gate2.signedIn) waitsFor = null;
       if (gate2.state === "open" && waitsFor) opened(waitsFor);
+      if (gate2.closedBuy !== closedWas) {
+        closedWas = gate2.closedBuy;
+        if (closedWas === "not-paid") controls2.say(NOT_PAID);
+        if (closedWas === "unknown" && waitsFor) controls2.say(paymentClosed(waitsFor.sats));
+        if (closedWas === "not-paid") waitsFor = null;
+      }
       if (!closed) saidFor = "";
       else if (saidFor !== gate2.state && (gate2.state === "ending" || gate2.read || !showing2())) {
         saidFor = gate2.state;
@@ -69482,13 +69511,19 @@ void main() {
         hidden: home2,
         act: async (typed) => {
           if (!String(typed ?? "").trim()) return controls2.say("Paste or type the invoice to pay, then press Pay.");
-          const answer = await signer.walletSendAnswer(String(typed)).catch(() => ({ is: "unanswered" }));
+          let answer = await signer.walletSendAnswer(String(typed)).catch(() => ({ is: "unanswered" }));
+          const later = answer.is === "unanswered" ? answer.later : void 0;
+          if (later) {
+            controls2.say(CHECKING_PAID);
+            answer = await closedWord(later) ?? answer;
+            if (answer.is === "declined") return controls2.say(NOT_PAID);
+          }
           if (answer.is === "paid") {
             controls2.say("Paid.");
             void load3();
           }
           if (answer.is === "unanswered")
-            void answer.later?.then((after2) => {
+            void later?.then((after2) => {
               if (after2.is !== "paid") return;
               controls2.say("Paid.");
               void load3();
@@ -76194,7 +76229,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return { ok: false, said: NO_RECEIPT_YET };
     };
     const afterClosed = (thing, k, name2, later) => {
-      unsure.set(k, "look");
+      unsure.set(k, "unknown");
       return new Promise((say3) => {
         void lookAgain(thing, k, name2).then((words2) => {
           if (!words2 || !unsure.has(k)) return say3(words2);
@@ -76215,7 +76250,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             unfinished.delete(k);
             unsure.delete(k);
             changed();
-            say3(`Not bought: nothing was charged for ${name2}.`);
+            say3(NOT_PAID);
           }
         });
       });
@@ -76231,26 +76266,48 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         const got = answered.get(k) ?? null;
         const held2 = check2(thing, got?.event ?? null);
-        return held2 && got ? { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {}, ...unsure.has(k) ? { unsure: unsure.get(k) } : {} };
+        return held2 && got ? { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {}, ...unsure.has(k) ? { closed: unsure.get(k) } : {} };
       },
       own(thing) {
         const a = this.answer(thing);
         if (a.is === "free") return null;
         return { proof: a.is === "yours" ? a.proof : null };
       },
-      async buy(thing) {
+      async buy(thing, meanwhile) {
         const sale = forSale(thing);
         if (!sale) return { ok: false, said: "That isn't for sale." };
         const signer = o.signer();
         if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
         const k = key(thing);
-        if (unsure.get(k) === "look") return lookNow(thing, k, sale.name);
-        const answer = await buyFrom(signer, thing).catch(() => ({ is: "unanswered" }));
+        if (unsure.get(k) === "checking") return { ok: false, said: CHECKING_PAID };
+        if (unsure.get(k) === "unknown") return lookNow(thing, k, sale.name);
+        let answer = await buyFrom(signer, thing).catch(() => ({ is: "unanswered" }));
+        const later = answer.is === "unanswered" ? answer.later : void 0;
+        if (later) {
+          unsure.set(k, "checking");
+          changed();
+          meanwhile?.(CHECKING_PAID);
+          answer = await closedWord(later) ?? answer;
+          unsure.delete(k);
+          if (key(thing) !== k) return { ok: false, said: UNSURE };
+          if (answer.is === "declined") {
+            changed();
+            return { ok: false, said: NOT_PAID };
+          }
+          if (answer.is === "unanswered") {
+            const got = await signer.have(thing).catch(() => null) ?? null;
+            if (key(thing) === k && got && check2(thing, got.event)) {
+              keep7(k, got);
+              return { ok: true, said: `${sale.name} is yours, in every world.` };
+            }
+            return { ok: false, said: paymentClosed(sale.sats), later: afterClosed(thing, k, sale.name, later) };
+          }
+          changed();
+        }
         if (answer.is === "bought" && check2(thing, answer.event)) {
           keep7(k, answer);
           return { ok: true, said: `${sale.name} is yours, in every world.` };
         }
-        if (answer.is === "unanswered" && answer.later) return { ok: false, said: paymentClosed(sale.sats), later: afterClosed(thing, k, sale.name, answer.later) };
         if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
         if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. Press Buy again when you want to finish it.` : `Not bought: nothing was charged for ${sale.name}.` };
         return { ok: false, said: answer.is === "refused" ? answer.words : UNSURE };
@@ -76374,7 +76431,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       void now();
     };
     const buyIt = async (item) => {
-      const done = await opts.selling.buy(item);
+      const done = await opts.selling.buy(item, say3);
       refresh();
       void done.later?.then((words2) => {
         if (words2) say3(words2);
@@ -76767,16 +76824,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (sale.is === "for-sale" || sale.is === "not-known") {
           const buying = sale.is === "not-known";
           const unfinished = sale.is === "for-sale" && !!sale.unfinished;
-          const unsure = sale.is === "for-sale" ? sale.unsure : void 0;
+          const unsure = sale.is === "for-sale" ? sale.closed : void 0;
           add({
             id: "bag-buy",
             icon: "save",
             tone: "primary",
-            label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : unsure === "look" ? `We don't know yet whether ${sale.thing.name} is paid. Look again` : unsure ? `Buy ${sale.thing.name} again: anything you paid is looked for first` : unfinished ? `Buy ${sale.thing.name} again: what you paid is looked for first` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
-            short: unsure === "look" ? "Look again" : unfinished ? "Buy again" : "Buy",
+            label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : unsure === "checking" ? CHECKING_PAID : unsure === "unknown" ? `We don't know yet whether ${sale.thing.name} is paid. Look again` : unsure ? `Buy ${sale.thing.name} again: anything you paid is looked for first` : unfinished ? `Buy ${sale.thing.name} again: what you paid is looked for first` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
+            short: unsure === "checking" ? "Checking\u2026" : unsure === "unknown" ? "Look again" : unfinished ? "Buy again" : "Buy",
             act: async () => {
               if (buying) return say3("Checking whether you have it already: a moment.");
-              say3(unsure === "look" ? `Looking for ${sale.thing.name}\u2026` : `Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
+              if (unsure === "checking") return say3(CHECKING_PAID);
+              say3(unsure === "unknown" ? `Looking for ${sale.thing.name}\u2026` : `Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
               say3((await buyIt(item)).said);
             }
           });
@@ -78542,15 +78600,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         controls2,
         () => {
           const going = tipper({ sats, ...to ? { to } : {} }).catch(() => ({ is: "unanswered" })).then((answer) => {
-            tell2(tipEnded(answer, sats, name2));
-            if (typeof answer !== "object" || answer.is !== "unanswered" || !answer.later) return;
+            if (typeof answer !== "object" || answer.is !== "unanswered" || !answer.later) return tell2(tipEnded(answer, sats, name2));
             const who2 = to ?? "world";
-            unsureTips.set(who2, sats);
+            const mine = { sats, checking: true };
+            unsureTips.set(who2, mine);
+            tell2(CHECKING_PAID);
             refresh();
+            void closedWord(answer.later).then((word) => {
+              if (word || unsureTips.get(who2) !== mine) return;
+              mine.checking = false;
+              tell2(paymentClosed(sats));
+              refresh();
+            });
             void answer.later.then((after2) => {
-              if (after2.is === "unanswered") return;
-              unsureTips.delete(who2);
-              tell2(tipEnded(after2, sats, name2));
+              if (after2.is === "unanswered" || after2.is === "refused" && !after2.words) return;
+              if (unsureTips.get(who2) === mine) unsureTips.delete(who2);
+              tell2(after2.is === "declined" ? NOT_PAID : tipEnded(after2, sats, name2));
               refresh();
             });
           });
@@ -78568,9 +78633,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           id: `${key}-tip`,
           section,
           icon: "key",
-          label: `We don't know yet whether your ${unsure} sats went to ${name2}. Look again`,
-          short: "Look again",
-          act: () => lookAtTip(to)
+          label: unsure.checking ? CHECKING_PAID : `We don't know yet whether your ${unsure.sats} sats went to ${name2}. Look again`,
+          short: unsure.checking ? "Checking\u2026" : "Look again",
+          act: () => unsure.checking ? tell2(CHECKING_PAID) : lookAtTip(to)
         });
         return rows;
       }

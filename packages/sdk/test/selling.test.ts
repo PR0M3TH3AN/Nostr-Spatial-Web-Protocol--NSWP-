@@ -8,7 +8,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildItem, finalizeEvent, getPublicKey, SELLING_OPEN, type NostrEvent, type Receipt } from "@nswp/core";
 import { createSelling, LOOK_AGAIN_MS, salePrice, type SellingSigner } from "../src/selling.js";
-import { NO_RECEIPT_YET } from "../src/pay-answer.js";
+import { CHECKING_PAID, CLOSED_WORD_MS, NO_RECEIPT_YET } from "../src/pay-answer.js";
 import type { BuyAnswer } from "../src/signer.js";
 import { setShowsBought, showsBought } from "../src/shows-bought.js";
 import { createItemStore } from "../src/item-store.js";
@@ -186,26 +186,34 @@ describe("a paid thing, to a visitor", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {
         const s = selling(async () => ({ is: "unanswered", later: new Promise(() => {}) }));
-        const done = await s.selling.buy(HAT);
+        const meanwhile: string[] = [];
+        s.selling.answer(HAT);
+        const buying = s.selling.buy(HAT, (words) => meanwhile.push(words));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(meanwhile).toEqual([CHECKING_PAID]);
+        expect(s.selling.answer(HAT)).toMatchObject({ is: "for-sale", closed: "checking" });
+        expect(await s.selling.buy(HAT)).toEqual({ ok: false, said: CHECKING_PAID });
+        await vi.advanceTimersByTimeAsync(CLOSED_WORD_MS);
+        const done = await buying;
         expect(done.said).toBe(`We don't know yet. If you pressed Pay, your 1,000 sats may have gone. If you didn't, nothing was paid. Press "Look again".`);
         expect(done.said).not.toMatch(NOTHING);
         s.selling.answer(HAT);
         await vi.advanceTimersByTimeAsync(0);
-        expect(s.selling.answer(HAT)).toMatchObject({ is: "for-sale", unsure: "look" });
+        expect(s.selling.answer(HAT)).toMatchObject({ is: "for-sale", closed: "unknown" });
         const buys = () => s.asked.filter((a) => a.startsWith("buy")).length;
         expect(await s.selling.buy(HAT)).toEqual({ ok: false, said: NO_RECEIPT_YET });
         expect(buys()).toBe(1);
-        expect(s.selling.answer(HAT)).toMatchObject({ is: "for-sale", unsure: "looked" });
-        await s.selling.buy(HAT);
+        expect(s.selling.answer(HAT)).toMatchObject({ is: "for-sale", closed: "looked" });
+        await Promise.all([s.selling.buy(HAT), vi.advanceTimersByTimeAsync(CLOSED_WORD_MS)]);
         expect(buys()).toBe(2);
         // Nothing found by itself either: nothing is said of it minutes later.
         const quiet = selling(async () => ({ is: "unanswered", later: new Promise(() => {}) }));
-        const closed = await quiet.selling.buy(HAT);
+        const [closed] = await Promise.all([quiet.selling.buy(HAT), vi.advanceTimersByTimeAsync(CLOSED_WORD_MS)]);
         for (const ms of LOOK_AGAIN_MS) await vi.advanceTimersByTimeAsync(ms);
         expect(await closed.later).toBeNull();
         quiet.selling.answer(HAT);
         await vi.advanceTimersByTimeAsync(0);
-        expect(quiet.selling.answer(HAT)).toMatchObject({ is: "for-sale", unsure: "looked" });
+        expect(quiet.selling.answer(HAT)).toMatchObject({ is: "for-sale", closed: "looked" });
       } finally {
         vi.useRealTimers();
       }
@@ -218,7 +226,7 @@ describe("a paid thing, to a visitor", () => {
           let came: NostrEvent | null = null;
           let hear: (a: BuyAnswer) => void = () => {};
           const s = selling(async () => ({ is: "unanswered", later: new Promise((ok) => (hear = ok)) }), () => came);
-          const done = await s.selling.buy(HAT);
+          const [done] = await Promise.all([s.selling.buy(HAT), vi.advanceTimersByTimeAsync(CLOSED_WORD_MS)]);
           if (how === "heard") hear({ is: "bought", event: receiptFor(ME), delivery: null, proof: null } as unknown as BuyAnswer);
           else came = receiptFor(ME);
           if (how === "a press") expect(await s.selling.buy(HAT)).toEqual({ ok: true, said: "A hat is yours, in every world." });
@@ -229,9 +237,17 @@ describe("a paid thing, to a visitor", () => {
         }
         let hear: (a: BuyAnswer) => void = () => {};
         const no = selling(async () => ({ is: "unanswered", later: new Promise((ok) => (hear = ok)) }));
-        const done = await no.selling.buy(HAT);
+        const buying = no.selling.buy(HAT);
+        await vi.advanceTimersByTimeAsync(500);
         hear({ is: "declined" });
-        expect(await done.later).toBe("Not bought: nothing was charged for A hat.");
+        expect(await buying).toEqual({ ok: false, said: "Not paid." });
+        // Its word late, and a receipt they hold already.
+        const late = selling(async () => ({ is: "unanswered", later: new Promise((ok) => (hear = ok)) }));
+        const [done] = await Promise.all([late.selling.buy(HAT), vi.advanceTimersByTimeAsync(CLOSED_WORD_MS)]);
+        hear({ is: "declined" });
+        expect(await done.later).toBe("Not paid.");
+        const held = selling(async () => ({ is: "unanswered", later: new Promise(() => {}) }), () => receiptFor(ME));
+        expect((await Promise.all([held.selling.buy(HAT), vi.advanceTimersByTimeAsync(CLOSED_WORD_MS)]))[0]).toEqual({ ok: true, said: "A hat is yours, in every world." });
       } finally {
         vi.useRealTimers();
       }

@@ -38,7 +38,7 @@ import { LEVEL_WORDS, levelStep, nextLevel } from "./sound-store.js";
 import type { Presence } from "./presence.js";
 import { wasRefreshed } from "./stay.js";
 import { refusedForNow, refusedWords } from "./refused.js";
-import { tipEnded, type PayAnswer } from "./pay-answer.js";
+import { CHECKING_PAID, closedWord, NOT_PAID, paymentClosed, tipEnded, type PayAnswer } from "./pay-answer.js";
 
 /**
  * Which lobby of an open room this is, past the first (the world's "lobby-2", or an open room by name's "cyberspace-2"),
@@ -275,10 +275,11 @@ export function addRoomControls(
   /** Whose amounts are showing: a person's key, "world", or nobody's. */
   let tipping: string | null = null;
   /**
-   * Tips whose page was closed with nothing said, by whom they were for: nobody knows whether those went, and only their
-   * wallet shows it. Until they have been to look, no amount is offered for that person again.
+   * Tips whose page was closed with nothing said, by whom they were for. First their sign-in address may still say how it
+   * ended (`checking`); after that nobody knows whether they went, and only their wallet shows it. Until they have been to
+   * look, no amount is offered for that person again.
    */
-  const unsureTips = new Map<string, number>();
+  const unsureTips = new Map<string, { sats: number; checking: boolean }>();
   const lookAtTip = (to: string | null): void => {
     unsureTips.delete(to ?? "world");
     // Their wallet, where this page can show it: You's own row for it.
@@ -298,16 +299,23 @@ export function addRoomControls(
         const going = tipper({ sats, ...(to ? { to } : {}) })
           .catch((): PayAnswer => ({ is: "unanswered" }))
           .then((answer) => {
-            tell(tipEnded(answer, sats, name));
-            if (typeof answer !== "object" || answer.is !== "unanswered" || !answer.later) return;
+            if (typeof answer !== "object" || answer.is !== "unanswered" || !answer.later) return tell(tipEnded(answer, sats, name));
             const who = to ?? "world";
-            unsureTips.set(who, sats);
+            const mine = { sats, checking: true };
+            unsureTips.set(who, mine);
+            tell(CHECKING_PAID);
             refresh();
-            // Heard of after all: said, and nothing is left to look for.
+            void closedWord(answer.later).then((word) => {
+              if (word || unsureTips.get(who) !== mine) return;
+              mine.checking = false;
+              tell(paymentClosed(sats));
+              refresh();
+            });
+            // Whenever it is heard of: said, and nothing is left to look for.
             void answer.later.then((after) => {
-              if (after.is === "unanswered") return;
-              unsureTips.delete(who);
-              tell(tipEnded(after, sats, name));
+              if (after.is === "unanswered" || (after.is === "refused" && !after.words)) return;
+              if (unsureTips.get(who) === mine) unsureTips.delete(who);
+              tell(after.is === "declined" ? NOT_PAID : tipEnded(after, sats, name));
               refresh();
             });
           });
@@ -326,9 +334,9 @@ export function addRoomControls(
         id: `${key}-tip`,
         section,
         icon: "key",
-        label: `We don't know yet whether your ${unsure} sats went to ${name}. Look again`,
-        short: "Look again",
-        act: () => lookAtTip(to),
+        label: unsure.checking ? CHECKING_PAID : `We don't know yet whether your ${unsure.sats} sats went to ${name}. Look again`,
+        short: unsure.checking ? "Checking…" : "Look again",
+        act: () => (unsure.checking ? tell(CHECKING_PAID) : lookAtTip(to)),
       });
       return rows;
     }

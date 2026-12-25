@@ -368,7 +368,7 @@ describe("the one control", () => {
 
   it("its page closed with nothing said: not known, the next press only looks for it, and what comes after all opens the way", async () => {
     const UNKNOWN = "We don't know yet. If you pressed Pay, your 500 sats may have gone. If you didn't, nothing was paid. Press \"Look again\".";
-    for (const how of ["nothing", "held", "heard"] as const) {
+    for (const how of ["nothing", "held", "heard", "not paid"] as const) {
       let hear: (a: unknown) => void = () => {};
       const buyAnswer = vi.fn(async () => ({ is: "unanswered" as const, later: new Promise<never>((ok) => (hear = ok as (a: unknown) => void)) }));
       const signer = Object.assign(standIn(), { buyAnswer });
@@ -378,7 +378,23 @@ describe("the one control", () => {
       c.controls.run("gate-buy");
       await pass(0);
       await pass(0);
-      expect([c.said.at(-1), gate.unsure, gate.open]).toEqual([UNKNOWN, true, false]);
+      const CHECKING = "Checking whether anything was paid…";
+      expect([c.said.at(-1), row()!.label, gate.closedBuy, gate.open]).toEqual([CHECKING, CHECKING, "checking", false]);
+      c.controls.run("gate-buy");
+      await pass(0);
+      expect(buyAnswer).toHaveBeenCalledTimes(1);
+      if (how === "not paid") {
+        hear({ is: "declined" });
+        await pass(0);
+        expect([c.said.at(-1), gate.closedBuy, row()!.short]).toEqual(["Not paid.", "not-paid", "Buy"]);
+        await pass(4000);
+        expect(c.said.at(-1)).toBe("Not paid.");
+        gate.dispose();
+        continue;
+      }
+      await pass(3000);
+      await pass(0);
+      expect([c.said.at(-1), gate.closedBuy, gate.open]).toEqual([UNKNOWN, "unknown", false]);
       expect([row()!.label, row()!.short]).toEqual(["We don't know yet whether An hour here is paid. Look again", "Look again"]);
       if (how === "heard") hear({ is: "bought", event: receipt(), delivery: null, proof: null });
       else {
@@ -387,7 +403,7 @@ describe("the one control", () => {
       }
       await pass(0);
       await pass(0);
-      expect([how, buyAnswer.mock.calls.length, gate.unsure, gate.open]).toEqual([how, 1, false, how !== "nothing"]);
+      expect([how, buyAnswer.mock.calls.length, gate.closedBuy, gate.open]).toEqual([how, 1, "", how !== "nothing"]);
       if (how !== "nothing") expect(c.said.at(-1)).toMatch(/^Bought: An hour here\. The way is open/);
       else {
         expect(c.said.at(-1)).toMatch(/^No receipt yet\. If you did pay, press Buy again/);

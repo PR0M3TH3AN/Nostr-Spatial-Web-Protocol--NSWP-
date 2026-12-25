@@ -14,7 +14,7 @@
  * moves money or holds a key.
  */
 import { readReceipt, readThingForSale, SELLING_OPEN, type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
-import { NO_RECEIPT_YET, paymentClosed } from "./pay-answer.js";
+import { CHECKING_PAID, closedWord, NO_RECEIPT_YET, NOT_PAID, paymentClosed } from "./pay-answer.js";
 import type { BuyAnswer } from "./signer.js";
 
 /**
@@ -44,14 +44,17 @@ export const LOOK_AGAIN_MS: readonly number[] = [4_000, 10_000, 20_000, 40_000, 
 /** For anything but a certain answer: true whether or not they paid, and it says how to find out. */
 const UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
 
+type Closed = "checking" | "unknown" | "looked";
+
 export type SaleAnswer =
   | { readonly is: "free" }
   | { readonly is: "not-known"; readonly thing: ThingForSale }
   /**
-   * `unfinished`: they paid toward it this visit, and no receipt has come yet. `unsure`: its page was closed with nothing
-   * said, so nobody knows; "look" until it has been looked for, which is what the next `buy` does, and then "looked".
+   * `unfinished`: they paid toward it this visit, and no receipt has come yet. `closed`: its page was closed with nothing
+   * said. "checking" while their sign-in address may still say how it ended; "unknown" until it has been looked for,
+   * which is what the next `buy` does; and then "looked".
    */
-  | { readonly is: "for-sale"; readonly thing: ThingForSale; readonly unfinished?: true; readonly unsure?: "look" | "looked" }
+  | { readonly is: "for-sale"; readonly thing: ThingForSale; readonly unfinished?: true; readonly closed?: Closed }
   | { readonly is: "yours"; readonly thing: ThingForSale; readonly until: number | null; readonly receipt: NostrEvent; readonly proof: string | null };
 
 export interface SellingOptions {
@@ -79,9 +82,10 @@ export interface Selling {
   answer(thing: string): SaleAnswer;
   /**
    * Buy it, on the sign-in address's own panel. Says what happened, in words for them. Where its page was closed with
-   * nothing said (`unsure: "look"`), this only looks for the receipt: no question is put to them, and nothing is paid.
+   * nothing said (`closed: "unknown"`), this only looks for the receipt: no question is put to them, and nothing is paid.
+   * `meanwhile` is told what to say before it is over: that it is being checked whether anything was paid.
    */
-  buy(thing: string): Promise<Buying>;
+  buy(thing: string, meanwhile?: (words: string) => void): Promise<Buying>;
   /** Told whenever an answer changes. */
   onChange(fn: () => void): () => void;
   /**
@@ -114,8 +118,8 @@ export function createSelling(o: SellingOptions): Selling {
   const asking = new Set<string>();
   /** Paid toward, with no receipt yet, per key: the looking under way for each, so that a newer one ends the older. */
   const unfinished = new Map<string, object>();
-  /** Its page was closed with nothing said, per key: not looked for since, or looked for and nothing found. */
-  const unsure = new Map<string, "look" | "looked">();
+  /** Its page was closed with nothing said, per key (`SaleAnswer.closed`). */
+  const unsure = new Map<string, Closed>();
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const fn of [...listeners]) {
@@ -192,7 +196,7 @@ export function createSelling(o: SellingOptions): Selling {
   };
   /** Its page was closed with nothing said: looked for by itself a few times, and an answer that comes after all counts. */
   const afterClosed = (thing: string, k: string, name: string, later: Promise<BuyAnswer>): Promise<string | null> => {
-    unsure.set(k, "look");
+    unsure.set(k, "unknown");
     return new Promise((say) => {
       // Nothing found, and no word that they paid: they may only have closed it, so nothing is said minutes later.
       void lookAgain(thing, k, name).then((words) => {
@@ -216,7 +220,7 @@ export function createSelling(o: SellingOptions): Selling {
           unfinished.delete(k);
           unsure.delete(k);
           changed();
-          say(`Not bought: nothing was charged for ${name}.`);
+          say(NOT_PAID);
         }
       });
     });
@@ -232,26 +236,49 @@ export function createSelling(o: SellingOptions): Selling {
       }
       const got = answered.get(k) ?? null;
       const held = check(thing, got?.event ?? null);
-      return held && got ? { is: "yours", thing: sale, until: held.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...(unfinished.has(k) ? { unfinished: true as const } : {}), ...(unsure.has(k) ? { unsure: unsure.get(k)! } : {}) };
+      return held && got ? { is: "yours", thing: sale, until: held.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...(unfinished.has(k) ? { unfinished: true as const } : {}), ...(unsure.has(k) ? { closed: unsure.get(k)! } : {}) };
     },
     own(thing) {
       const a = this.answer(thing);
       if (a.is === "free") return null;
       return { proof: a.is === "yours" ? a.proof : null };
     },
-    async buy(thing) {
+    async buy(thing, meanwhile) {
       const sale = forSale(thing);
       if (!sale) return { ok: false, said: "That isn't for sale." };
       const signer = o.signer();
       if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
       const k = key(thing);
-      if (unsure.get(k) === "look") return lookNow(thing, k, sale.name);
-      const answer = await buyFrom(signer, thing).catch((): BuyAnswer => ({ is: "unanswered" }));
+      if (unsure.get(k) === "checking") return { ok: false, said: CHECKING_PAID };
+      if (unsure.get(k) === "unknown") return lookNow(thing, k, sale.name);
+      let answer = await buyFrom(signer, thing).catch((): BuyAnswer => ({ is: "unanswered" }));
+      const later = answer.is === "unanswered" ? answer.later : undefined;
+      if (later) {
+        unsure.set(k, "checking");
+        changed();
+        meanwhile?.(CHECKING_PAID);
+        answer = (await closedWord(later)) ?? answer;
+        unsure.delete(k);
+        if (key(thing) !== k) return { ok: false, said: UNSURE };
+        if (answer.is === "declined") {
+          changed();
+          return { ok: false, said: NOT_PAID };
+        }
+        if (answer.is === "unanswered") {
+          // No word of it: whether they hold it already, before saying that nobody knows.
+          const got = (await signer.have(thing).catch(() => null)) ?? null;
+          if (key(thing) === k && got && check(thing, got.event)) {
+            keep(k, got);
+            return { ok: true, said: `${sale.name} is yours, in every world.` };
+          }
+          return { ok: false, said: paymentClosed(sale.sats), later: afterClosed(thing, k, sale.name, later) };
+        }
+        changed();
+      }
       if (answer.is === "bought" && check(thing, answer.event)) {
         keep(k, answer);
         return { ok: true, said: `${sale.name} is yours, in every world.` };
       }
-      if (answer.is === "unanswered" && answer.later) return { ok: false, said: paymentClosed(sale.sats), later: afterClosed(thing, k, sale.name, answer.later) };
       // Paid, by their sign-in address's own word, whether or not what came with it is a receipt this kit believes.
       if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
       // Said only of a no that is certain, and before any payment. Of something paid toward before, that nothing more was.

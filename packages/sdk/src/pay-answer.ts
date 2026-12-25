@@ -26,7 +26,23 @@ export const PAY_UNHEARD = "We didn't hear whether this was paid. Check your wal
 /** Said once it was looked for after its page was closed, and nothing had come. No receipt doesn't say that nothing was paid. */
 export const NO_RECEIPT_YET = "No receipt yet. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
 
-/** Said where a payment's page was closed with nothing said. It may have been paid, and it may not. */
+/** Said first where a payment's page was closed: their sign-in address may still say how it ended. */
+export const CHECKING_PAID = "Checking whether anything was paid…";
+/** Said where their sign-in address then says that nothing was. Never said without its word. */
+export const NOT_PAID = "Not paid.";
+/** How long its word is waited for before a visitor is told that nobody knows. It still counts after that. */
+export const CLOSED_WORD_MS = 3000;
+/** What their sign-in address says within that time of a payment whose page was closed; null where that is nothing certain. */
+export const closedWord = <A extends { readonly is: string; readonly words?: string | null }>(later: Promise<A>): Promise<A | null> =>
+  new Promise((done) => {
+    setTimeout(() => done(null), CLOSED_WORD_MS);
+    void later.then(
+      (a) => done(a.is === "unanswered" || (a.is === "refused" && !a.words) ? null : a),
+      () => done(null),
+    );
+  });
+
+/** Said where no word came of a payment whose page was closed. It may have been paid, and it may not. */
 export const paymentClosed = (sats: number): string =>
   `We don't know yet. If you pressed Pay, your ${sats.toLocaleString("en-US")} sat${sats === 1 ? "" : "s"} may have gone. If you didn't, nothing was paid. Press "Look again".`;
 
@@ -38,7 +54,6 @@ export function tipEnded(answer: PayAnswer | boolean, sats: number, name: string
   const is = answer === true ? "paid" : answer === false ? "refused" : answer.is;
   if (is === "paid") return `${sats} sats went to ${name}.`;
   if (is === "declined") return `The tip to ${name} didn't go.`;
-  if (typeof answer === "object" && answer.is === "unanswered" && answer.later) return paymentClosed(sats);
   if (is === "unanswered") return `We didn't hear whether your tip to ${name} was paid. Check your wallet before you send it again.`;
   return (typeof answer === "object" && answer.is === "refused" && answer.words) || `The tip to ${name} wasn't finished.`;
 }
