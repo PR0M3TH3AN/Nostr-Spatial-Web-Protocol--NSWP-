@@ -227,7 +227,14 @@ async function second(device, browser) {
   const opens = async (words, want) => { const got = await until(open, (g) => g === want, 30000); check(name(words), got === want, got); };
   /** Every sentence that was told at the bottom, or in the room. */
   const told = () => ev(() => window.__told ?? []);
-  await ctx.addInitScript(() => { window.__told = []; new MutationObserver((all) => { for (const m of all) for (const n of m.addedNodes) if (n.textContent) window.__told.push(n.textContent); }).observe(document, { childList: true, subtree: true, characterData: true }); });
+  // The notes stand in a shadow root, which nothing sees from the page itself.
+  await ctx.addInitScript(() => {
+    window.__told = [];
+    const see = (root) => new MutationObserver((all) => { for (const m of all) for (const n of m.addedNodes) if (n.textContent) window.__told.push(n.textContent); }).observe(root, { childList: true, subtree: true, characterData: true });
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (o) { const root = attach.call(this, o); see(root); return root; };
+    see(document);
+  });
   const asksOne = (filters) => filters.some((f) => f.ids);
   try {
     await come();
@@ -276,7 +283,8 @@ async function second(device, browser) {
       check(name("the later one is said on the screen"), await until(() => inSight(page, words), Boolean, 15000), await ev(() => window.__told.slice(-6)));
       if (shots) await page.screenshot({ path: join(shots, "second-" + device + "-4-too-late.png") });
     }
-    check(name("told once, and moves nothing"), (await until(told, (t) => t.some((s) => s.includes(words)), 30000)).filter((s) => s.includes(words)).length === 1);
+    const late = (await until(told, (t) => t.some((s) => s.trim() === words), 30000)).filter((s) => s.includes(words));
+    check(name("told once, and moves nothing"), late.filter((s) => s.trim() === words).length === 1, late);
     await expects("the same offer still stands", /^Go on with Harbor copy\|Start new$/, 100);
     const at = await ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"), is = (v) => (typeof v === "function" ? v() : v); return s.items.map((i) => String(is(i.label))).filter((l) => /Orchard|Harbor/.test(l)); });
     check(name("and it is first in My Worlds"), !!at[0]?.startsWith("Orchard"), at);
