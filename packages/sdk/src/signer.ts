@@ -24,7 +24,7 @@ import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReas
 import { ITEM_REFUSALS, isItemAsked, itemAskOf, type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue, type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
-import { COMMENT_TO_SESSION, commentForSession, isCommentId, isCommentSession, type BuildInvitation, type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
+import { COMMENT_TO_SESSION, commentForSession, isCommentId, isCommentSession, type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
 import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealAsked, readSessionsMessage, type SessionsRumor } from "@nswp/core";
 
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
@@ -55,10 +55,9 @@ export interface CommentSessionsLine {
   allow(): Promise<boolean>;
   /**
    * Send one, at the visitor's press, and hear where it stands. The id is the comment's and not the press's: pressed again,
-   * give the same comment, and it never arrives twice. Thinned here where it is too large. `build`: leave to build in the
-   * open world, from a press that says so.
+   * give the same comment, and it never arrives twice. Thinned here where it is too large.
    */
-  send(session: string, comment: SpatialComment, build?: BuildInvitation): Promise<CommentStanding | CommentSessionNo>;
+  send(session: string, comment: SpatialComment): Promise<CommentStanding | CommentSessionNo>;
   /** Where these stand. One left out isn't known here: never "not sent". Null where nothing could be asked. */
   standing(ids: readonly string[]): Promise<CommentStanding[] | null>;
   /** The sessions, or where a comment stands, may have changed: ask again. */
@@ -974,7 +973,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     return putPayment({ t: "tip", id: `t${++n}`, sats, ...(o.to ? { to: o.to } : {}) });
   };
 
-  const lineNo = (reply: SignerReply): CommentSessionNo | null => (reply.t !== "refused" ? null : { refused: reply.why === "slow" || reply.why === "not-allowed" || reply.why === "unread" || reply.why === "build" || reply.why === "no-session" || reply.why === "unreadable" ? reply.why : "unanswered" });
+  const lineNo = (reply: SignerReply): CommentSessionNo | null => (reply.t !== "refused" ? null : { refused: reply.why === "slow" || reply.why === "not-allowed" || reply.why === "unread" || reply.why === "no-session" || reply.why === "unreadable" ? reply.why : "unanswered" });
   /** How long after its question the signer may still read a yes given before, elsewhere. */
   const YES_READ_MS = 5000;
   const UNANSWERED: CommentSessionNo = { refused: "unanswered" };
@@ -991,11 +990,11 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (yes && asked?.up && Date.now() - (asked.since ?? 0) < YES_READ_MS) asked.up.shut?.();
       return yes;
     },
-    async send(session, comment, build) {
+    async send(session, comment) {
       const fits = isCommentSession(session) ? await commentForSession(comment) : null;
       if (!fits) return { refused: "unreadable" };
       if (!agentsHere || !frame) return UNANSWERED;
-      const said = await askAbout<CommentStanding | CommentSessionNo>({ t: "agentsSend", id: `as${++n}`, to: session, ...fits, ...(build ? { build } : {}) }, (reply) => (reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply)), 25_000);
+      const said = await askAbout<CommentStanding | CommentSessionNo>({ t: "agentsSend", id: `as${++n}`, to: session, ...fits }, (reply) => (reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply)), 25_000);
       return said ?? UNANSWERED;
     },
     async standing(ids) {

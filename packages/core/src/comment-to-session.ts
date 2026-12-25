@@ -45,42 +45,10 @@ export interface CommentStanding {
   step: CommentStep;
   /** The session had it before this press. */
   again?: true;
-  /** Only where an invitation went along: whether the session got the leave to build with it. */
-  build?: boolean;
 }
 
-/**
- * An invitation to build in the world that is open, along with a comment (`agentsSend`). The page made it at the person's own
- * press, listens under the key `page`, and lets in the first who shows it `seat`. A signer passes it on and does no more.
- */
-export interface BuildInvitation {
-  v: 1;
-  page: string;
-  relays: string[];
-  seat: string;
-  place: { x: number; y?: number; z: number };
-  world: string;
-  /** In seconds: at most an hour from now. */
-  until: number;
-  /** The comment that went to the session before, without leave to build. */
-  of?: string;
-}
-export const BUILD_INVITATION = { bytes: 1000, relays: 3, world: 80, lastsS: 3600 } as const;
-/** Null for anything that isn't one, whole: it is never mended. The time is for the one who takes it to look at. */
-export function readBuildInvitation(raw: unknown): BuildInvitation | null {
-  if (!isBag(raw) || raw.v !== 1 || !isBag(raw.place)) return null;
-  const { page, relays, seat, place, world, until, of } = raw, { x, y, z } = place as Bag;
-  const metres = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 10_000;
-  if (typeof page !== "string" || !/^[0-9a-f]{64}$/.test(page) || typeof seat !== "string" || !SESSION_HANDLE.test(seat)) return null;
-  if (!Array.isArray(relays) || !relays.length || relays.length > BUILD_INVITATION.relays || !relays.every((r) => typeof r === "string" && /^wss:\/\/[^\s"]{1,200}$/.test(r))) return null;
-  if (!metres(x) || !metres(z) || (y !== undefined && !metres(y)) || !Number.isSafeInteger(until) || (of !== undefined && !isCommentId(of))) return null;
-  if (typeof world !== "string" || !world || cleanLine(world, BUILD_INVITATION.world) !== world) return null;
-  const read: BuildInvitation = { v: 1, page, relays: [...(relays as string[])], seat, place: { x, ...(y === undefined ? {} : { y }), z }, world, until: until as number, ...(of ? { of: of as string } : {}) };
-  return new TextEncoder().encode(JSON.stringify(read)).length <= BUILD_INVITATION.bytes ? read : null;
-}
-
-/** Why the signer said no: `not-allowed` (ask the person), `unread` (its relays couldn't be read now), `no-session`, `unreadable`, `build` (the invitation is wrong or too late). */
-export const COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable", "build"] as const;
+/** Why the signer said no: `not-allowed` (ask the person), `unread` (its relays couldn't be read now), `no-session`, `unreadable`. */
+export const COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable"] as const;
 export type CommentSessionRefusal = (typeof COMMENT_SESSION_REFUSALS)[number];
 
 type Bag = Record<string, unknown>;
@@ -113,7 +81,7 @@ export function readCommentSessions(raw: unknown): CommentSessions | null {
 /** One comment's step. A word this kit doesn't know is `unsure`: it is never read as sent, nor as not sent. */
 export function readCommentStanding(raw: unknown): CommentStanding | null {
   if (!isBag(raw) || !isCommentId(raw.id) || typeof raw.step !== "string") return null;
-  return { id: raw.id, step: COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure", ...(raw.again === true ? { again: true as const } : {}), ...(typeof raw.build === "boolean" ? { build: raw.build } : {}) };
+  return { id: raw.id, step: COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure", ...(raw.again === true ? { again: true as const } : {}) };
 }
 
 /**

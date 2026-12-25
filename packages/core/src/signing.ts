@@ -19,7 +19,7 @@ import { hasEventShape, isHex64 } from "./event.js";
 import { cleanVr, cleanVrFile, readVrConfirm, readVrWallet, VR_CONFIRM, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-way.js";
 import { cleanAbout, cleanPicture } from "./pass.js";
 import { cleanSlot, fitsInSave } from "./save.js";
-import { COMMENT_SESSION_REFUSALS, COMMENT_TO_SESSION, isCommentId, isCommentSession, readCommentSessions, readBuildInvitation, readCommentStanding, type BuildInvitation, type CommentSessionRefusal, type CommentSessions, type CommentStanding } from "./comment-to-session.js";
+import { COMMENT_SESSION_REFUSALS, COMMENT_TO_SESSION, isCommentId, isCommentSession, readCommentSessions, readCommentStanding, type CommentSessionRefusal, type CommentSessions, type CommentStanding } from "./comment-to-session.js";
 import { readSpatialComment, type SpatialComment } from "./spatial-comment.js";
 import { cleanMessage, cleanRead, type Message, type SealedMessage } from "./message.js";
 import { cleanChallenge, cleanSessionsText, type SessionsRumor } from "./sessions.js";
@@ -349,7 +349,7 @@ export type SignerRequest =
    */
   | { t: "agents"; id: string }
   | { t: "agentsAllow"; id: string }
-  | { t: "agentsSend"; id: string; to: string; comment: SpatialComment; points?: number; build?: BuildInvitation }
+  | { t: "agentsSend"; id: string; to: string; comment: SpatialComment; points?: number }
   | { t: "agentsComments"; id: string; ids: string[] };
 
 /**
@@ -545,9 +545,8 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
   if (d.t === "agents" || d.t === "agentsAllow") return { t: d.t, id: d.id };
   if (d.t === "agentsSend" && isCommentSession(d.to)) {
-    const comment = readSpatialComment(d.comment), build = d.build === undefined ? undefined : readBuildInvitation(d.build);
-    // An invitation that can't be read isn't left out by itself: the person let somebody in, and would wait for them.
-    return !comment || build === null ? null : { t: "agentsSend", id: d.id, to: d.to, comment, ...(Number.isSafeInteger(d.points) && (d.points as number) > 0 ? { points: d.points as number } : {}), ...(build ? { build } : {}) };
+    const comment = readSpatialComment(d.comment);
+    return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...(Number.isSafeInteger(d.points) && (d.points as number) > 0 ? { points: d.points as number } : {}) };
   }
   if (d.t === "agentsComments" && Array.isArray(d.ids) && d.ids.length <= COMMENT_TO_SESSION.asked && d.ids.every(isCommentId)) return { t: "agentsComments", id: d.id, ids: d.ids };
   if (d.t === "follow" && (d.list === null || (d.list && typeof d.list === "object")) && isHex64(d.add) !== isHex64(d.remove)) {

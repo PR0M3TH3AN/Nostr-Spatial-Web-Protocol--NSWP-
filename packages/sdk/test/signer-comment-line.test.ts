@@ -113,13 +113,6 @@ it("hands over the whole comment, takes only that comment's step, and tells of c
   say({ t: "agents-sent", id: last().id, comment: { id: "b2".repeat(12), step: "given" } });
   expect(await other).toEqual({ refused: "unanswered" });
   expect(await signer.commentLine!.send("me", comment)).toEqual({ refused: "unreadable" });
-  // Leave to build goes along, and a no to it is told as one.
-  const build = { v: 1 as const, page: "c".repeat(64), relays: ["wss://relay.example"], seat: "d".repeat(32), place: { x: 1, z: 2 }, world: "Bellwater", until: 1_800_003_600 };
-  const invited = signer.commentLine!.send(session, comment, build);
-  await settled();
-  expect(last()).toMatchObject({ t: "agentsSend", build });
-  say({ t: "refused", id: last().id, why: "build" });
-  expect(await invited).toEqual({ refused: "build" });
   const told = vi.fn();
   const stop = signer.commentLine!.onChange(told);
   say({ t: "agents-changed" });
