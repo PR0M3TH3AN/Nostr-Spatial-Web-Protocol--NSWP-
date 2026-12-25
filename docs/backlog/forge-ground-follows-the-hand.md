@@ -141,7 +141,7 @@ fast it follows stay as they are.
 
 ## Ten times faster on complex maps (2026-12-25)
 
-The owner, from the headset, sent as a comment out of the live Forge (one smoothing stroke of 93 points, about 20 m): "I need
+The owner, from the headset, sent as a comment out of the live Forge: "I need
 smoothing and other terrain tools to work like 10x faster on complex maps like this. Its bassicicly so slow its unusable."
 
 **Decided:** this comes before the Forge's other work, right after the release that was already nearly ready.
@@ -150,8 +150,11 @@ smoothing and other terrain tools to work like 10x faster on complex maps like t
    take the large brush from 3.4 to 2.8 s until the ground is finished, and shorten the pause after letting go. That isn't ten times.
 2. **Then the cause:** a new stroke is worked out through every older one below it. The older ground is to be kept as finished
    ground, with only the new stroke worked out on top. The list of strokes stays what counts for Undo, saving and other people.
-   An attempt at this on 24 December never used the ground it had kept, because a stroke there touches surface pieces; see
-   the notes above. Smoothing also asks for the ground around each point and hasn't been measured by itself yet.
+   Out in the open the ground is kept that way since the release of 25 December. Beside caves, water and graded buildings it wasn't:
+   there every stroke was slow, and not only the first. The attempt of 24 December helps exactly there. It had been set aside
+   because the crowded map had no such place. `crowdedCave()` in `sites/forge/src/crowded.ts` now has all three.
+3. **Next:** the first touch at a place, which still works through every older stroke, and the large brush, which throws away
+   everything that is kept. Then showing the finished ground as soon as its pieces are there, and Smooth's own look at the heights.
 
 **Goals, on the crowded map and on one with ten times as many strokes:** the ground behind the hand in under 50 ms, finished in under
 300 ms after letting go.

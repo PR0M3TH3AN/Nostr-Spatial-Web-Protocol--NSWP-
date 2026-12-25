@@ -126,6 +126,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: sculpting with the large brush gets quicker on maps that were shaped with it before** (`sites/forge/src/voxel/field.ts`). A stroke made from the
   map view lifts everything that was sculpted below it. How far was worked out anew for every older stroke at every point; now it is once for each point.
   On a crowded map the ground follows the hand about a quarter sooner and is finished about a fifth sooner, on a laptop. The ground is the same to the last bit.
+- **Forge: sculpting beside caves, water and buildings no longer works through every older stroke again** (`sites/forge/src/voxel/field.ts`). On maps with
+  high ground, which is every map that was once shaped with the large brush, the ground there was made anew from the first stroke for each new look. Now each
+  helper keeps what the older strokes made of a piece, as it already did on low maps, and works out only the newest. The first touch at a place still takes as
+  long as before. The ground is the same to the last bit: over a tunnel, beside a graded room and at a river, through Undo, somebody else's strokes and large
+  strokes in between (`sites/forge/test/kept-beside-caves.test.ts`). `trials/forge-beside-caves.mjs` measures it. Not tried on a Quest.
 
 ## 0.183.0
 

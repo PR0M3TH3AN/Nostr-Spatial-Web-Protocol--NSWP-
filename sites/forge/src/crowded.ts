@@ -13,6 +13,8 @@ import type { Mark } from "./voxel/studio.js";
  *   the heap, and its turn comes before the heap's large ridges: those would bury it on the near side, or stand in front of it.
  */
 export const crowdedMap = "crowded-1";
+/** Over the tunnel's roof, on the heap's western slope, and beside the room on its eastern one: clear of the places above. */
+export const overTunnel = [-30, 13, -10] as const, besideRoom = [25, 10, -10] as const;
 export const heap = [0, 14, 0] as const, riverWood = [80, 5, -60] as const;
 
 type Point = [number, number, number];
@@ -51,4 +53,19 @@ export function crowded(): Recipe {
     ...base, terrain: { ...base.terrain, baseMm: 5000, heightMm: 4000 }, edits,
     studio: { blocks: [], lights: [], sky: 0x88aacc, fill: 100, sun: 300, azimuth: 40, elevation: 50, surface: "natural", paint: { ...original }, sea: 2500, ocean: true, marks },
   });
+}
+
+/**
+ * The crowded map with what makes the ground around it exact, in every layer: a tunnel into the heap from the west, a room whose
+ * ground is graded, and the river that is there already. Beside those a small stroke costs the most. Our tests and
+ * `trials/forge-beside-caves.mjs` draw on it. Before the sculpting test shows it to a person, it needs a name that BitPulse knows.
+ */
+export function crowdedCave(): Recipe {
+  const r = crowded(), first = r.edits.at(-1)!.id + 1, [tx, , tz] = overTunnel, [x, , z] = besideRoom;
+  const tunnel = Array.from({ length: 3 }, (_, i): Stroke => ({
+    id: first + i, op: "dig", radiusMm: 2000, pointsMm: Array.from({ length: 10 }, (_, j): Point => [(tx - 14 + j * 2.5) * 1000, 7500 + i * 300, (tz - 1 + i) * 1000]),
+  }));
+  return normalize({ ...r, edits: [...r.edits, ...tunnel], studio: { ...r.studio!, blocks: [
+    { type: "room", x: (x - 3) * 1000, z: (z - 2) * 1000, w: 6000, d: 5000, y: 10300, h: 3000, thickness: 200, finish: "gray", blend: 1500 },
+  ] } });
 }
