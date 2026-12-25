@@ -807,21 +807,30 @@ scene.add(sign.object);
 
 const card = createBuyCard({ panels, camera, flat: () => !renderer.xr.isPresenting, cover: () => controls.cover(), sounds });
 card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Yours to keep" }, thing.position,
-  { is: "sale", tries: true }, (press) => { /* "buy": ask the sign-in address, then card.show({ is: "pay", asks }) */ }, { sign });
+  { is: "sale", tries: true }, (press) => { /* "buy": have the sign-in address ask; in a headset card.show({ is: "pay", asks }) */ }, { sign });
 // each frame:   card.update();
 ```
 
 - **The sign** says by its shape and its words what a thing is: solid with a coin costs sats, an outline is free, a tick is
   the visitor's already. Its letters are 8 cm high, to be read from four metres. A name too long for it ends with "…".
 - **The card** goes from "Buy" to "It's yours" in one place. It is told what to show (`BuyShow`) and gives back what was
-  pressed. It asks nobody, pays nothing and keeps nothing: the page does that through the visitor's sign-in address, whose
-  question it draws in that address's own words and sums.
-  "buy" means: look for an order they began before, then have that address ask. "pay" comes only from its question.
+  pressed. It asks nobody, pays nothing and keeps nothing: the page does that through the visitor's sign-in address.
+- **The question, in a headset** (`{ is: "pay", asks }`): beside the thing, in that address's own words and sums, and nothing of it
+  from the thing's sign. **On a flat screen the card ends at "Buy":** the question stands on the address's own page, and the card
+  says "BitLogin is asking" (`{ is: "asking", who: "BitLogin" }`; a `pay` shown there becomes that). The same for somebody in a
+  headset who chose to step out to that address each time.
+- **The wrist is the question's second way** (`wrist: (asks, answer) => {}`): the page puts it in its menu and gives the press to
+  `answer`. Asked for where `clear` finds no free place beside the thing, and once they are more than 3 m from the question.
+  Walking away pays nothing and refuses nothing. Out of VR before an answer is a "no".
+- **What a press means:** "buy": look for an order they began before, then have that address ask. "pay" comes only from its question.
 - **No answer after paying:** remember it at the thing, and open the card there with `{ is: "no-answer" }` until it is known,
   also when they closed the card or walked away and came back. "Buy" there meanwhile could make a second order.
 - **It stands still** from the first press to the last, and "Pay" is where "Buy" was. What buys or pays can't be pressed for
-  the card's first 0.9 seconds, and is drawn waiting so long, so nobody pays by pressing twice in haste.
-- **Where:** in a headset 1.1 m ahead, to the side of the hand `free` names, clear of the thing, with buttons 7 cm high. At
+  the card's first 0.9 seconds in view, and is drawn waiting so long, so nobody pays by pressing twice in haste.
+- **Where:** in a headset 1.1 m ahead on the way to the thing, however far that is, to the side of the hand `free` names, clear of
+  the thing, with buttons 7 cm high. `clear: (at) => boolean` says where a spot is free: with a wall there it opens on the other side
+  or nearer, and over the thing where neither side is free. It is turned to them as it opens and stays there. Close a panel
+  about the same thing before it opens: never two beside each other. At
   a desk beside the thing, on an upright phone over it, and clear of the menu's bars where `cover` says what they cover. The thing's own sign steps back while the card is up. The
   lines the menu says stand above the card, never over it.
 

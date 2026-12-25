@@ -1,8 +1,9 @@
 // Buying a thing where it stands: the price on it, and one card from "Buy" to "It's yours" (packages/sdk/src/buy-card.ts,
 // price-sign.ts). At a desk, on an upright phone, and as a headset sees it (a Quest 3's dots, one eye):
 //
-//   - two presses, "Buy" and "Pay", on the same spot of the page: a press in the first 0.9 seconds after the question
+//   - in the headset two presses, "Buy" and "Pay", on the same spot: a press in the first 0.9 seconds after the question
 //     comes does nothing, and the one after it pays;
+//   - on a flat screen no "Pay" of the card's: it says that the sign-in address is asking;
 //   - the card stands still from the first to the last, all of it on the page, and beside the thing where there is room;
 //   - "It's yours" is heard and felt once;
 //   - its buttons are at least 6 cm high in a headset, and it stands to the side of the hand that is free;
@@ -68,15 +69,9 @@ for (const [name, viewport, more] of [["desk", { width: 1280, height: 720 }, {}]
   await press(buy);
   check(`${name}: one press buys`, (await page.evaluate(() => trial.went.join())) === "buy", await page.evaluate(() => trial.went));
   await page.evaluate(() => trial.show(trial.shows[5]));
-  await v.shot(`${name}-3-pay-waiting`);
-  await press(buy);
-  await page.evaluate(() => trial.after(850));
-  await press(buy);
-  check(`${name}: pressed again in haste, nothing is paid`, (await page.evaluate(() => trial.went.join())) === "buy", await page.evaluate(() => trial.went));
-  await page.evaluate(() => trial.after(100));
-  await v.shot(`${name}-4-pay`);
-  await press(buy);
-  check(`${name}: the second press, on the same spot, pays`, (await page.evaluate(() => trial.went.join())) === "buy,pay", await page.evaluate(() => trial.went));
+  await v.shot(`${name}-3-asking`);
+  await page.evaluate(() => trial.after(2000));
+  check(`${name}: the question isn't on the card, which says who is asking`, await page.evaluate(() => trial.card.showing === "asking" && !trial.at("pay")), await page.evaluate(() => trial.card.showing));
   const boxes = [first];
   for (const [i, n] of [[6, "5-paying"], [8, "6-paid"], [9, "7-yours"]]) {
     await page.evaluate((k) => (trial.show(trial.shows[k]), trial.after(400)), i);
@@ -122,8 +117,19 @@ for (const [name, viewport, more] of [["desk", { width: 1280, height: 720 }, {}]
     check(`headset: a button is at least 6 cm high (${free})`, box.button >= 0.06, box.button);
     await v.shot(`headset-2-near-free-${free}`);
   }
-  await page.evaluate(() => (trial.card.close(), trial.open(trial.shows[5], { flat: false, free: "right" }), trial.after(1000)));
+  await page.evaluate(() => (trial.card.close(), trial.open({ is: "sale", tries: true }, { flat: false, free: "right" }), trial.after(1000)));
+  const buy = await page.evaluate(() => trial.at("buy"));
+  await page.mouse.click(buy[0], buy[1]);
+  await page.evaluate(() => trial.show(trial.shows[5]));
+  await v.shot("headset-3-pay-waiting");
+  await page.mouse.click(buy[0], buy[1]);
+  await page.evaluate(() => trial.after(850));
+  await page.mouse.click(buy[0], buy[1]);
+  check("headset: pressed again in haste, nothing is paid", (await page.evaluate(() => trial.went.join())) === "buy", await page.evaluate(() => trial.went));
+  await page.evaluate(() => trial.after(100));
   await v.shot("headset-3-pay");
+  await page.mouse.click(buy[0], buy[1]);
+  check("headset: the second press, on the same spot, pays", (await page.evaluate(() => trial.went.join())) === "buy,pay", await page.evaluate(() => trial.went));
   await page.evaluate(() => (trial.show(trial.shows[9]), trial.after(400)));
   await v.shot("headset-4-yours");
   await v.end();

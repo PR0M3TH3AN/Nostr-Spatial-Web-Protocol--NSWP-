@@ -2,7 +2,7 @@
 import { SELLING_OPEN } from "@nswp/core";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BUY_CARD, BUY_PRETEND, buyCardBox, buyCardPlace, buyCardSpec, createBuyCard, layBuyCard, type BuyPress, type BuyShow, type BuyThing } from "../src/buy-card.js";
+import { BUY_CARD, BUY_PRETEND, buyCardBox, buyCardPlace, buyCardSpec, createBuyCard, layBuyCard, type BuyCardOptions, type BuyPress, type BuyShow, type BuyThing } from "../src/buy-card.js";
 import { createPanels } from "../src/panels.js";
 import { viewCovers } from "../src/view-covers.js";
 
@@ -20,10 +20,10 @@ afterEach(() => {
 
 const measure = (t: string, f: string) => t.length * Number.parseFloat(f.split(" ")[1]!) * 0.55;
 const thing: BuyThing = { name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Yours to keep", words: "Its colours move as you turn it." };
-const asks = { who: "BitLogin asks", title: "Little trefoil", about: "Made by Ada", total: "You pay 900 sats", lines: ["and at most 10 to send it", "You have 8,400 sats"], yes: "Pay 900 sats", no: "Don't buy" };
+const asks = { who: "BitLogin", title: "Little trefoil", about: "Made by Ada", total: "You pay 900 sats", lines: ["and at most 10 to send it", "You have 8,400 sats"], yes: "Pay 900 sats", no: "Don't buy" };
 const shows: BuyShow[] = [
-  { is: "sale", tries: true }, { is: "sale" }, { is: "trying", left: 42, of: 60 }, { is: "tried", more: 2 }, { is: "tried", more: 0 }, { is: "pay", asks }, { is: "paying" }, { is: "paying", late: true }, { is: "paid", then: "In your hand" },
-  { is: "yours", where: "In your hand", does: "Wear it" }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" }, { is: "looking" }, { is: "no-payment" }, { is: "paused" }, { is: "over", most: "500 sats" },
+  { is: "sale", tries: true }, { is: "sale" }, { is: "trying", left: 42, of: 60 }, { is: "tried", more: 2 }, { is: "tried", more: 0 }, { is: "pay", asks }, { is: "asking", who: "BitLogin" }, { is: "paying" }, { is: "paying", late: true }, { is: "paid", then: "In your hand" },
+  { is: "yours", where: "In your hand", does: "Wear it" }, { is: "owned", keeps: "Yours to keep", does: "Hold it" }, { is: "no-answer" }, { is: "looking" }, { is: "no-payment" }, { is: "paused" }, { is: "over", most: "1,000 sats" },
   { is: "tip", to: "Ada", sums: [21, 100, 500] }, { is: "tipped", to: "Ada", sats: 100 },
 ];
 const words = (t: BuyThing, s: BuyShow, pretend = false) => buyCardSpec(t, s, pretend).parts.flatMap((p) => ("words" in p ? [p.words] : p.is === "steps" ? p.steps.map((x) => x.words) : []));
@@ -81,7 +81,7 @@ describe("how it is laid out", () => {
   });
 
   it("gives a long word a row of its own, the lead button lowest", () => {
-    const [no, flat] = buttons({ is: "over", most: "500 sats" });
+    const [no, flat] = buttons({ is: "over", most: "1,000 sats" });
     expect([no!.id, flat!.id]).toEqual(["no", "flat"]);
     expect(flat!.y).toBeGreaterThan(no!.y + no!.h);
     for (const s of shows) for (const b of buttons(s)) if (b.label !== "×") expect(b.w - measure(b.label, "600 19px x"), `${s.is}: ${b.label}`).toBeGreaterThan(14);
@@ -113,6 +113,38 @@ describe("where it stands", () => {
       expect(Math.sign(p.yaw)).toBe(free === "left" ? 1 : -1);
       expect((BUY_CARD.button / BUY_CARD.width) * p.width).toBeGreaterThanOrEqual(0.06);
     }
+  });
+
+  it("is within easy reading and beside the thing, from wherever the thing was pointed at", () => {
+    for (const far of [0.8, 1.45, 4, 9]) {
+      const eye = camera(1);
+      const p = buyCardPlace(eye, { thing: new THREE.Vector3(0, 1.1, 2 - far), flat: false, shape: 0.9 });
+      const to = new THREE.Vector3(...p.position).sub(eye.position);
+      expect(to.length()).toBeLessThan(1.5);
+      // Never straight before the face: its near edge is to the side of the way to the thing.
+      expect(p.position[0] - p.width / 2).toBeGreaterThan(0.1);
+      expect(p.beside).toBe(true);
+    }
+  });
+
+  it("goes to the other side of a wall, nearer where that is enough, and over the thing between two", () => {
+    const wall = (...xs: number[]) => (at: THREE.Vector3) => !xs.some((x) => Math.abs(at.x - x) < 0.06 && at.z < 1.7);
+    const put = (clear: (at: THREE.Vector3) => boolean) => buyCardPlace(camera(1), { thing: at, free: "right", flat: false, shape: 0.8, clear });
+    expect(put(() => true).position[0]).toBeGreaterThan(0);
+    const other = put(wall(0.5));
+    expect(other.position[0]).toBeLessThan(0);
+    expect(other.beside).toBe(true);
+    // A wall right behind the thing: the usual place is in it.
+    const near = put((p) => p.z > 1);
+    expect(2 - near.position[2]).toBeCloseTo(BUY_CARD.nearer);
+    expect(near.beside).toBe(true);
+    const between = put(wall(0.5, -0.5));
+    expect(between.beside).toBe(false);
+    expect(between.position[0]).toBeCloseTo(0);
+    // The thing stays in sight, under the card's foot.
+    const foot = between.position[1] - (0.8 * between.width) / 2;
+    const line = 1.6 + ((1.2 - 1.6) * (2 - between.position[2])) / 2;
+    expect(foot).toBeGreaterThan(line);
   });
 
   it("stands clear of the menu's bars on a flat screen, however low the thing is", () => {
@@ -183,7 +215,7 @@ describe("what it covers of a flat page", () => {
 });
 
 describe("pressing it", () => {
-  const stand = (pretend = true) => {
+  const stand = (pretend = true, more: Partial<BuyCardOptions> = {}) => {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, 1.6, 0.05, 100);
     camera.position.set(0, 1.6, 2);
@@ -192,7 +224,7 @@ describe("pressing it", () => {
     let time = 10_000;
     const went: BuyPress[] = [];
     const heard: string[] = [];
-    const card = createBuyCard({ panels, camera, flat: () => false, pretend, now: () => time, measure, sounds: { play: (cue) => void heard.push(cue) }, buzz: () => void heard.push("buzz") });
+    const card = createBuyCard({ panels, camera, flat: () => false, pretend, now: () => time, measure, ...more, sounds: { play: (cue) => void heard.push(cue) }, buzz: () => void heard.push("buzz") });
     const at = new THREE.Vector3(0, 1.2, 0);
     const sign = { object: new THREE.Object3D() };
     const open = (s: BuyShow) => card.open(thing, at, s, (p) => void went.push(p), { sign });
@@ -208,7 +240,7 @@ describe("pressing it", () => {
       if (hit) panels.press(hit);
       return hit;
     };
-    return { scene, panels, card, went, heard, sign, open, rayAt, press, wait: (ms: number) => void ((time += ms), card.update()) };
+    return { scene, camera, panels, card, went, heard, sign, open, rayAt, press, wait: (ms: number) => void ((time += ms), card.update()) };
   };
 
   it("stays shut while selling is, but for a trial", () => {
@@ -236,6 +268,86 @@ describe("pressing it", () => {
     s.wait(1);
     s.press(ray);
     expect(s.went).toEqual(["buy", "pay"]);
+  });
+
+  it("never draws the question on a flat screen, but says who is asking on a page of their own", () => {
+    const s = stand(true, { flat: () => true, wrist: () => expect.fail("there is no wrist") });
+    s.open({ is: "sale" });
+    s.card.show({ is: "pay", asks });
+    expect(s.card.showing).toBe("asking");
+    expect(s.card.layout!.buttons.map((b) => b.id)).toEqual(["close"]);
+    s.card.close();
+    s.open({ is: "pay", asks });
+    expect(s.card.showing).toBe("asking");
+  });
+
+  it("out of VR before they answered is a no, and nothing is left to press", () => {
+    let flat = false;
+    const s = stand(true, { flat: () => flat });
+    s.open({ is: "pay", asks });
+    s.wait(5000);
+    flat = true;
+    s.wait(16);
+    expect(s.went).toEqual(["no"]);
+    expect(s.card.showing).toBeNull();
+  });
+
+  it("puts the question at the wrist between two walls, and other cards over the thing", () => {
+    const put: ((p: "pay" | "no") => void)[] = [];
+    const s = stand(true, { clear: (at) => Math.abs(Math.abs(at.x) - 0.5) > 0.06 || at.z > 1.7, wrist: (q, answer) => (expect(q).toEqual(asks), put.push(answer)) });
+    s.open({ is: "sale" });
+    expect(s.card.showing).toBe("sale");
+    s.card.show({ is: "pay", asks });
+    expect(s.card.showing).toBeNull();
+    expect(s.sign.object.visible).toBe(true);
+    s.open({ is: "pay", asks });
+    expect(put).toHaveLength(2);
+    put[0]!("pay");
+    expect(s.went).toEqual(["pay"]);
+  });
+
+  it("takes the question along to the wrist for somebody who walks away, answered by nobody", () => {
+    let at = 0;
+    const s = stand(true, { wrist: () => void at++ });
+    s.open({ is: "pay", asks });
+    s.camera.position.z = 2 + BUY_CARD.leaves - 1.2;
+    s.wait(16);
+    expect([s.card.showing, at]).toEqual(["pay", 0]);
+    s.camera.position.z = 2 + BUY_CARD.leaves;
+    s.wait(16);
+    expect([s.card.showing, at, s.went]).toEqual([null, 1, []]);
+    // Nothing else of the card's goes anywhere.
+    s.open({ is: "yours", where: "In your hand" });
+    s.camera.position.z = 20;
+    s.wait(16);
+    expect([s.card.showing, at]).toEqual(["yours", 1]);
+  });
+
+  it("keeps the question where it is on a page with no menu for the wrist", () => {
+    const s = stand();
+    s.open({ is: "pay", asks });
+    s.camera.position.z = 20;
+    s.wait(16);
+    expect(s.card.showing).toBe("pay");
+  });
+
+  it("begins the wait before Pay only once the card is in view", () => {
+    const s = stand();
+    s.open({ is: "sale" });
+    s.camera.rotation.y = Math.PI;
+    s.card.show({ is: "pay", asks });
+    const pay = s.rayAt("pay");
+    s.wait(5000);
+    s.press(pay);
+    expect(s.went).toEqual([]);
+    s.camera.rotation.y = 0;
+    s.wait(16);
+    s.wait(BUY_CARD.waits - 1);
+    s.press(pay);
+    expect(s.went).toEqual([]);
+    s.wait(1);
+    s.press(pay);
+    expect(s.went).toEqual(["pay"]);
   });
 
   it("doesn't wait again as its clock goes on", () => {
