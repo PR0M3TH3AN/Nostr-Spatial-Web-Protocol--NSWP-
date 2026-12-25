@@ -78,7 +78,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     const section = c.view().sections.find((s) => s.id === "my-worlds");
     if (!section) return;
     // Its line stands above the list already. The headset's menu has only the row.
-    const items = section.items.filter((row) => row.id !== "fg-status" && !(row.id === "fg-taken-line" && row.label === section.note));
+    const items = section.items.filter((row) => row.id !== "fg-status");
     const panel = items.map(row => row.id).join(" "), saving = section.note.includes("your account") && !/fg-(door|terrain|new)-/.test(panel);
     const shown = saving ? items.map((row) => [row.id, row.label, row.on, row.kind === "tile" && !!row.picture?.()].join("=")).join("\n") : "";
     const terrainChange = panel.includes("fg-flat") && previous.includes("fg-flat") &&
@@ -102,7 +102,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     host.toggleAttribute("data-door",doorPanel);
     heading.textContent = doorPanel?"Publish a door":"My Worlds";
     main.replaceChildren();
-    text(section.note);
+    if (section.note) text(section.note);
     for (const row of items) {
       if (elevationRow(main,row,c)) continue;
       if (row.kind === "line") {
@@ -244,6 +244,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   );
   return {
     dismiss,
+    get shown() { return !host.hidden; },
     open() {
       host.hidden = false;
       workspace.hidden = true;

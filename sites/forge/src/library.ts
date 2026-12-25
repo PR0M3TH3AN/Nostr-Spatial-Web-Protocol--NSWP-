@@ -240,6 +240,8 @@ export function merge(...sets: Entry[][]): Entry[] {
   return [...seen.values()].sort((a, b) => b.date - a.date || a.root.localeCompare(b.root));
 }
 
+/** The flat ground the Forge begins with, and nothing done to it. */
+export const untouched = (r: Recipe) => !r.studio && !r.edits.length && r.terrain.heightMm === 0 && r.seed === 1;
 export class Library {
   constructor(
     private store: Pick<Storage, "getItem" | "setItem"> | typeof import("./device.js").device,
@@ -315,7 +317,7 @@ export class Library {
     if(!text)return;
     const recipe=checked(JSON.parse(text));
     if(await stateRoot(recipe)!==root) throw Error("Draft does not match its hash.");
-    if(!recipe.studio && !recipe.edits.length && recipe.terrain.heightMm===0 && recipe.seed===1)return;
+    if(untouched(recipe))return;
     if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:"Recovered draft",date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
   }
   async get(info: Entry) {

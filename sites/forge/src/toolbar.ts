@@ -30,6 +30,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const worlds = worldPanel(kit, host);
   f.openWorlds=()=>{sheet.dismiss();worlds.open();};
   f.closeWorlds = worlds.dismiss;
+  f.worldsShown = () => worlds.shown;
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `

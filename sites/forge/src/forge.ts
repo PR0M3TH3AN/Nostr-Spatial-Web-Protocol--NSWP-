@@ -370,6 +370,7 @@ export class Forge {
   startOffer?: { visible(): boolean; resume(): void; dismiss(): void };
   openWorlds?:()=>void;
   closeWorlds?: () => void;
+  worldsShown?: () => boolean;
   exploring = false;
   published = false;
   /** Strokes on somebody's shared world stand in this browser for the first time. */

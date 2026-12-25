@@ -70,15 +70,26 @@ async function visit(ctx, query) {
   await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 40000 });
   const welcome = page.locator("#forge-welcome button").last();
   if (await welcome.isVisible()) await welcome.click();
-  const section = () => page.evaluate(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return s && { note: s.note, items: s.items.map((i) => ({ id: i.id, label: i.label })) }; });
+  const section = () => page.evaluate(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return s && { note: s.note, items: s.items.map((i) => ({ id: i.id, label: i.label, tone: i.tone })) }; });
   const until = async (f, ms = 25000) => { for (const end = Date.now() + ms; ;) { const g = await section(); if (g && f(g)) return g; if (Date.now() > end) return Object.assign(g ?? { note: "", items: [] }, { late: true }); await page.waitForTimeout(100); } };
   const has = (s, id) => s.items.find((i) => i.id === id);
   const run = (id) => page.evaluate((id) => window.__nswpTest.controls.run(id), id);
   const forge = () => page.evaluate(() => { const f = window.__nswpTest.state.forge; return { root: f.root, strokes: f.strokes, exploring: f.exploring, ready: f.ready }; });
   const press = async (id, f) => { const s = await until((s) => has(s, id)); if (s.late) console.log("   no row", id, JSON.stringify(s)); await run(id); return f ? until(f) : undefined; };
+  /** How often a sentence can be read on the page, in the menu, the panel and the notices. */
+  const seen = (words) => page.evaluate((words) => {
+    let n = 0;
+    const look = (root) => { for (const e of root.querySelectorAll("*")) {
+      if (e.shadowRoot) look(e.shadowRoot);
+      if ([...e.childNodes].some((c) => c.nodeType === 3 && c.data.includes(words)) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 2) n++;
+    } };
+    look(document);
+    return n;
+  }, words);
   const shot = (name) => page.screenshot({ path: join(SHOTS, name + ".png") });
-  return { page, section, until, has, run, forge, press, shot };
+  return { page, seen, section, until, has, run, forge, press, shot };
 }
+const says = (s, words) => s.items.some((i) => i.id === "fg-taken-line" && i.label === words) && !s.note.includes(words);
 const link = (e) => "open=" + eventRef(e.id, author, 1) + "&latest=1", GONE = "Ada has taken this world down.", YOURS = "What you built here is still yours. Save a full copy.";
 try {
   held = [small, island, profile];
@@ -130,10 +141,24 @@ try {
     const cy = await person(kind);
     v = await visit(cy, link(small));
     const root = (await v.forge()).root;
-    s = await v.press("fg-link", (s) => s.note.includes(GONE));
+    s = await v.press("fg-link", (s) => says(s, GONE));
     check("5 " + kind + ": the old link says who took it down, and opens nothing", !s.late && (await v.forge()).root === root && !v.has(s, "fg-link") && !v.has(s, "fg-taken-copy"), s);
-    check("6 " + kind + ": the way to other worlds stands there", !!v.has(s, "fg-taken-others"), s);
+    check("6 " + kind + ": the way to other worlds stands there, and is the bright one", v.has(s, "fg-taken-others")?.tone === "primary" && s.items.filter((i) => i.tone === "primary").length === 1, s);
+    check("6b " + kind + ": nothing to save on ground nobody touched", !v.has(s, "fg-save") && !v.has(s, "fg-as") && !v.has(s, "fg-count"), s);
+    await v.page.waitForTimeout(400);
+    check("6c " + kind + ": the sentence stands once", await v.seen(GONE) === 1, await v.seen(GONE));
     await v.shot("taken-" + kind);
+    if (kind === "desk") {
+      // Somebody who builds something here after all can save it.
+      await v.page.keyboard.press("Escape");
+      await v.page.getByLabel("Forge workspace").locator('[data-tool="Raise"]').click();
+      await v.page.mouse.move(640, 360);
+      await v.page.mouse.down();
+      await v.page.mouse.move(700, 380, { steps: 8 });
+      await v.page.mouse.up();
+      s = await v.until((s) => v.has(s, "fg-save") && v.has(s, "fg-as"));
+      check("6d the save rows are there once something is built", !s.late, s);
+    }
     s = await v.press("fg-taken-others", (s) => v.has(s, "fg-library") && !s.note.includes("Checking"));
     await v.page.waitForTimeout(500);
     s = await v.section();
@@ -142,28 +167,30 @@ try {
   }
   // Bo has a copy of the small one, and strokes on the large one.
   v = await visit(bo, link(small));
-  s = await v.press("fg-link", (s) => s.note.includes(GONE));
+  s = await v.press("fg-link", (s) => says(s, GONE));
   check("8 whoever has a copy finds it there", v.has(s, "fg-taken-copy")?.label === "Open your copy · Harbor copy", s);
+  check("8b that is the bright one, the other worlds the quiet one", v.has(s, "fg-taken-copy")?.tone === "primary" && v.has(s, "fg-taken-others")?.tone === "normal" && !v.has(s, "fg-save"), s);
   await v.shot("taken-own-copy");
   s = await v.press("fg-taken-copy", (s) => s.note.includes("Opened Harbor copy"));
   check("9 and it opens", !s.late, s);
   check("10 the large one is offered in My Worlds", (await v.until((s) => v.has(s, "fg-built-0"))).items.some((i) => i.label === "What you built in Island"), await v.section());
   await v.page.close();
   v = await visit(bo, link(island));
-  s = await v.press("fg-link", (s) => s.note.includes(YOURS));
-  check("11 a world with strokes of theirs still opens, and says so", s.note === GONE + " " + YOURS, s);
+  s = await v.press("fg-link", (s) => s.items.some((i) => i.id === "fg-taken-line" && i.label.includes(YOURS)));
+  check("11 a world with strokes of theirs still opens, and says so", says(s, GONE + " " + YOURS), s);
   let there = await v.forge();
   check("12 the strokes are there", there.strokes > before.strokes && !there.exploring, [before, drawn, there]);
   check("13 the button is there", v.has(s, "fg-save")?.label === "Save a full copy", s);
   await v.page.waitForTimeout(1500);
   check("13b the sentence and the button are in sight beside the world", await v.page.locator('aside[aria-label="Forge worlds"] [data-id="fg-save"]').isVisible(), "not visible");
+  check("13c the sentence stands once", await v.seen(YOURS) === 1, await v.seen(YOURS));
   await v.shot("taken-own-strokes");
   await v.page.close();
   // The relays lose the post, and the deletion with it.
   held = [profile];
   v = await visit(bo, link(island));
-  s = await v.press("fg-link", (s) => s.note.includes(YOURS));
-  check("14 also when no relay has the post any more", s.note === "This world can't be found right now. " + YOURS, s);
+  s = await v.press("fg-link", (s) => s.items.some((i) => i.id === "fg-taken-line" && i.label.includes(YOURS)));
+  check("14 also when no relay has the post any more", says(s, "This world can't be found right now. " + YOURS), s);
   s = await v.press("fg-save", (s) => s.note.includes("Opened a new local copy"));
   there = await v.forge();
   check("15 saved as a full copy, with the strokes", !s.late && there.strokes === spots.length + drawn.strokes - before.strokes, [there, drawn, before, s]);
@@ -179,7 +206,7 @@ try {
   await v.page.evaluate(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
   await v.page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 20000 });
   s = await v.press("fg-link", (s) => v.has(s, "fg-taken-line"));
-  check("17 the wrist has the sentence as a row", v.has(s, "fg-taken-line")?.label === GONE && !!v.has(s, "fg-taken-others"), s);
+  check("17 the wrist has the sentence as a row", v.has(s, "fg-taken-line")?.label === GONE && v.has(s, "fg-taken-others")?.tone === "primary" && !v.has(s, "fg-save") && !s.note.includes(GONE), s);
   const wrist = await v.page.evaluate(async () => {
     const t = window.__nswpTest;
     t.console.setOpen(true); t.controls.signal("show:my-worlds");

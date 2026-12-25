@@ -61,6 +61,7 @@ import {
   released,
   type Document,
   type Entry,
+  untouched,
   type Mark,
 } from "./library.js";
 import { asBackdrop } from "./scenery.js";
@@ -239,6 +240,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let quietly = false;
   /** A shared world that isn't there any more, as somebody asked for it: what is said, and what they still have of it. */
   let taken: { words: string; down: boolean; mine?: From; copy?: Entry } | undefined;
+  /** It is gone, and nothing of theirs is on screen: there is nothing to save, only somewhere else to go. */
+  const nothingHere = () => !!taken && !taken.mine && !active && !f.stream && untouched(f.recipe());
   /** Shared worlds with strokes of theirs in this browser. */
   let built: From[] = [];
   const library = () => new Library(device, who);
@@ -1317,13 +1320,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       gone.words += " " + STILL_YOURS;
     }
     taken = gone;
-    say(gone.words);
+    // Said once: where the list is open, it stands on top of it.
+    status = gone.words;
+    c.add();
     // Opening closed the menu. The sentence and the button for it stay in sight, beside the world.
-    if (!gone.mine) return;
+    if (!gone.mine) {
+      if (!f.inXR && !kit.editorCovered?.() && !f.worldsShown?.()) c.say(gone.words);
+      return;
+    }
     if (f.inXR) return c.signal("show:my-worlds");
     kit.closeEditor?.();
     const until = Date.now() + 3000;
     if (await whenFree(() => !kit.editorCovered?.(), () => taken === gone && Date.now() < until, () => false, 100)) f.openWorlds?.();
+    else if (taken === gone) c.say(gone.words);
   }
   const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   let previewSeed=randomSeed();
@@ -1406,7 +1415,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   c.addSection({ id: "world-settings", label: "World Settings", icon: "look",
     note: () => "Visitor permissions apply in play mode. Save the world to keep changes." });
-  c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => (!busy && sendingNow) || status });
+  c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save",
+    // The sentence about a world that is gone is a row of its own, on top.
+    note: () => (!busy && sendingNow) || (taken && !main() && status === taken.words ? "" : status) });
   actions.push({
     id: "fg-performance", section: "world-settings", label: "Performance monitor",
     hidden: () => !kit.monitor || !f.inXR || f.playing || !!confirm,
@@ -1654,7 +1665,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-taken-line", kind: "line", label: () => taken!.words, hidden: () => !taken || main(), act() {} });
   add({ id: "fg-taken-copy", icon: "folder", tone: "primary", label: () => "Open your copy · " + taken!.copy!.name, hidden: () => !taken?.copy || !!taken.mine || main(),
     act() { selected = taken!.copy; return open(); } });
-  add({ id: "fg-taken-others", icon: "look", label: "See other worlds", hidden: () => !taken || !!taken.mine || main(), act: () => browse.show("Community") });
+  add({ id: "fg-taken-others", icon: "look", tone: () => taken?.copy ? "normal" : "primary", label: "See other worlds", hidden: () => !taken || !!taken.mine || main(), act: () => browse.show("Community") });
   for (let i = 0; i < 8; i++) {
     const at = () => built.filter((b) => b.root !== f.stream?.index.info.root)[i];
     add({ id: "fg-built-" + i, icon: "folder", label: () => "What you built in " + at()!.name, hidden: () => main() || !at(), act: async () => {
@@ -1676,7 +1687,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-save",
     icon: "save",
     tone: "primary",
-    hidden: main,
+    hidden: () => main() || nothingHere(),
     label: () => taken?.mine && f.stream?.editing ? "Save a full copy" : f.stream?"Save full copy · Verify all regions":
       f.team?.active && !f.team.hosting
         ? "Save a co-op copy"
@@ -1838,7 +1849,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         : shown.length
         ? (history ? "Versions" : "Worlds") + " · " + (page + 1) + " / " + Math.ceil(shown.length / pageSize)
         : "Save a landscape to see it here.",
-    hidden: () => makingRoom || !!selected || !!confirm,
+    hidden: () => makingRoom || !!selected || !!confirm || !shown.length && !bin && !loose && nothingHere(),
     act() {},
   });
   for (let i = 0; i < pageSize; i++) {
@@ -1985,7 +1996,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     },
   });
   add({ id: "fg-delete-yes", icon: "close", tone: "warn", label: "Delete world", hidden: () => !removing, act: remove });
-  add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: main, act: (name) => save(name ?? "") });
+  add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: () => main() || nothingHere(), act: (name) => save(name ?? "") });
   const policy = () => visitorPolicy(f.blockout.state.visitors ?? (level ?? defaults));
   let settings = false;
   add({
