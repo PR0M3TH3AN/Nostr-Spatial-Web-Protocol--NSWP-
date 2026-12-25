@@ -26,8 +26,11 @@
  * It is light: it brings no three.js and none of the world's kit, so it runs before the rest of a world's code is
  * even read. A world with its own way into VR takes the session with `takeArrival()`.
  */
-import { DEFAULT_THEME } from "./ui/theme.js";
+import { DEFAULT_THEME, loadVisitorTheme } from "./ui/theme.js";
 import { whenSessionGranted } from "./ui/headset.js";
+import { createStars, HYPERSPACE, starsClock } from "./stars.js";
+import { CROSSING_SIGN, drawCrossingSign } from "./crossing-sign.js";
+import { prefersReducedMotion } from "./reduced-motion.js";
 
 /**
  * What the kit asks a headset session for, here and in `addViewControls`: the same, so the one may stand for the other.
@@ -61,8 +64,14 @@ export function sessionInit(): XRSessionInit {
 export const ARRIVE_CARD = { wide: 1.2, tall: 0.3, ahead: 2, px: [1024, 256] as const } as const;
 
 export interface ArriveImmersiveOptions {
-  /** Match the opaque, still crossing cover until the target renderer takes this same XR session. */
+  /** "wormhole": the crossing's own stars, moving on where the page before left them (hyperspace.ts), until the target renderer takes this same XR session. */
   style?: "chamber" | "wormhole";
+  /**
+   * Whether things may move here, asked each frame: a page's own answer, where it knows the visitor's setting (their
+   * client's menu, say). Left out, it is what they brought with them, or chose on this site. A device that asks for
+   * less motion always wins. For "wormhole".
+   */
+  motion?: () => boolean;
   /** The world's name on the card ("Arriving at …"). The page's title, or its host, if not given. */
   title?: string;
   /** The card's colour, as `#rrggbb`: the world's own accent. The kit's own, if not given. */
@@ -103,18 +112,22 @@ const ARRIVAL_CHARS = 16 * 1024;
 /**
  * Does this page's arrival (`#nswp=`, protocol/03-arrival.md) say the visitor left a headset session to come? Read as
  * the kit loads, before a world's own reading (`arrival.read()`) takes it from the address. Only that one word is
- * read: what anyone writing a link could say, and all it does is ask, which the browser decides.
+ * read: what anyone writing a link could say, and all it does is ask, which the browser decides. And whether they chose
+ * to have things move, for the stars drawn before their settings are read: someone's own device asking for less always wins.
  */
-const cameImmersive = ((): boolean => {
+const came = ((): { immersive: boolean; motion?: boolean } => {
+  const no = { immersive: false };
   try {
-    if (typeof location === "undefined" || typeof location.hash !== "string") return false;
+    if (typeof location === "undefined" || typeof location.hash !== "string") return no;
     const value = new URLSearchParams(location.hash.slice(1)).get("nswp");
-    if (!value || value.length > ARRIVAL_CHARS) return false;
+    if (!value || value.length > ARRIVAL_CHARS) return no;
     const bytes = Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-    const json = JSON.parse(new TextDecoder().decode(bytes)) as { v?: unknown; immersive?: unknown } | null;
-    return typeof json?.v === "string" && json.v.startsWith("nswp/arrival/") && json.immersive === true;
+    const json = JSON.parse(new TextDecoder().decode(bytes)) as { v?: unknown; immersive?: unknown; settings?: { motion?: unknown } | null } | null;
+    if (typeof json?.v !== "string" || !json.v.startsWith("nswp/arrival/")) return no;
+    const motion = json.settings?.motion;
+    return { immersive: json.immersive === true, ...(typeof motion === "boolean" ? { motion } : {}) };
   } catch {
-    return false;
+    return no;
   }
 })();
 
@@ -138,8 +151,9 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
         session.addEventListener("end", () => {
           holding?.stop();
           holding = null;
+          front = null;
         });
-        if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent, o.style === "wormhole");
+        if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent, o.style === "wormhole", o.motion);
         return session;
       },
       () => {
@@ -161,7 +175,7 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
     granted = true;
     if (!asked && !taken) ask("grant");
   });
-  if (!asked && (cameImmersive || o.immersive === true)) ask("arrival");
+  if (!asked && (came.immersive || o.immersive === true)) ask("arrival");
 }
 
 /**
@@ -210,11 +224,22 @@ export function arrivalTimes(): ArrivalTimes {
   return { ...times };
 }
 
+/** The way the quiet room's stars ran, in the session's own space (x, z). */
+let front: [number, number] | null = null;
+/** That way, once, for the crossing's own stars to run on in it (wormhole.ts). */
+export function heldFront(): [number, number] | null {
+  const was = front;
+  front = null;
+  return was;
+}
+
 /**
- * The kit's quiet room, drawn in the held session with a context of its own: dark all round, and a card ahead at eye
- * height, "Arriving at <world>", with a line moving under it. Raw WebGL, so it needs nothing of the world's.
+ * The kit's quiet room, drawn in the held session with a context of its own: dark all round, or among the crossing's
+ * stars (`tunnel`, hyperspace.ts), and a card, "Arriving at <world>", with a line moving under it: ahead at eye height, or among
+ * the stars under their far end (crossing-sign.ts).
+ * Raw WebGL, so it needs nothing of the world's.
  */
-function holdArrival(session: XRSession, title: string, own?: string, tunnel = false): { stop(): void } | null {
+function holdArrival(session: XRSession, title: string, own?: string, tunnel = false, motion?: () => boolean): { stop(): void } | null {
   session.addEventListener("end", () => ended.add(session));
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -235,10 +260,16 @@ function holdArrival(session: XRSession, title: string, own?: string, tunnel = f
 
   // The card's words, painted once.
   const [pw, ph] = ARRIVE_CARD.px;
-  const paper = document.createElement("canvas");
-  paper.width = pw;
-  paper.height = ph;
-  const c = paper.getContext("2d");
+  const words = `Arriving at ${title}`;
+  // Among the stars it is the crossing's one card: this page's own address under the name, as on the card that follows it,
+  // and then the line that moves.
+  const sign = tunnel ? drawCrossingSign([words, title === location.hostname ? "" : location.hostname], t.ink, 44) : null;
+  const paper = sign?.canvas ?? document.createElement("canvas");
+  const wide = sign ? CROSSING_SIGN.wide : ARRIVE_CARD.wide;
+  const tall = sign?.tall ?? ARRIVE_CARD.tall;
+  if (!sign) [paper.width, paper.height] = [pw, ph];
+  const lineAt = sign ? [(sign.end + 22) / paper.height, (sign.end + 34) / paper.height] as const : [0.74, 0.78] as const;
+  const c = sign ? null : paper.getContext("2d");
   if (c) {
     c.fillStyle = t.glass;
     c.beginPath();
@@ -254,48 +285,50 @@ function holdArrival(session: XRSession, title: string, own?: string, tunnel = f
     c.textBaseline = "middle";
     const family = 'ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif';
     let size = 64;
-    const words = `Arriving at ${title}`;
     do c.font = `600 ${size}px ${family}`;
     while (c.measureText(words).width > pw - 96 && (size -= 4) > 28);
     c.fillText(words, pw / 2, ph * 0.44);
   }
 
-  const shader = (type: number, src: string) => {
-    const s = gl.createShader(type)!;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    return s;
+  const link = (vertex: string, fragment: string): WebGLProgram => {
+    const made = gl.createProgram()!;
+    for (const [type, src] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      gl.attachShader(made, s);
+    }
+    gl.bindAttribLocation(made, 0, "corner");
+    gl.linkProgram(made);
+    return made;
   };
-  const program = gl.createProgram()!;
-  gl.attachShader(program, shader(gl.VERTEX_SHADER, `#version 300 es
+  const stars = tunnel ? createStars(gl) : null;
+  const program = link(`#version 300 es
 in vec2 corner;
 uniform mat4 proj, view;
 uniform vec3 at;
-uniform vec2 size;
+uniform vec2 size, front;
 out vec2 uv;
 void main() {
   uv = vec2(corner.x + 0.5, 0.5 - corner.y);
-  gl_Position = proj * view * vec4(at + vec3(corner * size, 0.0), 1.0);
-}`));
-  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `#version 300 es
+  gl_Position = proj * view * vec4(at + vec3(-front.y * corner.x * size.x, corner.y * size.y, front.x * corner.x * size.x), 1.0);
+}`, `#version 300 es
 precision mediump float;
 in vec2 uv;
 uniform sampler2D words;
 uniform vec3 accent;
 uniform float time;
+uniform vec2 line;
 out vec4 colour;
 void main() {
   vec4 w = texture(words, uv);
   // The line that moves: a short bar running along under the words, so a held moment never looks stuck.
   float along = fract(time * 0.45);
-  float bar = step(0.74, uv.y) * step(uv.y, 0.78) * step(0.12, uv.x) * step(uv.x, 0.88);
+  float bar = step(line.x, uv.y) * step(uv.y, line.y) * step(0.12, uv.x) * step(uv.x, 0.88);
   float lit = bar * (1.0 - smoothstep(0.0, 0.12, abs(uv.x - (0.12 + along * 0.76))));
   vec3 rgb = mix(w.rgb, accent, max(lit, bar * 0.18));
-  if (w.a < 0.02) discard;
-  colour = vec4(rgb, 1.0);
-}`));
-  gl.bindAttribLocation(program, 0, "corner");
-  gl.linkProgram(program);
+  ${sign ? "colour = vec4(rgb * w.a, w.a);" : "if (w.a < 0.02) discard;\n  colour = vec4(rgb, 1.0);"}
+}`);
   const ok = gl.getProgramParameter(program, gl.LINK_STATUS) as boolean;
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -303,11 +336,12 @@ void main() {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  if (sign) gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, sign ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const where = (n: string) => gl.getUniformLocation(program, n);
-  const u = { proj: where("proj"), view: where("view"), at: where("at"), size: where("size"), words: where("words"), accent: where("accent"), time: where("time") };
+  const u = { proj: where("proj"), view: where("view"), at: where("at"), size: where("size"), front: where("front"), line: where("line"), words: where("words"), accent: where("accent"), time: where("time") };
 
   let space: XRReferenceSpace | null = null;
   // Where the head was when the session began is "local"'s start: the card hangs ahead of it, at eye height.
@@ -316,6 +350,12 @@ void main() {
     () => session.requestReferenceSpace("viewer").then((s) => (space = s), () => {}),
   );
   const start = performance.now();
+  // Their own choice of moving things, as the menu will have it (ui/model.ts): brought with them, or kept here.
+  const chose = (came.motion ?? loadVisitorTheme().motion) !== false;
+  const clock = starsClock();
+  let last = start;
+  let middle: DOMPointReadOnly | null = null;
+  let ahead: [number, number] = [0, -1];
   const frame = (_now: number, f: XRFrame) => {
     if (stopped) return;
     const layer = session.renderState.baseLayer;
@@ -325,11 +365,32 @@ void main() {
     session.requestAnimationFrame(frame);
     if (!layer) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
-    if (tunnel) gl.clearColor(5 / 255, 13 / 255, 32 / 255, 1);
+    if (tunnel) gl.clearColor(HYPERSPACE.ground[0] / 255, HYPERSPACE.ground[1] / 255, HYPERSPACE.ground[2] / 255, 1);
     else gl.clearColor(glass[0] * 0.35, glass[1] * 0.35, glass[2] * 0.35, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const pose = space ? f.getViewerPose(space) : null;
-    if (!pose || !ok) return;
+    if (!pose) return;
+    const moving = !tunnel || (!prefersReducedMotion() && (motion ? motion() : chose));
+    if (tunnel) {
+      if (!middle) {
+        middle = pose.transform.position;
+        // The head's own way ahead (its -Z), level.
+        const m = pose.transform.matrix;
+        const across = Math.hypot(m[8]!, m[10]!);
+        if (across > 1e-3) ahead = [-m[8]! / across, -m[10]! / across];
+        front = ahead;
+      }
+      const at = performance.now();
+      const from = middle;
+      const views = pose.views.flatMap((view) => {
+        const vp = layer.getViewport(view);
+        const eye = view.transform.position;
+        return vp ? [{ x: vp.x, y: vp.y, width: vp.width, height: vp.height, proj: view.projectionMatrix, view: view.transform.inverse.matrix, eye: [eye.x - from.x, eye.y - from.y, eye.z - from.z] as const }] : [];
+      });
+      stars?.draw(views, { time: clock((at - last) / 1000, moving), front: ahead });
+      last = at;
+    }
+    if (!ok) return;
     gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.enableVertexAttribArray(0);
@@ -337,10 +398,15 @@ void main() {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform1i(u.words, 0);
-    gl.uniform3f(u.at, 0, 0, -ARRIVE_CARD.ahead);
-    gl.uniform2f(u.size, ARRIVE_CARD.wide, ARRIVE_CARD.tall);
+    if (sign && middle) gl.uniform3f(u.at, middle.x + ahead[0] * CROSSING_SIGN.away, middle.y - CROSSING_SIGN.below - tall / 2, middle.z + ahead[1] * CROSSING_SIGN.away);
+    else gl.uniform3f(u.at, 0, 0, -ARRIVE_CARD.ahead);
+    gl.uniform2f(u.front, ahead[0], ahead[1]);
+    gl.uniform2f(u.size, wide, tall);
+    gl.uniform2f(u.line, lineAt[0], lineAt[1]);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform3f(u.accent, accent[0], accent[1], accent[2]);
-    gl.uniform1f(u.time, tunnel ? 0 : (performance.now() - start) / 1000);
+    gl.uniform1f(u.time, moving ? (performance.now() - start) / 1000 : 0);
     for (const view of pose.views) {
       const vp = layer.getViewport(view);
       if (!vp) continue;
@@ -349,6 +415,7 @@ void main() {
       gl.uniformMatrix4fv(u.view, false, view.transform.inverse.matrix);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
+    gl.disable(gl.BLEND);
   };
   session.requestAnimationFrame(frame);
   const quiet = {
