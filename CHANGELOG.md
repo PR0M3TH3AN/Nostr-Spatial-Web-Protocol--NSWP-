@@ -95,6 +95,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   gave no answer, are sent the same deletion again when the Forge opens, for a week. If an earlier version turns up later, it says so. If the public one is the last copy, it is saved to My Worlds first. Publishing
   again gives a new link; the old one stays closed. At every question in My Worlds "Keep it" now stands last, under the question. A world with a door stays open. Copies that others made stay, and so do the files
   of a large world. Tried in a made-up headset, not yet on a Quest.
+- **BitAgents is a tab of its own in every world's menu,** right after Travel, in place of the row there (`packages/sdk/src/ui/agents-row.ts`). Its one button
+  says before the press where it leads: "Open BitAgents", over the world, in a browser that shows windows in the headset; "Go to your agents", in your room and
+  back, in any other. In a headset the menu now always opens with Travel and BitAgents in sight, also after its tabs were slid along. A world has nothing to
+  do. The tab's id, `agents`, is the visitor's: a client takes no tab of that name from a world (protocol/02-doors.md).
 
 ## 0.183.0
 

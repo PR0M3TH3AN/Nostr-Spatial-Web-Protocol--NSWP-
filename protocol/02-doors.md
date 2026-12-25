@@ -898,7 +898,7 @@ which are the client's rows there and come first in the client's order),
 tab is drawn in the client's style, stands after the visitor's tabs, and
 carries the world's name. The tabs every place has are named by the
 client, not the world. A world never fills, reads or presses the visitor's
-own tabs (`you`, `figure`, `bag`, `wallet`, `files`, `following`,
+own tabs (`you`, `agents`, `figure`, `bag`, `wallet`, `files`, `following`,
 `messages`, `look`), and is never told what is in them or which is open.
 
 **A page of the client's own** is the one exception, and it is the

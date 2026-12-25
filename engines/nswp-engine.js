@@ -10388,7 +10388,7 @@ ${roomName}`)));
   var LEAVE_MS = 1e3;
   var MENU_SAVE_MS = 1e4;
   var MENU_MAKING_MS = 6e4;
-  var MENU_VISITOR_TABS = ["you", "figure", "bag", "wallet", "files", "following", "messages", "look"];
+  var MENU_VISITOR_TABS = ["you", "agents", "figure", "bag", "wallet", "files", "following", "messages", "look"];
   var MENU_WORLD_TABS = ["travel", "room", "people", "camera", "panels", "view", "scores", "achievements", "guests", "sound", "help", "moving"];
   var MENU_KEYS = ["summon", "escape", "menu", "bar-next", "bar-prev", "bar-choose", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
   var MENU_CARD_PICTURE = "card:";
@@ -14844,6 +14844,9 @@ ${e.o.says}`;
   var read2 = (t) => typeof t === "function" ? t() : t ?? "";
   var STANDARD = [
     { id: "travel", label: "Travel", icon: "door" },
+    // Their own agents, beside Travel in every world (ui/agents-row.ts): the owner looked for them there (2026-12-25). In a
+    // client's own menu its BitAgents tab, by the same id, stands here too. Empty, and not shown, with no client to ask.
+    { id: "agents", label: "BitAgents", icon: "chat" },
     // Who the visitor is here. It has something in it only for one who came through a client (ui/identity.ts).
     { id: "you", label: "You", icon: "you" },
     // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
@@ -15068,7 +15071,9 @@ ${e.o.says}`;
     function addSection(s) {
       tellOfTab(s.id);
       const i = sections.findIndex((x) => x.id === s.id);
-      if (i === -1) sections.push({ ...s });
+      const own3 = i === -1 && s.id.startsWith("lent:") ? sections.findIndex((x) => x.id === s.id.slice(5)) : -1;
+      if (own3 !== -1) sections.splice(own3 + 1, 0, { ...s });
+      else if (i === -1) sections.push({ ...s });
       else sections[i] = { ...sections[i], ...s };
     }
     let worldTile = null;
@@ -69683,16 +69688,25 @@ void main() {
   }
 
   // packages/sdk/src/ui/agents-row.ts
-  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents", opening: "BitAgents is opening." };
+  var AGENTS_ROW = {
+    open: "Open BitAgents",
+    here: "Opens here. You stay in this world.",
+    go: "Go to your agents",
+    room: "They open in your room. Its way back brings you here, where you stand.",
+    short: "BitAgents",
+    opening: "BitAgents is opening."
+  };
   var agentsPage = () => identityHost() === null ? null : new URL("/agents/", portal.airlockFor()).href;
   function agentsRowOf(controls2, leave) {
     return {
       id: "agents",
-      section: "travel",
+      section: "agents",
       icon: "chat",
-      label: () => windowsShownInVr() ? AGENTS_ROW.short : AGENTS_ROW.label,
+      tone: "primary",
+      label: () => windowsShownInVr() ? AGENTS_ROW.open : AGENTS_ROW.go,
+      detail: () => windowsShownInVr() ? AGENTS_ROW.here : AGENTS_ROW.room,
       short: AGENTS_ROW.short,
-      hidden: () => identityHost() === null || !windowsShownInVr() && tabLent(controls2, "agents"),
+      hidden: () => identityHost() === null || tabLent(controls2, "agents"),
       act: () => {
         const page = windowsShownInVr() ? agentsPage() : null;
         if (!page) return leave();
@@ -69992,7 +70006,7 @@ void main() {
     "bl-files"
   ];
   var ASKS_FIRST = "bl-asks";
-  var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list", "agents"];
+  var VISITORS_ROWS = ["back", "main", "home", "go-home", "doors", "list"];
   var COLOR2 = /^#[0-9a-f]{6}$/;
   var EVERY_MS2 = 125;
   var rowOf = (item, onBar) => ({
@@ -75240,6 +75254,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         sheetDrawn = "";
         barDrawn = "";
       },
+      openOn(section) {
+        d.section = section;
+        d.rowsScroll = d.tabsScroll = 0;
+        shownTab = "";
+      },
       sheetAt(x, y) {
         const L2 = sheetLayout;
         if (!L2) return null;
@@ -75462,7 +75481,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return;
       }
       if (!name2.startsWith("show:") || !engineParts()?.presenting) return;
-      d.section = name2.slice(5);
+      d.openOn(name2.slice(5));
       setOpen(true);
       tellEngine({ type: "console", open: true });
     });
@@ -75590,8 +75609,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const section = ask.press === "world" ? view2.world?.tabs[0] ?? "" : "";
         if (open2 && (ask.press === "open" ? !onWorldTab(m) : onWorldTab(m))) setOpen(false);
         else {
-          m.d.section = section;
-          m.d.rowsScroll = 0;
+          m.d.openOn(section);
           if (open2) m.d.again();
           else setOpen(true);
         }

@@ -137,7 +137,7 @@ function sheetFor(controls: Controls): NonNullable<typeof sheetMade> {
       return;
     }
     if (!name.startsWith("show:") || !engineParts()?.presenting) return;
-    d.section = name.slice(5);
+    d.openOn(name.slice(5));
     setOpen(true);
     tellEngine({ type: "console", open: true });
   });
@@ -296,8 +296,7 @@ export function armTiles(input?: string): string {
       // Pressed again on what is open: put away. Else open there.
       if (open && (ask.press === "open" ? !onWorldTab(m) : onWorldTab(m))) setOpen(false);
       else {
-        m.d.section = section;
-        m.d.rowsScroll = 0;
+        m.d.openOn(section);
         if (open) m.d.again();
         else setOpen(true);
       }

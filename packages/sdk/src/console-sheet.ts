@@ -425,10 +425,8 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       return desk.section;
     },
     set section(id: string) {
-      desk.section = id;
-      narrow.section = id;
-      desk.rowsScroll = 0;
-      narrow.rowsScroll = 0;
+      desk.openOn(id);
+      narrow.openOn(id);
     },
     paint(next) {
       mount = next;
