@@ -103,11 +103,13 @@ export async function sendDown(down: Down): Promise<Down> {
   const sent = to.length ? await publishEvent(to, down.event).catch(() => ({ relays: {} as Record<string, string> })) : { relays: {} };
   const wait: string[] = [], silent: string[] = [], more = new Set(down.more);
   const look = async (url: string) => {
-    // One that said nothing before may have more than anybody knew: it is asked for the world, and not for the posts already named.
-    if (!down.wait.includes(url)) {
+    // One that said nothing before, or broke off, may have more than anybody knew: it is asked for the world, and not for the
+    // posts already named, until it has answered to the end once. What it was known to keep it keeps until then.
+    const known = down.wait.includes(url);
+    if (!known || down.silent.includes(url)) {
       const all = await allOn(url, me, down.world);
       if (!all.whole) silent.push(url);
-      if (all.posts.some((e) => down.ids.includes(e.id))) wait.push(url);
+      if (all.posts.some((e) => down.ids.includes(e.id)) || (known && !all.whole)) wait.push(url);
       for (const e of all.posts) if (!down.ids.includes(e.id) && e.created_at <= down.event.created_at) more.add(e.id);
       return;
     }

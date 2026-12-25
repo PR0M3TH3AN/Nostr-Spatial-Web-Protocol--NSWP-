@@ -22,8 +22,8 @@ function onDevice(...docs: Doc[]) {
   for (const d of docs) small.raw.set(own + d.info.root, recipeText(d.recipe));
   small.raw.set(own + "library", JSON.stringify({ format: "forge-library/1", rows: docs.map((d) => d.info) }));
 }
-/** `keeps`: takes a deletion and holds on to the post. `few`: hands out so many at a time. */
-type Relay = { posts: Map<string, NostrEvent>; dels: NostrEvent[]; silent?: boolean; keeps?: boolean; few?: number };
+/** `keeps`: takes a deletion and holds on to the post. `few`: hands out so many at a time. `breaks`: so many parts of a world, then nothing. */
+type Relay = { posts: Map<string, NostrEvent>; dels: NostrEvent[]; silent?: boolean; keeps?: boolean; few?: number; breaks?: number };
 const relays = new Map<string, Relay>(), asks: { kind: number; tags?: string[][] }[] = [];
 const at = (i: number) => relays.get(DEFAULT_RELAYS[i]!)!;
 const hold = (i: number, ...posts: NostrEvent[]) => { for (const p of posts) at(i).posts.set(p.id, p); };
@@ -38,7 +38,7 @@ beforeEach(() => {
   net.ask = (url, f: Filter) => {
     if (!f.kinds?.some((k) => k === 1 || k === 5)) return undefined;
     const r = relays.get(url);
-    if (!r || r.silent) return "silent";
+    if (!r || r.silent || (f["#d"] && f.kinds.includes(1) && r.breaks !== undefined && r.breaks-- <= 0)) return "silent";
     const all = [...r.posts.values(), ...r.dels].filter((e) => f.kinds!.includes(e.kind) && (!f.ids || f.ids.includes(e.id)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.until || e.created_at <= f.until) &&
       (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && (!f["#e"] || e.tags.some((t) => t[0] === "e" && f["#e"]!.includes(t[1]!)))).sort((a, b) => b.created_at - a.created_at);
     return all.slice(0, Math.min(f.limit ?? 500, r.few ?? 500));
@@ -308,6 +308,33 @@ test("silent both times, back later with one nobody knew: public again, and only
   expect(at(2).posts.size).toBe(0);
   expect(page.said.at(-1)).toBe("Island is taken down.");
   expect([page.label("fg-down-told"), page.label("fg-down-world")]).toEqual(["", ""]);
+}, 30_000);
+
+test("breaks off after the first part, back later with an older one nobody knew: it is asked for the whole world until it has answered to the end", async () => {
+  const island = await doc(2, "Island"), first = await post(island, 1_700_000_000), p = await post(island, 1_700_000_100);
+  onDevice(island);
+  hold(0, p); hold(2, first, p);
+  at(2).silent = true;
+  // Silent while it was looked for. By the time it is sent it answers, holds on to the post and gives one part at a time.
+  answer = (e) => { Object.assign(at(2), { silent: false, keeps: true, few: 1, breaks: 1 }); return e; };
+  let page = await open(empty);
+  await look(page, "Island");
+  await ask(page);
+  await page.press("fg-down-yes");
+  expect(page.said.at(-1)).toBe("The link no longer opens Island. 1 place still keeps it, so other apps may still show it.");
+  // It breaks off at once the next time: what it was known to keep, it still keeps.
+  at(2).breaks = 0;
+  page = await open(empty);
+  await look(page, "Island");
+  await page.until(() => at(2).dels.length === 2);
+  await page.until(() => false, 500);
+  expect(page.label("fg-down-told")).toMatch(/1 place still keeps it/);
+  Object.assign(at(2), { keeps: false, few: undefined, breaks: undefined });
+  page = await open(empty);
+  await look(page, "Island");
+  expect(await page.until(() => page.label("fg-down-told") === "An earlier version of Island is still public."), page.label("fg-down-told")).toBe(true);
+  expect([...at(2).posts.keys()]).toEqual([first.id]);
+  expect(asks.length).toBe(1);
 }, 30_000);
 
 test("more than twenty in a headset, answered inside VR: said before anything is asked", async () => {

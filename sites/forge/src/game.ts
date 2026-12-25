@@ -61,6 +61,7 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
   const editor = previewFor(f);
   const radio = radioFor(kit, f);
   let npc: ReturnType<typeof spawnRanger>;
+  f.displays.talking = () => !!npc?.open;
   let filledHere = false;
   let ranger = new RangerRadio(),
     approachClock = 0;
