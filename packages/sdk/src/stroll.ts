@@ -237,12 +237,41 @@ const EDGE_TURNS = [10, 20, 30, 40, 50, 60, 70, 80, 88].map((d) => (d * Math.PI)
 
 type MayStand = (x: number, z: number) => boolean;
 
+/**
+ * A look over the floor that can be put down between any two spots and taken up again: in a world with much sculpted
+ * ground, one "may one stand here?" can cost a fifth of a millisecond, and a look asks hundreds.
+ */
+type Looking<T> = Generator<undefined, T, undefined>;
+
+/** The most of one frame spent looking, in milliseconds: of a tapped walk on a flat screen, and of one headset's step. */
+export const LOOK_MS = 4;
+export const STEP_LOOK_MS = 2;
+/** How far a headset's step goes along an edge by one heading, in metres: every heading is looked along for that at least. */
+const STEP_KEPT = 0.5;
+/** After a look that took more than one frame, the heading it gave is kept this long before the next, in seconds. */
+const EDGE_REST = 0.15;
+
+/** Go on with a look until this moment (`performance.now()`), one spot at least. What it found, or null: not done yet. */
+function lookUntil<T>(look: Looking<T>, end: number): { value: T } | null {
+  do {
+    const got = look.next();
+    if (got.done) return { value: got.value };
+  } while (performance.now() < end);
+  return null;
+}
+
 /** Whether the floor is free along `turn` (a heading, x by sine and z by cosine) for `far` metres, and at the next step. */
-function edgeClear(x: number, z: number, turn: number, far: number, may: MayStand, step = 0): boolean {
+function* edgeClear(x: number, z: number, turn: number, far: number, may: MayStand, step = 0): Looking<boolean> {
   const sx = Math.sin(turn);
   const sz = Math.cos(turn);
-  if (step > 0 && step < far && !may(x + sx * step, z + sz * step)) return false;
-  for (let d = EDGE_GAP; d < far; d += EDGE_GAP) if (!may(x + sx * d, z + sz * d)) return false;
+  if (step > 0 && step < far) {
+    if (!may(x + sx * step, z + sz * step)) return false;
+    yield;
+  }
+  for (let d = EDGE_GAP; d < far; d += EDGE_GAP) {
+    if (!may(x + sx * d, z + sz * d)) return false;
+    yield;
+  }
   return may(x + sx * far, z + sz * far);
 }
 
@@ -250,7 +279,7 @@ function edgeClear(x: number, z: number, turn: number, far: number, may: MayStan
  * The heading of a slide along the edge met on the way from (x, z) to a spot `far` metres along `straight`, or null
  * where no heading brings them nearer. The least turn that is free, to either side; `was` is the slide's last one.
  */
-function edgeTurn(x: number, z: number, straight: number, far: number, step: number, was: number | null, may: MayStand): number | null {
+function* edgeTurn(x: number, z: number, straight: number, far: number, step: number, was: number | null, may: MayStand): Looking<number | null> {
   const first = was !== null && Math.sin(was - straight) < 0 ? -1 : 1;
   // Near a corner nothing is free that far: then half a metre will do.
   for (const clear of [EDGE_CLEAR, 0.5]) for (const turn of EDGE_TURNS) {
@@ -258,34 +287,48 @@ function edgeTurn(x: number, z: number, straight: number, far: number, step: num
     const gain = far * Math.cos(turn);
     if (gain < 0.02) break;
     for (const side of [first, -first]) {
-// Never less than half a metre: a doorway in a wall is less deep than that.
+      // Never less than half a metre: a doorway in a wall is less deep than that.
       const ahead = Math.min(clear, Math.max(gain, 0.5));
-      if (!edgeClear(x, z, straight + side * turn, ahead, may, Math.min(step, gain))) continue;
+      yield;
+      if (!(yield* edgeClear(x, z, straight + side * turn, ahead, may, Math.min(step, gain)))) continue;
       // As close along the edge as it goes.
       let free = turn;
       let shut = Math.max(0, turn - EDGE_TURNS[0]!);
       for (let i = 0; i < 4; i++) {
         const mid = (free + shut) / 2;
-        if (edgeClear(x, z, straight + side * mid, ahead, may, Math.min(step, gain))) free = mid;
+        yield;
+        if (yield* edgeClear(x, z, straight + side * mid, ahead, may, Math.min(step, gain))) free = mid;
         else shut = mid;
       }
       return straight + side * free;
     }
   }
   // A corner closer still: on along the edge as they were.
-  if (was !== null && Math.cos(was - straight) > 0.03 && edgeClear(x, z, was, step, may)) return was;
+  if (was !== null && Math.cos(was - straight) > 0.03 && (yield* edgeClear(x, z, was, step, may))) return was;
   return null;
+}
+
+/** The heading to go on by for somebody at an edge: `straight` itself once the way is free again, else as `edgeTurn`. */
+function* slideLook(x: number, z: number, straight: number, far: number, step: number, was: number | null, may: MayStand): Looking<number | null> {
+  if (was !== null && (yield* edgeClear(x, z, straight, Math.min(EDGE_CLEAR, far), may, step))) return straight;
+  yield;
+  return yield* edgeTurn(x, z, straight, far, step, was, may);
 }
 
 /**
  * Where a straight step from one spot towards another ends: there, or as near as sliding along an edge brings them
  * without going further than the step is long. For a step that lands at once, as a headset's does.
+ *
+ * It looks for a way along an edge for `STEP_LOOK_MS` at most, in all. Where that isn't enough, the step ends where it
+ * has come to: at the edge, as a step that doesn't slide.
  */
 export function stepAlong(fromX: number, fromZ: number, toX: number, toZ: number, may: MayStand): [number, number] {
   let x = fromX;
   let z = fromZ;
   let left = hypot(toX - x, toZ - z);
   let was: number | null = null;
+  let kept = 0;
+  let time = STEP_LOOK_MS;
   if (!Number.isFinite(left)) return [x, z];
   while (left > 0.001) {
     const far = hypot(toX - x, toZ - z);
@@ -293,13 +336,24 @@ export function stepAlong(fromX: number, fromZ: number, toX: number, toZ: number
     const straight = Math.atan2(toX - x, toZ - z);
     let step = Math.min(0.1, left, far);
     let turn = straight;
-    if (!edgeClear(x, z, straight, was === null ? step : Math.min(EDGE_CLEAR, far), may)) {
-      const slid = edgeTurn(x, z, straight, far, step, was, may);
-      if (slid === null) break;
-      was = turn = slid;
+    // On along the edge by the heading last found, for as far as it was looked at.
+    const by = was === null || kept <= 0 ? 0 : Math.min(step, far * Math.cos(was - straight));
+    if (by >= 0.005 && may(x + Math.sin(was!) * by, z + Math.cos(was!) * by)) {
+      turn = was!;
+      step = by;
+      kept -= by;
+    } else if (was !== null || !may(x + Math.sin(straight) * step, z + Math.cos(straight) * step)) {
+      if (time <= 0) break;
+      const began = performance.now();
+      const slid = lookUntil(slideLook(x, z, straight, far, step, was, may), began + time);
+      time -= performance.now() - began;
+      if (!slid || slid.value === null) break;
+      turn = slid.value;
+      was = turn === straight ? null : turn;
+      kept = STEP_KEPT;
       step = Math.min(step, far * Math.cos(turn - straight));
       if (step < 0.005 || !may(x + Math.sin(turn) * step, z + Math.cos(turn) * step)) break;
-    } else was = null;
+    }
     x += Math.sin(turn) * step;
     z += Math.cos(turn) * step;
     left -= step;
@@ -314,9 +368,13 @@ const ROUND_ASKS = 6000;
 /**
  * One simple way round what stands between (x, z) and a spot: along the edge to either side until they are nearer and
  * can go on from there, the shorter of the two, as few straight stretches. Null where there is none that short. It is a look
- * at some hundreds of spots: made once when a walk can get no nearer, never every frame.
+ * at some hundreds of spots, all at once: a walk makes it in pieces, a little in each frame (`roundLook`).
  */
 export function wayRound(x: number, z: number, toX: number, toZ: number, may: MayStand): [number, number][] | null {
+  return lookUntil(roundLook(x, z, toX, toZ, may), Infinity)!.value;
+}
+
+function* roundLook(x: number, z: number, toX: number, toZ: number, may: MayStand): Looking<[number, number][] | null> {
   let asks = 0;
   const ask: MayStand = (ax, az) => ++asks <= ROUND_ASKS && may(ax, az);
   const from = hypot(toX - x, toZ - z);
@@ -335,7 +393,8 @@ export function wayRound(x: number, z: number, toX: number, toZ: number, may: Ma
       // From well towards the edge, round and away from it: the first heading that is free.
       for (let i = way.length === 1 ? 0 : -6; i <= 10; i++) {
         const t = turn + side * i * (Math.PI / 12);
-        if (edgeClear(ax, az, t, step, ask)) {
+        yield;
+        if (yield* edgeClear(ax, az, t, step, ask)) {
           next = t;
           break;
         }
@@ -347,7 +406,7 @@ export function wayRound(x: number, z: number, toX: number, toZ: number, may: Ma
       way.push([ax, az]);
       const far = hypot(toX - ax, toZ - az);
       const on = Math.atan2(toX - ax, toZ - az);
-      if (far < from - 0.1 && (edgeClear(ax, az, on, Math.min(EDGE_CLEAR, far), ask) || edgeTurn(ax, az, on, far, 0.1, null, ask) !== null)) {
+      if (far < from - 0.1 && ((yield* edgeClear(ax, az, on, Math.min(EDGE_CLEAR, far), ask)) || (yield* edgeTurn(ax, az, on, far, 0.1, null, ask)) !== null)) {
         best = way;
         break;
       }
@@ -361,7 +420,8 @@ export function wayRound(x: number, z: number, toX: number, toZ: number, may: Ma
     const [ax, az] = best[i]!;
     for (; j > i + 1; j--) {
       const [bx, bz] = best[j]!;
-      if (edgeClear(ax, az, Math.atan2(bx - ax, bz - az), hypot(bx - ax, bz - az), ask)) break;
+      yield;
+      if (yield* edgeClear(ax, az, Math.atan2(bx - ax, bz - az), hypot(bx - ax, bz - az), ask)) break;
     }
     out.push(best[j]!);
     i = j;
@@ -444,14 +504,20 @@ export function createStroll(o: {
   /** The nearest they came to the next spot, and how long ago. */
   let nearest = Infinity;
   let since = 0;
+  /** A look for the way along the edge, where it began, and whether it has taken more than a frame; and how long until the next. */
+  let along: { x: number; z: number; look: Looking<number | null>; long: boolean } | null = null;
+  let rest = 0;
+  /** A look for a way round, under way: they stand while it lasts. */
+  let about: Looking<[number, number][] | null> | null = null;
   const afresh = () => {
-    edge = null;
+    edge = along = null;
     nearest = Infinity;
-    since = 0;
+    since = rest = 0;
   };
   /** A new spot pressed or reached: nothing is known of the way to it. */
   const anew = () => {
     round = looks = 0;
+    about = null;
     afresh();
   };
   /** The turn that faces from one spot towards another. Kept as it was when the two are all but the same spot. */
@@ -529,43 +595,68 @@ export function createStroll(o: {
         if (far < 0.02) arrived();
         return;
       }
-      // Straight there. Along an edge, only once the way is free for a little further than the next step.
-      const sx = (dx / far) * step;
-      const sz = (dz / far) * step;
-      if (o.canStand(x + sx, z + sz) && (edge === null || edgeClear(x, z, Math.atan2(dx, dz), Math.min(EDGE_CLEAR, far), o.canStand))) {
+      const until = performance.now() + LOOK_MS;
+      /** On with the look for a way round: walk it, or the walk is over here, and the rest of the path goes too. */
+      const lookAbout = () => {
+        const got = lookUntil(about!, until);
+        if (!got) return;
+        about = null;
+        if (got.value) {
+          path.unshift(...got.value);
+          round = got.value.length;
+          return;
+        }
+        halt();
+        o.onBlocked?.();
+      };
+      if (about) return lookAbout();
+      const straight = Math.atan2(dx, dz);
+      const go = (turn: number, by: number) => {
+        if (!(by > 0) || !o.canStand(x + Math.sin(turn) * by, z + Math.cos(turn) * by)) return false;
+        o.move(Math.sin(turn) * by, Math.cos(turn) * by);
+        return true;
+      };
+      const goStraight = () => {
+        if (!go(straight, step)) return false;
         edge = null;
-        o.move(sx, sz);
         if (far - step < 0.02) arrived();
-        return;
-      }
+        return true;
+      };
+      const goAlong = () => edge !== null && go(edge, Math.min(step, far * Math.cos(edge - straight)));
+      if (edge === null && goStraight()) return;
       if (far < nearest - NEARER_BY) {
         nearest = far;
         since = 0;
-      } else since += Math.min(dt, 0.1);
-      const straight = Math.atan2(dx, dz);
-      const slid = since < NEARER_WITHIN ? edgeTurn(x, z, straight, far, step, edge, o.canStand) : null;
-      if (slid !== null) {
-        const by = Math.min(step, far * Math.cos(slid - straight));
-        const ex = Math.sin(slid) * by;
-        const ez = Math.cos(slid) * by;
-        if (o.canStand(x + ex, z + ez)) {
-          edge = slid;
-          o.move(ex, ez);
-          return;
+      } else if (!along) since += Math.min(dt, 0.1);
+      if (since < NEARER_WITHIN) {
+        // The heading they slide on is looked for in every frame. Where that takes more than one frame's time, they go
+        // on by the last one meanwhile, and for a moment after; with none that is free, they stand until it is found.
+        rest -= dt;
+        const by = edge === null ? 0 : Math.min(step, far * Math.cos(edge - straight));
+        const free = by > 0 && o.canStand(x + Math.sin(edge!) * by, z + Math.cos(edge!) * by);
+        if (along && !free && hypot(along.x - x, along.z - z) > 0.05) along = null;
+        if (!along && (!free || rest <= 0)) along = { x, z, look: slideLook(x, z, straight, far, step, edge, o.canStand), long: false };
+        if (along) {
+          const got = lookUntil(along.look, until);
+          if (!got) along.long = true;
+          else {
+            rest = along.long ? EDGE_REST : 0;
+            const here = hypot(along.x - x, along.z - z) <= 0.05;
+            along = null;
+            if (got.value === straight && goStraight()) return;
+            if (got.value !== null) edge = got.value === straight ? edge : got.value;
+            else if (here) edge = null;
+          }
         }
+        if (goAlong() || along) return;
       }
       // No nearer this way. What the kit led them round by is dropped, and one more look is made from here.
       path.splice(0, round);
       round = 0;
       afresh();
       const [goalX, goalZ] = path[0]!;
-      const way = looks++ < ROUND_LOOKS ? wayRound(x, z, goalX, goalZ, o.canStand) : null;
-      if (way) {
-        path.unshift(...way);
-        round = way.length;
-        return;
-      }
-      // There is none: the walk is over here, and the rest of the path goes too.
+      about = looks++ < ROUND_LOOKS ? roundLook(x, z, goalX, goalZ, o.canStand) : null;
+      if (about) return lookAbout();
       halt();
       o.onBlocked?.();
     },

@@ -6,7 +6,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **A tapped walk goes along an edge and doesn't stick to it** (`createStroll`). Tap a door or the floor past a corner, a pillar or a table, and you slide along
   it as with the keys, or go round it where the way is short. The line on the floor shows that way. Where there is none, the walk ends and its marks go. It
-  never turns into a doorway you are only passing. A headset's step slides the same way (`stepAlong`). A world that uses `createStroll` gets it by itself.
+  never turns into a doorway you are only passing, and never holds a frame to look. A headset's step slides the same way (`stepAlong`). A world that uses `createStroll` gets it by itself.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createStepPace, createStroll, dotsBetween, DOUBLE_TAP, FACE_RATE, PATH_MOST, reachOf, RUN, stepAlong, TAP_REACH, TOP_SPEED, WALK_SPEED, wayRound } from "../src/stroll.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createStepPace, createStroll, dotsBetween, DOUBLE_TAP, FACE_RATE, LOOK_MS, PATH_MOST, reachOf, RUN, STEP_LOOK_MS, stepAlong, TAP_REACH, TOP_SPEED, WALK_SPEED, wayRound } from "../src/stroll.js";
 import { RUN_FACTOR, WALK_SPEED as HEADSET_WALK } from "../src/actions.js";
 import { SPRINT } from "../src/fps.js";
 import { CROUCH_PACE } from "../src/crouch.js";
@@ -595,5 +595,80 @@ describe("an edge in the way of a tapped walk", () => {
   it("finds no way to a spot nobody may stand on, and none that is long", () => {
     expect(wayRound(0, 2.3, 0, 3, (x, z) => Math.abs(x) > 1 || Math.abs(z - 3) > 0.6)).toBeNull();
     expect(wayRound(0, 2.3, 0, 6, (x, z) => Math.abs(x) > 30 || Math.abs(z - 3) > 0.6)).toBeNull();
+  });
+});
+
+describe("on ground where every look costs", () => {
+  /** A clock that runs only while the floor is asked about: `cost` ms for each spot, as in a world with much sculpted ground. */
+  const dear = (cost: number, floor: (x: number, z: number) => boolean) => {
+    const it = { t: 0, may: (x: number, z: number) => ((it.t += cost), floor(x, z)) };
+    vi.spyOn(performance, "now").mockImplementation(() => it.t);
+    return it;
+  };
+  afterEach(() => vi.restoreAllMocks());
+  // A wall ahead with an end to go round, and one that runs on past any reach.
+  const pillar = (x: number, z: number) => Math.abs(x - 0.2) > 1.6 || Math.abs(z - 3) > 0.6;
+  const wall = (_x: number, z: number) => z < 2;
+  const walk = (cost: number, floor: typeof pillar, to: [number, number]) => {
+    const ground = dear(cost, floor);
+    const at: [number, number] = [0, 0];
+    let blocked = 0;
+    const stroll = createStroll({ where: () => [at[0], at[1]], canStand: ground.may, move: (dx, dz) => ((at[0] += dx), (at[1] += dz)), now: () => 0, onBlocked: () => blocked++ });
+    stroll.to(...to);
+    let worst = 0;
+    let frames = 0;
+    for (; stroll.going && frames < 2000; frames++) {
+      const began = ground.t;
+      stroll.update(1 / 60);
+      expect(floor(at[0], at[1])).toBe(true);
+      worst = Math.max(worst, ground.t - began);
+    }
+    return { at, blocked, worst, frames, stroll };
+  };
+
+  it("never holds a frame for long, and still finds the same way round a little later", () => {
+    const free = walk(0, pillar, [0, 6]);
+    expect(free.at).toEqual([expect.closeTo(0, 1), expect.closeTo(6, 1)]);
+    for (const cost of [0.05, 0.2, 0.7]) {
+      const got = walk(cost, pillar, [0, 6]);
+      expect(got.at, String(cost)).toEqual([expect.closeTo(0, 1), expect.closeTo(6, 1)]);
+      // The looking's own time, the spot it ran out on, and the two asked about to take the step itself.
+      expect(got.worst, String(cost)).toBeLessThanOrEqual(LOOK_MS + 3 * cost + 1e-6);
+      expect(got.frames).toBeLessThan(free.frames + 240);
+    }
+  });
+
+  it("starts at once, whatever a look costs, and stops at the edge where there is no way", () => {
+    const got = walk(0.7, wall, [0, 6]);
+    expect(got.at[1]).toBeCloseTo(2, 1);
+    expect(got.blocked).toBe(1);
+    const ground = dear(0.7, wall);
+    const at: [number, number] = [0, 0];
+    let ms = 0;
+    const stroll = createStroll({ where: () => [at[0], at[1]], canStand: ground.may, move: (dx, dz) => ((at[0] += dx), (at[1] += dz)), now: () => ms });
+    stroll.to(0, 6);
+    stroll.update(1 / 60);
+    expect(at[1]).toBeCloseTo(WALK_SPEED / 60, 5);
+    // Pressed elsewhere while it looks: they go there in the very next frame.
+    for (let i = 0; i < 200 && at[1] < 1.95; i++) stroll.update(1 / 60);
+    for (let i = 0; i < 3; i++) stroll.update(1 / 60);
+    const [x, z] = at;
+    ms = 5000;
+    stroll.to(0, -3);
+    stroll.update(1 / 60);
+    expect([at[0] - x, at[1] - z]).toEqual([expect.closeTo(0, 2), expect.closeTo(-WALK_SPEED / 60, 2)]);
+  });
+
+  it("a headset's step slides where there is time for it, and otherwise ends at the edge as it always did", () => {
+    const corner = (x: number, z: number) => x > 1 || z < 2;
+    const cheap = dear(0.001, corner);
+    const [x, z] = stepAlong(0, 0, 2.5, 4, cheap.may);
+    expect(Math.hypot(2.5 - x, 4 - z)).toBeLessThan(1);
+    const ground = dear(0.2, corner);
+    const [ex, ez] = stepAlong(0, 0, 2.5, 4, ground.may);
+    expect(corner(ex, ez)).toBe(true);
+    expect(ez).toBeGreaterThan(1.8);
+    // The straight part asks about each 10 cm of it, as ever; the looking has its own two milliseconds.
+    expect(ground.t).toBeLessThanOrEqual(Math.ceil(Math.hypot(ex, ez) / 0.1) * 0.2 + STEP_LOOK_MS + 3 * 0.2);
   });
 });

@@ -3708,9 +3708,14 @@ if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
   that way. With none, the walk is over there: the marks go, `onBlocked` is
   called, and the rest of the path is dropped. A doorway in a wall they are
   only passing isn't walked into. Nothing to wire: it is in `createStroll`.
+  It never holds a frame: it looks for 4 ms of one at most and goes on in the
+  next, so on ground where your `canStand` is dear (much of it sculpted) they
+  stand at an edge for a moment instead.
 - **A headset's step does the same**, if you use `stepAlong(fromX, fromZ,
   toX, toZ, canStand)`: it says where a step lands, there or as near as
   sliding brings them, never further than the step is long.
+  It looks for a way along an edge for 2 ms in all, and where that isn't
+  enough the step ends at the edge.
 - **They face the way they walk.** The view turns to look along the stretch
   being walked, no faster than `FACE_RATE` (a little under half a turn a
   second), and settles there. So a press ahead is a press where they are
