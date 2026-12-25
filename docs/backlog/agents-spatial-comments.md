@@ -75,6 +75,11 @@ How, set by the orchestrator the same day; BitAgents writes the contract:
 - The kit's Speak key in the card, once it exists ([one-vr-keyboard](one-vr-keyboard.md)).
 - A Godot world's row.
 
+**In the Forge, 2026-12-24:** the panel in Comments is built on the kit's `createCommentChoice` and opens with the Forge's release 31, once the helpers on
+both computers are switched on. Tried with a made-up BitLogin and a made-up computer: not allowed,
+allowed, no computers, a computer that is off, a session that is gone, too many at once, and a comment with a drawing. Not tried with a real computer or on a
+Quest. Later: the agent's answer at the spot, and sending one comment to a second session.
+
 ## A full store (2026-12-24)
 
 Found live in the Forge: in a browser whose store for the site is full, a comment can't be saved, and the person learned it

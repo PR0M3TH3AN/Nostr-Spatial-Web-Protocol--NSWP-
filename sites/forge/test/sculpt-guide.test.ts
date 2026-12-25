@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { brushes, SculptGuide, StrokeFigures, told } from "../src/sculpt-guide.js";
-import { sculptReport } from "../src/sculpt-report.js";
+import { besideTarn, brushes, crowd, SculptGuide, StrokeFigures, tarn, told } from "../src/sculpt-guide.js";
+import { crowdedReport, sculptReport } from "../src/sculpt-report.js";
 import { StrokeClock } from "../src/stroke-clock.js";
 
 /** A hand at the table, 20 ms a frame. */
@@ -129,4 +129,35 @@ it("sends the figures and what they ran in, and nothing of the map", () => {
   expect(made).toMatchObject({ v: 7, synthetic: false, load: null, hz: 72, refreshSource: "session", small: { strokes: 1 }, large: { strokes: 0, radius: null } });
   const none = w.figures.group(true);
   expect(sculptReport({ ran, load, session: "xr", hz: null, small: none, large: none }, "c59d5a9d".repeat(4))).toBeUndefined();
+});
+
+it("keeps each place's lines apart on the crowded map, and one made with another brush out of them", () => {
+  const clock = new StrokeClock(), figures = new StrokeFigures(clock);
+  let now = 1000, id = 0;
+  const line = (place: string, radiusM: number) => {
+    clock.begin(now);
+    for (let i = 0; i < 60; i++) figures.read({ now: now += 20, drawing: true, radiusM, place });
+    clock.release(++id, now);
+    figures.read({ now: now += 20, drawing: false, radiusM, place });
+  };
+  line("heapSmall", 4.5); line("heapSmall", 25); line("between", 25); line("heapLarge", 25); line("riverLarge", 25); line("riverLarge", 25);
+  const groups = [figures.group(false, "heapSmall"), figures.group(true, "heapLarge"), figures.group(true, "riverLarge")] as const;
+  expect(groups.map((g) => [g.strokes, g.radius])).toEqual([[1, 45], [1, 250], [2, 250]]);
+  const ran = { browser: "quest-browser", device: "quest_3s" } as never, [heapSmall, heapLarge, riverLarge] = groups, about = { ran, load: null, session: "xr" as const, hz: 72 };
+  const made = crowdedReport({ ...about, heapSmall, heapLarge, riverLarge }, "c59d5a9d".repeat(4))!;
+  // What BitPulse checks for this kind: every field always there.
+  expect(Object.keys(made)).toEqual(["v", "project", "synthetic", "nonce", "ran", "load", "session", "build", "hz", "refreshSource", "map", "heapSmall", "heapLarge", "riverLarge", "felt"]);
+  expect([made.v, made.map, made.felt]).toEqual([13, "crowded-1", null]);
+  const none = figures.group(true, "nowhere");
+  expect(crowdedReport({ ...about, heapSmall: none, heapLarge: none, riverLarge: none }, "c59d5a9d".repeat(4))).toBeUndefined();
+});
+
+it("says how the crowded map compares, only where both were measured, and keeps every sentence short", () => {
+  const g = (behindMs: [number, number] | null, finishMs: [number, number] | null) => ({ strokes: 3, radius: 45, lowestRate: null, longestHeld: null, longestAfter: null, behindMs, finishMs });
+  expect(besideTarn(g([40, 90], [200, 300]), g([60, 90], [500, 900]))).toBe("Close up, crowded beside Lantern Tarn: behind your hand 1.5 times, finished after 2.5 times as long. Up to 2 is fine.");
+  expect(besideTarn(g([40, 90], null), g([60, 90], [500, 900]))).toBe("Close up, crowded beside Lantern Tarn: behind your hand 1.5 times as long. Up to 2 is fine.");
+  expect(besideTarn(g(null, null), g([60, 90], [500, 900]))).toBeUndefined();
+  for (const { places } of [tarn, crowd]) for (const p of places) for (const text of [p.ask, p.help, p.next]) expect(text.length, text).toBeLessThan(110);
+  // The pieces of the ground change size near these views.
+  for (const { at } of crowd.places) for (const [from, to] of [[0.0025, 0.00275], [0.005, 0.0055]]) expect(at!.scale < from! || at!.scale > to!).toBe(true);
 });

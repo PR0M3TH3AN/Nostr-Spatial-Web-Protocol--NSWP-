@@ -1173,6 +1173,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
   section = "comments";
   f.pen.sends.ask = (then) => askWorldSigner(c, { presenting: () => f.inXR })("messages", "lay this ready for your agents", then);
+  f.pen.straight.controls = c;
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
     () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
     () => c.run("messages-setup"));

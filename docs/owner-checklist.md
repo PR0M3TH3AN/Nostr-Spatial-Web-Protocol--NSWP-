@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-24, 12:42 UTC. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-25, 03:05 UTC. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -181,6 +181,13 @@ You never type an address on the Quest: each step names the menu or button.
   a small update of its own; from then on sellers get 92% of the price, and the seller's form says so. Not live yet.
 - [x] **10. Seven early orders of 100 sats: your own tests, or real buyers?** Answered on 2026-12-24: most likely your tests. The matter is
   closed, the records are kept, and nothing is sent back.
+
+- [x] **11. The buying and tipping mockup:** yes, on 2026-12-24 ("Yes to all"), as the direction to build in. You can still change things, and you try it
+  by hand in VR with pretend sats before any real sale.
+- [x] **12. Comments from the Forge to your agent sessions:** yes, on both computers, on 2026-12-24. The laptop first, on the morning of 25 December; the
+  desktop follows if that goes well.
+- [ ] **13. Start the session for AdZap** at the computer: the app can't start it from your phone. In the desktop app, a new session in the folder
+  AdZap, with the one line the orchestrator gave you.
 
 ## Not ready yet, nothing to do
 

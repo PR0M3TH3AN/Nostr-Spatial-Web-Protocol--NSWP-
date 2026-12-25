@@ -10,7 +10,7 @@
  */
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
-import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
+import { createPerformanceMonitor, type CommentToolWorld, type PerformanceMonitor } from "nswp-sdk/three";
 import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, SAID_MORE, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
@@ -311,8 +311,9 @@ export interface WorldConfig {
   manualMusic?: boolean;
   /** Disable public and private room presence, including joins carried through doors. */
   roomPresence?: boolean;
-  /** False for a world with comments of its own: no "Comment to an agent" from the kit (comment-tool.ts). */
-  comments?: false;
+  /** False for a world with comments of its own: no "Comment to an agent" from the kit (comment-tool.ts).
+   * Otherwise what the kit's card is told of this site. */
+  comments?: false | CommentToolWorld;
   /**
    * Whether leaving the page now would cost the visitor something they made. Left out: while a round is played
    * (`setPlaying`). For a place that is worked in, not played: then `playing` only holds the keys.
@@ -3241,7 +3242,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     hud,
     onState: (x) => (state.xr = x),
     onFaced: (degrees) => void (facedBy = degrees),
-    ...(cfg.comments === false ? { comments: false as const } : {}),
+    ...(cfg.comments === undefined ? {} : { comments: cfg.comments }),
     ...(backToHeadset ? { arrived: { title: cfg.title } } : {}),
     onOffer: (showing) => {
       offered = showing;

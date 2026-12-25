@@ -1,14 +1,16 @@
 # NSWP-19: Spatial comments
 
-**Status:** Implemented, in part. The form, its reader and the sender are built in the reference library and kit · **Kinds:** none of NSWP's own; Nostr's 14, 13 and 1059 · **Vectors:** [`spatial-comments`](../vectors/spatial-comments.json) · **Code:** core [`spatial-comment.ts`](../packages/core/src/spatial-comment.ts) and [`comment-message.ts`](../packages/core/src/comment-message.ts); SDK [`spatial-comment.ts`](../packages/sdk/src/spatial-comment.ts)
+**Status:** Implemented, in part. The form, its reader and the sender are built in the reference library and kit · **Kinds:** none of NSWP's own; Nostr's 14, 13 and 1059 · **Vectors:** [`spatial-comments`](../vectors/spatial-comments.json) · **Code:** core [`spatial-comment.ts`](../packages/core/src/spatial-comment.ts), [`comment-to-session.ts`](../packages/core/src/comment-to-session.ts) and [`comment-message.ts`](../packages/core/src/comment-message.ts); SDK [`spatial-comment.ts`](../packages/sdk/src/spatial-comment.ts) and [`comment-choice.ts`](../packages/sdk/src/comment-choice.ts)
 
 A visitor points at a spot in a world, or draws lines, says a few words, and sends them to an agent of theirs. This
 is what the comment looks like, and how it gets from the world to the visitor's client.
 
 ## Two rules
 
-1. **A world only lays a comment ready.** The words go to an agent by the visitor's own press in their client, and
-   never by themselves. A comment is data: it carries no command, no conversation, no model and no permission.
+1. **A world never sends to an agent by itself.** It lays a comment ready, and the visitor sends it by a press in their
+   client. Or, where the visitor said yes to that world, it asks their signer to send it ("Straight to a session").
+   Then the world shows who gets it, and asks only at their press. A comment is data: it carries no command, no
+   conversation, no model and no permission.
 2. **What is sent is what was shown.** A client shows the whole comment before that press, as text and never as
    markup. A comment can't change after it was shown: of two with one `id`, the first stays and the second is
    dropped. So a world gives a changed comment a new `id`.
@@ -60,7 +62,7 @@ Every point is three whole numbers of millimetres, y up, right-handed, none furt
 doesn't know are dropped. From names and words it takes out every character that is never drawn or that reorders the
 others, since an agent would read what the visitor can't see. Over 500 characters is refused, never cut.
 
-## Two ways across
+## Three ways across
 
 ### In a client's frame
 
@@ -98,6 +100,43 @@ for more"; [NSWP-14](14-people-and-messages.md)).
 A reader puts together only parts written by the visitor themself, to that address and no other, all there, and
 fitting their hash. `site` is then only what the comment says of itself, and a client words it so. Every client keeps
 messages to the comments' address out of its conversations.
+
+### Straight to a session, by the visitor's signer
+
+Where the visitor's signer offers it, a world at its own address asks it to send the comment to one of the visitor's own
+agent sessions. The signer decides which worlds may ask. It seals and sends the comment itself, and no page of theirs has
+to be open. `state` ([NSWP-10](10-identity.md), "Signing from a world") carries `agents: true` where these can be asked:
+an account is signed in, not a guest.
+
+| Ask | Answer |
+|---|---|
+| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed }] }] }` |
+| `{ t: "agentsAllow", id }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
+| `{ t: "agentsSend", id, to, comment, points? }` | `{ t: "agents-sent", id, comment: { id, step, again? } }` |
+| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again? }] }` |
+
+`{ t: "agents-changed" }` comes by itself when the list or a comment's step has changed: the world asks again.
+
+- **What a world learns** is names, what each session is doing (`working`, `idle` or `waiting`), and times in seconds.
+  Never a key, a relay or a word of a chat. A session's `id` is a handle the signer makes for that one site.
+- **`agentsAllow` goes only from the visitor's press,** since the signer may need to open its page. In a headset that
+  shows no windows a world doesn't send it. It sends `agents`, and where that is refused with `not-allowed` it says that
+  the yes can be given on their phone.
+- **A comment's id belongs to the comment, not to the press.** Pressed again, the world sends the same comment with the
+  same `id`, and it never arrives twice. Only where the step is `unsure`, and the visitor looked and didn't find it, does
+  a press send it with a new `id`.
+- `comment` is at most 22,000 bytes as written. A larger drawing loses points as above, and `points` says how many it had.
+
+| `step` | |
+|---|---|
+| `sent` | A relay has it, and the computer hasn't answered. One that is off gets it when it is back on, within seven days |
+| `waiting` | The computer holds it until the session takes something |
+| `given` | The session has it |
+| `unsure` | It may have arrived. Also any step a world doesn't know |
+| `unreached`, `old`, `gone`, `late`, `limited`, `field` | Nothing went, and nothing will by itself: no relay was reached, the computer's program is too old, the session is gone, it came too late, too many at once, or it can't be taken |
+
+Refused with `why`: `not-allowed` (the visitor hasn't said yes to this site), `unread` (it couldn't be looked up now, which
+is never a no), `no-session`, `unreadable`, `slow`. No answer is never read as not sent.
 
 ## What an agent reads
 

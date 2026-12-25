@@ -338,7 +338,7 @@ export class Wrist {
     const f = this.f;
     if (f.exploring) return id === "fg-explore";
     if (id === "fg-explore")
-      return this.root || (f.panel === "comments" && !f.pen.finishing && f.pen.reviews.page !== "send");
+      return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
     if (id === "forge-delete") return !this.focused;

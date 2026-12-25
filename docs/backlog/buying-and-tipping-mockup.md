@@ -35,4 +35,7 @@ reading distance are tried on a Quest. It begins once the owner has seen the fir
   door opens it yet.** That step was left lying. It is taken up again: the door's title and the door card open it
   ([door-title-and-world-details](door-title-and-world-details.md)).
 
-**State (2026-12-24):** briefed.
+**State (2026-12-24, 22:02): the owner said yes** ("Yes to all"), as the direction to build in; details may still change. The second step, the room in
+the playground, comes after the smoother arrivals. BitRoad writes down which app draws which screen, with which words. A next version with small mends and the same
+design was tried in a browser on phone, computer and VR (2,312 screens); two things go back to BitRoad: a label too long on a phone, and the thing in
+the hand covering a key in VR.
