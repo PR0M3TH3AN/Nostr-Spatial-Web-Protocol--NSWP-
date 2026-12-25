@@ -83,9 +83,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
   BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
-- **113. The Forge's sculpting test, now with a guide** (four minutes, in BitBrowser; live since 2026-12-23, Forge eb8cd487): My
-  Worlds → Performance tests → "Sculpting · Lantern Tarn". It says each step, shows the brush's size, and lights up what you
-  raised. The speed test is done in both browsers. See 113 below.
+- **113. The Forge's sculpting test, now with a crowded map after it** (about six minutes, in BitBrowser; live since 2026-12-25, Forge
+  3da55e8d): My Worlds → Performance tests → **Sculpting · Lantern Tarn and a crowded map**. The speed test is done in both browsers.
+  See 113 below.
 - **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21): sculpt over
   Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows only when you reach for a
   menu panel or the keyboard. Nothing to type. See 111 below.
@@ -117,8 +117,12 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   bunker, and say whether the picture stands still as its walls come into view. See 149 below.
 - **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
   cave, and look into the jungle at Palm Bay. See 150 below.
-- **151. A comment from VR straight to an agent** (four minutes; once the Forge shows it): first, on your phone, open BitLogin,
-  **Sites you allowed**, once. Then in the Forge, say a comment and press **Send to: …**. See 151 below.
+- **151. A comment from the Forge straight to an agent** (four minutes; live since 2026-12-25, Forge 3da55e8d): once at a desk, then in
+  VR. See 151 below.
+- **153. The Forge: watch a house go up** (about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d): whether the
+  picture holds while something is built beside you. See 153 below.
+- **154. The Forge: what the sun's shadows cost** (about five minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d): it runs by
+  itself. See 154 below.
 - **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -2378,7 +2382,7 @@ part stands alone; do the ones you have time for and say which you skipped.
 **Say:** for each part, whether it worked, and the exact words of any message you didn't expect. Photos of the picker
 in Grid and Large help.
 
-## 113. Setting the Forge's Quest target (the speed test is done; the sculpting test in BitBrowser, live since 2026-12-23)
+## 113. Setting the Forge's Quest target (the speed test is done; the sculpting test in BitBrowser, with a crowded map since 2026-12-25)
 
 **Why:** you asked for a laptop target that puts the Quest near 72 frames a second. These runs are the Quest's half.
 
@@ -2399,7 +2403,8 @@ What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitb
 **Part A is done in BitBrowser too, on 2026-12-23.** You want tests in BitBrowser only ("Only BitBrowser"), so nothing more is asked in
 the Quest's own browser. **Still wanted: part B, in BitBrowser.** You wrote on 2026-12-23: "I could not complete the lantern terrain
 sculpt test because i could not tell in the test how large the brush size is and i did not see any changes happening to the
-landacapes terrain at any size." The test is new since then, live in Forge eb8cd487. Both parts send their result by themselves.
+landacapes terrain at any size." The test is new since then, and since Forge 3da55e8d a second, crowded map follows. Both parts send their
+result by themselves, if sharing is on.
 
 **A. Bellwater (about four minutes; done)**
 
@@ -2412,18 +2417,24 @@ What it sends: the build, the headset, the refresh rate, and for each view the f
 form also the browser with its version, and the day. No name, key or position. BitPulse keeps it for 167 hours; as with
 any website, the server sees your internet address.
 
-**B. Sculpting (about four minutes, in BitBrowser)**
+**B. Sculpting (about six minutes, a guess, in BitBrowser)**
 
-1. On your wrist choose **My Worlds → Performance tests → Sculpting · Lantern Tarn**. The map opens, and a line says what to do.
-2. **Close up:** hold the trigger and draw three lines on the ground, each about a hand long.
+Before it: take the Quest off the charger, close BitBrowser completely and open it again.
+
+1. On your wrist choose **My Worlds → Performance tests → Sculpting · Lantern Tarn and a crowded map**. The first map opens, and a line says
+   what to do.
+2. **Close up:** point at the map first, then hold the trigger and draw. Three lines on the ground, each about a hand long. A press beside
+   the map draws nothing.
    - **Right:** it says how large the brush is, a green light follows the ground you raised, and it counts your lines.
    - **Wrong:** nothing rises, no light, or the count stays where it is.
 3. **The whole map:** it goes there by itself, with a wider brush. Draw three lines again.
-4. It asks how the ground followed your hand: **instant**, **a beat behind** or **laggy**. Press one.
+4. **The crowded map** opens by itself: three lines each at three places. If one map is enough, press **Stop here** on your wrist: what
+   you've drawn counts.
+5. It asks how the ground followed your hand: **instant**, **a beat behind** or **laggy**. Press one.
    - **Right:** it says that it's done and that the result was sent.
 
 **Say:** your one word, because the result doesn't hold it yet; whether each step was clear; whether the green light was easy to
-see and stayed with your hand; and whether anything stuttered, went grey or reloaded.
+see and stayed with your hand; whether the crowded map felt slower than the first; and whether anything stuttered, went grey or reloaded.
 
 ## 114. The Agents menu in VR (ten minutes; live since 2026-12-21, BitPortal 3042d5e on kit 0.171.0)
 
@@ -2996,20 +3007,53 @@ Three things you asked for on 24 December. Nobody has tried them on a Quest yet.
 **Say:** whether the pond's shape was the one you drew, whether anything in the cave moved that you didn't touch, and whether the wood is now
 dark enough, or too dark to see where you go.
 
-## 151. A comment from VR straight to an agent (four minutes; once the Forge shows it)
+## 151. A comment from the Forge straight to an agent (four minutes; live since 2026-12-25, Forge 3da55e8d)
 
 You asked: "Should i not be able to select the session i want to send it to?", and "The comment should not need browsers to be
 logged in." Now the comment goes straight to the chat you choose, with no agents page open. It has been tried with a made-up BitLogin, not
-with a real computer and not on a Quest.
+with a real computer and not on a Quest. The orchestrator sends you the words to write.
 
-**Once, before you put the headset on:** on your phone, open BitLogin, then **Sites you allowed**, so that it knows your computer. If
-**Forge** is there with a switch for comments to your agents, leave it off for step 1.
+**At a desk first,** where BitLogin's question is easiest:
 
-1. In the Forge, in VR, make a comment and press the button that sends it.
-   - **Right:** the card says "Allow Forge on your phone, under Sites you allowed. Then press again." Nothing opens, and you stay in VR.
-2. On the phone, turn it on. In VR, press again.
-   - **Right:** the button now reads **Send to: …** with the session you used last. Beside it you can choose another.
-3. Press it. **Right:** a line says "On its way to …", then "Sent to …" or "Waiting its turn in …", and the pin goes once the session has it.
-4. Look at that chat. **Right:** the comment is there once.
+1. Open the Forge, signed in, and press **Comments**. Click a spot on the ground, write the comment and press Enter.
+2. Press **Send to an agent**. BitLogin asks you once if the Forge may do this.
+3. The button then reads **Send to: …** with a session's name, or **Choose who gets it**. Choose the session, there or under **Another agent**,
+   and press **Send to: …**.
+   - **Right:** a line says "On its way to …", then "Sent to …" or "Waiting its turn in …". In that chat the comment stands once.
+   - **Wrong:** any other sentence. Say its words, and don't press again.
 
-**Say:** whether the right session stood first, and how long it took from the press to the chat.
+**Then in VR:**
+
+1. Choose **Comments** on your wrist, point at a spot, hold **A**, say the comment and let go.
+2. A line says who **B** sends it to. If that's the right session, press **B**; if not, choose another on your wrist under **Another agent**.
+   - If it says to allow the Forge on your phone: do that in BitLogin under **Sites you allowed**, then press again. Nothing went before.
+   - **Right:** the same as at the desk, and you stay in VR.
+
+**Say:** whether you could read the session's name without leaning in, whether **B** did what the line said, and how long it took to the chat.
+
+## 153. The Forge: watch a house go up (about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d)
+
+**Why:** you want agents to build in the world you are standing in. This shows whether the Quest holds its picture while that happens. No agent
+builds yet: the page does it by itself, in Bellwater, and never in a world of yours. Not tried on a Quest.
+
+1. Off the charger; close BitBrowser completely and open it again. In the Forge, press **VR**.
+2. On your wrist: **My Worlds → Performance tests → Watch a house go up · Bellwater**. Press **Start**.
+3. Stand still and watch. Three times, 20 seconds with nothing and 20 with a house going up piece by piece.
+   - **Right:** each piece shows see-through first. Nothing lands within a metre of you or closes you in. At the end one line says whether the
+     picture held.
+   - **Wrong:** the picture stands still or jumps as a piece appears.
+
+**Say:** whether you felt a stutter, whatever the line says, and whether you'd like to be standing there while an agent builds.
+
+## 154. The Forge: what the sun's shadows cost (about five minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d)
+
+**Why:** you said: "Switch them on in a new test when it's ready for me to run a test on the Quest." In a headset the sun's shadows start
+switched off, because nobody knows yet what they cost there.
+
+1. Off the charger; close BitBrowser completely and open it again. In the Forge, press **VR**.
+2. On your wrist: **My Worlds → Performance tests → Sun shadows · BitBrowser only**.
+3. Look around if you like, and press nothing. It visits three places by itself and switches the shadows on and off. You see them best in
+   the last one, where the sky is clear. Your own setting comes back afterwards.
+   - **Right:** at the end it says what the shadows cost at each place.
+
+**Say:** whether you like how they look, and whether you felt a jump when they came on.
