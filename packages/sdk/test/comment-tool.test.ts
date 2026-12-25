@@ -1169,6 +1169,21 @@ describe("straight to a session of theirs", () => {
       expect(t.c.chosen).not.toHaveProperty("starts");
     });
 
+    it("takes leave to build with the first comment, in one press", async () => {
+      const l = lineOf(withStart([1, "Forge", 9]));
+      const calls: unknown[][] = [];
+      const line = { ...l.line, send: async (...args: Parameters<CommentSessionsLine["send"]>) => (calls.push(args), { id: args[1].id, step: "sent" as const, build: true }) };
+      const c = createCommentChoice({ line: () => line, who: () => "a" });
+      await c.look();
+      c.choose(handle(90));
+      const one = comment();
+      const build = { v: 1 as const, page: "a".repeat(64), relays: ["wss://relay.example.org"], seat: "b".repeat(32), place: { x: 1, z: 2 }, world: "Bellwater", until: NOW + 60 };
+      expect(await c.send(one, build)).toEqual({ went: true, step: "sent", said: COMMENT_CHOICE_SAYS.starting, build: true });
+      expect(calls).toEqual([[handle(90), one, build]]);
+      expect(c.chosen).toBeNull();
+      c.dispose();
+    });
+
     it("whoever they chose meanwhile stays", async () => {
       const l = lineOf(withStart([1, "Forge", 9]));
       const t = choiceOf(l);

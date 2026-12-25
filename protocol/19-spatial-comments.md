@@ -128,7 +128,8 @@ an account is signed in, not a guest.
     after `agents-changed`: until then it is left out, also after `given`. Every later comment goes `to` that handle.
   - It never waits for a computer that is off: the step is then `unreached`, or `late` where it came too late to start one, or
     `limited` where too many were started. `unsure` where nobody can tell whether one started.
-  - Leave to build (below) comes after `session` is known: a new `id`, with `of` naming the comment that started it.
+  - Leave to build (below) can go with that first comment, so one press does both, on a button that says both. It then has no
+    `of`. Where the answer's `build` is `false`, the leave goes `to` the handle in `session`, as to any other session.
 - **`agentsAllow` goes only from the visitor's press,** since the signer may need to open its page. In a headset that
   shows no windows a world doesn't send it. It sends `agents`, and where that is refused with `not-allowed` it says that
   the yes can be given on their phone.

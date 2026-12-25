@@ -1366,7 +1366,8 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
 - `starts` holds the new sessions their computers can start, a row each, apart from `targets`: show them only where a person would
   want one, as where they can build. `choose` one and `send` as with any other. After that nobody is chosen until the new session
   stands in the list, and then that is; keep asking `standing` after `onChange`. Keep `starts: true` in what you write down of
-  the comment, and give it to `commentStandingSaid`, whose sentences are others then. The kit's own card shows none of them.
+  the comment, and give it to `commentStandingSaid`, whose sentences are others then. Leave to build can go with that first comment, from one press on a button that says both,
+  like "Send, and let Claude build here". The kit's own card shows none of them.
 - `send(comment, build)` gives the session leave to build in your world along with the comment
   ([NSWP-19](../protocol/19-spatial-comments.md), "Leave to build"). **Call it so only from the person's own press for that**, on
   a button that says it: neither the kit nor BitLogin can see the press, so your world has to hold it, best with a test. With a
