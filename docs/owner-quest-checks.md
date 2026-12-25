@@ -103,6 +103,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
 - **145. The guide's answers light up under your hand** (one minute; live since kit 0.181.0): in the Tour, talk to
   the guide and point at the answers. See 145 below.
+- **157. The names of far doors** (one minute; once a kit release and BitPortal have it): arrive in Cyberspace and read the names of the nearest
+  doors without walking. See 157 below.
 - **143. A comment from a world to your agents** (three minutes; live since kit 0.181.0): mark a spot in the Gallery, say what it is about, send
   it, and find it waiting in BitAgents. See 143 below.
 - **147. The Forge: say a comment, and send it to an agent** (four minutes; live since 2026-12-24, Forge d290ada8): hold A or X, say what
@@ -2909,6 +2911,20 @@ it after that, with BitPortal's own next release. Tried only on a computer so fa
    - **Right:** that one is said. A press just beside an answer says nothing: an answer can't be taken back.
 
 **Say:** whether you still had to look for a button anywhere, and where.
+
+## 157. The names of far doors (one minute; once a kit release and BitPortal have it)
+
+From where you arrive in Cyberspace, a door's sign was too small to read. Now the nearest doors show their name alone, large. Tried only on a
+computer so far.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, enter VR, and go through the Cyberspace door.
+
+1. Stand where you arrive and look at the nearest doors.
+   - **Right:** you can read two or three names without leaning forward, and none covers another.
+2. Walk slowly up to one of them.
+   - **Right:** the name shrinks smoothly, and from about five steps off the whole sign with its address is there. Nothing jumps.
+
+**Say:** whether the names were easy to read with both eyes, and whether anything jumped or flickered on the way.
 
 ## 146. A door opens right after you arrive (one minute; live since 2026-12-24, kit 0.181.0)
 

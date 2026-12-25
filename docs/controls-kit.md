@@ -907,6 +907,20 @@ scene.add(hall.group);
   `gate.setGlow(colour)`. Every door's light is drawn at 1.8 × its strength
   before 2026-12-07 (`DOOR_GLOW_STRENGTH`, the owner's "Make it stronger"),
   whatever its colour.
+- **Names on far doors** (`farNames`, on unless `false`; `FAR_NAMES` in
+  far-names.ts): a sign's letters are 12 cm tall, a few pixels from across a
+  hall. So from 6 m on, the nearest doors show their name alone in the sign's
+  place, its letters 1.55° in the view however far off they are: about 11 px
+  on an upright phone. Walking up, they shrink to the sign's own size, and the
+  sign with its address is back before a press can go through the door. A name
+  has the room to its neighbours: two lines at most, then letters a fifth
+  smaller, then without its "The", then cut with "…". A door with no room for
+  one keeps its sign; a far sign a name would run into is left out meanwhile.
+  At most three names stand within 45° of each other. It goes by where the
+  visitor stands, never by where they look, and all halls in a scene are
+  reckoned together. The names are labels in the shared atlas: no draw more.
+  `gate.setFarName` is what a hall tells its doorways; the door to the main
+  place keeps its sign.
 - **On a window of water only** (`surface: "water"`), **finer, stronger water over a soft picture** (`PORTAL_SOFT_WATER`): small
   crossing ripples that bend what is seen along their slope, and light
   gathered into thin lines curving round uneven cells, as at the bottom of a
