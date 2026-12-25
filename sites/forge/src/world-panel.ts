@@ -1,3 +1,4 @@
+import { whole } from "./day-names.js";
 import { draggingElevation, elevationRow, watchRelief } from "./elevation-controls.js";
 import type { WorldKit } from "../../shared/world.js";
 
@@ -41,7 +42,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
  .world[data-id=fg-terrain-preview] canvas{width:42%}
  main:has([data-elevation]) .world[data-id=fg-terrain-preview]{position:sticky;bottom:0;background:#293336;box-shadow:0 -4px 8px #16161655}
  main:has([data-elevation]) .world[data-id=fg-terrain-preview] canvas{width:28%}
- .world span{font-size:15px;font-weight:600;min-width:0}
+ .world span{font-size:15px;font-weight:600;min-width:0;text-wrap:balance}
  .world small{display:block;font-size:12px;font-weight:450;opacity:.78;margin-top:5px}
  .world[data-id=fg-details]{flex-direction:column;gap:7px}
  .world[data-id=fg-details] canvas{width:min(100%,192px)}
@@ -58,7 +59,10 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   header.append(brand, heading, close);
   root.append(style, header, main);
   document.body.append(host);
+  // Something that covers it for a frame or two, as the menu does while it closes, doesn't put it away.
+  let back = 0;
   function dismiss() {
+    back = 0;
     host.hidden = true;
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
   }
@@ -70,7 +74,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   };
   let dirty = true,
     previous = "",
-    rows = "";
+    rows = "", waiting = false;
   function render() {
     const section = c.view().sections.find((s) => s.id === "my-worlds");
     if (!section) return;
@@ -99,7 +103,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     host.toggleAttribute("data-door",doorPanel);
     heading.textContent = doorPanel?"Publish a door":"My Worlds";
     main.replaceChildren();
-    text(section.note);
+    if (section.note) text(section.note);
     for (const row of items) {
       if (elevationRow(main,row,c)) continue;
       if (row.kind === "line") {
@@ -176,14 +180,16 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
             thumb.style.objectFit="contain";
           }
           thumb.getContext("2d")?.drawImage(pic, 0, 0, thumb.width, thumb.height);
+          // One of those from before the sign-in that stays behind.
+          if (row.id.startsWith("fg-before-") && row.mark === "close") b.style.opacity = ".5";
           if(row.id==="fg-terrain-preview")watchRelief(thumb,row);
           b.append(thumb);
         }
       }
       if (b.className === "world") {
         const title = document.createElement("span");
-        const split = row.id.startsWith("fg-tile-") ? row.label.lastIndexOf(" · ") : -1;
-        title.textContent = split < 0 ? row.label : row.label.slice(0,split);
+        const split = /^fg-(tile|before)-/.test(row.id) ? row.label.lastIndexOf(" · ") : -1;
+        title.textContent = whole(split < 0 ? row.label : row.label.slice(0,split));
         if(split >= 0) {
           const date = document.createElement("small");
           date.textContent = row.label.slice(split+3);
@@ -241,14 +247,29 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   );
   return {
     dismiss,
+    get shown() { return !host.hidden; },
     open() {
+      waiting = false;
       host.hidden = false;
       workspace.hidden = true;
       previous = "";
       render();
     },
-    update(covered: boolean) {
-      if (covered) host.hidden = true;
+    /** `greeting`: the welcome card lies over it, as when they sign in from here. It is there again afterwards. */
+    update(covered: boolean, greeting = false) {
+      if (covered) {
+        if (!host.hidden) back = performance.now() + 400;
+        host.hidden = true;
+        waiting = false;
+      } else if (back) {
+        if (performance.now() < back) { host.hidden = false; dirty = true; }
+        back = 0;
+      }
+      if (greeting && !host.hidden) {
+        waiting = true;
+        host.hidden = true;
+      }
+      if (waiting && !greeting) this.open();
       update();
       return !host.hidden;
     },

@@ -79,6 +79,12 @@ it("syncs an encrypted lantern across devices and refuses a stale writer",async(
   expect(next.hash).not.toBe(first.hash);
   await expect(quest.studioSave(lantern(),first.id)).rejects.toThrow(/Another draft/);
   expect(await quest.studioRead()).toEqual(next);
+  // A name alone is saved too, sealed like the rest, and the same draft again is not.
+  const named=await laptop.studioSave(model,next.id,"Reading lamp");
+  expect([named.hash,named.name,named.id===next.id]).toEqual([next.hash,"Reading lamp",false]);
+  expect(await quest.studioRead()).toEqual(named);
+  expect([...net.db.values()].every(e=>!e.content.includes("Reading lamp"))).toBe(true);
+  expect((await quest.studioSave(model,named.id,"Reading lamp")).id).toBe(named.id);
 });
 async function doc(seed = 1, previous?: Document): Promise<Document> {
   const recipe = newRecipe(seed);

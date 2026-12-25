@@ -12,6 +12,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   make room now holds for the size BitRelay named then. In less room, for example after a plan has ended, nothing more goes for lack of room, and the page
   says after a save that this version is on your other relays, but not on BitRelay. Agreeing before the account is full covers only versions beyond the usual
   ones; the earlier days are asked about once it is. Where letting versions go hasn't made enough room, it says that, and no longer that the next save takes their place.
+- **Forge: worlds you made before signing in can come along to your account.** My Worlds says how many there are on this device. **Save them to your account…**
+  shows them with name and picture, a press leaves one out, and nothing goes up before you say so. The world that is open keeps its name, and **Save to account** goes
+  on with it. **Not now** leaves a quiet row. What you had stays on the device.
+- **Forge: a save right after opening a world goes through**, also when the world's save before that was just reaching the account.
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.
@@ -29,6 +33,44 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **Forge: a thing made in the Studio has a name.** **What is it called?** stands above the button that publishes. Without a name, that button asks for one first,
+  in a headset with the keyboard. The item, its file and the button carry it, where everything was called "Woodland lantern" before. The name isn't part of the
+  model (`sites/forge/src/studio-names.ts`), so worlds and older drafts open as they did, and a thing already published is renamed, not doubled.
+- **Forge, in a headset: a press just beside the map still draws** (`sites/forge/src/late-press.ts`). The line begins where the ray first lands on the map, if the
+  trigger is still held and went in less than a second before. "Point at the ground to sculpt it" comes only if it never lands. A press that crossed a
+  menu begins nothing, and a sign, a light or a model still needs a press on the map itself. Not yet tried on a Quest.
+- **Forge: Explore puts you in front of what you built last.** A few steps back from it, facing it, on the nearest free ground. If you've built nothing new, you
+  stand where you stood before. It used to refuse where something had been built over that place, and could leave you with your face to a wall. For ten
+  seconds a line says how to walk on the device you have, and on a phone it no longer names keys (`sites/forge/src/arriving.ts`). In a headset you're turned
+  while the picture is dark, and never afterwards. Not yet tried on a Quest.
+- **Forge: signing in after you've built something no longer brings up the welcome card.** It waits for your next visit. The same goes for whoever has worlds
+  from before.
+- **Forge: it asks the browser to keep what you built** (`sites/forge/src/keep-it.ts`). A world that isn't in an account lives in this browser alone, and a browser
+  may clear a site's data when the disk runs full. At the first press after something is kept, the Forge asks it once not to. Some browsers put that question
+  to you, and your answer is final. Others decide by themselves; one that says no is asked again at your next visit. Never in VR, and nothing else
+  changes with the answer: a world that has to last still belongs in your account.
+- **Forge: a world nobody has named is called by the day it was begun,** "Thursday evening" in place of "Landscape 1" and "Recovered draft"
+  (`sites/forge/src/day-names.ts`). The second of that name says its date, "Thursday evening, 31 December". It keeps its day when you come back to it before
+  its first save. Worlds that have the old names keep them.
+- **Forge: coming back, the empty map offers the world you were in last by its picture and name,** "Go on with Island", in place of "Continue your world". One press
+  opens it, at a desk, on a phone and on the wrist. **Start new** stands beside it as before.
+- **Forge: your last world is offered only where it can be opened.** With its file missing or damaged in this browser, the button on the empty map opened
+  nothing. Now it isn't offered, and My Worlds says "This device no longer has this world." Signed in, it opens from your account. One from a newer
+  Forge says so at the press, with **Reload** beside it.
+- **Forge: a shared world that its maker took down stays down** (`sites/forge/src/taken-down.ts`). Its old link says "Ada has taken this world down." with
+  a way to other worlds, and it is gone from the lists, also where a relay still has the post. Only a deletion signed by the post's own author counts. If no
+  relay answers within a second and a half, the world opens as before. Whoever made a copy finds it there, and strokes on a large shared world still open,
+  with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. The Forge has no
+  button for taking a world down yet. Not tried on a Quest.
+- **Forge: the sculpting test always goes on to its crowded map.** The last line could still be being written down when the second map was asked for, and then
+  the test ended after its first half without saying so. It waits for that now.
+- **The Forge: small strokes on ground that many strokes have shaped take far less work.** Open ground keeps, for each of its columns, what the older
+  strokes made of it, so a small stroke on top is worked out alone and not together with every stroke below it. The ground is the same to the last bit.
+  The first stroke in a new place takes a little longer than before, every one after it much less. Large strokes made from the map view are as they were.
+  Not yet tried on a Quest.
+- **The Forge: F answers the person you're talking with.** Beside an air station, F used the station even while a
+  conversation was open, though the conversation says to press F. Now F says the lit reply until you're done talking,
+  and the station's own hint names only the key that still works, E.
 
 ## 0.183.0
 

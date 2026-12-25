@@ -20,8 +20,9 @@ export const account = {
   read: (slot: string) => { const e = account.db.get(saveAddress(conversationKey, site, slot)!); return e && openSave(e, { conversationKey, world: site, pubkey })!.data; },
   reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.hide = account.silent = account.refuse = account.lost = () => false; },
 };
+let heardOf: (() => void)[] = [];
 const signerOf = () => ({
-  state: "unlocked", pubkey, guest: false, device: false, more: [] as string[], onChange() {}, sign: async () => null,
+  state: "unlocked", pubkey, guest: false, device: false, more: [] as string[], onChange(f: () => void) { heardOf.push(f); }, sign: async () => null,
   find: async (slot: string) => account.lost(slot) ? null : saveAddress(conversationKey, site, slot), open: async (e: NostrEvent) => openSave(e, { conversationKey, world: site, pubkey }),
   save: async (slot: string, data: string) => (account.asks.push(slot), account.refuse(slot)) ? null : (account.signed.push(slot), finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key)),
 });
@@ -37,10 +38,11 @@ vi.mock("@nswp/core", async (real) => ({ ...(await real<object>()), queryRelays:
 
 /** Whatever the panel asks of a part that plays no role here: nothing there, and calling it does nothing. */
 const nothing = (own: object): any => new Proxy(own, { get: (o: any, k) => (k in o ? o[k] : k === "then" || typeof k === "symbol" ? undefined : () => undefined) });
-/** A page opens, and the one before it is gone: it knows nothing of what that one had read. */
-export async function open(start: Recipe) {
+/** A page opens, and the one before it is gone: it knows nothing of what that one had read. `guest`: nobody has signed in yet. */
+export async function open(start: Recipe, guest = false) {
   signer.state = "locked";
-  signer = signerOf();
+  heardOf = [];
+  signer = Object.assign(signerOf(), { guest });
   vi.resetModules();
   vi.stubGlobal("location", new URL(site + "/"));
   vi.stubGlobal("document", { hidden: true, baseURI: site + "/", createElement: () => nothing({ getContext: () => nothing({}) }) });
@@ -62,6 +64,10 @@ export async function open(start: Recipe) {
   myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
   const page = {
+    /** Every line and button the panel shows now. */
+    all: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.()).map((a) => label(a.id)).filter(Boolean),
+    /** The guest signs in with BitLogin while the page stays open. */
+    signIn() { signer.guest = false; for (const f of heardOf) f(); },
     said, warned, f, label, online: () => heard.online!(), root: () => state.root,
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),
     press: (id: string, value?: unknown) => actions.find((x) => x.id === id).act(value),

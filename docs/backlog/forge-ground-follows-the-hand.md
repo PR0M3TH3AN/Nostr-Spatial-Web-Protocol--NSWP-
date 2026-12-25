@@ -97,6 +97,9 @@ during which the laptop stopped for heat don't count. The crowded map has 450 st
 - **Next, in this order:** ask those questions in the helpers, beside the shore's, and give the page only the answers; a quicker answer
   where many strokes lie over each other (`top` in `field.ts`, which the shore uses too); then time the helpers' ground by kind of piece
   before anything is built for it. Pieces worked out ahead: not now, the first stroke isn't slower than the ones after it.
+- **Open ground under a small brush** went through every older stroke for every column, on the finest pieces too, because `BrushCache` only holds
+  pieces with caves, water or buildings. Now each column keeps what the older strokes left at the heights the search asks for (`kept-heights.ts`,
+  about 130 KB a piece, 6 MB a helper at most). A stroke on top is worked out alone. A broad stroke moves all of it, so nothing is kept across one.
 - **Only where somebody can sculpt** is anything kept: a visitor's helpers keep nothing.
 
 ### A press just beside the map (asked by the orchestrator, 25 December 2026; to be built)
