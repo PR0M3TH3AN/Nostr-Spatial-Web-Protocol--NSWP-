@@ -360,6 +360,11 @@ try {
     check(what + ": a line changes the map and can be seen", (await mapNow())[1] === had + 1 && seen > still + 1500, `${seen} dots; with nothing drawn, ${still}; ${had} → ${(await mapNow())[1]} strokes`);
     await next(-.3, 2); await next(-.25, 3);
   }
+  // Where the time goes between letting go and the finished ground, line by line, in ms after letting go.
+  for (const [i, e] of (await ev(() => window.__forge.strokes().ends)).slice(-9).entries()) {
+    const after = (v) => v === undefined ? "-" : Math.round(v - e.released);
+    console.log(`     STEPS ${["heapSmall", "riverLarge", "heapLarge"][Math.floor(i / 3)]} ${i % 3 + 1}: started ${after(e.started)} prepared ${after(e.prepared)} meshed ${after(e.meshed)} drawn ${after(e.drawn)} shown ${after(e.shown)} · ${e.patches} pieces, helpers ${Math.round(e.workMs)}, slowest ${Math.round(e.slowestMs)}`);
+  }
   check("the question comes by itself", !!await until(() => row("fg-sculpt-asks"), 30000), await row("fg-sculpt-step"));
   await wrist(); await page.waitForTimeout(1200); await pic("4-how");
   check("until they answer, the result waits, and the tab says so", sends === 0 && /^The result goes to BitPulse with your answer/.test(await row("fg-sculpt-status") ?? ""), await row("fg-sculpt-status"));
