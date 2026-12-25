@@ -352,6 +352,8 @@ No share is taken from a tip (decided).
 
 ## 8. Shares: who gets what
 
+(What holds today is NSWP-10, "Shares": the words `platform` and `place` came later.)
+
 **What the seller writes.** One `nswp:share` on the listing for each
 recipient: who (a key), what for (a short label shown to the buyer:
 "world", "maker", "client"), and how much (parts in ten thousand of the

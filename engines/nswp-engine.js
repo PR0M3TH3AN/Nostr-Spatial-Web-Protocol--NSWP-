@@ -4483,6 +4483,8 @@ var NSWP = (() => {
     let paidBy = null;
     let maker = null;
     let platformTerms = null;
+    let shop = null;
+    let listingEvent = null;
     let giftFrom = null;
     let grantedBy = null;
     if (form === 2) {
@@ -4514,6 +4516,17 @@ var NSWP = (() => {
           return no("not-a-receipt");
         maker = d.makerPubkey;
         platformTerms = d.platformTerms;
+        shop = maker === d.sellerPubkey ? null : d.sellerPubkey;
+      }
+      if (d.shopPubkey !== void 0) {
+        if (!isHex64(d.shopPubkey) || !maker || d.sellerPubkey !== maker)
+          return no("not-a-receipt");
+        shop = d.shopPubkey;
+      }
+      if (d.listingEventId !== void 0) {
+        if (!isHex64(d.listingEventId))
+          return no("not-a-receipt");
+        listingEvent = d.listingEventId;
       }
     }
     if (listing.split(":")[1] !== (maker ?? d.sellerPubkey))
@@ -4535,7 +4548,7 @@ var NSWP = (() => {
       return no("other-buyer");
     if (expiresAt !== null && (expect.now ?? Math.floor(Date.now() / 1e3)) >= expiresAt)
       return no("run-out");
-    return { ok: true, receipt: { issuer, listing, buyer: holder, seller: d.sellerPubkey, issuedAt, expiresAt, fulfillment: d.fulfillmentId, form, acquired, paidBy, maker, platformTerms, giftFrom, grantedBy } };
+    return { ok: true, receipt: { issuer, listing, buyer: holder, seller: d.sellerPubkey, issuedAt, expiresAt, fulfillment: d.fulfillmentId, form, acquired, paidBy, maker, shop, listingEvent, platformTerms, giftFrom, grantedBy } };
   }
   function cleanLightningAddress(input) {
     if (typeof input !== "string" || input.length > 200)
@@ -4550,11 +4563,12 @@ var NSWP = (() => {
 
   // packages/core/dist/shares.js
   var SHARE_TAG = "nswp:share";
+  var SHARE_PLATFORM = "platform";
   var SHARE_CLIENT = "client";
   var SHARE_PLACE = "place";
-  var SHARE_WORDS = { platform: "platform", maker: "maker", shop: "shop" };
+  var SHARE_WORDS = { platform: "platform", maker: "maker", place: "world" };
   var PLATFORM_TAG = "nswp:platform";
-  var SHARE_LIMITS = { most: 4, whole: 1e4, least: 10, label: 32 };
+  var SHARE_LIMITS = { most: 4, platforms: 16, whole: 1e4, least: 10, label: 32 };
   function cleanShareLabel(input) {
     if (typeof input !== "string")
       return "";
@@ -4563,47 +4577,65 @@ var NSWP = (() => {
       return "";
     return text2;
   }
+  var sharePartsOf = (v2, most) => typeof v2 === "string" && /^[1-9][0-9]{0,4}$/.test(v2) && Number(v2) <= most ? Number(v2) : null;
   function readPlatforms(tags) {
+    const no6 = (why) => ({ ok: false, why });
     if (!Array.isArray(tags))
-      return [];
-    const out = [];
-    for (const t of tags)
-      if (Array.isArray(t) && t.length === 2 && t[0] === PLATFORM_TAG && isHex64(t[1]) && !out.includes(t[1]))
-        out.push(t[1]);
-    return out;
+      return no6("not-a-platform");
+    const platforms = [];
+    for (const t of tags) {
+      if (!Array.isArray(t) || t[0] !== PLATFORM_TAG)
+        continue;
+      const rate = sharePartsOf(t[2], SHARE_LIMITS.whole - 1);
+      if (t.length !== 3 || !isHex64(t[1]) || rate === null)
+        return no6("not-a-platform");
+      const key = t[1];
+      if (platforms.some((p) => p.key === key))
+        return no6("platform-twice");
+      if (platforms.length === SHARE_LIMITS.platforms)
+        return no6("too-many-platforms");
+      platforms.push({ key, rate });
+    }
+    return { ok: true, platforms };
   }
-  function readShares(tags, seller) {
+  function readShares(tags, author) {
     const no6 = (why) => ({ ok: false, why });
     if (!Array.isArray(tags))
       return no6("not-a-share");
+    const named2 = readPlatforms(tags);
+    if (!named2.ok)
+      return named2;
+    const platforms = named2.platforms;
     const mine = tags.filter((t) => Array.isArray(t) && t[0] === SHARE_TAG);
     if (mine.length === 0)
-      return { ok: true, shares: [] };
-    if (!isHex64(seller))
-      return no6("no-seller");
+      return platforms.length ? no6("platform-rate") : { ok: true, shares: [], platforms };
+    if (!isHex64(author))
+      return no6("no-author");
     if (mine.length > SHARE_LIMITS.most)
       return no6("too-many");
     const shares = [];
     for (const t of mine) {
-      const [, to, parts4, label] = t;
-      if (t.length < 3 || t.length > 4)
+      const [, to, said3, label] = t;
+      const parts4 = sharePartsOf(said3, SHARE_LIMITS.whole);
+      if (t.length < 3 || t.length > 4 || parts4 === null)
         return no6("not-a-share");
-      if (to !== SHARE_CLIENT && to !== SHARE_PLACE && !isHex64(to))
+      const forSomeone = to === SHARE_PLATFORM || to === SHARE_CLIENT || to === SHARE_PLACE;
+      if (!forSomeone && !isHex64(to))
         return no6("not-a-share");
-      if (typeof parts4 !== "string" || !/^[1-9][0-9]{0,4}$/.test(parts4) || Number(parts4) > SHARE_LIMITS.whole)
-        return no6("not-a-share");
-      const word = label === void 0 ? to === SHARE_CLIENT ? "client" : to === SHARE_PLACE ? "place" : to === seller ? "seller" : "share" : cleanShareLabel(label);
+      const word = label === void 0 ? forSomeone ? to : to === author ? "seller" : "share" : cleanShareLabel(label);
       if (!word)
         return no6("not-a-share");
       if (shares.some((s) => s.to === to))
         return no6("twice");
-      shares.push({ to, parts: Number(parts4), label: word });
+      shares.push({ to, parts: parts4, label: word });
     }
-    if (!shares.some((s) => s.to === seller))
-      return no6("no-seller");
+    if (!shares.some((s) => s.to === author))
+      return no6("no-author");
     if (shares.reduce((sum, s) => sum + s.parts, 0) !== SHARE_LIMITS.whole)
       return no6("not-whole");
-    return { ok: true, shares };
+    if ((shares.find((s) => s.to === SHARE_PLATFORM)?.parts ?? 0) !== platforms.reduce((most, p) => Math.max(most, p.rate), 0))
+      return no6("platform-rate");
+    return { ok: true, shares, platforms };
   }
 
   // packages/core/dist/listing.js
@@ -4709,13 +4741,14 @@ var NSWP = (() => {
     const issuer = (o.issuers ?? RECEIPT_ISSUERS).find((i) => i.service === only(e.tags, "br:unlock-service")?.[1] && i.pubkey === only(e.tags, "br:unlock-service-pubkey")?.[1]);
     if (!issuer)
       return no6("unknown-service");
-    const platforms = readPlatforms(e.tags);
-    const platform = o.platform !== void 0 ? platforms.includes(o.platform) ? o.platform : "" : platforms[0] ?? "";
-    if (!platform)
+    if (!e.tags.some((t) => t[0] === PLATFORM_TAG))
       return no6("no-platform");
-    const shares = readShares(e.tags, platform);
-    if (!shares.ok || !shares.shares.some((x) => x.to === maker))
+    const read6 = readShares(e.tags, maker);
+    if (!read6.ok)
       return no6("shares");
+    const platform = read6.platforms.find((p) => p.key === o.platform) ?? null;
+    if (o.platform !== void 0 && !platform)
+      return { ok: false, why: "other-platform", platforms: read6.platforms };
     let words2 = {};
     try {
       const parsed = JSON.parse(e.content || "{}");
@@ -4725,7 +4758,7 @@ var NSWP = (() => {
       words2 = {};
     }
     const name2 = cleanListingName(only(e.tags, "title")?.[1]) || cleanListingName(words2.title) || cleanListingName(words2.name) || cleanListingName(d);
-    return { ok: true, thing: { coordinate: wanted, maker, platform, platforms, name: name2, sats: Number(price[1]), term: terms.length ? Number(terms[0][1]) : null, shares: shares.shares, issuer, eventId: typeof e.id === "string" ? e.id : "" } };
+    return { ok: true, thing: { coordinate: wanted, maker, platform, platforms: read6.platforms, name: name2, sats: Number(price[1]), term: terms.length ? Number(terms[0][1]) : null, shares: read6.shares, issuer, eventId: typeof e.id === "string" ? e.id : "" } };
   }
   function termWords(term) {
     if (term === null || !Number.isSafeInteger(term) || term < 1)
@@ -8774,27 +8807,44 @@ ${roomName}`)));
 
   // packages/core/dist/selling-terms.js
   var DELIVERY2 = "seller-unlock-service-v1";
+  var highestRate = (platforms) => platforms.reduce((most, p) => Math.max(most, p.rate), 0);
   function saleProblem(sale) {
     const s = sale;
     if (!s || typeof s !== "object" || Array.isArray(s))
-      return "must be { sats, platform, rate, service, servicePubkey, policy }, as make-item --price writes it";
+      return "must be { sats, platforms, service, servicePubkey, policy }, as make-item --price writes it";
     if (!Number.isSafeInteger(s.sats) || s.sats < 1)
       return "sats must be a whole number of sats, 1 or more";
     if (s.term !== void 0 && (!Number.isSafeInteger(s.term) || s.term < 1 || s.term > 9999999999))
       return "term must be whole seconds";
-    if (!isHex64(s.platform) || !isHex64(s.servicePubkey))
-      return "platform and servicePubkey must be keys, 64 lowercase hex";
-    if (!Number.isSafeInteger(s.rate) || s.rate < 1)
-      return "rate must be the platform's parts in ten thousand";
-    if (s.shop !== void 0 && (!Number.isSafeInteger(s.shop) || s.shop < 1))
-      return "shop must be a shop's parts in ten thousand";
-    if (s.rate + (s.shop ?? 0) >= SHARE_LIMITS.whole)
-      return "leaves the maker nothing: the platform's and a shop's shares are the whole";
+    if (!Array.isArray(s.platforms) || !s.platforms.length)
+      return "platforms must name the platforms it may be sold through, each { key, rate }";
+    if (s.platforms.length > SHARE_LIMITS.platforms)
+      return `platforms can be ${SHARE_LIMITS.platforms} at most`;
+    if (!s.platforms.every((p) => p && typeof p === "object" && isHex64(p.key)))
+      return "each platform's key must be 64 lowercase hex";
+    if (new Set(s.platforms.map((p) => p.key)).size !== s.platforms.length)
+      return "names a platform twice";
+    if (!s.platforms.every((p) => Number.isSafeInteger(p.rate) && p.rate >= 1 && p.rate < SHARE_LIMITS.whole))
+      return "each platform's rate must be its parts in ten thousand";
+    if (!isHex64(s.servicePubkey))
+      return "servicePubkey must be a key, 64 lowercase hex";
+    if (s.place !== void 0 && (!Number.isSafeInteger(s.place) || s.place < 1))
+      return "place must be a world's parts in ten thousand";
+    if (highestRate(s.platforms) + (s.place ?? 0) >= SHARE_LIMITS.whole)
+      return "leaves the maker nothing: a platform's and a world's shares are the whole";
     if (typeof s.service !== "string" || !/^https:\/\/[^\s]{1,300}$/.test(s.service))
       return "service must be the selling service's https address";
     if (typeof s.policy !== "string" || !s.policy || /[\r\n]/.test(s.policy) || s.policy.length > 400)
       return "policy must be the service policy's coordinate";
     return null;
+  }
+  function sharesOfSale(sale, maker) {
+    const rate = highestRate(sale.platforms);
+    return [
+      { to: SHARE_PLATFORM, parts: rate, label: SHARE_WORDS.platform },
+      ...sale.place !== void 0 ? [{ to: SHARE_PLACE, parts: sale.place, label: SHARE_WORDS.place }] : [],
+      { to: maker, parts: SHARE_LIMITS.whole - rate - (sale.place ?? 0), label: SHARE_WORDS.maker }
+    ];
   }
   function thingForSaleTags(sale, maker) {
     if (saleProblem(sale) || !isHex64(maker))
@@ -8809,10 +8859,8 @@ ${roomName}`)));
       ["br:unlock-service-pubkey", sale.servicePubkey],
       ["br:unlock-policy", sale.policy],
       ["br:claim-epoch", "1"],
-      [PLATFORM_TAG, sale.platform],
-      [SHARE_TAG, sale.platform, String(sale.rate), SHARE_WORDS.platform],
-      ...sale.shop !== void 0 ? [[SHARE_TAG, SHARE_PLACE, String(sale.shop), SHARE_WORDS.shop]] : [],
-      [SHARE_TAG, maker, String(SHARE_LIMITS.whole - sale.rate - (sale.shop ?? 0)), SHARE_WORDS.maker]
+      ...sale.platforms.map((p) => [PLATFORM_TAG, p.key, String(p.rate)]),
+      ...sharesOfSale(sale, maker).map((s) => [SHARE_TAG, s.to, String(s.parts), s.label])
     ];
   }
 

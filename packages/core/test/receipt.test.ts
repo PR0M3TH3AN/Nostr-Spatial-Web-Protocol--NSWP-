@@ -27,7 +27,7 @@ describe("a receipt: who bought what, and until when", () => {
   });
 
   it("reads one bought for good, and one bought for a time", () => {
-    expect(read(receipt(), { listing: LISTING, buyer: BUYER, now: T + 10 })).toEqual({ ok: true, receipt: { issuer: SERVICE, listing: LISTING, buyer: BUYER, seller: SELLER, issuedAt: T, expiresAt: null, fulfillment: "ful-1", form: 1, acquired: "bought", paidBy: null, maker: null, platformTerms: null, giftFrom: null, grantedBy: null } });
+    expect(read(receipt(), { listing: LISTING, buyer: BUYER, now: T + 10 })).toEqual({ ok: true, receipt: { issuer: SERVICE, listing: LISTING, buyer: BUYER, seller: SELLER, issuedAt: T, expiresAt: null, fulfillment: "ful-1", form: 1, acquired: "bought", paidBy: null, maker: null, shop: null, listingEvent: null, platformTerms: null, giftFrom: null, grantedBy: null } });
     const term = receipt({ accessPolicy: { kind: "term-v1", expiresAt: T + 86400 } });
     expect(read(term, { now: T + 100 })).toMatchObject({ ok: true, receipt: { expiresAt: T + 86400 } });
     // On the second it stops, it has stopped.
@@ -134,6 +134,14 @@ describe("a receipt in its second form (BitUnlock main 60b05ed)", () => {
   it("reads a sale through a platform: the holder, the platform as seller, the maker whose note it is", () => {
     const r = read(v2(second()), { listing: LISTING, buyer: BUYER, now: T + 10 });
     expect(r).toMatchObject({ ok: true, receipt: { form: 2, buyer: BUYER, seller: pk(7), maker: SELLER, platformTerms: "7".repeat(64), acquired: "bought", paidBy: "ecash" } });
+  });
+
+  it("reads one sold by its maker, with the platform it was sold through and the note that was bought beside it", () => {
+    const sold = { sellerPubkey: SELLER, shopPubkey: pk(7), listingEventId: "8".repeat(64) };
+    expect(read(v2(second(sold)), { listing: LISTING, buyer: BUYER })).toMatchObject({ ok: true, receipt: { seller: SELLER, maker: SELLER, shop: pk(7), listingEvent: "8".repeat(64) } });
+    // One signed before that names the platform as its seller, and reads the same: who made it, and where it was sold.
+    expect(read(v2(second()))).toMatchObject({ ok: true, receipt: { maker: SELLER, shop: pk(7), listingEvent: null } });
+    for (const wrong of [{ ...sold, sellerPubkey: pk(7) }, { ...sold, shopPubkey: "BitPortal" }, { ...sold, listingEventId: "newest" }]) expect(read(v2(second(wrong)))).toEqual({ ok: false, why: "not-a-receipt" });
   });
 
   it("is asked about by its holder, not a buyerPubkey, which the second form doesn't have", () => {

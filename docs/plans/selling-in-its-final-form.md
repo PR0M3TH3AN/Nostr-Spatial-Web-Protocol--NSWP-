@@ -529,7 +529,9 @@ real sats, small, in ecash; the rest. Stages 1 and 2 are briefed the same day.
 BitUnlock's session drafted the shapes of stage 2 as its own `docs/PLATFORM_SELLING_SHAPES.md` (its main 0564df8):
 who signs what, each check, and a name for every new piece. The orchestrator settled the names the same day.
 
-**The kit's (NSWP-10), for the builder to write in with vectors:**
+**The kit's (NSWP-10), for the builder to write in with vectors.** Changed on 2026-12-24: the maker is the seller, one
+note is sold through every platform it names, each platform stands with its rate (`["nswp:platform", <key>, <rate>]`),
+its share is written for the word `platform`, and a world's share is labelled `world`. NSWP-10, "Shares", is what holds.
 
 - `nswp:platform <key>` on a maker's own note: a platform that may sell it.
 - `place`, a share's recipient word beside `client`: the world the buyer stood in.

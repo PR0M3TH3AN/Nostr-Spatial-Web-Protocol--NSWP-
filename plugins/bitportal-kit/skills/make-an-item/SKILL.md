@@ -197,7 +197,7 @@ On kit 0.116.0 or older, a refusal does not say which word was wrong. Go back ov
 
 ## Selling it (kit 0.121.0 and later; not open yet)
 
-"To sell it, add its price to the description and sign it as you already do. BitPortal sells it, and pays you at each sale. You keep 92%." The figure is read from the platform's terms, never assumed.
+"To sell it, add its price to the description and sign it as you already do. You are its seller, BitPortal is where it is sold, and you are paid at each sale. You keep 92%." The figure is read from the platform's terms, never assumed.
 
 Selling isn't open yet: until the owner of the kit opens it, `make-item --price` is refused, and nothing is sold. When it is open:
 
@@ -205,9 +205,9 @@ Selling isn't open yet: until the owner of the kit opens it, `make-item --price`
 node vendor/nswp/nswp-cli.js make-item crown.glb --title "Crown" --host https://my-site.example/items/ --price 1000 --terms <platform-terms.json> --out crown.item.json
 ```
 
-- `--price` is whole sats. `--days <n>` sells it for a time. `--shop <percent>` offers a shop a share (BitPortal suggests 10%; it is the owner's to offer or not).
-- `--terms` is the platform's own signed terms note, which the owner is given. Never write one, and never guess its numbers.
-- **Tell the owner before they sign:** BitPortal is the seller of record; trying a thing first stands in for refunds; what others see on them is proved by the proof that comes with their receipt.
+- `--price` is whole sats. Too low a one is refused with the reason and the least there is: say both to the owner, and let them choose. `--days <n>` sells it for a time. `--place <percent>` offers the world it is bought in a share (BitPortal suggests 10%; it is the owner's to offer or not).
+- `--terms` is the platform's own signed terms note, which the owner is given. Never write one, and never guess its numbers. Several shops at once: `--terms one.json,another.json`; the owner makes and signs the thing once.
+- **Tell the owner before they sign:** they are the seller of what they make; trying a thing first stands in for refunds; what others see on them is proved by the proof that comes with their receipt.
 - **Tell the owner after they sign:** it isn't for sale until they register it with "Sell this" on their own sign-in address. Signing it again changes its note, and it must be registered again.
 
 ## 9. HUMAN: publish

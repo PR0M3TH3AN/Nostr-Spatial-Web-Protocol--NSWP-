@@ -1076,7 +1076,11 @@ BitUnlock's own):
 
   Through a platform it names the maker (`makerPubkey`) and the terms it was
   sold under (`platformTerms`), both or neither. The seller is then the
-  platform, and the coordinate is the thing's own, of its own kind (a hat's
+  maker, and the platform that sold it stands by itself (`shopPubkey`, which
+  is named only so). One signed before `shopPubkey` names the platform as
+  its seller, and is read the same. It may name the very note that was
+  bought by its event id (`listingEventId`). In every one of them the
+  coordinate is the thing's own, of its own kind (a hat's
   `37303:<the maker's key>:<its name>`, a world's `37300:…`), since the
   maker's own note for the thing is what was sold. So a receipt beside a
   held hat names that hat. Any other receipt names a listing of kind
@@ -1510,108 +1514,158 @@ it. It comes into force when the owner says, and not before. The plans are
 `docs/plans/selling-in-its-final-form.md`, section 13.
 
 **What a listing carries.** One tag for each person its price is divided
-between, the seller included:
+between, its author included. The author is whoever signed it, and is its
+seller:
 
 ```
 ["nswp:share", <who>, <parts>, <a word for what it is for>]
 ```
 
-- **who**: a key (64 hex characters), or one of two words, each standing
-  for someone the listing can't know when it is signed:
+- **who**: a key (64 hex characters), or one of three words, each standing
+  for someone the author can't know when they sign:
+  - `platform`: the platform (a shop) that sold it, among those the note
+    names (below);
   - `client`: whichever client brought the buyer;
-  - `place`: the world the buyer stood in when they bought (a shop's
-    share).
+  - `place`: the world the buyer stood in when they bought.
 - **parts**: how many parts in ten thousand of the price, in digits, from
   1 to 10000, with no leading zero and no fraction.
 - **a word**: at most 32 characters, on one line, with nothing unseen in
-  it. Left out, the share is called `seller`, `client`, `place` or `share`.
-  Under a platform (below), a kit writes `platform`, `maker` and `shop`.
-  The rule never depends on a share's word: it is only shown to the buyer.
+  it. Left out, the share is called `seller` (the author's), `platform`,
+  `client`, `place` or `share`. A kit writes `platform`, `maker` and
+  `world`. The rule never depends on a share's word: it is only shown to
+  the buyer.
 
-A listing with no such tag has no shares. One with any must have them
-all right: at most four; nobody twice (`client` and `place` once each); the
-seller among them; adding up to exactly 10000. Otherwise it can't be sold
-with shares at all. Nothing is dropped, guessed or made to fit.
+A listing with no such tag, and no platform named, has no shares. One with
+any must have them all right: at most four; nobody twice (each word once);
+the author among them; adding up to exactly 10000. Otherwise it can't be
+sold with shares at all. Nothing is dropped, guessed or made to fit.
 
-**A maker's own note as the listing.** A maker may let a platform (a
-client such as BitPortal, with an account at the selling service) sell
-what they made. Their own signed note for the thing (an item's, a skin's,
-a world's) is then the listing, and names each platform that may sell it:
-
-```
-["nswp:platform", <the platform's key>]
-```
-
-One tag for each platform. A note with none is sold by nobody but its
-maker. Under a platform, the platform is the **seller**, and the maker is
-the note's **author**. The platform's own share is the rate its terms
-say, exactly, and the maker has a share of their own. The selling service
-checks both (BitUnlock's platform terms note, `br:platform-rate`). A
-1,000-sat hat with a share for shops:
+**A maker's own note as the listing: made once, sold in every shop its
+maker allows.** A maker may let platforms (clients such as BitPortal, each
+with an account at the selling service) sell what they made. Their own
+signed note for the thing (an item's, a skin's, a world's) is then the
+listing. The maker is its author and its **seller**. The note names each
+platform that may sell it, with that platform's rate:
 
 ```
-["nswp:share", <the platform's key>, "800", "platform"]
+["nswp:platform", <the platform's key>, <its rate>]
+```
+
+One tag for each platform, sixteen at most, nobody twice, the rate from 1
+to 9999 in the same digits as a share's parts. The maker's signature is the
+yes to that rate, and it is the most that platform may ever take of this
+thing. All of these tags are right or none is read.
+
+A note that names a platform has one share for the word `platform`, at the
+**highest** of the rates it names, and one that names none has no such
+share. The number stands in the note twice, and a note where the two differ
+is not read. A 1,000-sat hat that two platforms may sell at 8%, with a
+share for the world it is bought in:
+
+```
+["nswp:platform", <one platform's key>, "800"]
+["nswp:platform", <another's>, "800"]
+["nswp:share", "platform", "800", "platform"]
 ["nswp:share", <the maker's key>, "8200", "maker"]
-["nswp:share", "place", "1000", "shop"]
+["nswp:share", "place", "1000", "world"]
 ```
+
+It is one thing with one price and one coordinate, wherever it is sold.
+Whoever has it has it everywhere: "is it theirs already" goes by the
+coordinate, and never by the platform.
+
+**Which platform sells it here** is said by whoever sells: a client reads
+the note for the platform it sells through, and never takes the first one
+named (`readThingForSale`, `platform`). A note that doesn't name that one is
+for sale, and not there (`other-platform`), and a reader may say where it
+is. It is never free. So a maker takes a thing off one platform by signing
+the note again without it, and it goes on at the others.
+
+**The rate a sale is made at** is the platform's present one where that is
+lower than the signed one, at once, with no new signature: the difference
+is the author's. A platform that became dearer goes on at the signed rate
+until the maker signs again. One exception, so that nothing drops out of a
+platform because it became cheaper: where the lower rate would leave the
+platform under the least payment after the service's charge, the signed
+rate counts (`platformRateFor`). The purchase names the platform and the
+rate it is made at, so that everyone who checks it computes the same sums.
 
 **Writing one** (the kit's `thingForSaleTags`; `nswp make-item --price`,
 closed while the kit's `SELLING_OPEN` is false). Everything a maker's note
 carries for a sale is read from the platform's own terms note (kind 30078,
 `d` `bitunlock:platform-terms:v1`, signed by the platform: `br:platform-rate`
 in parts, `br:unlock-service-pubkey`, `br:unlock-policy`, and
-`br:place-max`, the most a shop's share may be, where it says one), never
+`br:place-max`, the most a world's share may be, where it says one), never
 fixed in a kit: `price` (`<sats> SAT`, whole sats, 1 or more), `nswp:term`
 (seconds) where it is sold for a time, `br:status active`, `br:delivery
 seller-unlock-service-v1`, `br:delivery-mode access`, `br:unlock-service`
-and its key, `br:unlock-policy`, `br:claim-epoch 1`, the platform's
-`nswp:platform`, its share at its rate, a shop's share where the maker
-offers one, and the maker's own share, the rest, under the key that
-signs. The 500-sat least of a seller's own listing doesn't hold here: the
-rate sets the least, as every payment must be 10 sats or more (138 sats at
-8% with a charge of 1%, one sat at least, over Lightning today). A note so
-signed is for sale only once it is registered with the selling service.
+and its key, `br:unlock-policy`, `br:claim-epoch 1`, an `nswp:platform` for
+each platform with its rate, the share for `platform`, a world's share
+where the maker offers one, and the maker's own share, the rest, under the
+key that signs. All the platforms on one note sell through one service.
 
-**What a price comes to.** Everyone but the note's author is paid their
-parts of the price, rounded down to a whole sat, the seller among them. The
-author is paid what is left: their own parts, any share that isn't paid
-(below), and what rounding down left over. The selling service's own
-charge comes out of the seller's part and nobody else's. On a listing sold
-by its own author (every listing until a platform sells one), the author is
-the seller, so the seller is paid what is left, as it always was. Under a
-platform, the platform is paid exactly its rate of the price, rounded down,
-less the charge, and the maker what is left. The hat above, bought in a
-world that stocks it, comes to 100 for the shop, 820 for the maker, and 80
-for the platform, from which the service takes its charge.
+**The least price** follows from the rates and from what the selling
+service charges, which is read from the service's own signed policy (kind
+30078, `d` `bitunlock:service-policy:v1`, `feePolicy` in its content;
+`readServiceCharge`) and never fixed in a kit. Every platform named must be
+able to sell it: with a charge of 10 sats at least, 250 sats at 8% and 400
+at 5% (`leastSalePrice`). Where a rate is little more than the charge,
+rounding leaves some higher prices that can't be sold at either: so this
+very price is asked about, not only whether it is under the least. A kit
+refuses one that can't be sold at before anything is signed, and says the
+next that can. Where it can't read the charge it says that,
+and guesses none. The 500-sat least of a seller's own listing doesn't hold
+here. A note so signed is for sale only once it is registered with the
+selling service.
+
+**What a price comes to.** Everyone but the author is paid their parts of
+the price, rounded down to a whole sat. The platform that sold it is paid
+the rate the sale was made at, and no other platform the note names is paid
+anything. The author is paid what is left: their own parts, any share that
+isn't paid (below), what the platform didn't take, and what rounding down
+left over. The selling service's own charge comes out of the part of the
+platform that sold it, and of the author's on a listing that names no
+platform. A note that names platforms is sold through one of them and never
+without.
+
+| 1,000 sats, a charge of 10 | The platform | The maker | The service |
+|---|---|---|---|
+| Sold through a platform at 8% | 70 | 920 | 10 |
+| The same thing, through another at 8% | 70 | 920 | 10 |
+| Through one at 5% | 40 | 950 | 10 |
+| A listing of the maker's own, with no platform | - | 990 | 10 |
+
+A maker who sells through a platform of their own is one person, paid once,
+with the charge out of that. So is anyone named twice.
 
 Every payment is at least 10 sats, or the listing can't be sold this way.
-They are paid smallest first and the seller last (two of one size in the
+They are paid smallest first and the author last (two of one size in the
 order of their keys), so that a payment cut short leaves as little astray
-as it can, and nothing is handed over until every one is paid. The seller
-is still the one paid last, and the one whose part bears the charge. The
+as it can, and nothing is handed over until every one is paid. The
 four-share most and the 10-sat least are Lightning's reasons, one payment
 for each share. They are to change by the way a sale is paid (none for
 ecash), and that change is not made here.
 
 **The client's share** names no key. It goes to the client that brought
 the buyer, where one did and can be paid, and to the note's author where
-none did (a world opened by its own address). A seller offers it by writing
+none did (a world opened by its own address). An author offers it by writing
 it into the listing they sign, so nothing is taken that wasn't offered, and
 any client may be the one it goes to. Who the client is, is not the
 world's to say: a world would name itself. The sign-in address knows
 which page is showing its panel, and reads that client's key from the
 client's own `/.well-known/nswp.json` (`share`), at the client's own
 address. A client who is also named in the listing is one person, paid
-once.
+once. A client that is the buyer, the author or the platform that sold it
+is paid no client's share: it is the author's.
 
 **The place's share** names no key either. It goes to the world the buyer
 stood in when they bought, and only where all of these hold:
 
-- the platform's terms let that world be a shop (`br:shops` in its terms
+- the platform's terms let that world be paid (`br:shops` in its terms
   note: the operator's list, to begin);
 - the world stocks the thing (`stock`, [NSWP-17](17-items.md), "What a world
   stocks");
-- it is not the buyer, the seller or the author. So a buyer can't name a
+- it is not the buyer, the author or the platform that sold it. So a buyer can't name a
   world of their own and take the share back, and nobody is paid twice;
 - it can be paid, as any share must be (below).
 
@@ -1625,10 +1679,10 @@ is and what it stocks, and never leans on an unsigned page. A place doesn't
 use a manifest's `share`, which stays a client's (a client has no
 announcement).
 
-A world signed by the seller's own key is no place to pay. BitPortal's own
-worlds are signed by BitPortal's key, and BitPortal is the seller of what it
-sells, so a thing bought in one of them pays no place, and that share is the
-author's.
+A world signed by the key of the platform that sold the thing is no place
+to pay. BitPortal's own worlds are signed by BitPortal's key, so a thing
+bought in one of them through BitPortal pays no place, and that share is
+the author's.
 
 **Nobody is sent money they didn't agree to take.** The selling service
 pays only a key that has told it, signed by that key, where to be paid.

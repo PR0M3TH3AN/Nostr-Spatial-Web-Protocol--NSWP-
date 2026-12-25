@@ -11,7 +11,7 @@
  *   nswp sign-world-list <block|allow> <world> [people...] --key-file <path> [--out <file>]
  *   nswp sign-layout <home.json> --key-file <path> [--out <file>]
  *   nswp make-item <model.glb> --title <name> --host <https://…/> [--kind held|placed|worn] [--d <name>] [--summary <words>] [--out <file>] [--files <dir>]
- *     [--price <sats> --terms <platform-terms.json> [--days <n>] [--shop <percent>]]   (closed while SELLING_OPEN is false)
+ *     [--price <sats> --terms <platform-terms.json>[,<another>…] [--days <n>] [--place <percent>] [--policy <service-policy.json>]]   (closed while SELLING_OPEN is false)
  *   nswp sign-item <item-input.json> --key-file <path> [--out <file> | --out-dir <dir>] [--relays ...]
  *   nswp address <event.json> [--relays ...]
  *   nswp worlds [--relays ...] [--verify] [--not-on <list-event.json>] [--json]
@@ -91,6 +91,7 @@ import {
   softPictureMissing,
   leastSalePrice,
   readPlatformTerms,
+  readServiceCharge,
   readThingForSale,
   RECEIPT_ISSUERS,
   checkWorldFileBytes,
@@ -103,7 +104,10 @@ import {
   saleFromTerms,
   saleWords,
   SELLING_OPEN,
+  SHARE_LIMITS,
+  type PlatformTerms,
   type ReceiptIssuer,
+  type ServiceCharge,
 } from "@nswp/core";
 
 const argv = process.argv.slice(2);
@@ -327,11 +331,15 @@ function validateItemInput(input: ItemInput): number {
   if (built) {
     const guessed = heldGuessed(parseItem({ ...built, pubkey: "0".repeat(64), id: "0".repeat(64), sig: "0".repeat(128) })!);
     if (guessed) console.log(`  ${WARN} ${guessed}`);
-    // A thing for sale: the sale as a reader reads it, and where its price is too small to sell over Lightning today.
+    // A thing for sale: the sale as a reader reads it. Its least price needs the service's charge: make-item reads it.
     if (input.sale) {
       console.log(`  ${OK} ${saleWords(input.sale)}`);
-      const least = leastSalePrice(input.sale);
-      if (input.sale.sats < least) console.log(`  ${WARN} the selling service may refuse a price this small until ecash: over Lightning today it sells at ${least.toLocaleString("en-US")} sats or more`);
+      const charge = has("policy") ? chargeFrom(flag("policy")) : null;
+      if (typeof charge === "string") console.log(`  ${WARN} ${charge}`);
+      else if (charge) {
+        const least = leastSalePrice(input.sale, charge, input.sale.sats);
+        if (least !== input.sale.sats) return console.log(`  ${BAD} ${tooSmall(input.sale.sats, least, charge)}`), 1;
+      }
     }
   }
   return built ? 0 : 1;
@@ -353,9 +361,8 @@ function validateItemEvent(event: NostrEvent): number {
     const sold = readThingForSale(event, `${ITEM_KIND}:${event.pubkey}:${item.d}`, { issuers: issuersFor() });
     if (sold.ok) {
       const t = sold.thing;
-      const share = (to: string) => t.shares.find((x) => x.to === to)?.parts;
-      const shop = share("place");
-      console.log(`  ${OK} ${saleWords({ sats: t.sats, ...(t.term !== null ? { term: t.term } : {}), ...(shop !== undefined ? { shop } : {}), platform: t.platform, rate: share(t.platform) ?? 0 })}`);
+      const place = t.shares.find((x) => x.to === "place")?.parts;
+      console.log(`  ${OK} ${saleWords({ sats: t.sats, ...(t.term !== null ? { term: t.term } : {}), ...(place !== undefined ? { place } : {}), platforms: [...t.platforms] })}`);
     } else console.log(`  ${WARN} it has a price, but a buyer's kit doesn't read it as for sale: ${sold.why}`);
   }
   return signed ? 0 : 1;
@@ -407,7 +414,7 @@ function keygen(path: string): number {
  * named by its hash; what comes out is a description ready for `sign-item`. An item made this way works in every
  * world that draws items, whatever that world is made with: there is nothing to convert.
  */
-function makeItem(path: string): number {
+async function makeItem(path: string): Promise<number> {
   const title = flag("title");
   const host = flag("host");
   if (!title || !host) {
@@ -437,7 +444,7 @@ function makeItem(path: string): number {
   const hash = made.files.model.sha256;
   const input: ItemInput = itemWithFiles(made.item, filesAt(host, made.files));
   // Sold through a platform: its price, and the platform's own signed terms (selling-terms.ts).
-  const selling = sellingFrom();
+  const selling = await sellingFrom();
   if (selling === "refused") return 1;
   if (selling) input.sale = selling;
   if (!buildItem({ ...input, now: 0, maker: "0".repeat(64) })) {
@@ -463,10 +470,8 @@ function makeItem(path: string): number {
   if (guessed) say(`${WARN} ${guessed}`);
   if (input.sale) {
     say(`${OK} ${saleWords(input.sale)}`);
-    const least = leastSalePrice(input.sale);
-    if (input.sale.sats < least) say(`${WARN} the selling service may refuse a price this small until ecash: over Lightning today it sells at ${least.toLocaleString("en-US")} sats or more.`);
-    if (input.sale.shop !== undefined)
-      say(`  A shop's share is yours to offer or not (BitPortal suggests 10%). A shop is paid only where the world it was bought in is let be one and stocks it; otherwise that share is yours.`);
+    if (input.sale.place !== undefined)
+      say(`  A world's share is yours to offer or not (BitPortal suggests 10%). A world is paid only where the selling service lets it be and it stocks the thing; otherwise that share is yours.`);
     say(`  It isn't for sale until it is registered with the selling service: that is "Sell this" on your sign-in address, not this command.`);
     say(`  Signing it again changes its note, and a sale holds to the note registered: register it again after any change.`);
   }
@@ -480,46 +485,93 @@ function issuersFor(): readonly ReceiptIssuer[] {
   return key && service ? [{ name: "A sandbox", service: service.replace(/\/$/, ""), pubkey: key }] : RECEIPT_ISSUERS;
 }
 
+/** Why a price can't be sold at, and the least one that can. */
+const tooSmall = (sats: number, least: number, charge: ServiceCharge): string =>
+  Number.isFinite(least)
+    ? `${sats.toLocaleString("en-US")} sats can't be the price: the platform's share has to cover the selling service's charge (${charge.bps / 100}%, ${charge.least} sats at least), and everyone paid gets ${SHARE_LIMITS.least} sats or more. The next price that works is ${least.toLocaleString("en-US")} sats.`
+    : "the shares are too small to be paid at any price within a million sats of it.";
+
+/** What a selling service charges, from its signed policy in a file: the note itself, or the answer the service gives with the note in it. Words where it can't be read. */
+function chargeFrom(path: string | undefined, text?: string): ServiceCharge | string {
+  const where = path ?? "the selling service's answer";
+  try {
+    const said = JSON.parse(text ?? readFileSync(path!, "utf8")) as { event?: unknown } | null;
+    const read = readServiceCharge(said?.event ?? said, { issuers: issuersFor() });
+    if (read.ok) return read.charge;
+    return `${where} ${{ "not-a-policy": "isn't a selling service's policy in force, with what it charges", "not-signed": "isn't signed by the service", "unknown-service": "is from a selling service the kit doesn't believe" }[read.why]}.`;
+  } catch {
+    return `${where} couldn't be read as a signed note.`;
+  }
+}
+
 /**
- * The sale make-item writes into a description: from --price (whole sats, 1 or more), --days, --shop (a percent) and
- * --terms (the platform's own signed terms note). Closed while the kit's SELLING_OPEN is false, but for a sandbox's
- * service (--issuer and --service), for trials. Null where no price is asked for.
+ * The sale make-item writes into a description: from --price (whole sats, 1 or more), --days, --place (a percent) and
+ * --terms (each platform's own signed terms note, several with commas between). What the service charges is read from the
+ * service itself, or from --policy, so that too low a price is refused here and not at the shop. Closed while the kit's
+ * SELLING_OPEN is false, but for a sandbox's service (--issuer and --service), for trials. Null where no price is asked
+ * for.
  */
-function sellingFrom(): ItemInput["sale"] | null | "refused" {
-  const asked = ["price", "days", "shop", "terms"].filter((f) => has(f));
+async function sellingFrom(): Promise<ItemInput["sale"] | null | "refused"> {
+  const asked = ["price", "days", "place", "terms", "policy"].filter((f) => has(f));
   if (!asked.length) return null;
   const no = (words: string) => (console.log(`${BAD} ${words}`), "refused" as const);
   if (!has("price")) return no(`--${asked[0]} goes with --price: a thing is sold at a price, in whole sats.`);
   const sandbox = !!(flag("issuer") && flag("service"));
   if (sandbox && RECEIPT_ISSUERS.some((i) => i.pubkey === flag("issuer"))) return no("--issuer is for a sandbox's service, never one the kit believes.");
   if (!SELLING_OPEN && !sandbox) return no("Selling isn't open yet: nothing is sold through a platform until the owner opens it. A trial against a sandbox may pass --issuer <its key> --service <its address>.");
-  const termsPath = flag("terms");
-  if (!termsPath) return no("--terms <file> is the platform's own signed terms note: what it takes, and the service it sells through. Nothing is fixed in the kit.");
-  let termsNote: unknown;
-  try {
-    termsNote = JSON.parse(readFileSync(termsPath, "utf8"));
-  } catch {
-    return no(`${termsPath} couldn't be read as a signed note.`);
+  const paths = (flag("terms") ?? "").split(",").filter(Boolean);
+  if (!paths.length) return no("--terms <file> is the platform's own signed terms note: what it takes, and the service it sells through. Several platforms: their files with commas between. Nothing is fixed in the kit.");
+  const all: PlatformTerms[] = [];
+  for (const path of paths) {
+    let note: unknown;
+    try {
+      note = JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      return no(`${path} couldn't be read as a signed note.`);
+    }
+    const terms = readPlatformTerms(note, { issuers: issuersFor() });
+    if (!terms.ok) {
+      const why = { "not-terms": "isn't a platform's terms note (bitunlock:platform-terms:v1, with its rate and policy)", "not-signed": "isn't signed by the platform", "unknown-service": "binds a selling service the kit doesn't believe", withdrawn: "has been withdrawn by its platform: it takes no new things" }[terms.why];
+      return no(`${path} ${why}.`);
+    }
+    all.push(terms.terms);
   }
-  const terms = readPlatformTerms(termsNote, { issuers: issuersFor() });
-  if (!terms.ok) {
-    const why = { "not-terms": "isn't a platform's terms note (bitunlock:platform-terms:v1, with its rate and policy)", "not-signed": "isn't signed by the platform", "unknown-service": "binds a selling service the kit doesn't believe", withdrawn: "has been withdrawn by its platform: it takes no new things" }[terms.why];
-    return no(`${termsPath} ${why}.`);
+  // What the service takes: from --policy, or asked of the service the terms name. Never guessed.
+  let charge: ServiceCharge | string;
+  if (has("policy")) {
+    charge = chargeFrom(flag("policy") ?? "");
+    if (typeof charge === "string") return no(charge);
+  } else {
+    const at = `${all[0]!.service.service}/.well-known/bitunlock.json`;
+    try {
+      const res = await fetch(at, { signal: AbortSignal.timeout(8000) });
+      charge = res.ok ? chargeFrom(undefined, await res.text()) : `${at} answered ${res.status}.`;
+    } catch {
+      charge = `${at} didn't answer.`;
+    }
   }
   const sats = Number(flag("price"));
   const days = flag("days") === undefined ? undefined : Number(flag("days"));
-  const shopPercent = flag("shop") === undefined ? undefined : Number(flag("shop"));
-  const made = saleFromTerms(terms.terms, { sats, ...(days !== undefined ? { days } : {}), ...(shopPercent !== undefined ? { shopPercent } : {}) });
+  const placePercent = flag("place") === undefined ? undefined : Number(flag("place"));
+  const made = saleFromTerms(all, { sats, ...(days !== undefined ? { days } : {}), ...(placePercent !== undefined ? { placePercent } : {}), ...(typeof charge === "string" ? {} : { charge }) });
   if (!made.ok) {
+    if (made.why === "too-small") return no(tooSmall(sats, made.least, charge as ServiceCharge));
+    const most = Math.min(...all.map((t) => t.placeMax ?? SHARE_LIMITS.whole));
     const why = {
       "not-a-price": "--price is a whole number of sats, 1 or more.",
       "not-a-term": "--days is a whole number of days, 1 to 36,500.",
-      "not-a-shop": "--shop is a percent of the price, more than 0, to two places at most.",
-      "shop-over-terms": `--shop is more than the platform's terms let a shop be offered (${(terms.terms.placeMax ?? 0) / 100}%).`,
-      "no-maker-share": "that leaves you nothing: the platform's and a shop's shares would be the whole price.",
+      "not-a-place": "--place is a percent of the price, more than 0, to two places at most.",
+      "place-over-terms": `--place is more than the platform's terms let a world be offered (${most / 100}%).`,
+      "no-platform": "--terms names no platform.",
+      "platform-twice": "--terms names one platform twice.",
+      "too-many-platforms": `--terms names more than ${SHARE_LIMITS.platforms} platforms.`,
+      "services-differ": "the platforms in --terms sell through different services, or under different policies: a thing is sold through one.",
+      "no-maker-share": "that leaves you nothing: a platform's and a world's shares would be the whole price.",
     }[made.why];
     return no(why);
   }
+  // Said beside the description, never in it: without --out the description itself is what is printed.
+  if (typeof charge === "string") (flag("out") ? console.log : console.error)(`${WARN} What the selling service charges couldn't be read, so whether this price is high enough isn't checked here: ${charge} The service refuses one too low when the thing is registered.`);
   return made.sale;
 }
 
@@ -988,7 +1040,7 @@ async function main(): Promise<number> {
                                                           sign a world owner's whole list of who is kept out or let in (anyone can read it)
   nswp sign-layout <home.json> --key-file <f> [--out f]   sign a home's layout, and nothing beside it
   nswp make-item <model.glb> --title <name> --host <https://…/> [--kind held|placed|worn] [--d name] [--summary words] [--out f] [--files dir]
-                 [--price sats --terms f [--days n] [--shop percent]]  sell it through a platform (closed until selling is open)
+                 [--price sats --terms f[,g…] [--days n] [--place percent] [--policy f]]  sell it through platforms (closed until selling is open)
                                                           describe an item from a model made in any tool (NSWP-17)
   nswp sign-item <input.json> --key-file <f> [--out f | --out-dir d] [--relays ...]
                                                           sign an item's description, or a list of them (NSWP-17), and say its address

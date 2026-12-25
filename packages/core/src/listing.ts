@@ -13,7 +13,7 @@
  */
 import { verifyEvent, type NostrEvent } from "./event.js";
 import { cleanListing, cleanThingSold, listingSeller, RECEIPT_ISSUERS, type ReceiptIssuer } from "./receipt.js";
-import { readPlatforms, readShares, SHARE_TAG, type Share } from "./shares.js";
+import { PLATFORM_TAG, readShares, SHARE_TAG, type PlatformRate, type Share } from "./shares.js";
 
 /** The kind a listing is: application data, addressed by its own name. */
 export const LISTING_KIND = 30078;
@@ -132,18 +132,18 @@ export function readListing(event: unknown, coordinate: string, o: { issuers?: r
 }
 
 /**
- * A thing for sale through a platform: the maker's own note for it (an item, a skin, a world), which is its listing
+ * A thing for sale through platforms: the maker's own note for it (an item, a skin, a world), which is its listing
  * (protocol/10-identity.md, "A maker's own note as the listing"). Read as a buyer's kit reads one, to show its price.
  */
 export interface ThingForSale {
   /** Its own coordinate, which is also what a receipt for it names: a hat's `37303:<the maker's key>:<its name>`. */
   readonly coordinate: string;
-  /** Who made it: the key that signed it. */
+  /** Who made it, and sells it: the key that signed it. */
   readonly maker: string;
-  /** The platform that sells it here, among those its note names: the seller of record, paid last. */
-  readonly platform: string;
-  /** Every platform its note names (`nswp:platform`), in order. */
-  readonly platforms: readonly string[];
+  /** The platform asked for (`o.platform`): one its note names, with the most it may take. Null where none was asked for. */
+  readonly platform: PlatformRate | null;
+  /** Every platform its note names (`nswp:platform`), with its rate, in order. The order says nothing of which sells it. */
+  readonly platforms: readonly PlatformRate[];
   /** What it is called, in the maker's words. Plain text, and theirs: show it as a name, never as a fact. */
   readonly name: string;
   /** What it costs, in sats. */
@@ -158,8 +158,9 @@ export interface ThingForSale {
   readonly eventId: string;
 }
 
-export type ThingForSaleRefusal = "not-a-listing" | "other-seller" | "not-signed" | "other-listing" | "not-for-sale" | "unknown-service" | "no-platform" | "shares";
-export type ThingForSaleRead = { readonly ok: true; readonly thing: ThingForSale } | { readonly ok: false; readonly why: ThingForSaleRefusal };
+export type ThingForSaleRefusal = "not-a-listing" | "other-seller" | "not-signed" | "other-listing" | "not-for-sale" | "unknown-service" | "no-platform" | "other-platform" | "shares";
+/** `platforms`, on `other-platform` alone: where it is for sale instead, so a kit can say so. */
+export type ThingForSaleRead = { readonly ok: true; readonly thing: ThingForSale } | { readonly ok: false; readonly why: ThingForSaleRefusal; readonly platforms?: readonly PlatformRate[] };
 
 /**
  * Whether a maker's own note says its thing is for sale through a platform, and at what price. Good only if:
@@ -169,12 +170,14 @@ export type ThingForSaleRead = { readonly ok: true; readonly thing: ThingForSale
  *   `status`), sold through a selling service (`br:delivery`), at a price in whole sats (`not-for-sale`,
  *   `not-a-listing`);
  * - its service is one the kit believes (`unknown-service`);
- * - it names a platform (`nswp:platform`), and the one asked for where `o.platform` is given (`no-platform`);
- * - its shares read (`readShares`) with that platform as the seller, and the maker has a share of their own
- *   (`shares`).
+ * - it names a platform at all (`nswp:platform`; `no-platform`), and its platforms and shares read (`readShares`) with
+ *   the maker as their author (`shares`);
+ * - it names the platform asked for, where `o.platform` is given: the one whoever asks sells through, never taken from
+ *   the note's order. One it doesn't name is `other-platform`: for sale, and not there. A note signed again without a
+ *   platform is off sale at that one and goes on at the others.
  *
- * There is no least price here: under a platform the platform's rate sets it, and the selling service refuses one
- * too small to pay. Whether the note read is the one registered is the selling service's to say, at a quote.
+ * There is no least price here: the platforms' rates and the service's charge set it (`leastSalePrice`), and the
+ * selling service refuses one too small to pay. Whether the note read is the one registered is the selling service's to say, at a quote.
  *
  * `issuers` is for a test or a trial against a service on one machine. Nothing in the kit lets a page pass it.
  */
@@ -202,11 +205,11 @@ export function readThingForSale(event: unknown, coordinate: string, o: { issuer
   if (terms.length > 1 || (terms.length === 1 && (terms[0]!.length !== 2 || !/^[1-9][0-9]{0,9}$/.test(terms[0]![1] ?? "")))) return no("not-a-listing");
   const issuer = (o.issuers ?? RECEIPT_ISSUERS).find((i) => i.service === only(e.tags, "br:unlock-service")?.[1] && i.pubkey === only(e.tags, "br:unlock-service-pubkey")?.[1]);
   if (!issuer) return no("unknown-service");
-  const platforms = readPlatforms(e.tags);
-  const platform = o.platform !== undefined ? (platforms.includes(o.platform) ? o.platform : "") : (platforms[0] ?? "");
-  if (!platform) return no("no-platform");
-  const shares = readShares(e.tags, platform);
-  if (!shares.ok || !shares.shares.some((x) => x.to === maker)) return no("shares");
+  if (!e.tags.some((t) => t[0] === PLATFORM_TAG)) return no("no-platform");
+  const read = readShares(e.tags, maker);
+  if (!read.ok) return no("shares");
+  const platform = read.platforms.find((p) => p.key === o.platform) ?? null;
+  if (o.platform !== undefined && !platform) return { ok: false, why: "other-platform", platforms: read.platforms };
   let words: { title?: unknown; name?: unknown } = {};
   try {
     const parsed: unknown = JSON.parse(e.content || "{}");
@@ -215,7 +218,7 @@ export function readThingForSale(event: unknown, coordinate: string, o: { issuer
     words = {};
   }
   const name = cleanListingName(only(e.tags, "title")?.[1]) || cleanListingName(words.title) || cleanListingName(words.name) || cleanListingName(d);
-  return { ok: true, thing: { coordinate: wanted, maker, platform, platforms, name, sats: Number(price[1]), term: terms.length ? Number(terms[0]![1]) : null, shares: shares.shares, issuer, eventId: typeof e.id === "string" ? e.id : "" } };
+  return { ok: true, thing: { coordinate: wanted, maker, platform, platforms: read.platforms, name, sats: Number(price[1]), term: terms.length ? Number(terms[0]![1]) : null, shares: read.shares, issuer, eventId: typeof e.id === "string" ? e.id : "" } };
 }
 
 /**
