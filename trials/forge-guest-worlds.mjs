@@ -190,6 +190,13 @@ async function visit(what, browser) {
     await press("fg-before-1");
     check(name("one is left out"), await until(() => label("fg-before-1"), (l) => l === "Harbor · left out") === "Harbor · left out" && await label("fg-bring-yes") === "Save 1 world to your account", await rows());
     await picture("one-left-out");
+    if (!xr) {
+      check(name("only the one left out can be deleted"), await label("fg-bring-drop") === "Delete Harbor from this device…", await rows());
+      await press("fg-bring-drop");
+      check(name("the question names it"), (await until(() => label("fg-bring-ask"))).startsWith("Delete Harbor from this device?") && await label("fg-back") === "Keep it", await rows());
+      await picture("asked");
+      await press("fg-back");
+    }
     await press("fg-bring-yes");
     check(name("the other is in the account"), await until(inAccount, (n) => n === 1, 30000) === 1, inAccount());
     check(name("the one left out is still told of"), await until(() => label("fg-guest-line"), Boolean, 20000) === "1 world from before you signed in is on this device.", await rows());

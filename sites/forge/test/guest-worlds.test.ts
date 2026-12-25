@@ -178,13 +178,58 @@ test("not now makes it a quiet row, a later world asks again; deleting asks firs
   page = await open(empty);
   expect(await page.until(() => page.label("fg-guest-line"))).toBe(true);
   await page.press("fg-guest-look");
-  await page.press("fg-before-0");
+  expect(page.label("fg-bring-drop")).toBe("");
+  await page.press("fg-before-1");
+  expect(page.label("fg-bring-drop")).toBe("Delete Island from this device…");
   await page.press("fg-bring-drop");
   expect(page.label("fg-bring-ask")).toBe("Delete Island from this device? Signed out, Deleted worlds can bring it back.");
   expect(page.label("fg-back")).toBe("Keep it");
   await page.press("fg-bring-sure");
-  expect(await page.until(() => page.label("fg-guest-line") === "1 world from before you signed in is on this device.")).toBe(true);
+  // The one they want to keep still stands there, ready to be saved.
+  expect(await page.until(() => tiles(page).join() === "Harbor" && page.label("fg-bring-yes") === "Save 1 world to your account")).toBe(true);
+  expect(page.label("fg-before-0")).not.toMatch(/left out/);
   expect(small.raw.has("forge:" + island.info.root)).toBe(true);
   page = await open(empty, true);
   expect(await page.until(() => page.label("fg-bin") === "Deleted worlds · 1")).toBe(true);
+}, 40_000);
+
+test("two are left out: the question and the button name those two, and only they go", async () => {
+  const worlds = [await world(1, "Island"), await world(2, "Harbor"), await world(3, "Orchard")];
+  left(worlds);
+  const page = await open(empty);
+  await page.until(() => page.label("fg-guest-look"));
+  await page.press("fg-guest-look");
+  await page.press("fg-before-0");
+  await page.press("fg-before-2");
+  expect(page.label("fg-bring-drop")).toBe("Delete the 2 left out from this device…");
+  await page.press("fg-bring-drop");
+  expect(page.label("fg-bring-ask")).toBe("Delete Orchard, Island from this device? Signed out, Deleted worlds can bring them back.");
+  expect([page.label("fg-back"), page.label("fg-bring-sure")]).toEqual(["Keep them", "Delete 2 worlds"]);
+  await page.press("fg-back");
+  expect([page.label("fg-before-0"), page.label("fg-before-2")]).toEqual(["Orchard · left out", "Island · left out"]);
+  await page.press("fg-bring-drop");
+  await page.press("fg-bring-sure");
+  expect(await page.until(() => tiles(page).join() === "Harbor")).toBe(true);
+  expect(guestShelf().marks.map((m: unknown[]) => m[2]).sort()).toEqual(["Island", "Orchard"]);
+}, 40_000);
+
+for (const why of ["QuotaExceededError", "SecurityError"]) test("this browser doesn't keep the note of what was brought along (" + why + "): it is there all the same, and once", async () => {
+  const one = await world(1, "Island"), theirs = await world(2, "Island", one.info.world);
+  left([one]);
+  // The account went on with that world by itself, so the guest's gets a place of its own.
+  left([theirs], own);
+  const set = localStorage.setItem.bind(localStorage), full = vi.spyOn(localStorage, "setItem").mockImplementation((k, v) => { if (k === "forge:brought") throw new DOMException("The browser said no.", why); set(k, v); });
+  try {
+    const page = await open(empty);
+    await page.until(() => /account revisions/.test(page.line()) && page.label("fg-guest-look"));
+    await page.press("fg-guest-look");
+    await page.press("fg-bring-yes");
+    expect(await page.until(() => [0, 1, 2, 3].some((i) => page.label("fg-tile-" + i).startsWith("Island copy ·")))).toBe(true);
+    expect(page.said.join("\n")).toMatch(/1 world from before you signed in is in My Worlds now\./);
+    expect(page.said.join("\n")).not.toMatch(/Not brought along|The browser said/);
+    expect([page.label("fg-guest-line"), page.label("fg-earlier")]).toEqual(["", ""]);
+    expect(full).toHaveBeenCalled();
+  } finally {
+    full.mockRestore();
+  }
 }, 40_000);
