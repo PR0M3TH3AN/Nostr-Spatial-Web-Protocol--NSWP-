@@ -1,4 +1,5 @@
 // Pressing what is in hand (item-controls.ts): a tap is the item's first press, sent where it was pressed.
+import { tellReplies } from "../src/replies-up.js";
 import * as THREE from "three";
 import { MEANING_TABLE } from "@nswp/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,6 +158,11 @@ describe("a press on the view, with something in hand that does something", () =
       const item = addItemControls(controls, { play: () => play, holdingHand: () => -1, dom: dom as unknown as HTMLElement, sight: () => {} });
       dom.dispatchEvent(Object.assign(new Event("mousedown"), { button: 0 }));
       for (const fn of keys) fn({ code: "KeyR", repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null });
+      // A character's replies are up: the click is theirs, and fires nothing; the sight still answers its own button.
+      const talk = {};
+      tellReplies(talk, true);
+      dom.dispatchEvent(Object.assign(new Event("mousedown"), { button: 0 }));
+      tellReplies(talk, false);
       // Another key is nothing of the item's.
       for (const fn of keys) fn({ code: "KeyF", repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null });
       expect(done).toEqual(["use", "second"]);

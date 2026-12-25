@@ -21,6 +21,8 @@ let menuKey: string | null;
 let presence: string;
 let inHeadset: boolean;
 let make: () => void;
+let fps: import("../src/fps.js").Fps;
+let rig: { position: object; rotation: { x: number; y: number; z: number } };
 
 const lockChange = (el: unknown) => {
   doc.pointerLockElement = el;
@@ -59,16 +61,17 @@ beforeEach(async () => {
   hud = { open: false, setOpen: (open) => void (hud.open = open) };
   onUse = () => void uses.push(mod.takingMouse());
   const v = { x: 0, y: 0, z: 0 };
-  make = () => void mod.createFps({
+  rig = { position: { ...v }, rotation: { ...v } };
+  make = () => void (fps = mod.createFps({
     dom: dom as unknown as HTMLElement,
     camera: { position: { clone: () => ({ ...v }) }, rotation: { ...v } } as never,
-    rig: { position: { ...v }, rotation: { ...v } } as never,
+    rig: rig as never,
     controls: { add() {}, addSection() {}, remove() {}, say: (line: string) => void said.push(line), view: () => ({ keys: { menu: menuKey }, presence }), signal() {}, onSignal: (f: (name: string) => void) => (signals.push(f), () => {}), get worldTile() { return tile; } } as never,
     hud,
     canStand: () => true,
     presenting: () => inHeadset,
     onUse: () => onUse(),
-  });
+  }));
   make();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -83,6 +86,33 @@ describe("the first click, moving the intense way", () => {
     click();
     expect(uses).toEqual([true, false]);
     expect(asked).toBe(1);
+  });
+
+  it("uses nothing while a character's replies are up: the click is theirs, or takes the mouse; and the pointer shows until then", async () => {
+    const { tellReplies } = await import("../src/replies-up.js");
+    const talk = {};
+    const move = () => {
+      const e = Object.assign(new Event("mousemove"), { movementX: 40, movementY: 0, buttons: 0 });
+      Object.defineProperty(e, "target", { value: dom });
+      doc.dispatchEvent(e);
+    };
+    move();
+    const turned = rig.rotation.y;
+    expect(turned).not.toBe(0);
+    tellReplies(talk, true);
+    move();
+    fps.update(0.016);
+    expect([rig.rotation.y, dom.style.cursor]).toEqual([turned, ""]);
+    click();
+    expect([uses, asked]).toEqual([[], 1]);
+    lockChange(dom);
+    fps.update(0.016);
+    expect(dom.style.cursor).toBe("none");
+    click();
+    expect(uses).toEqual([]);
+    tellReplies(talk, false);
+    click();
+    expect(uses).toEqual([false]);
   });
 
   it("is meant the second time, where the browser didn't give the mouse", () => {

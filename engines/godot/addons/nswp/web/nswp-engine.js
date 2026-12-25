@@ -21852,6 +21852,10 @@ ${e.o.says}`;
     return HEADSET_BROWSERS.test(agent);
   }
 
+  // packages/sdk/src/replies-up.ts
+  var talksWithReplies = /* @__PURE__ */ new Set();
+  var repliesUp = () => talksWithReplies.size > 0;
+
   // packages/sdk/src/mouse-free.ts
   var toolFreesMouse = false;
   var toolFreeWatchers = /* @__PURE__ */ new Set();
@@ -77198,6 +77202,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const desk = meaningBindings("intense");
     const onDown = (e) => {
       if (!document.pointerLockElement || !does()) return;
+      if (e.button === desk.fire?.mouse && repliesUp()) return;
       if (e.button === desk.fire?.mouse && does()?.use) o.play()?.use();
       else if (e.button === desk.sight?.mouse) sight(!sighting);
     };
