@@ -3,6 +3,10 @@
 **The owner, 24 December 2026,** after a plan had advertisers buying from one website at a time: "Try and make sure we don't build something dumb like that
 adzap thing we just avoided. You understand how users might use these apps."
 
+**And on 25 December 2026:** "It should just all work seamlessly across device, applications, interfaces etc. With one login and no annoyance". So a plan also says
+what somebody meets who is signed in already and comes from another app or another device of theirs. The answer should be: nothing new to press, and their
+things are there.
+
 How that plan came about: each part was right by itself, and every step served the plumbing. Nobody had written down what an advertiser wants. They
 want people to see their advert. Which website shows it, and how many payments that takes, is our work and not theirs.
 
@@ -22,6 +26,7 @@ In plain words, before the design, half a page at most:
 - A limit of our plumbing has become a step on the screen.
 - They have to know a word they didn't bring with them: slot, mint, relay, key, listing.
 - They pay, sign in, type or confirm **twice** for one wish.
+- An app of ours opens a window to ask what another app of ours could have said in one line, at a moment when they were deciding that anyway.
 - They have to come back at the right moment, or remember something, or nothing happens.
 - Something can't be said aloud, remembered or sent to a friend.
 - "They can do that by hand for now", with no day on which it ends.
