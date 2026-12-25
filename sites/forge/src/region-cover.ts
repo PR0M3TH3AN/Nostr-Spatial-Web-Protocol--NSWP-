@@ -40,7 +40,9 @@ export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clea
   };
 }
 
-export type RegionCover={canopy?:Uint8Array;roots?:PreparedRoots;contacts?:ReturnType<Contacts["snapshot"]>;plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>};
+export type RegionCover={canopy?:Uint8Array;roots?:PreparedRoots;contacts?:ReturnType<Contacts["snapshot"]>;plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>;
+  /** All that the page would have learned while planting by itself: the ground it read, and what it decided on each place. */
+  probes?:{at:Float64Array;top:Float64Array;tried:ReturnType<typeof packPlants>;decided:Uint8Array;whole:boolean}};
 
 // Worker-only transport. Preserve the authored plants (including detached
 // forms) in order, without structured-cloning every generated blade of grass.
@@ -119,23 +121,26 @@ export function prepareShore(recipe:Recipe,plan:Landscape,ground:ShoreGround):Re
   return ready;
 }
 
-export function prepareCover(recipe:Recipe):RegionCover{
+export function prepareCover(recipe:Recipe,learned=false):RegionCover{
   const s=adjustedStudio(recipe)!;
   const plan=new Landscape(recipe.boundsMm[3]/125),sample=fieldReader(recipe).top;
   const heights=new Map<number,number>();
+  let whole=true;
   const ground=(x:number,z:number)=>{
     const key=x*1048576+z;
     let value=heights.get(key);
     if(value===undefined){
       value=sample(x,z);
       if(heights.size<64000)heights.set(key,value);
+      else whole=false;
     }
     return value;
   };
   const contacts=s.blocks.length?new Contacts():undefined;
   const allowed=clearance(s,contacts);
   contacts?.bake(s.effects);
-  const plants=plan.compile(s,s.plants??[],plantFilter(plan,s,ground,allowed,recipe.boundsMm[4]/1000),ground);
+  const filter=plantFilter(plan,s,ground,allowed,recipe.boundsMm[4]/1000),tried:Plant[]=[],decided:number[]=[];
+  const plants=plan.compile(s,s.plants??[],learned?p=>{const yes=filter(p);tried.push(p);decided.push(+yes);return yes;}:filter,ground);
   const roots=Float64Array.from(plants,p=>ground(p.x,p.z));
   // Planting.apply also checks a minimum clearance for the walking capsule,
   // which can be taller than a scaled-down specimen.
@@ -149,5 +154,6 @@ export function prepareCover(recipe:Recipe):RegionCover{
     canopy??=new Uint8Array(side*side*4);
     addCanopy(canopy,side,width,p.x/1000,p.z/1000,radius);
   }
-  return {plan,plants,canopy,roots:prepareRoots(plants,roots,clear,s.paint??original,recipe.boundsMm[4]/1000,width),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
+  const probes=learned?{at:Float64Array.from(heights.keys()),top:Float64Array.from(heights.values()),tried:packPlants(tried),decided:Uint8Array.from(decided),whole}:undefined;
+  return {probes,plan,plants,canopy,roots:prepareRoots(plants,roots,clear,s.paint??original,recipe.boundsMm[4]/1000,width),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
 }
