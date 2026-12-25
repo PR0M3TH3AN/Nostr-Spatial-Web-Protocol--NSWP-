@@ -65,6 +65,7 @@ import {
   type Entry,
   untouched,
   type Mark,
+  validId,
 } from "./library.js";
 import { asBackdrop } from "./scenery.js";
 import { regions } from "./voxel/regions.js";
@@ -86,6 +87,10 @@ import { browser } from "./browse.js";
 import { catalog, currentDoors, type Door } from "./doors.js";
 import { defaults, visitorPolicy, type Policy } from "./policy.js";
 const pageSize = 4;
+/** A world of its own that keeps how another stood before an agent built there. `of`: that other's id. */
+type Aside = { world: string; of: string; at: number };
+/** So many of them stay in the list for each world. */
+const BESIDES = 3;
 const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
 const dated = (r: Entry) => when(r.date);
 const key = (r: Entry) => r.world + r.root;
@@ -533,6 +538,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!still()) return;
     const got = await hereOf(row);
     if (!still() || (got !== "whole" && got !== "newer" && !row.event)) return;
+    // An agent was building in it when the page closed: they come back to its work, not to an empty map.
+    if (got === "whole" && f.guest?.waitsIn(row.root, row.world)) return void resume(row.root);
     suggested = row;
     fromNewer = got === "newer" ? "there" : undefined;
     c.add();
@@ -1111,18 +1118,54 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const safe = () => !busy && !sending && f.ready && !f.hydrating && !f.busyDrawing && !f.placing &&
     !f.team?.active && !f.team?.blocked && !f.stream?.editing && !f.pen.book?.draft &&
     (!f.bench || f.bench.safeToRefresh) && who === account(signer);
-  // Before an agent is let in. The page goes on with the world itself: this only stands beside it on the device.
+  // Before an agent is let in, this version is kept twice: as the world itself, and beside it as a world of its own that nobody
+  // builds on. To go back is to put that drawing into the world again (`goBack`). Once versions on the device can carry a name
+  // of their own, both are versions of the one world, and the second goes (docs/backlog/forge-agents-build-too.md).
+  const besideKey = () => localPrefix(who) + "agent-before";
+  const besides = (): Aside[] => { try { const all: unknown = JSON.parse(near.getItem(besideKey()) ?? "[]"); return Array.isArray(all) ? all.filter((b: Aside) => b && validId(b.world) && typeof b.of === "string" && Number.isFinite(b.at)) : []; } catch { return []; } };
+  const isBeside = (world: string) => besides().some((b) => b.world === world);
+  const free = () => !busy && f.ready && !f.hydrating && !f.busyDrawing;
+  const beforeWhat = () => active?.world ?? openGuest?.world ?? f.root ?? "";
   f.keepAside = async (agent) => {
-    const name = asideName(active?.name ?? openGuest?.name ?? unnamed(), agent), lib = library(), root = f.root, mine = living(rows, marks), before = active && mine.find((r) => r.name === name && r.world !== active!.world);
-    const doc = snapshot(name, before?.world), twin = mine.find((r) => r.root === root && r.world !== doc.info.world);
-    if (mine.some((r) => r.world === doc.info.world && r.root === root)) return;
+    const owner = who, root = f.root, here = () => library().list().some((r) => r.root === root && !isBeside(r.world));
+    if (!here()) {
+      if (!await whenFree(free, () => owner === who && f.root === root, () => false, 100)) throw Error("The world changed.");
+      await save();
+      check(owner);
+      if (!here()) throw Error("No room on this device.");
+    }
+    const lib = library(), of = beforeWhat(), mine = living(rows, marks), all = besides();
+    // Kept already, for an earlier yes: that one is the way back now.
+    const same = all.find((b) => b.of === of && mine.some((r) => r.world === b.world && r.root === root));
+    if (same) return near.setItem(besideKey(), JSON.stringify([same, ...all.filter((b) => b !== same)]));
+    const now = new Date(), plain = asideName(active?.name ?? openGuest?.name ?? unnamed(), agent);
+    const doc = snapshot(mine.some((r) => r.name === plain) ? asideName(active?.name ?? openGuest?.name ?? unnamed(), agent, now) : plain), twin = mine.find((r) => r.root === root);
     // A page that opens finds its world by its content, the newest first: that has to stay the world itself.
     if (twin) doc.info.date = twin.date - 1000;
     await lib.put(doc.info, doc.recipe, false, doc.made);
     check(lib.who);
+    near.setItem(besideKey(), JSON.stringify([{ world: doc.info.world, of, at: now.getTime() }, ...all].slice(0, 200)));
     rows = merge(rows, lib.list());
+    // The three newest of a world stay. An older one goes where every deleted world goes, and comes back from there.
+    const old = besides().filter((b) => b.of === of).slice(BESIDES).flatMap((b) => living(rows, marks).find((r) => r.world === b.world && !r.event) ?? []);
+    if (!old.length) return;
+    c.say(old.length === 1 ? "“" + old[0]!.name + "” goes to Deleted worlds, where it stays for " + BACK_DAYS + " days." : old.length + " older ones from before " + agent + " go to Deleted worlds, where they stay for " + BACK_DAYS + " days.");
+    await heed(old.map((r) => ({ world: r.world, at: Math.max(Date.now(), r.date), name: r.name })));
   };
-  f.saveState = () => ({ account: !!who, needed: !rows.some((r) => r.root === f.root && (!who || r.event)) });
+  f.goBack = async () => {
+    const of = beforeWhat(), root = f.root, last = besides().find((b) => b.of === of), row = last && living(rows, marks).find((r) => r.world === last.world), doc = row && await library().get(row).catch(() => null);
+    return !!doc && f.root === root && await f.exchange(doc.recipe);
+  };
+  f.keepAfter = async () => {
+    const owner = who, end = Date.now() + 60_000;
+    if (!await whenFree(free, () => owner === who && Date.now() < end, () => false, 300)) return;
+    const { kept } = f.saveState();
+    if (kept === "none" || (kept === "device" && who)) await save();
+  };
+  f.saveState = () => {
+    const { root } = f, row = rows.find((r) => r.root === root && !isBeside(r.world));
+    return { account: !!who, kept: row?.event ? "account" : who && !held && (sending?.root === root || waiting?.info.root === root || inHand.has(root!)) ? "going" : row ? "device" : "none" };
+  };
   f.saveNow = () => save();
   f.leavingCosts = () => costsSomething({
     drawing: f.unfinished,

@@ -1,5 +1,5 @@
-// From a comment to a finished house, in a made-up headset by its ray and trigger: "may build here", the agent's figure, words
-// back and forth, Pause, Undo all of it, a page that was closed, Send away. BitLogin, the computer, the agent and the relay are
+// From a comment to a finished house, in a made-up headset by its ray and trigger: Send, "Let Claude build here", the agent's
+// figure, words back and forth, Stop, Go on, a page that was closed, taking all of it back and bringing it back, Send away. BitLogin, the computer, the agent and the relay are
 // made up here; nothing reaches a real one, and there is no outside network. The page keeps this shut until it is said to open,
 // so the trial opens it for itself. After building Forge:
 //   node --import tsx trials/forge-agent-seat.mjs [headset] [desk]     (DIST=<folder>, SHOTS=<folder>, --vulkan)
@@ -7,7 +7,7 @@ import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright-core";
-import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, readBuildInvitation, verifyEvent } from "@nswp/core";
+import { finalizeEvent, getConversationKey, getPublicKey, nip44Decrypt, nip44Encrypt, readCommentBuild, verifyEvent } from "@nswp/core";
 import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 import { simulateAccount, kept } from "./forge-private.mjs";
 
@@ -64,12 +64,14 @@ function agent({ page, seat }) {
 const sent = [];
 kept.agents = (d) => {
   if (d.t === "agents") return { t: "agents", asOf: now(), count: 1, computers: [{ name: "Desktop", heard: now() - 3, sessions: [{ id: "1".repeat(32), name: "Claude", kind: "claude", state: "idle", lastUsed: now() - 60 }] }] };
-  if (d.t === "agentsComments") return { t: "agents-comments", comments: sent.filter((s) => d.ids.includes(s.comment.id)).map((s) => ({ id: s.comment.id, step: "given" })) };
+  if (d.t === "agentsComments") return { t: "agents-comments", comments: sent.filter((s) => d.ids.includes(s.comment.id)).map((s) => ({ id: s.comment.id, step: "given", ...(s.build ? { build: true } : {}) })) };
   if (d.t !== "agentsSend") return { t: "refused", why: "not-allowed" };
   sent.push(d);
   return { t: "agents-sent", comment: { id: d.comment.id, step: "given", ...(d.build ? { build: true } : {}) } };
 };
-const inPage = () => {
+const inPage = (url) => {
+  // Open from the first moment on: a page that was closed asks whether somebody was building here as soon as it looks for its last world.
+  const opening = setInterval(() => { const guest = window.__forge?.theForge?.().guest; if (guest) { guest.allowed.open = true; guest.road.url = url; clearInterval(opening); } }, 4);
   window.__says = "";
   window.SpeechRecognition = class {
     static async available() { return "available"; }
@@ -83,7 +85,7 @@ async function visit(mode, browser) {
   sent.length = relay.events.length = 0;
   const xr = mode === "headset", name = (words) => mode + ": " + words, errors = [];
   const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(inPage);
+  await ctx.addInitScript(inPage, SEAT);
   if (xr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.route("**/*", (route) => {
     const u = new URL(route.request().url());
@@ -114,9 +116,13 @@ async function visit(mode, browser) {
     const url = await ev(() => { let best; window.__nswpTest.console.group.traverse((o) => { const c = o.material?.map?.image; if (c?.toDataURL && (!best || c.width * c.height > best.width * best.height)) best = c; }); return best?.toDataURL("image/png"); });
     if (url) (await import("node:fs")).writeFileSync(join(shots, "seat-" + mode + "-" + ++n + "-" + what + ".png"), Buffer.from(url.split(",")[1], "base64"));
   };
-  const rows = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => /^fg-(comment|agent)-/.test(i.id) && !is(i.hidden)).map((i) => [i.id.slice(3), String(is(i.label) ?? ""), String(is(i.detail) ?? "")]); });
+  const rows = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => /^fg-(comment|agent|wrist-tools)/.test(i.id) && !is(i.hidden)).map((i) => [i.id.slice(3), String(is(i.label) ?? ""), String(is(i.detail) ?? "")]); });
   const row = async (id) => (await rows()).find(([i]) => i === id)?.slice(1) ?? [];
   const says = async (id, words, what, ms) => { const got = await until(() => row(id), (r) => r?.[0] === words, ms); check(name(what), got?.[0] === words, { want: words, got: await rows() }); };
+  /** What the state's rows say, as one text. */
+  const stands = async () => (await rows()).filter(([i]) => i.startsWith("agent-state")).map(([, l]) => l).join(" ");
+  const state = async (words, what, ms) => { const got = await until(stands, (s) => words.test(s), ms); check(name(what), words.test(got ?? ""), got); };
+  const BUILDS = /^Claude may build until \d\d:\d\d\.$/;
   const blocks = () => ev(() => window.__forge.theForge().recipe().studio?.blocks.length ?? 0);
   const spot = (words) => ev((w) => !!window.__nswpTest.console.sheet?.whereIs(w), words);
   const aim = (words) => ev((words) => {
@@ -150,18 +156,13 @@ async function visit(mode, browser) {
     }
     if (!ok) check(name(id + " is there and pressed"), false, await rows());
   }
-  /** `again`: the page was closed, and the drawing it had is gone on with, as it offers. */
+  /** `again`: the page was closed, and has so many blocks: its world comes back by itself. */
   async function open(again) {
     await page.goto(origin + "/");
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 });
-    await ev((url) => { const { guest } = window.__forge.theForge(); guest.allowed.open = true; guest.road.url = url; }, SEAT);
+    await until(() => ev(() => window.__forge.theForge().guest.allowed.open));
     await until(() => ev(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).every((i) => i.id !== "fg-login" || (typeof i.hidden === "function" ? i.hidden() : i.hidden))));
-    if (again) {
-      const offered = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => (i.id === "fg-continue" || i.id === "fg-draft") && !is(i.hidden)).map((i) => i.id); });
-      const [id] = await until(offered, (r) => r?.length) ?? [];
-      check(name("it offers to go on"), !!id);
-      await ev((id) => window.__nswpTest.controls.run(id), id);
-    }
+    if (again) check(name("the world with its work opens by itself"), await until(blocks, (n) => n === again, 30000) === again, await blocks());
     if (!xr) {
       const begin = page.getByRole("button", { name: /^Start creating$/ });
       if (await begin.isVisible().catch(() => false)) await begin.click();
@@ -191,21 +192,29 @@ async function visit(mode, browser) {
   try {
     await open();
     await comment("Build a hut here with a door.");
-    await says("comment-let-in", "Send · Claude may build here", "the yes is a row of its own beside Send");
-    check(name("and says what it is a yes to"), /^One hour, in .* only\. This version is kept first\.$/.test((await row("comment-let-in"))[1]) && (await row("comment-let-in-never"))[0] === "Claude can't save, publish or delete.", await rows());
-    await wrist("may-build-here");
+    await says("comment-to-agent", "Send to: Claude", "there is one Send");
+    check(name("and nothing beside it that lets anybody build"), !(await rows()).some(([, l]) => /build here/.test(l)), await rows());
+    await wrist("one-send");
+    await press("comment-to-agent");
+    await says("comment-let-in", "Let Claude build here", "where Send stood they can let it build");
+    const said = await rows(), about = said.filter(([i]) => i.startsWith("comment-let-in")).flatMap(([i, l, d]) => (i === "comment-let-in" ? [d] : [l])).join(" ");
+    check(name("it says what a plain comment does"), said.some(([, l]) => l === "Sent to Claude.") && said.some(([, l]) => l === "It can answer, but not build."), said);
+    check(name("and what the yes is to"), /^In .* only, for one hour\. It can also change or remove what's there\. .* is kept as it is now, so you can go back\. Claude can't save or publish\.$/.test(about), about);
+    check(name("a plain comment has no invitation"), sent.length === 1 && !sent[0].build, sent);
+    await wrist("let-it-build");
     const before = await blocks();
     await press("comment-let-in");
-    const went = await until(() => sent[0], Boolean, 15000), i = readBuildInvitation(went?.build);
-    check(name("one press: the comment goes with an invitation"), sent.length === 1 && !!i && went.comment.text === "Build a hut here with a door.", went);
+    const went = await until(() => sent[1], Boolean, 15000), i = readCommentBuild(went?.build);
+    check(name("one press: the invitation goes, and names the comment it has"), sent.length === 2 && !!i && i.of === sent[0].comment.id && went.comment.id !== i.of, went);
     check(name("this version was kept first"), await ev(() => { const l = JSON.stringify(Object.entries(localStorage)); return l.includes(" before Claude"); }));
-    await says("agent-state", "Claude has it and may build.", "that it may is said");
+    await state(/^Claude is on its way\. You can walk on\.$/, "the wait has its words");
+    await wrist("on-its-way");
     if (!i) throw Error("no invitation");
     const a = agent(i);
     a.sit();
     const hello = await until(() => a.got.find((o) => o.commands));
     check(name("it sits, and is told what it can do"), hello?.ok && hello.commands.some((c) => c.name === "build"), a.got);
-    await says("agent-state", "Claude is building.", "and the wrist says who builds");
+    await state(BUILDS, "and it says how long it may build");
     const { x, z } = i.place, ground = await a.run("ground", { x, z: z - 6, w: 8, d: 8 }), y = Math.ceil((ground?.result?.highest ?? 0) * 100) / 100 + 0.05;
     const hut = { do: "place", kind: "room", set: { x, z: z - 6, w: 5, d: 4, h: 3, y, door: "+Z", style: "timber", roof: "gable" } };
     const built = await a.run("build", { job: "hut", steps: [hut] });
@@ -216,21 +225,30 @@ async function visit(mode, browser) {
     if (xr) await ev(() => window.__nswpTest.console.setOpen(false));
     await sleep(900);
     await picture("the-hut-and-its-words");
+    if (xr) {
+      await ev(() => window.__nswpTest.controls.signal("show:forge"));
+      await until(() => row("wrist-tools"), (r) => r.length);
+      const first = (await rows()).map(([i]) => i).filter((i) => !/^agent-(state|words)/.test(i));
+      check(name("the wrist opens on Stop, with one way to the tools"), first.join() === "agent-stop,wrist-tools" || first.join() === "wrist-tools,agent-stop", first);
+    }
     await wrist("is-building");
 
     await comment("Yes, much wider please.");
     await says("comment-to-agent", "Tell Claude", "the next words go straight to it");
     await press("comment-to-agent");
     const words = await a.told("words");
-    check(name("one press, and it has them with their place"), words?.text === "Yes, much wider please." && Number.isFinite(words.place?.x) && sent.length === 1, [words, sent.length]);
+    check(name("one press, and it has them with their place"), words?.text === "Yes, much wider please." && Number.isFinite(words.place?.x) && sent.length === 2, [words, sent.length]);
     a.say({ event: "heard", id: words?.id });
     await says("comment-sent", "Claude has heard it.", "and says that it heard them");
 
-    await press("agent-pause");
+    await press("agent-stop");
     await a.told("paused");
     const no = await a.run("build", { job: "hut", steps: [{ do: "change", piece: built?.result?.pieces[0], set: { w: 7 } }] });
-    check(name("paused: nothing is built"), no?.error === "paused", no);
-    await wrist("paused");
+    check(name("stopped: nothing is built"), no?.error === "paused", no);
+    const stopped = (await rows()).map(([i]) => i);
+    await state(/^Claude has stopped\. What it built stays\.$/, "and it says so");
+    check(name("then come Go on, Take back and Send away"), ["agent-resume", "agent-undo", "agent-away"].every((id) => stopped.includes(id)), stopped);
+    await wrist("stopped");
     await press("agent-resume");
     await a.told("resumed");
     const wide = await a.run("build", { job: "hut", steps: [{ do: "change", piece: built?.result?.pieces[0], set: { w: 7 } }] });
@@ -238,23 +256,28 @@ async function visit(mode, browser) {
 
     // The page is closed and opened again.
     await sleep(3000);
-    await open(true);
-    await says("agent-state", "Claude is still here. Go on?", "a page that was closed asks", 20000);
-    check(name("the hut still stands"), await blocks() === before + 1, await blocks());
-    check(name("nor, after a reload, what it had heard"), !(await row("comment-to-agent")).length && (await row("comment-sent"))[0] === "Sent to Claude.", await rows());
-    await wrist("still-here");
+    await open(before + 1);
+    await state(/^What Claude built is here\. Let it go on\?$/, "a page that was closed asks", 20000);
+    check(name("not offered again, after a reload, what it had heard"), !(await row("comment-to-agent")).length && (await row("comment-sent"))[0] === "Sent to Claude.", await rows());
+    await wrist("let-it-go-on");
     await press("agent-go-on");
     await a.told("back");
     const tower = await a.run("build", { job: "tower", steps: [{ ...hut, set: { ...hut.set, x: x - 9, w: 3, d: 3, h: 5 } }] });
     check(name("and it builds on"), tower?.ok && await blocks() === before + 2, tower);
     a.say({ event: "asleep" });
-    await says("agent-state", "Claude is done. Save to keep it in your account.", "done: how to keep it");
+    await state(/^Claude is done\. Kept in your account as .+\.$/, "done: a version is kept by itself, and it says where", 60000);
     await wrist("done");
     await press("agent-undo");
-    check(name("all of its work goes, what it built before the page closed too"), await until(blocks, (b) => b === before, 30000) === before, await blocks());
+    check(name("one press takes all of it back, what it built before the page closed too"), await until(blocks, (b) => b === before, 30000) === before, await blocks());
+    await state(/^Taken back\./, "and says so");
+    await wrist("taken-back");
+    await press("agent-bring");
+    check(name("it can be brought back"), await until(blocks, (b) => b === before + 2, 30000) === before + 2, await blocks());
+    await press("agent-undo");
+    check(name("and taken back again"), await until(blocks, (b) => b === before, 30000) === before, await blocks());
     await press("agent-away");
     check(name("sent away, it is told"), !!await a.told("sent-away"));
-    await says("agent-state", "Claude has left. What it built stays.", "and the wrist says so");
+    await state(/^Taken back\.|^Claude has left\./, "and the wrist says so");
     const late = await Promise.race([a.run("build", { job: "late", steps: [hut] }), sleep(3000)]);
     check(name("and nothing it sends is built"), !late && await blocks() === before, late);
     check(name("no page errors"), !errors.length, errors);

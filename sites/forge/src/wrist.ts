@@ -221,6 +221,7 @@ export class Wrist {
   constructor(private f: Forge) {}
 
   home() {
+    this.asked = false;
     if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;
     this.direct = undefined;
@@ -231,6 +232,7 @@ export class Wrist {
 
   /** Opens the panel's first page, or one of its others by its name. */
   open(page?: string) {
+    this.asked = false;
     if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;
     this.direct = undefined;
@@ -259,10 +261,21 @@ export class Wrist {
     if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
   }
 
+  /** Somebody builds here: the wrist has opened on Stop, and on nothing else until they ask for their tools. */
+  private asked = false;
+  private get stopFirst() { const { guest } = this.f; return this.asked && this.f.inXR && !!guest && (guest.building || guest.halted); }
+  /** The wrist is being opened. */
+  opens() {
+    const { guest, pen } = this.f;
+    // A comment they are at stays: there Stop stands above it.
+    this.asked = !!guest?.building && !pen.finishing && !pen.choosing && !(this.f.panel === "comments" && pen.sendable);
+  }
+
   // Private reviews, dictation and finishing a drawing have their own back
   // controls. Don't navigate away mid-recording or cover up a confirmation.
   get focused() {
     const f = this.f;
+    if (this.stopFirst) return true;
     if (f.panel === "comments") return f.pen.finishing || f.pen.reviews.open;
     return f.panel === "hud" && !!this.recording && !this.recording.hidden?.();
   }
@@ -277,7 +290,7 @@ export class Wrist {
       ...pages.filter(p => ["water","paint","materials","surface","sky"].includes(p.key)).map((p): UiAction => ({
         id: "fg-quick-" + p.key, section: "forge",
         label: p.key === "surface" ? "Surfaces" : p.key === "sky" ? "Sky" : p.key === "paint" ? "Paint" : p.key === "water" ? "Water" : "Materials",
-        hidden: () => !f.inXR || !this.root || f.exploring || !this.members.has(p),
+        hidden: () => !f.inXR || !this.root || f.exploring || this.stopFirst || !this.members.has(p),
         act: () => {
           f.setMode("off", p.key==="surface" ? "select" : null);
           f.panel=p.panel;
@@ -301,6 +314,11 @@ export class Wrist {
         },
       },
       {
+        id: "fg-wrist-tools", section: "forge", label: "All tools", careful: true,
+        hidden: () => !this.stopFirst,
+        act: () => { this.asked = false; this.home(); this.resetScroll?.(); },
+      },
+      {
         id: "fg-wrist-home",
         section: "forge",
         icon: "raise",
@@ -319,6 +337,7 @@ export class Wrist {
           !f.inXR ||
           f.exploring ||
           this.root ||
+          this.stopFirst ||
           f.panel !== p.panel ||
           !!this.page ||
           !this.members.get(p)?.some((a) => !a.hidden?.()),
@@ -336,7 +355,8 @@ export class Wrist {
 
   private show(id: string, page?: Page) {
     const f = this.f;
-    if (f.exploring) return id === "fg-explore";
+    if (this.stopFirst) return id.startsWith("fg-agent-");
+    if (f.exploring) return id === "fg-explore" || id.startsWith("fg-agent-");
     if (id === "fg-explore")
       return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")

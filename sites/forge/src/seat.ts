@@ -6,7 +6,7 @@
  * Nothing here can save, publish, delete or open a world: those commands don't exist. No drawing here either: the figure is
  * builder.ts, the rows are the panel's.
  */
-import type { BuildInvitation } from "@nswp/core";
+import type { CommentBuild } from "@nswp/core";
 import { openRoad, SEAT_RELAY, type Road, type RoadOptions } from "./seat-road.js";
 import { commands as building, type Answer } from "./workshop.js";
 
@@ -44,7 +44,7 @@ const line = (v: unknown, most: number) => (typeof v === "string" ? v.replace(/[
 const number = (description: string) => ({ type: "number", description });
 
 const say = {
-  name: "say", description: "Say something in the world. The person sees it there. Answer every word of theirs with it, shortly.",
+  name: "say", description: "Say something in the world. The person sees it there. Before you build, say in one short sentence what you will make. Answer every word of theirs with it, shortly.",
   inputSchema: { type: "object", properties: { text: { type: "string", maxLength: 300 }, x: number("Metres. Left out: beside your work."), z: number("Metres.") }, required: ["text"] },
 };
 /** The page's list for the agent. A building command's `id` is the message's own, so it isn't asked for. */
@@ -69,6 +69,11 @@ export class Seat {
   session = "";
   /** Its turn has ended: the next words start a new one the ordinary way. */
   asleep = false;
+  /** When its program was last heard, in seconds, and how many of its commands are being carried out. */
+  heard = 0;
+  working = 0;
+  /** Its turn ended because the person stopped it: let go on, it begins again by itself. */
+  private halted = false;
   private readonly road: Road;
   private readonly kept: KeptSeat;
   private readonly answers = new Map<string, { text: string; answer?: object }>();
@@ -85,6 +90,7 @@ export class Seat {
       this.state = this.kept.paused ? "paused" : "open";
       this.name = this.kept.name ?? "";
       this.session = this.kept.session ?? "";
+      this.heard = this.now();
     }
     let told = !back;
     this.road = openRoad({
@@ -98,14 +104,22 @@ export class Seat {
   get until() { return this.kept.until; }
   get world() { return this.kept.world; }
   /** What a comment brings the agent's program. */
-  get invitation(): BuildInvitation {
-    const { seat, place, world, until } = this.kept;
-    return { v: 1, page: this.road.key, relays: [this.url], seat, place, world, until };
+  get invitation(): CommentBuild {
+    const { seat, place: { x, z }, world, until } = this.kept;
+    return { v: 1, page: this.road.key, relays: [this.url], seat, place: { x, z }, world, until };
   }
 
   // ---- The person's presses.
   pause() { if (this.state === "open") { this.state = "paused"; this.kept.paused = true; this.tell("paused"); this.keep(); } }
-  resume() { if (this.state === "paused") { this.state = "open"; delete this.kept.paused; this.tell("resumed"); this.keep(); } }
+  resume() {
+    if (this.state !== "paused") return;
+    this.state = "open";
+    if (this.halted) this.asleep = this.halted = false;
+    this.heard = this.now();
+    delete this.kept.paused;
+    this.tell("resumed");
+    this.keep();
+  }
   /** An hour from now. Only ever from a press. */
   longer() {
     if (this.state === "over") return;
@@ -156,8 +170,9 @@ export class Seat {
     if (m.seat !== undefined) return this.sit(m, from);
     // Nobody else is heard, and nobody is told so.
     if (from !== this.kept.helper) return;
+    this.heard = this.now();
     if (m.event === "heard") return this.page.heard(line(m.id, 64));
-    if (m.event === "asleep") { this.asleep = true; return this.page.changed(); }
+    if (m.event === "asleep") { this.halted = this.state === "paused" && !this.asleep; this.asleep = true; return this.page.changed(); }
     const id = line(m.id, 64), call = line(m.call, 40);
     if (id && call && !m.event) void this.carryOut(id, call, m.input && typeof m.input === "object" && !Array.isArray(m.input) ? m.input : {}, from);
   }
@@ -172,6 +187,7 @@ export class Seat {
     this.kept.name = this.name = line(m.name, 20) || "The agent";
     this.kept.session = this.session = line(m.session, 40);
     this.state = "open";
+    this.heard = this.now();
     this.keep();
   }
   private async carryOut(id: string, call: string, input: object, from: string) {
@@ -190,7 +206,8 @@ export class Seat {
       this.kept.ran.splice(0, Math.max(0, this.kept.ran.length - REMEMBERED));
       this.keep();
     }
-    const a = await this.done(id, call, input);
+    this.working++;
+    const a = await this.done(id, call, input).finally(() => { this.working--; this.heard = this.now(); });
     if ("busy" in a) {
       // Nothing was tried, so it may come again under the same id.
       this.answers.delete(id);

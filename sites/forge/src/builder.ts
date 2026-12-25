@@ -158,7 +158,8 @@ export class Builder {
   constructor(private f: Forge, kit: Pick<WorldKit, "sign">, name: string, color = colors[0]!, from?: { tag: string; memory: Memory }) {
     if (f.builder) throw Error("Somebody is building here already.");
     this.workshop = new AgentWorkshop(f.workshopPage(), undefined, undefined, from?.memory);
-    this.workshop.mayTouch = handsOff(() => f.held(), this.workshop.names);
+    const theirs = handsOff(() => f.held(), this.workshop.names);
+    this.workshop.mayTouch = (...of) => this.landing.firm || theirs(...of);
     // Somebody who was here on an earlier page goes on under the same name, so that their jobs are still theirs.
     this.tag = from && this.workshop.names.authors.has(from.tag) ? from.tag : this.workshop.author({ name, kind: "agent" });
     this.figure = new Figure(kit, name, color);
@@ -171,6 +172,11 @@ export class Builder {
     f.showBuilder(this);
   }
   run(command: string, input: object = {}): Promise<Answer> { return this.workshop.run(this.tag, command, input); }
+  /** What the person themself asks for: where they stand and what they hold doesn't keep it from being done. */
+  async firmly<T>(work: () => Promise<T>): Promise<T> {
+    this.landing.firm = true;
+    try { return await work(); } finally { this.landing.firm = false; }
+  }
   /** Each frame, from the Forge. */
   update(dt: number) {
     // The headset comes off: it stops at once, and goes on when it is put on again. At the desk they see it, so it goes on.

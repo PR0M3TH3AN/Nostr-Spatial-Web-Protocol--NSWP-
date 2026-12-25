@@ -177,3 +177,30 @@ it("the way back out of the color editor stands above its rows, below the wrist'
   const rows = ["fg-mat-opacity", "fg-mat-users", "fg-mat-back", "fg-wrist-back"].sort((a, b) => priority(a) - priority(b));
   expect(rows.slice(0, 2)).toEqual(["fg-wrist-back", "fg-mat-back"]);
 });
+
+it("while an agent builds it opens on Stop, whatever was open last, and on nothing else until they ask for their tools", () => {
+  const { editor, wrist, press, ids } = menu(), guest = { building: true, halted: false };
+  Object.assign(editor, { guest });
+  const agent = wrist.rows({ id: "fg-agent-stop", section: "forge", label: "Stop", act() {} }), stop = () => !agent[0]!.hidden?.();
+  press("fg-tab-terrain");
+  expect(ids()).toContain("forge-add");
+  wrist.opens();
+  expect([ids(), stop(), wrist.focused, wrist.workspace()]).toEqual([["fg-wrist-tools"], true, true, undefined]);
+  // Stopped: what comes after it stands in the same place.
+  Object.assign(guest, { building: false, halted: true });
+  expect(ids()).toEqual(["fg-wrist-tools"]);
+  press("fg-wrist-tools");
+  expect(ids()).toContain("fg-tab-terrain");
+  expect(stop()).toBe(true);
+  // A comment of theirs that is being finished isn't covered up, and on foot Stop is there too.
+  guest.building = true;
+  editor.pen.finishing = true;
+  wrist.opens();
+  expect(ids()).not.toContain("fg-wrist-tools");
+  editor.pen.finishing = false;
+  editor.exploring = true;
+  expect(stop()).toBe(true);
+  guest.building = guest.halted = false;
+  wrist.opens();
+  expect(ids()).toEqual(["fg-explore"]);
+});

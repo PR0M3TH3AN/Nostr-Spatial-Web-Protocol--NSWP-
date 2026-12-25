@@ -80,6 +80,7 @@ function stamp(path: string) {
 
 export function priority(id: string) {
   if (id==="fg-water-depth" || id==="fg-size-terrain" || id==="fg-size-nature" || id.startsWith("fg-range-")||id.startsWith("fg-tune-")||id.startsWith("fg-day-")||id.endsWith("-range")) return 2;
+  if (id === "fg-wrist-tools") return 0.3;
   if (id.startsWith("fg-agent-")) return 0.2;
   if (id === "fg-wrist-back" || id === "fg-wrist-home") return 0;
   if (id === "forge-reference" || id === "forge-fit") return 0;

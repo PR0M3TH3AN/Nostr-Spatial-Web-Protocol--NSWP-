@@ -84,9 +84,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   again gives a new link; the old one stays closed. At every question in My Worlds "Keep it" now stands last, under the question. A world with a door stays open. Copies that others made stay, and so do the files
   of a large world. Tried in a made-up headset, not yet on a Quest.
 - **The Forge: one of your agents can build in the open world with you** (`sites/forge/src/seat.ts`, `agent-guest.ts`). Shut for now, and not tried on a
-  Quest. Where it is open, a comment to a session has a second row, **Send · Claude may build here**: for one hour, in this world only, and this
-  version is kept first as a world of its own. The agent is a figure with its name; the wrist says what it is doing, with Pause, Send away and Undo all of
-  its work. It can't save, publish or delete, and it is let in by a press on that row and nothing else.
+  Quest. A comment goes to a session as before; it can answer, but not build. Where Send stood there is then **Let Claude build here**, which may be
+  pressed at once: the agent is let in by itself as soon as it has the comment. That is for one hour and this world only, and the world is kept first as it
+  is. The agent is a figure with its name. While it builds the wrist opens on one large **Stop**; then come **Go on**, **Take back what Claude built** and
+  **Send Claude away**. Taking back can be brought back, and somebody who stands upstairs is let down softly. When it is done a version is kept by itself, and
+  the wrist says where. It can't save or publish, and it is let in by a press on that row and nothing else. A page that was closed opens the world with
+  what was built.
 
 ## 0.183.0
 

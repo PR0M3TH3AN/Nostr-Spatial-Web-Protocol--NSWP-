@@ -133,6 +133,45 @@ it("lets their own Undo through where they stand and with the piece chosen", asy
   w.stop();
 });
 
+it("takes the floor from under them when they themselves ask for it, and lets them down softly", async () => {
+  const w = await forge(), up = new THREE.Vector3(2, 1.6, 2), feet = () => (w.f as unknown as { groundOffset: number }).groundOffset;
+  expect(await w.build({ do: "place", kind: "floor", set: { x: 0, z: 0, w: 8, d: 8, y: 4, h: 4 } })).toMatchObject({ ok: true });
+  (w.f as unknown as { groundOffset: number }).groundOffset = 8;
+  w.f.follow(up, 0.01);
+  expect(feet()).toBeCloseTo(8, 1);
+  // Not for the agent itself.
+  expect(await w.back()).toMatchObject({ ok: false });
+  expect(w.f.recipe().studio!.blocks).toHaveLength(1);
+  expect(await w.b.firmly(w.back)).toMatchObject({ ok: true });
+  expect(w.f.recipe().studio?.blocks ?? []).toHaveLength(0);
+  // In small steps, over more than a second, and onto the ground.
+  let s = 0, most = 0;
+  for (let was = feet(); feet() > 4.01 && s < 5; s += 1 / 72, was = feet()) { w.f.follow(up, 1 / 72); most = Math.max(most, was - feet()); }
+  expect(feet()).toBeCloseTo(4, 1);
+  expect(s).toBeGreaterThan(1);
+  expect(most * 72).toBeLessThan(5);
+  // From then on they are asked about again.
+  expect(w.b.landing.firm).toBe(false);
+  w.stop();
+}, 20_000);
+
+it("puts the drawing from before back into the same world as one step of Undo", async () => {
+  const w = await forge(), before = w.f.recipe(), root = await stateRoot(before);
+  await w.build(wall(0));
+  await w.build(wall(5));
+  const with2 = w.f.root, steps = w.f.steps;
+  expect(await w.f.exchange(before)).toBe(true);
+  expect([w.f.root, w.f.steps]).toEqual([root, steps + 1]);
+  await w.f.undo();
+  expect([w.f.root, w.f.steps]).toEqual([with2, steps]);
+  await w.f.redo();
+  expect(w.f.root).toBe(root);
+  await w.f.undo();
+  await w.f.undo();
+  expect(w.f.recipe().studio!.blocks).toHaveLength(1);
+  w.stop();
+}, 20_000);
+
 it("doesn't close them in", async () => {
   const w = await forge(new THREE.Vector3(0, 1.6, 0)), side = (from: number[], to: number[]) => ({ do: "place", kind: "wall", set: { from, to, y: 4 } });
   const three = [side([-3, -3], [3, -3]), side([-3, 3], [3, 3]), side([-3, -3], [-3, 3])];

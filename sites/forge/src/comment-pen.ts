@@ -121,13 +121,20 @@ export class CommentPen {
   }
   /** Where a comment stands, in metres. */
   private spotOf(c: Comment) { const [x, y, z] = c.marks[0]!.pointsMm[0]!; return { x: x / 1000, y: y / 1000, z: z / 1000 }; }
-  /** The press that lets the agent build here. Nothing else on this page makes an invitation. */
-  private async sendInvited() {
-    const c = this.selected, { guest } = this.f;
-    if (!c || !guest?.welcome) return;
-    guest.comment = c.id;
-    if (!await this.straight.pressInvited(c, this.about, (name) => guest.invite(name, this.spotOf(c)))) guest.notSent();
+  /** Who "Let … build here" stands for, under a comment that went to them. `can` false: their chat has no tools for it. */
+  private get letsIn() {
+    const { guest } = this.f;
+    return this.selected && !this.removal && this.straight.offered && guest?.welcome && !guest.wasTold(this.selected.id) ? this.straight.mayLetIn(this.selected) : undefined;
   }
+  /** The press that lets the agent build here. Nothing else on this page makes an invitation. */
+  private letIn() {
+    const c = this.selected, { guest } = this.f, to = this.letsIn;
+    if (!c || !guest || !to || !this.straight.letIn(c, this.about, (name) => guest.invite(name, this.spotOf(c)))) return;
+    if (!guest.awaits(to.name, c.id)) return this.straight.forget();
+    this.say(this.straight.given(c) ? guest.onItsWay : guest.state());
+  }
+  /** On with the next one: what is shown stays in the list. */
+  another() { if (this.current() && !this.active) { this.straight.shut(); this.show(-1); this.refresh(); } }
   /** Laid ready in BitAgents, where they choose who gets it. */
   leave() {
     const c = this.selected;
@@ -157,6 +164,7 @@ export class CommentPen {
     this.straight = new Straight({
       prefix: () => this.prefix || f.prefix, store: near, inXR: () => this.f.inXR, say: (s) => this.say(s), refresh: () => this.refresh(),
       leave: (comment, step, build) => this.f.guest?.leave(comment, step, build),
+      dropped: (why) => this.f.guest?.noMore(why),
     }, way);
     if (typeof window === "undefined") return;
     window.addEventListener("pagehide", () => { this.resume(); this.noteVersion(); });
@@ -581,11 +589,6 @@ export class CommentPen {
     const guest = () => this.f.guest;
     const sendLabel = (otherwise: () => string) => (guest()?.hears ? "Tell " + guest()!.name : direct() ? this.straight.send().label : otherwise());
     const sendDetail = () => (direct() && !guest()?.hears ? this.straight.send().detail : "");
-    // The yes itself: these rows' own press, never B's and never another row's.
-    const invited = () => (direct() && !this.removal && guest()?.welcome ? this.straight.invites() : undefined);
-    const yes: Partial<UiAction> = { careful: true, detail: () => (invited() ? guest()!.rules : "") };
-    const never = () => { const name = invited(); return name ? guest()!.never(name) : ""; };
-    const yesLabel = () => `Send · ${invited() ?? "it"} may build here`;
     row(
       "to-agent",
       () => sendLabel(() => (this.sends.done(this.selected) ? "Send to an agent again" : "Send to an agent")),
@@ -593,8 +596,11 @@ export class CommentPen {
       () => selected() && !this.removal && !guest()?.wasTold(this.selected!.id) && !this.sends.busy(this.selected) && !(direct() && this.straight.has(this.selected)),
       { tone: () => (this.sends.done(this.selected) || guest()?.asks ? "normal" : "primary"), careful: true, ...(straight.agentCard ? { detail: sendDetail } : {}) },
     );
-    row("let-in", yesLabel, () => void this.sendInvited(), () => selected() && !this.straight.underWay(this.selected) && !!invited(), yes);
-    row("let-in-never", never, () => {}, () => selected() && !this.straight.underWay(this.selected) && !!invited(), { kind: "line" });
+    // The yes itself, where Send stood: this row's own press, never B's and never another row's.
+    const lets = () => { const to = this.letsIn; return to?.can === false ? undefined : to; };
+    const yes = (n: number) => { const to = this.letsIn; return to ? (to.can === false ? guest()!.cant : guest()!.yes(to.name))[n] ?? "" : ""; };
+    row("let-in", () => `Let ${lets()?.name ?? "it"} build here`, () => this.letIn(), () => !!lets(), { tone: "primary", careful: true, detail: () => (lets() ? yes(0) : "") });
+    for (let n = 0; n < 5; n++) row("let-in-" + (n + 1), () => yes(n), () => {}, () => !!yes(n) && (n > 0 || !lets()), { kind: "line" });
     if (straight.agentCard) {
       row("other", () => this.straight.other(this.selected).label, () => this.straight.pressOther(this.selected),
         () => direct() && !guest()?.hears && selected() && !this.removal && !this.sends.busy(this.selected) && !this.straight.has(this.selected),
@@ -610,6 +616,8 @@ export class CommentPen {
     }
     const became = () => guest()?.saidOf(this.selected?.id) || (direct() && this.straight.said(this.selected)) || this.sends.said(this.selected);
     row("sent", became, () => {}, () => selected() && !!became(), { kind: "line" });
+    // What a plain comment doesn't do is said before anybody waits for a house.
+    row("sent-only", "It can answer, but not build.", () => {}, () => !!this.letsIn, { kind: "line" });
     const stepColor = () => row(
       "step-color",
       () => "Color · " + this.book!.draft!.ink,
@@ -646,9 +654,6 @@ export class CommentPen {
       () => idle() && (!!this.note || drawn(this.book!.draft!)),
       { tone: () => (this.note ? "primary" : "normal"), careful: true, ...(straight.agentCard ? { detail: sendDetail } : {}) },
     );
-    row("step-let-in", yesLabel, () => { this.save(this.note || DRAWING_ONLY); void this.sendInvited(); },
-      () => idle() && (!!this.note || drawn(this.book!.draft!)) && !!invited(), yes);
-    row("step-let-in-never", never, () => {}, () => idle() && (!!this.note || drawn(this.book!.draft!)) && !!invited(), { kind: "line" });
     if (straight.agentCard)
       row("step-other", () => this.straight.other().label, () => this.straight.pressOther(),
         () => direct() && !guest()?.hears && idle() && (!!this.note || drawn(this.book!.draft!)), { careful: true, detail: () => this.straight.other().detail });

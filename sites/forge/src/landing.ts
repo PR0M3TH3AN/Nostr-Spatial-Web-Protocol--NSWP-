@@ -66,6 +66,8 @@ export class Landing<M = unknown> {
   private ended = false;
   /** Off for a test: nothing of what it builds goes to the device. */
   keeps = true;
+  /** The person's own press takes something back: it is their own step, wherever they stand and whatever they hold. */
+  firm = false;
   private line: Promise<unknown> = Promise.resolve();
   private stops = 0;
   constructor(private site: Site<M>, private make = () => new Worker(new URL("./release-worker.js", document.baseURI), { type: "module" })) {}
@@ -125,7 +127,7 @@ export class Landing<M = unknown> {
   /** Puts a layout in place. Words when it can't be; `false` when it has to go the usual way. `branch`: a new step of Undo. */
   land(next: Studio, branch: boolean): Promise<string | false | undefined> {
     // It was made from the world as it is at this moment, also when it has to wait.
-    const stops = this.stops, was = this.site.recipe().studio, one = this.line.then(() => (stops === this.stops ? this.place(next, branch, was) : CHANGED));
+    const stops = this.stops, was = this.site.recipe().studio, { firm } = this, one = this.line.then(() => (stops === this.stops ? this.place(next, branch, was, firm) : CHANGED));
     this.line = one.catch(() => {});
     return one;
   }

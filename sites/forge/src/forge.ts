@@ -134,6 +134,8 @@ const STEP_UP = 1.2;
 const SLAB_STEP = 0.501;
 /** How long a standing visitor takes to settle onto ground an edit changed under them (s): one eased move. */
 const SETTLE_S = 0.3;
+/** Where a floor goes from under them it takes longer: so much more for each metre down (s), and never more than this in all. */
+const DOWN_S = 0.3, DOWN_MOST_S = 1.8;
 /** Air kept round the eye (m): the eye and a point this far each way along each axis. The camera's near plane is 0.05 m. */
 const EYE_CLEAR = 0.3;
 /** How far above the ground under it a sign hangs (m), and where each stands (the recipe's frame, m: x, z). */
@@ -350,7 +352,11 @@ export class Forge {
   guest?: AgentGuest;
   /** This version as a world of its own on this device, beside the open one, before this agent is let in. */
   keepAside: (agent: string) => Promise<void> = async () => { throw Error("There is no device to keep it on."); };
-  saveState: () => { account: boolean; needed: boolean } = () => ({ account: false, needed: false });
+  saveState: () => { account: boolean; kept: "account" | "going" | "device" | "none" } = () => ({ account: false, kept: "none" });
+  /** Its work gets saved as this world's newest version, as Save would do it. */
+  keepAfter: () => Promise<void> = async () => {};
+  /** The drawing from before the agent, into this world again, as one step of Undo. False: there is none, or it couldn't. */
+  goBack: () => Promise<boolean> = async () => false;
   saveNow: () => void = () => {};
   readonly elevation:ElevationEditor;
   readonly wrist = new Wrist(this);
@@ -374,7 +380,7 @@ export class Forge {
     return this.view.active && !this.view.landing && !this.elevation.open && !this.placing && !this.pen.enabled && !this.bench?.active &&
       (b.tool ? !b.rockMode && !b.pickingRoad && ["land", "plant", "path", "wall"].includes(b.tool) : this.mode !== "off");
   }
-  private readonly changes: ({at:number;mend:true;before:Recipe;after:Recipe} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private switching = false;
@@ -1230,6 +1236,7 @@ export class Forge {
     kit.controls.onSignal?.(name => {
       // The console signals before its open flag changes. It also steps aside
       // temporarily for the XR keyboard, which still blocks editing.
+      if (name === "menuOpen") this.wrist.opens();
       if (name === "menuClose" && this.pen.finishing) queueMicrotask(() => {
         if (!kit.editingBlocked?.()) this.pen.resume();
       });
@@ -2067,6 +2074,46 @@ export class Forge {
     }
   }
 
+  /** How many steps of Undo were made: a run of them can be undone together. */
+  get steps(){return this.cursor;}
+  /** Another drawing takes this one's place, in the same world and as one step of Undo. False: it couldn't. */
+  async exchange(next:Recipe):Promise<boolean>{
+    const source=this.recipe();
+    if(!this.ready || this.busyDrawing || this.playing || this.placing || this.stream || this.hydrating || this.team?.active || this.team?.blocked || source.district){
+      this.refuse("Finish the current edit first.");
+      return false;
+    }
+    if(next.boundsMm.join()!==source.boundsMm.join()){this.refuse("The map had another size then. Open it from My Worlds.");return false;}
+    this.switching=true;
+    try{
+      const r=checked(next);
+      if(!await this.wholly(r,r.edits,()=>this.recipe()===source))return false;
+      this.changes.splice(this.cursor);
+      this.changes.push({at:r.edits.length,from:source.edits.length,whole:true,before:source,after:r});
+      if(this.changes.length>128)this.changes.shift();
+      this.cursor=this.changes.length;
+      return true;
+    }catch(e){
+      this.refuse((e as Error).message);
+      return false;
+    }finally{
+      this.switching=false;
+      this.note();
+      this.kit.controls.add();
+    }
+  }
+  private async wholly(r:Recipe,history:Stroke[],valid=()=>true){
+    if(!await this.replace(r,history,this.mapSide===64?candidateChunks(r).map(keyOf):[],"load",true,valid,true))return false;
+    this.requested=this.strokes;
+    return true;
+  }
+  /** Undo and Redo of such a step: the very strokes come back, and what could be redone after them. */
+  private async exchangeBack(to:Recipe,later:Stroke[]){
+    this.switching=true;
+    try{return await this.wholly(to,to.edits.concat(later));}
+    finally{this.switching=false;this.note();this.kit.controls.add();}
+  }
+
   async resizeMap(side: MapSide, replay = false) {
     const reject = (why:string) => this.refuse(why,{tool:"world"});
     if (side === this.mapSide) return true;
@@ -2344,17 +2391,19 @@ export class Forge {
   }
   async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack()):this.stepBack(); }
   async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepOn()):this.stepOn(); }
-  private async stepBack(): Promise<void> {
+  /** The last step of what was built, also where Undo is for the pen just now. */
+  async undoBuilt(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack(true)):this.stepBack(true); }
+  private async stepBack(built=false): Promise<void> {
     if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
-    if(this.pen.enabled) return this.pen.undo();
+    if(this.pen.enabled && !built) return this.pen.undo();
     if (this.team?.active) {
       if (!this.ready || !this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
       return this.team.propose({ remove: this.team.removable });
     }
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
-      if (this.ready && (await ("mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepLayout(edit.before)))) this.cursor--;
+      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepLayout(edit.before)))) this.cursor--;
       return;
     }
     if (this.building !== null) return;
@@ -2369,8 +2418,8 @@ export class Forge {
     if(this.pen.enabled) return this.pen.undo(true);
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.",{tool:"history",operation:"redo",reason:"unsupported"});
     const edit = this.changes[this.cursor];
-    if (edit && this.requested === edit.at) {
-      if (this.ready && (await ("mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepLayout(edit.after)))) this.cursor++;
+    if (edit && this.requested === ("whole" in edit ? edit.from : edit.at)) {
+      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepLayout(edit.after)))) this.cursor++;
       return;
     }
     if (this.building !== null) return;
@@ -3034,7 +3083,7 @@ export class Forge {
         } else this.groundOffset += delta * Math.min(1, dt * 6);
       } else if (this.settle) {
         const st = this.settle;
-        st.t = Math.min(1, st.t + dt / SETTLE_S);
+        st.t = Math.min(1, st.t + dt / Math.min(DOWN_MOST_S, SETTLE_S + DOWN_S * Math.max(0, st.from - st.to)));
         st.ms += dt * 1000;
         st.frames++;
         const e = st.t * st.t * (3 - 2 * st.t);

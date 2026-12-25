@@ -353,7 +353,7 @@ function history(records: EditRecord[]) {
  * What another page needs to go on with this world as it stands: who built, how each piece is called, and what the jobs did.
  * `names`: in the order of the world's own lists. Good only for exactly the layout it was written for.
  */
-export interface Memory { by: [tag: string, who: Author, last: number][]; names: [Sort, string[]][]; log: EditRecord[] }
+export interface Memory { by: [tag: string, who: Author, last: number][]; names: [Sort, string[]][]; log: EditRecord[]; worn?: string[] }
 
 export class AgentWorkshop {
   private shown: Studio;
@@ -363,6 +363,8 @@ export class AgentWorkshop {
   private log: EditRecord[] = [];
   /** Jobs whose first records are no longer remembered. */
   private worn = new Set<string>();
+  /** How many changes builders have made here on this visit, taking back included. */
+  changes = 0;
   private answers = new Map<string, { content: string; answer: Promise<Answer> }>();
   private queue: Promise<unknown> = Promise.resolve();
   private landing = false;
@@ -390,18 +392,22 @@ export class AgentWorkshop {
       by: [...this.names.authors].map(([tag, who]) => [tag, who, this.names.last(tag)]),
       names: sorts.map((sort) => [sort, all.filter((i) => i.sort === sort).map((i) => this.names.of(i.piece)!)]),
       log: structuredClone(this.log),
+      ...(this.worn.size ? { worn: [...this.worn] } : {}),
     };
   }
   /** Taken up where it fits what stands here. Where it doesn't, every piece is one from before this visit. */
-  private goOn({ by, names, log }: Memory) {
+  private goOn({ by, names, log, worn }: Memory) {
     const all = items(this.shown), lists = names.map(([sort, own]) => [all.filter((i) => i.sort === sort), own] as const);
     if (lists.some(([there, own]) => there.length !== own.length) || lists.reduce((n, [there]) => n + there.length, 0) !== all.length) return;
     for (const [tag, who, last] of by) this.names.known(tag, who, last);
     for (const [there, own] of lists) there.forEach((i, at) => this.names.call(i.piece, own[at]));
     this.log = structuredClone(log);
+    this.worn = new Set(worn);
   }
   /** The jobs of one builder in this world, oldest first. */
   jobsOf(tag: string): string[] { return [...new Set(this.log.flatMap((r) => (r.by === tag && r.job ? [r.job] : [])))]; }
+  /** Whether the beginning of a job of this builder's is no longer remembered: then it can't be taken back whole. */
+  partly(tag: string): boolean { return [...this.worn].some((key) => key.startsWith(tag + " ")); }
   /** What each building command did in this world, oldest first: the last ones, up to 16,384 steps. Changes by hand make none. */
   records(): EditRecord[] { return structuredClone(this.log); }
   /** What stands now, by names: what records are applied to. */
@@ -548,6 +554,7 @@ export class AgentWorkshop {
     if (!steps.length) return;
     const record = structuredClone({ v: 1, n: this.names.next(by), by, at: Math.floor(Date.now() / 1000), on: this.page.savedRoot?.() ?? "", job, steps } satisfies EditRecord);
     this.log.push(record);
+    this.changes++;
     this.now = { ...this.now, done: { ...was.done, [by]: numberOf(record.n).n } };
     for (let held = this.log.reduce((n, r) => n + r.steps.length, 0); held > rememberedSteps && this.log.length > 1; ) { const old = this.log.shift()!; held -= old.steps.length; this.worn.add(old.by + " " + old.job); }
   }

@@ -198,6 +198,10 @@ name the number and what fits: 2 of 9 refused over three runs, the wish done in 
 - A room's entrance gets its own width and height. A release that reads it comes first, then the tool.
 - **Wood for things.** Models built from parts have five finishes (Brass, Enamel, Amber, Iron, Porcelain). An agent asked for a wooden table reaches for one that isn't there.
 
+**Left from the seat (25 December 2026).** The version from before an agent comes is a world of its own beside the real one, because a version on the device
+can't carry a name yet. Once it can, that becomes a named version of the world itself ("Before Claude built here", and "After Claude built here" for the
+one at the end), and the world of its own goes.
+
 ## Must not
 
 - Let an agent publish, sell, pay or delete a saved world by itself.

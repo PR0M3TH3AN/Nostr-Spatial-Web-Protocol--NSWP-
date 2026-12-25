@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentGuest, asideName, guests, NO_ROOM, type GuestPage } from "../src/agent-guest.js";
+import { AgentGuest, asideName, CANT_BUILD, guests, inLines, NO_ROOM, type GuestPage } from "../src/agent-guest.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { AgentWorkshop, type Memory } from "../src/workshop.js";
 import { helper, now, Relay, settle, time } from "./seat-relay.js";
@@ -7,8 +7,8 @@ import { made } from "./workshop-page.js";
 
 const text = (v: unknown) => (typeof v === "function" ? (v as () => string)() : (v as string));
 function world(t = made(), shelf = new Map<string, string>(), relay = new Relay()) {
-  const said: string[] = [], aside: string[] = [], spoken: string[] = [], at = { root: "r0", name: "Harbor", id: "w1" as string | null, busy: undefined as string | undefined, account: true };
-  let full = false, gone = 0;
+  const said: string[] = [], aside: string[] = [], spoken: string[] = [], at = { root: "r0", name: "Harbor", id: "w1" as string | null, busy: undefined as string | undefined, account: true, kept: "account" as "account" | "going" | "device" | "none", headset: false, back: true };
+  let full = false, gone = 0, forgot = 0, ended = 0, undone = 0, step = 0;
   const page: GuestPage = {
     store: { getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => void shelf.set(k, v), removeItem: (k) => void shelf.delete(k) },
     prefix: () => "forge:", root: () => at.root, world: () => ({ name: at.name, id: at.id }), busy: () => at.busy,
@@ -16,21 +16,23 @@ function world(t = made(), shelf = new Map<string, string>(), relay = new Relay(
     come(name, from?: { tag: string; memory: Memory }) {
       const workshop = from ? new AgentWorkshop(t.page, undefined, "Adam", from.memory) : t.w;
       const tag = from?.tag ?? workshop.author({ name, kind: "agent" });
-      return { tag, workshop, run: (c, i) => workshop.run(tag, c, i), speak: (w) => void spoken.push(w), gone: () => void gone++ };
+      return { tag, workshop, run: (c, i) => workshop.run(tag, c, i), firmly: (work) => work(), speak: (w) => void spoken.push(w), gone: () => void gone++ };
     },
-    saves: () => ({ account: at.account, needed: true }), save() {}, say: (s) => void said.push(s), refresh() {},
+    saves: () => ({ account: at.account, kept: at.kept }), save() {}, signIn() {}, ask() {}, forget: () => void forgot++, headset: () => at.headset,
+    steps: () => step, undo: async () => { step--; undone++; }, goBack: async () => { if (at.back) step++; return at.back; }, keepAfter: async () => void ended++, say: (s) => void said.push(s), refresh() {},
   };
   const guest = new AgentGuest(page, { socket: relay.socket, now }), rows: UiAction[] = [];
   guest.rows((r) => rows.push(r));
   return {
-    t, shelf, relay, said, aside, spoken, at, guest, gone: () => gone, fill: () => (full = true),
+    t, shelf, relay, said, aside, spoken, at, guest, gone: () => gone, forgot: () => forgot, ended: () => ended, undone: () => undone, stepped: (by = 1) => void (step += by), fill: () => (full = true),
     shown: () => rows.filter((r) => !r.hidden?.()).map((r) => text(r.label)),
     press: (label: string) => { const r = rows.find((x) => !x.hidden?.() && text(x.label) === label); if (!r) throw Error("No row " + label); r.act(); },
   };
 }
 const spot = { x: 0, z: 0 }, room = { do: "place", kind: "room", set: { x: -10, z: 5, w: 6, d: 5, y: 6 } };
 async function inside(w = world()) {
-  const i = (await w.guest.invite("Claude", spot))!;
+  w.guest.awaits("Claude", "c1");
+  const i = (await w.guest.invite("Claude", spot)) as Exclude<Awaited<ReturnType<AgentGuest["invite"]>>, "busy" | undefined>;
   await settle();
   const h = helper(w.relay, i.page);
   await h.put({ seat: i.seat, name: "Claude", session: "House" });
@@ -47,76 +49,115 @@ const build = async (g: Awaited<ReturnType<typeof inside>>, job = "hut") => {
 beforeEach(() => { vi.useFakeTimers(); time.now = 1_900_000_000; guests.open = true; });
 afterEach(() => { vi.useRealTimers(); guests.open = false; });
 
+const OPEN = "Claude may build until " + new Date((1_900_000_000 + 3600) * 1000).toTimeString().slice(0, 5) + ".";
+
 describe("letting an agent in", () => {
-  it("keeps this version first, then invites", async () => {
-    const w = world(), going = w.guest.invite("Claude", spot);
-    expect(w.shown()).toEqual(["Keeping this version…"]);
-    const i = await going;
+  it("only for a press: without one there is no invitation", async () => {
+    const w = world();
+    expect(await w.guest.invite("Claude", spot)).toBeUndefined();
+    expect([w.aside, w.relay.lines.size]).toEqual([[], 0]);
+  });
+  it("keeps this version at the press, and invites once the comment is there", async () => {
+    const w = world();
+    expect(w.guest.awaits("Claude", "c1")).toBe(true);
+    expect(w.shown()).toEqual(["Claude is let in as soon as it has your comment.", "Stop waiting"]);
+    await settle();
     expect(w.aside).toEqual(["Claude"]);
-    expect(asideName("Harbor", "Claude")).toBe("Harbor before Claude");
-    expect(asideName("A very long name for a small world", "An agent with a name").length).toBeLessThanOrEqual(36);
-    expect([w.guest.rules, w.guest.never("Claude")]).toEqual(["One hour, in Harbor only. This version is kept first.", "Claude can't save, publish or delete."]);
+    expect(w.relay.lines.size).toBe(0);
+    const i = await w.guest.invite("Claude", spot);
     expect(i).toMatchObject({ v: 1, world: "Harbor", place: spot });
-    expect(w.shown()).toEqual(["On its way to Claude.", "Stop waiting"]);
+    expect(w.shown()).toEqual(["Claude is on its way. You can walk on.", "Stop waiting"]);
     time.now += 61;
-    expect(w.shown()).toEqual(["Claude hasn't come yet.", "Stop waiting"]);
+    expect(w.shown()).toEqual(["Claude hasn't come yet. Is your computer on?", "Stop waiting"]);
     w.press("Stop waiting");
-    expect(w.shown()).toEqual([]);
+    expect([w.shown(), w.forgot(), w.guest.taken]).toEqual([[], 1, false]);
+  });
+  it("names what is kept, also twice a day, and what the yes means", () => {
+    expect(asideName("Harbor", "Claude")).toBe("Harbor before Claude");
+    expect(asideName("Harbor", "Claude", new Date(2026, 11, 25, 15, 40))).toBe("Harbor before Claude, 15:40");
+    for (const at of [undefined, new Date()]) expect(asideName("A very long name for a small world", "An agent with a name", at).length).toBeLessThanOrEqual(36);
+    const w = world();
+    expect(w.guest.yes("Claude")).toEqual(["In Harbor only, for one hour. It can also change or remove what's there. Harbor is kept as it is now, so you can go back. Claude can't save or publish."]);
+    w.at.headset = true;
+    for (const name of ["Harbor", "this world", "A very long name for a small world"]) { w.at.name = name; for (const line of w.guest.yes("Claude")) expect(line.length).toBeLessThanOrEqual(47); }
+    w.at.name = "this world";
+    expect(w.guest.yes("Claude").join(" ")).toContain("In this world only, for one hour.");
+    expect(inLines("One. Two. " + "word ".repeat(12) + "end.").every((l) => l.length <= 47)).toBe(true);
   });
   it("lets nobody in where this version can't be kept", async () => {
     const w = world();
     w.fill();
+    w.guest.awaits("Claude", "c1");
     expect(await w.guest.invite("Claude", spot)).toBeUndefined();
-    expect(w.said).toEqual([NO_ROOM("Claude")]);
-    expect(w.relay.lines.size).toBe(0);
-    expect(w.guest.taken).toBe(false);
+    expect([w.said, w.relay.lines.size, w.guest.taken, w.forgot()]).toEqual([[NO_ROOM("Claude")], 0, false, 1]);
   });
-  it("lets nobody in where the world changed while it was kept, where nobody can build, or while it is shut", async () => {
-    const w = world(), going = w.guest.invite("Claude", spot);
-    w.at.root = "other";
-    expect(await going).toBeUndefined();
-    w.at.busy = "This is somebody's published world.";
-    expect(w.guest.welcome).toBe(false);
-    expect(await w.guest.invite("Claude", spot)).toBeUndefined();
+  it("waits where the world changes under it or nobody can build just now, and is over in another world", async () => {
+    const w = world();
+    w.guest.awaits("Claude", "c1");
+    await settle();
+    w.at.busy = "One moment.";
+    expect(await w.guest.invite("Claude", spot)).toBe("busy");
     w.at.busy = undefined;
-    guests.open = false;
+    const going = w.guest.invite("Claude", spot);
+    await Promise.resolve(); await Promise.resolve();
+    w.at.root = "other";
+    expect(await going).toBe("busy");
+    w.guest.leaving();
     expect(await w.guest.invite("Claude", spot)).toBeUndefined();
-    expect(w.aside).toHaveLength(1);
+    guests.open = false;
+    expect(w.guest.awaits("Claude", "c1")).toBe(false);
   });
   it("goes by what their computer says of the leave to build", async () => {
+    for (const [step, words] of [["given", CANT_BUILD], ["sent", "Your computer didn't answer, so Claude isn't let in."]] as const) {
+      const w = world();
+      w.guest.awaits("Claude", "c1");
+      await w.guest.invite("Claude", spot);
+      w.guest.leave("c1", "given", true);
+      w.guest.leave("another", "given", false);
+      expect(w.guest.taken).toBe(true);
+      w.guest.leave("c1", step, false);
+      expect([w.guest.taken, w.shown()]).toEqual([false, [words]]);
+    }
+  });
+  it("nobody came in half an hour", async () => {
     const w = world();
-    w.guest.comment = "c1";
+    w.guest.awaits("Claude", "c1");
     await w.guest.invite("Claude", spot);
-    w.guest.leave("c1", "given", true);
-    expect(w.shown()[0]).toBe("Claude has it and may build.");
-    w.guest.leave("another", "given", false);
-    expect(w.guest.taken).toBe(true);
-    w.guest.leave("c1", "sent", false);
-    expect(w.shown()).toEqual(["Sent, but it can't build: your computer didn't answer."]);
-    expect(w.guest.taken).toBe(false);
-    await w.guest.invite("Claude", spot);
-    w.guest.leave("c1", "given", false);
-    expect(w.shown()).toEqual(["Claude has the comment, but can't build yet."]);
+    time.now += 1801;
+    w.guest.update();
+    expect([w.guest.taken, w.shown(), w.forgot()]).toEqual([false, ["Claude didn't come. Send it again?"], 1]);
   });
   it("one at a time", async () => {
     const w = await inside();
-    expect(w.guest.welcome).toBe(false);
-    expect(await w.guest.invite("Codex", spot)).toBeUndefined();
-    expect(w.guest.name).toBe("Claude");
+    expect([w.guest.welcome, w.guest.awaits("Codex", "c2"), w.guest.name]).toEqual([false, false, "Claude"]);
   });
 });
 
 describe("while it builds", () => {
-  it("shows who builds, and pause, send away and undo", async () => {
+  it("only Stop first; the others after it", async () => {
     const w = await inside();
-    expect(w.said).toEqual(["Claude is building."]);
-    expect(w.shown()).toEqual(["Claude is building.", "Pause", "Send away"]);
+    expect(w.said).toEqual(["Claude is here."]);
+    expect(w.shown()).toEqual([OPEN, "Stop"]);
     await build(w);
-    expect(w.shown()).toContain("Undo all of Claude's work");
-    w.press("Pause");
-    expect(w.shown()).toEqual(["Claude is paused.", "Let Claude go on", "Send away", "Undo all of Claude's work"]);
-    w.press("Let Claude go on");
-    expect(w.shown()[0]).toBe("Claude is building.");
+    expect(w.shown()).toEqual([OPEN, "Stop"]);
+    w.press("Stop");
+    await settle();
+    expect(w.h.told("paused")).toBeTruthy();
+    expect(w.shown()).toEqual(["Claude has stopped. What it built stays.", "Go on", "Take back what Claude built", "Send Claude away"]);
+    // Its turn ends because it was stopped: that isn't "done", and Go on begins it again.
+    await w.h.put({ event: "asleep" });
+    expect(w.shown()[0]).toBe("Claude has stopped. What it built stays.");
+    w.press("Go on");
+    expect(w.shown()).toEqual([OPEN, "Stop"]);
+  });
+  it("says when it is thinking, and when it has gone quiet", async () => {
+    const w = await inside();
+    time.now += 61;
+    expect(w.shown()[0]).toBe("Claude is thinking.");
+    time.now += 120;
+    expect(w.shown()[0]).toBe("Claude has gone quiet. What it built stays.");
+    await w.h.put({ id: "s1", call: "say", input: { text: "I'm making the walls." } });
+    expect(w.shown()[0]).toBe(OPEN);
   });
   it("words at a spot reach it by one press, and it says it heard them", async () => {
     const w = await inside();
@@ -138,37 +179,60 @@ describe("while it builds", () => {
     expect(w.shown()).not.toContain("Claude: The door is wider.");
     expect(w.spoken).toEqual(["The door is wider.", ""]);
   });
-  it("done: says how to keep it, and an ordinary comment starts the next turn", async () => {
+  it("asks shortly before the hour is over, and only while it is at work", async () => {
+    const w = await inside();
+    time.now += 3600 - 170;
+    expect(w.shown()).toEqual(["Claude's hour is almost over. Let it finish?", "Stop", "Yes, one more hour", "No"]);
+    w.press("No");
+    expect(w.shown()).not.toContain("Yes, one more hour");
+    const b = await inside();
+    time.now += 3600 - 170;
+    b.press("Yes, one more hour");
+    expect(b.shown()).not.toContain("Yes, one more hour");
+    const c = await inside();
+    await c.h.put({ event: "asleep" });
+    time.now += 3600 - 170;
+    expect(c.shown()).not.toContain("Yes, one more hour");
+  });
+});
+
+describe("the end", () => {
+  const done = async (set: Partial<Awaited<ReturnType<typeof inside>>["at"]> = {}) => {
+    const w = await inside();
+    await build(w);
+    Object.assign(w.at, set);
+    await w.h.put({ event: "asleep" });
+    await settle();
+    return w;
+  };
+  it("keeps a version by itself and says where, with the one press that fits", async () => {
+    const w = await done();
+    expect([w.ended(), w.guest.hears]).toEqual([1, false]);
+    expect(w.shown()).toEqual(["Claude is done. Kept in your account as Harbor.", "Ask for more", "Take back what Claude built", "Send Claude away"]);
+    expect(w.said.at(-1)).toBe("Claude is done. Kept in your account as Harbor.");
+    for (const [set, words, press] of [
+      [{ kept: "device" }, "Claude is done. Kept on this device, not in your account yet.", "Try again"],
+      [{ kept: "device", account: false }, "Claude is done. Kept in this browser only. Sign in to keep it everywhere.", "Sign in"],
+      [{ kept: "none" }, "This device is full. What Claude built isn't kept yet. Save it before you close this page.", "Save"],
+    ] as const) expect((await done(set)).shown().slice(0, 2)).toEqual([words, press]);
+    expect((await done({ kept: "none", headset: true })).shown().slice(0, 3)).toEqual(["This headset is full.", "What Claude built isn't kept yet.", "Save it before you take the headset off."]);
+  });
+  it("nothing was built: nothing is kept", async () => {
     const w = await inside();
     await w.h.put({ event: "asleep" });
-    expect(w.shown()).toContain("Claude is done. Save to keep it in your account.");
-    expect(w.shown()).toContain("Save");
-    expect(w.guest.hears).toBe(false);
-    w.at.account = false;
-    expect(w.shown()[0]).toBe("Claude is done. Only in this browser. Clearing its site data deletes it.");
-    expect(w.shown()).not.toContain("Save");
+    await settle();
+    expect([w.ended(), w.shown()[0]]).toEqual([0, "Claude is done."]);
   });
-  it("undo takes all its jobs back and leaves what the person changed", async () => {
+  it("sent away: it goes at once, a version is kept, and its work can still be taken back", async () => {
     const w = await inside();
     await build(w);
-    await w.h.put({ id: "far", call: "build", input: { job: "tower", steps: [{ ...room, set: { ...room.set, x: 10 } }] } });
+    w.press("Stop");
+    w.press("Send Claude away");
     await settle();
-    expect(w.t.state().blocks).toHaveLength(2);
-    w.t.adam((s) => { s.blocks[0]!.h += 500; });
-    w.press("Undo all of Claude's work");
-    await settle();
-    expect(w.t.state().blocks).toHaveLength(1);
-    expect(w.said.at(-1)).toBe("Claude's work is gone. One piece stays, because it was changed since.");
-  });
-  it("sent away: it goes at once, and its work can still be undone", async () => {
-    const w = await inside();
-    await build(w);
-    w.press("Send away");
-    await settle();
-    expect(w.gone()).toBe(1);
+    expect([w.gone(), w.ended()]).toEqual([1, 1]);
     expect(w.h.told("sent-away")).toBeTruthy();
-    expect(w.shown()).toEqual(["Claude has left. What it built stays.", "Undo all of Claude's work"]);
-    w.press("Undo all of Claude's work");
+    expect(w.shown()).toEqual(["Claude has left. What it built stays.", "Take back what Claude built"]);
+    w.press("Take back what Claude built");
     await settle();
     expect(w.t.state().blocks).toHaveLength(0);
   });
@@ -177,15 +241,55 @@ describe("while it builds", () => {
     w.guest.leaving();
     await settle();
     expect(w.h.told("closed")).toBeTruthy();
-    expect(w.shelf.size).toBe(0);
-    expect(w.shown()).toEqual([]);
+    expect([w.shelf.size, w.shown()]).toEqual([0, []]);
   });
-  it("asks before the hour is over", async () => {
+});
+
+describe("taking back", () => {
+  it("one press takes all of it, leaves what the person changed, and can be brought back", async () => {
     const w = await inside();
-    time.now += 3600 - 300;
-    expect(w.shown()).toContain("Claude can stay 5 more minutes.");
-    w.press("One more hour");
-    expect(w.shown()).not.toContain("One more hour");
+    await build(w);
+    await w.h.put({ id: "far", call: "build", input: { job: "tower", steps: [{ ...room, set: { ...room.set, x: 10 } }] } });
+    await settle();
+    w.t.adam((s) => { s.blocks[0]!.h += 500; });
+    w.press("Stop");
+    const run = w.t.w.run.bind(w.t.w);
+    vi.spyOn(w.t.w, "run").mockImplementation(async (...a) => { const r = await run(...a); if (a[1] === "take_back" && r.ok) w.stepped(); return r; });
+    w.press("Take back what Claude built");
+    await settle();
+    expect(w.t.state().blocks).toHaveLength(1);
+    expect(w.shown()).toEqual(["Taken back. One piece you changed stayed.", "Go on", "Bring it back", "Send Claude away"]);
+    w.press("Bring it back");
+    await settle();
+    expect([w.undone() > 0, w.said.at(-1)]).toEqual([true, "It's back."]);
+  });
+  it("a change after it: it can't be brought back over that", async () => {
+    const w = await inside();
+    await build(w);
+    w.press("Stop");
+    w.stepped(0);
+    w.press("Take back what Claude built");
+    await settle();
+    w.at.root = "mine";
+    w.guest.update();
+    expect(w.shown()).not.toContain("Bring it back");
+    expect(w.shown()[0]).toBe("Claude has stopped. What it built stays.");
+  });
+  it("a long job: asks whether to go back to before", async () => {
+    for (const ok of [true, false]) {
+      const w = await inside();
+      await build(w);
+      vi.spyOn(w.t.w, "partly").mockReturnValue(true);
+      w.at.back = ok;
+      w.press("Stop");
+      w.press("Take back what Claude built");
+      await settle();
+      expect(w.shown()).toEqual(["Not all of it can be taken back. Go back to before Claude came?", "Go back", "No"]);
+      w.press("Go back");
+      await settle();
+      expect(w.said.at(-1)).toBe(ok ? "It's as it was before Claude came." : 'That version can\'t be opened here. Look for "before Claude" in My Worlds.');
+      expect(w.shown().includes("Bring it back")).toBe(ok);
+    }
   });
 });
 
@@ -199,22 +303,34 @@ describe("a page that was closed", () => {
     next.at.root = w.at.root;
     return { ...next, h: w.h, old: w };
   };
-  it("goes on by a press, with the same builder, whose work can still be undone", async () => {
+  it("goes on by a press, with the same builder, whose work can still be taken back", async () => {
     const w = await again();
+    expect([w.guest.waitsIn(w.at.root, "other"), w.guest.waitsIn("other", "w1"), w.guest.waitsIn("other", "w2")]).toEqual([true, true, false]);
     w.guest.opened();
-    expect(w.shown()).toEqual(["Claude is still here. Go on?", "Let Claude go on", "Send it away"]);
-    w.press("Let Claude go on");
+    expect(w.shown()).toEqual(["What Claude built is here. Let it go on?", "Yes, go on", "No"]);
+    w.press("Yes, go on");
     await settle();
     expect(w.h.told("back")).toBeTruthy();
-    expect(w.shown()).toContain("Undo all of Claude's work");
-    w.press("Undo all of Claude's work");
+    w.press("Stop");
+    w.press("Take back what Claude built");
     await settle();
     expect(w.t.state().blocks).toHaveLength(0);
+  });
+  it("the world changed since its last note: only going back to before is offered", async () => {
+    const w = await again();
+    w.at.root = "later";
+    w.guest.opened();
+    w.press("Yes, go on");
+    await settle();
+    w.press("Stop");
+    w.press("Take back what Claude built");
+    await settle();
+    expect(w.shown()).toContain("Go back");
   });
   it("or is sent away, and hears it", async () => {
     const w = await again();
     w.guest.opened();
-    w.press("Send it away");
+    w.press("No");
     await vi.advanceTimersByTimeAsync(500);
     expect(w.h.told("sent-away")).toBeTruthy();
     expect(w.shelf.size).toBe(0);
@@ -223,10 +339,20 @@ describe("a page that was closed", () => {
     const w = await again();
     w.at.root = "elsewhere"; w.at.id = "w2";
     w.guest.opened();
-    expect(w.shown()).toEqual([]);
-    expect(w.shelf.size).toBe(1);
+    expect([w.shown(), w.shelf.size]).toEqual([[], 1]);
     time.now += 3600;
     w.guest.opened();
     expect(w.shelf.size).toBe(0);
+  });
+  it("the headset was off for a while: nothing is lost, and it says that it goes on", async () => {
+    const w = await inside();
+    await build(w);
+    w.guest.update(1000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    w.guest.update(61_000);
+    await settle();
+    expect(w.h.told("back")).toBeTruthy();
+    expect(w.said.at(-1)).toBe("Claude is going on where it was.");
+    expect(w.t.state().blocks).toHaveLength(1);
   });
 });
