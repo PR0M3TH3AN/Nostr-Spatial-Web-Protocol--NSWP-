@@ -784,9 +784,42 @@ press just beside it counts too. Say that of one that only shows or changes some
 page, another week). `off: true` is one that does nothing now. The world's details panel and the terminal's row of buttons are
 named this way.
 
+**Its own light, its own shape.** With `onAim: (id) => {}` the page lights its buttons in its own drawing: it hears which one
+is pointed at now, and `null` once none is. `panel.reshape(aspect)` gives an open one another shape: as wide as before, its
+lower edge where it was. `bare: true` hangs the picture alone, see-through where it is, with no bar, frame or × of the kit's:
+for a card with its own way to close. Nobody can move a bare one, and "Hide your panels" leaves it up.
+
 It is never kept between visits. The terminal panel (`nswp-sdk/terminal`,
 [`browser/bridge.md`](../browser/bridge.md)) is one of these. That entry is
 for a home: it needs the visitor's signer, which a world is never given.
+
+### A price on a thing, and the card that sells it
+
+**Closed, like all selling, while `SELLING_OPEN` is false:** the card then opens only as `pretend`, for a trial of the cards
+themselves, and each one says "Pretend sats. Nothing is paid."
+
+```js
+import { createBuyCard, createPriceSign } from "nswp-sdk/three";
+
+const sign = createPriceSign({ name: "Little trefoil", mark: { is: "costs", price: "900 sats" }, lines: ["Made by Ada"] });
+sign.object.position.set(0, 1.42, 0);   // its foot: it grows upwards
+scene.add(sign.object);
+
+const card = createBuyCard({ panels, camera, flat: () => !renderer.xr.isPresenting, sounds });
+card.open({ name: "Little trefoil", maker: "Ada", price: "900 sats", term: "Yours to keep" }, thing.position,
+  { is: "sale", tries: true }, (press) => { /* "buy": ask the sign-in address, then card.show({ is: "pay", asks }) */ }, { sign });
+// each frame:   card.update();
+```
+
+- **The sign** says by its shape and its words what a thing is: solid with a coin costs sats, an outline is free, a tick is
+  the visitor's already. Its letters are 8 cm high, to be read from four metres. A name too long for it ends with "…".
+- **The card** goes from "Buy" to "It's yours" in one place. It is told what to show (`BuyShow`) and gives back what was
+  pressed. It asks nobody, pays nothing and keeps nothing: the page does that through the visitor's sign-in address, whose
+  question it draws in that address's own words and sums.
+- **It stands still** from the first press to the last, and "Pay" is where "Buy" was. What buys or pays can't be pressed for
+  the card's first 0.9 seconds, and is drawn waiting so long, so nobody pays by pressing twice in haste.
+- **Where:** in a headset 1.1 m ahead, to the side of the hand `free` names, clear of the thing, with buttons 7 cm high. At
+  a desk beside the thing, on an upright phone over it. The thing's own sign steps back while the card is up.
 
 ### A library of the visitor's own
 

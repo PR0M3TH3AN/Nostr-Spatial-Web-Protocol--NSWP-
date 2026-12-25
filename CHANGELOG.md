@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A price on a thing, and one card that sells it** (`createPriceSign`, `createBuyCard` in `nswp-sdk/three`). The sign says by its shape and its words whether a
+  thing costs sats, is free or is yours, and can be read from four metres. The card beside the thing goes from Buy to "It's yours" without moving, on a phone, at
+  a desk and in a headset, and nothing that pays can be pressed in its first 0.9 seconds. Selling is still closed: the card opens only as a trial, and says so.
+- **A page's own panel can be the picture alone** (`bare`), light its buttons itself (`onAim`) and take another shape while it is open (`reshape`).
 - **Forge: a test that has a house go up beside you** (My Worlds → Performance tests → **Watch a house go up**). A builder in the page puts up a room, fences,
   an oak and a sign in Bellwater while you stand there, at a desk or in VR, and takes them away again, three times. Each piece shows as a see-through shape
   first. Nothing lands within a metre of you or closes you in. It says in one line whether the picture held. No agent builds yet; this is the way they will.

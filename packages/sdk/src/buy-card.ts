@@ -1,0 +1,569 @@
+/**
+ * Buying a thing where it stands: one card, from "Buy" to "It's yours" (docs/plans/creators-earn-one-experience.md).
+ * The same card on a phone, at a desk and in a headset: it hangs beside the thing, through the page's own panels, so a tap,
+ * a mouse, a ray or a pinch presses it the way the page already presses panels.
+ *
+ * It is told what to show and gives back what was pressed, and that is all it does. It asks nobody, pays nothing, signs
+ * nothing and keeps nothing: whoever opens it decides what a press means. The question itself is the sign-in address's,
+ * in that address's own words and sums (`pay`).
+ *
+ * What it promises:
+ *  - It stays where it opened, and its lower edge with it, and "Pay" stands where "Buy" was. It never moves by itself.
+ *  - Nothing that pays or buys can be pressed for the first 0.9 seconds after it appears, and it is drawn waiting so long:
+ *    nobody pays by pressing twice in haste.
+ *  - It opens to the side of a hand that holds nothing, clear of the thing.
+ *  - While the kit's `SELLING_OPEN` is false it opens only as `pretend`, and says so on every card.
+ */
+import * as THREE from "three";
+import { SELLING_OPEN } from "@nswp/core";
+import type { Measure } from "./menu-drawing.js";
+import type { Panel, Panels } from "./panels.js";
+import { markIcon } from "./price-sign.js";
+import { takingMouse } from "./fps.js";
+import { SHEET_LOOK } from "./ui/sheet-look.js";
+import { wrapWhole } from "./wrap-whole.js";
+
+/** What is for sale, in the words its own note gives. */
+export interface BuyThing {
+  name: string;
+  /** Who made it: "Made by Ada". */
+  maker?: string;
+  /** "900 sats". */
+  price: string;
+  /** How long it lasts: "Yours to keep", "for 30 days". */
+  term?: string;
+  /** Its maker's own line about it. */
+  words?: string;
+}
+
+/** What a sign-in address asks before anything is paid: its words and sums, word for word. */
+export interface BuyQuestion {
+  /** Who asks: "BitLogin asks". */
+  who: string;
+  title: string;
+  /** Under the title: "Made by Ada". */
+  about?: string;
+  /** "You pay 900 sats". */
+  total: string;
+  /** "and at most 10 to send it", "You have 8,400 sats". */
+  lines?: readonly string[];
+  yes: string;
+  no: string;
+}
+
+export type BuyShow =
+  /** Come near it: the price, "Buy", and "Try it" where it can be tried. */
+  | { is: "sale"; tries?: boolean }
+  /** In the hand for a minute, seen by nobody else. */
+  | { is: "trying"; left: number; of: number }
+  | { is: "tried"; more: number }
+  | { is: "pay"; asks: BuyQuestion }
+  | { is: "paying" }
+  /** The sats have certainly gone, and the receipt is on its way. */
+  | { is: "paid"; then: string }
+  /** Said only once its receipt was checked. */
+  | { is: "yours"; where: string; does?: string }
+  /** Theirs from before. */
+  | { is: "owned"; keeps: string; does?: string }
+  | { is: "no-answer" }
+  | { is: "looking" }
+  | { is: "no-payment" }
+  | { is: "paused" }
+  /** Dearer than they let themselves pay in VR. */
+  | { is: "over"; most: string }
+  /** A tip: one of these sums, all of it for `to`. */
+  | { is: "tip"; to: string; sums: readonly number[] }
+  | { is: "tipped"; to: string; sats: number };
+
+export type BuyPress = "try" | "buy" | "stop" | "pay" | "no" | "close" | "use" | "look" | "flat" | "walk-on" | `sum-${number}`;
+
+type BuyTone = "accent" | "good" | "wait" | "calm" | "asks";
+export interface BuyButton {
+  id: BuyPress;
+  label: string;
+  main?: true;
+  /** It buys or pays: it can't be pressed for the card's first moment, nor by a press beside it. */
+  spends?: true;
+}
+type BuyPart =
+  | { is: "text"; words: string; size: "title" | "total" | "text" | "small"; soft?: true; tone?: true; clock?: string }
+  | { is: "price"; words: string }
+  | { is: "bar"; share: number }
+  | { is: "steps"; steps: readonly { words: string; at: "done" | "now" | "then" }[] }
+  | { is: "buttons"; buttons: readonly BuyButton[] };
+export interface BuyCardSpec {
+  tone: BuyTone;
+  /** Its way to close is a cross in the corner: its buttons are for something else. */
+  cross?: true;
+  parts: BuyPart[];
+}
+
+/** Said at the foot of every card while nothing is sold: the money in it isn't money. */
+export const BUY_PRETEND = "Pretend sats. Nothing is paid.";
+
+const buySats = (n: number) => `${n.toLocaleString("en-US")} sat${n === 1 ? "" : "s"}`;
+const buyClock = (s: number) => `${Math.floor(Math.max(0, Math.ceil(s)) / 60)}:${String(Math.max(0, Math.ceil(s)) % 60).padStart(2, "0")} left`;
+
+/** What the card says and offers, for what is going on: words and buttons, nothing drawn. */
+export function buyCardSpec(t: BuyThing, show: BuyShow, pretend = false): BuyCardSpec {
+  const title = (words: string, tone = false, clock?: string): BuyPart => ({ is: "text", words, size: "title", ...(tone ? { tone: true } : {}), ...(clock ? { clock } : {}) });
+  const text = (words: string): BuyPart => ({ is: "text", words, size: "text" });
+  const soft = (words: string): BuyPart => ({ is: "text", words, size: "small", soft: true });
+  const row = (...buttons: BuyButton[]): BuyPart => ({ is: "buttons", buttons });
+  const b = (id: BuyPress, label: string, more: { main?: true; spends?: true } = {}): BuyButton => ({ id, label, ...more });
+  const buy = (label: string) => b("buy", label, { main: true, spends: true });
+  const priced = `${t.name} · ${t.price}`;
+  const made = t.maker ? [soft(`Made by ${t.maker}`)] : [];
+  const card = (tone: BuyTone, ...parts: BuyPart[]): BuyCardSpec => ({ tone, parts: [...parts, ...(pretend ? [soft(BUY_PRETEND)] : [])] });
+  switch (show.is) {
+    case "sale":
+      return { ...card("accent", title(t.name), ...made, ...(t.words ? [text(t.words)] : []), { is: "price", words: t.price }, ...(t.term ? [soft(t.term)] : []), row(show.tries ? b("try", "Try it") : b("close", "Close"), buy("Buy"))), ...(show.tries ? { cross: true as const } : {}) };
+    case "trying":
+      return card("calm", title("Trying it", true, buyClock(show.left)), { is: "bar", share: Math.min(1, Math.max(0, show.left / Math.max(1, show.of))) }, text(`${t.name}. Only you see it.`), row(b("stop", "Stop"), buy(`Buy ${t.price}`)));
+    case "tried":
+      return card("calm", title(show.more ? "That was your try" : "Tried three times today", true), soft(priced), text(show.more ? `You can try it ${show.more === 1 ? "once" : show.more === 2 ? "twice" : `${show.more} times`} more today.` : "Buy it to keep it."), row(b("close", "Close"), buy("Buy")));
+    case "pay": {
+      const q = show.asks;
+      return card("asks", soft(q.who), title(q.title), ...(q.about ? [soft(q.about)] : []), { is: "text", words: q.total, size: "total" }, ...(q.lines ?? []).map(soft), row(b("no", q.no), b("pay", q.yes, { main: true, spends: true })));
+    }
+    case "paying":
+      return card("wait", title("Paying…", true), soft(priced), { is: "steps", steps: [{ words: "Paying…", at: "now" }, { words: "Getting your receipt", at: "then" }] }, soft("Don't pay again."));
+    case "paid":
+      return card("wait", title("Paid", true), soft(priced), { is: "steps", steps: [{ words: "Your sats have gone", at: "done" }, { words: "Getting your receipt…", at: "now" }, { words: show.then, at: "then" }] }, soft("You can walk on. Don't pay again."), row(b("walk-on", "Walk on")));
+    case "yours":
+      return card("good", title("It's yours", true), text(t.term ? `${t.name} · ${t.term.charAt(0).toLowerCase()}${t.term.slice(1)}` : t.name), soft(show.where), row(b("close", "Close"), ...(show.does ? [b("use", show.does, { main: true })] : [])));
+    case "owned":
+      return card("good", title(t.name), ...made, text(show.keeps), row(b("close", "Close"), ...(show.does ? [b("use", show.does, { main: true })] : [])));
+    case "no-answer":
+      return card("calm", title("No answer just now", true), soft(priced), text("If you already paid, it still counts: don't pay again."), row(b("close", "Close"), b("look", "Look again", { main: true })));
+    case "looking":
+      return card("calm", title("Looking…", true), soft(priced), text("One moment."), row(b("close", "Close")));
+    case "no-payment":
+      return card("calm", title("No payment seen", true), soft(priced), text("We looked and see no payment yet. If your wallet says it's paid, don't pay again: look again in a minute."), row(b("look", "Look again"), b("pay", `Pay ${t.price}`, { main: true, spends: true })));
+    case "paused":
+      return card("calm", title("Not on sale right now", true), soft(t.name), text("It may be back later. Nothing was charged."), row(b("close", "Close")));
+    case "over":
+      return card("wait", title("Over your limit", true), soft(priced), text(`In VR your limit is ${show.most} at once. On the flat screen you can pay this, and one press brings you back here.`), row(b("no", "Don't buy"), b("flat", "Pay on the flat screen", { main: true })));
+    case "tip":
+      return { ...card("accent", title(`Send ${show.to} a tip`), text(`All of it goes to ${show.to}.`), row(...show.sums.map((n) => b(`sum-${n}`, buySats(n))))), cross: true };
+    case "tipped":
+      return card("good", title(`${buySats(show.sats)} went to ${show.to}`, true), row(b("close", "Close")));
+  }
+}
+
+/** The card's measures, in the menu's CSS pixels: 420 of them are 0.6 m in a headset, so a button is 7 cm high. */
+export const BUY_CARD = {
+  width: 420,
+  pad: 20,
+  gap: 8,
+  /** Between a card's words and its buttons, between two rows of buttons, and between two buttons (2.3 cm). */
+  buttonsGap: 16,
+  button: 49,
+  corners: 18,
+  /** Canvas pixels to one of these. */
+  scale: 2.5,
+  /** The most it can be high: its canvas. */
+  tallest: 540,
+  /** The most lines a name, a text and a small line may take: a longer one ends with "…". A sum to pay is never cut. */
+  lines: { title: 2, text: 4, small: 2, total: Infinity },
+  size: { title: 27, total: 25, text: 19, small: 17, price: 24, button: 19 },
+  /** Metres: how wide in a headset, how far ahead, how far under the eyes its middle is, and how far to the side of the thing. */
+  metres: 0.6,
+  ahead: 1.1,
+  under: 0.12,
+  aside: 0.47,
+  /** How long what buys or pays waits after its card appears, and any other button of a new card, in milliseconds. */
+  waits: 900,
+  settles: 300,
+  /** The buzz of "It's yours" (strength, ms). */
+  buzz: [0.7, 120] as readonly [number, number],
+  colours: {
+    accent: "#58c7f0", good: "#3ddc91", wait: "#f3b04c", calm: "#8cc4ff", asks: "#6a55b8",
+    glass: "rgba(9, 16, 22, 0.96)", asksGlass: "rgba(24, 18, 38, 0.97)", ink: "#eaf2f4", soft: "#a9babf", asksSoft: "#c7bdf0",
+    main: "#3ddc91", onMain: "#05160d", asksMain: "#8b6cf0", onAsksMain: "#ffffff", button: "#0e1a21", asksButton: "#14101f", edge: "#3a5563", asksEdge: "#5a4d80",
+  },
+} as const;
+
+const buyFont = (what: "title" | "total" | "text" | "small" | "price" | "button") =>
+  `${what === "text" || what === "small" ? 400 : what === "button" ? 600 : 700} ${BUY_CARD.size[what]}px ${SHEET_LOOK.text.family}`;
+const buyLine = (what: keyof typeof BUY_CARD.size) => BUY_CARD.size[what] * 1.3;
+
+/** `words` over as many lines as they may take. */
+function buyLines(measure: Measure, words: string, size: "title" | "total" | "text" | "small", width: number): string[] {
+  const all = wrapWhole(measure, words, buyFont(size), width);
+  const most = BUY_CARD.lines[size];
+  if (all.length <= most) return all;
+  const kept = all.slice(0, most);
+  let last = [...kept[most - 1]!];
+  while (last.length > 1 && measure(`${last.join("").trimEnd()}…`, buyFont(size)) > width) last = last.slice(0, -1);
+  kept[most - 1] = `${last.join("").trimEnd()}…`;
+  return kept;
+}
+
+export interface BuyPlaced {
+  part: BuyPart;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  lines: string[];
+}
+export interface BuyButtonPlaced extends BuyButton {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface BuyCardLayout {
+  width: number;
+  height: number;
+  tone: BuyTone;
+  parts: BuyPlaced[];
+  buttons: BuyButtonPlaced[];
+}
+
+/** Where everything of a card is, from its top left. */
+export function layBuyCard(spec: BuyCardSpec, measure: Measure): BuyCardLayout {
+  const { width: W, pad: P, gap: G, buttonsGap: BG } = BUY_CARD;
+  const inner = W - 2 * P;
+  const parts: BuyPlaced[] = [];
+  const buttons: BuyButtonPlaced[] = [];
+  // The cross is as large to press as a button, and stands in the corner's own room.
+  const cross = spec.cross ? BUY_CARD.button : 0;
+  if (cross) buttons.push({ id: "close", label: "×", x: W - cross - 6, y: 6, w: cross, h: cross });
+  let y = P;
+  let after: BuyPart["is"] | null = null;
+  for (const part of spec.parts) {
+    if (after) y += part.is === "buttons" ? BG : after === "buttons" ? 12 : part.is === "text" && part.soft ? 4 : G;
+    after = part.is;
+    if (part.is === "buttons") {
+      // A lead button is half as wide again; one alone is no wider than half the card, at the right.
+      const n = part.buttons.length;
+      const total = part.buttons.reduce((s, b) => s + (b.main ? 1.5 : 1), 0);
+      const room = inner - BG * (n - 1);
+      let x = n === 1 ? P + inner / 2 : P;
+      for (const b of part.buttons) {
+        const w = n === 1 ? inner / 2 : (room * (b.main ? 1.5 : 1)) / total;
+        buttons.push({ ...b, x, y, w, h: BUY_CARD.button });
+        x += w + BG;
+      }
+      parts.push({ part, x: P, y, w: inner, h: BUY_CARD.button, lines: [] });
+      y += BUY_CARD.button;
+      continue;
+    }
+    const size = part.is === "text" ? part.size : part.is === "price" ? "price" : "text";
+    const lh = buyLine(size);
+    const clockW = part.is === "text" && part.clock ? measure(part.clock, buyFont("small")) + 12 : 0;
+    const lines = part.is === "text" ? buyLines(measure, part.words, part.size, inner - clockW - (y < P + cross - 6 ? cross - 6 : 0)) : part.is === "price" ? [part.words] : part.is === "steps" ? part.steps.map((s) => s.words) : [];
+    const h = part.is === "bar" ? 10 : lines.length * lh;
+    parts.push({ part, x: P, y, w: inner, h, lines });
+    y += h;
+  }
+  return { width: W, height: Math.min(BUY_CARD.tallest, Math.ceil(y + P)), tone: spec.tone, parts, buttons };
+}
+
+type BuyPen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+/** Paint a laid-out card from the canvas's top left. `waiting`: which of its buttons can't be pressed yet. `lit`: the one pointed at. */
+export function drawBuyCard(g: BuyPen, L: BuyCardLayout, waiting: (b: BuyButton) => boolean, lit: BuyPress | null = null): void {
+  const C = BUY_CARD.colours;
+  const asks = L.tone === "asks";
+  const tone = C[L.tone];
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+  g.setTransform(BUY_CARD.scale, 0, 0, BUY_CARD.scale, 0, 0);
+  const box = (x: number, y: number, w: number, h: number, r: number, fill: string, edge?: string, line = 1.5) => {
+    g.beginPath();
+    g.roundRect(x + line / 2, y + line / 2, w - line, h - line, r);
+    g.fillStyle = fill;
+    g.fill();
+    if (!edge) return;
+    g.lineWidth = line;
+    g.strokeStyle = edge;
+    g.stroke();
+  };
+  box(0, 0, L.width, L.height, BUY_CARD.corners, asks ? C.asksGlass : C.glass, tone, 2.5);
+  g.textBaseline = "middle";
+  const softInk = asks ? C.asksSoft : C.soft;
+  for (const p of L.parts) {
+    const { part } = p;
+    if (part.is === "text") {
+      const lh = buyLine(part.size);
+      g.font = buyFont(part.size);
+      g.fillStyle = part.tone ? tone : part.soft ? softInk : C.ink;
+      p.lines.forEach((l, i) => g.fillText(l, p.x, p.y + (i + 0.5) * lh));
+      if (part.clock) {
+        g.font = buyFont("small");
+        g.fillStyle = C.ink;
+        g.textAlign = "right";
+        g.fillText(part.clock, p.x + p.w, p.y + lh / 2);
+        g.textAlign = "left";
+      }
+    } else if (part.is === "price") {
+      g.font = buyFont("price");
+      g.fillStyle = g.strokeStyle = C.good;
+      const s = BUY_CARD.size.price;
+      markIcon(g, "coin", p.x, p.y + p.h / 2 - s / 2, s);
+      g.fillText(part.words, p.x + s + 8, p.y + p.h / 2 + 1);
+    } else if (part.is === "bar") {
+      box(p.x, p.y, p.w, p.h, p.h / 2, C.button, undefined, 0);
+      if (part.share > 0.03) box(p.x, p.y, p.w * part.share, p.h, p.h / 2, tone, undefined, 0);
+    } else if (part.is === "steps") {
+      const lh = buyLine("text");
+      part.steps.forEach((s, i) => {
+        const y = p.y + (i + 0.5) * lh;
+        g.beginPath();
+        g.arc(p.x + 9, y, 8, 0, Math.PI * 2);
+        g.lineWidth = 2;
+        g.strokeStyle = g.fillStyle = s.at === "done" ? C.good : s.at === "now" ? tone : C.edge;
+        if (s.at === "done") g.fill();
+        else g.stroke();
+        if (s.at === "done") {
+          g.strokeStyle = C.onMain;
+          markIcon(g, "tick", p.x + 3, y - 6, 12);
+        }
+        g.font = s.at === "now" ? buyFont("button") : buyFont("text");
+        g.fillStyle = s.at === "then" ? softInk : C.ink;
+        g.fillText(s.words, p.x + 28, y);
+      });
+    }
+  }
+  for (const b of L.buttons) {
+    g.globalAlpha = waiting(b) ? 0.45 : 1;
+    if (b.main) box(b.x, b.y, b.w, b.h, 12, asks ? C.asksMain : C.main);
+    else if (b.label !== "×") box(b.x, b.y, b.w, b.h, 12, asks ? C.asksButton : C.button, asks ? C.asksEdge : C.edge);
+    // Pointed at: a white ring just inside its own shape. Its word stays as clear as it was.
+    if (b.id === lit && !waiting(b)) box(b.x, b.y, b.w, b.h, 12, "rgba(255, 255, 255, 0.12)", "#ffffff", 3);
+    g.font = buyFont(b.label === "×" ? "title" : "button");
+    g.fillStyle = b.main ? (asks ? C.onAsksMain : C.onMain) : C.ink;
+    g.textAlign = "center";
+    // A sum in many figures, or a long word in a narrow button, is drawn smaller, never cut.
+    const wide = g.measureText(b.label).width;
+    const fits = Math.min(1, (b.w - 14) / Math.max(1, wide));
+    g.save();
+    g.translate(b.x + b.w / 2, b.y + b.h / 2 + 1);
+    g.scale(fits, fits);
+    g.fillText(b.label, 0, 0);
+    g.restore();
+    g.textAlign = "left";
+    g.globalAlpha = 1;
+  }
+}
+
+export interface BuyCardPlace {
+  position: [number, number, number];
+  yaw: number;
+  pitch: number;
+  width: number;
+}
+export interface BuyCardAt {
+  /** The thing, in the world. */
+  thing: THREE.Vector3;
+  /** Which hand holds nothing: the card goes to its side. Left out, to the right of the thing. */
+  free?: "left" | "right";
+  flat: boolean;
+  /** The page's own height in CSS pixels, on a flat screen: the card is as large as it would be on the page. */
+  screen?: number;
+  /** Its height to its width, so that its middle is meant and not its foot. */
+  shape: number;
+}
+
+/**
+ * Where a card opens. In a headset 1.1 m ahead, on the way to the thing and a little to the free hand's side, turned to
+ * the eyes. On a flat screen a metre ahead, beside the thing's own place on the screen, and all of it on the screen.
+ */
+export function buyCardPlace(camera: THREE.PerspectiveCamera, at: BuyCardAt): BuyCardPlace {
+  camera.updateWorldMatrix(true, false);
+  const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+  const side = at.free === "left" ? -1 : 1;
+  const deg = THREE.MathUtils.radToDeg;
+  const facingEye = (p: THREE.Vector3) => {
+    const d = eye.clone().sub(p);
+    return { yaw: deg(Math.atan2(d.x, d.z)) || 0, pitch: -deg(Math.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z))) || 0 };
+  };
+  if (!at.flat) {
+    const to = at.thing.clone().sub(eye).setY(0);
+    if (to.lengthSq() < 1e-6) to.set(0, 0, -1).transformDirection(camera.matrixWorld).setY(0);
+    to.normalize();
+    const aside = new THREE.Vector3(-to.z, 0, to.x).multiplyScalar(side * BUY_CARD.aside);
+    const p = eye.clone().addScaledVector(to, BUY_CARD.ahead).add(aside);
+    p.y = eye.y - BUY_CARD.under;
+    return { position: p.toArray() as [number, number, number], ...facingEye(p), width: BUY_CARD.metres };
+  }
+  const v = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  const h = v * camera.aspect;
+  const px = (2 * v) / Math.max(200, at.screen ?? 800);
+  // As wide as on a page, or as the screen lets it be: its middle in units of the view, one metre ahead.
+  const width = Math.min(BUY_CARD.width * 0.9 * px, 2 * h * 0.94, (2 * v * 0.62) / at.shape);
+  const seen = at.thing.clone().applyMatrix4(camera.matrixWorld.clone().invert());
+  const tx = seen.z < -0.05 ? THREE.MathUtils.clamp(seen.x / -seen.z, -h, h) : 0;
+  const ty = seen.z < -0.05 ? seen.y / -seen.z : 0;
+  const mostX = Math.max(0, h * 0.97 - width / 2);
+  const mostY = Math.max(0, v * 0.92 - (width * at.shape) / 2);
+  const gap = width * 0.72;
+  // To the side with room; on a screen too narrow for a side, over the thing.
+  const wants = tx + side * gap;
+  const x = Math.abs(wants) <= mostX ? wants : Math.abs(tx - side * gap) <= mostX ? tx - side * gap : THREE.MathUtils.clamp(tx, -mostX, mostX);
+  const beside = Math.abs(x - tx) > width / 2;
+  const y = THREE.MathUtils.clamp(beside ? ty : ty + (width * at.shape) / 2 + 0.12 * v, -mostY, mostY);
+  const p = new THREE.Vector3(x, y, -1).applyMatrix4(camera.matrixWorld);
+  const e = new THREE.Euler().setFromRotationMatrix(camera.matrixWorld, "YXZ");
+  return { position: p.toArray() as [number, number, number], yaw: deg(e.y) || 0, pitch: deg(e.x) || 0, width };
+}
+
+export interface BuyCardOptions {
+  panels: Panels;
+  camera: THREE.PerspectiveCamera;
+  /** Whether the visitor is on a flat screen now, not in a headset. */
+  flat: () => boolean;
+  /** Which hand holds nothing now. */
+  free?: () => "left" | "right" | undefined;
+  /** The page's sounds: "It's yours" is heard. */
+  sounds?: { play(cue: "notice"): void };
+  /** A buzz in the hand that pressed, or both. */
+  buzz?: (strength: number, ms: number) => void;
+  /** A trial of the cards themselves: they open while selling is shut, and each says that its sats are pretend. */
+  pretend?: boolean;
+  /** Milliseconds, for a test. */
+  now?: () => number;
+  measure?: Measure;
+}
+
+export interface BuyCardOver {
+  /** The thing's own price sign: away while the card says the same beside it, and back when the card goes. */
+  sign?: { readonly object: THREE.Object3D };
+}
+
+export interface BuyCard {
+  /** Open it at a thing, or go on where it is open: at the same thing it stays where it stands. */
+  open(thing: BuyThing, at: THREE.Vector3, show: BuyShow, onPress: (press: BuyPress) => void, more?: BuyCardOver): boolean;
+  /** What to show now. Nothing where it isn't open. */
+  show(show: BuyShow): void;
+  close(): void;
+  /** Each frame. */
+  update(): void;
+  readonly showing: BuyShow["is"] | null;
+  readonly panel: Panel | null;
+  /** What is drawn, for a test to read. */
+  readonly layout: BuyCardLayout | null;
+  dispose(): void;
+}
+
+export function createBuyCard(o: BuyCardOptions): BuyCard {
+  const now = o.now ?? (() => performance.now());
+  const [cw, ch] = [BUY_CARD.width * BUY_CARD.scale, BUY_CARD.tallest * BUY_CARD.scale];
+  const canvas: HTMLCanvasElement | OffscreenCanvas | null =
+    typeof OffscreenCanvas === "function" ? new OffscreenCanvas(cw, ch) : typeof document !== "undefined" ? Object.assign(document.createElement("canvas"), { width: cw, height: ch }) : null;
+  const g = (canvas?.getContext("2d") ?? null) as BuyPen | null;
+  const measure: Measure = o.measure ?? ((t, f) => (g ? ((g.font = f), g.measureText(t).width) : t.length * Number.parseFloat(f.split(" ")[1]!) * 0.5));
+  const texture = new THREE.CanvasTexture(canvas as never);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  let up: { panel: Panel; thing: BuyThing; at: THREE.Vector3; show: BuyShow; layout: BuyCardLayout; said: string; since: number; waited: boolean; lit: BuyPress | null; onPress: (press: BuyPress) => void } | null = null;
+  const waits = (b: BuyButton) => !!up && now() - up.since < (b.spends ? BUY_CARD.waits : BUY_CARD.settles);
+  /** Only what spends is drawn waiting: the others' moment is over before anyone sees it. */
+  const paint = () => {
+    if (!up) return;
+    if (g) drawBuyCard(g, up.layout, (b) => !!b.spends && waits(b), up.lit);
+    // The canvas holds the tallest card: the panel shows as much of it as this one is high.
+    const share = up.layout.height / BUY_CARD.tallest;
+    texture.repeat.set(1, share);
+    texture.offset.set(0, 1 - share);
+    texture.needsUpdate = true;
+    up.waited = up.layout.buttons.some((b) => b.spends && waits(b));
+  };
+  const lay = (thing: BuyThing, show: BuyShow) => layBuyCard(buyCardSpec(thing, show, o.pretend), measure);
+  const felt = (was: BuyShow["is"] | null, is: BuyShow["is"]) => {
+    if (was === is || (is !== "yours" && is !== "tipped")) return;
+    o.sounds?.play("notice");
+    o.buzz?.(...BUY_CARD.buzz);
+  };
+  const press = (x: number, y: number) => {
+    if (!up) return;
+    const [px, py] = [x * up.layout.width, y * up.layout.height];
+    const b = up.layout.buttons.find((q) => px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h);
+    // Never the click that only brought the mouse back (fps.ts), and never a second press in haste.
+    if (!b || waits(b) || (b.spends && takingMouse())) return;
+    const on = up.onPress;
+    if (b.id === "close") api.close();
+    on(b.id);
+  };
+  const api: BuyCard = {
+    open(thing, at, show, onPress, more = {}) {
+      if (!SELLING_OPEN && !o.pretend) return false;
+      if (up && up.thing.name === thing.name && up.at.distanceTo(at) < 0.01) {
+        up.thing = thing;
+        up.onPress = onPress;
+        api.show(show);
+        return true;
+      }
+      api.close();
+      const sign = more.sign?.object;
+      const signWas = sign?.visible ?? true;
+      if (sign) sign.visible = false;
+      const layout = lay(thing, show);
+      const shape = layout.height / layout.width;
+      const free = o.free?.();
+      const place = buyCardPlace(o.camera, { thing: at, flat: o.flat(), shape, ...(free ? { free } : {}), ...(typeof innerHeight === "number" ? { screen: innerHeight } : {}) });
+      const panel = o.panels.open(
+        {
+          kind: "custom",
+          title: "Buying",
+          texture,
+          aspect: 1 / shape,
+          bare: true,
+          onPress: press,
+          buttons: () => (up?.layout.buttons ?? []).map((b) => ({ id: b.id, x: b.x / up!.layout.width, y: b.y / up!.layout.height, w: b.w / up!.layout.width, h: b.h / up!.layout.height, careful: !!b.spends, ...(b.spends && waits(b) ? { off: true } : {}) })),
+          onAim(button) {
+            if (!up || up.lit === button) return;
+            up.lit = button as BuyPress | null;
+            paint();
+          },
+          onClose() {
+            up = null;
+            if (sign) sign.visible = signWas;
+          },
+        },
+        { keep: false, place },
+      );
+      up = { panel, thing, at: at.clone(), show, layout, said: JSON.stringify([thing, show]), since: now(), waited: false, lit: null, onPress };
+      paint();
+      felt(null, show.is);
+      return true;
+    },
+    show(show) {
+      if (!up) return;
+      const said = JSON.stringify([up.thing, show]);
+      if (said === up.said) return;
+      const was = up.show.is;
+      const height = up.layout.height;
+      up.said = said;
+      up.show = show;
+      up.layout = lay(up.thing, show);
+      // Another card is a new one, and its buttons wait. The same one with its clock gone on isn't.
+      if (was !== show.is) up.since = now();
+      if (up.layout.height !== height) up.panel.reshape(up.layout.width / up.layout.height);
+      paint();
+      felt(was, show.is);
+    },
+    close: () => up?.panel.close(),
+    update() {
+      if (!up) return;
+      if (up.waited && !up.layout.buttons.some((b) => b.spends && waits(b))) paint();
+    },
+    dispose() {
+      api.close();
+      texture.dispose();
+    },
+    get showing() {
+      return up?.show.is ?? null;
+    },
+    get panel() {
+      return up?.panel ?? null;
+    },
+    get layout() {
+      return up?.layout ?? null;
+    },
+  };
+  return api;
+}
