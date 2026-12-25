@@ -80,7 +80,7 @@ test("without a table a world is saved byte for byte as before, and its hash is 
     const doc = await docOf(r);
     expect(words(privateFile(doc))).toBe(words(fileOf(doc)));
   }
-  expect(FORMAT).toBe(23);
+  expect(FORMAT).toBeGreaterThanOrEqual(23);
 });
 
 test("a wall with a material of its own and a table: 23 where the names are kept, 22 for everybody else", async () => {

@@ -8,7 +8,7 @@ const large = largeStore(), small = memory();
 vi.stubGlobal("indexedDB", large.indexedDB);
 vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
 vi.stubGlobal("localStorage", small.store);
-const { Cloud } = await import("../src/cloud.js"), { device } = await import("../src/device.js"), { id, Library, thumbnail } = await import("../src/library.js");
+const { Cloud } = await import("../src/cloud.js"), { device } = await import("../src/device.js"), { id, Library, pack, thumbnail } = await import("../src/library.js");
 const { stampOf, worldText } = await import("../src/lasting-table.js"), { packEdits, editsSlot } = await import("../src/stream-edits.js"), { withOurs, withTheirs, retrieve, whenFree, withTable } = await import("../src/stream-open.js"), { deviceEdits, dropEdits, keepEdit } = await import("../src/stream-device.js");
 const { Lasting } = await import("../src/stream-state.js"), { NewerForm, streamed } = await import("../src/streamed.js"), { newRecipe, normalize, recipeText, stateRoot } = await import("../src/voxel/recipe.js"), { Late, Newer, Unsure, Untabled } = await import("../src/sending.js");
 import type { Document, Entry } from "../src/library.js";
@@ -441,6 +441,38 @@ test("one's own public world, and a piece of the private version is gone for goo
   expect(again.event).not.toBe(row.event);
   expect((await cloud().exact(again.event!)).recipe).toEqual(doc.recipe);
 });
+
+const along = (n: number): Recipe => normalize({ ...newRecipe(5), edits: [...strokes(n).edits, { id: n + 1, op: "smooth", strength: 3, radiusMm: 1500, pointsMm: [[1000, 0, 0]], along: [[0, -1000, 0]] }] });
+test("whether a damaged version had a table is told by the table, not by the world's format", async () => {
+  // A smoothed ceiling needs a later format than a table does, and has none.
+  const { cloud } = account(), plain = await docOf(along(1)), made = (await Lasting.open(plain.recipe, undefined, { name: "Robin", kind: "person" }, true, W)).table(plain.recipe), named = await docOf(plain.recipe, made);
+  expect(plain.recipe.format).toBe(24);
+  for (const [doc, is] of [[plain, "none"], [named, "there"], [await docOf(strokes(1)), "none"], [await docOf(walls()), "none"]] as const) {
+    const row = (await cloud().save(doc, [])).find((r) => r.world === doc.info.world)!, got = await cloud().exact(row.event!);
+    expect(await cloud().tableOf(row.event!)).toBe(is);
+    expect([got.recipe, got.made]).toEqual([doc.recipe, doc.made]);
+  }
+});
+
+test("a long name and a thumbnail that packs badly don't hide where the world begins", async () => {
+  const thumb = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(144)))), name = '","table":24,"recipe":{"schema":"x","format":99,' + "\u6c34\u{1f30a}".repeat(4);
+  const file = (recipe: object, more: object = {}) => new TextEncoder().encode(JSON.stringify({ format: "forge-terrain/1", ...more, info: { name, thumb }, recipe }));
+  const { write, cloud } = account();
+  let n = 0;
+  const ask = async (bytes: Uint8Array, cut = 1) => { const packed = await pack(bytes); return cloud().tableOf(write("fg-v-" + (++n).toString(16).padStart(24, "0"), JSON.stringify({ format: "forge-chunks/1", first: packed.slice(0, Math.floor(packed.length * cut)), ids: [] })).id); };
+  const far = "z".repeat(200000);
+  for (const cut of [1, 0.9]) {
+    expect(await ask(file({ schema: "s", format: 24, noise: noise(4000) }), cut)).toBe("none");
+    expect(await ask(file({ schema: "s", seed: 5, noise: noise(4000) }), cut)).toBe("none");
+    expect(await ask(file({ schema: "s", format: 24, noise: noise(4000) }, { table: 24 }), cut)).toBe("there");
+    expect(await ask(file({ schema: "s", format: 999, noise: noise(4000) }), cut)).toBe("newer");
+    expect(await ask(file({ schema: "s", format: 999, noise: noise(4000) }, { table: 999 }), cut)).toBe("newer");
+  }
+  // Longer than what one bite of the unpacking gives; and past everything that is read, nobody can say.
+  expect(await ask(file({ schema: "s", format: 24, seed: 5 }, { more: far.slice(0, 40000) }))).toBe("none");
+  expect(await ask(file({ schema: "s", format: 24, seed: 5 }, { more: far }))).toBe("there");
+});
+const noise = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 1e6));
 
 test("the same, and drawn on: over it, in the account", async () => {
   const { cloud, net, row, tear } = await broken(false);

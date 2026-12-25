@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test as plain, vi } from "vitest";
 import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent, type publishEvent } from "@nswp/core";
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
@@ -9,6 +9,13 @@ import { newRecipe, normalizeEdits, stateRoot, type Recipe } from "../src/voxel/
 
 const origin = "https://forge.bitblocks.network", DAY = 86400_000, noon = new Date(2027, 0, 20, 12).getTime();
 let clock = 1800000000, now = noon;
+// A test that ran out of its time goes on all the same, and turns the days of this file's clock. The next one waits for its end.
+let before: Promise<unknown> = Promise.resolve();
+const alone = <A extends unknown[]>(run: (...a: A) => unknown) => async (...a: A) => { const all = (async () => { await run(...a); })(); before = all.catch(() => {}); await all; };
+const test = Object.assign((name: string, run: () => unknown, ms?: number) => plain(name, alone(run), ms), {
+  each: <T extends readonly unknown[]>(rows: T[]) => (name: string, run: (...a: T) => unknown, ms?: number) => plain.each(rows as unknown[][])(name, alone(run as (...a: unknown[]) => unknown), ms),
+});
+beforeEach(async () => { await before; });
 beforeEach(() => { forgetRelays(); now = noon; vi.spyOn(Date, "now").mockImplementation(() => now); });
 afterEach(() => void vi.restoreAllMocks());
 
