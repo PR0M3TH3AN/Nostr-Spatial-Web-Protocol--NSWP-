@@ -190,3 +190,32 @@ test("resumed from My Worlds instead of the offer, it is Harbor too", async () =
   expect(await page.until(() => page.f.strokes === 2), JSON.stringify([page.said, page.warned])).toBe(true);
   expect(await page.until(() => said(page).name === "Harbor"), JSON.stringify(said(page))).toBe(true);
 }, 40_000);
+
+/** What Comments shows when it opens on this page (comment-pen.ts). */
+async function comments(page: Page) {
+  const { Notebook } = await import("../src/comment-book.js"), { near } = await import("../src/device.js");
+  return new Notebook(near, page.f.prefix, page.root(), page.f.reviewWorld(), { versions: page.f.reviewAbout().versions.map((v: Row) => v.root) });
+}
+async function pin(page: Page, words: string) {
+  const T = await import("three"), { viewpoint } = await import("../src/comments.js"), book = await comments(page);
+  book.append({ mode: "surface", pointsMm: [[12, 55, 197]] }, viewpoint(new T.Group(), new T.PerspectiveCamera(), true), "Amber");
+  book.save(words);
+}
+for (const guest of [false, true]) test("a comment on a world nobody saved is there after three reloads, with Comments never opened in between" + (guest ? ", for a guest" : ""), async () => {
+  let page = await open(empty, guest);
+  if (!guest) await listed(page);
+  await draw(page, 1);
+  expect(page.f.reviewWorld()).toBeNull();
+  await pin(page, "A hut here.");
+  for (const n of [1, 2, 3]) {
+    page = await again(guest);
+    expect(await page.until(() => DAY.test(offered(page)))).toBe(true);
+    await goOn(page, n);
+    // It came back as a world of its own, and that keeps every version it was: the one with the comment, too.
+    expect(page.f.reviewWorld()).not.toBeNull();
+    if (n < 3) await draw(page, n + 1);
+  }
+  expect([...small.raw.keys()].filter((k) => k.endsWith(":roots"))).toHaveLength(1);
+  // Opened for the first time since. A book that was opened earlier would have taken the comment along by itself.
+  expect((await comments(page)).saved.map((c) => c.text)).toEqual(["A hut here."]);
+}, 60_000);
