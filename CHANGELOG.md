@@ -4,9 +4,24 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`scripts/sign-as.mjs` signs a public profile and a listing's topics.** `sign-profile` signs a key's own profile (name, about, website, picture), and
+  `sign-listing` signs one of its Tessera listings again with only its topics changed. Both write a file and publish nothing. Topics may have spaces and
+  capitals now, as Tessera shows them.
 - **`nswp publish` says where a note is and where it isn't.** It ends with how many relays took it, and names those that didn't ("On 4 of 5 relays. Not on
   wss://nos.lol."), and warns where only one did. It waits for every relay, BitRelay too, which it could leave unmentioned until now. The usual relays are as
   they were, BitRelay first. The guides for a site of your own no longer send its announcement to two relays only.
+- **At a computer, a click says a character's reply** (`packages/sdk/src/talk.ts`, `fps.ts`, `item-controls.ts`). Where the mouse looks round, the replies
+  looked like buttons and only F said one. A click now says the lit reply, once they have stood for 0.6 seconds and it is in view: one click, one reply, and
+  never the click that opened the conversation. While the mouse is still free its pointer shows, and a press on a reply says that one. Such a click uses,
+  fires and takes nothing behind the replies. The line under them reads "↑ ↓ or the wheel to choose, then click or F to say it". The casual way, a phone and
+  a headset are as they were. A page of your own that hears presses on the window asks `repliesUp()` from `nswp-sdk/three` first.
+  The Forge does: a click on a reply leaves a sign or a switch behind it alone, and a finger still holds a sign on a phone.
+- **Notes stand clear of a game's own buttons** (`packages/sdk/src/game-hud.ts`). The game HUD (`createGameHud`) says where its buttons along the foot of the
+  view are, and the lines said over the view stand above them, in a world's own menu and under a client's. On an upright phone and at a desk they lay on the
+  buttons for a few seconds. Nothing to do for a world; what the visitor holds doesn't move for it.
+- **Notes don't pile up over a page's own panel** (`packages/sdk/src/ui/hud.ts`, `says-place.ts`). Where a page says its panel with `addViewCover`, only the
+  newest of the lines said shows over it, as in the menu, and the others show again as it closes. On a phone three of them lay over an editor's foot. "Signed
+  in as" stood clear of such a panel already; the docs say so now. A panel nobody names, and every page without one, is as it was.
 - **The first note in a headset no longer closes the menu under somebody's hand** (`packages/sdk/src/comfort-controls.ts`). "How you move" still goes by itself, menu and all, after 15 seconds where nobody touches it. Once a visitor has pressed or scrolled anything there, the menu stays until they put it away. And a way of moving they chose in that menu meanwhile is kept: it used to go back to smooth as the note went. The same in Godot worlds.
 - **Forge: less room at BitRelay than before lets no older version go unasked** (`sites/forge/src/older.ts`, `cloud.ts`). The yes that older versions may
   make room now holds for the size BitRelay named then. In less room, for example after a plan has ended, nothing more goes for lack of room, and the page
@@ -33,6 +48,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **A comment to an agent's session can carry leave to build** (core `readCommentBuild`, `CommentSessionsLine.send` and `CommentChoice.send`,
+  protocol/19-spatial-comments.md). A world gives it only at the person's own press for it. The answer says whether it went along, and a leave that
+  is wrong or over is refused with `build`, with nothing sent. Without it, a comment goes as before.
 - **Forge: a thing made in the Studio has a name.** **What is it called?** stands above the button that publishes. Without a name, that button asks for one first,
   in a headset with the keyboard. The item, its file and the button carry it, where everything was called "Woodland lantern" before. The name isn't part of the
   model (`sites/forge/src/studio-names.ts`), so worlds and older drafts open as they did, and a thing already published is renamed, not doubled.
@@ -60,8 +78,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a shared world that its maker took down stays down** (`sites/forge/src/taken-down.ts`). Its old link says "Ada has taken this world down." with
   a way to other worlds, and it is gone from the lists, also where a relay still has the post. Only a deletion signed by the post's own author counts. If no
   relay answers within a second and a half, the world opens as before. Whoever made a copy finds it there, and strokes on a large shared world still open,
-  with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. The Forge has no
-  button for taking a world down yet. Not tried on a Quest.
+  with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. Not tried on
+  a Quest.
 - **Forge: the sculpting test always goes on to its crowded map.** The last line could still be being written down when the second map was asked for, and then
   the test ended after its first half without saying so. It waits for that now.
 - **The Forge: small strokes on ground that many strokes have shaped take far less work.** Open ground keeps, for each of its columns, what the older
@@ -71,6 +89,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge: F answers the person you're talking with.** Beside an air station, F used the station even while a
   conversation was open, though the conversation says to press F. Now F says the lit reply until you're done talking,
   and the station's own hint names only the key that still works, E.
+- **The Forge: a published world can be taken down.** "Take it down…" stands at every published world in My Worlds, in "My published
+  worlds", and in the question before a world is deleted. BitLogin is asked once for every time it was published. Then the Forge asks each
+  relay what it still has and says only that: "Island is taken down.", or how many places still keep it. Those, and any that
+  gave no answer, are sent the same deletion again when the Forge opens, for a week. If an earlier version turns up later, it says so. If the public one is the last copy, it is saved to My Worlds first. Publishing
+  again gives a new link; the old one stays closed. At every question in My Worlds "Keep it" now stands last, under the question. A world with a door stays open. Copies that others made stay, and so do the files
+  of a large world. Tried in a made-up headset, not yet on a Quest.
 - Forge: beside the open world's name it now says where it is kept: only in this browser, in your account, in your account as of
   a time, newer on another device, changed here and there, or not kept, and what to do then. It stands under the bar, on a phone under the tools, and in a
   headset on top of the Editor tab. Somebody without an account is told once, at the first pause, that this browser may forget
@@ -87,6 +111,21 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   there under such a name stay as they are.
 - Forge: with the tools out on a shared world, the line beside its name says that some tools need a copy of your own, with **Save a full
   copy** beside it.
+- **The Forge, on a phone: Health and Stamina stand below the tools while you play.** They lay over the left half of them and covered the
+  words on how to walk. Upright and lying down, however many rows the tools take. "Signed in as …" stands
+  below them too, and lay over them before. Tried in a made-up phone.
+- **The Forge, while you play: the newest note is always seen whole.** When three came soon after each other, the newest was cut away and the
+  oldest stood there, at a desk and on a phone. A phone shows one now, a desk two, clear of the game's buttons and of the prompt to use
+  something. With one of the Forge's panels open on a phone it stands below the panel, or beside it where the phone lies down.
+- **Forge: on a 640 m map a stroke works out only the river and pond beds it reaches** (`sites/forge/src/voxel/basins.ts`, `field.ts`). It used to go through every bed
+  of the map again. A stroke across a stream also makes the beds below it again, and nothing else. On maps of every size each point of a bed asks
+  a brush for its shape once instead of twice. The beds are the same to the last bit.
+- **Forge: after a stroke, the helpers read the ground under the plants, the signs and the 1.8 m figure too** (`sites/forge/src/jobs.ts`, `voxel/worker.ts`, `blockout.ts`). On a map with many
+  strokes over each other the page asked for some thousand heights itself, each through all older strokes. They all stand exactly where they stood. What is kept
+  for sculpting also goes when you step down from the table into the world, and the texts of strokes long gone no longer pile up.
+- **Forge: sculpting with the large brush gets quicker on maps that were shaped with it before** (`sites/forge/src/voxel/field.ts`). A stroke made from the
+  map view lifts everything that was sculpted below it. How far was worked out anew for every older stroke at every point; now it is once for each point.
+  On a crowded map the ground follows the hand about a quarter sooner and is finished about a fifth sooner, on a laptop. The ground is the same to the last bit.
 - Forge: what somebody built in a large shared world before signing in now has a row of its own in My Worlds, with its picture and day.
   Opening it copies nothing. Beside the name it says that it was built before you signed in, and **Put it back** leaves it as it was.
   Your first stroke or **Save a full copy** makes it yours. If you've built in the same world too, both stay, and neither is written
@@ -102,8 +141,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **COMBATRIG's rooms can use our TURN service** (`services/ice/`). Two players whose computers can't reach each other directly still meet there, as in every
   world of ours. It answers exactly `https://combatrig.net` and `https://www.combatrig.net` beside bitportal.network and bitblocks.network, once the service
   is deployed again. The limit per address, the hour a credential lasts and the stop at 800 GB a month are the same.
-- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
-  of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
+- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, on a map without
+  broad strokes (the largest brushes make them from the map view), what the older strokes made of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
   memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out
   about twice as fast, without keeping anything. The ground is the same to the last bit.
 - **Forge: smoothing a hill leaves the cave below it alone.** From above, Smooth used to reach down and fill or squeeze a cave a few metres under the

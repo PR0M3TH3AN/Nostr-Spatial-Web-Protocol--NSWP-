@@ -345,11 +345,12 @@ export type SignerRequest =
    * A comment made here, straight to one of the visitor's own agent sessions (comment-to-session.ts), where the signer's
    * state said `agents`: the sessions it can go to; the visitor's yes to it, asked on the sign-in address's own page, from a
    * press; the comment, to a session by the signer's own name for it; and where some of them stand. The comment's id is the
-   * comment's and not the press's: the same one never arrives twice.
+   * comment's and not the press's: the same one never arrives twice. `build` is leave to build here, given with it at the
+   * person's own press: read here as it came, and by the signer whole (`readCommentBuild`), which refuses a wrong one.
    */
   | { t: "agents"; id: string }
   | { t: "agentsAllow"; id: string }
-  | { t: "agentsSend"; id: string; to: string; comment: SpatialComment; points?: number }
+  | { t: "agentsSend"; id: string; to: string; comment: SpatialComment; points?: number; build?: unknown }
   | { t: "agentsComments"; id: string; ids: string[] };
 
 /**
@@ -546,7 +547,7 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if (d.t === "agents" || d.t === "agentsAllow") return { t: d.t, id: d.id };
   if (d.t === "agentsSend" && isCommentSession(d.to)) {
     const comment = readSpatialComment(d.comment);
-    return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...(Number.isSafeInteger(d.points) && (d.points as number) > 0 ? { points: d.points as number } : {}) };
+    return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...(Number.isSafeInteger(d.points) && (d.points as number) > 0 ? { points: d.points as number } : {}), ...(d.build !== undefined ? { build: d.build } : {}) };
   }
   if (d.t === "agentsComments" && Array.isArray(d.ids) && d.ids.length <= COMMENT_TO_SESSION.asked && d.ids.every(isCommentId)) return { t: "agentsComments", id: d.id, ids: d.ids };
   if (d.t === "follow" && (d.list === null || (d.list && typeof d.list === "object")) && isHex64(d.add) !== isHex64(d.remove)) {

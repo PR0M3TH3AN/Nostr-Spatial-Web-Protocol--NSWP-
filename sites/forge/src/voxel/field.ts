@@ -178,17 +178,28 @@ function baseReach(r:Recipe) {
 function clipHeight(r:Recipe,height:number) {
   return Math.max(r.boundsMm[1]+250,Math.min(r.boundsMm[4]-250,height));
 }
+// What the broad strokes add at the column asked for last. Every older stroke over it asks for the same column, and one
+// list of layers belongs to one recipe, so the list itself says whether the answer still holds.
+const risen:{all?:Layer[];x:number;z:number;rises:number[];lifts:number[]}={x:0,z:0,rises:[],lifts:[]};
 // Fine operations retain their original frame. Moving the ground a second
 // time moves the previous detail (including caves) by the same local amount.
 export function laterLift(r:Recipe,s:Stroke,x:number,z:number) {
   if (r.boundsMm[1]!==-128000) return 0;
-  const all=layersAt(r,x,z);
-  if(!all.length || all[all.length-1].s.id<=s.id)return 0;
-  let before=0,after=0;
-  for(const l of all) {
-    if(l.s.id>s.id)after+=l.sample(x,z);
-    else before+=l.sample(x,z);
+  const all=layersAt(r,x,z),n=all.length;
+  if(!n || all[n-1]!.s.id<=s.id)return 0;
+  if(risen.all!==all || risen.x!==x || risen.z!==z){
+    risen.all=all;risen.x=x;risen.z=z;risen.lifts.length=0;
+    for(let i=0;i<n;i++)risen.rises[i]=all[i]!.sample(x,z);
   }
+  // The first layer that is newer than this stroke. All strokes between the same two layers rise alike.
+  let first=n-1;
+  while(first && all[first-1]!.s.id>s.id)first--;
+  return risen.lifts[first]??=liftFrom(r,first,n,x,z);
+}
+function liftFrom(r:Recipe,first:number,n:number,x:number,z:number) {
+  let before=0,after=0;
+  for(let i=0;i<first;i++)before+=risen.rises[i]!;
+  for(let i=first;i<n;i++)after+=risen.rises[i]!;
   if (!after) return 0;
   // Only pay for extra noise at the ceiling or floor. A saturated lift
   // moves fine detail by the actual rise, never the unclipped brush height.
@@ -655,11 +666,25 @@ export function sculptedBasin(r:Recipe, cache?: BasinCache) {
     return bed;
   }
   const marks = channels(adjusted), edits=bankEdits(r,marks).map(s=>({s,b:strokeBox(s)}));
-  const result=!edits.length ? bed : bed.pages ?
-    pageIndex(new Map([...bed.pages].map(([key,page])=>[key,sculptPage(r,page,marks,edits)]))) :
-    sculptPage(r,bed,marks,edits);
+  const result=!edits.length ? bed : bed.pages ? pageIndex(sculptPages(r,bed.pages,marks,edits,cache)) : sculptPage(r,bed,marks,edits);
   bedCache.set(r,result);
   return result;
+}
+
+// Every page with the strokes over it. A page that lies on the same bed under the same strokes as in the world before is
+// that page: a stroke reaches a few, and Undo, somebody else's stroke or one taken out below others is told by the text.
+function sculptPages(r:Recipe,beds:Map<number,Plan>,marks:Mark[],edits:{s:Stroke;b:ReturnType<typeof strokeBox>}[],cache?:BasinCache) {
+  if(!cache)return new Map([...beds].map(([key,bed])=>[key,sculptPage(r,bed,marks,edits)]));
+  const world=JSON.stringify([r.seed,r.district,r.grid,r.boundsMm,r.terrain,marks.map(m=>m.after??-1)]);
+  const all=edits.map(e=>({...e,text:JSON.stringify(e.s)})), was=cache.sculpted, now:NonNullable<BasinCache["sculpted"]>=new Map();
+  for(const [key,bed] of beds) {
+    const [x0,z0,x1,z1]=pageBox(key), over=all.filter(({b})=>b[0]<=x1 && b[3]>=x0 && b[2]<=z1 && b[5]>=z0);
+    const text=world+over.map(e=>e.text).join(), old=was?.get(key);
+    now.set(key,{bed,text,page:old?.bed===bed && old.text===text ? old.page : sculptPage(r,bed,marks,over)});
+  }
+  // The world that is open holds these pages itself: kept beside a bed that is, they cost no memory of their own.
+  cache.sculpted=cache.keeps ? now : undefined;
+  return new Map([...now].map(([key,{page}])=>[key,page]));
 }
 
 /**
@@ -726,27 +751,42 @@ function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:{s:Stroke;b:ReturnType<
   let cut=bed.cut,fill=bed.fill,dug:Float32Array|undefined;
   const lo = (v:number)=>Math.max(0,Math.ceil(v/250));
   const hi = (v:number)=>Math.min(bed.size-1,Math.floor(v/250));
-  for (const {s,b} of edits) {
-    const x1=hi(b[3]-bed.minX), z1=hi(b[5]-bed.minZ);
-    for (let j=lo(b[2]-bed.minZ); j<=z1; j++) for (let i=lo(b[0]-bed.minX); i<=x1; i++) {
+  // Point by point, each with all its strokes in order: the strokes at a point then share the noise they have in common.
+  const waves:Waves={size:-1,x:0,z:0,warp:0,wide:0,grain:0};
+  const over=edits.map(({s,b})=>({s,low:b[1],high:b[4],x0:lo(b[0]-bed.minX),x1:hi(b[3]-bed.minX),z0:lo(b[2]-bed.minZ),z1:hi(b[5]-bed.minZ)})).filter(e=>e.x0<=e.x1 && e.z0<=e.z1);
+  const right=Math.max(-1,...over.map(e=>e.x1)), last=Math.max(-1,...over.map(e=>e.z1));
+  for (let j=Math.min(bed.size,...over.map(e=>e.z0)); j<=last; j++) {
+    const row=over.filter(e=>j>=e.z0 && j<=e.z1);
+    if(row.length)for (let i=Math.min(...row.map(e=>e.x0)); i<=right; i++) {
       const id=i+j*bed.size, owner=bed.banks[id];
-      if (!owner || !follows(marks[(owner>>6)-1],s)) continue;
+      if (!owner) continue;
+      const mark=marks[(owner>>6)-1], x=i*250+bed.minX, z=j*250+bed.minZ;
       // The channel already follows a fifth of a direct stroke. Keep its
       // centre supported, gradually returning full control toward dry land.
       const width=(owner&63)/63;
       const weight=.2+.8*ease(saturate((width-.25)/.7));
-      const moved=(y:number)=>y<b[1] || y>b[4] ? 0 : shift(r,s,i*250+bed.minX,j*250+bed.minZ,y);
-      // Out on the shoulder the support lies near the ground and the ceiling far above it. Each follows the brush at its
-      // own height: judged by the ceiling, a brush would dig the land around and leave the shoulder standing as a ridge.
-      const y=cut[id], low=fill && fill[id]!==32767 ? fill[id] : y;
-      const delta=moved(y), under=low===y || !s.joins ? delta : moved(low);
-      if(!delta && !under)continue;
-      if(cut===bed.cut){cut=cut.slice();fill=fill?.slice();}
-      if(s.joins && bed.rim && (dug || under<0)){dug??=new Float32Array(cut.length);dug[id]=Math.max(0,dug[id]-under);}
-      cut[id]=Math.max(-7750,Math.min(24000, y+Math.round(weight*delta)));
-      if(fill && fill[id]!==32767){
-        fill[id]=Math.max(-8000,Math.min(24000,low+Math.round(weight*under)));
-        if(s.joins)cut[id]=Math.max(cut[id],fill[id]);
+      for (const {s,low:bottom,high,x0,x1} of row) {
+        if (i<x0 || i>x1 || !follows(mark,s)) continue;
+        // How the brush lies over this point is the same at every height: asked once for the bed and its support.
+        let col:Column|undefined|null=null;
+        const moved=(y:number)=>{
+          if(y<bottom || y>high)return 0;
+          if(!s.profile || s.profile.pitchMm)return shift(r,s,x,z,y);
+          if(col===null){const hit=contact(s,x,z);col=hit && columnFrom(r,s,hit,x,z,waves);}
+          return col ? -applyProfile(s,col,0,y) : 0;
+        };
+        // Out on the shoulder the support lies near the ground and the ceiling far above it. Each follows the brush at its
+        // own height: judged by the ceiling, a brush would dig the land around and leave the shoulder standing as a ridge.
+        const y=cut[id], low=fill && fill[id]!==32767 ? fill[id] : y;
+        const delta=moved(y), under=low===y || !s.joins ? delta : moved(low);
+        if(!delta && !under)continue;
+        if(cut===bed.cut){cut=cut.slice();fill=fill?.slice();}
+        if(s.joins && bed.rim && (dug || under<0)){dug??=new Float32Array(cut.length);dug[id]=Math.max(0,dug[id]-under);}
+        cut[id]=Math.max(-7750,Math.min(24000, y+Math.round(weight*delta)));
+        if(fill && fill[id]!==32767){
+          fill[id]=Math.max(-8000,Math.min(24000,low+Math.round(weight*under)));
+          if(s.joins)cut[id]=Math.max(cut[id],fill[id]);
+        }
       }
     }
   }
@@ -1181,7 +1221,7 @@ export function profileSegments(s: Stroke, x:number, z:number, span:number) {
 }
 
 /** How much ground of older strokes one worker keeps, and how many strokes lower it stays while one takes strokes back. */
-const KEEP_BYTES = 12 * 1024 * 1024, BACK = 8;
+const KEEP_BYTES = 12 * 1024 * 1024, KEEP_LETTERS = 4_000_000, BACK = 8;
 /** A piece of ground before water and floors. `of` names the strokes in it, in order; `asked` is how many the last question had. */
 type Kept = { field: ChunkField; of: number[]; asked: number; run: number };
 const holds = (kept: Kept, of: readonly number[]) => kept.of.length <= of.length && kept.of.every((n, i) => n === of[i]);
@@ -1197,6 +1237,8 @@ export class BrushCache {
   /** One number for each different stroke text. The texts are kept, not the strokes, which would hold on to whole old worlds. */
   private readonly names = new Map<string, number>();
   private named = 0;
+  /** Letters in `names`. Undo and rivers bring ever new texts, and nothing else would let the old ones go. */
+  private letters = 0;
   private ground = "";
   private bytes = 0;
   private run = 0;
@@ -1204,9 +1246,10 @@ export class BrushCache {
   private readonly hills = new HillCache();
   get hits() { return this.hills.hits; }
   get kept() { return this.bytes; }
+  get lettersKept() { return this.letters; }
   checkpointHits = 0;
-  constructor(private readonly limit = KEEP_BYTES) {}
-  private clear() { this.fields.clear(); this.names.clear(); this.bytes = 0; }
+  constructor(private readonly limit = KEEP_BYTES, private readonly texts = KEEP_LETTERS) {}
+  private clear() { this.fields.clear(); this.names.clear(); this.bytes = this.letters = 0; }
   /** Gives the memory back. Nothing is kept again before the next change to the ground. */
   forget() { this.clear(); this.resting = true; }
   /** With `keep` false nothing is kept, and what there was goes: for a visit, where nobody sculpts. */
@@ -1217,7 +1260,7 @@ export class BrushCache {
     if (r.boundsMm[1]===-128000) return (c:ChunkKey)=>chunkField(r,c,undefined,undefined,0,true);
     if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
     const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
-    if (ground !== this.ground) this.clear();
+    if (ground !== this.ground || this.letters > this.texts) this.clear();
     this.ground = ground;
     this.resting = false;
     const run = ++this.run, start = r.edits.length - 1, base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
@@ -1230,7 +1273,7 @@ export class BrushCache {
       if (!edits.length) return chunkField(r, c, this.hills, undefined, start, true);
       const of = over.map(({ text }) => {
         let n = this.names.get(text);
-        if (n === undefined) this.names.set(text, (n = ++this.named));
+        if (n === undefined) { this.names.set(text, (n = ++this.named)); this.letters += text.length; }
         return n;
       });
       const key = keyOf(c), prior = this.fields.get(key), asked = of.length + (newest ? 1 : 0);

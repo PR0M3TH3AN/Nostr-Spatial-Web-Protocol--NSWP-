@@ -36,7 +36,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
  [aria-pressed=true],[aria-pressed=true]:hover{background:#eee;color:#161616}
  [data-tone=primary],[data-tone=primary]:hover{background:#eee;color:#181818}
  [data-tone=warn]{color:#fff;border:1px dashed #aaa}
- [data-id=fg-delete-yes]{color:#ff7566;border:1px solid #ff7566}
+ [data-id=fg-delete-yes],[data-id=fg-down-yes]{color:#ff7566;border:1px solid #ff7566}
  main>button.world{display:flex;align-items:center;gap:12px;padding:7px}
  .world canvas{height:auto;width:clamp(72px,28%,98px);flex:none;border-radius:7px}
  .world[data-id=fg-terrain-preview] canvas{width:42%}

@@ -91,6 +91,9 @@ async function profile(mode) {
   });
   page.on("pageerror", (error) => errors.push(error.message));
   page.setDefaultTimeout(18000);
+  // On a phone every press is a finger's.
+  const pressed = Object.getPrototypeOf(page.locator("body")), click = profile.click ??= pressed.click;
+  pressed.click = mode === "mobile" ? pressed.tap : click;
   const load = async (path) => {
     await page.goto(origin + path);
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"]);
@@ -385,16 +388,21 @@ async function profile(mode) {
     assert.ok(!(await talk()).lines.includes("Show the ridge trail."));
     await page.waitForTimeout(430);
     await shot("talk");
-    // At a computer the mouse is the view (kit PR 1955): a press uses what the dot is on, so a reply is said by the
-    // keys the conversation's own hint names, and the game's own buttons go by the key they name.
+    // At a computer the mouse is the view (kit PR 1955): a reply is chosen with ↑ ↓ and said by F or by a click, as the
+    // conversation's own hint names them, and the game's own buttons go by the key they name.
     const mouseIsView = () => page.evaluate(() => !!document.pointerLockElement);
-    const answer = async (line) => {
+    const answer = async (line, click = false) => {
       const now = await talk();
       if (mode === "desk" && now.way === "intense") {
-        assert.equal(now.hint, "↑ ↓ or the wheel, then F to say it");
+        assert.equal(now.hint, "↑ ↓ or the wheel to choose, then click or F to say it");
         for (let n = now.lines.indexOf(line) - now.marked; n; n -= Math.sign(n)) await page.keyboard.press(n > 0 ? "ArrowDown" : "ArrowUp");
         await page.waitForFunction((line) => { const t = window.__nswpTest.talks()[0]; return t.lines[t.lit] === line; }, line, { timeout: 3000 });
-        return page.keyboard.press("KeyF");
+        if (!click) return page.keyboard.press("KeyF");
+        // A click counts once the replies have stood a moment, and says the lit one, wherever the dot is.
+        assert.ok(await mouseIsView());
+        await page.waitForTimeout(650);
+        await page.mouse.down();
+        return page.mouse.up();
       }
       const [x, y] = await page.evaluate((line) => {
         let top = window.__nswpTest.console.group;
@@ -414,7 +422,7 @@ async function profile(mode) {
     await answer("Which way is the ridge?");
     await page.waitForFunction(() => window.__nswpTest.talks()[0]?.says.includes("stone path"));
     if (mode !== "xr") {
-      await answer("What grows there?");
+      await answer("What grows there?", true);
       await page.waitForFunction(()=>window.__nswpTest.talks()[0]?.says==="Wild apples grow by the spring.");
       if(mode==="desk") assert.equal(await page.evaluate(()=>window.__forge.effects().trace.filter(e=>e.source==="Rule 3 · reply"&&e.on).length),1);
     }

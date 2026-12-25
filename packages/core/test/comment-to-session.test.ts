@@ -1,6 +1,6 @@
 /** A comment straight to a session (comment-to-session.ts): the words between a world and the signer, read strictly, and a comment that fits. */
 import { expect, it } from "vitest";
-import { COMMENT_TO_SESSION, commentForSession, readCommentSessions, readCommentStanding, readSignerReply, readSignerRequest, signerMessage, writeSpatialComment, type SignerReply, type SpatialComment } from "../src/index.js";
+import { COMMENT_BUILD, COMMENT_TO_SESSION, commentForSession, readCommentBuild, readCommentSessions, readCommentStanding, readSignerReply, readSignerRequest, signerMessage, writeSpatialComment, type SignerReply, type SpatialComment } from "../src/index.js";
 
 const handle = (n: number) => n.toString(16).padStart(32, "0");
 const id = "a1".repeat(12);
@@ -39,6 +39,28 @@ it("goes there and back through the signer's own readers", () => {
   const pubkey = "b".repeat(64);
   expect(readSignerReply(signerMessage({ t: "state", unlocked: true, pubkey, agents: true }))).toMatchObject({ agents: true });
   expect(readSignerReply(signerMessage({ t: "state", unlocked: false, agents: true }))).not.toHaveProperty("agents");
+});
+
+it("reads leave to build whole and never mended, and passes it to the signer as it came", () => {
+  const now = 1_800_000_000;
+  const leave = (over: Record<string, unknown> = {}) => ({ v: 1, page: "a".repeat(64), relays: ["wss://relay.example.org"], seat: "b".repeat(32), place: { x: 1.5, z: -2 }, world: "Our house", until: now + 3600, ...over });
+  for (const good of [leave(), leave({ of: id }), leave({ until: now + COMMENT_BUILD.aheadS }), leave({ world: "\u6c34".repeat(80) })]) expect(readCommentBuild(good, now)).toEqual(good);
+  const bad: unknown[] = [
+    null, "yes", [], {}, leave({ v: 2 }), leave({ until: now }), leave({ until: now + COMMENT_BUILD.aheadS + 1 }), leave({ until: String(now + 60) }), leave({ page: "a" }), leave({ seat: "B".repeat(32) }),
+    leave({ relays: [] }), leave({ relays: Array(4).fill("wss://relay.example.org") }), leave({ relays: ["ws://relay.example.org"] }), leave({ relays: ["wss://desk.local"] }), leave({ place: { x: 1 } }), leave({ place: { x: 1, y: 0, z: 1 } }),
+    leave({ place: { x: Infinity, z: 1 } }), leave({ world: "w".repeat(81) }), leave({ world: "a\nb" }), leave({ of: "x" }), leave({ note: "do this too" }), leave({ world: "\"".repeat(80), relays: Array(3).fill(`wss://relay.example.org/${"\"".repeat(170)}`) }),
+  ];
+  for (const b of bad) expect(readCommentBuild(b, now), JSON.stringify(b)).toBeNull();
+  // The signer reads it whole and says no to a wrong one: it is never dropped on the way.
+  for (const build of [leave(), { v: 2 }]) expect(readSignerRequest(signerMessage({ t: "agentsSend", id: "g3", to: handle(1), comment: comment(), build }))).toMatchObject({ build });
+  expect(readSignerReply(signerMessage({ t: "refused", id: "g3", why: "build" }))).toEqual({ t: "refused", id: "g3", why: "build" });
+});
+
+it("says whether the leave went along only where the signer did, and never that it did where nothing went", () => {
+  expect(readCommentStanding({ id, step: "sent", build: true })).toEqual({ id, step: "sent", build: true });
+  expect(readCommentStanding({ id, step: "given", build: false })).toEqual({ id, step: "given", build: false });
+  expect(readCommentStanding({ id, step: "gone", build: true })).toEqual({ id, step: "gone", build: false });
+  expect(readCommentStanding({ id, step: "given", build: "yes" })).toEqual({ id, step: "given" });
 });
 
 it("fits any comment in the most bytes one may have, words with many bytes too, and says how many points it had", async () => {

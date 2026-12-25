@@ -24,7 +24,7 @@ import type { Landed } from "./landing-job.js";
 import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
-import {handsOff,heardPad,noteWorld,startingForm} from "nswp-sdk/three";
+import {handsOff,heardPad,noteWorld,repliesUp,startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { firstShaders, warmLights } from "./first-shaders.js";
@@ -1363,6 +1363,8 @@ export class Forge {
     return r.studio?.motion?.ground === false ? 32767 : this.reader(r)(x, y, z);
   }
 
+  /** The top of the ground in mm at places the helpers read in this very recipe, by `x * 1048576 + z` in mm: the first question to a reader of its own costs the page a tenth of a second. */
+  private readonly tops = new WeakMap<Recipe, ReadonlyMap<number, number>>();
   private reader(r: Recipe) {
     let reader = this.readers.get(r);
     if (!reader) {
@@ -2556,7 +2558,7 @@ export class Forge {
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
-    let root: string, text: string, shore: ShoreGround | undefined;
+    let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined;
     try {
       if (prepared) text = prepared.text;
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
@@ -2572,13 +2574,19 @@ export class Forge {
       // The shore reads the same exact ground, off the page. It waits for the ground's own answers, never the other way round.
       const moved=!interfaceOnly && ground && wide && !crossing ? kind==="load"||groundChanged ? undefined : chunkColumns(kind!=="layout"||recut?keys:[],r.boundsMm[3]) : null;
       const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
+      // The plants near a stroke stand on that ground too: some thousand heights, each through all older strokes.
+      // So do the signs held above it and the figure at the map's edge, wherever the stroke was.
+      const places=prepared && wide && ground && !crossing ? [...this.blockout.plantPlaces(keys,r.grid.chunkCells*r.grid.cellMm),...this.standingPlaces(r)] : [];
+      const standing=places.length ? this.jobs.heights(r,places).catch(()=>undefined) : undefined;
       // A world opened in pieces, or by a visitor: its plants, roads and water are worked out off the page as well. An editor's
       // own map keeps what the page learns while planting, for quick strokes.
       const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
         ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
       const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
-      const [answers, hash, read, cover] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, painting]);
+      const [answers, hash, read, cover, stood] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting]);
       shore = read;
+      heights = stood;
+      if (stood) this.tops.set(r, stood);
       meshedAt = performance.now();
       made = answers;
       if (!valid()) return false;
@@ -2776,7 +2784,7 @@ export class Forge {
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
     if(prepared && wide && ground)
-      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm);
+      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights);
     else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
@@ -2909,7 +2917,7 @@ export class Forge {
       zm = Math.round(z * 1000);
     let y = Math.round(fromY * 1000);
     if(r.boundsMm[4]>24000){
-      const top=this.reader(r).top(xm,zm);
+      const top=this.tops.get(r)?.get(xm*1048576+zm) ?? this.reader(r).top(xm,zm);
       if(Number.isFinite(top) && y>=top)return floor(top/1000);
     }
     if (this.sample(r, xm, y, zm) < 0) return null;
@@ -3113,6 +3121,14 @@ export class Forge {
     this.placeSigns();
   }
 
+  /** Where the 1.8 m figure's shelf takes its height from (m). */
+  private guideAt(r: Recipe): [x: number, z: number] { return [r.boundsMm[0] / 1000 + 0.25, 0]; }
+
+  /** Where the signs and the figure ask for the ground after every stroke, x and z in turn (mm). */
+  private standingPlaces(r: Recipe): number[] {
+    return [...this.signs.map((s) => [s.x, s.z]), this.guideAt(r)].flat().map((v) => Math.round(v * 1000));
+  }
+
   /** Each held sign: whether its middle is in air, and how far above the ground under it it hangs (m): for a trial. */
   signTops(): { x: number; z: number; air: boolean; lift: number; top: number; ground: [number, number, number] }[] {
     const r = this.recipe();
@@ -3139,7 +3155,7 @@ export class Forge {
       // Stand on a little shelf at the left edge, clear of editable ground.
       const r = this.recipe();
       const x = r.boundsMm[0]/1000;
-      const y = this.groundBelow(r,x+.25,0,r.boundsMm[4]/1000) ?? r.terrain.baseMm/1000;
+      const y = this.groundBelow(r,...this.guideAt(r),r.boundsMm[4]/1000) ?? r.terrain.baseMm/1000;
       this.guide.position.set(x-2.25, y, 0);
     }
     if(this.guide) this.guide.visible = show;
@@ -3458,6 +3474,7 @@ export class Forge {
       this.blockout.cutaway(false);
       this.returnAbove=!this.published;
       this.exploring=!this.published;
+      this.jobs.forget();
       this.switching=false;
       this.setMode("off");
       this.placeSigns();
@@ -3747,7 +3764,8 @@ export class Forge {
     addEventListener(
       "pointerdown",
       (e) => {
-        if(this.playing && this.camera && !this.inXR && !this.switching && !this.kit.editorCovered?.() &&
+        // A character's replies are up: the click is theirs, and what stands behind them is left alone.
+        if(this.playing && this.camera && !this.inXR && !this.switching && !repliesUp() && !this.kit.editorCovered?.() &&
             e.button===0 && e.target===this.renderer?.domElement && this.displays.signals.holdMask){
           const canvas=this.renderer!.domElement;
           const rect=canvas.getBoundingClientRect();
@@ -3761,7 +3779,7 @@ export class Forge {
             return;
           }
         }
-        if (this.playing && this.camera && !this.inXR && !this.switching && e.button === 0 && e.pointerType === "mouse" && e.target === this.renderer?.domElement) {
+        if (this.playing && this.camera && !this.inXR && !this.switching && !repliesUp() && e.button === 0 && e.pointerType === "mouse" && e.target === this.renderer?.domElement) {
           this.ray.setFromCamera(middle, this.camera);
           const target = this.kit.editorCovered?.() ? undefined : this.displays.clicked(this.ray);
           if (document.pointerLockElement === this.renderer!.domElement) this.displays.click(target);

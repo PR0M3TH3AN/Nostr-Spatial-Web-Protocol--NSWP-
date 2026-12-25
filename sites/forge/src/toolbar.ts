@@ -4,6 +4,7 @@ import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
 import { chosen } from "./delete-chosen.js";
+import { belowTools } from "./below-tools.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
@@ -655,6 +656,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   }, true);
   wide.addEventListener("change", () => { layout(); dirty = true; });
   document.body.append(host);
+  belowTools(host, wide, () => f.exploring || f.playing || f.inXR);
+  /** The kit's menu, which says the notes: they keep off an open panel (game.ts). */
+  let notes = document.querySelector("nswp-hud");
   let busy = false;
   let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget;
   let previousArrival = f.arrival, justArrived = false, root = f.root, unwritten = false;
@@ -665,6 +669,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const browsing = worlds.update(covered, greeting);
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     const hidden = covered || browsing || greeting || (inspecting && !wide.matches);
+    const panel = !wide.matches && (browsing || inspecting);
+    if (notes?.hasAttribute("data-forge-panel") !== panel) (notes ??= document.querySelector("nswp-hud"))?.toggleAttribute("data-forge-panel", panel);
     const showAxes = !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());

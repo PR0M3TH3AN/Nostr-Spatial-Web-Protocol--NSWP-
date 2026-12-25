@@ -1362,6 +1362,12 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
 - `nobody` is the sentence for when there is nobody to send to. Show it as it is. Where the person has no computer connected
   it reads "No computers found. If you've added one, open BitPortal once.", and only after a look at their own press:
   call `look(true)` from the press, and `look()` everywhere else. Most people have no computer, so they aren't told unasked.
+- `send(comment, build)` gives the session leave to build in your world along with the comment
+  ([NSWP-19](../protocol/19-spatial-comments.md), "Leave to build"). **Call it so only from the person's own press for that**, on
+  a button that says it: neither the kit nor BitLogin can see the press, so your world has to hold it, best with a test. With a
+  `step`, `build` in the result is `true` or `false`: whether the leave went along. Read it again with `standing` after
+  `onChange`, where one left out means `false`. `refused: "build"` means it was wrong or over and the comment didn't go: make a new
+  one at their next press.
 
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 
@@ -2430,6 +2436,16 @@ in the visitor's saves for the world, and moves it each frame.
   press that opened it never chooses (400 ms). The line under a mouse is
   marked, and in a headset the line a hand points at is lit, and no other; only a press on it says it. In a page
   of your own that points with `createMenuAim`, hand it the open ones: `own: () => (talk.isOpen ? [talk] : [])`.
+- **A click, moving the intense way:** with the mouse the view's, a click
+  says the lit line, as F does. A line can't be taken back, so a click counts
+  only once the lines have stood 0.6 s (`CLICK_AFTER_MS`) with the lit one in
+  view; one click says one, and never the press that opened it. While the
+  mouse is still free, its pointer shows, the view holds still, and a press on
+  a line says that line and leaves the mouse free; a press beside the panel
+  takes the mouse. None of these uses, fires or takes what is behind the
+  panel. In a page of your own that hears presses on the window itself, ask
+  `repliesUp()` first, and do nothing while it is true. It is false on a touch
+  screen, the casual way and in a headset, where a line is pressed where it is.
 - **Keys at a desk, while it is open:** ↑ and ↓, or the wheel, move the
   mark; F or Enter says it. They are its own then: they don't walk or use
   what is ahead. W and S still walk; ← and → still step. On a casual desk
@@ -2720,6 +2736,20 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   (`SAYS_LIFT_MOST`, in a world's own menu too), and only for boxes clipped to
   the world's frame: a framed world's word can't take the client's lines out
   of sight. Nothing for a page to do.
+- **A panel of your own over the view** (an editor, a list of tools): say it
+  once, and the kit makes room for it.
+
+  ```ts
+  const stop = addViewCover(() => (panel.hidden ? [] : [panel.getBoundingClientRect()]));
+  ```
+
+  Where the lines said over the view would lie on it, the newest shows alone,
+  as in the menu; the others show again once the panel is closed, if their
+  time isn't over. "Signed in as" stands below the whole panel, words and all,
+  not only below its buttons. What a visitor holds keeps clear of it too, so
+  give no boxes while your panel is closed. This is for the menu your page
+  draws: where a client above has the menu, its own lines don't know of your
+  panel yet.
 - **The lines said over the view stand clear of a thing held in the left.**
   At a desk and on a phone, something swapped into the left hand is drawn
   low on the left of the view, where the lines stand. While it is there the

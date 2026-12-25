@@ -8447,7 +8447,9 @@ ${roomName}`)));
   // packages/core/dist/comment-to-session.js
   var COMMENT_TO_SESSION = { bytes: 22e3, asked: 20, computers: 12, sessions: 60, name: 40 };
   var COMMENT_STEPS = ["sent", "waiting", "given", "unsure", "unreached", "old", "gone", "late", "limited", "field"];
-  var COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable"];
+  var COMMENT_NOT_GONE = ["unreached", "old", "gone", "late", "limited", "field"];
+  var COMMENT_BUILD = { chars: 1e3, relays: 3, world: 80, aheadS: 61 * 60 };
+  var COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable", "build"];
   var isBag2 = (v2) => !!v2 && typeof v2 === "object" && !Array.isArray(v2);
   var seconds = (v2) => typeof v2 === "number" && Number.isFinite(v2) && v2 > 0 ? Math.floor(v2) : 0;
   var COMMENT_ID = /^[0-9a-f]{24}$/;
@@ -8475,10 +8477,32 @@ ${roomName}`)));
     }
     return { asOf: seconds(raw.asOf), computers };
   }
+  var onlyThese = (bag, names) => Object.keys(bag).every((k) => names.includes(k));
+  function readCommentBuild(raw, now = Math.floor(Date.now() / 1e3)) {
+    if (!isBag2(raw) || !onlyThese(raw, ["v", "page", "relays", "seat", "place", "world", "until", "of"]) || raw.v !== 1)
+      return null;
+    const { page, relays, seat, place, world: world2, until, of } = raw;
+    if (typeof page !== "string" || !/^[0-9a-f]{64}$/.test(page) || typeof seat !== "string" || !/^[0-9a-f]{32}$/.test(seat))
+      return null;
+    if (!Array.isArray(relays) || !relays.length || relays.length > COMMENT_BUILD.relays || !relays.every((r) => typeof r === "string" && r.startsWith("wss://") && !!cleanRelayUrl(r)))
+      return null;
+    if (!isBag2(place) || !onlyThese(place, ["x", "z"]) || !Number.isFinite(place.x) || !Number.isFinite(place.z))
+      return null;
+    if (typeof world2 !== "string" || world2.length > COMMENT_BUILD.world || /[\p{Cc}\u2028\u2029]/u.test(world2))
+      return null;
+    if (!Number.isSafeInteger(until) || until <= now || until > now + COMMENT_BUILD.aheadS)
+      return null;
+    if (of !== void 0 && !isCommentId(of))
+      return null;
+    const build = { v: 1, page, relays: [...relays], seat, place: { x: place.x, z: place.z }, world: world2, until, ...of !== void 0 ? { of } : {} };
+    return JSON.stringify(build).length <= COMMENT_BUILD.chars ? build : null;
+  }
   function readCommentStanding(raw) {
     if (!isBag2(raw) || !isCommentId(raw.id) || typeof raw.step !== "string")
       return null;
-    return { id: raw.id, step: COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure", ...raw.again === true ? { again: true } : {} };
+    const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
+    const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
+    return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build };
   }
   async function commentForSession(raw) {
     const comment = readSpatialComment(raw);
@@ -19271,9 +19295,11 @@ ${e.o.says}`;
       if (state !== "unlocked" || !frame2 || sats === null || o.to !== void 0 && !isHex64(o.to)) return { is: "declined" };
       return putPayment({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} });
     };
-    const lineNo = (reply) => reply.t !== "refused" ? null : { refused: reply.why === "slow" || reply.why === "not-allowed" || reply.why === "unread" || reply.why === "no-session" || reply.why === "unreadable" ? reply.why : "unanswered" };
+    const lineNo = (reply) => reply.t !== "refused" ? null : { refused: reply.why === "slow" || reply.why === "not-allowed" || reply.why === "unread" || reply.why === "no-session" || reply.why === "unreadable" || reply.why === "build" ? reply.why : "unanswered" };
     const YES_READ_MS = 5e3;
     const UNANSWERED = { refused: "unanswered" };
+    const SENT_MS = 25e3;
+    const LEAVE_TO_BUILD_MS = 5e3;
     const commentLine = {
       // The signer gives computers a moment to answer afresh, and may have relays to reach first.
       sessions: () => (agentsHere && frame2 ? askAbout({ t: "agents", id: `ag${++n}` }, (reply) => reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply), 15e3) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
@@ -19286,12 +19312,15 @@ ${e.o.says}`;
         if (yes && asked2?.up && Date.now() - (asked2.since ?? 0) < YES_READ_MS) asked2.up.shut?.();
         return yes;
       },
-      async send(session2, comment) {
+      async send(session2, comment, build) {
         const fits = isCommentSession(session2) ? await commentForSession(comment) : null;
         if (!fits) return { refused: "unreadable" };
+        const leave = build === void 0 ? null : readCommentBuild(build);
+        if (build !== void 0 && !leave) return { refused: "build" };
         if (!agentsHere || !frame2) return UNANSWERED;
-        const said3 = await askAbout({ t: "agentsSend", id: `as${++n}`, to: session2, ...fits }, (reply) => reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply), 25e3);
-        return said3 ?? UNANSWERED;
+        const said3 = await askAbout({ t: "agentsSend", id: `as${++n}`, to: session2, ...fits, ...leave ? { build: leave } : {} }, (reply) => reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply), leave ? SENT_MS + LEAVE_TO_BUILD_MS : SENT_MS);
+        if (!said3) return UNANSWERED;
+        return leave && !("refused" in said3) ? { ...said3, build: said3.build === true } : said3;
       },
       async standing(ids) {
         const asked2 = [...new Set(ids)].filter(isCommentId).slice(0, COMMENT_TO_SESSION.asked);
@@ -21851,6 +21880,13 @@ ${e.o.says}`;
   function headsetBrowser(agent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "") {
     return HEADSET_BROWSERS.test(agent);
   }
+
+  // packages/sdk/src/replies-up.ts
+  var talksWithReplies = /* @__PURE__ */ new Map();
+  var repliesUp = () => {
+    for (const byClick of talksWithReplies.values()) if (byClick()) return true;
+    return false;
+  };
 
   // packages/sdk/src/mouse-free.ts
   var toolFreesMouse = false;
@@ -70846,6 +70882,9 @@ void main() {
 
   // packages/sdk/src/ui/says-place.ts
   var SAYS_LIFT_MOST = 0.5;
+  function saysOverPage(lines, covers) {
+    return lines.w > 0 && lines.h > 0 && covers.some((c) => c.x < lines.x + lines.w && c.x + c.w > lines.x && c.y < lines.y + lines.h && c.y + c.h > lines.y);
+  }
   var SAYS_LIFT_CARD = 0.8;
   function saysLift(buttons, view2, from, most = SAYS_LIFT_MOST) {
     if (!buttons.length || !(view2.h > 0)) return null;
@@ -71023,7 +71062,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); margin: ${SHEET_LOOK.says.before}px ${SHEET_LOOK.rows.pad}px ${SHEET_LOOK.says.after}px; }
 .sheet > .says.one { height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
-.sheet > .says .say:not(:last-child) { display: none; }
+.sheet > .says .say:not(:last-child), .says.over-page .say:not(:last-child) { display: none; }
 /* More, beside a line that has the rest of its words behind it: pressed, the rest shows in place. */
 .say-more { margin-left: .35em; padding: 0 .25em; border: 0; background: none; color: rgb(var(--accent)); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; pointer-events: auto; }
 .sheet > .says .say.opened { -webkit-line-clamp: 8; }
@@ -73315,6 +73354,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (place !== saysPlace) {
         saysPlace = place;
         says.style.bottom = place ? `${place}px` : "";
+      }
+      says.classList.remove("over-page");
+      const panels = says.children.length > 1 ? viewCovers(["page"]) : [];
+      if (panels.length) {
+        const all = says.getBoundingClientRect();
+        if (saysOverPage({ x: all.left, y: all.top, w: all.width, h: all.height }, panels)) says.classList.add("over-page");
       }
       const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
       if (chatOver !== chatPlace) {
@@ -77198,6 +77243,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const desk = meaningBindings("intense");
     const onDown = (e) => {
       if (!document.pointerLockElement || !does()) return;
+      if (e.button === desk.fire?.mouse && repliesUp()) return;
       if (e.button === desk.fire?.mouse && does()?.use) o.play()?.use();
       else if (e.button === desk.sight?.mouse) sight(!sighting);
     };

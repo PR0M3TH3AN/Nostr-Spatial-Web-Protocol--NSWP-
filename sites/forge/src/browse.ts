@@ -5,7 +5,7 @@ import { account } from "./cloud.js";
 import { listed, results, publicFeed, type Feed, type Listing } from "./discovery.js";
 import { catalog, origin, publisher, visit, currentDoors } from "./doors.js";
 
-export function browser(kit: WorldKit, busy: () => boolean, edit: (row: Listing, play: boolean) => void, reviewHud?: (row:Listing)=>void, gone?: Parameters<typeof publicFeed>[3]) {
+export function browser(kit: WorldKit, busy: () => boolean, edit: (row: Listing, play: boolean) => void, reviewHud?: (row:Listing)=>void, gone?: Parameters<typeof publicFeed>[3], down?: (row: Listing) => void) {
   const c = kit.controls,
     signer = worldSigner(),
     who = () => account(signer);
@@ -253,5 +253,9 @@ export function browser(kit: WorldKit, busy: () => boolean, edit: (row: Listing,
       else edit(selection!, true);
     },
   });
+  // Also for a world that isn't in My Worlds any more. One with a door stays open.
+  const mine = () => !!selection && selection.author === who();
+  add({ id: "fg-down-listed", label: "Take it down…", icon: "close", hidden: () => !mine() || !down || !!selection!.door, act: () => down!(selection!) });
+  add({ id: "fg-down-listed-door", kind: "line", label: "This world has a door, and stays open.", hidden: () => !mine() || !selection!.door, act() {} });
   return { actions, show, close, active: () => !!feed };
 }
