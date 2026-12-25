@@ -3,6 +3,7 @@ import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import { ReviewPanel } from "./review-panel.js";
 import type { Forge } from "./forge.js";
+import type { Recipe } from "./voxel/recipe.js";
 import { Notebook, versionWords } from "./comment-book.js";
 import { near } from "./device.js";
 import { drawn, pointedAt, Sends } from "./comment-send.js";
@@ -165,12 +166,14 @@ export class CommentPen {
   }
   /**
    * This version is about to be written down. The comments are found by it from then on, however the page ends. A drawing opened
-   * again without a world (`?resume=1`) brings its own along, though nobody opens them. Whatever goes wrong here, it is written.
+   * again without a world (`?resume=1`) brings its own along, though nobody opens them; an empty map brings none, since every
+   * new world begins on one. Whatever goes wrong here, it is written.
    */
-  becomes(root: string) {
+  becomes(root: string, drawing: () => Recipe) {
     const { f } = this;
     try {
-      if (near.loaded && f.reviewWorld() === null && (!this.trail || this.trailPrefix !== f.prefix)) {
+      const drawn = () => { const r = drawing(); return !!r.edits.length || !!r.studio; };
+      if (near.loaded && f.reviewWorld() === null && (!this.trail || this.trailPrefix !== f.prefix) && drawn()) {
         this.trail = new Notebook(near, f.prefix, root, null);
         this.trailPrefix = f.prefix;
       }
