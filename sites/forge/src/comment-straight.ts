@@ -61,7 +61,8 @@ export interface StraightHost {
   dropped?(why: string): void;
 }
 /** Who builds here without being looked for in the list. `starts`: a chat that isn't there yet. */
-export interface Maker { id: string; label: string; detail: string; starts?: true }
+export interface Maker { id: string; label: string; detail: string; starts?: true; /** BitLogin asks the person about it first, once. */ ask?: true }
+export const NO_NEW = "Not allowed, so no new chat was started.";
 type Target = CommentChoice["targets"][number];
 /**
  * One press on "Let … build here", until its invitation has gone. `as`, `build`: once it is made, sent again as they are.
@@ -94,6 +95,7 @@ const ours: StraightWay = {
   },
 };
 
+const asks = (t: Target) => !!t.starts && (t as { ask?: true }).ask === true;
 const asWent = (w: Went) => ({ name: w.name!, ...(w.off ? { off: true as const } : {}), ...(w.starts ? { starts: true as const } : {}) });
 /** A saved world has one id for good. Without one on both sides it is told by its name. */
 const sameWorld = (a: NonNullable<Target["buildsIn"]>, b: About) => a.site === location.origin && (a.id && b.id ? a.id === b.id : a.name === b.name);
@@ -209,6 +211,7 @@ export class Straight {
   /** What became of it, or why it hasn't gone. */
   said(c?: Comment): string {
     if (!c) return "";
+    if (this.window?.of === c.id) return this.window.line;
     const w = this.went.get(c.id);
     if (w?.name) return commentStandingSaid(w.given ? "given" : this.stands.get(c.id) ?? "sent", asWent(w), !this.early.has(c.id));
     return this.note?.of === c.id ? this.note.line : "";
@@ -270,7 +273,7 @@ export class Straight {
   /** One of the list, or a new one, as somebody who builds here. */
   private asMaker(t: Target): Maker {
     const on = "On " + short(t.computer, 14) + ". ";
-    return t.starts ? { id: t.id, label: `Build here with a new ${CLAUDE}`, detail: on + "Knows this world, not your other chats.", starts: true }
+    return t.starts ? { id: t.id, label: `Build here with a new ${CLAUDE}`, detail: on + "Knows this world, not your other chats.", starts: true, ...(asks(t) ? { ask: true as const } : {}) }
       : { id: t.id, label: `${CLAUDE} · builds in ${short(t.buildsIn!.name, 18)}`, detail: on + "Knows what you built together." };
   }
   private get makers(): Target[] { return this.host.builds?.() ? this.able : []; }
@@ -305,10 +308,12 @@ export class Straight {
    * "Let … build here". Only ever from a press on that very row. It counts at once, and the invitation goes by itself as soon
    * as the agent has the comment, unless the person takes it back, leaves or half an hour goes by. True: it counts.
    */
-  letIn(c: Comment | undefined, about: About, make: Yes["make"]): boolean {
+  letIn(c: Comment | undefined, about: About, make: Yes["make"], begun: () => boolean): boolean {
     const to = this.mayLetIn(c);
     if (!c || !to || to.can === false || this.yes || this.soon) return false;
-    return this.begin(to.by ? { ...this.by(to.by), c, about, make } : { c, about, to: this.went.get(c.id)!.to!, name: to.name, make });
+    const { by } = to;
+    if (by) return this.starts(c, by, () => begun() && this.begin({ ...this.by(by), c, about, make }));
+    return begun() && this.begin({ c, about, to: this.went.get(c.id)!.to!, name: to.name, make });
   }
   private by({ id: to, starts }: Maker) { return { to, name: CLAUDE, now: true as const, ...(starts ? { starts } : {}) }; }
   private begin(yes: Omit<Yes, "since" | "prefix">): true {
@@ -319,20 +324,69 @@ export class Straight {
     return true;
   }
   /** "Send, and let Claude build here". Only ever from a press on that very row, while it says so. The comment and the leave go together. */
-  letBuild(c: Comment | undefined, about: About, make: Yes["make"]): boolean {
+  letBuild(c: Comment | undefined, about: About, make: Yes["make"], begun: () => boolean): boolean {
     const by = this.builder;
     if (!c || !by || this.yes || this.sending || this.has(c) || this.soon) return false;
-    return this.begin({ ...this.by(by), first: true, c, about, make });
+    return this.starts(c, by, () => !this.has(c) && begun() && this.begin({ ...this.by(by), first: true, c, about, make }));
   }
   /** Who could come in the place of the one who was let in and hasn't come. */
   get instead(): Maker | undefined { const one = this.able.find((t) => t.id !== (this.yes?.to ?? this.invited?.to)); return one && this.asMaker(one); }
-  /** "Let a new Claude build here". The one before must have ended: its press is forgotten here, its seat by the caller. */
-  letOther(c: Comment | undefined, about: About, make: Yes["make"]): boolean {
+  /** "Let a new Claude build here". The one before must have ended: its press is forgotten here, its seat ends in `begun`. */
+  letOther(c: Comment | undefined, about: About, make: Yes["make"], begun: () => boolean): boolean {
     const by = this.instead;
-    if (!c || !by || !this.has(c) || this.soon) return false;
-    this.forget();
-    return this.begin({ ...this.by(by), c, about, make });
+    if (!c || !by || !this.has(c) || this.sending || this.soon) return false;
+    return this.starts(c, by, () => { this.forget(); return begun() && this.begin({ ...this.by(by), c, about, make }); });
   }
+  /** BitLogin's window about new chats, for this comment: open now, or what became of it. `out`: only outside VR. */
+  private window?: { of: string; line: string; out?: true };
+  /**
+   * Somebody who allowed this page before chats could be started from it is asked about that once, by BitLogin's own window,
+   * straight from this press. Everything else comes after their yes: until then nothing is kept, let in or sent.
+   */
+  private starts(c: Comment, by: Maker, go: () => boolean): boolean {
+    this.window = undefined;
+    if (!by.ask) return go();
+    void (this.way.noWindow(this.host.inXR()) ? this.readFirst(c, by, go) : this.askNew(c, by, go));
+    return true;
+  }
+  private async askNew(c: Comment, by: Maker, go?: () => boolean) {
+    const mine = (this.window = { of: c.id, line: SAYS.asking }), prefix = this.host.prefix();
+    this.sending = true;
+    // Still in the press: a window opens only from there.
+    const asked = this.way.allow(this.controls, () => this.allowNew()).catch(() => false);
+    this.host.refresh();
+    const yes = await asked;
+    this.sending = false;
+    // They went to another world, or signed out, while it was open.
+    if (this.window !== mine || this.host.prefix() !== prefix) return;
+    this.turn();
+    const still = this.able.find((t) => t.id === by.id);
+    this.window = yes && still && !asks(still) ? undefined : { of: c.id, line: !yes ? NO_NEW : still ? SAYS.unread : SAYS.gone };
+    if (!this.window) go?.();
+    this.host.refresh();
+  }
+  /** No window can be shown here: perhaps they have allowed it on their phone meanwhile. Otherwise the comment waits. */
+  private async readFirst(c: Comment, by: Maker, go: () => boolean) {
+    const mine: Straight["window"] = (this.window = { of: c.id, line: SAYS.asking }), prefix = this.host.prefix();
+    this.sending = true;
+    this.host.refresh();
+    const found = await this.choice.look(true);
+    this.sending = false;
+    if (this.window !== mine || this.host.prefix() !== prefix) return;
+    const still = this.able.find((t) => t.id === by.id);
+    this.window = found !== "ready" ? { of: c.id, line: SAYS.unread } : !still ? { of: c.id, line: SAYS.gone } : asks(still) ? { of: c.id, line: SAYS.onPhone(SITE), out: true } : undefined;
+    this.turn();
+    if (!this.window) go();
+    this.host.refresh();
+  }
+  private allowNew(): Promise<boolean> { return this.choice.allow(); }
+  /** BitLogin's window can only be shown outside VR, and is wanted for this comment. */
+  private outFor(c?: Comment): Maker | undefined {
+    const one = c && this.window?.of === c.id && this.window.out && this.way.noWindow(this.host.inXR()) ? this.able.find(asks) : undefined;
+    return one && this.asMaker(one);
+  }
+  /** "Step out and allow" stands beside a comment that has gone already, too. */
+  mustLeave(c?: Comment) { return !!this.outFor(c); }
   /** A press still waits for this comment to arrive. */
   waits(c?: Comment) { return !!c && this.yes?.c.id === c.id; }
   /** Whether the agent has it for certain. */
@@ -340,7 +394,7 @@ export class Straight {
   /** That press counts no more. */
   forget() {
     clearTimeout(this.clock);
-    this.yes = this.invited = undefined;
+    this.yes = this.invited = this.window = undefined;
   }
   private wait(ms: number) {
     clearTimeout(this.clock);
@@ -545,12 +599,15 @@ export class Straight {
   /** Beside it: another one, or the way out of VR where only that is left to do. */
   other(c?: Comment): { label: string; detail: string } {
     const { state, targets } = this.choice, chosen = this.plain;
-    if (c && this.leaves) return { label: WORDS.allowOut, detail: WORDS.outNote };
+    if (c && (this.leaves || this.outFor(c))) return { label: WORDS.allowOut, detail: WORDS.outNote };
     return { label: WORDS.others, detail: state === "ready" && chosen && targets.length > 1 ? WORDS.more(targets.length - 1) : WORDS.orLeave };
   }
   private get leaves() { return this.choice.state === "ask" && this.phoneSaid && this.way.noWindow(this.host.inXR()); }
   pressOther(c?: Comment) {
     if (this.sending) return;
+    const by = this.outFor(c);
+    // Back in VR the row says again what it does, and they press it.
+    if (by && c) { if (!this.soon) void this.askNew(c, by); return; }
     if (this.leaves && c) { if (!this.soon) void this.askThem(c); }
     else this.open();
   }

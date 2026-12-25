@@ -131,14 +131,13 @@ export class CommentPen {
   /** The press that lets the agent build here. Nothing else on this page makes an invitation. */
   private letIn() {
     const c = this.selected, { guest } = this.f, to = this.letsIn;
-    if (!c || !guest || !to || !this.straight.letIn(c, this.about, (name) => guest.invite(name, this.spotOf(c)))) return;
-    if (!guest.awaits(to.name, c.id)) return this.straight.forget();
-    this.say(this.straight.given(c) ? guest.onItsWay : guest.state());
+    if (!c || !guest || !to) return;
+    this.straight.letIn(c, this.about, (name) => guest.invite(name, this.spotOf(c)), () => (to.by ? this.awaits(c) : guest.awaits(to.name, c.id) && (this.say(this.straight.given(c) ? guest.onItsWay : guest.state()), true)));
   }
   /** "Send, and let Claude build here": the comment and the leave in one press, on a row that says both. */
   private buildWith(c: Comment) {
     const { guest } = this.f;
-    if (guest?.welcome && this.straight.letBuild(c, this.about, (name) => guest.invite(name, this.spotOf(c)))) this.awaited(c);
+    if (guest?.welcome) this.straight.letBuild(c, this.about, (name) => guest.invite(name, this.spotOf(c)), () => this.awaits(c));
   }
   /** The one who was let in hasn't come: their leave ends first, and only then a new one gets it. */
   private get letsOther() {
@@ -148,13 +147,15 @@ export class CommentPen {
   private letOther() {
     const c = this.selected, { guest } = this.f;
     if (!c || !guest || !this.letsOther) return;
-    guest.noMore();
-    if (this.straight.letOther(c, this.about, (name) => guest.invite(name, this.spotOf(c)))) this.awaited(c);
+    this.straight.letOther(c, this.about, (name) => guest.invite(name, this.spotOf(c)), () => this.awaits(c));
   }
-  private awaited(c: Comment) {
+  /** One who gets the comment along with the leave. Whoever was awaited before is no more. */
+  private awaits(c: Comment) {
     const guest = this.f.guest!;
-    if (!guest.awaits("Claude", c.id)) return this.straight.forget();
+    guest.noMore();
+    if (!guest.awaits("Claude", c.id, true)) return false;
     this.say(guest.onItsWay);
+    return true;
   }
   /** On with the next one: what is shown stays in the list. */
   another() { if (this.current() && !this.active) { this.straight.shut(); this.show(-1); this.refresh(); } }
@@ -680,7 +681,7 @@ export class CommentPen {
     for (let n = 0; n < 5; n++) row("let-in-" + (n + 1), () => yes(n), () => {}, () => selected() && !!yes(n), { kind: "line" });
     if (straight.agentCard) {
       row("other", () => this.straight.other(this.selected).label, () => this.straight.pressOther(this.selected),
-        () => direct() && !guest()?.hears && selected() && !this.removal && !this.sends.busy(this.selected) && !this.straight.has(this.selected) && !this.straight.waits(this.selected),
+        () => direct() && !guest()?.hears && selected() && !this.removal && !this.sends.busy(this.selected) && ((!this.straight.has(this.selected) && !this.straight.waits(this.selected)) || this.straight.mustLeave(this.selected)),
         { careful: true, detail: () => this.straight.other(this.selected).detail });
       row("again", "Send again", () => this.straight.again(this.selected), () => direct() && selected() && !this.removal && this.straight.unsure(this.selected), { careful: true });
       this.straight.rows((id, extra) => {

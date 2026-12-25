@@ -182,9 +182,10 @@ export class AgentGuest {
 
   // ---- Letting in. Only ever for the press on its own row.
   /** The press, at once: this version is kept, and somebody is awaited. `comment`: the one they are let in for. */
-  awaits(name: string, comment: string) {
+  awaits(name: string, comment: string, along = false) {
     if (!this.welcome) return false;
     this.end("closed");
+    this.along = along;
     this.asked = name;
     this.comment = comment;
     this.wish = true;
@@ -193,6 +194,8 @@ export class AgentGuest {
     this.first = this.aside(name);
     return true;
   }
+  /** They get the comment together with the leave, so there is nothing to wait for. */
+  private along = false;
   private first?: Promise<boolean>;
   /** Keeps this version. False: there is no room, nobody is let in, and it has said so. */
   private async aside(name: string): Promise<boolean> {
@@ -416,7 +419,7 @@ export class AgentGuest {
     if (this.undoing) return "One moment…";
     if (this.back) return `Not all of it can be taken back. Go back to before ${name} came?`;
     if (this.gone) return this.gone.words;
-    if (this.wish) return `${name} is let in as soon as it has your comment.`;
+    if (this.wish) return this.along ? this.onItsWay : `${name} is let in as soon as it has your comment.`;
     if (!seat || seat.state === "over") return this.note;
     if (seat.state === "waiting") return this.now - this.since > SLOW_S ? `${name} hasn't come yet. Is your computer on?` : this.onItsWay;
     if (seat.state === "paused") return `${name} has stopped. What it built stays.`;
