@@ -18356,7 +18356,7 @@ ${e.o.says}`;
   var ONE_MOMENT = "One moment, then try again.";
   var PAYMENT_FIRST = "Finish the payment that's open first.";
   var PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
-  var BUY_TOO_OFTEN = "Not paid. Your sats are still yours. Wait a minute and try again.";
+  var BUY_TOO_OFTEN = "Not paid. Your sats are still yours. Try again in a little while.";
   var onDevice = false;
   var askedToWait = false;
   var openWords = "";
@@ -76077,7 +76077,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
         if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. Press Buy again when you want to finish it.` : `Not bought: nothing was charged for ${sale.name}.` };
-        if (answer.is === "refused" && answer.why === "slow" && unfinished.has(k)) return { ok: false, said: `Nothing more was paid for ${sale.name}. Wait a minute and try again.` };
+        if (answer.is === "refused" && answer.why === "slow" && unfinished.has(k)) return { ok: false, said: `Nothing more was paid for ${sale.name}. Try again in a little while.` };
         return { ok: false, said: answer.is === "refused" ? answer.words : UNSURE };
       },
       onChange(fn) {

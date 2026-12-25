@@ -4,8 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **Buy pressed too often says that nothing was paid.** A sign-in address takes only a few questions a minute from one site. Where it says so at once (`why: "slow"`), the
-  visitor was never asked, and now reads "Not paid. Your sats are still yours. Wait a minute and try again." Buy can be pressed again. Before, a paid entrance said that it
+- **Buy pressed too often says that nothing was paid.** A sign-in address takes only so many questions from one site in a while. Where it says so at once (`why: "slow"`), the
+  visitor was never asked, and now reads "Not paid. Your sats are still yours. Try again in a little while." Buy can be pressed again. Before, a paid entrance said that it
   didn't finish, and what to do if they did pay. It holds for a thing for sale and for a paid entrance (`gate.refusal`); your own code reads `why: "slow"` from
   `signer.buyAnswer`. Any other end is said as before.
 - **`nswp publish` says where a note is and where it isn't.** It ends with how many relays took it, and names those that didn't ("On 4 of 5 relays. Not on

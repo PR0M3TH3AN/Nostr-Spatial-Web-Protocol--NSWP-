@@ -159,8 +159,8 @@ describe("a paid thing, to a visitor", () => {
       expect(await selling(async () => ({ is: "refused", words })).selling.buy(HAT)).toEqual({ ok: false, said: words });
     });
 
-    it("asked too often: not paid, wait a minute; and nothing is noted as begun", async () => {
-      const words = "Not paid. Your sats are still yours. Wait a minute and try again.";
+    it("asked too often: not paid, try again later; and nothing is noted as begun", async () => {
+      const words = "Not paid. Your sats are still yours. Try again in a little while.";
       const answers: BuyAnswer[] = [{ is: "refused", why: "slow", words }, { is: "unconfirmed", order: null }, { is: "refused", why: "slow", words }];
       const s = selling(async () => answers.shift()!);
       s.selling.answer(HAT);
@@ -169,7 +169,7 @@ describe("a paid thing, to a visitor", () => {
       expect(s.selling.answer(HAT)).not.toHaveProperty("unfinished");
       // Paid toward before: their sats aren't all still theirs, so only that nothing more went.
       await s.selling.buy(HAT);
-      expect(await s.selling.buy(HAT)).toEqual({ ok: false, said: "Nothing more was paid for A hat. Wait a minute and try again." });
+      expect(await s.selling.buy(HAT)).toEqual({ ok: false, said: "Nothing more was paid for A hat. Try again in a little while." });
       expect(s.selling.answer(HAT)).toMatchObject({ is: "for-sale", unfinished: true });
       s.leave();
     });

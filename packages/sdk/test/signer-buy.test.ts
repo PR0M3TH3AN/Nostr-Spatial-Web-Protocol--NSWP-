@@ -135,7 +135,7 @@ describe("buying a listing, and asking what is held", () => {
     expect(await plain).toBeNull();
   });
 
-  const TOO_OFTEN = { is: "refused", why: "slow", words: "Not paid. Your sats are still yours. Wait a minute and try again." };
+  const TOO_OFTEN = { is: "refused", why: "slow", words: "Not paid. Your sats are still yours. Try again in a little while." };
   const theirs = "This was asked too often just now. Nothing was paid. Try again in a minute.";
 
   it("asked too often, it was never put to them: not paid for certain, no page comes up, and Buy works again", async () => {

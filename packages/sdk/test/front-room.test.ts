@@ -382,7 +382,7 @@ describe("the one control", () => {
   });
 
   it("asked too often: says that nothing was paid and to wait, and Buy stays; any other end is said as before", async () => {
-    const words = "Not paid. Your sats are still yours. Wait a minute and try again.";
+    const words = "Not paid. Your sats are still yours. Try again in a little while.";
     const answers = [{ is: "refused", why: "slow", words }, { is: "unanswered" }];
     const signer = Object.assign(standIn(), { buyAnswer: vi.fn(async () => answers.shift()!) });
     const gate = await settled(signer as never);
