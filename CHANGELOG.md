@@ -126,6 +126,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: sculpting with the large brush gets quicker on maps that were shaped with it before** (`sites/forge/src/voxel/field.ts`). A stroke made from the
   map view lifts everything that was sculpted below it. How far was worked out anew for every older stroke at every point; now it is once for each point.
   On a crowded map the ground follows the hand about a quarter sooner and is finished about a fifth sooner, on a laptop. The ground is the same to the last bit.
+- **Forge: a comment on a world you never saved is found again, however the page ended.** After more building with Comments closed, a headset or
+  browser that ended the page at once left the comment behind, unseen. Now every version is noted before it is written. Comments left behind by an older
+  Forge come back when Comments opens, where the drawings kept in this browser show that one led to the other. Their old place stays as it was.
 
 ## 0.183.0
 
