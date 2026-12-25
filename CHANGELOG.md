@@ -9,6 +9,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   never the click that opened the conversation. While the mouse is still free its pointer shows, and a press on a reply says that one. Such a click uses,
   fires and takes nothing behind the replies. The line under them reads "↑ ↓ or the wheel to choose, then click or F to say it". The casual way, a phone and
   a headset are as they were. A page of your own that hears presses on the window asks `repliesUp()` from `nswp-sdk/three` first.
+  The Forge does: a click on a reply leaves a sign or a switch behind it alone, and a finger still holds a sign on a phone.
 - **`nswp publish` says where a note is and where it isn't.** It ends with how many relays took it, and names those that didn't ("On 4 of 5 relays. Not on
   wss://nos.lol."), and warns where only one did. It waits for every relay, BitRelay too, which it could leave unmentioned until now. The usual relays are as
   they were, BitRelay first. The guides for a site of your own no longer send its announcement to two relays only.
