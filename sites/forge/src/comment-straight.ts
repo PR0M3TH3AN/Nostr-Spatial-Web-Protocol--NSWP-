@@ -451,8 +451,8 @@ export class Straight {
     if (starts && sent.said === SAYS.sameBuild) return this.wait(SEAT_MS);
     // No chat was started, and it says why: they press again when they like.
     if (starts && (step === "limited" || step === "unreached" || refused === "slow")) return this.fell(yes, sent.said);
-    // Their yes to new chats was taken back meanwhile: the list says so when it is read again, and the next press asks.
-    if (starts && refused === "not-allowed") { void this.choice.look(true); return this.fell(yes, NO_NEW); }
+    // Their yes to new chats was taken back meanwhile: the kit reads the list again, and the next press asks.
+    if (starts && refused === "not-allowed") return this.fell(yes, NO_NEW);
     if (refused === "slow" || refused === "unread" || refused === "unanswered" || step === "limited" || step === "unreached") return this.wait(ASK_MS);
     this.fell(yes, sent.said);
   }
