@@ -12,7 +12,8 @@ import { removeLastCopy } from "./fx-tools.js";
 import { Parts } from "./studio-mesh.js";
 import { operations } from "./studio-solid.js";
 import { StudioSurface } from "./studio-surface.js";
-import { Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
+import { decodeDraft, Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
+import { cleanName, keepName, nameOf, NAME_FIRST } from "./studio-names.js";
 import type { UiAction } from "nswp-sdk/ui";
 
 class Turntable {
@@ -72,7 +73,7 @@ export class Workbench {
   zoom = 1;
   notice = "";
   saving = false;
-  private review?:{model:Draft["model"];who:string;made:Awaited<ReturnType<typeof import("./studio-export.js").prepareModel>>};
+  private review?:{model:Draft["model"];name:string;who:string;made:Awaited<ReturnType<typeof import("./studio-export.js").prepareModel>>};
   private previous = true;
   private drag?: { id: number; x: number; y:number; yaw: number; pan:boolean; offset:T.Vector2 };
   private offset=new T.Vector2();
@@ -91,6 +92,19 @@ export class Workbench {
       else p.path=[2];
     }
     this.draft.selection.depth=0;
+    this.draft.name=nameOf(this.draft.model);
+  }
+  /** Whether the press on the button that publishes has to ask for a name first. */
+  get unnamed() { return !this.draft.name; }
+  private call(words: string) {
+    const name=cleanName(words);
+    if(!name){this.f.warning(NAME_FIRST);return false;}
+    this.draft.rename(name);
+    keepName(this.draft.model,name);
+    // What is being looked over goes out under the name it was looked over with.
+    this.review=undefined;
+    this.kit.controls.add();
+    return true;
   }
   get active() {
     return this.f.panel === "studio" && !this.f.playing && this.f.view.active;
@@ -378,18 +392,20 @@ export class Workbench {
       }
       const cloud = new Cloud(signer);
       sync = true;
-      const snapshot = d.model;
+      const snapshot = d.model, name = d.name;
       status = save ? "Saving private copy…" : "Opening private copy…";
       c.add();
       try {
-        const result = save ? await cloud.studioSave(snapshot, head) : await cloud.studioRead();
+        const result = save ? await cloud.studioSave(snapshot, head, name) : await cloud.studioRead();
         if (!result) throw Error("No private lantern saved to this account yet.");
         if (who !== account(signer) || !this.active) throw Error("Studio or account changed. Open the draft again.");
         if (!save) {
           if (d.model !== snapshot) throw Error("Model changed during download. Open again.");
-          d.restore(JSON.stringify(result.model));
+          const called = result.name || nameOf(result.model);
+          d.restore(JSON.stringify(result.model), called);
           this.update();
         }
+        keepName(result.model, result.name);
         head = result.id;
         status = (save ? "Saved" : "Opened") + " · " + result.hash.slice(0, 8);
         c.say(status + (save && snapshot !== d.model ? " · New edits are still unsaved" : ""));
@@ -419,7 +435,7 @@ export class Workbench {
     line(
       "title",
       () =>
-        "Woodland lantern · " +
+        (d.name || "Not named yet") + " · " +
         d.model.parts.length +
         "/" +
         limit +
@@ -471,7 +487,7 @@ export class Workbench {
     const stored = () => this.f.blockout.state.models ?? [];
     let loose = false;
     button("physics", () => loose ? "Placement · Loose prop" : "Placement · Fixed", () => { loose = !loose; });
-    button("place", "Place in world", () => this.f.placeModel(d.model, yaw, scale, loose));
+    button("place", "Place in world", () => { keepName(d.model, d.name); this.f.placeModel(d.model, yaw, scale, loose); });
     for (const [key,label,lo,hi] of [["scale","Size",25,400],["turn","Heading",0,359]] as const) {
       const current = () => key==="scale" ? scale : yaw;
       add({
@@ -498,7 +514,7 @@ export class Workbench {
     button(
       "recall",
       () => "Edit copy · " + (asset()?.hash.slice(0, 8) ?? ""),
-      () => d.restore(JSON.stringify(asset().model)),
+      () => d.restore(JSON.stringify(asset().model), nameOf(asset().model)),
       () => !asset(),
     );
     button(
@@ -596,6 +612,7 @@ export class Workbench {
             c.say("Press Replace draft to overwrite the existing device copy.");
           } else {
             localStorage.setItem(draftKey, raw);
+            keepName(d.model, d.name);
             this.saved = raw;
             this.replace = false;
             this.notice = "Saved on this device";
@@ -624,7 +641,7 @@ export class Workbench {
       const raw = localStorage.getItem(draftKey);
       if (!raw) throw Error("No lantern saved here yet.");
       const depth=d.selection.depth,id=d.part.id;
-      d.restore(raw);
+      d.restore(raw, nameOf(decodeDraft(raw)));
       const selected=d.model.parts.findIndex(p=>p.id===id);
       if(selected>=0){d.index=selected;d.selection.depth=depth;}
       this.saved = raw;
@@ -665,7 +682,7 @@ export class Workbench {
         c.add();
         const model = d.model;
         try {
-          const result = await (await import("./studio-export.js")).exportModel(model);
+          const result = await (await import("./studio-export.js")).exportModel(model, d.name);
           if (model === d.model) this.notice = result;
           c.say(result);
         } catch (e) {
@@ -676,32 +693,42 @@ export class Workbench {
         }
       },
     });
-    add({
-      id:"fg-studio-public",
-      label:()=>this.saving?"Working…":this.review?"Publish public lantern":"Review public item",
-      act:async()=>{
+    const publish = async () => {
         if(!this.active||this.saving)return;
-        const model=d.model,signer=worldSigner(),who=account(signer),review=this.review;
+        if(this.unnamed){this.f.warning(NAME_FIRST);return;}
+        const model=d.model,name=d.name,signer=worldSigner(),who=account(signer),review=this.review;
         this.review=undefined;
         if(!who){this.f.warning("Sign in with BitLogin to publish a public item.");c.add();return;}
         this.saving=true;
         try{
           if(!review){
-            const made=await (await import("./studio-export.js")).prepareModel(model);
-            if(this.active&&model===d.model&&account(signer)===who)this.review={model,who,made};
+            const made=await (await import("./studio-export.js")).prepareModel(model,name);
+            if(this.active&&model===d.model&&name===d.name&&account(signer)===who)this.review={model,name,who,made};
           }else{
-            if(who!==review.who||model!==review.model)throw Error("Account or model changed. Review the item again.");
+            if(who!==review.who||model!==review.model||name!==review.name)throw Error("Account or model changed. Review the item again.");
             const result=await publishItem(signer,review.made);
             if(!result.ok)throw Error(result.words);
+            keepName(model,name);
             this.notice="Public item · "+result.event.id.slice(0,12);
             c.say(this.notice);
           }
         }catch(e){this.f.warning((e as Error).message);}
         finally{this.saving=false;c.add();}
-      }
-    });
+    };
+    // At a desk the field shows the name; in a headset a row that holds one says that it changes it.
+    add({id:"fg-studio-name",kind:"field",holds:()=>d.name,does:"Name it",
+      label:()=>this.f.inXR&&d.name?"Change the name · "+d.name:"What is it called?",
+      act:v=>{this.call(v??"");}});
+    // Without a name, the same press in a headset opens the keyboard for it, and what was asked for goes on from there.
+    // The keyboard shows the row's words over what is typed, so they say what it waits for.
+    add({id:"fg-studio-public-name",kind:"field",holds:()=>"",does:"Name it",label:"Publish: give it a name first",
+      hidden:()=>!this.f.inXR||!this.unnamed,
+      act:v=>{if(this.call(v??""))void publish();}});
+    add({id:"fg-studio-public",hidden:()=>this.f.inXR&&this.unnamed,
+      label:()=>this.saving?"Working…":this.review?"Publish "+this.review.name:"Review public item",
+      act:publish});
     add({id:"fg-studio-review",kind:"line",hidden:()=>!this.review,
-      label:()=>"Public · "+(this.review?.model.grip ? "Held + placed" : "Placed item")+" · "+(this.review?.made.files.model.bytes.length??0)+" bytes via BitLogin. Anyone can reuse the GLB.",act(){}});
+      label:()=>"Public · "+this.review?.name+" · "+(this.review?.model.grip ? "Held + placed" : "Placed item")+" · "+Math.ceil((this.review?.made.files.model.bytes.length??0)/1000)+" KB. Anyone can use the model.",act(){}});
     add({id:"fg-studio-cancel",label:"Cancel publishing",hidden:()=>!this.review,act:()=>{this.review=undefined;c.add();}});
     line("cost", () => this.notice || "Local draft · Visible to anyone using this browser");
   }

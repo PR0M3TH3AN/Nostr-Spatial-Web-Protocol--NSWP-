@@ -474,15 +474,20 @@ async function studioTrial() {
         && !laptop.errors.length,[await status(laptop),laptop.errors]);
       const action=name=>laptop.page.getByRole("button",{name,exact:true}).click({timeout:5500});
       await action("Review public item");
+      check("a thing without a name isn't looked over: the press asks for one",await laptop.until(()=>laptop.page.getByText("Give it a name first.").first().isVisible(),5000)
+        &&!await laptop.page.getByRole("button",{name:"Cancel publishing",exact:true}).isVisible());
+      await laptop.page.locator('input[data-id="fg-studio-name"]').fill("Reading lamp");
+      await action("Review public item");
       await action("Cancel publishing");
       await action("Review public item");
-      await laptop.page.getByRole("button",{name:"Publish public lantern",exact:true}).waitFor({timeout:5000});
+      await laptop.page.getByRole("button",{name:"Publish Reading lamp",exact:true}).waitFor({timeout:5000});
       check("review and cancel keep the GLB private",itemRequests.length===0,itemRequests.length);
-      await action("Publish public lantern");
+      await action("Publish Reading lamp");
       const accepted=await laptop.until(()=>laptop.page.getByText(/Public item · [0-9a-f]{12}/).first().isVisible(),8000);
       check("Studio sends one reviewed GLB to the stand-in signer",accepted&&itemRequests.length===1&&verifyEvent(itemRequests[0])
         &&itemRequests[0].kind===37303&&events.size===1&&!laptop.errors.length,[accepted,itemRequests.length,laptop.errors]);
       const portable = parseItem(itemRequests[0]);
+      check("the item goes out under its own name",portable?.title==="Reading lamp",portable?.title);
       check("reviewed draft has an authored bail grip and supports both hands and placement",
         saved.grip===saved.parts.find(p=>p.name==="Bail").id && portable?.carry==="side" &&
         !howHeld(portable).guessed && portable.grips.length===1 && Math.abs(portable.grips[0].at[1]-.492)<.002 &&
