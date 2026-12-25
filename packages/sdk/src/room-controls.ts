@@ -15,7 +15,7 @@ import { sayWhole, type Controls } from "./ui/model.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { vrOrAside } from "./ui/vr-way.js";
-import { signInFirst } from "./ui/sign-in-here.js";
+import { SIGN_IN_WISH_MS, signInFirst, signInStarts, wishOnceSignedIn } from "./ui/sign-in-here.js";
 import { fileFaultLine, ownHostsOnly, setOwnHostsOnly } from "./file-hosts.js";
 import { arrivesUnseen, chatSwitch, modelsSwitch, picturesSwitch, unseenSwitch } from "./visitor-switches.js";
 import { sizeSwitch } from "./own-size.js";
@@ -671,11 +671,13 @@ export function addRoomControls(
         },
       });
     }
-    // Following them (protocol/14-people-and-messages.md): only someone who came by name can be followed, and
-    // only by a visitor who is signed in here. It is their own Nostr follow list that changes, the same one every
-    // other Nostr client reads. The first time in a world, their sign-in address asks whether this world may.
+    // Following them (protocol/14-people-and-messages.md): only someone who came by name can be followed, by a
+    // visitor who is signed in here, or who can sign in from the press: it is done as soon as they have
+    // (`signInFirst`). It is their own Nostr follow list that changes, the same one every other Nostr client reads.
+    // The first time in a world, their sign-in address asks whether this world may.
     const me = follows().pubkey();
-    if (who?.identity && me && who.identity !== me) {
+    const mayFollow = !!me || signInStarts(controls);
+    if (who?.identity && mayFollow && who.identity !== me) {
       const them = who.identity;
       const people = follows().people;
       // Who they follow is looked for only where they have let this place change it: until then nothing is asked
@@ -691,13 +693,13 @@ export function addRoomControls(
         act: () => followPress(them, who.name, !people.isFollowing(them)),
       });
     }
-    // Writing to them privately: to someone who came by name, from a visitor who is signed in.
-    if (who?.identity && me && who.identity !== me) {
+    // Writing to them privately: to someone who came by name, as with following them.
+    if (who?.identity && mayFollow && who.identity !== me) {
       const them = who.identity;
       extras.push("person-write");
       controls.add({ id: "person-write", section: "people", icon: "chat", label: `Write to ${who.name}, privately`, act: () => messaging.write(them) });
       // A tip to them: to someone who came by name (their key is what their sign-in address is asked about).
-      if (tipper) for (const row of tipRows("person", "people", them, who.name, `Send ${who.name} a tip`)) extras.push(row.id);
+      if (tipper && me) for (const row of tipRows("person", "people", them, who.name, `Send ${who.name} a tip`)) extras.push(row.id);
     }
     if (who) {
       extras.push("person-mute", "person-music", "person-block");
@@ -932,8 +934,8 @@ export function addRoomControls(
    * it is their own key's, asked of a relay only then.
    */
   const ownRelays = (key: string | null | undefined): Promise<string[]> => (key ? relaysOf(key, { usual: usualRelays(), mine: true }) : Promise.resolve([]));
-  /** They pressed the row while signed out: once they are signed in, their feed is what they asked for. */
-  let wantsFeed = false;
+  /** They pressed the row while signed out, and when: once they are signed in, their feed is what they asked for. */
+  let wantsFeed = 0;
   const postNote = async (words: string): Promise<{ ok: boolean; said: string; id?: string; again?: boolean }> => {
     const signed = await notes.sign({ kind: 1, content: words, tags: [] }).catch(() => null);
     // Whatever signed it, what is sent on is checked first: a real signature, on a note, saying what was written.
@@ -1011,8 +1013,8 @@ export function addRoomControls(
   notes.onChange?.(() => {
     tendFeed();
     if (notes.ready() && wantsFeed) {
-      wantsFeed = false;
-      openFeed();
+      if (Date.now() - wantsFeed < SIGN_IN_WISH_MS) openFeed();
+      wantsFeed = 0;
     }
     refresh();
   });
@@ -1041,6 +1043,24 @@ export function addRoomControls(
       refresh();
     });
   }
+
+  /** A room only for people who are signed in: joined once they are, as they had pressed Join, or arrived for it. */
+  const joinSignedIn = async (): Promise<string> => {
+    if (presence.session || busy) return "";
+    busy = true;
+    try {
+      await presence.join(invited);
+      leftHere = false;
+      if (VISITOR_DEFAULTS.notificationSounds) controls.signal("join");
+      last = "You are in the room: others here can see you.";
+    } catch (err) {
+      last = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      busy = false;
+      refresh();
+    }
+    return last;
+  };
 
   controls.add(
     {
@@ -1085,11 +1105,15 @@ export function addRoomControls(
         if (paymentIsOpen(worldSigner())) return;
         const host = notes.host?.() ?? "your sign-in address";
         // In a headset, signing in is the sign-in row's own: from their phone, out of VR for a moment (ui/vr-aside.ts).
-        if (presence.presenting) return signInFirst(controls, "Sign in first to send out a post.");
+        if (presence.presenting) return signInFirst(controls, "Sign in first to send out a post.", { then: () => void openFeed() });
         const here = !!notes.panel?.();
-        wantsFeed = !!notes.unlock?.();
+        // A world's own signer: as any press made signed out. A client signing in its own room tells no such thing.
+        const wish = !opts.notes && signInStarts(controls);
+        const unlocking = !!notes.unlock?.();
+        wantsFeed = unlocking && !wish ? Date.now() : 0;
+        if (unlocking && wish) wishOnceSignedIn(controls, { then: () => void openFeed() });
         tell(
-          wantsFeed
+          unlocking
             ? here
               ? `${host} is asking, here. Sign in there if it asks, and say yes. Then your public feed opens.`
               : `A window from ${host} has opened. Sign in there if it asks, and say yes. Then your public feed opens here.`
@@ -1133,7 +1157,7 @@ export function addRoomControls(
           // A room only for people who are signed in: signing in starts there and then, as from You.
           if (/Sign in, then join\.$/.test(why)) {
             last = why;
-            signInFirst(controls, why);
+            signInFirst(controls, why, { then: joinSignedIn });
           } else tell(why);
         } finally {
           busy = false;
@@ -1335,7 +1359,7 @@ export function addRoomControls(
         // A world whose rooms are for people who are signed in: signing in starts there, as from Join.
         if (/Sign in, then join\.$/.test(why)) {
           last = why;
-          signInFirst(controls, why);
+          signInFirst(controls, why, { then: joinSignedIn });
         } else tell(why);
       } finally {
         busy = false;

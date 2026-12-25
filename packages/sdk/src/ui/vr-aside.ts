@@ -79,11 +79,11 @@ export const VR_ASIDE_SAYS: Record<VrAsideWhy, string> = {
 export const VR_WINDOW_SAYS: Record<Exclude<VrAsideWhy, "file">, string> = {
   "sign-in": "BitLogin is open, here in VR. Sign in there, and you stay where you are.",
   phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
-  secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
+  secure: "BitLogin's page is open, here in VR, to secure your account.",
   wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",
   files: "Your files on BitLogin's page are open, here in VR. Close it when you're done.",
-  buy: "BitLogin's page is open, here in VR, to say yes to paying. Close it when you're done.",
-  allow: "BitLogin's page is open, here in VR, to answer about this world. Close it when you're done.",
+  buy: "BitLogin's page is open, here in VR, to say yes to paying.",
+  allow: "BitLogin's page is open, here in VR, to answer about this world.",
 };
 
 /**

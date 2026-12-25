@@ -34,7 +34,7 @@ import { askSoon, askWell, sendWell } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
 import { CHECKING_PAID, closedWord, NO_RECEIPT_YET, NOT_PAID, paymentClosed } from "./pay-answer.js";
 import type { Controls } from "./ui/model.js";
-import { guestHere, signInFirst } from "./ui/sign-in-here.js";
+import { guestHere, signInFirst, wishOnceSignedIn } from "./ui/sign-in-here.js";
 import { vrOrAside } from "./ui/vr-way.js";
 import { refusedWords } from "./refused.js";
 
@@ -899,13 +899,40 @@ export function addGateControls(
     controls.say(`Bought: ${offer.name}. The way is open ${untilWords(gate.until)}.`);
   };
 
+  /**
+   * They pressed Buy, and are signed in now. What they hold already is looked for first: then the way is simply open.
+   * Else what they pressed is put before them with its price, in the menu, for a press of its own: a window can be opened
+   * only from one, and nothing about money goes on by itself.
+   */
+  const thenBuy = (listing: string) => async (): Promise<string> => {
+    const open = (): boolean => gate.state === "open" || gate.state === "free";
+    const decided = (): boolean => open() || (gate.signedIn && gate.state !== "checking" && gate.reason !== "signed-out");
+    await new Promise<void>((ok) => {
+      if (decided()) return ok();
+      const stop = gate.onChange(() => decided() && done());
+      const late = setTimeout(() => done(), 15_000);
+      const done = () => {
+        stop();
+        clearTimeout(late);
+        ok();
+      };
+    });
+    if (open()) return "The way is open.";
+    const offer = gate.offers.find((o) => o.listing === listing);
+    if (!offer || !showing()) return gate.why;
+    controls.signal(`show:${section}`);
+    return `${offer.name} is ${offer.words}. Buy is here, in the menu, and nothing is paid before you say yes.`;
+  };
+
   const press = (listing?: string): void => {
     const offer = gate.offers.find((o) => o.listing === listing) ?? gate.offers[0];
     // A guest account has no wallet: asked to secure it first, in the same press.
-    if (gate.signedIn && guestHere(controls)) return signInFirst(controls, "Sign in to buy.");
+    if (gate.signedIn && guestHere(controls)) return signInFirst(controls, "Sign in to buy.", offer ? { then: thenBuy(offer.listing) } : undefined);
     if (!gate.signedIn) {
       // Signing in is their own sign-in address's to do: this only starts it, as the row under You does.
-      if (!signIn()) controls.say("No sign-in address answered here, so nothing can be bought just now. Reload the page to try again.");
+      if (!signIn()) return controls.say("No sign-in address answered here, so nothing can be bought just now. Reload the page to try again.");
+      // Kept once that row's own press has run (`controls.run`, a moment later): pressed plainly, it lets a wish go.
+      if (offer) void Promise.resolve().then(() => wishOnceSignedIn(controls, { then: thenBuy(offer.listing) }));
       return;
     }
     if (!offer) {
