@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **What somebody bought is theirs on their next visit, also when their sign-in address doesn't answer** (`packages/sdk/src/receipts-kept.ts`, `selling.ts`). A
+  receipt the kit has checked is kept on the device for the account that is signed in, and checked again each time it is read. It ends on its last day or by the
+  selling service's list of cancelled receipts, and goes from the device as they sign out. For a page with its own way of signing in: `forgetReceipts()`.
+
 ## 0.184.0
 
 - **The kit's plugin, cut for kit 0.184.0** (`plugins/bitportal-kit/`, version 0.184.0): changed since kit 0.183.0: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

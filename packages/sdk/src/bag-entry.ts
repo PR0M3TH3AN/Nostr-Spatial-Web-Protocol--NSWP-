@@ -21,6 +21,7 @@
 export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { addBagControls, itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
 export { createSelling, salePrice, type Buying, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner } from "./selling.js";
+export { forgetReceipts } from "./receipts-kept.js";
 export { createCancelled, fetchCancelled, CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, type CancelledKeeper, type CancelledOptions, type CancelledSource } from "./cancelled.js";
 export { createPaidShown, type PaidShown, type PaidShownOptions, type Shower } from "./paid-shown.js";
 export { showsBought, setShowsBought, onBoughtChange } from "./shows-bought.js";

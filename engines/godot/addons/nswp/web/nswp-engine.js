@@ -10026,6 +10026,11 @@ ${roomName}`)));
   var CANCELLED_ROUTE = "/v1/cancelled";
   var CANCELLED_SPLIT_CODE = "cancelled_list_split";
   var CANCELLED_LIMITS = { chars: 4e5, entries: 8e3 };
+  function cancelledMark(fulfillment) {
+    if (typeof fulfillment !== "string" || !fulfillment || fulfillment.length > 300)
+      return "";
+    return bytesToHex(sha256(utf8ToBytes(`${CANCELLED_NAME}:${fulfillment}`))).slice(0, 32);
+  }
   var MARK2 = /^[0-9a-f]{32}$/;
   function cleanMark(input) {
     return typeof input === "string" && MARK2.test(input) ? input : "";
@@ -19367,6 +19372,62 @@ ${e.o.says}`;
     return () => clearInterval(look);
   }
 
+  // packages/sdk/src/receipts-kept.ts
+  var RECEIPTS_KEPT = {
+    key: "nswp:receipts",
+    /** So many things' receipts at most, the newest. */
+    most: 64,
+    /** A longer text than this isn't read, and isn't written. */
+    chars: 4e5
+  };
+  var receiptStore = () => {
+    try {
+      return typeof localStorage === "undefined" ? null : localStorage;
+    } catch {
+      return null;
+    }
+  };
+  function receiptsOf(me, store2) {
+    try {
+      const text2 = store2?.getItem(RECEIPTS_KEPT.key);
+      if (!text2 || text2.length > RECEIPTS_KEPT.chars) return [];
+      const kept3 = JSON.parse(text2);
+      if (!me || kept3?.me !== me || !Array.isArray(kept3.things)) return [];
+      return kept3.things.filter((e) => Array.isArray(e) && typeof e[0] === "string" && !!e[1] && typeof e[1] === "object" && (e[2] === null || typeof e[2] === "string")).slice(-RECEIPTS_KEPT.most);
+    } catch {
+      return [];
+    }
+  }
+  var writeReceipts = (me, things, store2) => {
+    try {
+      const text2 = JSON.stringify({ me, things: things.slice(-RECEIPTS_KEPT.most) });
+      if (!things.length) store2?.removeItem(RECEIPTS_KEPT.key);
+      else if (text2.length <= RECEIPTS_KEPT.chars) store2?.setItem(RECEIPTS_KEPT.key, text2);
+    } catch {
+    }
+  };
+  function readKeptReceipt(me, thing, store2) {
+    const got = receiptsOf(me, store2).find((e) => e[0] === thing);
+    return got ? { event: got[1], proof: got[2] } : null;
+  }
+  function keepReceipt(me, thing, got, store2) {
+    const all = receiptsOf(me, store2);
+    const had = all.find((e) => e[0] === thing);
+    if (had && had[1].id === got.event.id && had[2] === got.proof) return;
+    writeReceipts(me, [...all.filter((e) => e !== had), [thing, got.event, got.proof]], store2);
+  }
+  function dropReceipt(me, thing, store2) {
+    const all = receiptsOf(me, store2);
+    const left = all.filter((e) => e[0] !== thing);
+    if (left.length < all.length) writeReceipts(me, left, store2);
+  }
+  function forgetReceipts(except = null, store2 = receiptStore()) {
+    try {
+      if (!except || !receiptsOf(except, store2).length) store2?.removeItem(RECEIPTS_KEPT.key);
+    } catch {
+    }
+  }
+
   // packages/sdk/src/signer.ts
   var BAG_ADD_WAIT_MS = 2e4;
   var NONE2 = {
@@ -19811,6 +19872,7 @@ ${e.o.says}`;
         answered = true;
         asking = false;
         if (!reply.unlocked || (reply.pubkey ?? null) !== pubkey) letPast();
+        if (reply.unlocked || state === "unlocked") forgetReceipts(reply.unlocked ? reply.pubkey : null);
         state = reply.unlocked ? "unlocked" : "locked";
         pubkey = reply.unlocked ? reply.pubkey ?? null : null;
         name2 = reply.unlocked ? reply.name ?? null : null;
@@ -76782,11 +76844,38 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return read6.ok ? read6.thing : null;
     };
     const sold = (thing) => saysForSale(o.note(thing));
+    const store2 = o.storage === void 0 ? receiptStore() : o.storage;
+    let lists2 = null;
+    const cancelledLists = () => {
+      if (!lists2) {
+        lists2 = o.cancelled ?? createCancelled({ now, ...o.issuers ? { issuers: o.issuers } : {} });
+        lists2.onChange(changed);
+      }
+      return lists2;
+    };
     const check2 = (thing, event) => {
       const me = o.me();
       if (!event || !me) return null;
       const r = readReceipt(event, { listing: thing, buyer: me, now: now(), ...o.issuers ? { issuers: o.issuers } : {} });
-      return r.ok ? { until: r.receipt.expiresAt } : null;
+      if (!r.ok) return null;
+      if (cancelledLists().answer(cancelledMark(r.receipt.fulfillment), r.receipt.issuer.pubkey) !== "cancelled") return { until: r.receipt.expiresAt };
+      dropReceipt(me, thing, store2);
+      return null;
+    };
+    const earlier = /* @__PURE__ */ new Map();
+    const theirs = (thing, k) => {
+      const me = o.me();
+      if (!me) return null;
+      if (!earlier.has(k)) earlier.set(k, readKeptReceipt(me, thing, store2));
+      for (const got of [answered.get(k), earlier.get(k)]) {
+        const held2 = got ? check2(thing, got.event) : null;
+        if (got && held2) return { event: got.event, proof: got.proof, until: held2.until };
+      }
+      return null;
+    };
+    const keepHere = (thing, k, got) => {
+      const me = o.me();
+      if (me && key(thing) === k && check2(thing, got.event)) keepReceipt(me, thing, got, store2);
     };
     const key = (thing) => `${o.me() ?? ""} ${thing}`;
     const waits = (k) => {
@@ -76804,6 +76893,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         haveFrom(signer, thing).then((r) => {
           asking.delete(k);
           if (r.is !== "unanswered" && !answered.get(k)) answered.set(k, r.is === "yours" ? { event: r.event, proof: r.proof } : null);
+          if (r.is === "yours") keepHere(thing, k, { event: r.event, proof: r.proof });
           if (answered.has(k)) silent.delete(k);
           else {
             const times = (silent.get(k)?.times ?? 0) + 1;
@@ -76828,13 +76918,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (got?.is === "none") none.add(k);
         if (unfinished.get(k) !== mine || key(thing) !== k) return null;
         if (got?.is !== "yours" || !check2(thing, got.event)) continue;
-        keep7(k, got);
+        keep7(thing, k, got);
         return `The receipt came: ${name2} is yours, in every world.`;
       }
       return `No receipt for ${name2} yet. Press Buy again to look for it: what you paid is looked for first, and you see what is left to pay before anything goes.`;
     };
-    const keep7 = (k, got) => {
+    const keep7 = (thing, k, got) => {
       answered.set(k, { event: got.event, proof: got.proof ?? null });
+      keepHere(thing, k, { event: got.event, proof: got.proof ?? null });
       unfinished.delete(k);
       unsure.delete(k);
       clearTimeout(silent.get(k)?.timer ?? void 0);
@@ -76844,7 +76935,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const lookNow = async (thing, k, name2) => {
       const signer = o.signer();
       const got = signer ? await haveFrom(signer, thing) : { is: "unanswered" };
-      if (got.is === "yours" && key(thing) === k && check2(thing, got.event)) keep7(k, got);
+      if (got.is === "yours" && key(thing) === k && check2(thing, got.event)) keep7(thing, k, got);
       if (check2(thing, answered.get(k)?.event ?? null)) return { ok: true, said: `${name2} is yours, in every world.` };
       if (got.is === "unanswered") return { ok: false, said: NOT_LOOKED };
       if (unsure.has(k)) unsure.set(k, "looked");
@@ -76864,7 +76955,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         void later.then((a) => {
           if (unfinished.get(k) !== mine || key(thing) !== k) return;
           if (a.is === "bought" && check2(thing, a.event)) {
-            keep7(k, a);
+            keep7(thing, k, a);
             say3(`${name2} is yours, in every world.`);
           } else if (a.is === "bought" || a.is === "unconfirmed") {
             unsure.delete(k);
@@ -76883,6 +76974,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       async settled(thing, pressed = false) {
         if (!sold(thing)) return true;
         ask(thing, pressed);
+        if (theirs(thing, key(thing))) return true;
         await asking.get(key(thing));
         return answered.has(key(thing));
       },
@@ -76891,13 +76983,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const sale = forSale(thing);
         const k = key(thing);
         if (!answered.has(k)) ask(thing);
+        const held2 = theirs(thing, k);
+        if (held2) return { is: "yours", thing: sale, until: held2.until, receipt: held2.event, proof: held2.proof };
         if (!answered.has(k) && !(sale && (unfinished.has(k) || unsure.has(k)))) {
           const why = waits(k);
           return { ...sale ? { is: "not-known", thing: sale } : { is: "not-here", asking: asking.has(k) }, ...why ? { waits: why } : {} };
         }
-        const got = answered.get(k) ?? null;
-        const held2 = check2(thing, got?.event ?? null);
-        if (held2 && got) return { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof };
         return sale ? { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {}, ...unsure.has(k) ? { closed: unsure.get(k) } : {} } : { is: "not-here", asking: false };
       },
       own(thing) {
@@ -76926,7 +77017,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (answer.is === "unanswered" && key(thing) === k) {
             const got = await haveFrom(signer, thing);
             if (key(thing) === k && got.is === "yours" && check2(thing, got.event)) {
-              keep7(k, got);
+              keep7(thing, k, got);
               return { ok: true, said: `${sale.name} is yours, in every world.` };
             }
             answer = certain(heard) ?? answer;
@@ -76946,7 +77037,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (answer.is === "refused") changed();
         }
         if (answer.is === "bought" && check2(thing, answer.event)) {
-          keep7(k, answer);
+          keep7(thing, k, answer);
           return { ok: true, said: `${sale.name} is yours, in every world.` };
         }
         if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };

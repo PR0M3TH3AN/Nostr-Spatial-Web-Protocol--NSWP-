@@ -984,6 +984,7 @@ export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type B
 export { offerItemFor, worldBagAdd, type WorldBagAdd } from "./bag-add.js";
 export { FROM_YOUR_PHONE, ONE_MOMENT, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedForNow, refusedWords } from "./refused.js";
 export { itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
+export { forgetReceipts } from "./receipts-kept.js";
 export { createSelling, salePrice, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner } from "./selling.js";
 export { createCancelled, fetchCancelled, CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, type CancelledKeeper, type CancelledOptions, type CancelledSource } from "./cancelled.js";
 export { createPaidShown, type PaidShown, type PaidShownOptions, type Shower } from "./paid-shown.js";

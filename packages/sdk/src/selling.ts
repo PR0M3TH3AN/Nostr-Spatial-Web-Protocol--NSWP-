@@ -14,11 +14,16 @@
  *
  * Whether they have it is asked of their own sign-in address (`have`), once per thing per visit, and never believed
  * without the receipt. No answer is never taken for "they don't": it is asked again by itself (`ASK_AGAIN_MS`), and at
- * once when they press for the thing. Buying is the sign-in address's own panel (`buy`): the world never presses it. Nothing here
+ * once when they press for the thing. A receipt once checked is kept on the device (receipts-kept.ts): on their next visit
+ * the thing is theirs at once, whether or not anybody answers. Neither silence nor a "none" ends that, since their sign-in
+ * address may say "none" of something held until its page has been shown here. What ends it is the receipt itself: its
+ * last day, or the selling service's signed list of cancelled receipts (cancelled.ts). Buying is the sign-in address's own panel (`buy`): the world never presses it. Nothing here
  * moves money or holds a key.
  */
-import { readReceipt, readThingForSale, saysForSale, SELLING_OPEN, type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
+import { cancelledMark, readReceipt, readThingForSale, saysForSale, SELLING_OPEN, type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
 import { certain, CHECKING_PAID, closedWord, NO_RECEIPT_YET, NOT_PAID, paymentClosed } from "./pay-answer.js";
+import { createCancelled, type CancelledKeeper } from "./cancelled.js";
+import { dropReceipt, keepReceipt, readKeptReceipt, receiptStore, type KeptReceipt } from "./receipts-kept.js";
 import type { BuyAnswer, HaveAnswer } from "./signer.js";
 
 /**
@@ -105,6 +110,10 @@ export interface SellingOptions {
    * thing for sale is `not-here`, or `yours` where they have it. Only a trial against a sandbox passes true.
    */
   open?: boolean;
+  /** The selling services' lists of receipts taken back. Left out, one of its own, first read when something is theirs. */
+  cancelled?: CancelledKeeper;
+  /** Where checked receipts are kept for their next visit. Left out, this device's `localStorage`; null keeps none. */
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
 }
 
 export interface Selling {
@@ -192,12 +201,42 @@ export function createSelling(o: SellingOptions): Selling {
   };
   /** Whether a thing's note says it is for sale at all, whether or not this page can sell it. */
   const sold = (thing: string): boolean => saysForSale(o.note(thing));
-  /** A receipt as this kit believes one: for this thing, this visitor's, from a believed service, not run out. */
+  const store = o.storage === undefined ? receiptStore() : o.storage;
+  let lists: CancelledKeeper | null = null;
+  const cancelledLists = (): CancelledKeeper => {
+    if (!lists) {
+      lists = o.cancelled ?? createCancelled({ now, ...(o.issuers ? { issuers: o.issuers } : {}) });
+      lists.onChange(changed);
+    }
+    return lists;
+  };
+  /** A receipt as this kit believes one: for this thing, this visitor's, from a believed service, not run out, and not taken back. */
   const check = (thing: string, event: NostrEvent | null): { until: number | null } | null => {
     const me = o.me();
     if (!event || !me) return null;
     const r = readReceipt(event, { listing: thing, buyer: me, now: now(), ...(o.issuers ? { issuers: o.issuers } : {}) });
-    return r.ok ? { until: r.receipt.expiresAt } : null;
+    if (!r.ok) return null;
+    if (cancelledLists().answer(cancelledMark(r.receipt.fulfillment), r.receipt.issuer.pubkey) !== "cancelled") return { until: r.receipt.expiresAt };
+    dropReceipt(me, thing, store);
+    return null;
+  };
+  /** What was kept on an earlier visit, per key, as read once: checked each time it counts. */
+  const earlier = new Map<string, KeptReceipt | null>();
+  /** The receipt that makes it theirs now: this visit's, or one kept before. */
+  const theirs = (thing: string, k: string): (KeptReceipt & { until: number | null }) | null => {
+    const me = o.me();
+    if (!me) return null;
+    if (!earlier.has(k)) earlier.set(k, readKeptReceipt(me, thing, store));
+    for (const got of [answered.get(k), earlier.get(k)]) {
+      const held = got ? check(thing, got.event) : null;
+      if (got && held) return { event: got.event, proof: got.proof, until: held.until };
+    }
+    return null;
+  };
+  /** Kept for their next visit, where it is one this kit believes, and still this account's. */
+  const keepHere = (thing: string, k: string, got: KeptReceipt): void => {
+    const me = o.me();
+    if (me && key(thing) === k && check(thing, got.event)) keepReceipt(me, thing, got, store);
   };
   const key = (thing: string) => `${o.me() ?? ""} ${thing}`;
   const waits = (k: string): SaleWaits | null => {
@@ -220,6 +259,7 @@ export function createSelling(o: SellingOptions): Selling {
         asking.delete(k);
         // Bought meanwhile: that is the answer.
         if (r.is !== "unanswered" && !answered.get(k)) answered.set(k, r.is === "yours" ? { event: r.event, proof: r.proof } : null);
+        if (r.is === "yours") keepHere(thing, k, { event: r.event, proof: r.proof });
         if (answered.has(k)) silent.delete(k);
         else {
           const times = (silent.get(k)?.times ?? 0) + 1;
@@ -249,13 +289,14 @@ export function createSelling(o: SellingOptions): Selling {
       if (got?.is === "none") none.add(k);
       if (unfinished.get(k) !== mine || key(thing) !== k) return null;
       if (got?.is !== "yours" || !check(thing, got.event)) continue;
-      keep(k, got);
+      keep(thing, k, got);
       return `The receipt came: ${name} is yours, in every world.`;
     }
     return `No receipt for ${name} yet. Press Buy again to look for it: what you paid is looked for first, and you see what is left to pay before anything goes.`;
   };
-  const keep = (k: string, got: { event: NostrEvent; proof?: string | null }): void => {
+  const keep = (thing: string, k: string, got: { event: NostrEvent; proof?: string | null }): void => {
     answered.set(k, { event: got.event, proof: got.proof ?? null });
+    keepHere(thing, k, { event: got.event, proof: got.proof ?? null });
     unfinished.delete(k);
     unsure.delete(k);
     clearTimeout(silent.get(k)?.timer ?? undefined);
@@ -266,7 +307,7 @@ export function createSelling(o: SellingOptions): Selling {
   const lookNow = async (thing: string, k: string, name: string): Promise<Buying> => {
     const signer = o.signer();
     const got: HaveAnswer = signer ? await haveFrom(signer, thing) : { is: "unanswered" };
-    if (got.is === "yours" && key(thing) === k && check(thing, got.event)) keep(k, got);
+    if (got.is === "yours" && key(thing) === k && check(thing, got.event)) keep(thing, k, got);
     if (check(thing, answered.get(k)?.event ?? null)) return { ok: true, said: `${name} is yours, in every world.` };
     if (got.is === "unanswered") return { ok: false, said: NOT_LOOKED };
     if (unsure.has(k)) unsure.set(k, "looked");
@@ -289,7 +330,7 @@ export function createSelling(o: SellingOptions): Selling {
         // Another purchase of it since, a receipt already, or another account: nothing left to say here.
         if (unfinished.get(k) !== mine || key(thing) !== k) return;
         if (a.is === "bought" && check(thing, a.event)) {
-          keep(k, a);
+          keep(thing, k, a);
           say(`${name} is yours, in every world.`);
         } else if (a.is === "bought" || a.is === "unconfirmed") {
           // Paid, by their sign-in address's own word: the looking goes on, and says how it ended.
@@ -309,6 +350,7 @@ export function createSelling(o: SellingOptions): Selling {
     async settled(thing, pressed = false) {
       if (!sold(thing)) return true;
       ask(thing, pressed);
+      if (theirs(thing, key(thing))) return true;
       await asking.get(key(thing));
       return answered.has(key(thing));
     },
@@ -317,14 +359,13 @@ export function createSelling(o: SellingOptions): Selling {
       const sale = forSale(thing);
       const k = key(thing);
       if (!answered.has(k)) ask(thing);
+      const held = theirs(thing, k);
+      if (held) return { is: "yours", thing: sale, until: held.until, receipt: held.event, proof: held.proof };
       // Paid toward, or its page closed, this visit: that is said, also where nobody could say whether they had it before.
       if (!answered.has(k) && !(sale && (unfinished.has(k) || unsure.has(k)))) {
         const why = waits(k);
         return { ...(sale ? { is: "not-known" as const, thing: sale } : { is: "not-here" as const, asking: asking.has(k) }), ...(why ? { waits: why } : {}) };
       }
-      const got = answered.get(k) ?? null;
-      const held = check(thing, got?.event ?? null);
-      if (held && got) return { is: "yours", thing: sale, until: held.until, receipt: got.event, proof: got.proof };
       return sale ? { is: "for-sale", thing: sale, ...(unfinished.has(k) ? { unfinished: true as const } : {}), ...(unsure.has(k) ? { closed: unsure.get(k)! } : {}) } : { is: "not-here", asking: false };
     },
     own(thing) {
@@ -354,7 +395,7 @@ export function createSelling(o: SellingOptions): Selling {
           // that nothing offers it again; a word that comes while it is looked for counts too.
           const got = await haveFrom(signer, thing);
           if (key(thing) === k && got.is === "yours" && check(thing, got.event)) {
-            keep(k, got);
+            keep(thing, k, got);
             return { ok: true, said: `${sale.name} is yours, in every world.` };
           }
           answer = certain(heard as BuyAnswer | null) ?? answer;
@@ -376,7 +417,7 @@ export function createSelling(o: SellingOptions): Selling {
         if (answer.is === "refused") changed();
       }
       if (answer.is === "bought" && check(thing, answer.event)) {
-        keep(k, answer);
+        keep(thing, k, answer);
         return { ok: true, said: `${sale.name} is yours, in every world.` };
       }
       // Paid, by their sign-in address's own word, whether or not what came with it is a receipt this kit believes.

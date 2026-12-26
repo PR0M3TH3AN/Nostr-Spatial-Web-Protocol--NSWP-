@@ -2906,6 +2906,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     signer: () => trialSelling?.signer ?? (signedInHere() ? worldSigner() : null),
     me: visitor,
     open: SELLING_OPEN || !!trialSelling,
+    cancelled: cancelledLists,
     ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}),
   });
   // A proof that comes with a receipt, and showing what they bought turned on or off: said to the room again.

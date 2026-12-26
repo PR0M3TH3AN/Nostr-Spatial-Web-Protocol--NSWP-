@@ -2251,6 +2251,14 @@ addBagControls(controls, {
   asked when they press Hold, Wear or "Check again". `SALE_WAITS` has the
   words. `settled(thing)` is false meanwhile, so what they arrived wearing
   waits, and goes on when the answer comes.
+- **Theirs without an answer.** A receipt the kit has checked is kept on the
+  device, for the one account that is signed in. On their next visit the thing
+  is theirs at once, whether or not their sign-in address answers, and a
+  "none" from it doesn't end that. The receipt is checked again each time it is
+  read: its signature, this person, this thing, its last day, and the service's
+  list of cancelled receipts. It goes from the device as they sign out here, or
+  as somebody else signs in. A page that signs people in without the kit's
+  signer calls `forgetReceipts()` when they sign out. `storage: null` keeps none.
 
   ```ts
   const selling = createSelling({ note: (thing) => items.note(thing), signer: () => (me() ? worldSigner() : null), me });

@@ -5,17 +5,22 @@
 // test one, passed in as believed.
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { describe, expect, it, vi } from "vitest";
-import { buildItem, finalizeEvent, getPublicKey, saysForSale, SELLING_OPEN, type NostrEvent, type Receipt } from "@nswp/core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { buildItem, cancelledMark, finalizeEvent, getPublicKey, saysForSale, SELLING_OPEN, type NostrEvent, type Receipt } from "@nswp/core";
 import { ASK_AGAIN_MS, createSelling, LOOK_AGAIN_MS, NOT_LOOKED, SALE_WAITS, salePrice, type SellingSigner } from "../src/selling.js";
 import { CHECKING_PAID, CLOSED_WORD_MS, NO_RECEIPT_YET } from "../src/pay-answer.js";
 import type { BuyAnswer, HaveAnswer } from "../src/signer.js";
 import { setShowsBought, showsBought } from "../src/shows-bought.js";
+import { createCancelled } from "../src/cancelled.js";
+import { forgetReceipts, RECEIPTS_KEPT } from "../src/receipts-kept.js";
 import { arriveWith, resetSettings } from "../src/settings.js";
 import { createItemStore } from "../src/item-store.js";
 import { addBagControls } from "../src/bagging.js";
 import type { Bag } from "../src/bag.js";
 import type { Controls, UiAction } from "../src/ui/model.js";
+
+// Nothing here reaches the network: the list of cancelled receipts can't be had, unless a test hands one in.
+beforeEach(() => void vi.stubGlobal("fetch", async () => { throw new Error("no network in this test"); }));
 
 const key = (n: string) => sha256(utf8ToBytes(`nswp selling test ${n}`));
 const MAKER_KEY = key("maker");
@@ -662,5 +667,104 @@ describe("selling, closed", () => {
     const guest = createSelling({ note: () => hatNote(true), signer: () => null, me: () => null, issuers });
     expect(await guest.settled(HAT)).toBe(false);
     expect(guest.answer(HAT)).toEqual({ is: "not-here", asking: false, waits: "sign-in" });
+  });
+});
+
+describe("a bought thing stays in their hand when nobody answers", () => {
+  const OTHER = getPublicKey(key("the next person"));
+  const device = () => {
+    const held = new Map<string, string>();
+    return { held, getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v), removeItem: (k: string) => void held.delete(k) };
+  };
+  type Device = ReturnType<typeof device>;
+  const visit = (storage: Device, signer: SellingSigner | null, o: { me?: string | null; at?: number; cancelled?: ReturnType<typeof createCancelled>; open?: boolean } = {}) =>
+    createSelling({ open: o.open ?? true, note: () => hatNote(true), signer: () => signer, me: () => (o.me === undefined ? ME : o.me), issuers, storage, now: () => o.at ?? T + 10, ...(o.cancelled ? { cancelled: o.cancelled } : {}) });
+  /** A first visit on which it was answered: theirs, and kept. */
+  const bought = async (o: { until?: number; proof?: string } = {}): Promise<Device> => {
+    const storage = device();
+    const s = visit(storage, { have: async () => ({ event: receiptFor(ME, o), proof: o.proof ?? null }) as Receipt & { event: NostrEvent; proof: string | null }, buy: async () => null });
+    await s.settled(HAT);
+    expect(s.answer(HAT).is).toBe("yours");
+    return storage;
+  };
+
+  it("is theirs at once on the next visit: with no answer, a none, a signer that isn't there, or one that fails", async () => {
+    const silent: SellingSigner = { have: () => new Promise(() => {}), haveAnswer: () => new Promise(() => {}), buy: async () => null };
+    const proof = `never.${"1".repeat(32)}.${"2".repeat(128)}`;
+    for (const [how, signer] of [["never answers", silent], ["none", answers("none").signer], ["unanswered", answers("unanswered").signer], ["fails", answers("fails").signer], ["not there", null]] as const) {
+      const storage = await bought({ proof });
+      for (const open of [true, false]) {
+        const s = visit(storage, signer, { open });
+        // Never "couldn't check", not for one look: before any answer, at it, and after.
+        expect(s.answer(HAT), how).toMatchObject({ is: "yours", until: null, proof });
+        expect(await s.settled(HAT, true), how).toBe(true);
+        await settle();
+        expect(s.answer(HAT), how).toMatchObject({ is: "yours", proof });
+        expect(s.own(HAT), how).toEqual({ proof });
+      }
+      expect(storage.held.has(RECEIPTS_KEPT.key), how).toBe(true);
+    }
+  });
+
+  it("is kept from a purchase too", async () => {
+    const storage = device();
+    const s = visit(storage, signerWith(null, receiptFor(ME)).signer);
+    await s.settled(HAT);
+    expect(storage.held.size).toBe(0);
+    expect((await s.buy(HAT)).ok).toBe(true);
+    expect(visit(storage, null).answer(HAT).is).toBe("yours");
+  });
+
+  it("is never another person's, and goes as they sign out or somebody else signs in", async () => {
+    const storage = await bought();
+    expect(visit(storage, null, { me: OTHER }).answer(HAT)).toMatchObject({ is: "not-known" });
+    expect(visit(storage, null, { me: null }).answer(HAT)).toMatchObject({ is: "not-known", waits: "sign-in" });
+    forgetReceipts(ME, storage); // still them: it stays
+    expect(visit(storage, null).answer(HAT).is).toBe("yours");
+    forgetReceipts(null, storage);
+    expect(storage.held.size).toBe(0);
+    expect(visit(storage, null).answer(HAT).is).toBe("not-known");
+    const again = await bought();
+    forgetReceipts(OTHER, again);
+    expect(again.held.size).toBe(0);
+  });
+
+  it("checks what it reads as if it had just come: words changed on the device, or another's receipt, are not theirs", async () => {
+    const storage = await bought({ until: T + 100 });
+    const text = storage.held.get(RECEIPTS_KEPT.key)!;
+    const longer = JSON.parse(text) as { me: string; things: [string, NostrEvent, null][] };
+    longer.things[0]![1].content = longer.things[0]![1].content.replace(String(T + 100), String(T + 100_000));
+    const others = { me: ME, things: [[HAT, receiptFor(OTHER), null]] };
+    for (const put of [JSON.stringify(longer), JSON.stringify(others), "{", "null", JSON.stringify({ me: ME, things: [null, [HAT], [HAT, 5, null]] }), "x".repeat(RECEIPTS_KEPT.chars + 1)]) {
+      storage.held.set(RECEIPTS_KEPT.key, put);
+      expect(visit(storage, null).answer(HAT).is, put.slice(0, 40)).toBe("not-known");
+    }
+  });
+
+  it("ends on its last day, and when the service says it was taken back, both without an answer from anyone else", async () => {
+    const storage = await bought({ until: T + 100 });
+    expect(visit(storage, null, { at: T + 99 }).answer(HAT)).toMatchObject({ is: "yours", until: T + 100 });
+    expect(visit(storage, null, { at: T + 100 }).answer(HAT).is).toBe("not-known");
+
+    const mark = cancelledMark(`fulfillment_test_${ME.slice(0, 8)}`);
+    const list = finalizeEvent({ kind: 30078, created_at: T, tags: [["d", "bitunlock:cancelled:v1"]], content: JSON.stringify({ v: 1, issuedAt: T, validUntil: T + 86_400, cancelled: [[mark]] }) }, SERVICE_KEY);
+    const kept = await bought();
+    const s = visit(kept, null, { cancelled: createCancelled({ issuers, now: () => T + 10, source: async () => list }) });
+    let told = 0;
+    s.onChange(() => told++);
+    expect(s.answer(HAT).is).toBe("yours"); // the list is only being fetched
+    await settle();
+    expect(told).toBeGreaterThan(0);
+    expect(s.answer(HAT).is).toBe("not-known");
+    expect(kept.held.size).toBe(0);
+  });
+
+  it("goes on where the device keeps nothing, or refuses to", async () => {
+    const full = { getItem: () => null, setItem: () => { throw new Error("full"); }, removeItem: () => {} };
+    for (const storage of [null, full]) {
+      const s = createSelling({ open: true, note: () => hatNote(true), signer: () => signerWith(receiptFor(ME)).signer, me: () => ME, issuers, storage, now: () => T + 10 });
+      await s.settled(HAT);
+      expect(s.answer(HAT).is).toBe("yours");
+    }
   });
 });

@@ -1058,7 +1058,10 @@ buying.**
   its own listings (sold by a key its own manifest names) and of things
   bought through it. A world loaded again may hear `none` for something
   held, until the sign-in address has next been shown there; `buy` then
-  returns the receipt and charges nothing.
+  returns the receipt and charges nothing. So a world may keep a receipt it
+  has checked for that person's next visit, checks it again whenever it reads
+  it, and takes neither silence nor `none` for its end: a receipt ends on its
+  own last day, or by the service's list ("The receipts taken back").
 
 **A receipt is the only proof.** It is the selling service's own signed
 note: which key bought which listing, and until when. A world believes a
