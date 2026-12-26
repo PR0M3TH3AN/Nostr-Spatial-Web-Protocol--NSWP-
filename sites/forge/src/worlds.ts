@@ -94,7 +94,7 @@ import { Lasting, Lost, otherSide, retrieve as retrieveOf, tableFor, tableFrom, 
 import { deviceEdits, editedWorlds } from "./stream-device.js";
 import { isUnsure, TWO_SIDES, UNREACHED, UNREAD } from "./streamed.js";
 import { begunText, dayName } from "./day-names.js";
-import { along, CHANGES_HERE, IN_ACCOUNT, ACCOUNT_SILENT, NOT_COMPLETE, NOT_FOUND, NOT_HERE, ON_SHARED, ONLY_HERE_ONCE, ONLY_THIS_DEVICE, OPEN_NOW, SAVING, standing, type Said, type Where } from "./standing.js";
+import { along, CHANGES_HERE, IN_ACCOUNT, ACCOUNT_SILENT, NOT_COMPLETE, NOT_FOUND, NOT_HERE, ON_SHARED, ONLY_HERE_ONCE, ONLY_THIS_DEVICE, OPEN_NOW, SAVING, standing, whereOf, type Said, type Where } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
 import { alsoWords, cameApart, editsWords, fromName, goingOnWords, madeFrom, otherWords, readPairs, refusedWords, sideWords, splitWords, TWO, twoWords, type Pair, type Which } from "./both.js";
 
@@ -1769,6 +1769,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (place === "here" && r.event) return answer.torn.has(r.event) ? NOT_COMPLETE : NOT_FOUND;
     return place === "going" ? SAVING : place === "there" ? IN_ACCOUNT : who && rows.some((o) => o.world === r.world && shownThere(o)) ? CHANGES_HERE : ONLY_THIS_DEVICE;
   }
+  /** On a headset's tile there is room for a few words only: what is wrong comes first there, and as short as it goes. */
+  function amiss(r: Entry) {
+    if (!f.inXR || history || active?.world !== r.world) return "";
+    const line = twoIn(r.world) ? TWO : placeWords(r);
+    return line !== TWO && whereOf(line) !== "look" ? "" : line.startsWith("Not kept") ? "Not kept" : line;
+  }
   /** When it last changed, with what is on screen and in no version yet. */
   const changedAt = (r: Entry) => active?.world === r.world && f.root !== active.root ? Math.max(r.date, f.keptAt ?? 0) : r.date;
   /** The bar beside the map stands in sight with this world in it, and says how it is with it. */
@@ -3221,8 +3227,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-save",
     icon: "save",
-    // Beside a question its answer is the bright one.
-    tone: () => (asksBack() ? "normal" : "primary"),
+    // Beside a question its answer is the bright one, and right after deleting it is Undo.
+    tone: () => (asksBack() || goneNow() ? "normal" : "primary"),
     // While it asks about this very world, both answers say what becomes of it, and Save isn't a third.
     // Nor while just this is being saved.
     hidden: () => main() || nothingHere() || sending?.root === f.root || (!!sending && sending.world === active?.world) || (!f.stream && whereKept()?.where === "there") || (!!asksBack() && asksBack()!.world === active?.world),
@@ -3399,8 +3405,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       id: "fg-tile-" + i,
       kind: "tile",
       picture: () => (row() ? image(row()) : null),
-      mark: () => (row() && shownThere(row()) ? "check" : "save"),
-      label: () => (isOther(row()) ? otherWords(putAside()!.pair.chose === "here" ? "there" : "here", row()!.date, asideOnlyHere(putAside()!.pair)) : row() ? ((history && keptName(older, row().event)) || row().name) + (history ? " · " + dated(row()) : (row().world === active?.world ? " · " + OPEN_NOW : "") + " · " + (twoIn(row().world) ? TWO : placeWords(row()))) + (history && row().root === onScreen() ? " · on screen now" : "") : ""),
+      mark: () => (row() && shownThere(row()) && !amiss(row()) ? "check" : "save"),
+      label: () => (isOther(row()) ? otherWords(putAside()!.pair.chose === "here" ? "there" : "here", row()!.date, asideOnlyHere(putAside()!.pair)) : row() ? ((history && keptName(older, row().event)) || row().name) + (history ? " · " + dated(row()) : (amiss(row()) ? " · " + amiss(row()) : (row().world === active?.world ? " · " + OPEN_NOW : "") + " · " + (twoIn(row().world) ? TWO : placeWords(row())))) + (history && row().root === onScreen() ? " · on screen now" : "") : ""),
       hidden: () => makingRoom || !!taking || !!selected || bin || loose || choosing || !!confirm || !row(),
       act() {
         selected = row();
@@ -4183,7 +4189,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-keep-it", icon: "previous", hidden: () => !takesAway(), act: back,
     label: () => (droppingGuests && !removing && !dropping && !taking && asideGuests().length !== 1 ? "Keep them" : "Keep it") });
   // The builder's own worlds come first in My Worlds; everything else keeps the order it is written in.
-  const first = ["status", "back", "since", "undone", "taken", "details", "meta", "down", "waits", "lost", "login", "secure", "guest", "save", "as", "behind", "stayed", "count", "bring-yes", "tile", "before", "gone", "prev", "next", "built", "bring", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "earlier", "draft"];
+  const first = ["status", "back", "undelete", "since", "undone", "taken", "details", "meta", "down", "waits", "lost", "login", "secure", "guest", "save", "as", "behind", "stayed", "count", "bring-yes", "tile", "before", "gone", "prev", "next", "built", "bring", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "earlier", "draft"];
   const place = (a: UiAction) => {
     const n = a.section === "my-worlds" ? first.indexOf(/^fg-(bring-yes$|(?:tile|gone|before|guest|bring|room|browse|test|behind|stayed|since|undone|taken|built)(?=-)|down(?=-(?:told|again|fine|more)$)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
     return n < 0 ? first.length : n;

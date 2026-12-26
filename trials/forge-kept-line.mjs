@@ -174,7 +174,14 @@ async function visit(device, account, browser) {
         const was = await said(), had = await lights();
         await ev(() => window.__nswpTest.controls.run("fg-delete-yes"));
         await until(() => rowOf("fg-undelete")); await picture("15-deleted");
-        await ev(() => window.__nswpTest.controls.run("fg-undelete"));
+        // It stands whole in the panel's visible part, with nothing scrolled and nothing over it, and a finger or a mouse presses it.
+        const undo = page.locator("[data-id=fg-undelete]"), seen = await undo.evaluate((b) => {
+          const r = b.getBoundingClientRect(), m = b.closest("main"), p = m.getBoundingClientRect(), root = b.getRootNode();
+          const over = [[r.left + 3, r.top + 3], [r.right - 3, r.bottom - 3], [(r.left + r.right) / 2, (r.top + r.bottom) / 2]].every(([x, y]) => { const at = root.elementFromPoint(x, y); return at === b || b.contains(at); });
+          return { whole: r.height > 20 && r.top >= p.top && r.bottom <= Math.min(p.bottom, innerHeight) && r.left >= p.left && r.right <= Math.min(p.right, innerWidth), over, scrolled: m.scrollTop, at: [r.top, r.bottom, p.top, p.bottom].map(Math.round) };
+        }).catch((e) => String(e.message).slice(0, 200));
+        check(name("Undo stands whole in the panel, without scrolling"), seen.whole && seen.over && seen.scrolled === 0, seen);
+        await (phone ? undo.tap({ timeout: 5000 }) : undo.click({ timeout: 5000 }));
         const back = await until(said, (s) => s?.name === was.name && s.line.startsWith("In your account"), 40000);
         check(name("Undo after deleting it: the same world on screen, with every stroke"), back?.name === was.name && back.line.startsWith("In your account") && (await lights()) === had && !(await rowOf("fg-tile-1")), [was, back, await rowOf("fg-tile-1")]);
         await picture("16-back"); await ev(() => window.__forge.theForge().closeWorlds());
@@ -562,6 +569,7 @@ async function doubt(device, browser) {
     if (!xr) await page.keyboard.press("Control+z");
     kept.out = false; await told();
     check(name("the same account is back: the world, every stroke, and still not kept"), ((await until(stands, (s) => !!s?.startsWith("false,true,true"), 15000)) ?? "").startsWith("false,true,true") && (await lights()) === strokes.length && !!(await until(said, (s) => /^Not kept/.test(s?.line), 20000)) && !(await alone.count()) && !loads, [await stands(), await lights(), await said(), loads]);
+    if (xr) check(name("its tile in My Worlds says it first"), await until(() => ev(() => { const l = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").items.find((i) => i.id === "fg-tile-0")?.label; return String(typeof l === "function" ? l() : l); }), (l) => / · Not kept$/.test(l), 5000));
     await photo("3-back");
     // Gone for good is a page that began anew, as anybody's.
     kept.out = true; await told(); await until(stands, (s) => !!s?.startsWith("true"), 5000);

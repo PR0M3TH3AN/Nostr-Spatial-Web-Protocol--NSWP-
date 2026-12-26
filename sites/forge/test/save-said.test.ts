@@ -34,12 +34,30 @@ test("Undo after deleting the world on screen makes it that world again, and no 
   expect(page.label("fg-delete-ask")).toBe("Delete Harbor? It leaves My Worlds on all your devices. You can bring it back for 30 days. If it has a public door, that stays open.");
   await page.press("fg-delete-yes");
   expect([line(page), said(page)!.name === "Harbor"]).toEqual(["Only on this device", false]);
+  // Undo is the first button of the list, and the only bright one: Save steps back for it.
+  const list = page.all(), undo = list.indexOf("Undo · bring Harbor back");
+  expect(undo).toBeGreaterThanOrEqual(0);
+  expect(undo).toBeLessThan(list.findIndex((l) => l.startsWith("Save to account")));
+  expect(page.bright()).toEqual(["Undo · bring Harbor back"]);
   await page.press("fg-undelete");
+  expect(page.bright().some((l) => l.startsWith("Undo"))).toBe(false);
   expect([said(page)!.name, line(page), page.root()]).toEqual(["Harbor", "In your account", root]);
   // Drawn on since: it goes on as Harbor.
   await page.draw(strokes(2));
   expect(said(page)).toMatchObject({ name: "Harbor", line: "New changes only on this device", since: expect.stringMatching(/^In your account: /) });
   expect([page.label("fg-tile-0").startsWith("Harbor ·"), page.label("fg-tile-1")]).toEqual([true, ""]);
+}, 40_000);
+
+test("a headset's small tile says what is wrong first", async () => {
+  const page = await harbor();
+  page.f.inXR = true;
+  expect(page.label("fg-tile-0")).toBe("Harbor · On screen now · In your account");
+  await page.draw(strokes(2));
+  page.f.unwritten = true;
+  expect(line(page)).toMatch(/^Not kept/);
+  expect(page.label("fg-tile-0")).toBe("Harbor · Not kept");
+  page.f.inXR = false;
+  expect(page.label("fg-tile-0")).toMatch(/^Harbor · On screen now · Not kept/);
 }, 40_000);
 
 test("nothing new to save: no Save to account, until there is", async () => {
