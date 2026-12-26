@@ -1,3 +1,4 @@
+import {specimenKey} from "./voxel/studio.js";
 import {browserPictures} from "./tree-browser.js";
 import fernFalls from "../examples/fern-falls.wood.json" with {type:"json"};
 import seasons from "./tree-seasons.json" with {type:"json"};
@@ -80,7 +81,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   const write=(patch:Growth,reset=false)=>change(s=>{
     const next=reset?{...patch}:{...form(),...patch};
     for(const k of Object.keys(next) as (keyof Growth)[])if(next[k]===undefined)delete next[k];
-    const p=s.plants?.find(q=>q.form && q.x*1048576+q.z===b.specimen);
+    const p=s.plants?.find(q=>q.form && specimenKey(q)===b.specimen);
     if(p)p.form=next;
     else s.paint={...(s.paint??original),garden:{...s.paint?.garden,[slot()]:next}};
   });

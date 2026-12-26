@@ -1,14 +1,16 @@
 import {it,expect} from "vitest";
+import {Landscape} from "../src/landscape.js";
 import {Group,Scene,Vector3} from "three";
 import {Blockout,groundMaterial} from "../src/blockout.js";
 import {Crags} from "../src/crags.js";
 import {normalize} from "../src/voxel/recipe.js";
-import {studio,stoneTypes,type Plant,type Mark} from "../src/voxel/studio.js";
+import {studio,specimenKey,stoneTypes,type Plant,type Mark} from "../src/voxel/studio.js";
 import {original,paint} from "../src/catalog.js";
 import {prepareRoots} from "../src/prepared-roots.js";
 import {readSow} from "../src/sown.js";
 import {woods,woodDesigns} from "../src/tree-design.js";
 
+const specimen:Plant={kind:"treeA",x:100,z:-340,form:{model:0},origin:[-210,110],lift:350,turn:30};
 const dab:Mark={kind:"outcrop",points:[[0,0,500]],radius:3000,formation:{stone:"granite",seed:5,density:75,rise:100}};
 it("keeps legacy worlds compatible and checks new landscape data",()=>{
   const save=(s:Partial<ReturnType<typeof studio>>)=>normalize({seed:8,studio:{...studio(),...s}});
@@ -25,13 +27,20 @@ it("keeps legacy worlds compatible and checks new landscape data",()=>{
   const autumn=save({paint:{...original,season:287}});
   expect(autumn.format).toBe(29);
   expect(normalize(JSON.parse(JSON.stringify(autumn)))).toEqual(autumn);
+  const a=save({plants:[specimen],marks:[dab],paint:{...original,season:287}});
+  expect(a.format).toBe(30);
+  expect(normalize(JSON.parse(JSON.stringify(a)))).toEqual(a);
+  expect(()=>save({plants:[{...specimen,turn:360}]})).toThrow();
+  expect(()=>save({plants:[{...specimen,form:undefined}]})).toThrow();
   expect(()=>save({marks:[{...dab,formation:undefined}]})).toThrow();
   expect(()=>paint({...original,season:366})).toThrow();
 });
-it("applies seasons only to derived designs",()=>{
+it("keeps the original seed and painting exclusion across translation and applies seasons only to derived designs",()=>{
   const sample=(p:Plant,season=287)=>prepareRoots([p],()=>1000,()=>true,{...original,season});
-  const specimen:Plant={kind:"treeA",x:0,z:0,form:{model:0}};
-  const a=sample(specimen),b=sample(specimen,190);
+  const a=sample(specimen),b=sample({...specimen,x:-210,z:110,origin:undefined},190);
+  expect(specimenKey(specimen)).toBe(-210*1048576+110);
+  expect(a.rows[2]).toBeCloseTo(1.35);
+  expect(a.rows[4]).toBe(b.rows[4]);
   expect(a.designs[0].form?.autumn).toBeGreaterThan(0);
   expect(b.designs[0].form?.autumn).toBeUndefined();
   expect(sample({...specimen,form:{autumn:12}}).designs[0].form?.autumn).toBe(12);
@@ -100,4 +109,17 @@ it("makes a styled river without shifting the waterline or replacing hand-picked
   editor.apply(after);
   editor.fallsStone=undefined;
   expect(editor.updateRiver().marks![0]).toEqual(before);
+});
+
+it("keeps a detached tree's old spot empty through a move and restores it on rejoin",()=>{
+  const mark:Mark={kind:"forest",radius:15500,points:[[0,0,0]],sow:{v:1,seed:28,plants:[["treeA",100]]}};
+  const landscape=new Landscape();
+  const compile=(plants:Plant[])=>landscape.compile({...studio(),marks:[mark],plants},plants,()=>true);
+  const first=compile([])[0]!;
+  const oldSpot=(p:Plant)=>p.x===first.x&&p.z===first.z;
+  const moved:Plant={...first,x:23000,z:0,origin:[first.x,first.z],detached:true,form:{model:0}};
+  const edited=compile([moved]);
+  expect(edited.some(oldSpot)).toBe(false);
+  expect(edited.some(p=>p.x===moved.x&&p.z===moved.z)).toBe(true);
+  expect(compile([]).some(oldSpot)).toBe(true);
 });

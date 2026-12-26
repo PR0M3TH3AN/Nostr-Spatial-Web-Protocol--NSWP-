@@ -17,7 +17,7 @@ npm run trial -- trials/forge.mjs --fern-falls
 npm run trial -- trials/forge.mjs --fern-falls --fern-bench --vulkan
 ```
 
-Use local copies only. This review branch supports experimental formats 27 through 29. It cannot read packed-size format 26 yet. Live Forge supports up to 25.
+Use local copies only. This review branch supports experimental formats 27 through 30. It cannot read packed-size format 26 yet. Live Forge supports up to 25.
 
 1. Open **Plant → Browse trees**, **Browse plants** or **Grasses**. Search by common name or browse six portraits at a time on desktop. Filter ground cover by type. **My designs** recalls a saved species for painting. Open **Tree Gen Studio** to adjust it. There are 958 trees and 1,100 other plants.
 2. Choose a species, click to plant, or drag to paint. Use **New design** for another population. **Next design** cycles through the designs already made. **Change all** replaces the selected shared design throughout the world.
@@ -27,9 +27,11 @@ Use local copies only. This review branch supports experimental formats 27 throu
 
 ## Landscape preview
 
+- **Edit one plant → Transform** moves a specimen on X, Y and Z, turns it around the vertical axis and changes its size. Tap Step for finer adjustments. **Settle on ground** clears the vertical offset. Moving a tree out of a forest keeps its old spot empty until **Return to forest**. Up to eight specimens can have independent designs. Shared designs can cover many more plants.
 - **Season & wind · World** controls the season, strength, heading and gusts. Native restores the catalog defaults. A plant with a calendar uses the selected day. Compatible trees without a calendar get an autumn tint. Explicit design colors and dates take precedence. This control does not advance time or make every species shed leaves.
 - **Water → River → River stone** cycles through mixed stone, granite, slate, basalt, sandstone and rounded rocks. Apply to the last channel or layer, or draw a new one. Alpine, Karst, Peat, Silt and Spring change the water and shore palette.
 - **Paint → Paint outcrops** draws formations on land. Set relative height, density and seed and use **Update last outcrop** to reshape the last stroke. Formations follow the ground and share a bounded mesh with river stones. They do not change terrain elevation.
+- The wrist and inspector share transform actions for plants, signs, volumes, effects and props in Rigging. Blocks and lights keep their existing position controls. Lights scale by range. Attachments and constrained geometry restrict available axes. The new controls use step buttons. Freeform scene handles for all object types remain open.
 
 ## Fern Falls
 

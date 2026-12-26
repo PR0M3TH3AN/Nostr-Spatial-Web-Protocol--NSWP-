@@ -1,3 +1,4 @@
+import {specimenKey} from "./voxel/studio.js";
 import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale, species } from "./flora.js";
 import { rootStride } from "./prepared-roots.js";
@@ -513,7 +514,7 @@ export class Blockout {
   specimen?:number;
   get selectedPlant(){
     if (this.specimen === undefined) return;
-    return this.state.plants?.find(p=>p.form&&p.x*1048576+p.z===this.specimen);
+    return this.state.plants?.find(p=>p.form&&specimenKey(p)===this.specimen);
   }
   private plantChanged=false;
   private visiblePlants:Plant[]=[];
@@ -739,7 +740,7 @@ export class Blockout {
       if(!match){this.traceError="Tap a plant at its base.";return;}
       if(!match.form&&list.filter(p=>p.form).length>=specimenLimit){this.traceError="Eight unique plants already. Rejoin one to its species first.";return;}
       const i=list.findIndex(p=>p.x===match!.x&&p.z===match!.z);
-      this.specimen=match.x*1048576+match.z;
+      this.specimen=specimenKey(match);
       list[i<0?list.length:i]={...match,...(i<0?{detached:true as const}:{}),form:{...design(match,this.state.paint?.garden)}};
       this.seed=match.kind;
       this.plantChanged=true;

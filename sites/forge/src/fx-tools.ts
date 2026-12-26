@@ -1,3 +1,4 @@
+import {transformPad} from "./transform-pad.js";
 import { traceLabel } from "./play-rules.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -371,6 +372,22 @@ export function effectTools(
         return axis !== (angle === undefined ? "y" : angle % 1800 === 0 ? "z" : "x");
       },
     );
+  transformPad(add,"fx",()=>!open()||tab!=="Place"||fx.selected<0||!!cur().studioBody||!!cur().studioFace,()=>c.add(),{
+    allow:op=>{
+      const p=cur();
+      if(op==="rotate")return !["Lamp","Probe","Emitter","Paint"].includes(p.kind);
+      if(op==="scale")return p.kind!=="Emitter";
+      if(!p.support)return true;
+      return op!==(p.wallAngle===undefined?"y":p.wallAngle%1800===0?"z":"x");
+    },
+    move:(axis,mm)=>edit({[axis]:cur()[axis]+mm}),
+    rotate:deg=>edit({yaw:(cur().yaw+deg+360)%360}),
+    scale:factor=>{
+      const p=cur();
+      return edit({w:Math.round(p.w*factor),...(!emitter()?{h:Math.round(p.h*factor)}:{}),
+        ...(!emitter()&&!["Lamp","Glass"].includes(p.kind)?{d:Math.round(p.d*factor)}:{})});
+    }
+  });
   group = "Rigging";
   const placements = () => (b.state.models ?? []).flatMap(a => a.poses);
   const selectedProp = () => placements()[propIndex];
@@ -385,6 +402,21 @@ export function effectTools(
     fx.poseIndex = -1;
     c.add();
   }, () => !!b.state.models?.length);
+  transformPad(add,"fx-prop",()=>!open()||tab!=="Rigging"||!selectedProp(),()=>c.add(),{
+    move:(axis,mm)=>change(s=>{
+      const pose=s.models!.flatMap(m=>m.poses)[propIndex];
+      if(axis==="y")pose.liftMm=(pose.liftMm??0)+mm;
+      else pose[axis]+=mm;
+    }),
+    rotate:degrees=>change(s=>{
+      const pose=s.models!.flatMap(m=>m.poses)[propIndex];
+      pose.yaw=(pose.yaw+degrees+360)%360;
+    }),
+    scale:factor=>change(s=>{
+      const pose=s.models!.flatMap(m=>m.poses)[propIndex];
+      pose.scale=Math.round(pose.scale*factor);
+    })
+  });
   row("loose", () => bodyFor(selectedProp()) >= 0 ? "Make fixed" : "Make loose prop", async () => {
     const p = selectedProp();
     if (!p) return;

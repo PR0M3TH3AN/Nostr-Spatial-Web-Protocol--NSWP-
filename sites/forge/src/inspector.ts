@@ -81,7 +81,10 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    input[type=range][data-id^=fg-studio-]{display:block;min-height:16px;margin:0 0 8px;padding:0}
    main button:is([data-id^=fg-fx-tab-],[data-id^=fg-fx-new-]){display:inline-block;vertical-align:middle;width:48%;margin:2px 1%;padding:6px;text-align:center}
    main button:is([data-id^=fg-plant-group],[data-id^=fg-plant-area],[data-id^=fg-plant-style],[data-id^=fg-plant-section]){display:inline-block;width:48%;margin:2px 1%;padding:5px 2px;text-align:center;font-size:12px}
-   main button[data-id^=fg-plant-season-]{display:inline-flex;align-items:center;justify-content:center;width:48%;margin:2px 1%;padding:6px 2px;font-size:12px}
+   main button:is([data-id*="-pad-"]:not([data-id$="-precision"]),[data-id^=fg-plant-season-]){display:inline-flex;align-items:center;justify-content:center;width:48%;margin:2px 1%;padding:6px 2px;font-size:12px}
+   main button:is([data-id*="-pad-x-"],[data-id^=fg-buildx-],[data-id^=fg-lightingx-]){border-left:3px solid #f4837d}
+   main button:is([data-id*="-pad-y-"],[data-id^=fg-buildy-],[data-id^=fg-lightingy-]){border-left:3px solid #90c987}
+   main button:is([data-id*="-pad-z-"],[data-id^=fg-buildz-],[data-id^=fg-lightingz-]){border-left:3px solid #7bb1fa}
    :host([data-catalog]) main button[data-id^=fg-plant-result-]{height:105px}
    main button[data-id^=fg-plant-group],main button[data-id^=fg-plant-filter],main button[data-id^=fg-plant-library]{display:inline-block;width:32%;margin:2px .66%;padding:6px 1px;text-align:center;font-size:12px;vertical-align:middle}
    main button:is([data-id^=fg-plant-wood-],[data-id^=fg-plant-page-],[data-id^=fg-plant-result-]){display:inline-flex;width:48%;padding:6px 3px;margin:2px 1%;font-size:12px;flex-direction:column;align-items:center;text-align:center;justify-content:center;vertical-align:top}
@@ -317,7 +320,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         /^(forge-(smaller|bigger)|fg-(range-|tune-resolution|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
         /^fg-(coat-|mat-|cladding|repaint|pin-tint|surface|road-(walk-)?mat|paint-mat|water-mat)/.test(id) ? "Materials" :
         /^fg-(day-|sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
-        /^fg-plant-(group|garden|groves|wood-|fern-falls|ingredients|sow$|library|pick)/.test(id) ? "Species" :
+        /^fg-plant-(group|garden|groves|wood-|fern-falls|ingredients|sow$|library|pick|pose|pad-|ground)/.test(id) ? "Species" :
         /^fg-plant-(climate|season-|wind-)/.test(id) ? "Environment" :
         /^fg-plant-/.test(id) ? "Plants" : "Settings";
       if (!buckets.has(title)) buckets.set(title, []);

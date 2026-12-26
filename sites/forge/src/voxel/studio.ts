@@ -83,7 +83,8 @@ export interface Lamp {
   range: number;
   color: number;
 }
-export type Plant = { detached?:true; form?:Growth; kind:Species; x:number; z:number; scale?:number };
+export const specimenKey=(p:Plant)=>(p.origin?.[0]??p.x)*1048576+(p.origin?.[1]??p.z);
+export type Plant = { origin?:[number,number]; lift?:number; turn?:number; detached?:true; form?:Growth; kind:Species; x:number; z:number; scale?:number };
 export const MAX_TREES=3072, MAX_GRASS=16384;
 function plants(input:Plant[]|undefined,half:number){
   if(input===undefined)return;
@@ -91,12 +92,16 @@ function plants(input:Plant[]|undefined,half:number){
   const treeLimit=large?largeLimits.trees:MAX_TREES, grassLimit=large?largeLimits.grass:MAX_GRASS;
   if(!Array.isArray(input) || input.length>treeLimit+grassLimit) throw Error("Too many plantings.");
   let trees=0,grass=0,unique=0;
-  const out=input.map(({kind,x,z,scale,form,detached})=>{
+  const out=input.map(({kind,x,z,scale,form,detached,origin,lift,turn})=>{
     if (!isSpecies(kind)) throw Error("Unknown plant.");
     if(isLow(kind)) grass++; else trees++;
     if(detached!==undefined&&(detached!==true||!form))throw Error("Invalid detached plant.");
     if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
-    return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,maxScale)}),x:n(x,-half,half),z:n(z,-half,half)};
+    if((origin!==undefined || lift!==undefined || turn!==undefined) && !form)throw Error("Select one plant before posing it.");
+    if(origin!==undefined && (!Array.isArray(origin)||origin.length!==2))throw Error("Invalid plant origin.");
+    return {kind,...(origin?{origin:[n(origin[0],-half,half),n(origin[1],-half,half)] as [number,number]}:{}),
+      ...(lift!==undefined&&lift!==0?{lift:n(lift,-5000,5000)}:{}),
+      ...(turn!==undefined&&turn!==0?{turn:n(turn,0,359)}:{}),...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,maxScale)}),x:n(x,-half,half),z:n(z,-half,half)};
   });
   if(trees>treeLimit || grass>grassLimit) throw Error("Up to "+treeLimit+" trees and "+grassLimit+" grass patches.");
   if(trees>MAX_TREES)checkRegions(out.filter(p=>!isLow(p.kind)),MAX_TREES,"trees");

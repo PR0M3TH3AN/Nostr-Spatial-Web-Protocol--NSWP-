@@ -56,11 +56,13 @@ export { SCHEMA } from "./strokes.js";
  *  27: outcrops and styled river stones.
  *  28: water palettes.
  *  29: world plant calendar.
+ *  30: art-directed plant positions, turn and lift.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch.
-export const FORMAT = 29;
+export const FORMAT = 30;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(studio?.plants?.some(p=>p.origin||p.turn||p.lift))return 30;
   if(studio?.paint?.season)return 29;
   if(newWater(studio?.paint?.water)||studio?.waters?.some(w=>newWater(w.look)))return 28;
   if(studio?.marks?.some(m=>m.formation||m.falls?.stone))return 27;

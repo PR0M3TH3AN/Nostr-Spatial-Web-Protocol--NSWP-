@@ -3498,6 +3498,13 @@ async function worldTrials() {
       check("Local plant "+button,button==="export-png"?bytes.subarray(0,4).toString("hex")===header:
         bytes.subarray(0,header.length).toString()===header,bytes.length);
     }
+    const start=(await recipe()).studio.plants[0];
+    await pick("pose");
+    for(const key of ["x-plus","y-plus","z-minus","rotate-plus","scale-plus"])await pick("pad-"+key);
+    const moved=(await recipe()).studio.plants[0];
+    check("Transform one tree without moving its design",moved.x===start.x+500 && moved.z===start.z-500 &&
+      moved.lift===500 && moved.turn===15 && moved.scale>(start.scale??100) && moved.origin[0]===start.x,moved);
+    await pick("ground");
     await pick("rejoin");
     await pick("next-empty");
     await pick("result-3");

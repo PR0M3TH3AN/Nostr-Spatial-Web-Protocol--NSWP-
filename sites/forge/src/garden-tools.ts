@@ -1,3 +1,6 @@
+import {transformPad} from "./transform-pad.js";
+import type { Plant } from "./voxel/studio.js";
+import {specimenKey} from "./voxel/studio.js";
 import { isSlot, type Extra } from "./tree-slots.js";
 import { isGrown, isLow } from "./flora.js";
 import { oakStyle, oakStyles, growthRanges, type Growth } from "./growth.js";
@@ -19,11 +22,34 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   const current = () => b.selectedPlant?.form ?? b.state.paint?.garden?.[species()] ?? {};
   const write = (patch: Growth) =>
     change((s) => {
-      const p = s.plants?.find((q) => q.form && q.x * 1048576 + q.z === b.specimen);
+      const p = s.plants?.find((q) => q.form && specimenKey(q) === b.specimen);
       const next = { ...current(), ...(species() === "oak" ? { style: oakStyle(current()) } : {}), ...patch };
       if (p) p.form = next;
       else s.paint = { ...(s.paint ?? original), garden: { ...s.paint?.garden, [species()]: next } };
     });
+  const pose=(apply:(p:Plant)=>void)=>change(s=>{
+    const p=s.plants?.find(q=>q.form && specimenKey(q)===b.specimen);
+    if(!p)throw Error("Select a plant first.");
+    apply(p);
+    if(s.plants?.some(q=>q!==p && (q.x===p.x&&q.z===p.z||specimenKey(q)===p.x*1048576+p.z)))
+      throw Error("Another plant already uses this spot.");
+  });
+  let posing=false;
+  const noPose=()=>disabled()||!b.selectedPlant||b.pickPlant;
+  add({id:"fg-plant-pose",hidden:noPose,label:()=>"Transform · "+(b.selectedPlant?.scale??100)+"%",on:()=>posing,
+    act(){posing=!posing;f.note();}});
+  transformPad(add,"plant",()=>noPose()||!posing,()=>f.note(),{
+    move:(axis,mm)=>pose(p=>{
+      if(axis==="y"){p.lift=(p.lift??0)+mm;return;}
+      p.origin??=[p.x,p.z];
+      p[axis]+=mm;
+      if(p.x===p.origin[0]&&p.z===p.origin[1])delete p.origin;
+    }),
+    rotate:deg=>pose(p=>{p.turn=((p.turn??0)+360+deg)%360;}),
+    scale:factor=>pose(p=>{p.scale=Math.round((p.scale??100)*factor);})
+  });
+  add({id:"fg-plant-ground",hidden:()=>noPose()||!posing||!b.selectedPlant?.lift,
+    label:"Settle on ground",act:()=>pose(p=>{delete p.lift;})});
   let expanded = false;
   add({
     id: "fg-plant-pick",
@@ -121,10 +147,13 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
     hidden: () => !b.selectedPlant || disabled(),
     act: () =>
       change((s) => {
-        const p = s.plants?.find((q) => q.form && q.x * 1048576 + q.z === b.specimen);
+        const p = s.plants?.find((q) => q.form && specimenKey(q) === b.specimen);
         if (p?.detached) s.plants = s.plants!.filter((q) => q !== p);
         else if (p) {
           delete p.form;
+          delete p.origin;
+          delete p.turn;
+          delete p.lift;
           if (p.scale && p.scale < 20) p.scale = 20;
         }
         b.specimen = undefined;

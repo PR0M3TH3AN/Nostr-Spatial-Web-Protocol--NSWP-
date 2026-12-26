@@ -1,3 +1,4 @@
+import {transformPad} from "./transform-pad.js";
 import {calm as baseWind} from "./wind-settings.js";
 import {stoneTypes} from "./voxel/studio.js";
 import {treeTools} from "./tree-tools.js";
@@ -175,6 +176,19 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   function transform(isLight: boolean) {
     const tab = section;
     const hidden = () => (isLight ? !b.selectedLight : !b.selectedBlock);
+    transformPad(add,tab,hidden,()=>c.add(),{
+      ...(!isLight?{rotate:(deg:number)=>change(s=>{
+        const i=b.pick!.index;
+        rotate(s,i,((s.blocks[i].frame?.angle??0)+deg*100+36000)%36000);
+      })}:{}),
+      allow:op=>op==="rotate"||isLight||!b.selectedBlock?.sketch,
+      scale:factor=>change(s=>{
+        const i=b.pick!.index;
+        if(isLight){s.lights[i].range=Math.round(s.lights[i].range*factor);return;}
+        const block=s.blocks[i];
+        resize(s,i,{...block,w:Math.round(block.w*factor),h:Math.round(block.h*factor),d:Math.round(block.d*factor)});
+      })
+    });
     for (const [axis, name] of [
       ["x", "X"],
       ["z", "Z"],
@@ -1140,6 +1154,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   };
   add({id:"fg-sign",icon:"note",label:"Signs & buttons",on:()=>!hiddenSign(),act:()=>{f.panel="entities";f.setMode("off",hiddenSign()?"sign":null);}});
   const control=(a:UiAction)=>add({...a,hidden:()=>hiddenSign()||!!a.hidden?.()});
+  transformPad(control,"sign",()=>!panels.selected,()=>c.add(),{
+    move:(axis,mm)=>update({[axis]:sign()[axis]+mm}),
+    rotate:deg=>update({yaw:(sign().yaw+deg+360)%360}),
+    scale:factor=>update({width:Math.round(sign().width*factor)})
+  });
   control({id:"fg-sign-info",kind:"line",label:()=>panels.selected?"Selected · Tap another sign to edit it":"New sign · Tap a surface to place",act(){}});
   control({id:"fg-sign-new",icon:"note",label:"Copy settings to a new sign",hidden:()=>!panels.selected,act(){
     panels.draft={...sign(),id:"",y:0};delete panels.draft.soil;panels.selected="";

@@ -13,6 +13,7 @@ Tree Gen Studio is under the MIT license, so its code may be used with its notic
 - [x] Preview outcrops and styled river stones.
 - [x] Preview water palettes.
 - [x] Preview world plant calendar.
+- [x] Preview art-directed plant positions, turn and lift.
 - [ ] Integrate the packed-size reader and check round trips before releasing writers.
 - [ ] Check terrain stroke timing, real wrist interaction and frame times on Quest 3S.
 - [ ] Extend scene drag handles to all supported selections, with cancel and ground snap.
