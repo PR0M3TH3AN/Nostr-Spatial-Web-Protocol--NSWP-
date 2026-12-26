@@ -2523,8 +2523,13 @@ async function saveWorld(pressed: boolean) {
 ```
 
 - **`ask: true` only from a press.** It opens the sign-in address's window
-  where they haven't allowed it, once in a visit, and goes on with the save
-  after their yes. A save your page makes by itself leaves it out.
+  where they haven't allowed it, and goes on with the save after their yes.
+  A save your page makes by itself leaves it out.
+- **`not-allowed` and `unanswered`:** after their own no (`not-allowed`) a
+  save doesn't ask again in this visit, so put a button of your own beside it
+  that calls `own.ask()`. `unanswered` means that the question ended with
+  neither: its window went first, say. Nothing was sent. Don't call it a no:
+  the next press on Save asks again.
 - **`unknown` is not a no.** The bytes may have arrived. Look for their
   `sha256` in `await own.list(key)` before you say it wasn't saved.
 - **`newer`:** another device saved since `base`. Nothing was lost and

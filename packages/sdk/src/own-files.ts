@@ -51,9 +51,10 @@ async function hashAside(bytes: Uint8Array): Promise<string> {
 /**
  * The kit's own reasons, beside the signer's. `in-headset`: the question can't be shown in VR here; `no-window`: the browser
  * let no window open (it wants a press); `open`: a payment is open and goes first; `not-sound`: a part of what was handed
- * over can't be sent as it is; `not-these-bytes`: the file that came isn't the one the list named.
+ * over can't be sent as it is; `not-these-bytes`: the file that came isn't the one the list named; `unanswered`: they were
+ * asked, and it ended without a yes or a no of theirs (its page went first, say). Nothing was sent, and the next press asks again.
  */
-export type OwnFilesNo = OwnFilesRefusal | "in-headset" | "no-window" | "open" | "not-sound" | "not-these-bytes";
+export type OwnFilesNo = OwnFilesRefusal | "in-headset" | "no-window" | "open" | "not-sound" | "not-these-bytes" | "unanswered";
 export type OwnRefused = { readonly is: "refused"; readonly why?: OwnFilesNo; readonly words?: string } & OwnRefusalSays;
 /** Nothing was heard that says how it ended. After a `put`, it may be saved. */
 export type OwnUnknown = { readonly is: "unknown" };
@@ -75,7 +76,7 @@ export interface OwnFilePut {
   uses?: readonly string[];
   /** The version this one was made from. Left out for a world's first alone: without it nothing guards against a second branch. */
   base?: string;
-  /** From a press alone: where their yes is missing, ask for it, once in a visit, and go on with this save. */
+  /** From a press alone: where their yes is missing, ask for it, and go on with this save. After a no to that, not again in this visit. */
   ask?: boolean;
   onStep?: (step: OwnFileStep) => void;
 }
@@ -177,8 +178,8 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     if (!line.allowed()) looks = W.looksMs.map((ms) => setTimeout(() => line.look(), ms));
   };
   let asking: Own<object> | null = null;
-  /** The signer didn't put the question: another one stands there, or it was asked too often. The next press asks again. */
-  let notPut: { id: string; say(no: OwnRefused | OwnUnknown): void } | null = null;
+  /** The question that stands, for what the signer says of it. */
+  let stands: { id: string; end(no: OwnRefused | OwnUnknown): void; nobody(): void } | null = null;
   let askedInPut = false;
   let toldInVr = false;
   const wordsInVr = () => allowOwnFilesWords(line.site().name, line.site().saves);
@@ -224,24 +225,27 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     const page = line.show(id);
     if (!page) return Promise.resolve(refused("no-window"));
     asking = new Promise<{ is: "done" } | OwnRefused | OwnUnknown>((done) => {
+      /** Neither a yes nor a no: whatever is pressed next may ask, and a yes may still be on its way. */
+      const nobody = () => {
+        askedInPut = false;
+        end(refused("unanswered"));
+        lookForYes();
+      };
       const end = (how: { is: "done" } | OwnRefused | OwnUnknown) => {
         clearInterval(look);
         clearTimeout(cap);
         clearTimeout(grace);
         off();
-        asking = notPut = null;
+        asking = stands = null;
         done(how);
       };
       let grace: ReturnType<typeof setTimeout> | undefined;
-      notPut = { id, say: (no) => end(no) };
-      const cap = setTimeout(() => end(UNKNOWN), W.yesMs);
+      stands = { id, end, nobody };
+      const cap = setTimeout(nobody, W.yesMs);
       const look = setInterval(() => {
         if (grace !== undefined || page.still()) return;
         line.look();
-        grace = setTimeout(() => {
-          end(refused("not-allowed"));
-          lookForYes();
-        }, W.graceMs);
+        grace = setTimeout(nobody, W.graceMs);
       }, 400);
       const off = line.onChange(() => {
         if (line.allowed()) end({ is: "done" });
@@ -271,7 +275,7 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     let yes: Own<object> | null = null;
     if (v.ask === true && !line.allowed()) {
       if (!canAsk()) yes = ask(true);
-      // Once in a visit, by itself. After a no, a button of the site's own asks again (`ask`).
+      // After a no, not by itself again in this visit: a button of the site's own asks (`ask`).
       else if (!askedInPut || asking) {
         askedInPut = true;
         yes = ask();
@@ -279,7 +283,8 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     }
     if (yes) {
       const said = await yes;
-      if (said.is !== "done") return said.is === "unknown" ? refused("not-allowed") : said;
+      // Never "unknown" of a save that wasn't sent.
+      if (said.is !== "done") return said.is === "unknown" ? refused("unanswered") : said;
     }
     const no = barred();
     if (no) return no;
@@ -378,9 +383,14 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     },
     heard(reply) {
       // Not taken from the rest of the signer, which keeps the words for it (refused.ts).
-      if (notPut && reply.t === "refused" && reply.id === notPut.id && (reply.why === "open" || reply.why === "slow")) {
-        askedInPut = false;
-        notPut.say(noFrom(reply));
+      if (stands && reply.t === "refused" && reply.id === stands.id) {
+        // Their own no, and only that.
+        if (reply.why === "declined") stands.end(refused("not-allowed"));
+        // Not put to them: another question stands there, or it was asked too often. The next press asks again.
+        else if (reply.why === "open" || reply.why === "slow") {
+          askedInPut = false;
+          stands.end(noFrom(reply));
+        } else stands.nobody();
         return false;
       }
       const w = "id" in reply && reply.id ? waiting.get(reply.id) : undefined;

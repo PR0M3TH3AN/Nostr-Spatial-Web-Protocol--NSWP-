@@ -283,7 +283,8 @@ const parts = {
     for (const press of ["no", "close"]) {
       await answer(await windowOf(ctx, p, "#allow"), press, press === "no" && "question.png");
       const no = await p.evaluate(() => window.trial.asked);
-      check(`desk: ${press === "no" ? "a no" : "the window closed"} is a no`, no.is === "refused" && no.why === "not-allowed", no);
+      // A closed window is their no where BitLogin says so, and nobody's where it says nothing. "Not now" is always said.
+      check(`desk: ${press === "no" ? '"Not now" is told as a no' : "the window closed: a no, or nobody answered"}`, no.is === "refused" && (no.why === "not-allowed" || (press === "close" && no.why === "unanswered")), no);
     }
     await answer(await windowOf(ctx, p, "#save"), "yes");
     const first = await p.evaluate(() => window.trial.saved);

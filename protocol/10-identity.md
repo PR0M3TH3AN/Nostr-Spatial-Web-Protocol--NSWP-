@@ -945,6 +945,11 @@ choose one, and deletes nothing for good.
   another device, and `state` says it once the signer has read it. A site
   that has just asked asks for `state` again for about a minute before it
   takes the answer to be no. The kit does that by itself.
+- **A no is said.** The visitor's own no to the question (`want` with
+  `own-files`), pressed or by closing its window, is `refused` with that
+  `id` and `why: "declined"`. A window that is gone with no such word is
+  nobody's no: the site says that nobody answered, and may ask at the next
+  press.
 
 | From the site | The signer answers |
 |---|---|
