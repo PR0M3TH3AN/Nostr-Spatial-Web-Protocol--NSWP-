@@ -18,7 +18,8 @@ import type { Recipe } from "../src/voxel/recipe.js";
 const empty = newRecipe(1), mine = "forge:user:" + pubkey + ":", list = "forge-library-v1";
 const hills = (n: number): Recipe => normalize({ ...newRecipe(11), edits: Array.from({ length: n }, (_, i) => ({ id: i + 1, op: "add" as const, radiusMm: 3000, pointsMm: [[(i - 1.5) * 8000, 4000, -6000]] })) });
 type Page = Awaited<ReturnType<typeof open>>;
-beforeEach(async () => { await open(empty, true); signer.guest = false; small.raw.clear(); large.raw.clear(); account.reset(); vi.spyOn(console, "warn").mockImplementation(() => {}); });
+// The page of the test before lets go first, and this one has looked at an empty device: else it would find the drawing, too.
+beforeEach(async () => { const page = await open(empty, true); await page.until(() => false, 150); signer.guest = false; small.raw.clear(); large.raw.clear(); account.reset(); vi.spyOn(console, "warn").mockImplementation(() => {}); });
 
 const kept = { write: account.write, read: (slot: string) => { const data = account.read(slot); return data && { data }; } };
 /** The world on this device, as an earlier visit left it. */
@@ -116,7 +117,7 @@ test("a drawing on edits this device doesn't have is a world of its own", async 
   await writeDrawing({ getItem: () => null, async write(_, all) { for (const [k, v] of all) small.raw.set(k, v); } }, "forge:", root, recipeText(hills(5)), Date.now(),
     { world: w.info.world, root: w.info.root, parent: null, at: Date.now(), knew: { [w.edits[0].by]: 99 } });
   const page = await open(empty, true);
-  expect(await page.until(() => rowsOf("forge:").length === 2), JSON.stringify([[...small.raw].map(([k, v]) => [k, String(v).slice(0, 300)]), [...large.raw.keys()]])).toBe(true);
+  expect(await page.until(() => rowsOf("forge:").length === 2), JSON.stringify(rowsOf("forge:").map((r) => [r.world, r.name]))).toBe(true);
   expect(new Set(rowsOf("forge:").map((r) => r.world)).size).toBe(2);
 }, 60_000);
 
@@ -204,12 +205,14 @@ test("the older Forge's version goes on: the next save knows of the edits, and t
 }, 90_000);
 
 test("the edits go on: they are saved over the older Forge's version, which stays among the versions", async () => {
-  const { w, over } = await savedOver(), page = await asked(w);
+  const { w, over } = await savedOver(), before = account.read(list), page = await asked(w);
   await choose(page, "see-other");
   expect(await page.until(() => page.f.strokes === 4)).toBe(true);
   await page.until(() => !/…$/.test(page.line()));
   await choose(page, "go-on-this");
   expect(await page.until(() => head(w).root === w.wholeRoot), JSON.stringify([page.said, page.warned])).toBe(true);
+  // The list is written after the world's own save.
+  expect(await page.until(() => account.read(list) !== before)).toBe(true);
   const c = await cloud(), rows = living(await c.index(), c.marks).filter((r) => r.world === w.info.world), doc = await c.exact(head(w).event);
   expect(rows.map((r) => r.root)).toEqual(expect.arrayContaining([w.info.root, over.info.root, w.wholeRoot]));
   expect(covers(holds(doc.made), upTo(w))).toBe(true);

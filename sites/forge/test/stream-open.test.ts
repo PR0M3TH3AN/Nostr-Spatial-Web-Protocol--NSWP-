@@ -566,7 +566,7 @@ test("a world without a table, and edits stand beside it: found with the list, i
   expect(asked.length).toBe(before);
   expect([[...c.beside.asked].sort(), [...c.beside.found]]).toEqual([[w, other].sort(), [w]]);
   const base = { recipe: one.recipe };
-  expect(await withTheirs(pubkey, w, base, base, () => cloud().edits(w))).toEqual({ ...base, shut: expect.stringContaining("made on a version that isn't here") });
+  expect(await withTheirs(pubkey, w, base, base, () => cloud().edits(w))).toEqual({ ...base, apart: true, shut: expect.stringContaining("made on a version that isn't here") });
 });
 
 test("a relay that gives the edits and not the list: the list is asked for alone, and no account looks empty", async () => {
