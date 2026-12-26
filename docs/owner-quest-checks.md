@@ -83,9 +83,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
   BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
-- **113. The Forge's sculpting test, now with a guide** (four minutes, in BitBrowser; live since 2026-12-23, Forge eb8cd487): My
-  Worlds → Performance tests → "Sculpting · Lantern Tarn". It says each step, shows the brush's size, and lights up what you
-  raised. The speed test is done in both browsers. See 113 below.
+- **113. The Forge's sculpting test, now with a crowded map after it** (about six minutes, in BitBrowser; live since 2026-12-25, Forge
+  3da55e8d): My Worlds → Performance tests → **Sculpting · Lantern Tarn and a crowded map**. The speed test is done in both browsers.
+  See 113 below.
 - **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21): sculpt over
   Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows only when you reach for a
   menu panel or the keyboard. Nothing to type. See 111 below.
@@ -101,12 +101,38 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
-- **145. The guide's answers light up under your hand** (one minute; once the next kit release is live): in the Tour, talk to
+- **145. The guide's answers light up under your hand** (one minute; live since kit 0.181.0): in the Tour, talk to
   the guide and point at the answers. See 145 below.
-- **146. A door opens right after you arrive** (one minute; once the next kit release is live): arrive in the Tour, go straight to
+- **143. A comment from a world to your agents** (three minutes; live since kit 0.181.0): mark a spot in the Gallery, say what it is about, send
+  it, and find it waiting in BitAgents. See 143 below.
+- **147. The Forge: say a comment, and send it to an agent** (four minutes; live since 2026-12-24, Forge d290ada8): hold A or X, say what
+  should change, and send it with B or on your wrist. See 147 below.
+- **146. A door opens right after you arrive** (one minute; live since kit 0.181.0): arrive in the Tour, go straight to
   a door and press it while the line "You are in the room" is still up. See 146 below.
 - **140. Files and Wallet over any world** (three minutes, in BitBrowser; live since 2026-12-23, kit 0.178.0): in the Grove, menu,
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
+- **152. The stars keep moving between two worlds** (three minutes; once the next kit release is live): walk through five doors in a
+  row in BitBrowser. See 152 below.
+- **155. The stars while a world is being built** (two minutes; once the kit release after 0.183.0 is live): arrive in the Grove and the
+  Cathedral, and watch the stars just before each world shows. See 155 below.
+- **149. The Forge: the bunker, with its own materials** (two minutes; live since 2026-12-24, Forge 5fb8172a): walk through the first
+  bunker, and say whether the picture stands still as its walls come into view. See 149 below.
+- **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
+  cave, and look into the jungle at Palm Bay. See 150 below.
+- **151. A comment from the Forge straight to an agent** (four minutes; live since 2026-12-25, Forge 3da55e8d): once at a desk, then in
+  VR. See 151 below.
+- **153. The Forge: watch a house go up** (about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d): whether the
+  picture holds while something is built beside you. See 153 below.
+- **154. The Forge: what the sun's shadows cost** (about five minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d): it runs by
+  itself. See 154 below.
+- **158. The Forge: into what you just built** (three minutes; live since 2026-12-25, Forge 5cea74ab): Explore puts you in front of what you
+  built last, a stroke may begin just beside the map, and small strokes on much-shaped ground. See 158 below.
+- **159. The Forge: the question before a world is taken down** (one minute; live since 2026-12-25, Forge c2568769): read it in VR and end
+  on **Keep it**. See 159 below.
+- **163. The Forge: where your world is kept, and the newest one offered** (three minutes; live since 2026-12-25, Forge 709cf9ad): save on the
+  computer, open the Forge on the Quest, and read the line on your wrist. See 163 below.
+- **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
+  search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
@@ -121,7 +147,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   deployed): see 78 below.
 - **79. The menu lying along your arm** (five minutes; live since kit 0.153.0): your drawings and "aligned
   with the arm. Not angled to the face" of 2026-12-11. See 79 below.
-- **80. A new build while you stand in VR** (ten minutes; served from your own computer): part 1 of building from
+- **80. A new build while you stand in VR** (two minutes for the short way, no computer needed): part 1 of building from
   inside a world. Whether a reload in BitBrowser brings you back into VR, where you stood. See 80 below.
 - **81. Phone sign-in back into VR, and tabs in VR** (eight minutes; build bitbrowser-signin-vr-2026-12-11 with kit
   0.153.0, live): the fixes for this afternoon's failed sign-in. See 81 below.
@@ -1676,6 +1702,17 @@ Try it in the Quest's own browser or BitBrowser, in VR, in the Gallery:
 
 ## 80. A new build while you stand in VR (ten minutes; served from your own computer, 2026-12-11)
 
+**The short way first (two minutes, no computer, 2026-12-25).** It answers the question that decides whether an agent can
+change one of our websites' worlds while you stand in it. In BitBrowser, in VR:
+
+1. Go into any of our worlds through a door, for example The Gallery. Walk a few steps and turn to something you'll know again.
+2. Open the menu, **Help**, press **Refresh World**, then **Refresh now**. (It says "This leaves VR". That may be wrong in
+   BitBrowser, and is what we want to know.)
+
+- Say: did you come back into VR with no press? Were you where you stood, at the same height, facing the same way?
+
+The long way below also tries a new build arriving. It's only worth doing if the short way brought you back.
+
 **Why:** your ask of 2026-12-11, to "walk around in a world while we are building in it" with "my position and head
 height carried over after the changes and a refresh". Your laptop's server now tells a world each time it is built
 again, and a reload puts you back where you stood, facing the same way, at the same height (NSWP 1561, 1562). BitBrowser
@@ -2364,7 +2401,7 @@ part stands alone; do the ones you have time for and say which you skipped.
 **Say:** for each part, whether it worked, and the exact words of any message you didn't expect. Photos of the picker
 in Grid and Large help.
 
-## 113. Setting the Forge's Quest target (the speed test is done; the sculpting test in BitBrowser, live since 2026-12-23)
+## 113. Setting the Forge's Quest target (the speed test is done; the sculpting test in BitBrowser, with a crowded map since 2026-12-25)
 
 **Why:** you asked for a laptop target that puts the Quest near 72 frames a second. These runs are the Quest's half.
 
@@ -2385,7 +2422,8 @@ What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitb
 **Part A is done in BitBrowser too, on 2026-12-23.** You want tests in BitBrowser only ("Only BitBrowser"), so nothing more is asked in
 the Quest's own browser. **Still wanted: part B, in BitBrowser.** You wrote on 2026-12-23: "I could not complete the lantern terrain
 sculpt test because i could not tell in the test how large the brush size is and i did not see any changes happening to the
-landacapes terrain at any size." The test is new since then, live in Forge eb8cd487. Both parts send their result by themselves.
+landacapes terrain at any size." The test is new since then, and since Forge 3da55e8d a second, crowded map follows. Both parts send their
+result by themselves, if sharing is on.
 
 **A. Bellwater (about four minutes; done)**
 
@@ -2398,18 +2436,24 @@ What it sends: the build, the headset, the refresh rate, and for each view the f
 form also the browser with its version, and the day. No name, key or position. BitPulse keeps it for 167 hours; as with
 any website, the server sees your internet address.
 
-**B. Sculpting (about four minutes, in BitBrowser)**
+**B. Sculpting (about six minutes, a guess, in BitBrowser)**
 
-1. On your wrist choose **My Worlds → Performance tests → Sculpting · Lantern Tarn**. The map opens, and a line says what to do.
-2. **Close up:** hold the trigger and draw three lines on the ground, each about a hand long.
+Before it: take the Quest off the charger, close BitBrowser completely and open it again.
+
+1. On your wrist choose **My Worlds → Performance tests → Sculpting · Lantern Tarn and a crowded map**. The first map opens, and a line says
+   what to do.
+2. **Close up:** point at the map first, then hold the trigger and draw. Three lines on the ground, each about a hand long. A press beside
+   the map draws nothing.
    - **Right:** it says how large the brush is, a green light follows the ground you raised, and it counts your lines.
    - **Wrong:** nothing rises, no light, or the count stays where it is.
 3. **The whole map:** it goes there by itself, with a wider brush. Draw three lines again.
-4. It asks how the ground followed your hand: **instant**, **a beat behind** or **laggy**. Press one.
+4. **The crowded map** opens by itself: three lines each at three places. If one map is enough, press **Stop here** on your wrist: what
+   you've drawn counts.
+5. It asks how the ground followed your hand: **instant**, **a beat behind** or **laggy**. Press one.
    - **Right:** it says that it's done and that the result was sent.
 
 **Say:** your one word, because the result doesn't hold it yet; whether each step was clear; whether the green light was easy to
-see and stayed with your hand; and whether anything stuttered, went grey or reloaded.
+see and stayed with your hand; whether the crowded map felt slower than the first; and whether anything stuttered, went grey or reloaded.
 
 ## 114. The Agents menu in VR (ten minutes; live since 2026-12-21, BitPortal 3042d5e on kit 0.171.0)
 
@@ -2612,7 +2656,7 @@ Press **Join room** once more if you want to be with others again.
 
 You asked why BitAgents only works in your room. In BitBrowser it now opens in every world on the new kit.
 
-1. Go to the Grove in VR. Open the menu, then **Travel**, then **BitAgents**. The row no longer says "opens in your room".
+1. Go to the Grove in VR. Open the menu, then **BitAgents**, right beside **Travel**, then **Open BitAgents**. (Up to kit 0.183.0 it is a row under **Travel**.)
 2. Your agents open over the Grove. Write one line to an agent and send it.
 3. Close the window.
 
@@ -2845,6 +2889,22 @@ refused as too large: "this is a problem we need to permanently fix". Not tried 
 
 **Say:** what stood there if a save didn't end with "Saved to your account", and whether it's clear which wall is chosen.
 
+## 147. The Forge: say a comment, and send it to an agent (four minutes; live since 2026-12-24, Forge d290ada8)
+
+You asked on 23 December: "i want to send spacial comments from forge or any bitportal world directly to an agents chat like this one."
+The steps are in point 5m of [the short list](owner-checklist.md). Tried with a made-up headset and made-up speech, not on a Quest.
+
+- **Right:** one hold of A or X makes the comment, with the pin where you pointed and your words in it. Your wrist shows the words.
+- **Sending, right:** the Forge says "Waiting in BitAgents. Open it to send." In BitAgents a card shows all that would go. Nothing goes to
+  an agent before your press on **Send here**.
+- **Two ways to send:** B right after making it, or the row **Send to an agent** on your wrist, on a computer and on a phone too. That one
+  also sends a comment you made earlier.
+- **It keeps your view:** where you stood, which way you looked, and the drawing go along, so the agent knows what you were looking at. No picture goes along.
+- **The first time,** your sign-in may ask once whether the Forge may use your messages. Say yes there, then press send again.
+- **In our other worlds** it is under **Travel → Comment to an agent**: check 143.
+
+**Say:** whether it understood you, whether the pin stood where you pointed, and what the Forge said if a comment didn't go.
+
 ## 144. The Forge: older versions make room (three minutes; live since 2026-12-24, Forge 0e7d1bb2)
 
 The steps are in point 5l of [the short list](owner-checklist.md). It is the lasting mend for "this is a problem we need to permanently
@@ -2860,10 +2920,15 @@ fix" (23 December). Not tried on a Quest.
   a moment with sky but no ground?
 - **Also since 87d6087f:** aim just beside a tool, a tab or a setting in the Forge's menu and press: it should count. Do the same beside
   **Save** or **Delete**: that should do nothing. Only a press right on those counts.
+- **Since Forge 4709f68d:** a world you deleted can be brought back for 30 days, and **Deleted worlds** says how many are left. Those you
+  deleted before have 30 days from the first time you open that list.
 
-**Say:** whether a number surprises you, and whether 5 newest and 5 earlier days feel like enough.
+- **Since Forge 5cea74ab:** your yes counts for the size BitRelay had when you gave it. If BitRelay gives you less room later, nothing more goes
+  for lack of room until you've been asked.
 
-## 145. The guide's answers light up under your hand (one minute; once the next kit release is live)
+**Say:** whether a number surprises you, and whether the versions that stay feel like enough.
+
+## 145. The guide's answers light up under your hand (one minute; live since 2026-12-24, kit 0.181.0)
 
 You said on 23 December: "still in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I still need
 to hunt around for buttons." The menus light up since kit 0.179.0. This does the same for the answers when you talk to somebody. BitPortal's list of doors gets
@@ -2878,7 +2943,7 @@ it after that, with BitPortal's own next release. Tried only on a computer so fa
 
 **Say:** whether you still had to look for a button anywhere, and where.
 
-## 146. A door opens right after you arrive (one minute; once the next kit release is live)
+## 146. A door opens right after you arrive (one minute; live since 2026-12-24, kit 0.181.0)
 
 For some seconds after you arrive, a line says "You are in the room." and ends in **More**. It hung in front of a near door, and a press
 meant for the door opened the rest of that line instead. Found in the made-up headset on 24 December, not tried on a Quest.
@@ -2891,3 +2956,175 @@ meant for the door opened the rest of that line instead. Found in the made-up he
    - **Right:** the rest of the words comes up in place.
 
 **Say:** whether More was easy to hit, and whether anything else in front of you ever took a press meant for a door.
+
+## 143. A comment from a world to your agents (three minutes; live in our worlds since 2026-12-24, kit 0.181.0)
+
+You wrote on 23 December: "i want to send spacial comments from forge or any bitportal world directly to an agents chat like this one."
+It has been tried with your account in a browser on a computer, and in a made-up headset, not on a Quest.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset, signed in, go to the Gallery, and enter VR.
+
+1. Open the menu, then **Travel**, then **Comment to an agent**. Point at a sculpture and pull the trigger; or hold it and draw.
+   - **Right:** a pin or a line stands where you pointed. The world itself hears none of these presses.
+2. Press **Done**, say or type a few words, and press **Send to an agent**.
+   - **Right:** a line says that it waits in BitAgents.
+3. Open BitAgents and the chat it is meant for.
+   - **Right:** the comment is there with **Send here**, **Not now** and **Remove**. Nothing goes to the agent before you press Send here.
+
+**Say:** whether pointing and drawing felt exact, and whether anything took one press too many.
+
+## 148. Typing is part of the menu (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6)
+
+You wrote on 23 December: "bitportal needs an integrated keyboard withreliable voice dictation built right into kit. this one in world
+space sucks", and "it should look like and intigrate with the bitportal menus." Not tried on a Quest.
+
+1. In the Forge, open the menu on your wrist, go to **Wavlake** and press the search field. **Right:** the menu comes to the front,
+   faces you, and has the keys as its lower part. There is no second keyboard anywhere.
+2. Type a song's name with both hands, quickly. **Right:** you get the letters you meant, and each hand's key lights up.
+3. Walk and turn with the stick while the keys are up. **Right:** the menu comes with you.
+4. Press **Speak**, say the name of a song, press Speak again. **Right:** the words come at the cursor. In a room, it says that the room
+   can't hear you now, and the others hear you again as soon as you stop.
+5. Press **Search**. **Right:** you can read what was found, and with your arm up the menu is on it again.
+
+**Say:** whether the keys are the right size and at the right distance, whether a letter ever came out wrong, and whether Speak got
+your words right.
+
+## 152. The stars keep moving between two worlds (three minutes; once the next kit release is live)
+
+You wrote on 24 December: "there's like a pause and a glitch where it just kind of goes dark for a second and the hyperspace
+animation does not continue to play". This is the kit's half: the world you leave and the world you arrive at. What BitBrowser shows
+between the two is its own next step, so a short change there is still expected. Not tried on a Quest.
+
+1. In BitBrowser, in VR, walk through a door to another world. **Right:** the stars close round you and keep moving until the page
+   changes. They no longer stand still.
+2. Watch the first moment of the new world. **Right:** the same stars, not a plain dark blue room. They can still stop for a moment
+   while the page is busy building its world. We know that; count how long.
+   "Arriving at …" stands under the middle of them, where the card with the world's name stood as you left, and is easy to read.
+3. Go through four more doors, two of them back to worlds you have just been in.
+
+**Say:** how long the stars stood still at most, and in which world; whether the pace feels gentle or too fast; and whether
+any of it made you feel unwell.
+
+## 155. The stars while a world is being built (two minutes; once the kit release after 0.183.0 is live)
+
+You saw the picture stand still at the door. Part of it was the new world being built in one go, about a second. It is now built in
+small pieces, and the stars get a picture in between. In a made-up headset the longest stop fell from 0.7 and 0.9 seconds to 0.15. Not
+tried on a Quest.
+
+1. In BitBrowser, in VR, walk through a door to the **Grove**. **Right:** the stars keep moving until the Grove stands there. A tiny
+   stutter is expected; a stop you could count isn't.
+2. Go on to the **Cathedral**, our heaviest world. **Right:** the same.
+3. As the Cathedral appears, turn your head at once. **Right:** the picture follows you.
+
+**Say:** in which world the stars stopped, if they did, and whether it was before or after the world showed.
+
+## 149. The Forge: the bunker, with its own materials (two minutes; live since 2026-12-24, Forge 5fb8172a)
+
+One wall can now have a material of its own, with splits, hairline cracks and settling marks, and a way in can be wider. The Forge
+opens such worlds now; the tools to make them come one release later. The first of them needs two new drawing programs, and a headset
+may stop for a moment while it makes them. A made-up headset can't show that.
+
+1. In the headset, open `forge.bitblocks.network/?example=bunker` and walk in.
+2. Does the picture stand still for a moment as the first cracked or stained wall comes into view? About how long?
+3. Look at the concrete, steel and wood from close up, and into the darkest corner. What looks wrong?
+
+## 150. The Forge: a pond, a cave's floor and a dark wood (five minutes; live since 2026-12-24, Forge 5c6571a6)
+
+Three things you asked for on 24 December. Nobody has tried them on a Quest yet.
+
+1. Open a world of yours in the editor, choose **Water**, then **Pond**. Draw around the place where the water should be and let go; the
+   ends needn't meet. **Right:** the shape fills with still, fresh water, green to brown, not the sea's blue. One Undo takes it away.
+2. Walk into a cave and use **Smooth** on its floor. **Right:** only the floor gets smoother. The ceiling and the hill above stay as they are.
+   On walls and ceilings Smooth does nothing for now, and says so.
+3. Open `forge.bitblocks.network/?example=palmbay640` and walk into the jungle. **Right:** it gets darker the deeper you go, and leaves in the
+   shade no longer glow. At the edge and in a clearing it is as light as before.
+
+**Say:** whether the pond's shape was the one you drew, whether anything in the cave moved that you didn't touch, and whether the wood is now
+dark enough, or too dark to see where you go.
+
+## 151. A comment from the Forge straight to an agent (four minutes; live since 2026-12-25, Forge 3da55e8d)
+
+You asked: "Should i not be able to select the session i want to send it to?", and "The comment should not need browsers to be
+logged in." Now the comment goes straight to the chat you choose, with no agents page open. It has been tried with a made-up BitLogin, not
+with a real computer and not on a Quest. The orchestrator sends you the words to write.
+
+**At a desk first,** where BitLogin's question is easiest:
+
+1. Open the Forge, signed in, and press **Comments**. Click a spot on the ground, write the comment and press Enter.
+2. Press **Send to an agent**. BitLogin asks you once if the Forge may do this.
+3. The button then reads **Send to: …** with a session's name, or **Choose who gets it**. Choose the session, there or under **Another agent**,
+   and press **Send to: …**.
+   - **Right:** a line says "On its way to …", then "Sent to …" or "Waiting its turn in …". In that chat the comment stands once.
+   - **Wrong:** any other sentence. Say its words, and don't press again.
+
+**Then in VR:**
+
+1. Choose **Comments** on your wrist, point at a spot, hold **A**, say the comment and let go.
+2. A line says who **B** sends it to. If that's the right session, press **B**; if not, choose another on your wrist under **Another agent**.
+   - If it says to allow the Forge on your phone: do that in BitLogin under **Sites you allowed**, then press again. Nothing went before.
+   - **Right:** the same as at the desk, and you stay in VR.
+
+**Say:** whether you could read the session's name without leaning in, whether **B** did what the line said, and how long it took to the chat.
+
+## 153. The Forge: watch a house go up (about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d)
+
+**Why:** you want agents to build in the world you are standing in. This shows whether the Quest holds its picture while that happens. No agent
+builds yet: the page does it by itself, in Bellwater, and never in a world of yours. Not tried on a Quest.
+
+1. Off the charger; close BitBrowser completely and open it again. In the Forge, press **VR**.
+2. On your wrist: **My Worlds → Performance tests → Watch a house go up · Bellwater**. Press **Start**.
+3. Stand still and watch. Three times, 20 seconds with nothing and 20 with a house going up piece by piece.
+   - **Right:** each piece shows see-through first. Nothing lands within a metre of you or closes you in. At the end one line says whether the
+     picture held.
+   - **Wrong:** the picture stands still or jumps as a piece appears.
+
+**Say:** whether you felt a stutter, whatever the line says, and whether you'd like to be standing there while an agent builds.
+
+## 154. The Forge: what the sun's shadows cost (about five minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d)
+
+**Why:** you said: "Switch them on in a new test when it's ready for me to run a test on the Quest." In a headset the sun's shadows start
+switched off, because nobody knows yet what they cost there.
+
+1. Off the charger; close BitBrowser completely and open it again. In the Forge, press **VR**.
+2. On your wrist: **My Worlds → Performance tests → Sun shadows · BitBrowser only**.
+3. Look around if you like, and press nothing. It visits three places by itself and switches the shadows on and off. You see them best in
+   the last one, where the sky is clear. Your own setting comes back afterwards.
+   - **Right:** at the end it says what the shadows cost at each place.
+
+**Say:** whether you like how they look, and whether you felt a jump when they came on.
+
+## 158. The Forge: into what you just built (three minutes; live since 2026-12-25, Forge 5cea74ab)
+
+The steps are in point 5s of [the short list](owner-checklist.md). Tried in a made-up headset, never on a Quest.
+
+- **Explore, right:** you stand a few steps back from what you built last, facing it, on free ground. The turn happens while the picture is dark.
+- **A stroke beside the map, right:** the line begins where the ray first reaches the map, if you're still holding the trigger. A press that
+  crosses a menu on its way begins nothing.
+- **Small strokes, right:** the first one in a new place may take a little longer, and every one after it follows your hand. That was measured on
+  a laptop only.
+
+**Say:** whether the dark moment feels too long, and whether you ever stood with your face to a wall.
+
+## 159. The Forge: the question before a world is taken down (one minute; live since 2026-12-25, Forge c2568769)
+
+The steps are in point 5t of [the short list](owner-checklist.md). Tried in a made-up headset, never on a Quest. It ends on **Keep it**, so
+nothing is taken down and BitLogin isn't asked.
+
+- **Right:** the question stands above its two answers, with **Keep it** last. After it the world is as it was, and still public.
+- With no published world in the list there is no **Take it down…**, and nothing to check.
+
+**Say:** whether any word made you unsure what would happen.
+
+## 163. The Forge: where your world is kept, and the newest one offered (three minutes; live since 2026-12-25, Forge 709cf9ad)
+
+The steps are in point 5u of [the short list](owner-checklist.md). Tried in a made-up headset, never on a Quest.
+
+- **The offer, right:** the empty map says **Go on with** and the name of the world you saved last, wherever you saved it, with "on another
+  device" under it. Over a slow connection it may offer this device's own world first, and say once that the other one is newer.
+- **The line, right:** "In your account" once a save is there. After a change it says up to when your account has it. "Only in this browser"
+  stands there while you aren't signed in.
+- **Shaping (Forge e66c95d5, live since 2026-12-25):** beside a cave, water or a building the ground should follow the small brush like out in the
+  open. The first touch at a place may still take a moment. That was measured on a computer only.
+
+**Say:** whether the line ever said something that wasn't so, and whether shaping still feels slow, near a cave, water or a building, or
+out on open ground.

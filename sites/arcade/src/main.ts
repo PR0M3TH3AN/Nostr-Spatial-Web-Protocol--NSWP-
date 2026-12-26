@@ -75,7 +75,10 @@ void startWorld({
     // A time on the board is counted in thousandths of a second.
     onBoard = (seconds) => void kit.scores?.record("lantern-run", Math.round(seconds * 1000));
     if (fastest) onBoard(fastest);
-    const counts = countLevel(kit, "arcade");
+    const counts = countLevel(kit, "arcade", [
+      // The nearest lantern, straight ahead, as far as it drifts.
+      { at: [FIELD[0], FIELD[1] + 7.4], half: 2, low: 0.4, high: 2.1 },
+    ]);
     const field = kit.builder;
     const [fx, fz] = FIELD;
     // The edge of the field: a line of light, and a pylon every thirty degrees.

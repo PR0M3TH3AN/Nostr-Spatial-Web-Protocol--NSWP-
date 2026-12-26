@@ -91,7 +91,7 @@ It prints the public key: 64 letters and digits. You need it below.
       "airlock": "https://portal.bitblocks.network/go/"
     }
   },
-  "relays": ["wss://nos.lol", "wss://relay.primal.net"]
+  "relays": ["wss://relay.bitblocks.network", "wss://nos.lol", "wss://relay.primal.net"]
 }
 ```
 
@@ -104,8 +104,15 @@ list you at all.
 ```bash
 nswp sign-world world.json --key-file ~/.config/nswp/my-site.key --out announcement.json
 nswp validate announcement.json
-nswp publish announcement.json --relays wss://nos.lol,wss://relay.primal.net
+nswp publish announcement.json
 ```
+
+`sign-world` stops at a name written slightly wrong, such as `acces` for
+`access`, and says which was meant. It passes over names it doesn't know at
+all, since `world.json` may hold your site's own.
+
+It sends to the usual relays, BitRelay (`wss://relay.bitblocks.network`) first, or to those you name with `--relays`.
+At the end it says how many took it and which didn't. On one relay alone your place is hard to find: publish it again.
 
 Publishing is public and can't be taken back, so deploy the manifest first and
 publish last.
@@ -330,11 +337,31 @@ One thing more, which is your host's to do and not your interface's:
 `Cache-Control: no-cache`, so a browser asks before it uses a copy it kept
 ([NSWP-09](../protocol/09-what-a-world-owes.md), "They always get the
 latest"). Without it a visitor can be in last week's version of your world
-and never know. A file with a hash in its name may be kept for good.
+and never know. A file with a hash in its name may be kept for good, but
+see first what your host sends with "not found": where it sends the same
+rule, a visitor who once met a missing file stays without it, reload or not.
+What makes a world start sooner is naming its code files in its page, so that
+a browser asks for them together: `<link rel="modulepreload" href="…">` for
+each, before your module script. With esbuild, `loadedAtStart` and
+`preloadCode` of `@nswp/core` do that, as our own worlds' build does.
 `nswp check https://your.site/` says which you are sending. Don't clear a
 visitor's storage to make an update take: nothing in it is yours. A page
 that is already open is the kit's to deal with: it notices the update and
 offers the latest, or loads it when the visitor comes back to the tab.
+
+**Keep files for good by name, never by folder.** A rule such as "everything
+under `/chunks/` is `immutable`" is sent with "not found" too, and a visitor
+who once met a missing file is then without it for as long as the rule says,
+also after a reload. Name the files that are in your build. `keptForGood` of
+`@nswp/core` gives the paths for Vercel's rules, only of files with a hash in
+their name; everything else stays `no-cache`:
+
+```js
+const kept = keptForGood("chunks", readdirSync("dist/chunks"))
+  .map((source) => ({ source, headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] }));
+```
+
+Put them after your `no-cache` rule: of two that fit, Vercel uses the later.
 
 If you would rather not draw the list yourself, the SDK's controls kit draws
 it, and can shrink to one small mark in a corner while your own interface has

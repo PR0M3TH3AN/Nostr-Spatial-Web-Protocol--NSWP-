@@ -99,6 +99,9 @@ function commentClient(): string {
   return clientBelieved(origin) ? origin : "";
 }
 
+/** Whether a comment made here goes up to the client this world is shown in, which has the say on who gets it. */
+export const commentGoesUp = (): boolean => !!commentClient();
+
 /** Hand it to the page above, and to no other site that might stand there by now. Null where it said nothing in time. */
 function commentUp(comment: SpatialComment, origin: string): Promise<ReturnType<typeof readCommentAnswer>> {
   return new Promise((ok) => {

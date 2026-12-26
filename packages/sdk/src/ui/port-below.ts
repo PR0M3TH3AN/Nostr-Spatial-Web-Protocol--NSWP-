@@ -133,6 +133,9 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     // In a tab the menu has its own name for, a world's rows carry the world's name, and stand below the menu's own.
     const whose = world.title || from.address;
     const there = sections.find((s) => s.id === said.id);
+    // Their agents are shown once. Only a page of this client's own says such a tab (core leaves any other's out), for the
+    // headset, where it draws its own menu; under this one the client's own stands, whole and alone.
+    if (there && said.id === "agents") continue;
     // A row a world of an older kit still describes that is the visitor's own, and so this client's: it is drawn once,
     // the client's (`KEPT_ABOVE`).
     const rows = there ? said.rows.filter((row) => !(KEPT_ABOVE.includes(row.id) && there.items.some((i) => i.id === row.id))) : said.rows;

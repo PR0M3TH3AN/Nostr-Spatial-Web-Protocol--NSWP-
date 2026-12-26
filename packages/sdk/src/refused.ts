@@ -19,6 +19,12 @@ export const PAYMENT_FIRST = "Finish the payment that's open first.";
 /** The same, where they have said yes and it is being paid: nothing is on their screen to finish. */
 export const PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
 
+/**
+ * What a visitor is told where they pressed Buy more often than their sign-in address takes from one site: they were
+ * never asked, so it is certain that nothing was paid.
+ */
+export const BUY_TOO_OFTEN = "Not paid. Your sats are still yours. Try again in a little while.";
+
 let onDevice = false;
 let askedToWait = false;
 let openWords = "";

@@ -4,8 +4,9 @@ A small Cloudflare Worker that hands a room's visitors short-lived TURN credenti
 can't reach each other directly still meet. The kit asks it once per room per visit (`iceFrom`), waits at most 3
 seconds, and uses STUN alone where it doesn't answer.
 
-- `GET /` answers `{ iceServers, ttl }`, to pages of bitportal.network and bitblocks.network only (each site and
-  any of its own, such as `grove.bitportal.network`).
+- `GET /` answers `{ iceServers, ttl }`, to pages of bitportal.network and bitblocks.network (each site and any of
+  its own, such as `grove.bitportal.network`) and of combatrig.net (exactly `https://combatrig.net` and
+  `https://www.combatrig.net`). Any other page is refused.
 - Credentials last **1 hour**. The kit asks again before they run out.
 - URLs on port 53 are left out, because browsers block that port.
 - Each address may ask **10 times a minute**.
@@ -31,6 +32,29 @@ visitor (https://developers.cloudflare.com/realtime/turn/).
 "bitportal.network is the main one going forward"). Nothing changes on the Worker until it is deployed again, which
 is the owner's, under his Cloudflare login; the secrets stay as they are. From this folder: `npx wrangler deploy`,
 then the two `curl` checks under "Then deploy it" below (one origin of each name).
+
+**combatrig.net, 2026-12-24:** COMBATRIG's pages are answered too, at its two addresses and no other name under
+combatrig.net. They share the 800 GB stop with every other site here. Live only once the Worker is deployed again (next).
+
+## To put a change live, and the way back
+
+Merging changes nothing on the Worker: it is deployed by hand, from a clean checkout of main, under the owner's
+Cloudflare login. The secrets stay as they are. From this folder, note the version that is live first:
+
+```bash
+npx wrangler deployments list
+```
+
+```bash
+npx wrangler deploy
+```
+
+Then check each site's name with the `curl` lines under "Then deploy it" below. **The way back** is the version noted
+before, which takes effect at once and needs no build:
+
+```bash
+npx wrangler rollback <version-id>
+```
 
 ## What the owner does, once
 
@@ -73,8 +97,8 @@ Then deploy it:
 npx wrangler deploy
 ```
 
-Check that it answers. Your browser gets `{ "iceServers": [...], "ttl": 3600 }` from a bitportal.network or
-bitblocks.network page, and anything else is refused:
+Check that it answers. A page of bitportal.network, bitblocks.network or combatrig.net gets
+`{ "iceServers": [...], "ttl": 3600 }`, and anything else is refused:
 
 ```bash
 curl -s -H "Origin: https://bitportal.network" https://bitblocks-ice.<your-subdomain>.workers.dev/
@@ -82,6 +106,14 @@ curl -s -H "Origin: https://bitportal.network" https://bitblocks-ice.<your-subdo
 
 ```bash
 curl -s -H "Origin: https://bitblocks.network" https://bitblocks-ice.<your-subdomain>.workers.dev/
+```
+
+```bash
+curl -s -H "Origin: https://combatrig.net" https://bitblocks-ice.<your-subdomain>.workers.dev/
+```
+
+```bash
+curl -s -H "Origin: https://www.combatrig.net" https://bitblocks-ice.<your-subdomain>.workers.dev/
 ```
 
 Then tell the orchestrator its address. It goes in the kit's `ICE_FROM`, and then into a release.

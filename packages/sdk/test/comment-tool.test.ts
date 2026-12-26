@@ -6,16 +6,20 @@
  */
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readSpatialComment, type SpatialComment } from "@nswp/core";
+import { readSpatialComment, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
 import { COMMENT_BOOK, createCommentBook, newCommentId } from "../src/comment-book.js";
 import { COMMENT_COLOURS, commentPinHead, createCommentInk } from "../src/comment-ink.js";
 import { createCommentReach } from "../src/comment-reach.js";
-import { commentButtonBoxes, createCommentCard } from "../src/comment-sheet.js";
-import { addCommentTool, COMMENT_TOOL_WORDS, type CommentTool, type CommentToolOptions } from "../src/comment-tool.js";
+import { COMMENT_BOARD, commentButtonBoxes, createCommentBoard, createCommentCard } from "../src/comment-sheet.js";
+import { addCommentTool, COMMENT_TOOL, COMMENT_TOOL_WORDS, type CommentTool, type CommentToolOptions } from "../src/comment-tool.js";
+import { commentStandingSaid, createCommentChoice, COMMENT_CHOICE, COMMENT_CHOICE_SAYS } from "../src/comment-choice.js";
 import type { CommentWords } from "../src/comment-words.js";
+import type { CommentSessionNo, CommentSessionsLine } from "../src/signer.js";
+import { createKeyboard } from "../src/keyboard.js";
 import { kitFront } from "../src/kit-boards.js";
 import { clientFreesMouse } from "../src/mouse-free.js";
 import type { CommentSent } from "../src/spatial-comment.js";
+import type { Voice } from "../src/speech.js";
 import { createControls, type Controls } from "../src/ui/model.js";
 import { viewCovers } from "../src/view-covers.js";
 
@@ -39,9 +43,12 @@ const shelf = (full = false) => {
   const kept = new Map<string, string>();
   return {
     kept,
+    fill(on: boolean) {
+      full = on;
+    },
     getItem: (k: string) => kept.get(k) ?? null,
     setItem: (k: string, v: string) => {
-      if (full) throw new Error("QuotaExceededError");
+      if (full) throw Object.assign(new Error("no room"), { name: "QuotaExceededError" });
       kept.set(k, v);
     },
     removeItem: (k: string) => void kept.delete(k),
@@ -78,9 +85,12 @@ describe("the comments that wait in a browser", () => {
 
   it("stay for the visit where the browser won't keep them, and what another tab wrote isn't lost", () => {
     const book = createCommentBook("/a", shelf(true));
-    expect(book.put(comment())).toBe("not-kept");
+    expect([book.room(), book.put(comment())]).toEqual(["no-room", "no-room"]);
     expect(book.list).toHaveLength(1);
+    const none = createCommentBook("/a", null);
+    expect([none.room(), none.put(comment())]).toEqual(["not-kept", "not-kept"]);
     const store = shelf();
+    expect([createCommentBook("/a", store).room(), store.kept.size]).toEqual(["kept", 0]);
     const [one, two] = [createCommentBook("/a", store), createCommentBook("/a", store)];
     one.put(comment());
     two.put(comment());
@@ -389,6 +399,7 @@ describe("on the page", () => {
     expect(sends).toHaveLength(0); // a spot alone says nothing
     t.press("say");
     t.press(`ink:${COMMENT_COLOURS[1]!.hex}`);
+    vi.advanceTimersByTime(600);
     t.press("send");
     await vi.waitFor(() => expect(t.state.stage).toBe("off"));
     expect(sends).toHaveLength(1);
@@ -421,6 +432,7 @@ describe("on the page", () => {
     t.start();
     drag([0, 0], [0.2, 0]);
     t.press("done");
+    vi.advanceTimersByTime(600);
     t.press("send");
     await vi.waitFor(() => expect(t.state.note).toBe("Try again in a minute."));
     expect(t.state.stage).toBe("words");
@@ -457,6 +469,50 @@ describe("on the page", () => {
     next.press("away");
     expect(next.state.waiting).toHaveLength(0);
     expect(mesh()).toBeUndefined();
+  });
+
+  it("a full store is said before anything is written, Save leaves the words on the sheet, and Send needs no saving", async () => {
+    store.fill(true);
+    const heard: string[] = [];
+    vi.spyOn(controls, "say").mockImplementation((words) => void heard.push(String(words)));
+    const elements: El[] = [];
+    vi.stubGlobal("document", { ...document, createElement: () => (elements.push(new El()), elements.at(-1)) });
+    const shows = (words: string) => elements.some((e) => (e as { textContent?: string }).textContent === words);
+    const t = tool();
+    t.start();
+    expect(shows(COMMENT_TOOL_WORDS.noRoom)).toBe(true);
+    drag([0, 0]);
+    t.press("done");
+    t.press("say");
+    expect(shows(COMMENT_TOOL_WORDS.noRoom)).toBe(true);
+    t.press("save");
+    expect(t.state).toMatchObject({ stage: "words", note: COMMENT_TOOL_WORDS.noRoomSave });
+    expect(shows(COMMENT_TOOL_WORDS.noRoomSave)).toBe(true);
+    expect(t.state.hand!.text).toBe("Said aloud.");
+    expect(heard).toEqual([]);
+    vi.advanceTimersByTime(600);
+    t.press("send");
+    await vi.waitFor(() => expect(t.state.stage).toBe("off"));
+    expect(sends.map((c) => c.text)).toEqual(["Said aloud."]);
+    expect(t.state.waiting).toHaveLength(0);
+  });
+
+  it("not kept, a second Save puts it away for this visit, and one with room again is saved", () => {
+    store.fill(true);
+    const t = tool();
+    t.start();
+    drag([0, 0], [0.2, 0]);
+    const escape = () => page.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" }));
+    escape();
+    expect(t.state).toMatchObject({ stage: "words", note: COMMENT_TOOL_WORDS.noRoomSave });
+    escape();
+    expect([t.state.stage, t.state.waiting.length, store.kept.size]).toEqual(["off", 1, 0]);
+    t.start();
+    drag([0, 0], [0.2, 0]);
+    t.press("done");
+    store.fill(false);
+    t.press("save");
+    expect([t.state.stage, t.state.waiting.length, store.kept.size]).toEqual(["off", 2, 1]);
   });
 
   it("Escape puts it away and keeps what was drawn", () => {
@@ -583,6 +639,67 @@ describe("in a headset", () => {
     expect(board.visible).toBe(false);
   });
 
+  it("a key is typed as the trigger goes down, once, and Done as it is let go", async () => {
+    vi.stubGlobal("addEventListener", () => {});
+    vi.stubGlobal("removeEventListener", () => {});
+    const voice = { source: null, state: "idle", toggle() {}, warm() {}, cancel() {}, add: () => () => {}, subscribe: () => () => {} } as unknown as Voice;
+    const keys = createKeyboard({ scene, camera, voice });
+    const words: CommentWords = {
+      canSpeak: false,
+      speaking: "idle",
+      speak() {},
+      type: (ask) => keys.ask(ask),
+      get keys() {
+        return keys.open ? keys : null;
+      },
+      stop: () => keys.cancel(),
+      onChange() {},
+      dispose() {},
+    };
+    const t = tool({ words: () => words });
+    enter(t);
+    t.start();
+    step();
+    aim([0, 1.6, 0], [0, 1.6, -2]);
+    trigger("selectstart");
+    trigger("selectend");
+    t.press("done");
+    step();
+    scene.updateMatrixWorld(true);
+    const on = (id: string) => aim([0, 1.3, 0], keys.pointOf(`kb:${id}`)!.toArray() as [number, number, number]);
+    on("g");
+    step();
+    expect(trigger("selectstart")).toBe(false);
+    expect(keys.info().value).toBe("G");
+    on("b"); // the hand dips while it pulls
+    trigger("select");
+    trigger("selectend");
+    expect(keys.info().value).toBe("G");
+    on("done");
+    step();
+    trigger("selectstart");
+    expect(keys.open).toBe(true);
+    trigger("select");
+    trigger("selectend");
+    expect(keys.open).toBe(false);
+    await vi.waitFor(() => expect(t.state.hand!.text).toBe("G"));
+    expect(t.state.hand!.marks).toHaveLength(1);
+  });
+
+  it("the board's foot stays where it is as a line above it comes and goes, so no button moves", () => {
+    const board = createCommentBoard(scene, () => {});
+    const theme = controls.theme;
+    const buttons = ["send", "away"].map((id) => ({ id, label: id }));
+    const feet = ["", "One line.", "A line that is much longer than the board is wide, so that it takes a second one and then some more."].map((note) => {
+      board.show({ title: "Your comment", note, buttons }, theme);
+      const sheet = board.group.children[0]!;
+      return [sheet.position.y - sheet.scale.y / 2, sheet.scale.y] as const;
+    });
+    for (const [foot] of feet) expect(foot).toBeCloseTo(COMMENT_BOARD.foot, 6);
+    expect(feet[1]![1]).toBeGreaterThan(feet[0]![1]);
+    board.dispose();
+  });
+
   /** Which button of the words' board stands at this height, on its right. */
   const boxAt = (sheet: THREE.Mesh, y: number): string | undefined => {
     const height = (sheet.scale.y / sheet.scale.x) * 480;
@@ -608,4 +725,693 @@ describe("in a headset", () => {
 
 it("every sentence is short and plain", () => {
   for (const w of Object.values(COMMENT_TOOL_WORDS)) expect((typeof w === "function" ? w(3) : w).length).toBeLessThan(70);
+});
+
+describe("straight to a session of theirs", () => {
+  const handle = (n: number) => n.toString(16).padStart(32, "0");
+  const NOW = 1_800_000_000;
+  const list = (...sessions: [number, string, number][]): CommentSessions => ({ asOf: NOW, computers: [{ name: "Desktop", heard: NOW - 3, sessions: sessions.map(([n, name, lastUsed]) => ({ id: handle(n), name, kind: "claude" as const, state: "idle" as const, lastUsed })) }] });
+  /** A signer's line that answers as it is told, and keeps what it was sent. */
+  const lineOf = (first: CommentSessions | CommentSessionNo) => {
+    const heard = new Set<() => void>();
+    const l = {
+      got: first,
+      may: true,
+      answer: "sent" as CommentStanding["step"] | CommentSessionNo,
+      stands: new Map<string, CommentStanding["step"]>(),
+      sent: [] as [string, SpatialComment][],
+      asks: [] as string[],
+      looks: 0,
+      /** What the list's next answer waits for. */
+      wait: null as Promise<CommentSessions | CommentSessionNo> | null,
+      change: () => [...heard].forEach((fn) => fn()),
+    };
+    const line: CommentSessionsLine = {
+      sessions: async () => (l.looks++, l.wait ? l.wait : l.got),
+      allow: async () => (l.asks.push("page"), l.may),
+      send: async (to, c) => (l.sent.push([to, c]), typeof l.answer === "string" ? { id: c.id, step: l.answer } : l.answer),
+      standing: async (ids) => ids.flatMap((id) => (l.stands.has(id) ? [{ id, step: l.stands.get(id)! }] : [])),
+      onChange: (fn) => (heard.add(fn), () => void heard.delete(fn)),
+    };
+    return Object.assign(l, { line });
+  };
+  const said: string[] = [];
+  const ready = async (l: ReturnType<typeof lineOf>, more: Partial<CommentToolOptions> = {}) => {
+    said.length = 0;
+    controls.onSay((t) => said.push(t));
+    const t = tool({ line: () => l.line, ...more });
+    t.start();
+    drag([0, 0]);
+    t.press("done");
+    t.press("say");
+    await settled();
+    vi.advanceTimersByTime(600);
+    return t;
+  };
+  const settled = async () => {
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+  };
+  const button = (t: CommentTool, id: string) => t.sheet?.buttons.find((b) => b.id === id);
+
+  it("never straight to a session where the world says so: laid ready, and nothing asked of the line", async () => {
+    const l = lineOf(list([1, "Worlds", 5]));
+    const t = await ready(l, { toSession: false });
+    expect(button(t, "send")?.label).not.toMatch(/^Send to: /);
+    t.press("send");
+    await settled();
+    expect([l.looks, l.asks.length, l.sent.length, sends.length]).toEqual([0, 0, 0, 1]);
+  });
+
+  it("the button names the one used last, one press sends, and the pin goes once the session has it", async () => {
+    const l = lineOf(list([1, "Worlds", 5], [2, "Forge", 9]));
+    const t = await ready(l);
+    expect(button(t, "send")).toMatchObject({ label: "Send to: Forge", detail: "Desktop \u00b7 idle", main: true, off: false });
+    const { id } = t.state.hand!;
+    t.press("send");
+    await settled();
+    expect(l.sent.map(([to, c]) => [to, c.id, c.text])).toEqual([[handle(2), id, "Said aloud."]]);
+    expect([t.state.stage, t.state.waiting.length, sends.length]).toEqual(["off", 1, 0]);
+    expect(said.at(-1)).toBe("On its way to Forge.");
+    expect(row("comments-waiting")?.label).toBe("Comments on their way \u00b7 1");
+    l.stands.set(id, "waiting");
+    l.change();
+    await settled();
+    expect(said.at(-1)).toBe("Waiting its turn in Forge.");
+    // Read again after a reload: the pin is there, says where it stands, and offers nothing that would send it twice.
+    made.pop()!.dispose();
+    const next = tool({ line: () => l.line });
+    await settled();
+    controls.run("comments-waiting");
+    await settled();
+    expect(next.state.stage).toBe("sent");
+    expect([next.sheet!.title, next.sheet!.note, next.sheet!.buttons.map((b) => b.id)]).toEqual(["You sent: Said aloud.", "Waiting its turn in Forge.", ["unpin", "close"]]);
+    l.stands.set(id, "given");
+    l.change();
+    await settled();
+    expect([next.state.stage, next.state.waiting.length, said.at(-1)]).toEqual(["off", 0, "Sent to Forge."]);
+  });
+
+  it("another is chosen from the list, which sends nothing, nor does the second half of that press", async () => {
+    const l = lineOf(list(...Array.from({ length: 8 }, (_, i): [number, string, number] => [i + 1, `S${i + 1}`, 100 - i])));
+    const t = await ready(l);
+    t.press("choose");
+    await settled();
+    expect(t.sheet!.buttons.map((b) => b.label)).toEqual(["S1", "S2", "S3", "S4", "S5", "S6", "More (1 of 2)", "Leave it in BitAgents", "Back"]);
+    t.press("next");
+    expect(t.sheet!.buttons.slice(0, 2).map((b) => b.label)).toEqual(["S7", "S8"]);
+    t.press(`to:${handle(8)}`);
+    t.press("send");
+    await settled();
+    expect([t.state.stage, l.sent.length, button(t, "send")!.label]).toEqual(["words", 0, "Send to: S8"]);
+    vi.advanceTimersByTime(600);
+    t.press("send");
+    await settled();
+    expect(l.sent.map(([to]) => to)).toEqual([handle(8)]);
+  });
+
+  it("the name on the button never changes by itself, and a session that is gone leaves none chosen", async () => {
+    const l = lineOf(list([1, "Forge", 9], [2, "Worlds", 5]));
+    const t = await ready(l);
+    l.got = list([1, "Forge", 9], [2, "Worlds", 50]);
+    l.change();
+    await settled();
+    expect(button(t, "send")!.label).toBe("Send to: Forge");
+    l.got = list([2, "Worlds", 50]);
+    l.change();
+    await settled();
+    expect(button(t, "send")).toBeUndefined();
+    expect(button(t, "pick")).toMatchObject({ label: "Choose who gets it", main: true });
+  });
+
+  it("a computer that is off is said to be, and the comment waits for it", async () => {
+    const off = list([1, "Forge", 9]);
+    off.computers[0]!.heard = NOW - 3 * 3600;
+    const l = lineOf(off);
+    const t = await ready(l);
+    expect(button(t, "send")!.detail).toBe("Desktop \u00b7 last heard 3 hours ago");
+    t.press("send");
+    await settled();
+    expect(said.at(-1)).toBe("Your computer is off. It gets there when it's back on.");
+    expect(t.state.waiting).toHaveLength(1);
+  });
+
+  it("no word from a computer that is on is said after a while, once", async () => {
+    const l = lineOf(list([1, "Forge", 9]));
+    const t = await ready(l);
+    t.press("send");
+    await settled();
+    vi.advanceTimersByTime(COMMENT_CHOICE.quietMs + 10);
+    expect(said.at(-1)).toBe(COMMENT_CHOICE_SAYS.quiet);
+  });
+
+  it("asks once for their yes, from the press, and then shows who gets it before anything goes", async () => {
+    const l = lineOf({ refused: "not-allowed" });
+    const t = await ready(l);
+    expect([button(t, "send")!.label, button(t, "send")!.detail, t.sheet!.note]).toEqual(["Send to an agent", COMMENT_CHOICE_SAYS.notAllowed, ""]);
+    l.may = false;
+    t.press("send");
+    await settled();
+    expect([t.sheet!.note, l.sent.length, sends.length]).toEqual([COMMENT_CHOICE_SAYS.notYes, 0, 0]);
+    l.may = true;
+    l.got = list([1, "Forge", 9]);
+    t.press("send");
+    await settled();
+    expect([button(t, "send")!.label, t.sheet!.note, l.sent.length]).toEqual(["Send to: Forge", "", 0]);
+  });
+
+  it("in a headset that shows no window, their phone is where they allow it, and leaving VR is the second way", async () => {
+    const l = lineOf({ refused: "not-allowed" });
+    const t = await ready(l, { siteName: "the Forge" });
+    l.may = false;
+    xr.isPresenting = true;
+    expect(button(t, "allow-out")).toBeUndefined();
+    t.press("send");
+    expect([t.sheet!.note, button(t, "send")!.off]).toEqual([COMMENT_CHOICE_SAYS.asking, true]);
+    await settled();
+    expect(t.sheet!.note).toBe("Allow the Forge on your phone, under Sites you allowed. Then press again.");
+    expect(button(t, "allow-out")).toMatchObject({ label: "Leave VR to allow it" });
+    expect(l.asks).toEqual([]);
+    t.press("allow-out");
+    await settled();
+    expect(l.asks).toEqual(["page"]);
+    // Allowed on the phone meanwhile: the next press finds it, and shows who gets it before anything goes.
+    l.may = true;
+    l.got = list([1, "Forge", 9]);
+    t.press("send");
+    await settled();
+    expect(l.asks).toEqual(["page"]);
+    expect([button(t, "send")!.label, button(t, "allow-out"), t.sheet!.note, l.sent.length]).toEqual(["Send to: Forge", undefined, "", 0]);
+    // Where the browser shows a window in VR, it is asked there at once.
+    vi.stubGlobal("nswp", { can: (what: string) => what === "windows" });
+    xr.isPresenting = false;
+    const m = lineOf({ refused: "not-allowed" });
+    const u = await ready(m);
+    xr.isPresenting = true;
+    u.press("send");
+    await settled();
+    expect(m.asks).toEqual(["page"]);
+    vi.unstubAllGlobals();
+  });
+
+  it("in a headset that shows no window, the phone is named only where they haven't allowed it, never where that isn't known", async () => {
+    const l = lineOf({ refused: "not-allowed" });
+    const t = await ready(l, { siteName: "the Forge" });
+    xr.isPresenting = true;
+    for (const why of ["unread", "unanswered", "slow"] as const) {
+      l.got = { refused: why };
+      t.press("send");
+      await settled();
+      expect([t.sheet!.note, button(t, "send")!.label, button(t, "send")!.off, button(t, "allow-out")]).toEqual([COMMENT_CHOICE_SAYS.unread, "Send to an agent", false, undefined]);
+    }
+    l.got = { refused: "not-allowed" };
+    t.press("send");
+    await settled();
+    expect(t.sheet!.note).toBe(COMMENT_CHOICE_SAYS.onPhone("the Forge"));
+    // Allowed there, and heard of by itself: who gets it stands there, and the line about the phone is gone.
+    l.got = list([1, "Forge", 9]);
+    l.change();
+    await settled();
+    expect([button(t, "send")!.label, button(t, "allow-out"), t.sheet!.note]).toEqual(["Send to: Forge", undefined, ""]);
+    expect([l.asks, l.sent.length]).toEqual([[], 0]);
+    xr.isPresenting = false;
+  });
+
+  it("a look on its way from before the press is no answer to it, and changes nothing once it comes", async () => {
+    for (const vr of [true, false]) {
+      const l = lineOf({ refused: "not-allowed" });
+      const t = await ready(l);
+      xr.isPresenting = vr;
+      let late = (_: CommentSessions | CommentSessionNo) => {};
+      l.wait = new Promise((done) => (late = done));
+      l.change();
+      await settled();
+      const before = l.looks;
+      l.wait = null;
+      l.got = list([1, "Forge", 9]);
+      t.press("send");
+      await settled();
+      expect(l.looks).toBe(before + 1);
+      expect([button(t, "send")!.label, t.sheet!.note]).toEqual(["Send to: Forge", ""]);
+      late({ refused: "not-allowed" });
+      await settled();
+      expect([button(t, "send")!.label, t.sheet!.note, l.sent.length]).toEqual(["Send to: Forge", "", 0]);
+      xr.isPresenting = false;
+    }
+  });
+
+  it("nothing went: the words stay, with why; nothing is known: the same comment again, by its id", async () => {
+    const l = lineOf(list([1, "Forge", 9]));
+    const t = await ready(l);
+    for (const [answer, note] of [["unreached", COMMENT_CHOICE_SAYS.unreached], [{ refused: "unanswered" }, COMMENT_CHOICE_SAYS.unanswered], [{ refused: "slow" }, COMMENT_CHOICE_SAYS.limited]] as const) {
+      l.answer = answer as typeof l.answer;
+      t.press("send");
+      await settled();
+      expect([t.state.stage, t.sheet!.note]).toEqual(["words", note]);
+    }
+    expect(new Set(l.sent.map(([, c]) => c.id)).size).toBe(1);
+    l.answer = "gone";
+    t.press("send");
+    await settled();
+    expect([t.sheet!.note, button(t, "pick")!.label]).toEqual([COMMENT_CHOICE_SAYS.gone, "Choose who gets it"]);
+  });
+
+  it("not confirmed: it goes again only at a press of theirs, as another comment", async () => {
+    const l = lineOf(list([1, "Forge", 9]));
+    l.answer = "unsure";
+    const t = await ready(l);
+    const { id } = t.state.hand!;
+    t.press("send");
+    await settled();
+    expect(said.at(-1)).toBe(COMMENT_CHOICE_SAYS.unsure);
+    controls.run("comments-waiting");
+    await settled();
+    expect([t.state.stage, button(t, "again")?.label]).toEqual(["sent", "Send again"]);
+    t.press("again");
+    await settled();
+    expect([t.state.stage, l.sent.length, t.state.hand!.id === id, t.state.waiting.length]).toEqual(["words", 1, false, 1]);
+  });
+
+  it("can still be left in BitAgents, and is where the signer offers no list", async () => {
+    const l = lineOf(list([1, "Forge", 9]));
+    const t = await ready(l);
+    t.press("choose");
+    vi.advanceTimersByTime(600);
+    t.press("leave");
+    await settled();
+    expect([sends.length, l.sent.length, t.state.stage]).toEqual([1, 0, "off"]);
+    const plain = await ready(l, { line: () => null });
+    expect(button(plain, "send")).toMatchObject({ label: "Send to an agent" });
+    expect(button(plain, "choose")).toMatchObject({ label: "Another agent", detail: "in BitAgents", off: true });
+    plain.press("send");
+    await settled();
+    expect([sends.length, l.sent.length]).toEqual([2, 0]);
+  });
+
+  it("no row moves and none grows, whatever is known, on the page and in a headset", async () => {
+    for (const vr of [false, true]) {
+      const l = lineOf(list([1, "Forge", 9], [2, "A session with quite a long name to it", 5]));
+      const t = await ready(l, { siteName: "the Forge" });
+      xr.isPresenting = vr;
+      const seen: { places: string; under: string }[] = [];
+      const look = () => {
+        const { boxes, bottom } = commentButtonBoxes(t.sheet!.buttons, 0);
+        seen.push({
+          places: JSON.stringify(boxes.map((b) => [b.x, bottom - b.y, b.w, b.h])),
+          under: JSON.stringify(boxes.map((b) => (["pick", "look-again"].includes(b.id) ? "send" : b.id === "allow-out" ? "choose" : b.id))),
+        });
+      };
+      look();
+      for (const got of [list(), { refused: "unanswered" } as const, { refused: "not-allowed" } as const, list([1, "Forge", 9]), list([2, "Worlds", 9])]) {
+        l.got = got;
+        l.change();
+        look();
+        await settled();
+        look();
+      }
+      l.may = false;
+      l.got = { refused: "not-allowed" };
+      l.change();
+      await settled();
+      vi.advanceTimersByTime(600);
+      t.press("send");
+      look();
+      await settled();
+      look();
+      expect(new Set(seen.map((s) => s.places)).size).toBe(1);
+      expect(new Set(seen.map((s) => s.under)).size).toBe(1);
+      const ids = t.sheet!.buttons.filter((b) => !b.swatch).map((b) => b.id);
+      expect(ids.slice(-4)).toEqual([vr ? "allow-out" : "choose", "save", "more", "away"]);
+      // The same with no list at all, where it goes by way of BitAgents.
+      xr.isPresenting = false;
+      const plain = await ready(l, { line: () => null });
+      xr.isPresenting = vr;
+      const { boxes, bottom } = commentButtonBoxes(plain.sheet!.buttons, 0);
+      expect(JSON.stringify(boxes.map((b) => [b.x, bottom - b.y, b.w, b.h]))).toBe(seen[0]!.places);
+      xr.isPresenting = false;
+    }
+  });
+
+  it("says that no computer was found only at their own press, on both pages of the card, and not once one is there", async () => {
+    const l = lineOf({ asOf: NOW, computers: [] });
+    const t = await ready(l);
+    const all = () => JSON.stringify(t.sheet);
+    expect(button(t, "look-again")).toMatchObject({ label: "Send to an agent", off: false });
+    expect(all()).not.toContain("No computers");
+    // News from the signer is no press of theirs.
+    l.change();
+    await settled();
+    expect(all()).not.toContain("No computers");
+    t.press("look-again");
+    await settled();
+    expect(t.sheet!.note).toBe("No computers found. If you've added one, open BitPortal once.");
+    expect(l.sent).toHaveLength(0);
+    t.press("choose");
+    await settled();
+    expect([t.sheet!.title, t.sheet!.note]).toEqual(["Who gets it?", COMMENT_CHOICE_SAYS.noComputer]);
+    t.press("back");
+    t.press("look-again");
+    await settled();
+    l.got = list([1, "Forge", 9]);
+    l.change();
+    await settled();
+    expect(all()).not.toContain("No computers");
+    expect(button(t, "send")!.label).toBe("Send to: Forge");
+  });
+
+  it("says so as well when their yes to this world was the press", async () => {
+    const l = lineOf({ refused: "not-allowed" });
+    const t = await ready(l);
+    l.got = { asOf: NOW, computers: [] };
+    t.press("send");
+    await settled();
+    await settled();
+    expect(l.asks).toEqual(["page"]);
+    expect(t.sheet!.note).toBe(COMMENT_CHOICE_SAYS.noComputer);
+  });
+
+  it("gives a card of a world's own the same sentence, at the same moment", async () => {
+    const l = lineOf({ asOf: NOW, computers: [] });
+    const c = createCommentChoice({ line: () => l.line, who: () => "a" });
+    await c.look();
+    expect([c.noComputer, c.nobody]).toEqual([true, ""]);
+    await c.look(true);
+    expect(c.nobody).toBe(COMMENT_CHOICE_SAYS.noComputer);
+    l.got = list();
+    await c.look();
+    expect([c.noComputer, c.nobody]).toEqual([false, COMMENT_CHOICE_SAYS.none]);
+    l.got = list([1, "Forge", 9]);
+    await c.look();
+    expect(c.nobody).toBe("");
+    c.dispose();
+  });
+
+  it("says of a target whether it can build, only where the list does", async () => {
+    const got = list([1, "Forge", 9], [2, "Harbour", 8], [3, "Tarn", 7]);
+    got.computers[0]!.sessions[0]!.builds = "yes";
+    got.computers[0]!.sessions[1]!.builds = "no";
+    got.computers[0]!.sessions[0]!.buildsIn = { site: "https://forge.example", name: "Harbor" };
+    const l = lineOf(got);
+    const c = createCommentChoice({ line: () => l.line, who: () => "a" });
+    await c.look();
+    expect(c.targets.map((t) => [t.name, t.builds])).toEqual([["Forge", "yes"], ["Harbour", "no"], ["Tarn", undefined]]);
+    expect(c.targets[2]).not.toHaveProperty("builds");
+    expect(c.targets.map((t) => t.buildsIn?.name)).toEqual(["Harbor", undefined, undefined]);
+    c.dispose();
+  });
+
+  describe("a new session, started for a comment", () => {
+    const withStart = (...sessions: Parameters<typeof list>) => {
+      const got = list(...sessions);
+      got.computers[0]!.starts = [{ id: handle(90), kind: "claude" }];
+      return got;
+    };
+    /** A choice whose line answers with `reply`, and says of a comment what `stands` does. */
+    const choiceOf = (l: ReturnType<typeof lineOf>) => {
+      const t = { reply: {} as Partial<CommentStanding> | CommentSessionNo, stands: null as Partial<CommentStanding> | null };
+      const line: CommentSessionsLine = {
+        ...l.line,
+        send: async (to, c) => (l.sent.push([to, c]), "refused" in t.reply ? t.reply : { id: c.id, step: "sent", ...t.reply }),
+        standing: async (ids) => (t.stands ? ids.map((id) => ({ id, step: "given" as const, ...t.stands })) : []),
+      };
+      return Object.assign(t, { c: createCommentChoice({ line: () => line, who: () => "a" }) });
+    };
+
+    it("stands apart from the sessions, is never chosen by itself, and is nowhere on the kit's own card", async () => {
+      const l = lineOf(withStart());
+      const { c } = choiceOf(l);
+      await c.look();
+      expect([c.targets, c.chosen]).toEqual([[], null]);
+      expect(c.starts).toEqual([{ id: handle(90), name: "New chat that can build", computer: "Desktop", off: false, detail: "Claude · Desktop", starts: true }]);
+      l.got = list([1, "Forge", 9]);
+      await c.look();
+      expect([c.starts, c.chosen?.name]).toEqual([[], "Forge"]);
+      const t = await ready(lineOf(withStart([1, "Forge", 9], [2, "Harbour", 8])));
+      t.press("choose");
+      await settled();
+      expect(t.sheet!.buttons.filter((b) => /New chat/.test(b.label))).toEqual([]);
+    });
+
+    it("is started by one comment: the next goes to the one it started, once that stands in the list", async () => {
+      const l = lineOf(withStart([1, "Forge", 9]));
+      const t = choiceOf(l);
+      const one = comment();
+      await t.c.look();
+      t.c.choose(handle(90));
+      expect(await t.c.send(one)).toEqual({ went: true, step: "sent", said: COMMENT_CHOICE_SAYS.starting });
+      expect(l.sent.map(([to]) => to)).toEqual([handle(90)]);
+      // Nobody is chosen meanwhile: another press can't start a second.
+      expect(t.c.chosen).toBeNull();
+      await t.c.look();
+      expect(t.c.chosen).toBeNull();
+      l.got = withStart([5, "Builds in Harbor", 10], [1, "Forge", 9]);
+      t.stands = { session: handle(5) };
+      expect(await t.c.standing([one.id])).toEqual([{ id: one.id, step: "given", session: handle(5) }]);
+      await settled();
+      expect(t.c.chosen).toMatchObject({ id: handle(5), name: "Builds in Harbor" });
+      expect(t.c.chosen).not.toHaveProperty("starts");
+    });
+
+    it("takes leave to build with the first comment, in one press", async () => {
+      const l = lineOf(withStart([1, "Forge", 9]));
+      const calls: unknown[][] = [];
+      const line = { ...l.line, send: async (...args: Parameters<CommentSessionsLine["send"]>) => (calls.push(args), { id: args[1].id, step: "sent" as const, build: true }) };
+      const c = createCommentChoice({ line: () => line, who: () => "a" });
+      await c.look();
+      c.choose(handle(90));
+      const one = comment();
+      const build = { v: 1 as const, page: "a".repeat(64), relays: ["wss://relay.example.org"], seat: "b".repeat(32), place: { x: 1, z: 2 }, world: "Bellwater", until: NOW + 60 };
+      expect(await c.send(one, build)).toEqual({ went: true, step: "sent", said: COMMENT_CHOICE_SAYS.starting, build: true });
+      expect(calls).toEqual([[handle(90), one, build]]);
+      expect(c.chosen).toBeNull();
+      c.dispose();
+    });
+
+    it("is followed by the choice itself, at each change and once a minute, until it is known or nothing was started", async () => {
+      vi.useFakeTimers();
+      try {
+        const asked: string[][] = [];
+        const l = lineOf(withStart([1, "Forge", 9]));
+        let stands: Partial<CommentStanding> = { step: "given" };
+        const line: CommentSessionsLine = { ...l.line, standing: async (ids) => (asked.push(ids), ids.map((id) => ({ id, step: "sent" as const, ...stands }))) };
+        const c = createCommentChoice({ line: () => line, who: () => "a" });
+        const start = async () => {
+          await c.look();
+          c.choose(handle(90));
+          const one = comment();
+          await c.send(one);
+          return one.id;
+        };
+        // Given, with nobody named yet: a card has no more to ask, and the choice goes on.
+        const id = await start();
+        l.change();
+        await vi.advanceTimersByTimeAsync(0);
+        expect([asked, c.chosen]).toEqual([[[id]], null]);
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs);
+        expect(asked.length).toBe(2);
+        l.got = withStart([5, "Builds in Harbor", 10], [1, "Forge", 9]);
+        stands = { step: "given", session: handle(5) };
+        l.change();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(c.chosen?.name).toBe("Builds in Harbor");
+        l.change();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * 3);
+        expect(asked.length).toBe(3);
+        // Nothing was started: nothing is left to ask about.
+        stands = { step: "late" };
+        await start();
+        l.change();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * 3);
+        expect(asked.length).toBe(4);
+        // Never told: it ends by itself. And so does a choice that is put away.
+        stands = { step: "sent" };
+        await start();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * (COMMENT_CHOICE.startAsks + 5));
+        expect(asked.length).toBe(4 + COMMENT_CHOICE.startAsks);
+        await start();
+        c.dispose();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * 3);
+        expect(asked.length).toBe(4 + COMMENT_CHOICE.startAsks);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("is asked for once, straight from the press that starts it, where the list says so; the sessions that are there go on meanwhile", async () => {
+      const asking = withStart([1, "Forge", 9]);
+      asking.computers[0]!.starts![0]!.ask = true;
+      const l = lineOf(asking);
+      const allows: unknown[][] = [];
+      let answer: CommentStanding["step"] | CommentSessionNo = { refused: "not-allowed" };
+      const line: CommentSessionsLine = {
+        ...l.line,
+        allow: async (...args) => (allows.push(args), l.may),
+        send: async (to, c) => (l.sent.push([to, c]), to === handle(1) ? { id: c.id, step: "sent" } : typeof answer === "string" ? { id: c.id, step: answer } : answer),
+      };
+      const c = createCommentChoice({ line: () => line, who: () => "a" });
+      await c.look();
+      expect([c.starts[0]!.ask, c.targets[0]!]).toEqual([true, expect.not.objectContaining({ ask: true })]);
+      c.choose(handle(90));
+      // Sent before they were asked: not allowed, and nothing else changes, nor is the list read again.
+      const { looks } = l;
+      expect(await c.send(comment())).toEqual({ went: false, step: null, said: COMMENT_CHOICE_SAYS.notAllowed, refused: "not-allowed" });
+      await settled();
+      expect([c.state, c.targets.length, c.starts.length, c.chosen?.id, l.looks]).toEqual(["ready", 1, 1, handle(90), looks]);
+      // A no leaves all as it was.
+      l.may = false;
+      expect(await c.allow({ start: true })).toBe(false);
+      expect([c.state, c.chosen?.id, c.starts[0]!.ask]).toEqual(["ready", handle(90), true]);
+      // A comment to a session that is there never asks.
+      c.choose(handle(1));
+      expect(await c.send(comment())).toMatchObject({ went: true, step: "sent" });
+      expect(allows.length).toBe(1);
+      // A yes: asked within the press, what is known stays up, and then the list is read again.
+      c.choose(handle(90));
+      l.may = true;
+      const states: string[] = [];
+      c.onChange(() => states.push(c.state));
+      const may = c.allow({ start: true });
+      expect(allows).toEqual([[{ start: true }], [{ start: true }]]);
+      l.got = withStart([1, "Forge", 9]);
+      expect(await may).toBe(true);
+      expect(new Set(states)).toEqual(new Set(["ready"]));
+      expect(c.chosen).toMatchObject({ id: handle(90), starts: true });
+      expect(c.chosen).not.toHaveProperty("ask");
+      answer = "sent";
+      expect(await c.send(comment())).toMatchObject({ went: true, said: COMMENT_CHOICE_SAYS.starting });
+      // The first yes of all is asked for as before.
+      await c.allow();
+      expect(allows.at(-1)).toEqual([]);
+      c.dispose();
+    });
+
+    it("refused though the list didn't say they are to be asked: the list is read again, and says which yes is missing", async () => {
+      const l = lineOf(withStart([1, "Forge", 9]));
+      const t = choiceOf(l);
+      await t.c.look();
+      t.c.choose(handle(90));
+      t.reply = { refused: "not-allowed" };
+      l.got = withStart([1, "Forge", 9]);
+      l.got.computers[0]!.starts![0]!.ask = true;
+      expect(await t.c.send(comment())).toMatchObject({ went: false, refused: "not-allowed" });
+      await settled();
+      expect([t.c.state, t.c.chosen?.id, t.c.chosen?.ask]).toEqual(["ready", handle(90), true]);
+      l.got = { refused: "not-allowed" };
+      await t.c.look();
+      expect([t.c.state, t.c.targets, t.c.starts]).toEqual(["ask", [], []]);
+    });
+
+    it("a reason changes nothing in what is said of a comment to a session that is there", () => {
+      const to = { name: "Forge" };
+      expect(commentStandingSaid("limited", to, false, "many")).toBe(commentStandingSaid("limited", to));
+    });
+
+    it("whoever they chose meanwhile stays", async () => {
+      const l = lineOf(withStart([1, "Forge", 9]));
+      const t = choiceOf(l);
+      const one = comment();
+      await t.c.look();
+      t.c.choose(handle(90));
+      await t.c.send(one);
+      t.c.choose(handle(1));
+      l.got = withStart([5, "Builds in Harbor", 10], [1, "Forge", 9]);
+      t.stands = { session: handle(5) };
+      await t.c.standing([one.id]);
+      await t.c.look();
+      expect(t.c.chosen!.name).toBe("Forge");
+    });
+
+    it("says what is true of one that wasn't started, and stays chosen for the same comment again", async () => {
+      const l = lineOf(withStart());
+      const t = choiceOf(l);
+      await t.c.look();
+      t.c.choose(handle(90));
+      const says = COMMENT_CHOICE_SAYS;
+      for (const [reply, words] of [[{ step: "unreached" }, says.notThere], [{ step: "late" }, says.tooLate], [{ step: "limited" }, says.noneStarted], [{ step: "limited", why: "many" }, says.manyChats], [{ step: "limited", why: "building" }, says.enoughBuild], [{ step: "limited", why: "seat" }, says.sameBuild], [{ refused: "slow" }, says.manyChats], [{ refused: "unanswered" }, says.unanswered]] as const) {
+        t.reply = reply;
+        expect(await t.c.send(comment())).toMatchObject({ went: false, said: words });
+        expect(t.c.chosen?.id).toBe(handle(90));
+      }
+      t.reply = { step: "unsure" };
+      expect(await t.c.send(comment())).toMatchObject({ went: true, said: says.startUnsure });
+    });
+  });
+
+  it("gives a session leave to build only where a world's own card hands it over, and hands its answer back", async () => {
+    const l = lineOf(list([1, "Forge", 9]));
+    const calls: unknown[][] = [];
+    let answer: CommentStanding | CommentSessionNo = { id: "a1".repeat(12), step: "sent", build: true };
+    const line = { ...l.line, send: async (...args: Parameters<CommentSessionsLine["send"]>) => (calls.push(args), answer) };
+    const card = createCommentChoice({ line: () => line, who: () => "a" });
+    await card.look();
+    const one = comment();
+    const build = { v: 1 as const, page: "a".repeat(64), relays: ["wss://relay.example.org"], seat: "b".repeat(32), place: { x: 1, z: 2 }, world: "Bellwater", until: NOW + 60 };
+    expect(await card.send(one, build)).toEqual({ went: true, step: "sent", said: "On its way to Forge.", build: true });
+    answer = { id: one.id, step: "gone", build: false };
+    expect(await card.send(one, build)).toMatchObject({ went: false, step: "gone", build: false });
+    await card.look();
+    card.choose(card.targets[0]!.id);
+    answer = { refused: "build" };
+    expect(await card.send(one, build)).toEqual({ went: false, step: null, said: COMMENT_CHOICE_SAYS.build, refused: "build" });
+    answer = { id: one.id, step: "sent" };
+    expect(await card.send(one)).not.toHaveProperty("build");
+    expect(calls.map((x) => x.slice(2))).toEqual([[build], [build], [build], []]);
+    card.dispose();
+  });
+
+  it("a press already on its way as the name arrives sends nothing", async () => {
+    const l = lineOf(list());
+    const t = await ready(l);
+    expect(button(t, "look-again")).toMatchObject({ detail: COMMENT_CHOICE_SAYS.none });
+    l.got = list([1, "Forge", 9]);
+    l.change();
+    await settled();
+    expect(button(t, "send")!.label).toBe("Send to: Forge");
+    t.press("send");
+    await settled();
+    expect(l.sent).toHaveLength(0);
+    vi.advanceTimersByTime(600);
+    t.press("send");
+    await settled();
+    expect(l.sent).toHaveLength(1);
+  });
+
+  it("a press on the world ends the offer to bring one back, and is the world's; the second half of a double press isn't one", async () => {
+    const t = await ready(lineOf(list([1, "Forge", 9])));
+    t.press("away");
+    expect(clientFreesMouse()).toBe(true);
+    pointer("pointerdown", 0.9, 0.9);
+    expect(t.state.stage).toBe("thrown");
+    vi.advanceTimersByTime(600);
+    expect(pointer("pointerdown", 0.9, 0.9)).toBe(true);
+    expect([t.state.stage, t.state.waiting.length, clientFreesMouse()]).toEqual(["off", 0, false]);
+  });
+
+  it("one thrown away comes back whole at a press, and is gone after a few seconds or by Close", async () => {
+    const l = lineOf(list([1, "Forge", 9]));
+    const t = await ready(l);
+    const one = t.state.hand!;
+    t.press("away");
+    expect([t.state.stage, t.state.waiting.length, t.sheet!.title, t.sheet!.buttons.map((b) => b.id)]).toEqual(["thrown", 0, "Thrown away.", ["bring-back", "close"]]);
+    t.press("close"); // the second half of the press that threw it away
+    expect(t.state.stage).toBe("thrown");
+    t.press("bring-back");
+    await settled();
+    expect([t.state.stage, t.state.hand, t.state.waiting.length]).toEqual(["words", one, 1]);
+    vi.advanceTimersByTime(COMMENT_TOOL.bringBack + 10); // the time of the first is over, and takes nothing with it
+    expect(t.state.stage).toBe("words");
+    t.press("away");
+    vi.advanceTimersByTime(COMMENT_TOOL.bringBack - 10);
+    expect(t.state.stage).toBe("thrown");
+    vi.advanceTimersByTime(20);
+    expect([t.state.stage, t.state.waiting.length]).toEqual(["off", 0]);
+    // Another one may be begun at once, and the time of the last doesn't end it.
+    t.start();
+    drag([0, 0]);
+    vi.advanceTimersByTime(600);
+    t.press("away");
+    t.start();
+    expect(t.state.stage).toBe("draw");
+    vi.advanceTimersByTime(COMMENT_TOOL.bringBack + 10);
+    expect(t.state.stage).toBe("draw");
+  });
 });

@@ -24,6 +24,8 @@ import { MENU_LIMITS, MENU_SHOW_KEEP_MS, menuFileKind, type MenuFileKind } from 
 import { onClientSignIn, setMenuPlace } from "../client-frame.js";
 import { plainPress } from "../means.js";
 import { placeAll, rowsKept } from "./rows-kept.js";
+import { createChatBox, readersOf } from "./chat-box.js";
+import { signerKeyNow } from "./identity.js";
 import { keysKept } from "./bar-keys.js";
 import { createBarStays, createNearing, createVrMay } from "./bar-stays.js";
 import { headsetBrowser } from "../headset-browser.js";
@@ -49,7 +51,8 @@ import { escapeDoes, escapeHeld, fullPlace, type FullPlace, fullscreenButton, le
 import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
-import { SAYS_LIFT_CARD, saysLift } from "./says-place.js";
+import { asPlace, pressedOnPage } from "./as-place.js";
+import { SAYS_LIFT_CARD, saysLift, saysOverPage } from "./says-place.js";
 /** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
 export { SAYS_LIFT_MOST } from "./says-place.js";
 
@@ -254,7 +257,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); margin: ${LOOK.says.before}px ${LOOK.rows.pad}px ${LOOK.says.after}px; }
 .sheet > .says.one { height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
-.sheet > .says .say:not(:last-child) { display: none; }
+.sheet > .says .say:not(:last-child), .says.over-page .say:not(:last-child) { display: none; }
 /* More, beside a line that has the rest of its words behind it: pressed, the rest shows in place. */
 .say-more { margin-left: .35em; padding: 0 .25em; border: 0; background: none; color: rgb(var(--accent)); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; pointer-events: auto; }
 .sheet > .says .say.opened { -webkit-line-clamp: 8; }
@@ -264,6 +267,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + 128px * var(--s)); width: min(340px, calc(100vw - 24px));
   display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
 .chat[data-state="closed"] { display: none; }
+.chat:focus { outline: none; }
 .chat [hidden] { display: none !important; }
 .chat .frame { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
 .chat[data-state="open"] .frame { pointer-events: auto; border-radius: 14px 6px 6px 14px; border-right: 2px solid rgb(var(--accent)); overflow: hidden; }
@@ -289,8 +293,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat input:focus { border-color: rgb(var(--accent)); }
 .chat form button { padding: 0 13px; border-radius: 9px; background: rgba(var(--accent), .18); border: 1px solid rgba(var(--accent), .7); }
 .chat form button:hover { background: rgb(var(--accent)); color: rgb(var(--glass)); }
-.chat .hint { margin: 0; padding: 0 12px 8px; font-size: .9em; color: rgb(var(--warn)); }
-.chat .hint:empty { display: none; }
+.chat .tells { margin: 0; padding: 0 12px 8px; font-size: .9em; color: rgb(var(--warn)); }
+.chat .tells:empty { display: none; }
 /* Three sides may be up at once: the strip slides under a finger sooner than run under the button that puts the panel away. */
 .chat header .tabs2 { flex: 1; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .chat header .tabs2::-webkit-scrollbar { display: none; }
@@ -304,7 +308,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat[data-tab="feed"] form { order: 1; border-top: 0; flex-wrap: wrap; }
 .chat[data-tab="feed"] form input { flex: 1 1 100%; min-height: 38px; }
 .chat[data-tab="feed"] form button { margin-left: auto; min-height: 34px; font-weight: 650; }
-.chat[data-tab="feed"] :is(.hint, .said) { order: 2; }
+.chat[data-tab="feed"] :is(.tells, .said) { order: 2; }
 .chat[data-tab="feed"] :is(ol, .empty) { order: 3; border-top: 1px solid rgba(var(--accent), .22); }
 .chat[data-tab="feed"] ol { align-content: start; gap: 0; padding: 0 14px; }
 .chat li.post { padding: 10px 0; border-bottom: 1px solid rgba(var(--ink), .12); overflow-wrap: anywhere; }
@@ -317,7 +321,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .chat li.post.sending, .chat li.post.removing { opacity: .7; }
 .chat li.post .post-remove { font: inherit; color: rgba(var(--ink), .8); text-decoration: underline; text-underline-offset: 3px; padding: 6px 2px; margin: -6px 0; pointer-events: auto; }
 .chat li.post .post-remove:hover { color: rgb(var(--warn)); }
-.chat[data-state="peek"] :is(header, form, .hint, .empty, .lead, .said) { display: none; }
+.chat[data-state="peek"] :is(header, form, .tells, .empty, .lead, .said) { display: none; }
 .chat[data-state="peek"] ol { padding: 0; overflow: hidden; justify-items: end; }
 .chat[data-state="peek"] li { padding: 7px 12px; border-radius: 12px 4px 4px 12px; border-right: 2px solid rgb(var(--accent)); max-width: 100%;
   background: rgba(var(--glass), .7); -webkit-backdrop-filter: blur(12px) saturate(1.25); backdrop-filter: blur(12px) saturate(1.25); animation: chat-in .22s ease-out both; }
@@ -550,8 +554,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* Keys the world has switched off aren't advertised. */
 :host(.no-hotbar-keys) :is(.key .num, .row kbd) { display: none; }
 
-/* Who they are signed in as, said once when it becomes so: top centre, in one place, and gone again. It is never
-   pressed and never in the way: it can't be clicked, and what is under it can. */
+/* Who they are signed in as, said once when it becomes so: top centre, just below what can be pressed there
+   (ui/as-place.ts), in one place, and gone again. It can't be clicked, and what is under it can. */
 .as { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px;
   padding: 6px 18px 6px 6px; border-radius: 999px; max-width: min(72vw, 380px); opacity: 0; visibility: hidden; pointer-events: none; }
 .as.plain { padding-left: 18px; }
@@ -977,10 +981,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const ROOM_EMPTY = "Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere.";
   const chatEmpty = el("p", { class: "empty" }, ROOM_EMPTY);
   const chatField = el("input", { type: "text", autocomplete: "off", enterkeyhint: "send", "aria-label": "Write to the room", placeholder: "Write to the room" });
-  const chatHint = el("p", { class: "hint", role: "status" });
+  // Not "hint": those are the words beside the menu's button, shown only while it is pointed at.
+  const chatHint = el("p", { class: "tells", role: "status" });
   const chatSend = el("button", { type: "submit" }, "Send");
   const chatForm = el("form", {}, chatField, chatSend);
-  const chat = el("section", { class: "chat", "aria-label": "Room chat", "data-state": "closed", "data-tab": "room" }, el("div", { class: "frame glass" }, chatWhose, el("header", {}, chatTitle, chatTabs, chatClose), feedLead, chatEmpty, chatLines, chatHint, feedSaid, chatForm));
+  const chat = el("section", { class: "chat", tabindex: "-1", "aria-label": "Room chat", "data-state": "closed", "data-tab": "room" }, el("div", { class: "frame glass" }, chatWhose, el("header", {}, chatTitle, chatTabs, chatClose), feedLead, chatEmpty, chatLines, chatHint, feedSaid, chatForm));
   // Everything outside the sheet, while the sheet is up. It lies over the page and under the rest of the menu, so
   // the bar, the marks and the sheet are pressed as before, and a press anywhere else lands here.
   const outside = el("div", { class: "outside", "aria-hidden": "true", hidden: "" });
@@ -1431,6 +1436,36 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   /** Which side of it is up while it is open: what the room writes, or the visitor's own public feed. */
   let dockTab: "room" | "feed" | "letters" = "room";
   let chatDrawn = "";
+  /** Whose the words in the box are: each side keeps its own (chat-box.ts). */
+  const box = createChatBox(signerKeyNow, controls);
+  /** The side drawn: the room's lines pass by while the panel is away. */
+  const sideUp = () => (chatState === "open" ? dockTab : "room");
+  const turnBox = () => {
+    if (box.anotherTypist()) chatField.value = "";
+    chatField.value = box.turn(readersOf(controls, sideUp()), chatField.value);
+  };
+  const readyNow = (side: typeof dockTab) => (side === "feed" ? controls.feed : side === "letters" ? controls.letters : controls.chat).view().ready;
+  /**
+   * What was up went away, or another came in its place, and not by their press. What they are writing never goes on
+   * into it: the keys are taken out of the box, to the panel itself, and it says why. Returns whether anything turned.
+   */
+  const turnedByItself = (gone: typeof dockTab | null): boolean => {
+    const writing = focused() === chatField;
+    const had = !!chatField.value.trim();
+    const other = box.anotherTypist();
+    if (other) chatField.value = "";
+    if (!other && gone === null && readersOf(controls, sideUp()) === box.for) return false;
+    const side = sideUp();
+    turnBox();
+    if (!writing && !had) return true;
+    const words = `${other ? "Who is signed in here has changed." : gone === "letters" ? "That conversation was closed." : gone === "feed" ? "Your feed was closed." : gone === "room" ? "You are no longer in that room." : side === "letters" ? "Another conversation is open now." : side === "feed" ? "Another feed is open now." : "This is another room now."}${had ? " What you were writing wasn't sent." : ""}`;
+    if (chatState !== "open") controls.say(words);
+    else {
+      if (writing) chat.focus({ preventScroll: true });
+      chatHint.textContent = words;
+    }
+    return true;
+  };
   /** The unsent post last put back in the box, so that it is put back once. */
   let putBack = "";
   let chatNewest = "";
@@ -1457,12 +1492,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const l = view.letters;
     const readyOf = (tab: "room" | "feed" | "letters") => (tab === "feed" ? f.ready : tab === "letters" ? l.ready : c.ready);
     // The side that is up has gone (the room was left, they signed out, a conversation was put away): another, or nothing.
-    if (chatState === "open" && !readyOf(dockTab)) {
+    const gone = chatState === "open" && !readyOf(dockTab) ? dockTab : null;
+    if (gone) {
       const other = (["room", "letters", "feed"] as const).find(readyOf);
       if (other) dockTab = other;
       else setChatState("closed");
     }
     if (chatState === "peek" && !c.ready) setChatState("closed");
+    turnedByItself(gone);
     // Something new was written while it was put away: it passes by, where it will be when the panel opens.
     const newest = c.lines[c.lines.length - 1]?.key ?? "";
     if (c.ready && newest && newest !== chatNewest && chatState !== "open" && !c.lines[c.lines.length - 1]!.mine) setChatState("peek");
@@ -1588,6 +1625,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       const was = chatState === "open";
       if (was && want === dockTab) return;
       dockTab = want;
+      if (was) turnBox();
       // Their posts are asked for when they ask to see them, and not before.
       if (want === "feed") controls.feed.opened();
       chatHint.textContent = "";
@@ -1597,6 +1635,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         chatCameFrom = focused();
         setChatState("open");
       }
+      turnBox();
       draw();
       chatLines.scrollTop = want === "feed" ? 0 : chatLines.scrollHeight;
       chatField.focus({ preventScroll: true });
@@ -1605,6 +1644,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     }
     if (chatState !== "open") return;
     setChatState("closed");
+    turnBox();
     draw();
     controls.signal("chatClose");
     const back = chatCameFrom;
@@ -1617,16 +1657,23 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   tabRoom.addEventListener("click", () => setChatOpen(true, "room"));
   tabFeed.addEventListener("click", () => setChatOpen(true, "feed"));
   tabLetters.addEventListener("click", () => setChatOpen(true, "letters"));
+  /** The box is still for whom it was drawn for: only then is anything sent from it. */
+  const boxStands = (): boolean => {
+    if (readyNow(dockTab) && !turnedByItself(null)) return true;
+    draw();
+    return false;
+  };
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (!boxStands()) return;
     const text = chatField.value;
     // Send on an empty box with a suggestion in it sends the suggestion.
     if (!text.trim() && dockTab === "letters" && controls.letters.view().suggestion) {
       chatHint.textContent = controls.letters.take() ?? "";
       return chatField.focus({ preventScroll: true });
     }
-    // Enter on an empty line puts the panel away, as it does in a game.
-    if (!text.trim()) return setChatOpen(false);
+    // Enter on an empty line puts the panel away, as it does in a game. A press on Send with nothing to send does nothing.
+    if (!text.trim()) return focused() === chatField ? setChatOpen(false) : undefined;
     const trouble = dockTab === "feed" ? controls.feed.send(text) : dockTab === "letters" ? controls.letters.send(text) : controls.chat.send(text);
     chatHint.textContent = trouble ?? "";
     if (!trouble) chatField.value = "";
@@ -1645,8 +1692,17 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // Tab on an empty box sends the suggestion, as Claude Code's own input takes it. Elsewhere Tab moves on as ever.
     if (e.key === "Tab" && !e.shiftKey && !chatField.value.trim() && dockTab === "letters" && controls.letters.view().suggestion) {
       e.preventDefault();
-      chatHint.textContent = controls.letters.take() ?? "";
+      if (boxStands()) chatHint.textContent = controls.letters.take() ?? "";
     }
+  });
+  // The panel itself has the keys once the box was turned from under them (`turnedByItself`): what they go on typing is
+  // for nobody, and walks nobody anywhere. A press on the box, or Tab, and they write again.
+  chat.addEventListener("keydown", (e) => {
+    if (e.target !== chat) return;
+    e.stopPropagation();
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    setChatOpen(false);
   });
   chatField.addEventListener("keypress", (e) => e.stopPropagation());
   // A keyboard on the glass (a phone's) covers the bottom of the page without telling the layout. The window that
@@ -1701,16 +1757,58 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       asLead.textContent = "Signed out";
       asName.textContent = "You are a guest here";
     }
+    const words = card ? `Signed in as ${card.title}.` : "Signed out. You are a guest here.";
+    const sayIt = () => queueMicrotask(() => controls.say(words));
     // In a headset the page can't be seen: it is said the way everything is said there.
-    if (host.hidden) {
-      const words = card ? `Signed in as ${card.title}.` : "Signed out. You are a guest here.";
-      return queueMicrotask(() => controls.say(words));
-    }
+    if (host.hidden) return sayIt();
     asWho.classList.toggle("plain", !card);
+    asSaid = sayIt;
+    asAt = Infinity;
+    asDown = 0;
+    asWho.style.marginTop = "";
+    keepAsClear();
+    if (!asSaid) return;
     asWho.classList.add("shown");
+    asAt = performance.now();
     clearTimeout(asTimer);
-    asTimer = setTimeout(() => asWho.classList.remove("shown"), AS_SHOWN_MS);
+    asTimer = setTimeout(asGone, AS_SHOWN_MS);
   };
+  /** How to say it another way, while it is up; and how far below its own place it stands. */
+  let asSaid: (() => void) | null = null;
+  let asDown = 0;
+  /** When it came up, and how long it takes to read: gone after that, it isn't said a second time. */
+  let asAt = Infinity;
+  const AS_READ_MS = 1500;
+  const asGone = () => {
+    clearTimeout(asTimer);
+    asSaid = null;
+    asWho.classList.remove("shown");
+  };
+  /**
+   * Never over a button of the page's (a world's own bar along the top): it stands just below them, and where there is no
+   * room near the top it is said as a line instead. While it is up it only ever goes further down, as a bar comes in under
+   * it, and never back up again under their eyes. Its own place is read without what moves it, since the open menu keeps
+   * its room by it (`roomFor`): with the menu up and that place taken, it is said as a line too.
+   */
+  function keepAsClear(): void {
+    if (!asSaid) return;
+    const all = host.getBoundingClientRect();
+    const [w, h] = [asWho.offsetWidth, asWho.offsetHeight];
+    const home = { x: all.left + asWho.offsetLeft - w / 2, y: all.top + asWho.offsetTop - asDown, w, h };
+    const covers = [...pressedOnPage(host), ...viewCovers(["buttons", "card", "page"])];
+    const down = asPlace({ ...home, y: home.y + asDown }, covers, { w: innerWidth, h: innerHeight });
+    const toStand = down === null ? null : asDown + down;
+    if (toStand === null || (open && toStand > 0)) {
+      const say = asAt === Infinity || performance.now() - asAt < AS_READ_MS ? asSaid : () => {};
+      asGone();
+      asDown = 0;
+      asWho.style.marginTop = "";
+      return say();
+    }
+    if (toStand === asDown) return;
+    asDown = toStand;
+    asWho.style.marginTop = `${toStand}px`;
+  }
 
   /**
    * Keep the sheet the size it is while words too long for one line show in its strip. The sheet is measured with
@@ -1863,7 +1961,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const over: HTMLElement[] = [];
     let lowest = -Infinity;
     for (const thing of [id, menu, quiet, asWho, full]) {
-      const r = thing.getBoundingClientRect();
+      let r = thing.getBoundingClientRect();
+      // Its own place, wherever a button of the page's has it stand just now (`keepAsClear`).
+      if (thing === asWho && asDown) r = new DOMRect(r.x, r.y - asDown, r.width, r.height);
       // Not there, clear to one side of the sheet, or below where the sheet ends (the quiet mark, in a lower corner).
       // The mark for who you are signed in as counts whether or not it is showing: it shows for a moment, and a
       // sheet that left it no room would either lie over it then or move as it came.
@@ -2994,6 +3094,13 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       saysPlace = place;
       says.style.bottom = place ? `${place}px` : "";
     }
+    // Over a panel of the page's own (`addViewCover`): the newest alone. Measured with all of them there, in one go.
+    says.classList.remove("over-page");
+    const panels = says.children.length > 1 ? viewCovers(["page"]) : [];
+    if (panels.length) {
+      const all = says.getBoundingClientRect();
+      if (saysOverPage({ x: all.left, y: all.top, w: all.width, h: all.height }, panels)) says.classList.add("over-page");
+    }
     // Both on the right: the chat's foot just above the lines said, while there are any.
     const chatOver = right && says.children.length > 0 ? `${Math.ceil(innerHeight - says.getBoundingClientRect().top + 6)}` : "";
     if (chatOver !== chatPlace) {
@@ -3001,7 +3108,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       chat.style.bottom = chatOver ? `${chatOver}px` : "";
     }
   }
-  const saysClear = typeof setInterval === "function" ? setInterval(keepSaysClear, 250) : null;
+  const saysClear = typeof setInterval === "function" ? setInterval(() => (keepSaysClear(), keepAsClear()), 250) : null;
   // Where the sheet is, for the client's end of the port to tell a framed world what the menu covers (sheet-box.ts).
   keepSheet(hud, () => {
     if (host.hidden || !open) return { box: null, moving: false };

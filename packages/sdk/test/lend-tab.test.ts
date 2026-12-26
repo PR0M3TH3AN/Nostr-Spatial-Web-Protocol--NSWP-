@@ -3,6 +3,7 @@ import { describeWorld, portAbove } from "../src/menu-above.js";
 import { resetSettings } from "../src/settings.js";
 import { LEND_EVERY_MS } from "../src/ui/lend-tab.js";
 import { LENT } from "../src/ui/lent-tab.js";
+import { createChatBox, readersOf } from "../src/ui/chat-box.js";
 import { createControls } from "../src/ui/model.js";
 import { portBelow } from "../src/ui/port-below.js";
 
@@ -189,6 +190,97 @@ describe("a tab the client lends", () => {
     mine = false;
     c.from({ nswp: "menu", tabPress: "agents-letters", typed: "sneaked in" });
     expect(sends).toEqual(["Yes, go on.", "Run the tests"]);
+  });
+
+  it("a message written in the world goes to the conversation it was written for, or nowhere", () => {
+    const c = client();
+    const w = world();
+    const sends: string[] = [];
+    const talk = (name: string, key?: string) => c.controls.letters.attach({ with: name, ...(key ? { key } : {}), lines: () => [], send: async (text) => (sends.push(`${name}: ${text}`), { ok: true, said: "" }) });
+    talk("Fix the build", "one");
+    c.below.lendTab("agents", { letters: () => true });
+    w.down(c.sent.at(-1));
+    const first = w.controls.letters.about();
+    // The client turns to another session of the same name. The world hasn't been told yet: what it sends now was for the first.
+    talk("Fix the build", "two");
+    w.controls.letters.send("Yes, delete it.");
+    c.from(w.presses().at(-1));
+    expect(sends).toEqual([]);
+    vi.advanceTimersByTime(LEND_EVERY_MS);
+    w.down(c.sent.at(-1));
+    expect(w.controls.letters.about()).not.toBe(first);
+    expect(w.controls.view().letters.said).toBe("Not sent: another conversation is open now.");
+    w.controls.letters.send("Wait.");
+    c.from(w.presses().at(-1));
+    expect(sends).toEqual(["Fix the build: Wait."]);
+    // Back at the first: the same one again to the world, so what waited there for it is its own.
+    talk("Fix the build", "one");
+    vi.advanceTimersByTime(LEND_EVERY_MS);
+    w.down(c.sent.at(-1));
+    expect(w.controls.letters.about()).toBe(first);
+  });
+
+  it("words left for one session wait for it at the world's end, and a press for it is refused while another is lent", () => {
+    const c = client();
+    const w = world();
+    const sends: string[] = [];
+    const talk = (key: string) => {
+      c.controls.letters.attach({ with: "Fix the build", key, lines: () => [], send: async (text) => (sends.push(`${key}: ${text}`), { ok: true, said: "" }) });
+      vi.advanceTimersByTime(LEND_EVERY_MS);
+      w.down(c.sent.at(-1));
+    };
+    c.below.lendTab("agents", { letters: () => true });
+    const box = createChatBox(() => "me", w.controls);
+    let field = "";
+    const look = () => (field = box.turn(readersOf(w.controls, "letters"), field));
+    talk("the-first-key");
+    const first = (c.lent().at(-1)!.letters as { id: string }).id;
+    look();
+    field = "yes, but";
+    talk("the-second-key");
+    expect(look()).toBe("");
+    c.from({ nswp: "menu", tabPress: first, typed: "yes, but" });
+    expect(sends).toEqual([]);
+    talk("the-first-key");
+    expect(look()).toBe("yes, but");
+    expect((c.lent().at(-1)!.letters as { id: string }).id).toBe(first);
+    c.from({ nswp: "menu", tabPress: first, typed: "yes, but" });
+    expect(sends).toEqual(["the-first-key: yes, but"]);
+    // Only a number tells them apart: the world isn't told the key.
+    expect(first).toBe("agents-letters-1");
+    expect(JSON.stringify(c.sent)).not.toMatch(/-key/);
+  });
+
+  it("another conversation opens the panel only where the visitor pressed for it", async () => {
+    const c = client();
+    const w = world();
+    const talk = (key: string) => {
+      c.controls.letters.attach({ with: key, key, lines: () => [], send: async () => ({ ok: true, said: "" }) });
+      vi.advanceTimersByTime(LEND_EVERY_MS);
+      w.down(c.sent.at(-1));
+    };
+    const opened = () => w.signals.filter((s) => s === "open:letters").length;
+    c.below.lendTab("agents", { letters: () => true });
+    talk("one");
+    expect(opened()).toBe(1);
+    vi.advanceTimersByTime(60_000);
+    talk("two");
+    expect([opened(), w.controls.view().letters.with]).toEqual([1, "two"]);
+    w.controls.run(`${LENT}agents-s-1`);
+    await flush();
+    talk("one");
+    expect(opened()).toBe(2);
+  });
+
+  it("an older client gives every conversation one id: its name tells them apart", () => {
+    const w = world();
+    const say = (name: string) => w.down({ nswp: "menu", clientTab: { id: "agents", label: "BitAgents", rows: [], letters: { id: "agents-letters", with: name, title: name, lead: "", said: "", suggestion: "", limit: 8000, lines: [] } } });
+    say("Fix the build");
+    const first = w.controls.letters.about();
+    say("Fix the build");
+    expect(w.controls.letters.about()).toBe(first);
+    say("Write the notes");
+    expect(w.controls.letters.about()).not.toBe(first);
   });
 
   it("goes from the world with the client: a client that no longer has the menu takes its tab with it", () => {

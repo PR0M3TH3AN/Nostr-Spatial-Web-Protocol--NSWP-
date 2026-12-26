@@ -157,7 +157,7 @@ const run = async (STAND_IN, GUEST = false) => {
     check(`${LABEL}: the world is still drawn behind the window (the headset's frames go on)`, frames > 0, frames);
     check(`${LABEL}: nothing is said about leaving VR`, !said.some((t) => t.startsWith("Taking you out of VR")), said);
     // The window's own line (ui/vr-aside.ts, VR_WINDOW_SAYS): open here in VR; for a guest, to secure their account.
-    const windowLine = GUEST ? "BitLogin's page is open, here in VR, to secure your account. Close it when you're done." : "BitLogin is open, here in VR. Sign in there, and you stay where you are.";
+    const windowLine = GUEST ? "BitLogin's page is open, here in VR, to secure your account." : "BitLogin is open, here in VR. Sign in there, and you stay where you are.";
     check(`${LABEL}: the window's own line is said`, said.includes(windowLine), said);
     check(`${LABEL}: no Back into VR over the page`, (await offer()) === null || (await page.locator("#nswp-enter-vr").isVisible().catch(() => false)) === false, await offer());
     // Signed in there: the signer says so, and the window closes itself, as BitLogin's does.
@@ -166,8 +166,10 @@ const run = async (STAND_IN, GUEST = false) => {
     await win.evaluate(() => window.close()).catch(() => {});
     const signedIn = await until(() => page.evaluate(() => { const s = window.__nswpTest.signer?.(); return s?.state === "unlocked" && s.guest !== true; }), 8000);
     check(`${LABEL}: signed in there, the window gone, the visitor is signed in here`, !!signedIn && win.isClosed(), { state: await page.evaluate(() => window.__nswpTest.signer?.()?.state), closed: win.isClosed() });
-    const rowAfter = await until(async () => { const l = await youLabel(); return l?.startsWith("Signed in as Ada") ? l : null; }, 8000);
-    check(`${LABEL}: You's row says who they are signed in as`, !!rowAfter, await youLabel());
+    // You's card says who, and its main row is the way out (ui/identity.ts, `youCard`, `signerAction`).
+    const you = () => page.evaluate(() => { const c = window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.card; return c && { title: c.title, tag: c.tag }; });
+    const cardAfter = await until(async () => { const c = await you(); return c?.title === "Ada" && c.tag === "Signed in" ? c : null; }, 8000);
+    check(`${LABEL}: You's card says who they are signed in as, and its row signs out`, !!cardAfter && (await youLabel()) === "Sign out", { card: await you(), row: await youLabel() });
     check(`${LABEL}: and the visitor is still in VR, where they were`, (await presenting()) && JSON.stringify(await rigAt()) === JSON.stringify(before), { xr: await page.evaluate(() => window.__nswpTest.state.xr), before, after: await rigAt() });
   } else {
     await until(async () => !(await presenting()), 8000);

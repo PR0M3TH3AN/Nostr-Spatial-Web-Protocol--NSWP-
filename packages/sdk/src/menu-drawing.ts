@@ -12,6 +12,7 @@
  * Lengths are the flat menu's CSS pixels. A caller draws them at any scale (`scale`): a headset's sheet is 1.0 m
  * for the flat menu's 780.
  */
+import { shifted, type Layer } from "./keys.js";
 import { carefulRow, type PressBox } from "./press-boxes.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
@@ -70,6 +71,46 @@ export interface SheetLayout {
   says: MenuBox;
   pin: MenuBox | null;
   close: MenuBox;
+  /** Being written in: the keys, where the foot was, and the two small buttons over the field. */
+  writing?: WritingPlaces;
+}
+
+/** Where the parts of a field being written in are: the keys under it, the small ones over it, its words, and all of the field. */
+export interface WritingPlaces {
+  keys: MenuBox[];
+  buttons: MenuBox[];
+  words: MenuPart;
+  field: MenuPart;
+}
+
+/** A field being written in, in a headset: the menu's own, with the keys under it on the same sheet. */
+export interface Writing {
+  /** The field: a row's box id ("act:<item id>"), or "chat-write". */
+  id: string;
+  words: string;
+  /** Where the next letter goes, in characters from the start. Left out, at the end. */
+  caret?: number;
+  /** What the key that ends it says: "Search", "Send", "Save". */
+  does: string;
+  layer?: Layer;
+  /** The pad this field opened on: the way back to it from the signs. */
+  pad?: "number" | "color";
+  shift?: boolean;
+  /** Shift was pressed by hand: the comma and the full stop have their other signs too. */
+  byHand?: boolean;
+  /** What the page can offer over the field, beside Clear. */
+  paste?: boolean;
+  system?: boolean;
+  /** More than one line: a key for a new one. */
+  lines?: boolean;
+  /** Somebody is speaking to it. */
+  listening?: boolean;
+  /** Nothing here can turn speech into words: Speak is dim, in its place, and says so when it is pressed. */
+  deaf?: boolean;
+  /** A line in place of what the field is for, while it matters more: "The room can't hear you now." */
+  says?: string;
+  /** The keys the hands are on. */
+  aimed?: readonly string[];
 }
 
 const S = LOOK.text.size;
@@ -170,6 +211,121 @@ export interface LayOptions {
    * takes the room it wraps to, as the flat strip's does.
    */
   saysMore?: boolean;
+  /** One of this tab's fields is being written in: the list ends with it, and the keys take the foot's place. */
+  writing?: Writing;
+}
+
+/** The field's words while it is written in, wrapped at any letter where a word is longer than the box, and its height. */
+function writingBox(m: Measure, scale: number, w: number, o: Writing): { lines: { from: number; text: string }[]; h: number } {
+  const W = LOOK.writing;
+  const f = font(scale, W.text);
+  // Asked for several times for each letter: the last answer is kept.
+  const key = `${w} ${f} ${o.words}`;
+  if (wrapped?.key === key && wrapped.m === m) return wrapped.box;
+  const room = w - 2 - 2 * W.pad[1] - 4;
+  const lines: { from: number; text: string }[] = [];
+  let from = 0;
+  let last = -1;
+  for (let i = 0; i < o.words.length; i++) {
+    if (o.words[i] === "\n") {
+      lines.push({ from, text: o.words.slice(from, i) });
+      from = i + 1;
+      last = -1;
+      continue;
+    }
+    if (o.words[i] === " ") last = i;
+    if (m(o.words.slice(from, i + 1), f) <= room || i === from) continue;
+    const to = last > from ? last + 1 : i;
+    lines.push({ from, text: o.words.slice(from, to) });
+    from = to;
+    last = -1;
+  }
+  lines.push({ from, text: o.words.slice(from) });
+  const box = { lines, h: 2 + 2 * W.pad[0] + Math.min(W.most, lines.length) * W.text * S * scale * LH };
+  wrapped = { key, m, box };
+  return box;
+}
+let wrapped: { key: string; m: Measure; box: { lines: { from: number; text: string }[]; h: number } } | null = null;
+
+/** The line the caret is on, and the first line shown where there are more than the box takes. */
+function writingLines(lines: readonly { from: number }[], o: Writing): { caret: number; at: number; from: number } {
+  const caret = Math.max(0, Math.min(o.words.length, o.caret ?? o.words.length));
+  const at = lines.reduce((n, l, i) => (l.from <= caret ? i : n), 0);
+  return { caret, at, from: Math.max(0, Math.min(lines.length - LOOK.writing.most, at - LOOK.writing.most + 1)) };
+}
+
+/** Where in the words a press on them lands, counted as a string is: between the two letters it is nearest to. */
+export function caretAt(view: UiView, piece: UiPiece, m: Measure, words: MenuPart, o: Writing, x: number, y: number): number {
+  useSkin(view, piece);
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const W = LOOK.writing;
+  const { lines } = writingBox(m, scale, words.w, o);
+  const shown = writingLines(lines, o).from;
+  const line = lines[Math.max(0, Math.min(lines.length - 1, shown + Math.floor((y - words.y - 1 - W.pad[0]) / (W.text * S * scale * LH))))]!;
+  const f = font(scale, W.text);
+  let [near, off] = [0, Infinity];
+  for (let i = 0; i <= line.text.length; i++) {
+    const d = Math.abs(words.x + 1 + W.pad[1] + m(line.text.slice(0, i), f) - x);
+    if (d < off) [near, off] = [i, d];
+  }
+  return line.from + near;
+}
+
+/** How many lines of it are shown: what of the words the sheet's own size hangs on. */
+const writingTall = (m: Measure, view: UiView, w: number, o: Writing): number => (useSkin(view, "console"), writingBox(m, (view.theme.scale || 1) * skinNow.size, w, o).h);
+
+/** The keys on the sheet's lower part, from `top`: a number row, the letters or the signs, and Speak always in one place. */
+export function layKeys(width: number, top: number, o: Pick<Writing, "does" | "layer" | "pad" | "shift" | "byHand" | "lines">): { keys: MenuBox[]; height: number } {
+  const K = LOOK.keys;
+  const unit = (width - 2 - 2 * K.pad[1] + K.gap) / K.across;
+  const height = K.pad[0] + 5 * (K.height + K.gap) - K.gap + K.pad[2];
+  if (o.layer === "number" || o.layer === "color") return { keys: layPad(unit, top, o.layer, o.does), height };
+  type Row = [id: string, words: string, wide?: number][];
+  const each = (s: string): Row => [...s].map((c) => [`kb:${c}`, o.shift ? shifted(c, o.byHand) : c]);
+  const act: [string, string, number] = ["kb:done", o.does, 2];
+  const last: Row = [["kb:layer", (o.layer ?? "letters") === "letters" ? "#+=" : o.pad ? PADS[o.pad].name : "ABC", 1.5], ["kb:mic", "Speak", 2.5], ["kb:space", "space", o.lines ? 3 : 4], ...(o.lines ? ([["kb:enter", "", 1]] as Row) : []), ["kb:left", ""], ["kb:right", ""], ["kb:close", ""]];
+  const rows: Row[] =
+    o.layer === "more"
+      ? [[...each("1234567890"), ["kb:back", ""]], each("éèêëàâäáãåæ"), [...each("üùûúöôóòõ"), act], [["kb:more", "#+=", 2], ...each("çñß€£¥°…–")], last]
+      : o.layer === "symbols"
+      ? [[...each("1234567890"), ["kb:back", ""]], each("@#$%&*-+=/\\"), [...each("()[]{}<>|"), act], [["kb:more", "é ü €", 2], ...each(":;\"_~^`!?")], last]
+      : [[...each("1234567890"), ["kb:back", ""]], each("qwertyuiop'"), [...each("asdfghjkl"), act], [["kb:shift", "", 2], ...each("zxcvbnm,.")], last];
+  const keys = rows.flatMap((row, r) => {
+    let x = 1 + K.pad[1];
+    return row.map(([id, words, wide = 1]) => {
+      const b: MenuBox = { id, kind: "typekey", x, y: top + K.pad[0] + r * (K.height + K.gap), w: wide * unit - K.gap, h: K.height, lines: [words] };
+      x += wide * unit;
+      return b;
+    });
+  });
+  return { keys, height };
+}
+
+/** The pads of large keys, for a number and for a color: what is on them, and what the key back to one says. */
+const PADS = {
+  number: { name: "123", rows: ["789", "456", "123", ".0-"] },
+  color: { name: "0–F", rows: ["cdef", "89ab", "4567", "0123"] },
+} as const;
+
+/** A pad: four rows as tall together as the five of the letters, so that the sheet keeps its size from one to the other. */
+function layPad(unit: number, top: number, pad: "number" | "color", does: string): MenuBox[] {
+  const K = LOOK.keys;
+  const tall = (5 * K.height + 4 * K.gap - 3 * K.gap) / 4;
+  const at = (id: string, words: string, x: number, wide: number, r: number, rows = 1): MenuBox => ({
+    id, kind: "typekey", x: 1 + K.pad[1] + x * unit, y: top + K.pad[0] + r * (tall + K.gap), w: wide * unit - K.gap, h: rows * (tall + K.gap) - K.gap, lines: [words],
+  });
+  const { rows } = PADS[pad];
+  const each = 6 / rows[0].length;
+  return [
+    ...(pad === "color" ? [at("kb:layer", "ABC", 0, 1.5, 0), at("kb:#", "#", 1.5, 1, 0)] : [at("kb:layer", "ABC", 0, 2.5, 0)]),
+    at("kb:mic", "Speak", 0, 2.5, 1, 2),
+    at("kb:close", "", 0, 2.5, 3),
+    ...rows.flatMap((row, r) => [...row].map((c, i) => at(`kb:${c}`, c.toUpperCase(), 2.5 + i * each, each, r))),
+    at("kb:back", "", 8.5, 2.5, 0),
+    at("kb:done", does, 8.5, 2.5, 1, 2),
+    at("kb:left", "", 8.5, 1.25, 3),
+    at("kb:right", "", 9.75, 1.25, 3),
+  ];
 }
 
 /** The most lines a said line takes in the sheet's strip, as the flat strip's `line-clamp`. */
@@ -186,6 +342,26 @@ function rowParts(measure: Measure, scale: number, item: UiItemView, w: number) 
   const detail = item.detail ? wrapWords(measure, item.detail, font(scale, P.detail), room) : [];
   const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon, lines.length * S * scale * LH + (detail.length ? P.detailAt : 0) + detail.length * P.detail * S * scale * LH));
   return { lines, detail, h, icon, state, key };
+}
+
+/** What there is over a field being written in, from the right. Nothing while a line is said there: it needs the room. */
+const writingWords = (o: Writing): [id: string, words: string][] => (o.says ? [] : [["kb:clear", "Clear"], ...(o.paste === false ? [] : [["kb:paste", "Paste"] as [string, string]]), ...(o.system ? [["kb:system", "Headset's keys"] as [string, string]] : [])]);
+
+function writingButtons(m: Measure, scale: number, x: number, y: number, w: number, o: Writing): MenuBox[] {
+  const B = LOOK.writing.button;
+  let right = x + w;
+  return writingWords(o).map(([id, words]) => {
+    const bw = 2 + 2 * B.padX + m(words, font(scale, B.text));
+    right -= bw;
+    const b: MenuBox = { id, kind: "typekey", x: right, y: y + (LOOK.writing.head - B.height) / 2 - 1, w: bw, h: B.height, lines: [words] };
+    right -= LOOK.rows.gap;
+    return b;
+  });
+}
+
+/** The parts of a field being written in, whose small keys and words begin at `x`, `y` and are `w` wide. */
+function writingPlaces(m: Measure, scale: number, keys: MenuBox[], field: MenuPart, x: number, y: number, w: number, o: Writing): WritingPlaces {
+  return { keys, field, buttons: writingButtons(m, scale, x, y, w, o), words: { x, y: y + LOOK.writing.head + LOOK.writing.gap, w, h: writingBox(m, scale, w, o).h } };
 }
 
 /** One tab's rows, cards and the rest, by the flat menu's grid, from the list's top; and how tall they are. */
@@ -288,6 +464,9 @@ function layRows(o: LayOptions, s: UiSectionView, scale: number, inner: number):
       const icon = item.icon ? LOOK.text.icon * S * scale : 0;
       const lines = wrapWords(m, item.label, font(scale), inner - 2 * LOOK.line.pad[1] - (icon ? icon + LOOK.line.gap : 0));
       full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon ? LOOK.line.iconAt + icon : 0) });
+    } else if (item.kind === "field" && o.writing?.id === `act:${item.id}`) {
+      const F = LOOK.field;
+      full({ id: `act:${item.id}`, kind: "field", item, h: 2 + 2 * F.pad[0] + LOOK.writing.head + LOOK.writing.gap + writingBox(m, scale, inner - 2 - 2 * F.pad[1], o.writing).h });
     } else if (item.kind === "field") {
       const F = LOOK.field;
       const to = o.title ? [`What you type here goes to ${o.title}.`] : [];
@@ -406,6 +585,26 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
   const around = stripBottom + LOOK.says.before + saysH + LOOK.says.after + footH + 1;
   const tallest = Math.max(0, ...view.sections.map((s) => needs(s).h));
   const height = Math.min(o.most ?? LOOK.sheet.tall.desk, Math.ceil(around + tallest));
+  const written = o.writing && section ? layRows(o, section, scale, inner) : null;
+  const field = written?.boxes.find((b) => b.id === o.writing!.id);
+  if (o.writing && written && field && section) {
+    // Written in: the tabs, the list as far as the field, and the keys where the note and the foot were. What is over
+    // the field stays in sight as far as there is room, and the field stands right over the keys.
+    const content = 1 + 2 * LOOK.rows.pad + field.y + field.h;
+    const { height: keysH } = layKeys(width, 0, o.writing);
+    const rowsH = Math.min(content, Math.max(field.h + 2 * LOOK.rows.pad, (o.most ?? LOOK.sheet.tall.narrow) - stripBottom - keysH - 2));
+    const top = stripBottom + rowsH;
+    const slid = content - rowsH;
+    const rows = written.boxes.slice(0, written.boxes.indexOf(field) + 1).map((b) => ({ ...b, x: b.x + 1 + LOOK.rows.pad, y: b.y + stripBottom + 1 + LOOK.rows.pad }));
+    const at = rows.at(-1)!;
+    const none = (id: string): MenuBox => ({ id, kind: id, x: 0, y: top, w: 0, h: 0 });
+    return {
+      width, height: Math.ceil(top + keysH + 1), section, tabs, tabsScroll, more,
+      rowsAt: { y: stripBottom, h: rowsH }, rowsContent: content, rows,
+      note: null, said: null, says: none("says"), pin: null, close: none("close"),
+      writing: writingPlaces(m, scale, layKeys(width, top, o.writing).keys, { x: at.x, y: at.y - slid, w: at.w, h: at.h }, at.x + 1 + LOOK.field.pad[1], at.y - slid + 1 + LOOK.field.pad[0], at.w - 2 - 2 * LOOK.field.pad[1], o.writing),
+    };
+  }
   // This tab, in that height.
   const here = section ? needs(section) : { r: { boxes: [], height: 0 }, h: 0 };
   const nLines = section ? noteLines(section) : [];
@@ -547,7 +746,22 @@ export interface DrawOptions {
   rowsScroll?: number;
   /** Pictures for tiles and a thing's card, by item id or "card". */
   picture?: (id: string) => CanvasImageSource | null;
+  /** The field being written in, as it was laid out with. */
+  writing?: Writing;
+  /** Only this part of it, in the flat menu's pixels, on a canvas the part's size times the scale: one row, not the sheet. */
+  part?: MenuPart;
 }
+
+/** A part of the sheet or the bar, in the flat menu's CSS pixels. */
+export interface MenuPart {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Whether a thing, or its light a little outside it, is in the part that is drawn. */
+const inPart = (o: DrawOptions, b: MenuPart, dx = 0, dy = 0): boolean => !o.part || (b.x + dx - 8 < o.part.x + o.part.w && b.x + dx + b.w + 8 > o.part.x && b.y + dy - 8 < o.part.y + o.part.h && b.y + dy + b.h + 8 > o.part.y);
 
 type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -583,6 +797,12 @@ function lightAimed(g: G, box: Paint["box"], ink: Paint["ink"], b: { x: number; 
   g.lineWidth = 1;
 }
 
+/**
+ * How dense the ground under it all is. Written on, it lets nothing through: in a headset light is added up as light, and
+ * a twentieth of a white wall or a lit sign behind it is a grey one can read through the words.
+ */
+const groundOf = (o: DrawOptions): number => (o.writing ? 1 : (o.glass ?? 0.95));
+
 /** Paint a laid-out sheet onto `g`, at `o.scale`. The canvas is the layout's size times the scale. */
 export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): void {
   const C0 = useSkin(view, "console");
@@ -599,12 +819,12 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     g.beginPath();
     g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
   };
-  g.setTransform(k, 0, 0, k, 0, 0);
+  g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
   g.clearRect(0, 0, L.width, L.height);
   g.textAlign = "left";
   // The glass, its edge, and its lit top.
   box(0, 0, L.width, L.height, LOOK.sheet.corners);
-  g.fillStyle = glass(o.glass ?? 0.95);
+  g.fillStyle = glass(groundOf(o));
   g.fill();
   g.lineWidth = 1;
   g.strokeStyle = acc(LOOK.glass.edge);
@@ -639,7 +859,7 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
   g.rect(band.from, 1, Math.max(0, band.to - band.from), stripBottom - 1);
   g.clip();
   for (const t of L.tabs) {
-    if (o.hollow === t.id) continue;
+    if (o.hollow === t.id || !inPart(o, t, -L.tabsScroll)) continue;
     const x = t.x - L.tabsScroll;
     const on = t.id === `tab:${L.section?.id}`;
     const hot = o.hot === t.id;
@@ -702,7 +922,7 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
     g.rect(1, L.rowsAt.y + 1, L.width - 2, L.rowsAt.h - 1);
     g.clip();
     g.translate(0, -scroll);
-    for (const b of L.rows) drawBox(g, view, b, o, { acc, ink, glass, warn: (a: number) => `rgba(${Wn}, ${a})`, box, textAt, scale });
+    for (const b of L.rows) if (inPart(o, b, 0, -scroll)) drawBox(g, view, b, o, { acc, ink, glass, warn: (a: number) => `rgba(${Wn}, ${a})`, box, textAt, scale });
     g.restore();
     // More of the list above or below what shows: that edge fades into the glass, as the flat list's does, and as
     // the tab strip's ends do here. A thumbstick's scroll isn't a thing a visitor looks for; a list cut off is.
@@ -726,6 +946,10 @@ export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): v
       g.fillStyle = acc(0.5);
       g.fill();
     }
+  }
+  if (L.writing && o.writing) {
+    drawKeys(g, L.writing, o, { acc, ink, glass, warn: (a: number) => `rgba(${Wn}, ${a})`, box, textAt, scale }, L.width);
+    return;
   }
   // The note, and what the world says.
   for (const n of [L.note, L.said]) {
@@ -770,6 +994,101 @@ interface Paint {
   box(x: number, y: number, w: number, h: number, r: number | readonly number[]): void;
   textAt(words: string, x: number, y: number, f: string, color: string, middle?: boolean): void;
   scale: number;
+}
+
+/** A field being written in: what it is for, and its words in a box as wide as the row, with the caret. */
+function drawWriting(g: G, label: string, o: Writing, p: Paint, x: number, y: number, w: number): void {
+  const W = LOOK.writing;
+  const { ink, acc, glass, textAt, scale } = p;
+  const m: Measure = (t, f) => ((g.font = f), g.measureText(t).width);
+  const spare = w - writingWords(o).reduce((n, [, t]) => n + 2 + 2 * W.button.padX + m(t, font(scale, W.button.text)) + LOOK.rows.gap, 0);
+  const short = (words: string, f: string) => {
+    while (words.length > 1 && m(words, f) > spare) words = `${words.replace(/…$/, "").slice(0, -1).trimEnd()}…`;
+    return words;
+  };
+  if (o.says) {
+    // Said in place of it, on one line or two.
+    const small = font(scale, W.says);
+    const said = wrapWords(m, o.says, small, spare);
+    if (m(o.says, font(scale)) <= spare) textAt(o.says, x, y + W.head / 2 - 1, font(scale), ink(1));
+    else [said[0] ?? "", short(said.slice(1).join(" "), small)].forEach((line, i) => textAt(line, x, y + W.head * (0.22 + 0.5 * i), small, ink(1)));
+  } else textAt(short(label, font(scale)), x, y + W.head / 2 - 1, font(scale), ink(LOOK.row.detailInk));
+  const { lines, h } = writingBox(m, scale, w, o);
+  const top = y + W.head + W.gap;
+  p.box(x, top, w, h, LOOK.field.boxCorners);
+  g.fillStyle = glass(LOOK.field.boxGlass);
+  g.fill();
+  g.strokeStyle = acc(LOOK.row.onEdge);
+  g.stroke();
+  const f = font(scale, W.text);
+  const each = W.text * S * scale * LH;
+  // The lines about the caret, where there are more than it shows.
+  const { caret, at, from } = writingLines(lines, o);
+  lines.slice(from, from + W.most).forEach((l, i) => textAt(l.text, x + 1 + W.pad[1], top + 1 + W.pad[0] + (i + 0.5) * each, f, ink(1)));
+  g.fillStyle = acc(1);
+  g.fillRect(x + 1 + W.pad[1] + m(o.words.slice(lines[at]!.from, caret), f) + 0.5, top + 1 + W.pad[0] + (at - from) * each + 1.5, 2, each - 3);
+}
+
+/** The arrows and signs on the keys that have no words, in a square of 24. */
+const KEY_SIGNS: Record<string, string> = {
+  "kb:back": "M9 6h11v12H9l-6-6zM12 9.5l5 5M17 9.5l-5 5",
+  "kb:shift": "M12 4l8 8h-4.5v7h-7v-7H4z",
+  "kb:left": "M20 12H4M10 6l-6 6 6 6",
+  "kb:right": "M4 12h16M14 6l6 6-6 6",
+  "kb:enter": "M20 6v7H5M10 8l-5 5 5 5",
+  "kb:close": "M5 9l7 7 7-7",
+};
+
+/** The keys, each drawn as the menu's rows are: the one that ends the writing as its main row, one that is on as such. */
+function drawKeys(g: G, L: WritingPlaces, draw: DrawOptions, p: Paint, width: number): void {
+  const o = draw.writing!;
+  const { ink, acc, box, textAt, scale } = p;
+  const K = LOOK.keys;
+  const R = LOOK.row;
+  g.lineWidth = 1;
+  g.fillStyle = acc(LOOK.rows.line);
+  g.fillRect(1, L.keys[0]!.y - K.pad[0], width - 2, 1);
+  g.textAlign = "center";
+  for (const b of [...L.buttons, ...L.keys]) {
+    if (!inPart(draw, b)) continue;
+    const small = L.buttons.includes(b);
+    const main = b.id === "kb:done";
+    const on = (b.id === "kb:mic" && !!o.listening) || (b.id === "kb:shift" && !!o.shift);
+    const round = small ? LOOK.writing.button.corners : K.corners;
+    box(b.x, b.y, b.w, b.h, round);
+    g.fillStyle = main ? acc(R.primaryFill) : on ? acc(R.hoverFill) : ink(small ? 0 : 0.06);
+    g.fill();
+    g.strokeStyle = main ? acc(R.primaryEdge) : on ? acc(R.onEdge) : ink(small ? LOOK.foot.close.edge : R.edge);
+    g.stroke();
+    if (o.aimed?.includes(b.id)) lightAimed(g, box, ink, b, round);
+    const mid = b.y + b.h / 2;
+    const words = b.id === "kb:mic" && o.listening ? "Listening" : (b.lines?.[0] ?? "");
+    const color = on ? acc(1) : ink(b.id === "kb:mic" && o.deaf ? 0.4 : 1);
+    const f = font(scale, small ? LOOK.writing.button.text : [...words].length === 1 ? K.letter : K.word, main ? R.primaryWeight : 500);
+    if (KEY_SIGNS[b.id]) {
+      const size = LOOK.text.icon * S * scale;
+      g.save();
+      g.translate(b.x + (b.w - size) / 2, mid - size / 2);
+      g.scale(size / 24, size / 24);
+      g.lineWidth = LOOK.text.iconLine * skinNow.iconWeight;
+      g.lineCap = g.lineJoin = "round";
+      g.strokeStyle = color;
+      g.stroke(new Path2D(KEY_SIGNS[b.id]));
+      g.restore();
+    } else if (b.id === "kb:mic") {
+      const size = LOOK.text.icon * S * scale;
+      g.font = f;
+      const wide = size + 6 + g.measureText(words).width;
+      iconAt(g, "mic", b.x + (b.w - wide) / 2, mid - size / 2, size, color);
+      g.textAlign = "left";
+      textAt(words, b.x + (b.w - wide) / 2 + size + 6, mid, f, color);
+      g.textAlign = "center";
+    } else textAt(words, b.x + b.w / 2, mid, f, color);
+    // What shift makes of the comma and the full stop, small in the corner.
+    const second = !o.byHand && o.layer !== "number" && ({ "kb:,": "!", "kb:.": "?" } as Record<string, string>)[b.id];
+    if (second) textAt(second, b.x + b.w - 9, b.y + 11, font(scale, K.second), ink(0.6));
+  }
+  g.textAlign = "left";
 }
 
 /** One thing in the list: a row, a line, a box to type in, a song's bar, a colour, a tile, a card, a world's name. */
@@ -856,6 +1175,7 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
     }
     case "field": {
       const F = LOOK.field;
+      if (o.writing?.id === b.id) return drawWriting(g, b.item!.label, o.writing, { acc, ink, glass, warn: p.warn, box, textAt, scale }, b.x + 1 + F.pad[1], b.y + 1 + F.pad[0], b.w - 2 - 2 * F.pad[1]);
       box(b.x, b.y, b.w, b.h, R.corners);
       g.fillStyle = ink(R.fill);
       g.fill();
@@ -1107,10 +1427,10 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
   };
   const B = LOOK.bar;
   const K = LOOK.key;
-  g.setTransform(k, 0, 0, k, 0, 0);
+  g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
   g.clearRect(0, 0, L.width, L.height);
   box(0, 0, L.width, L.height, [B.corners[0], B.corners[0], B.corners[1], B.corners[1]]);
-  g.fillStyle = `rgba(${Gl}, ${o.glass ?? 0.95})`;
+  g.fillStyle = `rgba(${Gl}, ${groundOf(o)})`;
   g.fill();
   g.lineWidth = 1;
   g.strokeStyle = acc(LOOK.glass.edge);
@@ -1121,7 +1441,7 @@ export function drawBar(g: G, view: UiView, L: ReturnType<typeof layBar>, o: Dra
   }
   const icon = LOOK.text.icon * S * scale;
   for (const key of L.keys) {
-    if (o.hollow === key.id) continue;
+    if (o.hollow === key.id || !inPart(o, key)) continue;
     const pin = key.id.startsWith("tab:");
     const item = key.item;
     // A key that is there but waiting: dimmed, as at a desk (hud.ts, `.key.faint`).
@@ -1186,6 +1506,11 @@ export interface MenuDrawingOptions {
   /** Local XR console only. Never draw a world's workspace on a client tab. */
   localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
   workspace?: boolean;
+  /**
+   * What is pointed at is shown by the caller, over the pictures (console-sheet.ts): they stay as they are while a hand
+   * goes from row to row. A world's workspace still draws its own.
+   */
+  aimedApart?: boolean;
   /** Told each time a picture has been drawn anew. */
   painted?: (what: "sheet" | "bar") => void;
 }
@@ -1200,6 +1525,8 @@ export interface MenuDrawing {
   aimed: string | null;
   /** What has come forward off the sheet, left an empty slot where it was. */
   hollow: string | null;
+  /** The field of this tab that is being written in, with the keys under it on the sheet, or null. */
+  writing: Writing | null;
   /** The same for the bar: what is pointed at on it, and what has come forward off it. */
   barAimed: string | null;
   barHollow: string | null;
@@ -1213,6 +1540,11 @@ export interface MenuDrawing {
   paint(): boolean;
   /** Whatever they show, the next `paint` draws them anew. */
   again(): void;
+  /**
+   * The menu comes up on this tab ("" for the first): its rows from the top, and the strip from its start, slid only as
+   * far as that tab needs. So Travel and BitAgents are in sight as it opens, however far along the strip was left.
+   */
+  openOn(section: string): void;
   /** What is at a point of the sheet (in CSS pixels from its top left): a pressable box's id, or null. */
   sheetAt(x: number, y: number): string | null;
   barAt(x: number, y: number): string | null;
@@ -1265,6 +1597,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
     section: "",
     aimed: null,
     hollow: null,
+    writing: null,
     barAimed: null,
     barHollow: null,
     rowsScroll: 0,
@@ -1280,13 +1613,18 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       // This drawing is a headset's (the console, and an engine's): its bar leads with what is in the hand.
       const view = headsetBar(controls.view());
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
-      const look = { aimed: d.aimed, hollow: d.hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
       const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
       const now = saidNow();
       const section = view.sections.find(s => s.id === d.section);
-      const local = opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : undefined;
-      const desk = local ?? (opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : undefined);
-      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now]);
+      // A field written in is shown on the kit's own list, on a world's workspace too.
+      const w = d.writing;
+      const local = !w && opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : undefined;
+      const desk = local ?? (!w && opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : undefined);
+      // What the pictures show of what is pointed at: nothing where the caller shows it over them.
+      const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
+      const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
+      const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
+      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.pad, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view, (opts.width ?? LOOK.sheet.wide) - 2 - 2 * LOOK.rows.pad - 2 - 2 * LOOK.field.pad[1], w)]]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
@@ -1316,23 +1654,24 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
           d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
           shownTab = d.section;
         } else {
-          sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
+          sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...(w ? { writing: w } : {}), ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
           shownTab = d.section;
           d.tabsScroll = sheetLayout.tabsScroll;
+          if (sheetLayout.writing) d.rowsScroll = sheetLayout.rowsContent - sheetLayout.rowsAt!.h;
           sheet.width = Math.round(sheetLayout.width * k);
           sheet.height = Math.round(sheetLayout.height * k);
-          drawSheet(gs, view, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.aimed, hollow: d.hollow, rowsScroll: d.rowsScroll });
+          drawSheet(gs, view, sheetLayout, { scale: k, glass: opts.glass ?? 0.95, hot, hollow, rowsScroll: d.rowsScroll, ...(w ? { writing: w } : {}) });
         }
         opts.painted?.("sheet");
         drew = true;
       }
-      const barSig = JSON.stringify([view.theme, view.looks, view.hotbar, view.pins, d.section, d.barAimed, d.barHollow]);
+      const barSig = JSON.stringify([view.theme, view.looks, view.hotbar, view.pins, d.section, barHot, barHollow]);
       if (barSig !== barDrawn) {
         barDrawn = barSig;
         barLayout = layBar(view, { measure });
         bar.width = Math.max(1, Math.round(barLayout.width * k));
         bar.height = Math.max(1, Math.round(barLayout.height * k));
-        drawBar(gb, view, barLayout, { scale: k, glass: opts.glass ?? 0.95, hot: d.barAimed, hollow: d.barHollow, open: d.section });
+        drawBar(gb, view, barLayout, { scale: k, glass: opts.glass ?? 0.95, hot: barHot, hollow: barHollow, open: d.section });
         opts.painted?.("bar");
         drew = true;
       }
@@ -1341,6 +1680,11 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
     again() {
       sheetDrawn = "";
       barDrawn = "";
+    },
+    openOn(section) {
+      d.section = section;
+      d.rowsScroll = d.tabsScroll = 0;
+      shownTab = "";
     },
     sheetAt(x, y) {
       const L = sheetLayout;
@@ -1369,6 +1713,71 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
   };
   return d;
 }
+
+// ------------------------------------------------------------------------------ words asked for without a menu
+
+/** A field and its keys on a sheet of their own, for a scene that asks for words with no menu up: the menu's look. */
+export interface AskLayout {
+  width: number;
+  height: number;
+  /** The lines over the field; none where it is short enough to stand beside the small keys, as a menu's field has it. */
+  title: string[];
+  label: string;
+  writing: WritingPlaces;
+}
+
+export function layAsk(view: UiView, o: { measure: Measure; width: number; title: string; writing: Writing }): AskLayout {
+  useSkin(view, "console");
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const pad = 1 + LOOK.rows.pad;
+  const x = pad + LOOK.field.pad[1];
+  const w = o.width - 2 * x;
+  // Judged with the small keys there, so that a line said in their place moves nothing.
+  const { says: _said, ...quiet } = o.writing;
+  const beside = writingButtons(o.measure, scale, x, 0, w, quiet).reduce((n, b) => Math.min(n, b.x), x + w) - x - LOOK.rows.gap;
+  const label = o.measure(o.title, font(scale)) <= beside ? o.title : "";
+  const title = label ? [] : wrapWords(o.measure, o.title, font(scale, 1, 600), w).slice(0, 3);
+  const y = pad + 4 + (title.length ? title.length * S * scale * LH + 4 : 0);
+  const h = LOOK.writing.head + LOOK.writing.gap + writingBox(o.measure, scale, w, o.writing).h;
+  const top = y + h + LOOK.rows.pad;
+  const { keys, height } = layKeys(o.width, top, o.writing);
+  return { width: o.width, height: Math.ceil(top + height + 1), title, label, writing: writingPlaces(o.measure, scale, keys, { x, y, w, h }, x, y, w, o.writing) };
+}
+
+export function drawAsk(g: G, view: UiView, L: AskLayout, o: DrawOptions & { writing: Writing }): void {
+  const C0 = useSkin(view, "console");
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const [A, I, Gl, Wn] = [C0.accent, C0.ink, C0.glass, C0.warn].map(rgb);
+  const p: Paint = {
+    acc: (a) => `rgba(${A}, ${a})`, ink: (a) => `rgba(${I}, ${a})`, glass: (a) => `rgba(${Gl}, ${a})`, warn: (a) => `rgba(${Wn}, ${a})`, scale,
+    box(x, y, w, h, r) {
+      g.beginPath();
+      g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
+    },
+    textAt(words, x, y, f, color, middle = true) {
+      g.font = f;
+      g.fillStyle = color;
+      g.textBaseline = middle ? "middle" : "top";
+      g.fillText(words, x, y);
+    },
+  };
+  g.setTransform(o.scale, 0, 0, o.scale, -(o.part?.x ?? 0) * o.scale, -(o.part?.y ?? 0) * o.scale);
+  g.clearRect(0, 0, L.width, L.height);
+  g.textAlign = "left";
+  p.box(0, 0, L.width, L.height, LOOK.sheet.corners);
+  g.fillStyle = p.glass(groundOf(o));
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = p.acc(LOOK.glass.edge);
+  g.stroke();
+  const { field } = L.writing;
+  L.title.forEach((line, i) => p.textAt(line, field.x, field.y - 4 - (L.title.length - i - 0.5) * S * scale * LH, font(scale, 1, 600), p.ink(1)));
+  drawWriting(g, L.label, o.writing, p, field.x, field.y, field.w);
+  drawKeys(g, L.writing, o, p, L.width);
+}
+
+/** How round a key is with this menu's look, in the flat menu's pixels. */
+export const keyRound = (view: UiView): number => (useSkin(view, "console"), LOOK.keys.corners * skinNow.roundness);
 
 // ----------------------------------------------------------------------------------- chat, posts and letters
 
@@ -1409,6 +1818,8 @@ export interface ChatLayout {
   links: { box: MenuBox; url: string }[];
   /** Nothing written yet: what it says instead. */
   empty: string[];
+  /** Being written in: the keys at the foot, and the two small buttons over the box. */
+  writing?: WritingPlaces;
 }
 
 const ago = (at: number): string => {
@@ -1468,12 +1879,12 @@ export function chatSides(view: UiView): ChatSide[] {
 }
 
 /** The panel laid out for one side, `height` tall, as the flat one is at the side of a screen. */
-export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; height: number }): ChatLayout {
+export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; height: number; width?: number; writing?: Writing }): ChatLayout {
   useSkin(view, "panels");
   const scale = (view.theme.scale || 1) * skinNow.size;
   const m = o.measure;
   const C = CHAT_LOOK;
-  const width = C.width;
+  const width = o.width ?? C.width;
   const H = C.header;
   const headH = H.pad[0] + H.tab + H.pad[2] + 1;
   const sides = chatSides(view);
@@ -1519,13 +1930,16 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
   const said = saidText ? wrapWords(m, saidText, small, width - 2 - 24) : [];
   const leadH = lead.length ? 8 + lead.length * 0.9 * S * scale * LH : 0;
   const saidH = said.length ? said.length * 0.9 * S * scale * LH + 8 : 0;
-  const formH = 2 * C.form.pad + C.form.box + 1;
+  // Written in: the box across the whole panel with its two small buttons over it, and the keys under it.
+  const typed = o.writing ? writingBox(m, scale, width - 2 - 2 * C.form.pad, o.writing) : null;
+  const keysH = o.writing ? layKeys(width, 0, o.writing).height : 0;
+  const formH = 2 * C.form.pad + (typed ? LOOK.writing.head + LOOK.writing.gap + typed.h : C.form.box) + 1;
   // Where to write: at the foot for the room and a conversation, at the top for the feed, as the flat panel has it.
   const feed = side === "feed";
   const suggestion = side === "letters" ? view.letters.suggestion : "";
   const sendWords = feed ? "Send out a post" : suggestion ? "Send it" : "Send";
   const sendW = 26 + m(sendWords, font(scale, 1, feed ? 650 : 500)) + 2;
-  const formY = feed ? headH + leadH : o.height - 1 - formH;
+  const formY = feed && !typed ? headH + leadH : o.height - 1 - formH - keysH;
   const writeW = width - 2 - 2 * C.form.pad - C.form.gap - sendW;
   const placeholder = feed ? "Write a post" : suggestion ? suggestion.replace(/\s+/g, " ") :
     side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room";
@@ -1595,11 +2009,13 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
     }
   const emptyWords = side === "room" ? "Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere." : side === "feed" ? (view.feed.loading ? "Finding your posts." : "You haven't sent out a post yet.") : "Nothing written yet.";
   const empty = raw.length ? [] : wrapWords(m, emptyWords, font(scale), width - 2 - 28);
-  return { width, height: o.height, side, tabs, title, close, write, writeLabel, send, suggested: !!suggestion, lead, said, lines, links, empty };
+  const across = width - 2 - 2 * C.form.pad;
+  const writing = o.writing ? writingPlaces(m, scale, layKeys(width, o.height - 1 - keysH, o.writing).keys, { x: write.x, y: write.y, w: across, h: LOOK.writing.head + LOOK.writing.gap + typed!.h }, write.x, write.y, across, o.writing) : undefined;
+  return { ...(writing ? { writing } : {}), width, height: o.height, side, tabs, title, close, write, writeLabel, send, suggested: !!suggestion, lead, said, lines, links, empty };
 }
 
 /** Paint a laid-out panel onto `g`, at `o.scale`. */
-export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; glass?: number; hot?: string | null }): void {
+export function drawChat(g: G, view: UiView, L: ChatLayout, o: DrawOptions): void {
   const C0 = useSkin(view, "panels");
   const k = o.scale;
   const scale = (view.theme.scale || 1) * skinNow.size;
@@ -1620,15 +2036,16 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; 
     g.fillText(words, x, y);
   };
   const LHpx = S * scale * LH;
-  g.setTransform(k, 0, 0, k, 0, 0);
+  g.setTransform(k, 0, 0, k, -(o.part?.x ?? 0) * k, -(o.part?.y ?? 0) * k);
   g.clearRect(0, 0, L.width, L.height);
-  box(0, 0, L.width, L.height, C.corners);
-  g.fillStyle = `rgba(${Gl}, ${o.glass ?? 0.95})`;
+  // Written in, it is a sheet of the menu's like any other: the same corners, and no edge in the menu's colour.
+  box(0, 0, L.width, L.height, o.writing ? LOOK.sheet.corners : C.corners);
+  g.fillStyle = `rgba(${Gl}, ${groundOf(o)})`;
   g.fill();
   g.lineWidth = 1;
   g.strokeStyle = acc(LOOK.glass.edge);
   g.stroke();
-  g.fillStyle = acc(1);
+  g.fillStyle = acc(o.writing ? 0 : 1);
   g.fillRect(L.width - C.edge, C.corners[1], C.edge, L.height - C.corners[1] - C.corners[2]);
   // The header: the sides as tabs, or the one side's name; and the press that puts it away.
   const H = C.header;
@@ -1660,6 +2077,18 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; 
   const small = font(scale, 0.9);
   L.lead.forEach((line, i) => text(line, 1 + 14, headH + 1 + 8 + i * 0.9 * LHpx, small, ink(0.7)));
   // Where to write: pressed, the kit's keyboard asks for the words.
+  if (L.writing && o.writing) {
+    const middle = (words: string, x: number, y: number, f: string, color: string, mid = true) => {
+      g.font = f;
+      g.fillStyle = color;
+      g.textBaseline = mid ? "middle" : "top";
+      g.fillText(words, x, y);
+    };
+    const glass = (a: number) => `rgba(${Gl}, ${a})`;
+    const p: Paint = { acc, ink, glass, warn: acc, box, textAt: middle, scale };
+    drawWriting(g, L.write.lines?.[0] ?? "", o.writing, p, L.write.x, L.write.y, L.width - 2 - 2 * C.form.pad);
+    drawKeys(g, L.writing, o, p, L.width);
+  } else {
   box(L.write.x, L.write.y, L.write.w, L.write.h, 9);
   g.fillStyle = ink(0.07);
   g.fill();
@@ -1679,6 +2108,7 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; 
   g.font = font(scale, 1, L.side === "feed" ? 650 : 500);
   g.fillStyle = ink(1);
   g.fillText(L.send.lines?.[0] ?? "", L.send.x + 13, L.send.y + L.send.h / 2);
+  }
   const formTop = L.write.y - 1 - C.form.pad;
   g.fillStyle = acc(LOOK.rows.line);
   if (L.side === "feed") g.fillRect(1, L.write.y + L.write.h + C.form.pad, L.width - 2, 1);

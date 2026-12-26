@@ -3,8 +3,11 @@ import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import { ReviewPanel } from "./review-panel.js";
 import type { Forge } from "./forge.js";
+import type { Recipe } from "./voxel/recipe.js";
 import { Notebook, versionWords } from "./comment-book.js";
+import { near } from "./device.js";
 import { drawn, pointedAt, Sends } from "./comment-send.js";
+import { Straight, straight, type StraightWay } from "./comment-straight.js";
 import { holdToSpeak, type Speaking } from "./comment-speak.js";
 import { DRAWING_ONLY, feedback, inks, limits, mm, viewpoint, type Comment, type Ink, type Mark } from "./comments.js";
 
@@ -65,7 +68,7 @@ export class CommentPen {
   book?: Notebook;
   readonly reviews = new ReviewPanel(
     () =>
-      this.current() && !this.active ? { book: this.book!, selected: this.selected, prefix: this.prefix } : undefined,
+      this.current() && !this.active && !this.choosing ? { book: this.book!, selected: this.selected, prefix: this.prefix } : undefined,
     (comment) => {
       this.index = this.book!.saved.findIndex((c) => c.id === comment.id);
       this.removal = false;
@@ -94,6 +97,10 @@ export class CommentPen {
     if (said) this.say(said);
     this.refresh();
   });
+  /** Straight to one of their own sessions, where their sign-in address offers it here. */
+  readonly straight: Straight;
+  /** The list of who can get it is open. */
+  get choosing() { return this.straight.choosing; }
   /** The comment made last on this visit. */
   private fresh = "";
   /**
@@ -102,12 +109,19 @@ export class CommentPen {
    */
   get sendable() {
     const c = this.selected;
-    return !!c && c.id === this.fresh && !this.finishing && !this.speaking && !this.sends.busy(c) && !this.sends.done(c);
+    return !!c && c.id === this.fresh && !this.finishing && !this.speaking && !this.sends.busy(c) && !this.sends.done(c) &&
+      !(this.straight.offered && (this.straight.has(c) || this.straight.busy()));
   }
+  private get about() { return { name: this.f.reviewAbout().name ?? "A world that isn't saved", id: this.book!.world }; }
   /** Goes on by itself: what the sender says is shown, and the comment stays in the list whatever comes of it. */
   send() {
     const c = this.selected;
-    if (c) void this.sends.send(c, { name: this.f.reviewAbout().name ?? "A world that isn't saved", id: this.book!.world });
+    if (c) void (this.straight.offered ? this.straight.press(c, this.about) : this.sends.send(c, this.about));
+  }
+  /** Laid ready in BitAgents, where they choose who gets it. */
+  leave() {
+    const c = this.selected;
+    if (c) void this.sends.send(c, this.about);
   }
   get mesh() {
     return this.layer?.mesh;
@@ -128,7 +142,11 @@ export class CommentPen {
     private f: Forge,
     private refresh: () => void,
     private say: (s: string) => void,
+    way?: StraightWay,
   ) {
+    this.straight = new Straight({
+      prefix: () => this.prefix || f.prefix, store: near, inXR: () => this.f.inXR, say: (s) => this.say(s), refresh: () => this.refresh(),
+    }, way);
     if (typeof window === "undefined") return;
     window.addEventListener("pagehide", () => { this.resume(); this.noteVersion(); });
     document.addEventListener("visibilitychange", () => {
@@ -139,8 +157,40 @@ export class CommentPen {
   /** An unsaved world has no name to keep comments under: its place goes along with it through its versions. */
   private trail?: Notebook;
   private noteVersion() {
+    const { f } = this;
+    if (f.root) this.following()?.seen(f.root);
+  }
+  private following() {
     const { trail, f } = this;
-    if (trail && !trail.empty && f.root && f.prefix === this.trailPrefix && f.reviewWorld() === null) trail.seen(f.root);
+    return trail && !trail.empty && f.prefix === this.trailPrefix && f.reviewWorld() === null ? trail : undefined;
+  }
+  /**
+   * This version is about to be written down. The comments are found by it from then on, however the page ends. A drawing opened
+   * again without a world (`?resume=1`) brings its own along, though nobody opens them; an empty map brings none, since every
+   * new world begins on one. Whatever goes wrong here, it is written.
+   */
+  becomes(root: string, drawing: () => Recipe) {
+    const { f } = this;
+    try {
+      const drawn = () => { const r = drawing(); return !!r.edits.length || !!r.studio; };
+      if (near.loaded && f.reviewWorld() === null && (!this.trail || this.trailPrefix !== f.prefix) && drawn()) {
+        this.trail = new Notebook(near, f.prefix, root, null);
+        this.trailPrefix = f.prefix;
+      }
+      this.following()?.remember(root);
+    } catch { /* Closed storage: the comments are found from the versions known before. */ }
+  }
+  /**
+   * An older Forge noted the versions of an unsaved drawing only while its comments were open, or when the page closed in peace.
+   * What was left behind is found by the drawings this browser keeps: one of them led to the one that is open.
+   */
+  private async findOlder(book: Notebook) {
+    if (!book.astray) return;
+    const from = await this.f.cameFrom().catch(() => []), shown = this.selected?.id;
+    if (this.book !== book || !book.cameFrom(from)) return;
+    if (shown) this.index = book.saved.findIndex((c) => c.id === shown);
+    this.redraw();
+    this.refresh();
   }
   private trailPrefix = "";
   /** Another world is about to be opened in this page. */
@@ -156,6 +206,8 @@ export class CommentPen {
   private status = "";
   private speechToken = 0;
   private note = "";
+  /** Lines or words of this visit that aren't a saved comment yet. */
+  get unsaved() { return !!this.book?.touched || !!this.note || !!this.speaking; }
   private noteId = "";
   get finishing() {
     return this.phase !== "draw";
@@ -170,6 +222,7 @@ export class CommentPen {
   resume() {
     if (!this.finishing) return;
     this.phase = "draw";
+    this.straight.shut();
     this.stopInput();
     this.refresh();
   }
@@ -177,20 +230,26 @@ export class CommentPen {
     if (!this.f.inXR || !this.current() || this.reviews.open || this.finishing) return false;
     if (this.speaking) return this.letGo(), false;
     if (this.active) this.end();
-    if (this.sendable) return this.send(), false;
+    if (this.sendable) {
+      if (!this.straight.offered) return this.send(), false;
+      if (this.straight.byButton(this.selected, this.about) !== "open") return false;
+      this.f.wrist.open();
+      return true;
+    }
     const draft = this.book?.draft;
     if (!draft || this.selected) return false;
     if (this.noteId !== draft.id) this.note = "";
     this.noteId = draft.id;
     this.phase = "message";
     this.listen();
+    this.straight.look();
     this.f.wrist.open();
     this.refresh();
     return true;
   }
   private listen() {
     if (this.voice) return;
-    this.voice = commentVoice();
+    this.voice = commentVoice(() => this.f.headset);
     this.voice.subscribe(() => {
       if (this.finishing) this.refresh();
     });
@@ -287,7 +346,7 @@ export class CommentPen {
     this.index = this.book!.saved.findIndex((c) => c.id === id);
     this.note = this.noteId = "";
     this.resume();
-    this.say(before + (this.f.inXR ? "Comment saved. B sends it to an agent." : "Comment saved."));
+    this.say(before + (!this.f.inXR ? "Comment saved." : "Comment saved. " + (this.straight.offered ? this.straight.forButton() : "B sends it to an agent.")));
   }
   private attempt(fn: () => void) {
     try {
@@ -295,7 +354,7 @@ export class CommentPen {
     } catch (e) {
       this.say(
         e instanceof DOMException
-          ? "Device storage unavailable or full. Comment not saved."
+          ? "This browser has no room left, so that wasn't kept. " + (this.note ? "Your words are still here. " : "") + "Delete a comment you no longer need, then try again."
           : e instanceof Error
             ? e.message
             : "Cannot save comment.",
@@ -309,14 +368,17 @@ export class CommentPen {
     this.close();
     const f = this.f;
     if (!f.ready || !f.root || f.playing) return this.say("Return to Edit and wait for the world to finish.");
+    // What a full browser kept elsewhere is read once, a moment after the page opened.
+    if (!near.loaded) return void near.ready.then(() => { if (f.panel === "comments" && !this.book) this.open(), this.refresh(); });
+    near.onLost = () => this.say("This browser has no room left. Keep this page open, and send your comment or copy its words.");
     this.attempt(() => {
       const world = f.reviewWorld(), trail = this.trailPrefix === f.prefix && this.trail && !this.trail.empty ? this.trail.shelf : undefined;
-      const book = new Notebook(localStorage, f.prefix, f.root!, world, { versions: f.reviewAbout().versions.map((v) => v.root), shelf: trail });
+      const book = new Notebook(near, f.prefix, f.root!, world, { versions: f.reviewAbout().versions.map((v) => v.root), shelf: trail });
       this.trail = world === null ? book : undefined;
       this.trailPrefix = f.prefix;
-      const color = localStorage.getItem(f.prefix + "comment-ink");
+      const color = near.getItem(f.prefix + "comment-ink");
       this.ink = color && Object.hasOwn(inks, color) ? (color as Ink) : "Amber";
-      this.weight = Number(localStorage.getItem(f.prefix + "comment-weight")) === 2 ? 2 : 1;
+      this.weight = Number(near.getItem(f.prefix + "comment-weight")) === 2 ? 2 : 1;
       this.prefix = f.prefix;
       this.book = book;
       this.index = book.draft || !book.saved.length ? -1 : 0;
@@ -324,6 +386,8 @@ export class CommentPen {
       this.mode = "surface";
       // Asks for nothing yet. It only finds out who could listen, so that the first hold is heard.
       if (f.inXR) this.listen();
+      this.straight.look();
+      void this.findOlder(book);
       if (book.unread) this.say("Some older comments here can't be read. They are left as they are.");
     });
   }
@@ -331,6 +395,7 @@ export class CommentPen {
     this.speaking?.it.cancel();
     this.speaking = undefined;
     this.resume();
+    this.straight.shut();
     this.note = this.noteId = "";
     this.reviews.close();
     this.picture = undefined;
@@ -390,6 +455,7 @@ export class CommentPen {
       return false;
     }
     this.reviews.close();
+    this.straight.shut();
     this.removal = false;
     this.index = -1;
     const mode = this.mode === "tip" && hand === "mouse" ? "surface" : this.mode;
@@ -507,7 +573,8 @@ export class CommentPen {
       show = () => true,
       extra: Partial<UiAction> = {},
     ) => {
-      const visible = () => this.finishing === id.startsWith("step-") && show();
+      // The list of who can get it stands alone, while it is open.
+      const visible = () => (id.startsWith("who") ? this.straight.offered && this.straight.choosing : !(this.straight.choosing && this.straight.offered) && this.finishing === id.startsWith("step-")) && show();
       add({
         id: "fg-comment-" + id,
         label,
@@ -521,7 +588,8 @@ export class CommentPen {
     const selected = () => !!this.selected;
     const draft = () => !!this.book?.draft && !selected();
     const message = () => this.phase === "message";
-    const idle = () => message() && !this.nativeClose && this.voice?.state === "idle";
+    const idle = () => message() && !this.nativeClose && (this.voice?.state === "idle" || this.voice?.state === "kept");
+    const direct = () => this.straight.offered;
     const hasVoice = () => !!this.voice?.source;
     row(
       "finish",
@@ -531,14 +599,29 @@ export class CommentPen {
       { tone: "primary" },
     );
     // The first thing anybody sees: a finished comment and its one press to an agent.
+    // Not "send": that is a row of the private reviews, and of two rows with one id only the last is shown.
     row(
-      "send",
-      () => (this.sends.done(this.selected) ? "Send to an agent again" : "Send to an agent"),
+      "to-agent",
+      () => (direct() ? this.straight.send().label : this.sends.done(this.selected) ? "Send to an agent again" : "Send to an agent"),
       () => this.send(),
-      () => selected() && !this.removal && !this.sends.busy(this.selected),
-      { tone: () => (this.sends.done(this.selected) ? "normal" : "primary"), careful: true },
+      () => selected() && !this.removal && !this.sends.busy(this.selected) && !(direct() && this.straight.has(this.selected)),
+      { tone: () => (this.sends.done(this.selected) ? "normal" : "primary"), careful: true, ...(straight.agentCard ? { detail: () => (direct() ? this.straight.send().detail : "") } : {}) },
     );
-    row("sent", () => this.sends.said(this.selected), () => {}, () => selected() && !!this.sends.said(this.selected), { kind: "line" });
+    if (straight.agentCard) {
+      row("other", () => this.straight.other(this.selected).label, () => this.straight.pressOther(this.selected),
+        () => direct() && selected() && !this.removal && !this.sends.busy(this.selected) && !this.straight.has(this.selected),
+        { careful: true, detail: () => this.straight.other(this.selected).detail });
+      row("again", "Send again", () => this.straight.again(this.selected), () => direct() && selected() && !this.removal && this.straight.unsure(this.selected), { careful: true });
+      this.straight.rows((id, extra) => {
+        const { label, act, hidden, ...rest } = extra;
+        row(id, label, () => void act(), () => !hidden?.(), rest);
+      }, () => {
+        if (this.finishing) this.save(this.note || DRAWING_ONLY);
+        this.leave();
+      });
+    }
+    const became = () => (direct() && this.straight.said(this.selected)) || this.sends.said(this.selected);
+    row("sent", became, () => {}, () => selected() && !!became(), { kind: "line" });
     const stepColor = () => row(
       "step-color",
       () => "Color · " + this.book!.draft!.ink,
@@ -567,14 +650,17 @@ export class CommentPen {
     // Kept first, then sent. A spot alone needs words: an agent couldn't know what it is about.
     row(
       "step-send",
-      "Send to an agent",
+      () => (direct() ? this.straight.send().label : "Send to an agent"),
       () => {
         this.save(this.note || DRAWING_ONLY);
         this.send();
       },
       () => idle() && (!!this.note || drawn(this.book!.draft!)),
-      { tone: () => (this.note ? "primary" : "normal"), careful: true },
+      { tone: () => (this.note ? "primary" : "normal"), careful: true, ...(straight.agentCard ? { detail: () => (direct() ? this.straight.send().detail : "") } : {}) },
     );
+    if (straight.agentCard)
+      row("step-other", () => this.straight.other().label, () => this.straight.pressOther(),
+        () => direct() && idle() && (!!this.note || drawn(this.book!.draft!)), { careful: true, detail: () => this.straight.other().detail });
     row(
       "step-native",
       "Keyboard mic · BitBrowser",
@@ -604,14 +690,14 @@ export class CommentPen {
     );
     row(
       "step-type",
-      () => (this.note ? "Type it anew" : "Type"),
+      () => (this.note ? "Change the words" : "Type"),
       (v) => {
         if (!v?.trim() || v.length > limits.text) return this.say("Enter 1–500 characters.");
         this.note = v.trim();
         this.status = "";
       },
       idle,
-      { kind: "field" },
+      { kind: "field", holds: () => this.note ?? "" },
     );
     row(
       "step-headset",
@@ -692,7 +778,7 @@ export class CommentPen {
       () => {
         const all = Object.keys(inks) as Ink[];
         const color = all[(all.indexOf(this.ink) + 1) % all.length];
-        localStorage.setItem(this.prefix + "comment-ink", color);
+        near.setItem(this.prefix + "comment-ink", color);
         this.ink = color;
         this.index = -1;
         this.f.penColour();
@@ -704,7 +790,7 @@ export class CommentPen {
       () => "Width · " + (this.weight === 1 ? "Fine" : "Bold"),
       () => {
         const weight = this.weight === 1 ? 2 : 1;
-        localStorage.setItem(this.prefix + "comment-weight", String(weight));
+        near.setItem(this.prefix + "comment-weight", String(weight));
         this.weight = weight;
         this.index = -1;
       },

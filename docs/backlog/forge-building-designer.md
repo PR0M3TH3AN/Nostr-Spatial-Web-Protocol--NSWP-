@@ -7,6 +7,9 @@
   - "Will a user be able to fine-tune textures and add little details that are important to gameplay and level design?"
   - "Could this scale all the way up to large areas of city streets and entire city areas? And then all the way down to like
     individual hallways with unique elements that are atmospheric."
+- **Asked again:** 2026-12-25, by the owner, in the Forge session: "What makes hammer such a popular brush based level editor? I know we just
+  started developing more robust brush based building tools. Kinda sketchup style. Can you make it as fun and flexible to develop detailed
+  brush levels in forge as hammer? Where do we stand on that? And how will architectureal detail be applied?" See "As much fun as Hammer".
 - **Who:** the Forge session.
 - **Begun, 2026-12-23, late evening,** ahead of the light kit, on the owner's word to the Forge: "Can you use a swarm to start building out
   the building and level design stuff?" Five parts are built side by side: a rough bunker with the table of limits, leaving out rooms one
@@ -102,11 +105,32 @@ How much of a city a Quest can draw is not known. It is measured first with one 
 1. The rough bunker and the table of limits.
 2. Rooms that can't be seen are left out. Then the limits are raised as far as the figures allow.
 3. A texture on one single wall.
-4. Pieces that attach.
-5. More floors and stairs between landings.
-6. Drawing on any face, pulling and cutting it.
+4. Drawing on any face, pulling and cutting it (moved up from sixth on 2026-12-25, the owner's word).
+5. Pieces that attach.
+6. More floors and stairs between landings.
 7. A building saved once and placed many times. Then the test street.
 8. Maps side by side without a visible edge, for a city.
+
+## As much fun as Hammer
+
+What people like about it, and what the Forge has to match:
+
+| In Hammer | In the Forge today | Still needed |
+|---|---|---|
+| One simple block makes everything: draw it, cut it, copy it | Rooms, walls and floors, drawn or traced; pulled edges; cut corners | Drawing on any face and pulling it, niches, free cuts |
+| Everything lands on the grid, so pieces always meet | Grid, guides, exact sizes | The same for cuts and drawn shapes |
+| Each face has its own texture, lined up in a press | One material for each kind of wall. Material on one wall is written, and its tool is still closed | Opening that tool; trim strips along edges |
+| Rough shape first, detail later, without starting over | A building's style can change and its windows stay | Fastened pieces that stay too |
+| Doors, lights, buttons and triggers belong to the level | Doors, lifts, buttons, areas, rules | Names in place of numbers, larger limits |
+
+Better than Hammer: no waiting for a build before walking in, and building at life size in a headset.
+
+**Detail goes on in four layers, each on top of the last:** the building's style (roof, trim, frames), a material on one wall, pieces from
+Studio that fasten to a wall, corner, edge or opening (pipes, vents, railings), and marks (cracks, damp, rust). Pulling a wall afterwards
+must move all four with it.
+
+**Decided:** drawing on any face and cutting comes straight after the material on one wall, because that is where the fun is. The owner,
+2026-12-25: "yes, move drawing on walls and cutting up".
 
 ## The first test
 

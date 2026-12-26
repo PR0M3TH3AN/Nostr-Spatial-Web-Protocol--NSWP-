@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { template } from "../src/planting.js";
 import { isLow, isSpecies, type Species } from "../src/flora.js";
-import { prepareRoots } from "../src/prepared-roots.js";
+import { prepareRoots, rootStride } from "../src/prepared-roots.js";
 import { original } from "../src/catalog.js";
 import type { Growth } from "../src/growth.js";
 import type { Plant } from "../src/voxel/studio.js";
@@ -39,7 +39,8 @@ it("stands the first four plants exactly where they stood", () => {
   const plants = Array.from({ length: 400 }, (_, i): Plant => ({ kind: kinds[i % 4], x: i * 977 - 190000, z: i * 613 - 120000, ...(i % 3 ? { scale: 60 + (i % 90) } : {}) }));
   const paint = { ...original, garden: { oak: { style: 3 }, fern: { height: 140 } } };
   const roots = prepareRoots(plants, (x, z) => (x + z) / 40, () => true, paint, 24);
-  expect([roots.rows.length / 11, digest([round(roots.rows.filter((_, i) => i % 11))])]).toMatchInlineSnapshot(`
+  // The last two of a row are the open sky (wood-shade.ts), which moves nothing.
+  expect([roots.rows.length / rootStride, digest([round(roots.rows.filter((_, i) => i % rootStride && i % rootStride < 11))])]).toMatchInlineSnapshot(`
     [
       400,
       "8c4c4777c877b6ae",

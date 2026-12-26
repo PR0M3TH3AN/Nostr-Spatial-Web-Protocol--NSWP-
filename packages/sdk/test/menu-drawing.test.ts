@@ -496,6 +496,42 @@ describe("what a hand points at", () => {
     }
   });
 
+  it("drawn alone, it is the same thing as on the whole sheet, and the rows away from it are left out", () => {
+    const L = laySheet(v, "s", { measure, width: 780 });
+    const sheet = (id: string, part?: { x: number; y: number; w: number; h: number }) => drawn((g) => drawSheet(g, v, L, { scale: 1, hot: id, ...(part ? { part } : {}) }));
+    for (const id of ["tab:t", "act:a", "act:vol", "pin", "close"]) {
+      const b = boxAt(L, id, 0)!;
+      const alone = sheet(id, b);
+      expect(alone.length, id).toBeLessThan(sheet(id).length);
+      expect(alone.filter((x) => x.endsWith(`, ${edge}) ${line}`)), id).toEqual(sheet(id).filter((x) => x.endsWith(`, ${edge}) ${line}`)));
+    }
+    const B = layBar(v, { measure });
+    const key = B.keys.find((k) => k.id === "act:a")!;
+    expect(drawn((g) => drawBar(g, v, B, { scale: 1, hot: "act:a", part: key })).filter((x) => x.endsWith(`, ${edge}) ${line}`))).toHaveLength(1);
+  });
+
+  it("shown over the pictures by the caller, going from row to row draws neither of them anew", () => {
+    const c = createControls({ title: "A world" });
+    c.add({ id: "a", section: "s", label: "One", act, hotbar: true }, { id: "b", section: "s", label: "Two", act });
+    for (const aimedApart of [true, false]) {
+      const painted: string[] = [];
+      const g: object = new Proxy({}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => g), set: () => true });
+      vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => g }) });
+      vi.stubGlobal("Path2D", class {});
+      try {
+        const d = createMenuDrawing(c, { aimedApart, painted: (what) => painted.push(what) });
+        d.section = "s";
+        d.paint();
+        painted.length = 0;
+        for (const id of ["act:a", "act:b"]) ((d.aimed = d.hollow = id), d.paint());
+        ((d.barAimed = d.barHollow = "act:a"), d.paint());
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(painted).toEqual(aimedApart ? [] : ["sheet", "sheet", "bar"]);
+    }
+  });
+
   it("never in the accent, which says what is open or on: nothing pointed at can be taken for that", () => {
     const [red, green, blue] = [1, 3, 5].map((i) => parseInt(v.theme.accent.slice(i, i + 2), 16));
     const accent = new RegExp(`rgba\\(${red}, ?${green}, ?${blue}`);
@@ -509,5 +545,54 @@ describe("what a hand points at", () => {
     const { come } = change((hot) => drawn((g) => drawBar(g, v, B!, { scale: 1, hot })), "act:a");
     expect(come.filter((x) => accent.test(x))).toEqual([]);
     expect(come.some((x) => x.endsWith(`, ${edge}) ${line}`))).toBe(true);
+  });
+});
+
+describe("the strip of tabs as the menu comes up", () => {
+  /** A world with every tab the kit has, and two of its own: far more than the strip holds. */
+  const busy = () => {
+    const c = createControls({ title: "A world" });
+    for (const id of ["travel", "agents", "you", "room", "people", "bag", "camera", "panels", "view", "moving", "sound", "look", "help", "world-settings", "my-worlds"]) c.add({ id: `${id}-1`, section: id, label: "A row", act });
+    return c;
+  };
+  const drawing = (width: number) => {
+    const g: object = new Proxy({}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : /Gradient$/.test(String(key)) ? () => ({ addColorStop() {} }) : () => g), set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => g }) });
+    vi.stubGlobal("Path2D", class {});
+    return createMenuDrawing(busy(), { width });
+  };
+  const inSight = (d: ReturnType<typeof createMenuDrawing>) => d.sheetLayout!.tabs.map((t) => t.id).filter((id) => boxAt(d.sheetLayout!, id, 0));
+
+  it("starts with Travel and BitAgents, wherever it was slid to before, on the wide sheet and the narrow one", () => {
+    try {
+      for (const width of [SHEET_LOOK.sheet.wide, SHEET_LOOK.sheet.narrow]) {
+        const d = drawing(width);
+        d.openOn("");
+        d.paint();
+        expect(inSight(d).slice(0, 2)).toEqual(["tab:travel", "tab:agents"]);
+        // Slid along with Travel still open, put away, and brought up again.
+        d.tabsScroll = 500;
+        d.paint();
+        expect(inSight(d)).not.toContain("tab:travel");
+        d.openOn("");
+        d.paint();
+        expect([d.section, ...inSight(d).slice(0, 2)]).toEqual(["travel", "tab:travel", "tab:agents"]);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("brought up on a tab further along, that tab is in sight, the second time as the first", () => {
+    try {
+      const d = drawing(SHEET_LOOK.sheet.wide);
+      for (let i = 0; i < 2; i++) {
+        d.openOn("my-worlds");
+        d.paint();
+        expect(inSight(d)).toContain("tab:my-worlds");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

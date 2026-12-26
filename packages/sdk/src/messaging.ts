@@ -63,6 +63,7 @@ export function addMessagingControls(controls: Controls, opts: MessagingOptions)
     void profiles.fetch([pubkey], { fresh: true });
     controls.letters.attach({
       with: () => nameOf(pubkey),
+      key: `${hand.pubkey() ?? ""} ${pubkey}`,
       lines: () => m.thread(pubkey).map((x) => ({ key: x.id, mine: x.from !== pubkey, who: nameOf(x.from), text: x.text, at: x.at })),
       send: (text) => m.send(pubkey, text, profiles.get(pubkey)?.name ?? ""),
       seen: () => m.seen(pubkey),
@@ -71,9 +72,9 @@ export function addMessagingControls(controls: Controls, opts: MessagingOptions)
     refresh();
   };
 
-  const write = (pubkey: string) => {
+  const write = (pubkey: string): void => {
     const me = hand.pubkey();
-    if (!me || guestHere(controls)) return signInFirst(controls, "Sign in to write to people.");
+    if (!me || guestHere(controls)) return signInFirst(controls, "Sign in to write to people.", { more: "messages", then: (asked) => (asked && !hand.allowed() ? "This place may not send or read your private messages. Write asks you again." : write(pubkey)) });
     if (pubkey === me) return;
     const go = () => void m.load().then(() => open(pubkey));
     if (hand.allowed()) return go();

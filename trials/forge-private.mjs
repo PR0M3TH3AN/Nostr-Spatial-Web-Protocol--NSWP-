@@ -8,9 +8,11 @@ import {
   nowSeconds,
   openSave,
   openWrap,
+  prepareForWorld,
   saveAddress,
   sealMessage,
   sealSave,
+  joinCommentParts,
   verifyEvent,
   SAVE_KIND,
   WRAP_KIND,
@@ -40,8 +42,17 @@ export const kept = {
   bitrelay: new Map(),
   /** The slots BitRelay has, and which save stands in each. */
   slots: () => new Map([...kept.bitrelay.values()].map((e) => [openSave(e, options).slot, e.id])),
+  addressOf: (slot) => saveAddress(conversationKey, origin, slot),
+  opened: (id) => openSave(db.get(id), options)?.data,
+  pubkey,
+  /** Signs a note as this person, marked for the Forge. */
+  sign: (note, when = ++at) => finalizeEvent(prepareForWorld(note, origin, when), user),
+  /** A careful kind, as BitLogin signs it after its own question. */
+  signCareful: (note) => finalizeEvent({ kind: note.kind, content: note.content, tags: [...note.tags.filter(([k]) => k !== "nswp:world"), ["nswp:world", origin]], created_at: nowSeconds() }, user),
   slotOf: (id) => openSave(db.get(id), options)?.slot,
   read: (slot) => [...db.values()].filter((e) => e.kind === SAVE_KIND).map((e) => openSave(e, options)).filter((r) => r?.slot === slot).sort((a, b) => b.at - a.at)[0],
+  /** The comments that wait for this person in BitAgents, read as it reads them: strictly, and only what they wrote themselves. */
+  comments: () => joinCommentParts([...wraps.values()].map((e) => openWrap(e, user)).filter(Boolean), { from: pubkey }),
   write: (slot, data) => {
     const e = finalizeEvent(sealSave({ ...options, slot, data, now: ++at }), user);
     keep(e);
@@ -60,7 +71,7 @@ function atBitRelay(e) {
   const slot = e.tags.find(([k]) => k === "d")[1], size = (x) => (x ? JSON.stringify(x).length : 0), old = kept.bitrelay.get(slot);
   if (old && old.created_at > e.created_at) return;
   const used = [...kept.bitrelay.values()].reduce((n, x) => n + size(x), 0) - size(old) + size(e);
-  if (used > kept.room && size(e) > size(old)) return "restricted: your 2 MB on BitRelay is full. Delete old records at https://" + BITRELAY + "/account, or sign in with BitLogin there for 10 MB free";
+  if (used > kept.room && size(e) > size(old)) return "restricted: your " + kept.room / 1e6 + " MB on BitRelay is full. Delete old records at https://" + BITRELAY + "/account, or sign in with BitLogin there for 10 MB free";
   kept.bitrelay.set(slot, e);
 }
 export const invitePath = "/?edit=woodland-dive#forge-inbox=" + createInvite(agent);
@@ -79,10 +90,18 @@ export async function simulateAccount(ctx) {
     if (new URL(frame.url()).origin !== login) return { t: "refused" };
     switch (d.t) {
       case "state":
-        return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: allowed ? ["messages"] : [] };
+        // Signed out until a trial says otherwise.
+        if (kept.out) return { t: "state", unlocked: false, more: [] };
+        return { t: "state", unlocked: true, pubkey, name: "Trial", guest: false, more: allowed ? ["messages"] : [], ...(kept.agents ? { agents: true } : {}), ...(kept.vr ? { vr: kept.vr } : {}) };
       case "trial-allow":
         allowed = true;
         return { t: "state", unlocked: true, pubkey, name: "Trial", guest:false, more: ["messages"] };
+      case "agents": case "agentsAllow": case "agentsSend": case "agentsComments":
+        // A computer of theirs, made up by the trial: `kept.agents(ask)` answers as BitLogin does (docs/agents-comment.md there).
+        return kept.agents ? kept.agents(d) : { t: "refused", why: "not-allowed" };
+      case "propose": case "confirmed":
+        // `kept.proposed(ask)`: how this person answers a careful question of BitLogin's.
+        return kept.proposed ? kept.proposed(d) : { t: "refused" };
       case "find":
         return { t: "found", d: saveAddress(conversationKey, origin, d.slot) };
       case "save":
@@ -118,10 +137,15 @@ export async function simulateAccount(ctx) {
   </script>`,
     }),
   );
-  await ctx.routeWebSocket(/^wss?:/, (ws) =>
-    ws.onMessage((raw) => {
+  await ctx.routeWebSocket(/^wss?:/, (ws) => {
+    // `kept.connect`: how long it takes to reach a relay, in ms, before the first word on that connection.
+    const reached = kept.connect ? new Promise((r) => setTimeout(r, kept.connect)) : undefined;
+    ws.onMessage(async (raw) => {
+      if (reached) await reached;
       const [t, id, ...filters] = JSON.parse(String(raw));
       const send = (...data) => ws.send(JSON.stringify(data));
+      // `kept.relay(url, t, id, filters, send)`: true where a trial answers for this relay itself.
+      if (kept.relay?.(ws.url(), t, id, filters, send)) return;
       if (t === "EVENT" && [SAVE_KIND, WRAP_KIND].includes(id.kind)) {
         assert.ok(verifyEvent(id));
         // The content is sealed text and nothing else (NIP-44 v2, base64). Its letters spell "pond" by chance now and then,
@@ -130,7 +154,8 @@ export async function simulateAccount(ctx) {
         assert.equal(Buffer.from(id.content, "base64")[0], 2, "not NIP-44 v2");
         assert.doesNotMatch(JSON.stringify({ ...id, content: "", pubkey: "", sig: "" }), /pond|grove|forge-review|fg-r-|forge-inbox|recipe-mm/);
         // A relay that doesn't take this one, when a trial asks for it.
-        if (id.kind === SAVE_KIND && kept.lose?.(openSave(id, options)?.slot)) return send("OK", id.id, false, "error: try later");
+        const no = id.kind === SAVE_KIND && kept.lose?.(openSave(id, options)?.slot, id);
+        if (no) return send("OK", id.id, false, typeof no === "string" ? no : "error: try later");
         if (id.kind === SAVE_KIND && kept.room && new URL(ws.url()).host === BITRELAY) {
           const no = atBitRelay(id);
           if (no) return send("OK", id.id, false, no);
@@ -139,6 +164,10 @@ export async function simulateAccount(ctx) {
         return send("OK", id.id, true, "");
       }
       if (t !== "REQ") return;
+      // `kept.late`: how long the relays take over this question, in ms. Infinity: they never answer it.
+      const late = kept.late?.(filters) ?? 0;
+      if (late === Infinity) return;
+      if (late) await new Promise((r) => setTimeout(r, late));
       for (const e of kept.room && new URL(ws.url()).host === BITRELAY ? kept.bitrelay.values() : db.values())
         if (
           filters.some(
@@ -151,8 +180,8 @@ export async function simulateAccount(ctx) {
         )
           send("EVENT", id, e);
       send("EOSE", id);
-    }),
-  );
+    });
+  });
 }
 export async function checkFirstLogin(page) {
   assert.equal(new URL(page.url()).hash, "");

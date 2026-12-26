@@ -49,7 +49,9 @@ try {
     let draws = 0;
     const draw = () => { draws++; r.render(scene, camera); };
     const failure = [];
-    const crossing = window.createCrossing({ camera, scene, style: "wormhole", onFailure: e => failure.push(String(e)) });
+    // Still first: with nothing moving by itself, what changes between two frames is the visitor's own lean.
+    let moving = false;
+    const crossing = window.createCrossing({ camera, scene, style: "wormhole", motion: () => moving, onFailure: e => failure.push(String(e)) });
     crossing.warm(r);
     const frame = () => crossing.renderFrame(r, draw);
     frame();
@@ -91,6 +93,7 @@ try {
     const rear = sample();
     shots.rear = r.domElement.toDataURL();
     camera.rotation.y = 0;
+    moving = true;
     crossing.arrive({title:"arrival"});
     frame();
     const probe = sample();
@@ -105,6 +108,24 @@ try {
     scene.add(pane);
     window.glassPassage(pane, pane.position);
     frame();
+    // Waiting far longer than any stage lasts: they go on, on a screen and in a headset.
+    const later = (ms) => new Promise((go) => setTimeout(go, ms));
+    const goesOn = async () => {
+      frame();
+      const one = r.domElement.toDataURL();
+      await later(300);
+      crossing.update(60, 20);
+      frame();
+      return one !== r.domElement.toDataURL();
+    };
+    await crossing.leave({ title: "elsewhere" });
+    crossing.update(30, 20);
+    const waiting = await goesOn();
+    moving = false;
+    const asked = await goesOn();
+    moving = true;
+    crossing.dismiss();
+    crossing.update(90, 5);
     r.xr.enabled = true;
     await r.xr.setSession(await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor"] }));
     const stereo = await new Promise((resolve, reject) => {
@@ -116,15 +137,40 @@ try {
         resolve([r.xr.getCamera().cameras.length, crossing.frameMode()]);
       });
     });
+    // What the headset's own view shows, 20 s into a wait: read from the session's layer inside its frame.
+    const inside = await new Promise((resolve) => {
+      let one = null, at = 0;
+      const read = () => {
+        const layer = r.xr.getSession().renderState.baseLayer;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+        const px = new Uint8Array(200 * 200 * 4);
+        gl.readPixels(20, 20, 200, 200, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      void crossing.leave({ title: "elsewhere" });
+      crossing.update(120, 20);
+      r.setAnimationLoop(() => {
+        frame();
+        if (!one) { one = read(); at = performance.now(); return; }
+        if (performance.now() - at < 300) return;
+        const two = read();
+        let changed = 0;
+        for (let i = 0; i < two.length; i += 4) if (Math.abs(two[i] - one[i]) > 24) changed++;
+        resolve(changed);
+      });
+    });
     r.setAnimationLoop(null);
     await r.xr.getSession().end();
     crossing.dispose();
     r.dispose();
-    return { shots, near, retreat, side, returns, initial, covered, rear, probe, reveal, done, failure, draws, stereo };
+    return { shots, near, retreat, side, returns, initial, covered, rear, probe, reveal, done, failure, draws, stereo, waiting, asked, inside };
   });
   assert.deepEqual(errors, []);
   assert.deepEqual(result.failure, []);
   assert.deepEqual(result.stereo, [2, "reveal"]);
+  assert.equal(result.waiting, true, "the stars go on while a crossing waits");
+  assert.equal(result.asked, false, "they stand still for someone who asked for less motion");
+  assert.ok(result.inside > 400, "they go on in a headset too: " + result.inside);
   const { shots } = result;
   delete result.shots;
   if (process.env.SHOTS) for (const [name, url] of Object.entries(shots))

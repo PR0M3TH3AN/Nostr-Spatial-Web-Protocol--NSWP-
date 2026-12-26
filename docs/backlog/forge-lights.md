@@ -19,10 +19,17 @@
 - **Decided:** 2026-12-23, by the owner, asked whether the stronger sun should go to all worlds or only new ones: "All worlds. Nothing
   in world design matters yet". So every world with a time of day gets it, saved ones too. Each also has **Deep light** or **Soft
   light, as before** as a choice (the BitPortal Orchestrator's addition). Shadows that go along come on once their cost is known.
+- **Asked again:** 2026-12-24, by the owner: "And when can we see the new shadow maps from the dynamic lighting in our terrain and
+  trees and that sort of thing? And also, can we use that information for masking the translucency of the leaves? Because right now I
+  don't think the translucency is either on or it's on so much everywhere that I can't tell that it's on. So shadows should kind of
+  turn that effect off on the backside of leaves and other translucent materials." See "Leaves in the shade shouldn't glow".
 - **State (2026-12-23):** live: light through leaves and the deep light with its choice (Forge bc9d3595, world format 19), and the
   shadow that goes along, with the darker shade (Forge 7d515215, 23:45 UTC). Bellwater on the laptop, at the Quest's eye size and on
   power-saver, graphics time at the fires: 21.9 ms before, 21.9 with the new shadows, 19.3 with them off, as a headset starts. Not
   measured on a Quest. The light kit is not started.
+- **A Quest test of the shadows** (the owner, 24 December: "Switch them on in a new test when it's ready for me to run a test on the
+  Quest."): built on `claude/forge-shadows-test`, not live yet. One press; at three places the shadows go on and off by themselves, and
+  are redrawn as on a walk. It says what they cost and whether a walk would hitch.
 - **Related:** [the lighting plan](../plans/forge-lighting-probes.md),
   [the building plan](../plans/forge-districts-and-buildings.md),
   [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md), [forge-engine-areas](forge-engine-areas.md).
@@ -65,6 +72,22 @@ between things (global illumination). A builder can switch it off and keep the s
    set on top of the ground. Darken the ground a little where a plant stands, baked into the plant or the ground, not another shadow.
    It helps in the headset too, where the sun's shadows are off.
 
+   **Leaves in the shade shouldn't glow** (the owner, 24 December), in one piece with "Dark deep in a wood" below, before the god rays.
+   Read from the code, not yet compared in pictures:
+   - The sun's shadow already switches the glow off, on whole trees and on their flat pictures. But only where that shadow is drawn:
+     within 47 metres, while walking, with the shadows on. **On a headset they start off, so every leaf there glows as if it stood in
+     full sun.** The same goes for trees farther away on a computer, and for the view from above.
+   - Part of the glow (the 0.3 in `leaf-light.ts`) doesn't depend on where you look from. It lights every leaf turned away from the sun,
+     which evens out the light and hides the effect.
+   - **To do, for every device:** the number each plant is to get for how much open sky it has also dims the glow: none deep in a wood or low
+     in a crown, all of it at the edge and the top. It needs no shadow map and no more texture reads. Where the sun's shadow is drawn, the
+     darker of the two counts.
+   - **To do:** less of the even part, more of the part that shows when you look toward the sun, so the difference can be seen.
+   - The leaf light works on leaves only, told by their green. Red leaves, blossoms, cloth and thin curtains get none. A later step gives a
+     material its own "light passes through" setting, with the same rule for shade.
+   - Judge it by pictures of the same tree toward the sun and away from it, in the open and deep in a wood, with the shadows on and off,
+     and by the frame time before and after.
+
    **God rays** (the owner, 23 December: "can we also add god rays?"), right after the shadows: beams of sunlight between trees and
    through gaps in the leaves.
    - They need the shadow that goes along: each beam looks up in the sun's shadow where the light gets through, so it ends where a
@@ -77,7 +100,7 @@ between things (global illumination). A builder can switch it off and keep the s
    - A builder gets one slider for their strength, a visitor the same switch as for the sun's shadows.
    - Window rays (step 3) can use the same beams later, in the shape of the window.
 
-   **Dark deep in a wood** (the owner, 23 December: "Can we add even deeper darks in the deeper areas of dense forests? Based like on
+   **Dark deep in a wood, live since 2026-12-24, Forge 5c6571a6** (PR 2454; not yet tried on a Quest) (the owner, 23 December: "Can we add even deeper darks in the deeper areas of dense forests? Based like on
    how much sky is visible or something?"), in one piece with the darker foot under plants and before the god rays:
    - Today the ground gets darker under each tree's leaves. The trees, ferns and trunks standing there don't, and the middle of a wood
      is as light as its edge.
@@ -91,6 +114,9 @@ between things (global illumination). A builder can switch it off and keep the s
    - The measure: the darkest twentieth of the picture, 18 to 32 of 255 in the games by day. Pictures before and after at the edge, 10 and
      30 metres in, and in a clearing, by day, at dusk and in the rain, where shade gets too dark first. The cost on this laptop, then a look on the Quest.
    - A builder sets the strength with the slider for the shade of trees that is there already.
+   - **State (2026-12-24):** built on `claude/forge-darker-woods` (`sites/forge/src/wood-shade.ts`), not live yet. In Palm Bay's densest
+     wood at noon, without the sun's shadows, the darkest twentieth went from 33 to 24 of 255 and the middle from 69 to 48. With the
+     shadows on it was dark enough already and stays as it was, because the darker of the two counts. Not tried on a Quest.
 
 1. **The light kit.**
    - Spotlights a builder can place, with angle, soft edge, reach and colour.

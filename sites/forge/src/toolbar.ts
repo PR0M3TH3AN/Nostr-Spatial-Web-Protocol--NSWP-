@@ -1,12 +1,16 @@
 import type { forgeWelcome } from "./welcome.js";
-import { fullscreenState } from "nswp-sdk/three";
+import { currentForm, fullscreenState } from "nswp-sdk/three";
+import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
 import { chosen } from "./delete-chosen.js";
+import { belowTools } from "./below-tools.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { worldPanel } from "./world-panel.js";
+import { whole } from "./day-names.js";
+import { keptBar, keptStyle } from "./kept-bar.js";
 import { connection } from "./voxel/architecture.js";
 import { faces } from "./voxel/studio.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -30,6 +34,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const worlds = worldPanel(kit, host);
   f.openWorlds=()=>{sheet.dismiss();worlds.open();};
   f.closeWorlds = worlds.dismiss;
+  f.worldsShown = () => worlds.shown;
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
@@ -42,7 +47,17 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     .resume{display:flex;justify-content:center;gap:4px;margin:4px auto;width:fit-content;max-width:100%;
       padding:3px;background:var(--panel);border-radius:24px;flex-wrap:wrap}
     .resume button{min-height:44px;padding:0 9px;justify-content:center;border-radius:22px}
-    .resume button:first-child{background:var(--active);color:#141414;font-weight:650}
+    .resume [hidden]{display:none}
+    .resume p{margin:0;padding:4px 10px;align-self:center;max-width:250px;font-size:13px;line-height:1.35;text-wrap:balance}
+    .resume button:first-of-type{background:var(--active);color:#141414;font-weight:500;padding:4px 14px 4px 4px;gap:10px;white-space:normal;text-align:left;flex-direction:row;font-size:13px}
+    .resume button.plain{padding:0 16px}
+    .resume button[aria-disabled=true]{cursor:progress}
+    .resume small{display:block;font-size:12px;line-height:1.25;opacity:.75;text-wrap:balance}
+    @media(max-width:940px){.resume small{max-width:112px}}
+    .resume.telling{border-radius:14px;max-width:min(100%,340px);justify-content:flex-start}
+    .resume.telling p{flex:1 0 100%;box-sizing:border-box;max-width:none;padding:8px 10px 4px}
+    .resume canvas{width:52px;height:52px;border-radius:18px;flex:none}
+    .resume b{display:block;font-size:15px;font-weight:650;text-wrap:balance}
     nav[aria-busy=true]{opacity:.6;cursor:progress}
     nav[aria-busy=true] button{cursor:progress}
     nav{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:6px}
@@ -130,8 +145,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
         color:#ddd;padding:8px 13px;min-height:0;max-width:calc(100vw - 330px);border-radius:7px;background:#202020f7;line-height:1.4}
       strong{margin:0;color:white;white-space:nowrap;font-size:12px;padding-right:12px;border-right:1px solid #555}
       .resume{left:50%;transform:translateX(-50%);top:69px;margin:0;z-index:2;padding:5px}
-      .resume:not([hidden])~nav .options{top:130px}
-      .resume button:first-child{border-radius:6px}
+      .resume:not([hidden])~nav .options{top:146px}
+      .resume button:first-of-type,.resume canvas{border-radius:6px}
       :host([data-explore]) nav{display:contents}
       :host([data-explore]) .rail,:host([data-explore]) .options,:host([data-explore]) .top section:nth-of-type(2){display:none}
       :host([data-drawing]) .top,:host([data-drawing]) .rail,:host([data-drawing]) .options{pointer-events:none;opacity:.6}
@@ -194,7 +209,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .inspector{left:auto;right:10px;transform:none;width:212px;max-height:calc(100dvh - 92px);overflow:auto}
     }
     @media(max-width:940px) and (max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
-  `;
+  ` + keptStyle(wide.media);
   const nav = document.createElement("nav"),
     meter = document.createElement("output"),
     metrics = document.createElement("strong"), hint = document.createElement("span");
@@ -540,13 +555,43 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const resume = document.createElement("div");
   resume.className = "resume";
   resume.hidden = true;
-  for (const [id, text] of [["fg-continue", "Continue your world"], ["fg-blank", "Start new"]]) {
-    const choice = document.createElement("button");
-    choice.textContent = text;
-    choice.onclick = () => c.run(id);
-    resume.append(choice);
-  }
-  shadow.append(style, resume, nav, meter, inspector, axes.canvas, views, legend, lightLegend);
+  const goOn = document.createElement("button"), blank = document.createElement("button"), other = document.createElement("button"), sight = document.createElement("canvas"), its = document.createElement("span"), said = document.createElement("p");
+  sight.width = sight.height = 96;
+  sight.setAttribute("aria-hidden", "true");
+  goOn.append(sight, its);
+  goOn.onclick = () => c.run("fg-continue");
+  other.onclick = () => c.run("fg-continue-here");
+  blank.textContent = "Start new";
+  blank.onclick = () => c.run("fg-blank");
+  said.hidden = true;
+  said.setAttribute("role", "status");
+  resume.append(said, goOn, other, blank);
+  let shown = "";
+  /** The world they were at last, by its picture and its name. */
+  const offer = () => {
+    const name = f.startOffer!.name(), now = f.startOffer!.now(), picture = now.named ? f.startOffer!.picture() : null, g = sight.getContext("2d");
+    said.hidden = !now.said;
+    if (said.textContent !== now.said) said.textContent = now.said;
+    resume.classList.toggle("telling", !!now.said);
+    goOn.classList.toggle("plain", !now.named);
+    // It keeps its place in the order of the buttons while it only tells how it goes.
+    goOn.setAttribute("aria-disabled", String(now.waiting));
+    other.hidden = !now.other;
+    if (other.textContent !== now.other) other.textContent = now.other;
+    const words = now.go + "\n" + now.small;
+    if (shown !== words) {
+      shown = words;
+      const own = document.createElement("b"), small = document.createElement("small"), [before, after] = now.named ? now.go.split(name) : [now.go];
+      // "Opening Harbor…": the dots belong to the name.
+      own.textContent = whole(name) + (after ?? "");
+      small.textContent = now.small;
+      its.replaceChildren(before ?? "", ...(now.named ? [own] : []), ...(now.small ? [small] : []));
+    }
+    sight.hidden = !picture;
+    if (picture) g?.drawImage(picture, 0, 0, sight.width, sight.height);
+  };
+  const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
+  shadow.append(style, resume, nav, kept.bar, kept.card, meter, inspector, axes.canvas, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   function layout() {
     if (!wide.matches) {
@@ -611,23 +656,35 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   }, true);
   wide.addEventListener("change", () => { layout(); dirty = true; });
   document.body.append(host);
+  belowTools(host, wide, () => f.exploring || f.playing || f.inXR);
+  /** The kit's menu, which says the notes: they keep off an open panel (game.ts). */
+  let notes = document.querySelector("nswp-hud");
   let busy = false;
   let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget;
-  let previousArrival = f.arrival;
+  let previousArrival = f.arrival, justArrived = false, root = f.root, unwritten = false;
   c.subscribe(() => { dirty = true; });
   return () => {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
-    const browsing = worlds.update(covered || greeting);
+    const browsing = worlds.update(covered, greeting);
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     const hidden = covered || browsing || greeting || (inspecting && !wide.matches);
+    const panel = !wide.matches && (browsing || inspecting);
+    if (notes?.hasAttribute("data-forge-panel") !== panel) (notes ??= document.querySelector("nswp-hud"))?.toggleAttribute("data-forge-panel", panel);
     const showAxes = !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
     if (!views.hidden && (hidden || f.playing || f.transitioning || f.inXR)) togglePreview(false);
+    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden, f.inXR);
     if (hidden) return;
+    if (dirty || root !== f.root || unwritten !== f.unwritten) {
+      root = f.root;
+      unwritten = f.unwritten;
+      kept.draw();
+    }
     const showOffer = !!f.startOffer?.visible();
+    if (showOffer && (dirty || resume.hidden)) offer();
     if (resume.hidden === showOffer) resume.hidden = !showOffer;
     if (busy !== f.transitioning) {
       busy = f.transitioning;
@@ -642,6 +699,11 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     }
     if (previousArrival !== f.arrival) {
       previousArrival = f.arrival;
+      dirty = true;
+    }
+    const fresh = f.exploring && performance.now() - f.arrivedAt < WALK_WORDS_MS;
+    if (justArrived !== fresh) {
+      justArrived = fresh;
       dirty = true;
     }
 
@@ -729,15 +791,15 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     legend.hidden = mode !== "wire" || !!f.bench?.active;
     release.setAttribute("aria-pressed",String(idle));
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
-    const tool = b.tool ?? f.mode;
-    const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : "Escape or F2 to return.") : f.placing?"Click to place a copy · Esc to finish" :
+    const tool = b.tool ?? f.mode, touch = currentForm() === "touch";
+    const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
       f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
       f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
       f.pen.enabled ? "Tap a spot or drag to draw · Say what should change in Comments" :
       f.view.landing ? "Choose open ground to walk there." :
       tool==="effect"?f.fx.testing?"Tap a surface to test its reaction":f.fx.current.kind==="Paint"?"Drag to paint · [ ] diameter":"Tap to place · Timeline to animate":tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
       tool==="smooth" ? "Brush over bumps and seams · Repeat for a softer slope" :
-      tool==="land" ? (b.roadActive?"Drag to lay or erase roads · Customize finishes in Materials":b.layer==="river"?(b.riverMode==="rock"?"Tap a rock to select · Drag to move":b.riverMode==="layer"?"Drag downhill over rock or water · [ ] for width":"Drag downhill · Trace over a ledge to make a waterfall"):b.layer==="pond"&&b.enclosePond?"Trace the shoreline · Release to close and fill · [ ] for bank width":b.layer==="forest"?"Tap for a grove or drag for a forest · Plant for settings":"Drag to paint · Paint for settings") :
+      tool==="land" ? (b.roadActive?"Drag to lay or erase roads · Customize finishes in Materials":b.layer==="river"?(b.riverMode==="rock"?"Tap a rock to select · Drag to move":b.riverMode==="layer"?"Drag downhill over rock or water · [ ] for width":"Drag downhill · Trace over a ledge to make a waterfall"):b.layer==="pond"?(b.enclosePond?"Draw around it and let go · [ ] for bank width":"Drag to paint water · [ ] for width"):b.layer==="forest"?"Tap for a grove or drag for a forest · Plant for settings":"Drag to paint · Paint for settings") :
       tool==="erode" && f.transport ? "Drag across a slope · Release to move sediment" :
       tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
       tool==="plant" ? b.pickPlant?"Tap the base of a plant to make it independent":b.selectedPlant?"Editing one "+b.selectedPlant.kind+" · Choose a species to plant again":"Drag to paint · [ ] for brush radius" :
@@ -760,7 +822,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       f.shaping && !f.spherical && f.curve === "level" ? "Drag to level at the first point’s height" :
       tool !== "off" ? (f.view.active ? "Drag to sculpt · Shift + wheel for size · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
-      f.displays.interactive && !f.playing ? "Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
+      f.displays.interactive && !f.playing ? "Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active && touch ? "Drag to move, pinch to zoom, twist to turn" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
     const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer==="river"&&b.riverMode==="rock"?"Rocks":b.layer==="river"&&b.riverMode==="layer"?"Layer · "+b.radius/500+" m wide":b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.seed+" · "+b.plantRadius/1000+" m"+(b.seed==="erase"?"":" · "+b.plantScale+"%"):f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
     const info = f.bench?.active ? "Studio · " + selectionSize : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;

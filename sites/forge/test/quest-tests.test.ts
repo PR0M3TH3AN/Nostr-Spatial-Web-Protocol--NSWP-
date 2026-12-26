@@ -179,6 +179,12 @@ it("sets the sculpting test up in one press, with its steps and its result in th
   w.forge.radiusM = 40; frame();
   expect(w.forge.radiusM).toBe(25);
   for (const id of [4, 5, 6]) line(id);
+  // Its ground is in the picture, but until it is written down no other map opens.
+  expect(w.said.at(-1)).toBe("Good. One moment.");
+  frame();
+  // Here the crowded map doesn't open, so Lantern Tarn is the whole test. Both parts: sculpt-answer.test.ts.
+  expect(w.said.at(-1)).toBe("Good. Now a crowded map.");
+  await Promise.resolve();
   // There is no Done to find: the question comes up on their wrist by itself.
   expect([w.signals, w.said.at(-1)]).toEqual([["show:forge-sculpt-test"], expect.stringMatching(/^All done\. One question on your wrist/)]);
   // And their own brush and board are back.
