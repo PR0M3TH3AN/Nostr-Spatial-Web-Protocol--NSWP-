@@ -27,6 +27,9 @@ function children({x,z,span}: Rect) {
   return [0,s].flatMap(dx => [0,s].map(dz=>({x:x+dx,z:z+dz,span:s})));
 }
 
+/** Whether this stroke leaves weathered rock, which only blocks can show on a low map. */
+const wears=(r:Recipe,s:Stroke)=>s.op==="erode" && !s.shapeOnly && r.boundsMm[4]===24000;
+
 // Cache the expensive spatial dependency scan once per immutable revision.
 // A mixed edge can only be stitched as a height profile where no
 // overhang crosses it. Index the affected 8 m segments, including one
@@ -67,6 +70,11 @@ function dependencies(r:Recipe) {
       if(z*8000>=b[2]-1000)north.add(key);
     }
   }
+  const worn=new Set<number>();
+  for(const s of r.edits)if(wears(r,s)){
+    const b=strokeBox(s);
+    for(let x=lo(0,b[0]);x<=hi(0,b[3]);x++)for(let z=lo(2,b[2]);z<=hi(2,b[5]);z++)worn.add(x*128+z);
+  }
   const contacts = new Set<number>();
   const footings = new Map<number,Set<number>>();
   const beds = new Set<number>();
@@ -86,7 +94,7 @@ function dependencies(r:Recipe) {
     const cx=Math.round(id/128),cz=id-cx*128;
     pinned.push([cx*8000,r.boundsMm[1],cz*8000,(cx+1)*8000,r.boundsMm[4],(cz+1)*8000]);
   }
-  return {blends,boxes:boxes.filter((_,i)=>!r.edits[i].profile?.pitchMm),pinned,contacts,footings,beds,volumes,limits,west,north};
+  return {blends,boxes:boxes.filter((_,i)=>!r.edits[i].profile?.pitchMm),pinned,contacts,footings,beds,volumes,limits,worn,west,north};
 }
 const revisions=new WeakMap<Recipe,ReturnType<typeof dependencies>>();
 function index(r:Recipe) {
@@ -102,7 +110,7 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
       side>640 || side%base || x0%base || z0%base || !focus.length ||
       !(r.boundsMm[1]===-8000 && r.boundsMm[4]===24000 || r.boundsMm[1]===-128000 && r.boundsMm[4]===384000))
     throw Error("Adaptive detail requires a square landscape up to 640 m");
-  const {pinned:boxes,contacts,limits,west,north}=index(r);
+  const {pinned:boxes,contacts,limits,worn,west,north}=index(r);
   function required(x:number,z:number,span:number) {
     let cap=Infinity;
     for(let i=x/8;i<(x+span)/8;i++)for(let j=z/8;j<(z+span)/8;j++){
@@ -171,7 +179,8 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
   return leaves.map((p):Patch=>{
     const constrained=required(p.x,p.z,p.span)<Infinity;
     const volume=p.span>base && constrained;
-    const surface=p.span===base && r.boundsMm[4]>24000 && !constrained && !contacts.has(p.x/8*128+p.z/8);
+    // Plain hills are one height for each place, on low maps as on tall ones: a third of the work of blocks at every step of the hand.
+    const column=p.x/8*128+p.z/8, surface=p.span===base && !constrained && !contacts.has(column) && !worn.has(column);
     const cells=sparse.has(key(p.x,p.z))?sparseCells:undefined;
     const edges=adjacent(p,0).map((n,i)=>{
       const across=key(p.x+(i===0?-128:i===1?128:0),p.z+(i===2?-128:i===3?128:0));
@@ -243,6 +252,23 @@ export function border(r:Recipe,p:Patch,m:ChunkMesh,sampleHeight?:(x:number,z:nu
 // A distant profile is a height field. A direct grid avoids 35³ density
 // samples and extra marching-cubes vertices on distant hills. A one-sample
 // halo supplies gradients. Use the shared profile at all four edges.
+/** Fills what is kept of a surface piece before anybody draws there, a row at a time. Between two rows anything else may be asked. */
+export function* heightsAhead(r:Recipe,p:Patch,keep:KeptHeights):Generator<undefined,void> {
+  const n=(p.cells??32)+1, step=p.span/(n-1)*1000;
+  let height:ReturnType<typeof profileHeight>|undefined, piece=keep.last, of:readonly number[]|undefined;
+  for(let z=-1;z<=n;z++){
+    // Somebody else asked for this piece meanwhile, with other strokes: its columns are looked at anew.
+    if(!height || piece!.of!==of){
+      height=profileHeight(r,p.x,p.z,p.span,keep,true);
+      piece=keep.last;
+      if(!piece)return;
+      of=piece.of;
+    }
+    for(let x=-1;x<=n;x++)height(p.x*1000+x*step,p.z*1000+z*step);
+    if(z<n)yield;
+  }
+}
+
 export function hillGrid(r:Recipe,p:Patch,keep?:KeptHeights):ChunkMesh {
   const cells=p.cells??32, step=p.span/cells, n=cells+1, stride=n+2;
   const sampleHeight=profileHeight(r,p.x,p.z,p.span,keep);
@@ -437,9 +463,11 @@ export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Str
     if(x*1000>x1+halo || z*1000>z1+halo || x*1000+stride<x0-halo || z*1000+stride<z0-halo)continue;
     if(!solid(tile)){
       const flat=tileKey(tile,0);
-      if(segment.profile)wanted.set(flat,tile);
+      const weathers=!!over && wears(r,segment) && span===base && segment.radiusMm<=8000;
+      if(segment.profile && !weathers)wanted.set(flat,tile);
       // From far away a tunnel is thinner than the samples, and a very large sphere takes hundreds of blocks at every step:
       // those come with the finished ground.
+      // Weathering turns plain hills on a low map into blocks in the same way.
       else if(over && segment.radiusMm<=8000 && span<=(segment.radiusMm<500?8:segment.radiusMm<2000?16:32)){
         const {surface:_,...rest}=tile, block:Tile=span>base?{...rest,volume:true}:rest, layers=new Set(occupiedLayers(r,block));
         const low=Math.floor((y0-halo)/stride), high=Math.floor((y1+halo)/stride);
@@ -451,7 +479,7 @@ export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Str
         for(const cy of layers){
           const key=tileKey(block,cy);
           over.set(key,flat);
-          if(cy>=low && cy<=high || !there?.(key))wanted.set(key,{...block,cy});
+          if(weathers || cy>=low && cy<=high || !there?.(key))wanted.set(key,{...block,cy});
         }
       }
       continue;

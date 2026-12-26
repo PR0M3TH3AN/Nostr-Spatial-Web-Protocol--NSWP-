@@ -54,6 +54,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   keeps the world's picture, has a sign for it and one short press, such as **Try again**. Newer changes also show when the version in your account was saved. A save that
   waits its turn says that you can go on building. Signing in to save a world saves it, without a second press. The question before deleting says where the world goes and for how
   long it can come back, and **Undo** gives back that same world on screen (`sites/forge/src/standing.ts`, `kept-bar.ts`).
+- **Forge: the first stroke at a place no longer waits for all the older ones, and a new stroke no longer waits for the last to be finished**
+  (`sites/forge/src/jobs.ts`, `voxel/worker.ts`, `voxel/kept-heights.ts`). While a sculpting brush points at the ground, helpers with nothing to do work out
+  what the older strokes made of the pieces under it and around it, nearest first and a few milliseconds at a time: once the hand has rested there for 0.2 s, one helper in a headset and
+  two at a desk, in at most a third of the room for kept ground. What the hand draws goes before the
+  finishing of the stroke before. And a large stroke from the map view only throws away what is kept where it reaches, not everything. The ground is the same
+  to the last bit, also when another stroke comes in the middle of the filling. No time measured yet; not tried on a Quest.
 
 ## 0.184.0
 

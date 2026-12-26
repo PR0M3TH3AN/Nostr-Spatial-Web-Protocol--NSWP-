@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { applyProfile, contact, hillsHeight, laterLift, profileColumn, strokeBox } from "../src/voxel/field.js";
+import { applyProfile, contact, fieldReader, hillsHeight, laterLift, profileColumn, strokeBox } from "../src/voxel/field.js";
 import { pathContact } from "../src/voxel/path-contact.js";
-import { profileHeight } from "../src/voxel/profile-height.js";
+import { CLEAR, profileHeight } from "../src/voxel/profile-height.js";
 import { newRecipe, normalize, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 
 let n = 1;
@@ -38,13 +38,15 @@ it("is as near to a path as `contact` says, to the last bit", () => {
   expect(hits).toBeGreaterThan(2000);
 });
 
-/** The height as the search has always found it: every stroke asked at every step. */
+/** The height as the search has always found it, every stroke asked at every step, and then the top of whatever hangs less than two metres above it. */
+let folds = 0;
 function plain(r: Recipe, u: number, v: number) {
   const base = hillsHeight(r, u, v), active = r.edits.filter((s) => s.profile && !s.profile.pitchMm).flatMap((s) => { const b = strokeBox(s); if (u < b[0] || u > b[3] || v < b[2] || v > b[5]) return []; const col = profileColumn(r, s, u, v); return col ? [{ s, col, lift: laterLift(r, s, u, v) }] : []; });
   if (!active.length) return base;
   const sample = (y: number) => active.reduce((f, { s, col, lift }) => applyProfile(s, col, f, y - lift), Math.max(-32767, Math.min(32767, y - base)));
   let lo = r.boundsMm[1], hi = r.boundsMm[4];
   while (hi - lo > 250) { const mid = (hi + lo) / 2; if (sample(mid) < 0) lo = mid; else hi = mid; }
+  if (sample(lo) < 0 && sample(hi) >= 0) for (let y = hi; y < hi + 250 * CLEAR && y <= r.boundsMm[4]; y += 250) if (sample(y) < 0) { folds++; lo = y; hi = y + 250; }
   const a = sample(lo), b = sample(hi);
   return a >= 0 ? lo : b < 0 ? hi : lo + 250 * a / (a - b);
 }
@@ -60,4 +62,18 @@ it.each([["a map of 32 m height", {}], ["a map with mountains", TALL]])("a surfa
     for (let i = 0; i < 150; i++) { const u = x * 1000 + rnd(-1, 33) * span * 1000 / 32, v = z * 1000 + rnd(-1, 33) * span * 1000 / 32, y = h(u, v); expect(y, [u, v].join()).toBe(plain(r, u, v)); if (y !== hillsHeight(r, u, v)) moved++; }
   }
   expect(moved).toBeGreaterThan(400);
+  expect(folds).toBeGreaterThan(0);
+});
+
+it("where the ground folds over itself, what is drawn is what one stands on", () => {
+  n = 77;
+  const r = normalize({ ...newRecipe(7), edits: Array.from({ length: 90 }, (_, i) => stroke(i + 1, false)).filter((s) => allowed(s, {})) }), read = fieldReader(r), was = folds;
+  let hanging = 0;
+  for (const [x, z] of [[-8, -8], [0, 0], [8, -16], [-8, 0], [0, -8]] as const) {
+    const h = profileHeight(r, x, z, 8);
+    for (let u = x * 1000; u <= x * 1000 + 8000; u += 250) for (let v = z * 1000; v <= z * 1000 + 8000; v += 250) { const y = h(u, v); plain(r, u, v); for (let up = Math.floor(y / 250 + 1) * 250; up < y + 1900; up += 250) if (read(u, up, v) < 0) hanging++; }
+  }
+  expect(folds - was).toBeGreaterThan(20);
+  // Asked at the corners of the blocks: what lies between two of them isn't in the blocks either.
+  expect(hanging).toBe(0);
 });
