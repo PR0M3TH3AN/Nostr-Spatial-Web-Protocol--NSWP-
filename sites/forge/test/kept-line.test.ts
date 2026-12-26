@@ -399,6 +399,19 @@ test("BitRelay wants a sign-in: two others have it, and no full day is blamed", 
   expect([line(page)![1], small.raw.has(prefix + "copies")]).toEqual(["In your account", false]);
 }, 30_000);
 
+test("beside the map the line says it is in the account: no message says so again, and stays when the next save begins", async () => {
+  const page = await ready();
+  page.f.view.active = true;
+  for (const n of [1, 2]) {
+    await page.draw(strokes(n));
+    if (n === 1) await page.press("fg-as", "Island"); else await page.press("fg-save");
+    expect(await page.until(() => line(page)![1] === "In your account")).toBe(true);
+    // My Worlds has no such line beside it: its own words say it.
+    expect(await page.until(() => /Saved to your account · Island/.test(page.line()))).toBe(true);
+  }
+  expect(page.said.filter((s) => s.startsWith("Saved"))).toEqual([]);
+}, 30_000);
+
 test("BitRelay is still taking it in: said, and gone by itself once it has it", async () => {
   const page = await ready();
   let has = false;

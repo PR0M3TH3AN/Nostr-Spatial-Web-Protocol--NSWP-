@@ -1983,6 +1983,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
       // What they pressed last isn't there yet: "Saved" would be read as if it were.
       else if (pressedMore()) say(pressedMore()!.info.world === world ? nextWords(pressedMore()!.info.root) : all + (/[.!?]$/.test(all) ? " " : ". ") + pressedMore()!.info.name + " goes next.");
+      // "In your account" stands beside the map already. A message saying it again would still be there when the next save begins.
+      else if (all === "Saved to your account · " + row.name && !f.inXR && f.view.active && active?.world === world) { if (!busy) { status = all; c.add(); } }
       else if (busy) c.say(all); else say(all);
       await cloud.tidy();
       // The save is through. What comes now is for others, and never makes it look undone.

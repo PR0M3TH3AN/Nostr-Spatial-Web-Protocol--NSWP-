@@ -50,7 +50,7 @@ export const OPEN_NOW = "Open now";
 /** The place a line speaks of, for its sign in a list. */
 export const whereOf = (line: string): Where | undefined => line === ONLY_THIS_DEVICE || line === CHANGES_HERE ? "here" : line === SAVING ? "going" : line.startsWith(IN_ACCOUNT) ? "there" : undefined;
 /** The same bar where there are only words: ten dots. */
-export const dots = (part: number) => { const n = Math.max(0, Math.min(10, Math.round(part * 10))); return "●".repeat(n) + "○".repeat(10 - n); };
+export const dots = (part: number) => { const n = Math.max(0, Math.min(10, Math.round(part * 10))); return Array.from({ length: 10 }, (_, i) => (i < n ? "●" : "○")).join(" "); };
 /** How far a save is, for its bar: the list and the look whether it all arrived take their share, so it is never full before it is done. */
 export const along = (done: number, of: number) => (of > 0 ? .06 + .84 * Math.min(1, Math.max(0, done / of)) : .06);
 export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own" | "see-other" | "go-on-this" | "keep-both" | "undo-choice" | "full-copy" | "files" | "ask-again";
