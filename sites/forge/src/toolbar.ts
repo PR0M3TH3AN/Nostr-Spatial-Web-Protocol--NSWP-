@@ -32,7 +32,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
     else sheet.open(forTool,palette);
   };
-  const worlds = worldPanel(kit, host);
+  const worlds = worldPanel(kit, host, () => f.keeping?.part());
   f.openWorlds=()=>{sheet.dismiss();worlds.open();};
   f.closeWorlds = worlds.dismiss;
   f.worldsShown = () => worlds.shown;
@@ -211,7 +211,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     }
     @media(max-width:940px) and (max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
   ` + keptStyle(wide.media) + `
-    @media ${wide.media}{:host([data-agent]) .options,:host([data-agent]) .kept{max-width:calc(100vw - var(--side) - 450px)}}
+    @media ${wide.media}{:host([data-agent]) .options,:host([data-agent]) .where{max-width:calc(100vw - var(--side) - 450px)}}
     @media(max-width:940px) and (max-height:440px){:host([data-agent]){max-height:124px}:host([data-agent][data-kept=warn]){max-height:172px}}
   `;
   const nav = document.createElement("nav"),
@@ -601,7 +601,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     sheet.open();
   });
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
-  shadow.append(style, resume, nav, kept.bar, kept.card, meter, inspector, axes.canvas, views, legend, lightLegend);
+  shadow.append(style, resume, nav, kept.box, kept.card, meter, inspector, axes.canvas, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   function layout() {
     if (!wide.matches) {

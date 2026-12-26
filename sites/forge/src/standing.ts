@@ -20,8 +20,11 @@ export interface Standing {
    * part of it is missing there (`torn`), or it hasn't answered on this visit (`silent`), which says nothing of what it has.
    */
   doubt?: "gone" | "torn" | "silent";
-  /** A save is on its way to the account at this moment. */
+  /** A save is on its way to the account at this moment, and how far it is, from 0 to 1. */
   going?: boolean;
+  part?: number;
+  /** Another world of theirs that is being saved at this moment. */
+  also?: Also;
   /** The account's last version was made on another device, and what is on screen doesn't come from it. */
   newer?: boolean;
   /** The world was changed on two devices, and both versions are kept. */
@@ -39,6 +42,17 @@ export interface Standing {
   /** In a headset nothing can be downloaded. */
   inXR?: boolean;
 }
+export interface Also { name: string; part: number }
+/** Where the whole of it is: only on this device, on its way to the account, or there. */
+export type Where = "here" | "going" | "there";
+export const ONLY_THIS_DEVICE = "Only on this device", CHANGES_HERE = "New changes only on this device", SAVING = "Saving to your account", IN_ACCOUNT = "In your account";
+export const OPEN_NOW = "Open now";
+/** The place a line speaks of, for its sign in a list. */
+export const whereOf = (line: string): Where | undefined => line === ONLY_THIS_DEVICE || line === CHANGES_HERE ? "here" : line === SAVING ? "going" : line.startsWith(IN_ACCOUNT) ? "there" : undefined;
+/** The same bar where there are only words: ten dots. */
+export const dots = (part: number) => { const n = Math.max(0, Math.min(10, Math.round(part * 10))); return "●".repeat(n) + "○".repeat(10 - n); };
+/** How far a save is, for its bar: the list and the look whether it all arrived take their share, so it is never full before it is done. */
+export const along = (done: number, of: number) => (of > 0 ? .06 + .84 * Math.min(1, Math.max(0, done / of)) : .06);
 export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own" | "see-other" | "go-on-this" | "keep-both" | "undo-choice" | "full-copy" | "files" | "ask-again";
 export const PRESSES: Record<Press, string> = {
   "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "keep-own": "Keep this as a world of its own",
@@ -54,6 +68,10 @@ export interface Said {
   presses: Press[];
   /** Something has to be done, or work is lost. */
   warn: boolean;
+  /** For its sign, where it is one of the three; and how far a save is. */
+  where?: Where;
+  part?: number;
+  also?: Also;
   /** Both versions of a world that was changed on two devices, the one on screen first. */
   two?: [Side, Side];
 }
@@ -72,7 +90,13 @@ export const ON_SHARED = "You're building on a shared world. Some tools need a c
 export const ONLY_HERE_ONCE = "Only in this browser, which may forget it. Make this your account to keep it.";
 
 export function standing(s: Standing, now = Date.now(), locale?: string): Said {
+  const said = words(s, now, locale);
+  if (s.also) said.also = s.also;
+  return said;
+}
+function words(s: Standing, now: number, locale?: string): Said {
   const say = (line: string, more = "", presses: Press[] = [], warn = false): Said => ({ name: s.name, line, more, presses, warn });
+  const is = (where: Where, said: Said): Said => ({ ...said, where });
   const at = (ms: number) => clock(ms, now, locale), into: Press = s.account ? "save" : "sign-in";
   // Lost work comes before everything else.
   if (s.built && !s.kept) {
@@ -83,19 +107,19 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   }
   if (s.maker) return say("Made by " + s.maker, "Yours once you change it.");
   if (!s.built) return { ...say(""), name: "New world" };
-  if (!s.account) return say("Only in this browser", "This browser may forget it. Make this your account to keep it.", ["sign-in"]);
+  if (!s.account) return is("here", say(ONLY_THIS_DEVICE, "This browser may forget it. Make this your account to keep it.", ["sign-in"]));
   if (s.two) return { ...say("Changed on two devices", s.name + " was changed on two devices. Both are kept.", s.two.looked ? ["go-on-this", "see-other", "keep-both"] : ["see-other", "go-on-this", "keep-both"]), two: [s.two.now, s.two.other] };
   if (s.chosen) return say("Going on with this one", s.chosen, ["undo-choice"]);
   if (s.newer) return say("Newer on another device", "What you see here stays on this device, whichever you choose.", ["open-newer", "keep-own"]);
-  if (s.going) return say("On its way", "This version is going to your account. It's kept in this browser meanwhile.");
-  if (!s.saved) return say("Only in this browser so far", "Your other devices can't open it yet.", ["save"]);
-  if (s.doubt === "silent") return say("Your account can't be reached", (s.saved.all ? "This version was" : "This world was") + " saved there at " + at(s.saved.at) + ". Whether it's still there can't be told now. What you see is kept in this browser.", s.saved.all ? ["ask-again"] : ["ask-again", "save"]);
-  if (s.doubt === "gone") return say("Not found in your account", "It was saved there at " + at(s.saved.at) + ", but your account doesn't show it now. It's kept in this browser: save it again for your other devices.", ["save"]);
-  if (s.doubt === "torn") return say("Not complete in your account", "A part of this version is missing there, so your other devices can't open it. It's kept in this browser: save it again.", ["save"]);
-  if (!s.saved.all) return say("In your account as of " + at(s.saved.at) + ", the rest in this browser", "Your other devices open it as it was at " + at(s.saved.at) + ".", ["save"]);
+  if (s.going) return { ...is("going", say(SAVING, "It's kept on this device meanwhile.")), part: s.part ?? along(0, 0) };
+  if (!s.saved) return is("here", say(ONLY_THIS_DEVICE, "Your other devices can't open it yet.", ["save"]));
+  if (s.doubt === "silent") return say("Your account can't be reached", (s.saved.all ? "This version was" : "This world was") + " saved there at " + at(s.saved.at) + ". Whether it's still there can't be told now. What you see is kept on this device.", s.saved.all ? ["ask-again"] : ["ask-again", "save"]);
+  if (s.doubt === "gone") return say("Not found in your account", "It was saved there at " + at(s.saved.at) + ", but your account doesn't show it now. It's kept on this device: save it again for your other devices.", ["save"]);
+  if (s.doubt === "torn") return say("Not complete in your account", "A part of this version is missing there, so your other devices can't open it. It's kept on this device: save it again.", ["save"]);
+  if (!s.saved.all) return is("here", say(CHANGES_HERE, "Your other devices open it as it was at " + at(s.saved.at) + ".", ["save"]));
   if (s.later !== undefined) return say("An older version is open", "Your other devices open the one from " + at(s.later) + ". Save this one, and they open it too.", ["save"]);
-  if (s.thin !== undefined && now - s.thin > 86_400_000) return say("In your account, one copy only", "Only one relay has this version. Save to Files keeps a second copy.", ["files"]);
-  if (s.thin !== undefined) return say("On its way", "One relay has this version so far. The Forge keeps sending it, also at your next visit.");
-  if (s.bitrelay) return say("In your account", s.bitrelay.full ?? "Your other devices can open this version. BitRelay doesn't have it yet.");
-  return say("In your account", "Saved at " + at(s.saved.at) + ". Your other devices can open it.");
+  if (s.thin !== undefined && now - s.thin > 86_400_000) return is("there", say("In your account, one copy only", "Only one relay has this version. Save to Files keeps a second copy.", ["files"]));
+  if (s.thin !== undefined) return is("there", say("In your account, second copy on its way", "One relay has this version so far. The Forge keeps sending it, also at your next visit."));
+  if (s.bitrelay) return is("there", say(IN_ACCOUNT, s.bitrelay.full ?? "Your other devices can open this version. BitRelay doesn't have it yet."));
+  return is("there", say(IN_ACCOUNT, "Saved at " + at(s.saved.at) + ". Your other devices can open it."));
 }

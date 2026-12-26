@@ -121,7 +121,7 @@ async function visit(device, account, browser) {
       await page.mouse.move(560, 380); await page.mouse.down(); await page.mouse.move(660, 460, { steps: 6 }); await page.waitForTimeout(100); await page.mouse.up();
     } else await build(1);
     if (!account) {
-      const got = await shows("built: only here", "Only in this browser");
+      const got = await shows("built: only here", "Only on this device");
       check(name("named by its day"), /day (morning|afternoon|evening|night)$/.test(got?.name ?? ""), got);
       const all = "This browser may forget it. Make this your account to keep it.";
       if (xr) check(name("the whole sentence and its button stand on the wrist"), JSON.stringify((await rows()).slice(1)) === JSON.stringify([["fg-kept-more", all], ["fg-kept-sign-in", "Make this your account"]]), await rows());
@@ -144,7 +144,7 @@ async function visit(device, account, browser) {
         check(name("and zoom it"), (await at())[1] > now[1] * 1.2, [now, await at()]);
       }
     } else {
-      await shows("built: not in the account yet", "Only in this browser so far");
+      await shows("built: not in the account yet", "Only on this device");
       if (!xr) { await (phone ? bar.tap() : bar.click()); await until(() => card.isVisible()); }
       await picture("2-not-saved");
       if (xr) await ev(() => window.__nswpTest.controls.run("fg-kept-save")); else { const b = card.getByRole("button", { name: "Save to account" }); await (phone ? b.tap() : b.click()); }
@@ -153,7 +153,26 @@ async function visit(device, account, browser) {
       await picture("3-saved");
       if (!xr) await page.keyboard.press("Escape");
       await build(2);
-      await shows("drawn on since", /^In your account as of .+, the rest in this browser$/);
+      await shows("drawn on since", /^New changes only on this device$/);
+      if (!xr) check(name("Save stands right beside it"), await dock.locator(".where .now").isVisible());
+      // The save itself: by name, with a bar, and no numbers.
+      kept.slow = 1500;
+      if (xr) await ev(() => window.__forge.theForge().keeping.press("save")); else await dock.locator(".where .now").click();
+      const goes = await until(said, (s) => s?.where === "going", 15000), fills = xr ? (await rows()).some(([id]) => id === "fg-kept-part") : await until(() => dock.locator(".where > .part").isVisible());
+      check(name("while it is saved: the name, a bar, no count"), goes?.line === "Saving to your account" && goes.part > 0 && goes.part < 1 && fills, [goes, fills]);
+      check(name("and the message has the world's name, and no count"), await until(() => ev(() => { const n = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note; return /Saving .+ to your account/.test(n) && !/\d+ of \d+/.test(n); })));
+      await picture("10-saving");
+      if (!xr) {
+        await ev(() => window.__forge.theForge().openWorlds()); await picture("11-my-worlds-saving");
+        await until(said, (s) => s?.line.startsWith("In your account"), 60000); await picture("12-my-worlds-saved");
+        await ev(() => window.__nswpTest.controls.run("fg-tile-0")); await picture("13-one-world");
+        await ev(() => window.__nswpTest.controls.run("fg-delete")); await picture("14-delete");
+        await ev(() => { const c = window.__nswpTest.controls; c.run("fg-keep-it"); c.run("fg-back"); window.__forge.theForge().closeWorlds(); });
+      }
+      kept.slow = 0;
+      await shows("and there", /^In your account/, 60000);
+      await build(7);
+      await shows("drawn on once more", "New changes only on this device");
       await picture("4-drawn-on");
       await ev(() => { window.__full = true; }); await build(3);
       const got = await shows("not kept, and since when", /^Not kept since .+\. What you built before is safe\.$/);
@@ -166,7 +185,7 @@ async function visit(device, account, browser) {
       await shows("saved to the account while the device refuses to write", "In your account", 40000);
       await picture("7-saved-though-full");
       await ev(() => { window.__full = false; }); await build(4);
-      await shows("and kept again with the next change", /^In your account as of /);
+      await shows("and kept again with the next change", /^New changes only on this device$/);
       if (device === "desk") await another();
     }
     if (!xr) {
@@ -275,7 +294,7 @@ async function second(device, browser) {
     await opens("and it is still Harbor, changed on both sides", "4,Harbor,Changed on two devices");
     await ev(() => window.__forge.theForge().keeping.press("keep-both"));
     // A save reads back what it sent before it says "In your account". So far no relay here shows a single record.
-    check(name("kept beside it, and not called saved while nobody can read it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return /^Harbor from /.test(s?.name) && s.line === "Only in this browser so far"; }), Boolean, 40000), await ev(() => window.__forge.theForge().keeping.said()));
+    check(name("kept beside it, and not called saved while nobody can read it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return /^Harbor from /.test(s?.name) && s.line === "Only on this device"; }), Boolean, 40000), await ev(() => window.__forge.theForge().keeping.said()));
     kept.late = undefined;
     check(name("kept as a world of its own beside it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return /^Harbor from /.test(s?.name) && s.line === "In your account"; }), Boolean, 70000), await ev(() => window.__forge.theForge().keeping.said()));
     // The list itself comes late.
@@ -340,8 +359,8 @@ async function shared(browser) {
     await dock.locator('[data-tool="Raise"]').click();
     await page.mouse.move(640, 460); await page.mouse.down(); await page.mouse.move(700, 480, { steps: 8 }); await page.mouse.up();
     check(name("a stroke stands there"), await until(strokes, (n) => n > before) > before, before);
-    const only = await until(said, (s) => s?.line === "Only in this browser so far");
-    check(name("it says that it is only here so far"), only?.line === "Only in this browser so far", only);
+    const only = await until(said, (s) => s?.line === "Only on this device");
+    check(name("it says that it is only here so far"), only?.line === "Only on this device", only);
     await dock.locator("button.kept").click(); await until(() => card.isVisible());
     if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: join(shots, "kept-desk-shared-0.png") }); }
     await card.getByRole("button", { name: "Save to account" }).click();
@@ -397,9 +416,11 @@ async function times(browser, later) {
     await until(() => ev(() => window.__forge.theForge().ready));
     // The page itself writes down every change of what stands there.
     await ev(() => {
-      const f = window.__forge.theForge(), from = performance.now(), seen = (window.__seen = []);
+      const f = window.__forge.theForge(), from = performance.now(), seen = (window.__seen = []), parts = (window.__parts = []);
       window.__watch = setInterval(() => {
         const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"), now = [f.keeping.said().line, String(typeof s.note === "function" ? s.note() : s.note)], last = seen.at(-1);
+        const part = f.keeping.said().part;
+        if (part !== undefined) parts.push(part);
         if (!last || last[1] !== now[0] || last[2] !== now[1]) seen.push([Math.round(performance.now() - from), ...now]);
       }, 50);
       f.keeping.press("save");
@@ -408,14 +429,15 @@ async function times(browser, later) {
     if (shots) await page.screenshot({ path: join(shots, "kept-desk-times-" + (later ? "2-sign-in" : "1-all") + ".png") });
     // What still changes after that, and whether it goes back.
     await page.waitForTimeout(6000);
-    const seen = await ev(() => (clearInterval(window.__watch), window.__seen)), saves = [...kept.db.values()].filter((e) => e.kind === 37304).length;
+    const parts = await ev(() => window.__parts), seen = await ev(() => (clearInterval(window.__watch), window.__seen)), saves = [...kept.db.values()].filter((e) => e.kind === 37304).length;
     console.log("TIMES " + (later ? "sign-in" : "all") + " records " + saves + " " + JSON.stringify(seen));
-    const done = seen.findIndex((s) => s[1] === "In your account"), since = done < 0 ? null : seen[done][0] - (seen.find((s) => s[1] === "On its way")?.[0] ?? 0);
-    console.log("TIMES " + (later ? "sign-in" : "all") + ' from "On its way" to "In your account": ' + since + " ms");
+    const done = seen.findIndex((s) => s[1] === "In your account"), since = done < 0 ? null : seen[done][0] - (seen.find((s) => s[1] === "Saving to your account")?.[0] ?? 0);
+    console.log("TIMES " + (later ? "sign-in" : "all") + ' from "Saving to your account" to "In your account": ' + since + " ms");
     check(name("a world of several records"), saves >= 4, saves);
     check(name("it ends in the account, and stays there"), done >= 0 && seen.at(-1)[1] === "In your account", seen);
     if (!process.argv.includes("--silent")) check(name("nobody reads of copies that are still on their way"), !seen.some((s) => /More copies are on their way/.test(s[2])), seen);
-    check(name("the end of it says that it is being checked, not that all of it went"), seen.some((s) => /Checking that it's all there\./.test(s[2])) && !seen.some((s) => { const [, a, b] = /(\d+) of (\d+)\./.exec(s[2]) ?? []; return a && a === b; }), seen);
+    check(name("the bar only goes forward, and isn't full before it is in the account"), parts.length > 2 && parts.every((p, n) => p < 1 && (!n || p >= parts[n - 1])), parts);
+    check(name("and nobody reads a count"), !seen.some((s) => /\d+ of \d+/.test(s[2])), seen);
     check(name("no page errors"), !errors.length, errors);
   } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); if (shots) await page.screenshot({ path: join(shots, "kept-desk-times-stopped.png") }).catch(() => {}); }
   await ctx.close();
@@ -467,7 +489,7 @@ async function doubt(device, browser) {
   try {
     await come();
     for (const n of strokes) { await until(() => ev(() => window.__forge.theForge().ready)); await light(page, n); }
-    await until(said, (s) => s?.line === "Only in this browser so far");
+    await until(said, (s) => s?.line === "Only on this device");
     await ev(() => window.__nswpTest.controls.run("fg-as", "Harbor"));
     await is("saved, and read back whole", "In your account", "");
     // One piece of it is gone from every relay.

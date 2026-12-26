@@ -2,7 +2,7 @@ import { AgentGuest } from "./agent-guest.js";
 import { Builder } from "./builder.js";
 import { near } from "./device.js";
 import { whole } from "./day-names.js";
-import { PRESSES, type Press } from "./standing.js";
+import { dots, PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { newKinds } from "./new-kinds.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
@@ -92,6 +92,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const kept = () => (f.inXR ? f.keeping?.said() : undefined);
   const actions: UiAction[] = [
     { id: "fg-kept", kind: "line", section: "forge", tone: () => kept()?.warn ? "warn" : "normal", label: () => { const s = kept(); return s ? whole(s.name) + (s.line ? " · " + s.line : "") : ""; }, hidden: () => !kept(), act() {} },
+    // A bar that is only looked at. The kit's slider has arrows, as if one could set it.
+    { id: "fg-kept-part", kind: "line", section: "forge", label: () => { const s = kept(), part = s?.also?.part ?? s?.part ?? 0; return (s?.also ? whole(s.also.name) + " is saving to your account " : "") + dots(part); },
+      hidden: () => !kept()?.also && kept()?.part === undefined, act() {} },
     { id: "fg-kept-more", kind: "line", section: "forge", label: () => kept()?.more ?? "", hidden: () => !kept()?.presses.length || !kept()!.more, act() {} },
     ...[0, 1].map((n): UiAction => ({ id: "fg-kept-side-" + n, kind: "tile", section: "forge", hidden: () => !kept()?.two, picture: () => kept()?.two?.[n]?.picture() ?? null,
       label: () => { const side = kept()?.two?.[n]; return side ? side.label + " · " + side.small : ""; }, act: () => { if (n) void f.keeping?.press("see-other"); } })),

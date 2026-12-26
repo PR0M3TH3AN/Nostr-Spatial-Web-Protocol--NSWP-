@@ -229,6 +229,8 @@ export class Round {
     else this.inside++, how === "public" && this.public.push(name);
     return true;
   }
+  /** While one is being saved: how many wait behind it. Nothing for the last one. */
+  get behind() { const n = this.open.size - 1; return n > 0 ? n + (n === 1 ? " more world" : " more worlds") + " after it." : ""; }
   /** Every world had its turn. One without room is tried again later. */
   get over() { return !this.open.size; }
   get done() { return this.over && !this.noRoom.size; }

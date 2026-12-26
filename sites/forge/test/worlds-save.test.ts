@@ -270,7 +270,7 @@ test("a world opened while its save is just reaching the account: the next save 
   await page.draw(w.recipe);
   await page.press("fg-save");
   await page.press("fg-tile-0");
-  expect(page.label("fg-meta")).toMatch(/Only in this browser$/);
+  expect(page.label("fg-meta")).toMatch(/^Saving to your account · /);
   await page.press("fg-open");
   const its = [...account.db.values()].length, of = JSON.parse(small.raw.get(prefix + "library") ?? "null")?.rows[0].world;
   expect(its).toBeGreaterThan(0);

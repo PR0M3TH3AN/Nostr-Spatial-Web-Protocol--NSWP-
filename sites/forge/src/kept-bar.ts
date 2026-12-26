@@ -1,5 +1,5 @@
 import { whole } from "./day-names.js";
-import { PRESSES, type Press, type Said } from "./standing.js";
+import { PRESSES, type Press, type Said, type Where } from "./standing.js";
 
 /** What My Worlds knows of the world on screen, for the bar, a phone and the wrist (standing.ts has the words). */
 export interface Keeping {
@@ -11,16 +11,51 @@ export interface Keeping {
   untold(): boolean;
   /** It is said now, once in this browser: the words, or nothing where they don't fit. */
   tell(): string;
+  /** The small picture of the world on screen, where there is one already. */
+  picture(): HTMLCanvasElement | null;
+  /** How far the save of one of their worlds is, from 0 to 1, while one is being saved. */
+  part(): number | undefined;
+}
+
+const line = (d: string) => '<svg viewBox="0 0 18 16" width="18" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
+const CLOUD = '<path d="M5.6 12.6a3.2 3.2 0 0 1-.4-6.3A4.4 4.4 0 0 1 13.6 7a2.9 2.9 0 0 1-.3 5.6"/>';
+/** A screen: only here. A cloud with an arrow: on its way. A cloud with a tick: in the account. */
+export const SIGNS: Record<Where, string> = {
+  here: line('<rect x="2.5" y="2.5" width="13" height="8.6" rx="1.3"/><path d="M6.2 13.6h5.6"/>'),
+  going: line(CLOUD + '<path d="M9.4 14V8.6M7.3 10.6l2.1-2 2.1 2"/>'),
+  there: line(CLOUD + '<path d="M7 11l1.9 1.9 3.3-3.7"/>'),
+};
+export const placeColors = `
+    [data-where=here] .place{color:#f3bd62}[data-where=there] .place{color:#93d6a1}[data-where=going] .place{color:#dcdcdc}
+    .place svg{flex:none;vertical-align:-3px;margin-right:5px}
+    .part{height:5px;border-radius:3px;background:#5c5c5c;overflow:hidden}.part i{display:block;height:100%;width:0;background:#f0f0f0;transition:width .35s ease-out}`;
+/** The bar of a save. It says how far it is to somebody who can't see it, too. */
+export function partBar(says: string) {
+  const el = document.createElement("div"), fill = document.createElement("i");
+  el.className = "part";
+  el.setAttribute("role", "progressbar");
+  el.setAttribute("aria-label", says);
+  el.append(fill);
+  return { el, set(part: number) { const now = Math.round(part * 100); fill.style.width = now + "%"; el.setAttribute("aria-valuenow", String(now)); } };
 }
 
 /** So long without a stroke is a pause, in ms. */
 export const PAUSE_MS = 2500;
 
-export const keptStyle = (wide: string) => `
-    .kept{justify-content:flex-start;text-align:left;gap:8px;font-size:12px;font-weight:500;color:var(--muted)}
-    .kept b{color:var(--ink);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .kept span{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .kept[data-warn] span,.said[data-warn] p{color:#ff9d8f}
+export const keptStyle = (wide: string) => `${placeColors}
+    .where{box-sizing:border-box;overflow:hidden}.where[hidden]{display:none}
+    .where .in{display:flex;align-items:center;gap:6px}
+    .kept{flex:1;min-width:0;justify-content:flex-start;text-align:left;gap:10px;font-size:13px;font-weight:500;color:var(--muted);background:none;height:auto}
+    .kept canvas{flex:none;width:38px;height:38px;border-radius:7px}.kept canvas[hidden]{display:none}
+    .kept .t{min-width:0;display:block}
+    .kept b{display:block;color:var(--ink);font-size:15px;line-height:1.25;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .kept span.place{display:block;min-width:0;line-height:1.35}
+    .where .now{flex:none;margin-right:8px;background:#eee;color:#181818;font-weight:650;font-size:13px;padding:0 13px;min-height:32px;border-radius:7px}
+    .where .now:hover{background:#fff;color:#181818}
+    .where>.part{margin:0 11px 10px}
+    .where .also{margin:0;padding:6px 11px 9px;border-top:1px solid var(--line);font-size:12px;line-height:1.35;color:var(--ink)}
+    .where .also .part{margin-top:5px}.where [hidden]{display:none}
+    .kept[data-warn] .place,.said[data-warn] p{color:#ff9d8f}
     .said p{margin:0;font-size:13px;line-height:1.4;color:var(--ink);text-wrap:pretty}
     .said div{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
     .said div:empty{display:none}
@@ -31,36 +66,53 @@ export const keptStyle = (wide: string) => `
     .said .two button:first-child canvas{outline:2px solid #eee;outline-offset:-2px}
     .said .two b{display:block;font-weight:650}
     .said div:not(.two) button:first-child{background:#eee;color:#181818;font-weight:650}
-    :host([data-explore]) .kept:not([data-warn]){display:none}
-    :host([data-drawing]) .kept,:host([data-drawing]) .said{pointer-events:none}
+    :host([data-explore]) .where:not([data-warn]){display:none}
+    :host([data-drawing]) .where,:host([data-drawing]) .said{pointer-events:none}
     @media ${wide}{
-      .kept,.said{position:fixed;left:156px;pointer-events:auto;border:1px solid var(--line);background:var(--panel);box-sizing:border-box;box-shadow:0 3px 10px #0002}
-      .kept{top:64px;min-height:30px;padding:3px 11px;border-radius:8px;flex-wrap:wrap;row-gap:0;line-height:14px;max-width:calc(100vw - var(--side) - 180px)}
-      .kept b{max-width:min(230px,100%)}
-      .said{top:100px;width:300px;padding:12px;border-radius:10px;z-index:3;box-shadow:0 5px 20px #0005}
-      :host([data-kept]) .options{top:102px}
-      :host([data-kept]) .resume:not([hidden])~nav .options{top:146px}
+      .where,.said{position:fixed;left:156px;pointer-events:auto;border:1px solid var(--line);background:var(--panel);box-sizing:border-box;box-shadow:0 3px 10px #0002}
+      .where{top:64px;width:max-content;min-width:180px;border-radius:10px;max-width:min(360px,calc(100vw - var(--side) - 180px))}
+      .kept{min-height:50px;padding:6px 11px 6px 7px}
+      .said{top:calc(72px + var(--kept,52px));width:300px;padding:12px;border-radius:10px;z-index:3;box-shadow:0 5px 20px #0005}
+      :host([data-kept]) .options{top:calc(72px + var(--kept,52px))}
+      :host([data-kept]) .resume:not([hidden])~nav .options{top:max(146px,calc(72px + var(--kept,52px)))}
     }
     @media not all and ${wide}{
-      .kept,.said{width:0;min-width:100%;box-sizing:border-box;border-radius:0;border-top:1px solid var(--line)}
-      .kept{display:block;min-height:44px;padding:6px 10px;white-space:normal;line-height:1.35}
-      .kept b{display:block;font-size:13px}
-      .kept span{white-space:normal}
+      .where,.said{width:0;min-width:100%;box-sizing:border-box;border-radius:0;border-top:1px solid var(--line)}
+      .kept{min-height:50px;padding:6px 10px;white-space:normal}
+      .where .now{min-height:44px;font-size:14px}
       .said{padding:8px 10px 10px}
       .said div:not(.two){flex-direction:column}
       .said button{min-height:44px;font-size:14px}
     }
-    @media(max-width:940px) and (max-height:440px){.kept:not([data-warn]),.said{display:none}.kept{min-height:0;padding:3px 10px}:host([data-kept=warn]){max-height:112px}}
+    @media(max-width:940px) and (max-height:440px){.where:not([data-warn]),.said{display:none}.kept{min-height:0;padding:3px 10px}.kept canvas{display:none}:host([data-kept=warn]){max-height:112px}}
 `;
 
 /** The name and its state in the bar, and the small card a press on it opens. */
 export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, say: (words: string) => void) {
-  const bar = document.createElement("button"), name = document.createElement("b"), line = document.createElement("span"),
+  const box = document.createElement("div"), inner = document.createElement("div"), bar = document.createElement("button"), words = document.createElement("span"), name = document.createElement("b"), line = document.createElement("span"),
+    sight = document.createElement("canvas"), now = document.createElement("button"), part = partBar("Saving to your account"), also = document.createElement("div"), other = document.createElement("span"), its = partBar("Saving another world"),
     card = document.createElement("section"), more = document.createElement("p"), two = document.createElement("div"), presses = document.createElement("div");
-  bar.type = "button";
+  bar.type = now.type = "button";
+  box.className = "where";
+  inner.className = "in";
   bar.className = "kept";
-  bar.hidden = card.hidden = true;
-  bar.append(name, line);
+  words.className = "t";
+  line.className = "place";
+  now.className = "now";
+  now.textContent = "Save";
+  now.onclick = () => { now.blur(); keeping()?.press("save"); };
+  also.className = "also";
+  also.setAttribute("role", "status");
+  also.append(other, its.el);
+  sight.width = sight.height = 96;
+  sight.setAttribute("aria-hidden", "true");
+  box.hidden = card.hidden = sight.hidden = now.hidden = also.hidden = part.el.hidden = true;
+  words.append(name, line);
+  bar.append(sight, words);
+  inner.append(bar, now);
+  box.append(inner, part.el, also);
+  // What opens below it stands below it, also with a second line in it.
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => { if (box.offsetHeight) host.style.setProperty("--kept", box.offsetHeight + "px"); }).observe(box);
   card.className = "said";
   card.id = "kept-card";
   card.setAttribute("aria-label", "Where this world is kept");
@@ -87,9 +139,12 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
       g?.drawImage(from, 0, 0);
     });
   };
+  /** The card has the same press, with what it is for. Never two of them. */
+  const besides = () => { now.hidden = !card.hidden || said?.where !== "here" || !said.presses.includes("save"); };
   const open = (on: boolean) => {
     card.hidden = !on || !said?.more;
     bar.setAttribute("aria-expanded", String(!card.hidden));
+    besides();
     painted = 0;
     paint();
   };
@@ -105,23 +160,48 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
+  let seenPicture: HTMLCanvasElement | null = null, seenAt = 0;
+  /** What moves by itself: no button is made anew for it, or a press on one would be lost. */
+  const move = () => {
+    const at = performance.now(), picture = said?.where ? keeping()?.picture() ?? null : null;
+    part.el.hidden = said?.part === undefined;
+    if (said?.part !== undefined) part.set(said.part);
+    also.hidden = !said?.also;
+    if (said?.also) {
+      const says = whole(said.also.name) + " is saving to your account";
+      if (other.textContent !== says) { other.textContent = says; its.el.setAttribute("aria-label", says); }
+      its.set(said.also.part);
+    }
+    sight.hidden = !picture;
+    if (picture && (picture !== seenPicture || at - seenAt > 2000)) {
+      seenPicture = picture;
+      seenAt = at;
+      const g = sight.getContext("2d");
+      g?.clearRect(0, 0, 96, 96);
+      g?.drawImage(picture, 0, 0, 96, 96);
+    }
+  };
   const draw = () => {
     said = keeping()?.said();
     if (compares) {
       if (said?.two) seen = performance.now();
       else if (performance.now() - seen > 10_000) compares = false;
     }
-    const now = JSON.stringify(said ?? null);
-    if (now === drawn) return paint();
-    drawn = now;
-    bar.hidden = !said;
+    move();
+    const stands = JSON.stringify(said ? { ...said, part: undefined, also: undefined } : null);
+    if (stands === drawn) return paint();
+    drawn = stands;
+    box.hidden = !said;
     if (!said) { host.removeAttribute("data-kept"); return open(false); }
     host.setAttribute("data-kept", said.warn ? "warn" : "");
     name.textContent = whole(said.name);
-    line.textContent = said.line;
+    line.innerHTML = said.where ? SIGNS[said.where] : "";
+    line.append(said.line);
+    if (said.where) box.dataset.where = said.where; else delete box.dataset.where;
+    besides();
     more.textContent = said.more;
     bar.title = said.line ? said.name + " · " + said.line : said.name;
-    for (const el of [bar, card]) el.toggleAttribute("data-warn", said.warn);
+    for (const el of [box, bar, card]) el.toggleAttribute("data-warn", said.warn);
     two.replaceChildren(...(said.two ?? []).map((side, n) => {
       const b = document.createElement("button"), label = document.createElement("b"), small = document.createElement("span");
       b.type = "button";
@@ -151,7 +231,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     if (compares) open(!!said.two); else if (!said.more) open(false);
   };
   return {
-    bar, card, draw,
+    box, bar, card, draw,
     /** With every picture. `busy`: a stroke is being drawn or made; `flat`: the bar is in sight, `inXR`: they are in a headset. */
     pause(busy: boolean, flat: boolean, inXR: boolean, now = performance.now()) {
       const it = keeping();

@@ -44,6 +44,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   on it that nobody saved comes back as a version of it. Where an older page saved over it, or two devices' changes are too much together, both sides
   are kept and shown as with a world changed on two devices, and a press says which one goes on. A guest's edits come along into the account. This Forge
   only reads such edits; nothing writes them yet (`sites/forge/src/stream-open.ts`).
+- **Forge: always clear which world is open, which one is being saved, and where it is.** Beside the map stand the world's picture, its name and one of four lines: Only on this device, New changes only on this device, Saving to your account, In your account, each with its own sign. A bar shows how far a save is instead of a count, and a different world that is still being saved has a line and a bar of its own. My Worlds says the same at every world and marks the one that is open; opening and deleting name the world, and Undo stands there right after deleting.
 
 ## 0.184.0
 
