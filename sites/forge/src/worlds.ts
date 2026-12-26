@@ -1778,8 +1778,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       else if (busy) c.say(all); else say(all);
       await cloud.tidy();
       // The save is through. What comes now is for others, and never makes it look undone.
-      await putBack(cloud, remote).catch(() => {});
-      await nameOthers(cloud).catch(() => {});
+      // Another save that somebody has pressed goes before it: the end of that one does the same.
+      const pressedMore = () => !!(waiting as Wanted | undefined);
+      cloud.yields = pressedMore;
+      if (!pressedMore()) await putBack(cloud, remote).catch(() => {});
+      if (!pressedMore()) await nameOthers(cloud).catch(() => {});
     } catch (wrong) {
       if (owner !== who || who !== account(signer)) {
         sendingNow = "";

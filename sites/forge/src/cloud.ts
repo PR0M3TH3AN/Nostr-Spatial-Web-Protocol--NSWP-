@@ -454,6 +454,7 @@ export class Cloud {
       try {
         const got = await unpackShelf((await this.opened(e, indexSlot)).data);
         if (got.rows.some((r) => !r.event || !r.address)) throw Error("The account library is incomplete.");
+        this.listsRead.add(e.id);
         all.push(got);
       } catch (error) {
         this.check();
@@ -465,6 +466,8 @@ export class Cloud {
   private silent = new Set<string>();
   /** Lists that came after a look had ended (`mend`). */
   private lateLists: NostrEvent[] = [];
+  /** Lists that were read here already. Several relays send the same one, and most late ones say nothing new. */
+  private listsRead = new Set<string>();
   /**
    * What all relays have at these slots, newest first. Not the first answer counts: it goes on once BitRelay and most of the
    * others have answered, and after `patience` at the latest. One that is silent the whole time is waited for only once.
@@ -948,7 +951,7 @@ export class Cloud {
       here.forget([], [g.world]);
     }
     const lost = here.saved.filter((s) => !here.once.has(s.event) && !rows.some((r) => r.event === s.event));
-    const late = this.lateLists.splice(0), unnamed = this.kept.filter((k) => k.name !== null && !here.once.has(k.event + "/name") && !this.older?.kept.some((o) => o.event === k.event && o !== k && o.at === k.at));
+    const late = [...new Map(this.lateLists.splice(0).map((e) => [e.id, e])).values()].filter((e) => !this.listsRead.has(e.id)), unnamed = this.kept.filter((k) => k.name !== null && !here.once.has(k.event + "/name") && !this.older?.kept.some((o) => o.event === k.event && o !== k && o.at === k.at));
     if (!lost.length && !late.length && !unnamed.length) return rows;
     const now = await this.see();
     if (!now.most || !now.older || !now.listed) return rows;
@@ -956,6 +959,7 @@ export class Cloud {
       if (!this.yields()) return false;
       for (const event of tried) here.once.delete(event);
       this.lateLists.push(...late);
+      for (const e of late) this.listsRead.delete(e.id);
       return true;
     };
     if (makesWay()) return rows;
