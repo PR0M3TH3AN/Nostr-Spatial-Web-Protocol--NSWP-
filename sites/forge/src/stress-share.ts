@@ -155,6 +155,8 @@ export const speedMaps: Record<string, string> = {
   ...maps,
   // Results kept on a device from before the map had its river.
   palmbay640: "Palm Bay 640 m",
+  "fern-falls-on": "Fern Falls · Mid-range LOD on",
+  "fern-falls-off": "Fern Falls · Mid-range LOD off",
   "lantern-tarn": "Lantern Tarn",
   "pump-house": "Pump House",
   ferry: "Ferry",

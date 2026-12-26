@@ -413,6 +413,7 @@ export function speedAllowed(forge: Forge, sample?: Sample) {
   if (!sample || sample !== forge.performanceSample || !forge.ready || forge.busyDrawing || forge.hydrating ||
     forge.team?.active || forge.bench?.active || forge.stream?.editing || window.top !== window || unseen()) return false;
   const href = emulatedXR() ? location.href.replace(/[?&]xr=emulate$/, "") : location.href;
+  if (sample.test === "fern-falls") return !forge.published && href === "https://forge.bitblocks.network/";
   return publicSampleUrl(href, sample.test, forge.published, speedMaps);
 }
 /** A finished test's result: it goes by itself, or waits in this browser (outbox.ts), and here is what is said of it. */

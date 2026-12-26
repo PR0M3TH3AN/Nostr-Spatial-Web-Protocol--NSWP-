@@ -16,6 +16,8 @@ import { LeafPictures } from "./leaf-pictures.js";
 import {evergreen,roughBark} from "./evergreen.js";
 import {canopy} from "./canopy.js";
 import {cardGeometry} from "./plant-card-draw.js";
+import {TreeBatches} from "./tree-batches.js";
+import {isSlot} from "./tree-slots.js";
 import {PlantCards} from "./plant-cards.js";
 import type { Plant } from "./voxel/studio.js";
 import type { Ground } from "./voxel/sketch.js";
@@ -46,9 +48,13 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 // Original templates remain unchanged for worlds saved before styled oaks.
 /** How far a tree keeps its full shape, in metres for a tree of the first oak's size, and how many full trees there are at most: in number, and in triangles together. */
 export const treeNear = 18, treeCount = 40, treeBudget = 50000;
+const groundBudget=18000,fadeLimit=4;
+// Continuous, stereo-shared importance avoids a hard cone at the edge of the view.
+const viewRank=(along:number,range:number)=>1-.34*along/Math.max(.01,range);
 /** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
 export const oakNear = 12;
-export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
+export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2):T.BufferGeometry {
+  if(isSlot(kind))throw Error("Tree Gen designs require their own mesh or picture.");
   if(kind==="oak"&&form?.style)return oak(form,detail);
   if(kind==="pine")return detail ? shaped(evergreen(form),form) : canopy("pine",form);
   if(isGrown(kind)){
@@ -220,6 +226,7 @@ interface Instance {
   tint: T.Color;
   size: number;
   distance: number;
+  near?:boolean;
   detail: Detail;
   trunk: number;
   /** How much sky is open at its foot, and how tall the wood around it stands. */
@@ -241,10 +248,12 @@ export class Planting {
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true });
   private instances: Instance[] = [];
   private readonly closeTrees: Instance[] = [];
+  private readonly closeCover: Instance[] = [];
   private population = new Map<string,number>();
   private dense=false;
   private miniature=false;
   private coverFade={value:0};
+  readonly generated=new TreeBatches(this.material);
   readonly cards=new PlantCards(this.material);
   readonly leaves=new LeafPictures();
   private coverCells=new Map<number,{x:number;z:number;active:boolean;plants:Instance[]}>();
@@ -335,7 +344,7 @@ export class Planting {
     if(p.detail===next)return;
     // Limit overlap to four extra trees. Snap on teleports, table changes,
     // bulk rebuilds and explicit quality switches.
-    if (blend && p.trunk && (this.fading.size<4 || this.fading.has(p))) {
+    if (blend && p.trunk && (this.fading.size<fadeLimit || this.fading.has(p))) {
       const now=this.fadeClock.value;
       p.since=p.previous===next ? now-Math.max(0,.32-(now-p.since)) : now;
       p.previous=p.detail;
@@ -348,6 +357,14 @@ export class Planting {
     this.changedKeys.add(p.key);
   }
   private viewed = false;
+  private extended = true;
+  get middleLOD(){return this.extended;}
+  set middleLOD(value:boolean){
+    if(value===this.extended)return;
+    this.extended=value;
+    if(this.lifted.size)this.last.x=Infinity;
+    else if(this.selectDetail())this.draw(true);
+  }
   private simple = false;
   get lowPoly() { return this.simple; }
   set lowPoly(value: boolean) {
@@ -364,20 +381,23 @@ export class Planting {
     if (local) this.head.copy(local);
     else this.group.worldToLocal(this.head.set(x, y, z));
     if (this.lifted.size) return;
-    const arrived=this.cards.arrived.size>0;
+    const grown=this.generated.arrived.size>0;
+    const arrived=grown || this.cards.arrived.size>0;
     // Reassign the expensive tiers after turning in place. Use a shared
     // head direction for stereo, with ample peripheral overlap.
-    if(camera && this.trunks.length>24){
+    if(camera && (this.trunks.length>24 || this.generated.active)){
       viewCentre(camera,undefined,this.forward);
       this.forward.transformDirection(this.inverse.copy(this.group.matrixWorld).invert());
     }else this.forward.set(0,0,0);
     const turned=this.forward.distanceToSquared(this.facing)>.025;
     const movement=this.head.distanceToSquared(this.last);
     if(!turned && this.viewed && movement<.04 && !this.fading.size && !arrived)return;
-    const moved=turned || !this.viewed || movement>=.04;
+    const moved=grown || turned || !this.viewed || movement>=.04;
     const changed=this.selectDetail(!overview && dt>0 && movement<25 && this.viewed, moved);
     for(const key of this.cards.arrived)this.changedKeys.add(key);
     this.cards.arrived.clear();
+    for(const key of this.generated.arrived)this.changedKeys.add(key);
+    this.generated.arrived.clear();
     if(changed || arrived)this.draw(true);
     this.viewed=true;
   }
@@ -395,6 +415,8 @@ export class Planting {
     // A distant tree cannot win a detail slot. Keep it in the canopy
     // and collision grid, without sorting the full forest after a turn.
     this.closeTrees.length=0;
+    this.closeCover.length=0;
+    const waiting=this.generated.beginView();
     // Switch the canopy as a whole when even the nearest tree is tiny.
     // Hysteresis prevents rebuilding while hovering over the boundary.
     let miniature=this.dense;
@@ -402,28 +424,52 @@ export class Planting {
     for (const p of this.trunks) {
       const tall=tallness(p.kind);
       const m=p.matrix.elements;
-      const dx=m[12]-this.head.x,dy=m[13]+2.5*tall*p.size-this.head.y,dz=m[14]-this.head.z;
+      // A wide, low crown must not move its LOD centre high into the sky.
+      // Actual trunk height and spread affect the ranking independently.
+      const custom=isSlot(p.kind);
+      const half=custom?2.5*tall*m[5]*(p.form?.height??100)/100:2.5*tall*p.size;
+      const dx=m[12]-this.head.x,dy=m[13]+half-this.head.y,dz=m[14]-this.head.z;
       const range=Math.sqrt(dx*dx+dy*dy+dz*dz);
       if(range<radius*tall*p.size)miniature=false;
       const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*tall*p.size;
       p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:1);
-      if(this.simple || p.distance>=(p.kind==="oak"?oakNear:treeNear))this.change(p,0,blend);
-      else this.closeTrees.push(p);
+      const near=p.distance<(p.kind==="oak"?oakNear:treeNear);
+      const mid=custom && this.extended && p.distance<treeNear*(p.detail===1?2.45:2.15);
+      const close=!this.simple && (near || mid);
+      p.near=near;
+      // Keep the same radius and peripheral overlap. In a dense mixed
+      // grove favour the centre of view when the detail slots run out.
+      if(custom && (waiting || close))p.distance*=viewRank(along,range);
+      if(waiting && custom)this.generated.consider(p.key,p.distance);
+      if(close)this.closeTrees.push(p);
+      else this.change(p,0,blend);
     }
     if(miniature!==this.miniature){
       this.miniature=miniature;
       for(const p of this.trunks)this.changedKeys.add(p.key);
     }
+    let spent=0,full=0;
     if(this.closeTrees.length){
       this.closeTrees.sort((a,b)=>a.distance-b.distance);
-      // The nearest trees are whole, the others pictures of themselves. There is no simplified shape between the two.
-      let spent=0,full=0;
+      // Prefer whole trees, then the same design with fewer supporting
+      // branches and sprays. Never exceed the shared geometry allowance.
       for(const p of this.closeTrees){
-        const n=this.weight(p),whole=full<treeCount && spent+n<=treeBudget;
-        if(whole){full++;spent+=n;}
-        this.change(p,whole?2:0,blend);
+        const level=this.plantLevel(p,full<treeCount?treeBudget-spent:0);
+        if(level){full++;spent+=this.weight(p,level);}
+        this.change(p,level,blend);
+      }
+    }
+    // A few extra detailed Tree Gen trees can cost almost another
+    // forest. Retain dissolves only while the outgoing meshes fit.
+    if(this.generated.active)for(const p of this.fading)if(p.previous){
+      const cost=this.weight(p,p.previous);
+      if(spent+cost<=treeBudget)spent+=cost;
+      else{
+        p.previous=undefined;
+        this.fading.delete(p);
+        this.changedKeys.add(p.key);
       }
     }
     for (const p of this.localCover()) {
@@ -432,17 +478,36 @@ export class Planting {
       const dx = m[12] - this.head.x, dz = m[14] - this.head.z;
       const dy = m[13] + .18 * p.size - this.head.y;
       // The first low plants are half a metre tall at scale 100. A taller kind keeps its detail for longer.
-      const reach = isGrown(p.kind) ? flora[p.kind].height * 1.8 : 1;
+      const reach = isGrown(p.kind) || isSlot(p.kind) ? flora[p.kind].height * 1.8 : 1;
       const squared=dx*dx+dy*dy+dz*dz;
       if(this.coverFade.value){
         const hidden=squared>(p.hidden?23:24)**2;
         if(!!p.hidden!==hidden){p.hidden=hidden;this.changedKeys.add(p.key);}
         if(hidden)continue;
       }
-      const next = this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
+      const custom=isSlot(p.kind);
+      const next = custom || this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
         5 * reach * p.size, 13 * reach * p.size) : 2;
-      this.change(p,next,blend);
+      if(custom){
+        const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
+        const away=along < -reach*p.size,range=Math.sqrt(squared);
+        p.distance=(away?1000:0)+range/p.size*(p.detail===2?.86:1)*viewRank(along,range);
+        if(waiting)this.generated.consider(p.key,p.distance);
+        p.near=next===2;
+        if(!this.simple && !away && (p.near || (this.extended && next===1)))this.closeCover.push(p);
+        else this.change(p,0,false);
+      }else this.change(p,next,blend);
     }
+    // Spend the separate ground-cover allowance on projected size, never
+    // recipe order. Only sort the short list of nearby, facing plants.
+    this.closeCover.sort((a,b)=>a.distance-b.distance);
+    let remaining=groundBudget;
+    for(const p of this.closeCover){
+      const level=this.plantLevel(p,remaining);
+      if(level)remaining-=this.weight(p,level);
+      this.change(p,level,false);
+    }
+    if(waiting)this.generated.dispatch();
     return this.changedKeys.size > 0;
   }
   trees=0;
@@ -494,7 +559,10 @@ export class Planting {
   lift(heights:ReadonlyMap<number,number>,widthM=0){
     this.changedKeys.clear();
     if(this.raise(heights,this.changedKeys)&&widthM)this.darken(widthM,this.changedKeys);
-    if(this.changedKeys.size)this.draw(true);
+    // A worker may have completed a design during the stroke.
+    // Recount detail slots before the first upload at their actual cost.
+    if(this.changedKeys.size && this.generated.arrived.size)this.redraw([...this.changedKeys]);
+    else if(this.changedKeys.size)this.draw(true);
   }
   /** Puts them on their new ground, and says whether a tree was among them. */
   private raise(heights:ReadonlyMap<number,number>,keys:Set<string>){
@@ -555,10 +623,16 @@ export class Planting {
     this.count([...kinds.values()]);
     this.raise(heights,keys);
     if(widthM&&[...out,...next].some(p=>p.trunk))this.darken(widthM,keys);
+    this.redraw(keys);
+    return true;
+  }
+  /** Chooses the detail anew and writes the batches of these plants again, with every design a worker has finished meanwhile. */
+  private redraw(keys:Iterable<string>){
     this.selectDetail();
     for(const key of keys)this.changedKeys.add(key);
+    for(const key of this.generated.arrived)this.changedKeys.add(key);
+    this.generated.arrived.clear();
     this.draw(true);
-    return true;
   }
   private count(designs:PreparedRoots["designs"]){
     this.population.clear();
@@ -567,7 +641,8 @@ export class Planting {
       this.activeKeys.add(key);
       this.population.set(key,count);
     }
-    this.cards.plan(designs);
+    this.generated.plan(designs);
+    this.cards.plan(designs.filter(d=>!isSlot(d.kind)));
     for(const key of this.weights.keys())if(!this.activeKeys.has(key))this.weights.delete(key);
   }
   restore(){
@@ -721,8 +796,21 @@ export class Planting {
     return material;
   }
   private readonly weights=new Map<string,number>();
-  /** The triangles of a tree's full shape. */
-  private weight(p:Instance){
+  private plantLevel(p:Instance,remaining:number):Detail {
+    if(remaining<=0 || (isSlot(p.kind) && !this.generated.ready.has(p.key)))return 0;
+    if(p.near && this.weight(p)<=remaining)return 2;
+    if(!this.extended || !isSlot(p.kind))return 0;
+    const design=this.generated.ready.get(p.key);
+    if(!design)return 0;
+    if(design.middle)return this.weight(p,1)<=remaining?1:0;
+    const cost=this.weight(p);
+    return cost<=remaining && cost<=(p.trunk?1750:480)?2:0;
+  }
+  private weight(p:Instance,level:Detail=2){
+    if(isSlot(p.kind)){
+      const design=this.generated.ready.get(p.key);
+      return ((level===1?design?.middle:design?.solid)?.index!.count??300)/3;
+    }
     let n=this.weights.get(p.key);
     if(n===undefined){
       const g=template(p.kind,p.form,2);
@@ -753,11 +841,20 @@ export class Planting {
   private submit(p:Instance,detail:Detail,fade:number){
     const style = p.form?.style;
     const distant=this.dense && detail===0 && p.trunk>0 && !p.form?.fixed;
-    // Beyond its full shape a tree is a picture of itself, in its own style.
-    const far=detail===0 && p.trunk>0 ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
-    const key = far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
+    // The outermost tier is a picture of the same design.
+    const custom=isSlot(p.kind), made=custom?this.generated.ready.get(p.key):undefined;
+    // Never substitute a generic plant, including after a worker error.
+    const preview=custom && !made ? this.generated.previews.get(p.key) : undefined;
+    if(custom && !made && (!preview || fade<0))return;
+    if(preview){detail=0;fade=0;}
+    const far=custom?(detail===0?made?.far??preview:undefined):detail===0 && p.trunk>0 ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
+    const mid=detail===1 && made?.middle;
+    const key = made ? (far?made.pictureKey:mid?made.midKey:made.shapeKey) : far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
     let mesh = this.batches.get(key);
-    const needed=this.population.get(p.key)!;
+    let needed=this.population.get(p.key)!;
+    // Whole meshes only need room for their detail slots and overlap.
+    // A district can have thousands of trees sharing one card.
+    if(made && !far)needed=Math.min(needed,p.trunk?treeCount+fadeLimit:Math.floor(groundBudget/this.weight(p,detail)));
     // Allocate for the population of this design, not the world ceiling.
     // Grow geometrically so a painted stroke rarely reallocates a batch.
     if(mesh && (mesh.instanceMatrix.count<needed || (distant && !far && !isGrown(p.kind) && mesh.userData.miniature!==this.miniature) || (far && mesh.material!==far.material))){
@@ -769,23 +866,35 @@ export class Planting {
     if (!mesh) {
       const grass = isLow(p.kind);
       const grown=isGrown(p.kind);
-      const material = far ? far.material : grown ? this.frondMaterial() : p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
-      const solid=!grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
-      const geometry=far ? cardGeometry(far.card,solid) : solid;
+      const material = far ? far.material : made ? made.material : grown ? this.frondMaterial() : p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
+      // Only one near batch owns this design. Keep worker arrays in place
+      // across buffer growth instead of cloning the mesh at each resize.
+      const solid=made && !far ? mid || made.solid : custom ? (grass ? undefined : canopy("oak",p.form,true).scale(10/6,10/6,10/6)) : !grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
+      const geometry=far ? cardGeometry(far.card,solid) : solid!;
+      if(far && grass)geometry.getAttribute("forgeFlex").setY(0,-1).setY(1,-1).setY(2,-1).setY(3,-1);
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
       const batch = mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
       // A whole tree's leaves cover what is behind them. At most a few dozen trees are whole at a time.
       batch.nearFirst = p.trunk>0 && detail===2 && !far;
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(3*mesh.instanceMatrix.count),3));
       mesh.castShadow = !grass;
-      if(far){
+      if(far && !grass){
         // The sun still sees the solid shape. A card turned to the visitor would throw a shadow that turns with them.
         const solidCount=geometry.index!.count-6;
         mesh.onBeforeShadow=()=>geometry.setDrawRange(6,solidCount);
         mesh.onAfterShadow=()=>geometry.setDrawRange(0,6);
       }
+      // Older designs can also be waiting on their own picture worker.
+      // Retain their inexpensive shadow and instance bounds, but keep
+      // that shadow hull out of every colour pass, including wireframe.
+      if(!far && detail===0 && p.trunk>0){
+        geometry.setDrawRange(0,0);
+        mesh.onBeforeShadow=()=>geometry.setDrawRange(0,geometry.index!.count);
+        mesh.onAfterShadow=()=>geometry.setDrawRange(0,0);
+      }
       mesh.receiveShadow = true;
       mesh.name = "forge-" + p.kind;
+      mesh.userData.treeLoading = !!preview;
       mesh.userData.formKey = p.key;
       mesh.userData.low = grass;
       mesh.userData.miniature = distant && this.miniature;
@@ -803,7 +912,8 @@ export class Planting {
       if (partial && !this.changedKeys.has(mesh.userData.formKey)) continue;
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) {
-        if ((key.includes("{") && !this.activeKeys.has(mesh.userData.formKey)) || (key.includes("@canopy") && !this.dense)) {
+        if ((!this.activeKeys.has(mesh.userData.formKey) && (key.includes("{") || isSlot(mesh.userData.formKey))) ||
+            (this.generated.ready.has(mesh.userData.formKey) && !key.endsWith("@picture") && !key.endsWith("@shape") && !key.endsWith("@middle")) || (key.includes("@canopy") && !this.dense)) {
           this.batches.delete(key);
           this.group.remove(mesh);
           mesh.dispose();

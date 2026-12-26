@@ -226,3 +226,34 @@ it("skips only empty air on broad, stacked brush passes and preserves the half-c
     expect(read.top(x,0)).toBe(hi);
   }
 });
+
+it("reuses a Tree Gen wood beside a sculpt and lifts only the reached roots on undo",async()=>{
+  const state:Studio={...studio(),plants:[{kind:"treeA",x:-8000,z:-1},{kind:"treeA",x:96000,z:0}],
+    marks:[{kind:"forest",radius:5000,points:[[95000,4000,4000]],sow:{v:1,seed:907,plants:[["treeA",100],["plantA",100]]}}]};
+  let h=4000;
+  const ground=vi.fn((x:number)=>x<24000?h:4000);
+  // In Node no worker runs. Supply the finished designs so this compares
+  // real transforms, even though unready plants no longer draw proxies.
+  const {buildPlant}=await import("../src/tree-worker.js");
+  const tree=buildPlant({key:"treeA",kind:"treeA",compact:true});
+  const cover=buildPlant({key:"plantA",kind:"plantA",compact:true});
+  function planted(){
+    const b=build(state,ground);
+    b.planting.generated.add("treeA",tree);
+    b.planting.generated.add("plantA",cover);
+    b.planting.viewer(0,0,false);
+    return b;
+  }
+  const b=planted();
+  const before=snapshot(b);
+  expect(before.length).toBeGreaterThan(0);
+  for(h of [6700,4000]){
+    ground.mockClear();
+    b.refreshStroke(["-1,0,-1"],8000);
+    expect(ground.mock.calls.every(([x])=>x<24000)).toBe(true);
+    expect(snapshot(b)).toEqual(snapshot(planted()));
+    if(h===6700)expect(snapshot(b)).not.toEqual(before);
+    expect(b.planting.clear(-8,h/1000,-.001,1.65)).toBe(false);
+  }
+  expect(snapshot(b)).toEqual(before);
+});

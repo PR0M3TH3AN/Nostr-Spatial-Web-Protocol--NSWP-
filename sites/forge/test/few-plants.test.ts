@@ -91,11 +91,11 @@ function world(seed:number,x:number,z:number,sown=seed%2===1):Studio{
   const marks:Mark[]=[];
   for(let i=0;i<5;i++)marks.push({kind:"forest",radius:between(7000,14000),scale:between(60,140),fringe:between(0,60),points:[place(),place()],
     ...(next()<.35?{mix:[between(10,60),between(10,40),between(20,60),between(10,40)]}:{})} as Mark);
-  if(sown)marks.push({kind:"forest",radius:12000,scale:60,points:[place(9000),place(9000)],sow:{v:1,seed:between(1,99999),plants:[["oak",40],["pine",50],["fern",60],["grass",40]]}} as Mark);
+  if(sown)marks.push({kind:"forest",radius:12000,scale:60,points:[place(9000),place(9000)],sow:{v:1,seed:between(1,99999),plants:[["oak",25],["pine",30],["treeA",35],["fern",40],["grass",30],["plantA",30]]}} as Mark);
   if(seed%3===0)marks.push({kind:"clear",radius:3000,points:[place()]} as Mark,{kind:"grow",radius:6000,points:[place()]} as Mark);
   if(seed%4===1)marks.push({kind:"road",radius:1500,points:[[x-20000,z-5000,4000],[x+20000,z+6000,4000]]} as Mark);
   if(seed%5===2)marks.push({kind:"pond",radius:6000,depth:900,points:[place(9000,3900)]} as Mark);
-  const plants:Plant[]=Array.from({length:40},(_,i)=>{const [u,v]=place();return {kind:(["pine","oak","fern","grass"] as const)[i%4]!,x:u,z:v,scale:between(60,220)};});
+  const plants:Plant[]=Array.from({length:40},(_,i)=>{const [u,v]=place();return {kind:(["pine","oak","fern","grass","treeB"] as const)[i%5]!,x:u,z:v,scale:between(60,220)};});
   plants[0]!.form={height:120};
   return {...studio(),plants,marks};
 }

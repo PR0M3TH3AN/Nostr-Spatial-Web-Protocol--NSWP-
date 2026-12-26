@@ -12,7 +12,7 @@ import type { Plant, Studio } from "../src/voxel/studio.js";
 
 it("stands after the older plants, whose places packed rows count by", () => {
   expect(species.slice(0, 7)).toEqual(["oak", "pine", "grass", "fern", "coconut", "treefern", "banana"]);
-  expect(species.slice(7)).toEqual(["swordfern", "longgrass", "elephantear", "bamboo"]);
+  expect(species.slice(7,11)).toEqual(["swordfern", "longgrass", "elephantear", "bamboo"]);
 });
 it("needs a world format of its own, also when only its design is saved", () => {
   const world = (s: Partial<Studio>) => formatNeeded({ blocks: [], lights: [], ...s } as unknown as Studio);
