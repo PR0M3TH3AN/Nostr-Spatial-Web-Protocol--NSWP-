@@ -59,6 +59,20 @@ it("on a tab the page draws itself, one press goes to the Room tab with the chat
   expect(m.up()).toEqual({ tab: "room", chat: "" });
 });
 
+it("the tab the page draws is still there: pressed again it comes back, as often as they go", () => {
+  const m = menu();
+  const tabs = () => m.controls.view().sections.map((s) => s.id);
+  m.show("own");
+  const before = tabs();
+  for (let i = 0; i < 3; i++) {
+    m.chat();
+    expect(m.up()).toEqual({ tab: "room", chat: "room" });
+    expect(tabs()).toEqual(before);
+    m.show("own");
+    expect(m.up()).toEqual({ tab: "own", chat: "" });
+  }
+});
+
 it("one press brings it too where it had been left up and out of sight behind that tab", () => {
   const m = menu();
   m.show("travel");
