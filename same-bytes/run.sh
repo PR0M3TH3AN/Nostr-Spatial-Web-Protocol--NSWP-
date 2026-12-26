@@ -3,7 +3,7 @@
 # Lays three things into sites/forge for the run and takes them out again: the test, its config, and the source as it was at 7ccc7ae47.
 set -u; here=$(cd "$(dirname "$0")" && pwd); out=$2; mkdir -p "$out"; out=$(cd "$out" && pwd); cd "$1" || exit 2
 f=sites/forge; clean() { rm -f "$f/test/tmp-bytes.test.ts" "$f/tmp-was.config.mjs"; rm -rf "$f/src-was"; }; trap clean EXIT
-clean; mkdir "$f/src-was"; git archive 7ccc7ae47 "$f/src" | tar -x -C "$f/src-was" --strip-components=3 || exit 2
+clean; mkdir "$f/src-was"; git archive "${3:-7ccc7ae47}" "$f/src" | tar -x -C "$f/src-was" --strip-components=3 || exit 2
 cp "$here/tmp-bytes.test.ts" "$f/test/"; cp "$here/tmp-was.config.mjs" "$f/"
 for k in was1 was2 now1 now2; do
   rm -f "$out/$k.jsonl"; case $k in was*) export WAS=1;; *) unset WAS;; esac
