@@ -83,6 +83,12 @@ function hookScene(scene: THREE.Scene, key: "onBeforeRender" | "onAfterRender", 
 
 const ended = new WeakMap<THREE.Scene, SceneFrame[]>();
 
+/** What the kit runs before and after `scene` is drawn, now: for making it all ready before its first frame (warm.ts). */
+export const sceneFrames = (scene: THREE.Scene): { before: readonly SceneFrame[]; after: readonly SceneFrame[] } => ({
+  before: [...(hooked.get(scene) ?? [])],
+  after: [...(ended.get(scene) ?? [])],
+});
+
 /**
  * Calls `run` each time `scene` has been drawn (three's `scene.onAfterRender`, shared the same way, chained or not): to
  * put back what was changed for that drawing only. A world's own `onAfterRender` is kept and called first.

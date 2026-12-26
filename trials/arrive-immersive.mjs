@@ -13,7 +13,11 @@
 //   WORLD_DIST=<a world's dist> WORLD_ORIGIN=https://<its address> [EXPECT=slow] npm run trial -- trials/arrive-immersive.mjs
 //
 // The longest the held room stands still while the world is built behind it (docs/backlog/hyperspace-never-stops.md) is
-// measured too, frame to frame, with what the browser says kept the page busy. It is reported, not judged.
+// measured too, frame to frame, with what the browser says kept the page busy. It is reported, not judged, and so is when
+// the world stands (`stands`, from the session's beginning). For figures: AS_HEADSET=1 makes the page's programs as a
+// headset's browser does, not in the background, and gives the flat page no frames during the session; GPU=1 draws with the machine's own
+// graphics; WATCH=<ms> looks on for longer; HAMMER=1 sends keys, presses, resizes and a client's messages into the page
+// every few ms until the world stands: the start pauses for the stars' frames, and nothing half built may answer. Compare two builds in turn (old, new, old, new), alone on the machine.
 //
 // EXPECT=fast (the default) fails an ask at or past 1 s; EXPECT=slow only measures (a world from before the kit had it).
 // Then the kit's quiet room alone, as a visitor sees it while a world is still being built: a page with nothing but
@@ -22,7 +26,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
+import { GRAPHICS, ROOT as NSWP, SEALED, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 
 setTimeout(() => {
   console.error("arrive-immersive: gave up after 4 minutes");
@@ -49,6 +53,39 @@ const INIT = `${IWER};
 window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false });
 window.__xr.installRuntime({ forceInstall: true });
 window.__asks = [];
+window.__flat = () => {};
+if (${!!process.env.AS_HEADSET}) {
+  // In a headset's session the flat page gets no animation frames: only the made-up headset's own go on, and this trial's.
+  const native = window.requestAnimationFrame.bind(window), kept = [];
+  let inXR = false;
+  window.requestAnimationFrame = (fn) => (!inXR || /^(onDeviceFrame|beat|see)$/.test(fn.name) ? native(fn) : 1e9 + kept.push(fn));
+  window.__flat = (on) => { inXR = on; if (!on) for (const fn of kept.splice(0)) native(fn); };
+  for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
+    const { getExtension, getSupportedExtensions } = C.prototype, gone = "KHR_parallel_shader_compile";
+    C.prototype.getExtension = function (n) { return n === gone ? null : getExtension.call(this, n); };
+    C.prototype.getSupportedExtensions = function () { return getSupportedExtensions.call(this)?.filter((n) => n !== gone) ?? null; };
+  }
+}
+if (${!!process.env.HAMMER}) {
+  window.__hits = 0;
+  const hit = () => {
+    if (window.__nswpTest?.state?.ready) return;
+    window.__hits++;
+    for (const [key, code] of [["w", "KeyW"], ["f", "KeyF"], ["m", "KeyM"], ["b", "KeyB"], ["Enter", "Enter"], ["Tab", "Tab"], [" ", "Space"], ["1", "Digit1"]])
+      for (const type of ["keydown", "keyup"]) document.dispatchEvent(new KeyboardEvent(type, { key, code, bubbles: true }));
+    for (const on of [document.querySelector("canvas"), document.body])
+      for (const type of on ? ["pointermove", "pointerdown", "pointerup", "click"] : []) on.dispatchEvent(new PointerEvent(type, { clientX: 400, clientY: 300, bubbles: true, pointerId: 1 }));
+    for (const type of ["resize", "focus", "blur", "online", "offline"]) window.dispatchEvent(new Event(type));
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.postMessage({ nswp: "home" }, "*");
+    setTimeout(hit, 5);
+  };
+  setTimeout(hit, 0);
+}
+// When the world stands, seen from the page itself.
+window.__stands = null;
+const see = () => { if (window.__nswpTest?.state?.ready) window.__stands ??= performance.now(); else requestAnimationFrame(see); };
+requestAnimationFrame(see);
 // Every frame the page is given, and what held it up between two of them.
 window.__framesAt = [];
 const beat = (t) => { window.__framesAt.push(performance.now()); requestAnimationFrame(beat); };
@@ -96,7 +133,7 @@ navigator.xr.requestSession = (...a) => {
   const at = performance.now();
   const p = ask(...a);
   window.__asks.push({ at, mode: a[0] });
-  p.then((s) => { window.__asks.find((x) => x.at === at).session = s; window.__given ??= performance.now(); }, (e) => { window.__asks.find((x) => x.at === at).refused = String(e && e.name); });
+  p.then((s) => { window.__asks.find((x) => x.at === at).session = s; window.__given ??= performance.now(); window.__flat(true); s.addEventListener('end', () => window.__flat(false)); }, (e) => { window.__asks.find((x) => x.at === at).refused = String(e && e.name); });
   return p;
 };
 document.addEventListener("DOMContentLoaded", () => {
@@ -112,7 +149,7 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok" : "FAILED"}: ${name}${ok ? "" : ` ${JSON.stringify(got)}`}`);
 };
 
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(process.env.GPU ? GRAPHICS : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])] });
 const elsewhere = new Set();
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
@@ -155,7 +192,7 @@ try {
   }
   // The world's view takes it over: the kit says "presenting".
   const presentingAt = await until(() => ev(() => (window.__nswpTest?.state?.xr === "presenting" ? performance.now() : null)), 120_000);
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(Math.max(1500, Number(process.env.WATCH ?? 0)));
   await page.screenshot({ path: join(shots, `${label}-in.png`) });
   const asks = await ev(() => window.__asks.map((a) => ({ at: Math.round(a.at), mode: a.mode, refused: a.refused ?? null, given: !!a.session })));
   const granted = await ev(() => window.__grantedAt ?? null);
@@ -172,6 +209,15 @@ try {
     return { gaps: gaps.slice(0, 6), over100: gaps.filter((g) => g.ms > 100).length, still: gaps.filter((g) => g.ms > 100).reduce((n, g) => n + g.ms, 0), busy: window.__busy.filter((b) => b.ms > 100 && b.at + b.ms >= from).sort((a, b) => b.ms - a.ms).slice(0, 6) };
   }, presentingAt ?? 0);
   console.log(`arrive-immersive (${label}): the longest standstill from the session to 1.5 s after the world took it: ${stood.gaps[0]?.ms ?? "none"} ms; ${stood.over100} over 100 ms, ${stood.still} ms together. Longest first: ${JSON.stringify(stood.gaps)}`);
+  const stars = await ev((on) => {
+    const from = window.__given, stands = window.__stands, t = window.__framesAt;
+    const gaps = t.slice(1).map((x, i) => ({ from: t[i], end: x, ms: Math.round(x - t[i]) })).filter((g) => g.end > from && g.end < (stands ?? Infinity) + on);
+    const tell = (l) => ({ longest: l.map((g) => g.ms).sort((a, b) => b - a).slice(0, 4), over100: l.filter((g) => g.ms > 100).length, together: l.filter((g) => g.ms > 100).reduce((n, g) => n + g.ms, 0) });
+    return { warmed: window.__nswpTest?.state?.warmed ?? null, stands: stands && Math.round(stands - from), behindTheStars: tell(gaps.filter((g) => stands === null || g.end <= stands + 1)), after: tell(gaps.filter((g) => stands !== null && g.end > stands + 1)) };
+  }, Math.max(1500, Number(process.env.WATCH ?? 0)));
+  console.log(`arrive-immersive (${label}): the stars, ms: ${JSON.stringify(stars)}`);
+  // Measured: the rest of the trial waits on the page's own frames.
+  await ev(() => window.__flat(false));
   for (const b of stood.busy) console.log(`  busy at ${b.at} ms for ${b.ms} ms: ${JSON.stringify(b.scripts)}`);
   check("the browser's grant was given as the page's scripts had run", granted !== null, granted);
   // The kit's early listener (early.js, a file of the site's own: its policy runs no script written in the page), where
@@ -188,6 +234,10 @@ try {
   const violations = await ev(() => window.__violations);
   check("nothing refused by the site's policy", violations.length === 0, violations);
   check("the world asked for the carried session", asked !== null, asks);
+  if (process.env.HAMMER) {
+    const hits = await ev(() => window.__hits ?? null);
+    check("pressed on while it was built: the page stayed, stood and threw nothing", hits > 5 && errors.length === 0 && page.url().startsWith(WORLD) && presentingAt !== null, { hits, errors, url: page.url() });
+  }
   if (EXPECT === "fast") check(`asked under ${AT_ONCE_MS} ms from the page's start (${times.asked} ms)`, asked !== null && asked < AT_ONCE_MS, times);
   else results[`asked at ${times.asked} ms from the page's start (measured only: a world from before arriveImmersive)`] = "measured";
   check("asked once only, and given", asks.length === 1 && asks[0].given, asks);
