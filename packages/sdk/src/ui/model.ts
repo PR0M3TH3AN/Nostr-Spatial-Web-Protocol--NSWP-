@@ -12,6 +12,7 @@
  * Adding a button, a section, or a whole new kind of control later means
  * adding to this list. Nothing about either renderer has to change.
  */
+import { cleanProgress } from "./how-far.js";
 import { cleanMenuWorld, cleanSettings, cleanUi, PINS_MOST, UI_SKIN, uiHudNow, type MenuFileKind, type Meaning, type UiHud, type UiLook, type UiPiece, type UiSpec } from "@nswp/core";
 import { arrivedSettings, reportSettings } from "../settings.js";
 import { createMeansHub, type Means, type MeaningSaid, type MeantThing } from "../means.js";
@@ -120,6 +121,12 @@ export interface UiAction {
    * known yet": the bar is drawn, and can't be moved.
    */
   slider?: UiSlider;
+  /**
+   * For a "line" row: how far something is, 0 to 1, or null while it goes on and nobody knows how far. A bar stands under the
+   * words then, only to be seen: no arrows, no knob, no press, no focus, and a screen reader hears it as progress. Read
+   * again as things change, like the label. The words say what is going on; a kit from before this shows them alone.
+   */
+  progress?: () => number | null;
   /** For a "copy" row: the text to copy. */
   copy?: Text;
   /**
@@ -318,6 +325,8 @@ export interface UiItemView {
   kind: "button" | "swatch" | "tile" | "line" | "copy" | "field" | "file" | "save" | "slider";
   /** For a "slider" row: asked for as it is drawn. Not part of what is written out as text. */
   slider?: UiSlider;
+  /** For a "line" row that says how far something is: 0 to 1 in whole hundredths, or null while nobody knows (`UiAction.progress`). */
+  progress?: number | null;
   /** For a "copy" row: the text to copy. */
   copy?: string;
   /** For a "field" row: what it holds now, where the row says. */
@@ -1221,7 +1230,7 @@ export function createControls(opts: ControlsOptions): Controls {
       const bar = [...barInOrder(own.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
       const item = (a: UiAction): UiItemView => {
         const slot = bar.indexOf(a);
-        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "field" && a.holds !== undefined ? { holds: read(a.holds) } : {}), ...(a.kind === "field" && a.fits ? { fits: a.fits } : {}), ...(a.kind === "field" && a.does !== undefined ? { does: read(a.does) } : {}), ...(a.kind === "field" && a.about !== undefined ? { about: read(a.about) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.careful !== undefined ? { careful: a.careful } : {}), ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
+        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "field" && a.holds !== undefined ? { holds: read(a.holds) } : {}), ...(a.kind === "field" && a.fits ? { fits: a.fits } : {}), ...(a.kind === "field" && a.does !== undefined ? { does: read(a.does) } : {}), ...(a.kind === "field" && a.about !== undefined ? { about: read(a.about) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), ...(a.kind === "line" && a.progress ? { progress: cleanProgress(a.progress()) } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.careful !== undefined ? { careful: a.careful } : {}), ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
       };
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }) as UiSection);

@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A row that only shows how far something is** (`progress` on a `kind: "line"` row; NSWP-02). A label and a bar, at a desk, on a phone, in the
+  headset and in the menu of a client above: nothing on it can be pressed, pointed at or moved, and a screen reader hears it as progress. 0 to 1, or
+  `null` while nobody knows how far; then a light goes along the bar, and stands still with less motion. An older kit or client shows the words alone.
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).

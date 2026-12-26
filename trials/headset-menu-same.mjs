@@ -8,7 +8,8 @@
 // Three passes: a desk (two columns, the sheet 780 px), a phone's width (one column, 480 px: the wrist's layout), and
 // a desk with the visitor's text made larger. Rows a guest alone never sees are added to each world's own menu as
 // stand-ins, so that both drawings draw them: a person's card, a thing's card, things in the bag, a song's bar, lines,
-// a row to type in, a row that copies.
+// a row to type in, a row that copies, and lines that say how far something is, which are also pressed and tabbed to:
+// they answer nothing, and a screen reader is told they are progress.
 //
 // What is real: this checkout's build of each world and its kit, a real Chrome. Made up: the stand-in rows, and
 // BitLogin (a stand-in signer: nobody is signed in). Nothing is fetched from anywhere else.
@@ -82,6 +83,10 @@ const standIns = () => {
     { id: "stand-in-song", section: "sound", kind: "slider", label: "Night Market", icon: "music", slider: { value: () => 72, max: () => 220, text: () => "1:12 of 3:40" }, act() {} },
     { id: "stand-in-line-1", section: "following", kind: "line", label: "Juniper is in the Grove now.", icon: "people", on: () => true, act() {} },
     { id: "stand-in-line-2", section: "following", kind: "line", label: "Rook was last here two days ago, in the Workshop, by the long bench under the windows where the light comes in.", icon: "people", on: () => false, act() {} },
+    // How far something is: known, not known, and with words of more than one line.
+    { id: "stand-in-far", section: "following", kind: "line", label: "Saving your world", icon: "save", progress: () => window.__far ?? 0.4, act() { window.__farPressed = true; } },
+    { id: "stand-in-far-unknown", section: "following", kind: "line", label: "Asking the relays", icon: "receipt", progress: () => null, act() { window.__farPressed = true; } },
+    { id: "stand-in-far-long", section: "following", kind: "line", label: "More copies are on their way, to the places that keep your worlds, and you can go on building or close this page while they go.", progress: () => 1, act() { window.__farPressed = true; } },
     // Conversations as messaging.ts makes them: rows, not switches (no "Off"), the one that is up saying so.
     { id: "stand-in-conversation-1", section: "messages", label: "Juniper, 2 new, open", icon: "chat", act() {} },
     { id: "stand-in-conversation-2", section: "messages", label: "Rook", icon: "chat", act() {} },
@@ -269,6 +274,50 @@ try {
         if (got.bad.length) outs.push({ tab, bad: got.bad.slice(0, 12) });
       }
       check(`${pass.name}, ${name}: every tab of ${tabs.length} within ${TOLERANCE} px (worst ${worst} px)`, outs.length === 0, outs);
+      // How far something is, as a person and a screen reader have it.
+      await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "following"));
+      await page.waitForTimeout(700);
+      const bars = page.locator("nswp-hud .line.far");
+      const heard = () => bars.evaluateAll((all) => all.map((e) => [e.getAttribute("role"), e.getAttribute("aria-label")?.slice(0, 17), e.getAttribute("aria-valuenow"), e.querySelector(".track").getBoundingClientRect().height]));
+      const wanted = (now) => JSON.stringify([["progressbar", "Saving your world", now, 4], ["progressbar", "Asking the relays", null, 4], ["progressbar", "More copies are o", "100", 4]]);
+      const first = JSON.stringify(await heard());
+      check(`${pass.name}, ${name}: how far something is, is heard as progress`, first === wanted("40"), first);
+      await bars.nth(0).evaluate((e) => { window.__farRow = e; window.__far = 0.75; });
+      await page.waitForTimeout(1000);
+      const next = JSON.stringify(await heard());
+      const same = await bars.nth(0).evaluate((e) => e === window.__farRow);
+      const lit = await bars.nth(0).evaluate((e) => e.querySelector(".track i").getBoundingClientRect().width / e.querySelector(".track").getBoundingClientRect().width);
+      check(`${pass.name}, ${name}: the bar moves on in the same row`, next === wanted("75") && same && Math.abs(lit - 0.75) < 0.02, { next, same, lit });
+      for (let i = 0; i < 3; i++) await bars.nth(i).click({ force: true });
+      const pressed = await page.evaluate(() => window.__farPressed === true);
+      const reached = await bars.evaluateAll((all) => all.some((e) => e.tabIndex >= 0 || e.querySelector("button, input, [tabindex]")));
+      check(`${pass.name}, ${name}: nothing on it answers a press or the keyboard`, !pressed && !reached, { pressed, reached });
+      const moves = () => bars.nth(1).evaluate((e) => getComputedStyle(e.querySelector(".track i")).animationName);
+      const before = await moves();
+      await page.evaluate(() => window.__nswpTest.controls.setTheme({ motion: false }));
+      await page.waitForTimeout(500);
+      const still = await moves();
+      check(`${pass.name}, ${name}: with less motion the light stands still`, before === "loading-run" && still === "none", { before, still });
+      if (PICTURES) {
+        mkdirSync(SHOTS, { recursive: true });
+        const box = await page.locator("nswp-hud").locator(".sheet").boundingBox();
+        if (box) await page.screenshot({ path: join(SHOTS, `how-far-${pass.width}-${pass.scale}-${name}-flat-still.png`), clip: box });
+        for (const motion of [true, false]) {
+          await page.evaluate((m) => window.__nswpTest.controls.setTheme({ motion: m }), motion);
+          const png = await page.evaluate(([width, most]) => {
+            const canvas = document.createElement("canvas");
+            const g = canvas.getContext("2d");
+            const measure = (text, f) => { g.font = f; return g.measureText(text).width; };
+            const view = window.__nswpTest.controls.view();
+            const L = window.__menuDrawing.laySheet(view, "following", { measure, width, most, title: view.title });
+            canvas.width = L.width * 2;
+            canvas.height = L.height * 2;
+            window.__menuDrawing.drawSheet(g, view, L, { scale: 2, glass: 0.82 });
+            return canvas.toDataURL("image/png");
+          }, [pass.width, sheetMost(pass.viewport.width, pass.viewport.height)]);
+          writeFileSync(join(SHOTS, `how-far-${pass.width}-${pass.scale}-${name}-drawn-${motion ? "moving" : "still"}.png`), Buffer.from(png.split(",")[1], "base64"));
+        }
+      }
       check(`${pass.name}, ${name}: nothing went wrong on the page`, errors.length === 0, errors);
       await ctx.close();
     }

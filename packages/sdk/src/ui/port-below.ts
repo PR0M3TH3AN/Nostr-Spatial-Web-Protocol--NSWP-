@@ -77,6 +77,7 @@ const itemOf = (row: MenuRow, sent?: unknown, from?: string, micLent = true, wor
   kind: row.id === MIC_ROW ? "button" : row.kind,
   ...(row.kind === "copy" ? { copy: row.copy ?? "" } : {}),
   ...(row.kind === "file" ? { accept: row.accept ?? [] } : {}),
+  ...(row.kind === "line" && row.progress !== undefined ? { progress: row.progress } : {}),
   color: row.color ?? "",
   mark: iconOf(row.mark),
   faint: row.faint === true,

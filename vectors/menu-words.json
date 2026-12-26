@@ -288,6 +288,124 @@
       }
     },
     {
+      "name": "how_far_something_is",
+      "why": "A `line` may say how far something is: 0 to 1 in whole hundredths, never rounded up to done, or null while nobody knows. Anything else, and on any other kind, isn't said.",
+      "world": {
+        "sections": [
+          {
+            "id": "shop",
+            "label": "The shop",
+            "rows": [
+              {
+                "id": "a",
+                "label": "Row a",
+                "kind": "line",
+                "progress": 0.4
+              },
+              {
+                "id": "b",
+                "label": "Row b",
+                "kind": "line",
+                "progress": null
+              },
+              {
+                "id": "c",
+                "label": "Row c",
+                "kind": "line",
+                "progress": 0.999
+              },
+              {
+                "id": "d",
+                "label": "Row d",
+                "kind": "line",
+                "progress": 7
+              },
+              {
+                "id": "e",
+                "label": "Row e",
+                "kind": "line",
+                "progress": "half"
+              },
+              {
+                "id": "f",
+                "label": "Row f",
+                "progress": 0.4
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "",
+          "heldSide": "right",
+          "items": "allowed",
+          "hum": false,
+          "echo": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": [
+          {
+            "id": "shop",
+            "rows": [
+              {
+                "id": "a",
+                "label": "Row a",
+                "kind": "line",
+                "progress": 0.4
+              },
+              {
+                "id": "b",
+                "label": "Row b",
+                "kind": "line",
+                "progress": null
+              },
+              {
+                "id": "c",
+                "label": "Row c",
+                "kind": "line",
+                "progress": 0.99
+              },
+              {
+                "id": "d",
+                "label": "Row d",
+                "kind": "line",
+                "progress": 1
+              },
+              {
+                "id": "e",
+                "label": "Row e",
+                "kind": "line"
+              },
+              {
+                "id": "f",
+                "label": "Row f",
+                "kind": "button"
+              }
+            ],
+            "label": "The shop"
+          }
+        ]
+      }
+    },
+    {
       "name": "nothing_said",
       "why": "An empty description is a world with no name and no tabs.",
       "world": {},
