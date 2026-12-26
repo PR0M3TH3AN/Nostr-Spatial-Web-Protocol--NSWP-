@@ -94,16 +94,16 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     }
     const run=new SceneRun(), recipe=f.recipe(), xrManager=kit.editorXR?.(), session=xrManager?.getSession();
     const xr=f.inXR, play=f.playing, preview=f.previewMode.mode, lighting=f.previewMode.lighting;
-    const baked=f.bakedGround, simple=f.blockout.planting.lowPoly;
+    const baked=f.bakedGround, simple=f.blockout.planting.lowPoly, middle=f.blockout.planting.middleLOD;
     const mode=[xr?"VR":"Desktop",play?"Play":preview,
-      lighting==="off" || play ? "" : lighting,baked?"baked":"live",simple?"simple trees":"detailed trees"].filter(Boolean).join(" · ");
+      lighting==="off" || play ? "" : lighting,baked?"baked":"live",simple?"simple trees":middle===false?"mid-range off":"detailed trees"].filter(Boolean).join(" · ");
     lastRecipe=new WeakRef(recipe);
     // Full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
     const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail()), shade=f.blockout.atmosphere.holdStart();
     const rate=()=>xr?validHz(session?.frameRate):null, source=f.performanceSample, sample=source?.test;
     const drawn=new DrawnRun(xr?xrManager:undefined,f.tileSmoothing);
     // Only a visitor's own view of a map compares: in Play, lit as the game is, with every tree and the baked ground.
-    const plain=xr && play && (!lighting || lighting==="off") && baked && !simple;
+    const plain=xr && play && (!lighting || lighting==="off") && baked && !simple && middle!==false;
     let over=false;
     const identity0={
       kind:"forge-readout" as const,version:1 as const,test:"map" as const,
@@ -164,7 +164,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     f.sceneFrame=(now,calls,triangles,work)=>{
       if (f.transitioning || !f.group.visible || f.recipe()!==recipe || f.benchmarkFrame ||
           xr!==f.inXR || play!==f.playing || preview!==f.previewMode.mode || lighting!==f.previewMode.lighting ||
-          baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly || !shade.same() || (measuring && rate()!==hz)) return cancel();
+          baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly || middle!==f.blockout.planting.middleLOD || !shade.same() || (measuring && rate()!==hz)) return cancel();
       try {
         const row=run.frame(now,calls,triangles,work,gpu,f.settling || asking);
         if (!measuring && run.measuring) {

@@ -26,6 +26,14 @@ Open [the editable world](examples/fern-falls.json) with `?recipe=/examples/fern
 
 In **Adjust**, use **Describe** to suggest a design from an English phrase. A separate worker loads the local model on demand. Only the chosen parameters go into the save. Adjust the season, site, growth, roots or texture finish, draw a trunk and branches, or paint the bark and leaf maps. Texture edits are bounded recipes that can be changed again. Desktop file tools support individual plant and woodland JSON, a GLB of the plant and a PNG sheet of the distant views. Keep the JSON to keep editing the design.
 
+## Compare the middle tier
+
+In a world with generated vegetation, open **Settings → Mid-range plant detail · This device**. This defaults on. If **Low-poly trees** is on, switch it off first. The wrist uses the same controls. Changing this preference updates the current view without editing any recipes.
+
+- A ten-metre tree at default scale enters the middle tier at about 65 m on approach and the full tier at 30 m, if the local budget permits. On retreat the exits are about 35 m and 74 m. Size, view direction and nearby competition affect the choice.
+- The worker builds one intermediate mesh per eligible design from complete branch and foliage patches. It shares the close material, atlas and wind, with up to 1,750 triangles per tree or 480 per low plant. Small plants can retain their full mesh. Meshes with no safe reduction can fall back directly to the distant card.
+- The two mesh levels share the existing budgets. Crowded views can still go directly to cards. An additional visible batch per design costs a draw, and the intermediate mesh takes some extra memory. Compare the same stationary view and slow turn on a headset before enabling authoring beyond preview.
+
 ## Saves and cost
 
 The original 11 packed indices are unchanged. A world may use 26 tree designs and 26 low plant designs, plus the existing eight unique specimens. An empty slot allocates no worker or draw resources. The shared design is a small integer record in `paint.garden`. A specimen has a local `form`. A painted wood uses one existing `sow` v1 mark with weighted species. Geometry, generated pictures and code stay out of saves. The existing terrain, water, building clearance, size and regional limits apply. This adapter uses Forge's height range, so very tall specimens and short plants can differ from botanical size. Aquatic entries use the regular planting checks.

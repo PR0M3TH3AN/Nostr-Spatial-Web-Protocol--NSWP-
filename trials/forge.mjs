@@ -3472,7 +3472,20 @@ async function worldTrials() {
     for(const delta of [-600,-600]){await page.mouse.wheel(0,delta);await frames(4);}
     await shot("tree-close");
     check("Near view uses the generated mesh",await h.until(async()=>(await drawn()).some(([level])=>level===2),9000),await drawn());
-    for(const delta of [800,800,800,800]){await page.mouse.wheel(0,delta);await frames(4);}
+    let middle=false;
+    for(const delta of [800,650,330,330,410,680]){
+      await page.mouse.wheel(0,delta);await frames(4);
+      if(!middle && (await drawn()).some(([level,,n])=>level===1&&n>2&&n<=1750)){
+        middle=true;
+        await shot("tree-middle");
+        await ev(()=>window.__nswpTest.controls.run("fg-access-middle-plants"));await frames(4);
+        check("Mid-range detail can be disabled",!(await drawn()).some(([level])=>level===1),await drawn());
+        await shot("tree-middle-off");
+        await ev(()=>window.__nswpTest.controls.run("fg-access-middle-plants"));await frames(4);
+        check("Mid-range detail reuses the design",(await drawn()).some(([level])=>level===1),await drawn());
+      }
+    }
+    check("Intermediate view uses a reduced solid",middle,await drawn());
     check("Distant view uses generated cards",await h.until(async()=>(await drawn()).some(([level,,n])=>!level&&n===2),9000),await drawn());
     check("Tree Gen WebGL clean",!h.errors.length,h.errors.slice(0,3));
     await ctx.close();

@@ -8,6 +8,8 @@ import type { Growth } from "./growth.js";
 declare const __treeVersion:string;
 type Entry = {
   shapeKey:string;
+  midKey:string;
+  middle?:T.BufferGeometry;
   pictureKey:string;
   solid: T.BufferGeometry;
   material: T.MeshLambertMaterial;
@@ -48,7 +50,7 @@ export class TreeBatches {
     }
     for(const key of this.failed)if(!this.current.has(key))this.failed.delete(key);
     for(const [key,d] of this.ready)if(!this.current.has(key)){
-      d.solid.dispose();
+      d.solid.dispose();d.middle?.dispose();
       for(const m of [d.material,d.far.material]){m.map?.dispose();m.dispose();}
       this.ready.delete(key);
       this.sharp.delete(key);
@@ -94,7 +96,7 @@ export class TreeBatches {
       worker.postMessage(ask);
     } catch {stop();}
   }
-  add(key:string,{shape,atlas,flex,card,mips}:Result){
+  add(key:string,{shape,atlas,flex,card,mips,middle}:Result){
     this.pending.delete(key);
     const material=this.base.clone();
     material.flatShading=false;
@@ -121,13 +123,17 @@ export class TreeBatches {
     material.map.magFilter=T.LinearFilter;
     material.map.needsUpdate=true;
     material.alphaTest=.4;
-    const solid=new T.BufferGeometry();
-    solid.setIndex(new T.BufferAttribute(shape.index,1));
-    solid.setAttribute("forgeFlex",new T.BufferAttribute(flex,2));
-    for(const k of ["position","color","normal","uv"] as const)solid.setAttribute(k,new T.BufferAttribute(shape[k],k==="uv"?2:3));
+    const geometry=(data:import("./tree-middle.js").Shape,bend:Float32Array)=>{
+      const g=new T.BufferGeometry();
+      g.setIndex(new T.BufferAttribute(data.index,1));
+      g.setAttribute("forgeFlex",new T.BufferAttribute(bend,2));
+      for(const k of ["position","color","normal","uv"] as const)g.setAttribute(k,new T.BufferAttribute(data[k],k==="uv"?2:3));
+      return g;
+    };
+    const solid=geometry(shape,flex);
     // A hand-painted design key may span thousands of characters. Append
     // the batch suffix once per design rather than once per instance.
-    this.ready.set(key,{shapeKey:key+"@shape",pictureKey:key+"@picture",solid,material,far:{card,material:cardMaterial(card,this.base)}});
+    this.ready.set(key,{midKey:key+"@middle",middle:middle&&geometry(middle,middle.flex),shapeKey:key+"@shape",pictureKey:key+"@picture",solid,material,far:{card,material:cardMaterial(card,this.base)}});
     this.arrived.add(key);
   }
 }

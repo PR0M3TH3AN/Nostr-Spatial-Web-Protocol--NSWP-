@@ -305,6 +305,7 @@ export class Forge {
     if(!this.switching)this.horizon.sync(this.stream);
     if(this.woods)for(const trees of this.woods){
       trees.lowPoly=this.blockout.planting.lowPoly;
+      trees.middleLOD=this.blockout.planting.middleLOD;
       trees.viewer(head.x,head.z,false,head.y,eye,dt,this.camera);
     }
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt,this.camera);
@@ -611,6 +612,7 @@ export class Forge {
     this.woods=groups.map(group=>{
       const trees=new Planting(this.group,this.blockout.wind,this.localEye);
       trees.lowPoly=this.blockout.planting.lowPoly;
+      trees.middleLOD=this.blockout.planting.middleLOD;
       trees.apply(group,ground,r.studio!.paint!,()=>true);
       return trees;
     });
