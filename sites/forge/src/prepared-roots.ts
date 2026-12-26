@@ -1,3 +1,4 @@
+import { isSlot } from "./tree-design.js";
 import { footOf, isGrown, isLow, ceiling, tallness } from "./flora.js";
 import type { Paint } from "./catalog.js";
 import { design, oakStyle, plantHeight, type Growth } from "./growth.js";
@@ -28,7 +29,7 @@ export function prepareRoots(
     let form=design(p,paint.garden);
     if(p.kind==="oak" && oakStyle(form))form={...form,style:oakStyle(form)};
     const detailed=p.kind==="oak" && !!form?.style;
-    const grown=isGrown(p.kind), fixed=detailed && !!form?.fixed;
+    const grown=isGrown(p.kind), fixed=(detailed || isSlot(p.kind)) && !!form?.fixed;
     const hash=(Math.imul(p.x,73856093)^Math.imul(p.z,19349663))>>>0;
     // Four reusable silhouettes for a painted population, two for low plants:
     // each takes draw calls of its own. Fixed specimens keep their exact pose
@@ -43,7 +44,7 @@ export function prepareRoots(
     }
     designs[id].count++;
     const size=((fixed?1:.78+(.37*((hash>>>8)%101))/100)*(p.scale??100))/100;
-    const angle=fixed?0:(hash%628)/100;
+    const angle=(fixed?0:(hash%628)/100)+(form?.yaw??0)*Math.PI/180;
     rows[i++]=id;
     rows[i++]=x;
     rows[i++]=y;
@@ -53,7 +54,7 @@ export function prepareRoots(
     rows[i++]=Math.sin(angle)*size;
     rows[i++]=fixed?1:.84+(.24*(hash%31))/30;
     rows[i++]=(size*Math.max(form?.height??100,form?.spread??100))/100;
-    rows[i++]=grass?0:(detailed?.25:footOf(p.kind))*size*(form?.spread??100)/100;
+    rows[i++]=grass?0:(detailed?.25:isSlot(p.kind)?.28*(form?.girth??100)/100:footOf(p.kind))*size*(form?.spread??100)/100;
     rows[i++]=y+2.35*tallness(p.kind)*size*(form?.height??100)/100;
     rows[i++]=1;
     rows[i++]=0;

@@ -16,6 +16,7 @@ import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, lands
 export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
+import { isSlot } from "../tree-design.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
 import { since22 } from "../decal-data.js";
 import { canonical, sha256Hex } from "./canonical.js";
@@ -52,8 +53,11 @@ export { SCHEMA } from "./strokes.js";
  *      itself nor of its hash (lasting-table.ts), so `formatNeeded` never asks for it.
  *  24: smooth strokes on a wall or a ceiling (`along` on a stroke), 2026-12-24. Read, kept and drawn; no tool here makes one yet.
  */
-export const FORMAT = 24;
+/** Tree Gen slots, including in gardens and forest rules. */
+export const FORMAT = 25;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.plants?.some(p=>isSlot(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(isSlot) ||
+      studio?.marks?.some(m=>m.sow?.plants.some(([k])=>isSlot(k)))) return 25;
   if (edits?.some(s=>s.along)) return 24;
   if (studio?.blocks.some(b=>b.skins || b.doorWidth!==undefined || b.doorHeight!==undefined) || studio?.decals?.some(d=>since22.includes(d.kind))) return 22;
   if (studio?.marks?.some(m=>m.sow)) return 21;

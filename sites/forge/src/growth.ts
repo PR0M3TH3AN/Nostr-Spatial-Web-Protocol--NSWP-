@@ -1,3 +1,4 @@
+import { controls, isSlot, checkSlot } from "./tree-design.js";
 import { flora, isSpecies } from "./flora.js";
 import type { Plant } from "./voxel/studio.js";
 
@@ -5,6 +6,7 @@ import type { Plant } from "./voxel/studio.js";
 export const oakStyle = (form?: Growth) => form?.style || (form && Object.keys(form).length ? 0 : 3);
 export const oakStyles = ["Classic", "Low-poly", "Painterly", "Realistic"] as const;
 export const growthRanges = {
+  ...controls,
   classic: [0, 1, 0],
   style: [0, 3, 0],
   fixed: [0, 1, 0],
@@ -31,13 +33,17 @@ export function growth(form: Growth, kind: Plant["kind"] = "oak") {
   const out: Growth = {};
   for (const k of Object.keys(form).sort() as (keyof Growth)[]) {
     if (!Object.hasOwn(growthRanges, k)) throw Error("Unknown plant control.");
-    if (kind !== "oak" && ["classic", "style", "fixed", "forks", "droop", "crown"].includes(k))
+    if(Object.hasOwn(controls,k) && !isSlot(kind)) throw Error("Tree Gen control on a legacy plant.");
+    if (isSlot(kind) && ["classic","style","forks","droop","crown","root","reach","bend","density","twist"].includes(k))
+      throw Error("Unknown Tree Gen control.");
+    if (kind !== "oak" && !(k==="fixed" && isSlot(kind)) && ["classic", "style", "fixed", "forks", "droop", "crown"].includes(k))
       throw Error("Oak controls require an oak.");
     const [lo, hi, base] = growthRanges[k],
       v = form[k]!;
     if (!Number.isSafeInteger(v) || v < lo || v > hi) throw Error("Invalid plant control.");
     if (v !== base) out[k] = v;
   }
+  checkSlot(kind,out);
   if (out.style && out.classic) throw Error('Choose one oak style.');
   return out;
 }

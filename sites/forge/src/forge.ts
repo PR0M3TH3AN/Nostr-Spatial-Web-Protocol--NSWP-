@@ -656,7 +656,7 @@ export class Forge {
       for(const name of ["position","normal","exposureMask","landWeights"]) bytes+=g.getAttribute(name).array.byteLength;
       bytes+=g.index!.array.byteLength;
     }
-    return {generationMs:this.generationMs,lastInstallMs:this.lastInstallMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.settling||this.blockout.planting.cards.taking,failed:this.detailError,focus:this.focus,swaps:this.swaps,
+    return {generationMs:this.generationMs,lastInstallMs:this.lastInstallMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.settling||this.blockout.planting.cards.taking||this.blockout.planting.generated.taking,failed:this.detailError,focus:this.focus,swaps:this.swaps,
       patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels,budget:this.terrainLoad,terrainBatches:{...this.terrainBatches.stats},horizon:{...this.horizon.stats}};
   }
 
@@ -2111,6 +2111,9 @@ export class Forge {
       const r = { ...this.recipe() };
       if (value) r.studio = layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24);
       else delete r.studio;
+      const format=formatNeeded(r.studio,r.edits,r.terrain,r.boundsMm[3]);
+      if(format)r.format=format;
+      else delete r.format;
       const history = branch ? r.edits : this.displayed.history;
       if (!(await this.replace(r, history, [], "layout"))) return false;
       this.historyLength = history.length;

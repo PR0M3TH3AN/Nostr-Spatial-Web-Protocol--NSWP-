@@ -1,3 +1,5 @@
+import {treeTools} from "./tree-tools.js";
+import {isSlot} from "./tree-design.js";
 import { AgentGuest } from "./agent-guest.js";
 import { Builder } from "./builder.js";
 import { near } from "./device.js";
@@ -757,7 +759,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       else plant(key==="trees"?"oak":"grass");
     }});
   }
-  for(const kind of [...species,"erase"] as const) add({
+  for(const kind of [...species.filter(k=>!isSlot(k)),"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
     label:kind==="erase"?"Erase plants":flora[kind].action,
     hidden:()=>group()==="forest"||kind!=="erase"&&((group()==="cover")!==isLow(kind)||!newKinds.open&&isGrown(kind)),
@@ -778,8 +780,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   for(const [kind,label] of [["forest","Paint forest"],["grow","Grow"],["shrink","Shrink"],["clear","Clear planting"]] as const)
     add({id:"fg-plant-area-"+kind,label,hidden:()=>!forestActive(),on:()=>b.layer===kind,
       act(){b.layer=kind;f.resize(0);}});
-  const noForest=()=>!forestActive()||b.layer!=="forest";
-  environment.slider("fg-plant-fringe","Forest edge",noForest,()=>b.forestFringe,
+  const noForest=()=>!!b.forestSow||!forestActive()||b.layer!=="forest";
+  environment.slider("fg-plant-fringe","Forest edge",()=>!forestActive()||b.layer!=="forest",()=>b.forestFringe,
     async n=>{b.forestFringe=n;c.add();});
   const defaults=():import("./voxel/studio.js").ForestMix=>[35,65,55,45];
   add({id:"fg-plant-mix",label:()=>b.forestMix?"Restore natural mix":"Customize mix",hidden:noForest,
@@ -801,6 +803,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const lastForest=(s=b.state)=>s.marks?.filter(m=>m.kind==="forest"&&!m.sow).at(-1);
   add({id:"fg-plant-real",label:"Real-sized trees in last forest",hidden:()=>noForest()||!lastForest()||!!lastForest()!.real,
     act:()=>change(s=>{lastForest(s)!.real=true;})});
+  treeTools(f,add,environment.slider,change,plant,()=>c.add());
   plantTools(f,add,environment.slider,change);
   const geo=()=>b.state.paint?.geology??highland;
   const terrainSetting=(patch:Partial<Geology>)=>change(s=>{

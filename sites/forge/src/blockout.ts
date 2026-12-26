@@ -211,6 +211,7 @@ export class Blockout {
   plantScale=100;
   plantRadius=250;
   forestFringe=25;
+  forestSow?: import("./sown.js").Sow;
   forestMix?: import("./voxel/studio.js").ForestMix;
   get plantBrush(){return this.tool==="plant"&&!this.pickPlant&&!this.selectedPlant;}
   private lastDab?: [number, number];
@@ -1641,7 +1642,7 @@ export class Blockout {
     }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
-      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,real:true as const,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
+      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestSow?{sow:structuredClone(this.forestSow)}:{real:true as const,...(this.forestMix?{mix:[...this.forestMix]}:{})})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
       if(this.layer==="pond"&&this.enclosePond)this.draftMark.enclosed=true;
       if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){

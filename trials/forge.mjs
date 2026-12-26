@@ -3354,6 +3354,44 @@ async function worldTrials() {
     }
     return;
   }
+  if(process.argv.includes("--tree-gen")){
+    const ctx=await context(),h=await open(ctx),{page,ev,frames,shot}=h;
+    const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
+    const pick=async id=>{await prop.locator('[data-id="fg-plant-'+id+'"]').click({timeout:8000});await frames(3);};
+    const recipe=()=>ev(()=>window.__forge.recipe());
+    const drawn=()=>ev(()=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      return scene.getObjectsByProperty("name","forge-treeA").filter(o=>o.visible&&o.count&&o.material.map)
+        .map(o=>[o.userData.detail,o.count,o.geometry.drawRange.count===6?2:o.geometry.index.count/3]);
+    });
+    await dock.locator('[data-tool="Plant"]').click({timeout:5000});
+    await pick("studio");
+    await shot("tree-library");
+    await pick("result-0");
+    await page.mouse.click(542,360);
+    const loaded=await h.until(async()=>(await drawn()).length,25000);
+    check("Tree Gen grows from the Plant inspector",loaded && (await recipe()).format>=25,await drawn());
+    await shot("tree-first");
+    await pick("next-empty");
+    await pick("result-3");
+    await pick("group-forest");
+    await pick("sow");
+    await page.mouse.click(580,390);
+    await frames(8);
+    const wood=(await recipe()).studio?.marks?.at(-1);
+    check("Forest saves both designs as one stroke",wood?.sow?.plants.map(p=>p[0]).join()==="treeA,treeB",wood);
+    await shot("tree-mix");
+    await page.mouse.move(542,360);
+    for(const delta of [-600,-600,-600]){await page.mouse.wheel(0,delta);await frames(4);}
+    await shot("tree-close");
+    check("Near view uses the generated mesh",await h.until(async()=>(await drawn()).some(([level])=>level===2),9000),await drawn());
+    for(const delta of [800,800,800,800]){await page.mouse.wheel(0,delta);await frames(4);}
+    check("Distant view uses generated cards",await h.until(async()=>(await drawn()).some(([level,,n])=>!level&&n===2),9000),await drawn());
+    check("Tree Gen WebGL clean",!h.errors.length,h.errors.slice(0,3));
+    await ctx.close();
+    return;
+  }
   if (process.argv.includes("--finishes")) {
     const ctx=await context(), h=await open(ctx), {page,ev,frames,shot}=h;
     const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});

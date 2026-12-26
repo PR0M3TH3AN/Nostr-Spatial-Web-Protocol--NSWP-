@@ -16,6 +16,8 @@ import { LeafPictures } from "./leaf-pictures.js";
 import {evergreen,roughBark} from "./evergreen.js";
 import {canopy} from "./canopy.js";
 import {cardGeometry} from "./plant-card-draw.js";
+import {TreeBatches} from "./tree-batches.js";
+import {isSlot} from "./tree-design.js";
 import {PlantCards} from "./plant-cards.js";
 import type { Plant } from "./voxel/studio.js";
 import type { Ground } from "./voxel/sketch.js";
@@ -48,7 +50,11 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 export const treeNear = 18, treeCount = 40, treeBudget = 50000;
 /** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
 export const oakNear = 12;
-export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
+export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2):T.BufferGeometry {
+  if(isSlot(kind)){
+    if(isLow(kind))return template("fern",form,0).scale(2,2,2);
+    return canopy("oak",form,true).scale(10/6,10/6,10/6);
+  }
   if(kind==="oak"&&form?.style)return oak(form,detail);
   if(kind==="pine")return detail ? shaped(evergreen(form),form) : canopy("pine",form);
   if(isGrown(kind)){
@@ -238,6 +244,7 @@ export class Planting {
   private dense=false;
   private miniature=false;
   private coverFade={value:0};
+  readonly generated=new TreeBatches(this.material);
   readonly cards=new PlantCards(this.material);
   readonly leaves=new LeafPictures();
   private coverCells=new Map<number,{x:number;z:number;active:boolean;plants:Instance[]}>();
@@ -357,7 +364,8 @@ export class Planting {
     if (local) this.head.copy(local);
     else this.group.worldToLocal(this.head.set(x, y, z));
     if (this.lifted.size) return;
-    const arrived=this.cards.arrived.size>0;
+    const grown=this.generated.arrived.size>0;
+    const arrived=grown || this.cards.arrived.size>0;
     // Reassign the expensive tiers after turning in place. Use a shared
     // head direction for stereo, with ample peripheral overlap.
     if(camera && this.trunks.length>24){
@@ -367,10 +375,12 @@ export class Planting {
     const turned=this.forward.distanceToSquared(this.facing)>.025;
     const movement=this.head.distanceToSquared(this.last);
     if(!turned && this.viewed && movement<.04 && !this.fading.size && !arrived)return;
-    const moved=turned || !this.viewed || movement>=.04;
+    const moved=grown || turned || !this.viewed || movement>=.04;
     const changed=this.selectDetail(!overview && dt>0 && movement<25 && this.viewed, moved);
     for(const key of this.cards.arrived)this.changedKeys.add(key);
     this.cards.arrived.clear();
+    for(const key of this.generated.arrived)this.changedKeys.add(key);
+    this.generated.arrived.clear();
     if(changed || arrived)this.draw(true);
     this.viewed=true;
   }
@@ -419,13 +429,14 @@ export class Planting {
         this.change(p,whole?2:0,blend);
       }
     }
+    let groundBudget=18000;
     for (const p of this.localCover()) {
       if (p.trunk) continue;
       const m = p.matrix.elements;
       const dx = m[12] - this.head.x, dz = m[14] - this.head.z;
       const dy = m[13] + .18 * p.size - this.head.y;
       // The first low plants are half a metre tall at scale 100. A taller kind keeps its detail for longer.
-      const reach = isGrown(p.kind) ? flora[p.kind].height * 1.8 : 1;
+      const reach = isGrown(p.kind) || isSlot(p.kind) ? flora[p.kind].height * 1.8 : 1;
       const squared=dx*dx+dy*dy+dz*dz;
       if(this.coverFade.value){
         const hidden=squared>(p.hidden?23:24)**2;
@@ -434,7 +445,12 @@ export class Planting {
       }
       const next = this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
         5 * reach * p.size, 13 * reach * p.size) : 2;
-      this.change(p,next,blend);
+      if(isSlot(p.kind)){
+        const cost=this.weight(p);
+        const close=!this.simple && next===2 && cost<=groundBudget;
+        if(close)groundBudget-=cost;
+        this.change(p,close?2:0,false);
+      }else this.change(p,next,blend);
     }
     return this.changedKeys.size > 0;
   }
@@ -614,7 +630,8 @@ export class Planting {
         this.activeKeys.add(key);
         this.population.set(key,count);
       }
-      this.cards.plan(designs);
+      this.generated.plan(designs);
+      this.cards.plan(designs.filter(d=>!isSlot(d.kind)));
       for(const key of this.weights.keys())if(!this.activeKeys.has(key))this.weights.delete(key);
       this.selectDetail();
       this.draw();
@@ -658,6 +675,7 @@ export class Planting {
   private readonly weights=new Map<string,number>();
   /** The triangles of a tree's full shape. */
   private weight(p:Instance){
+    if(isSlot(p.kind))return (this.generated.ready.get(p.key)?.solid.index!.count??300)/3;
     let n=this.weights.get(p.key);
     if(n===undefined){
       const g=template(p.kind,p.form,2);
@@ -689,8 +707,9 @@ export class Planting {
     const style = p.form?.style;
     const distant=this.dense && detail===0 && p.trunk>0 && !p.form?.fixed;
     // Beyond its full shape a tree is a picture of itself, in its own style.
-    const far=detail===0 && p.trunk>0 ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
-    const key = far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
+    const custom=isSlot(p.kind), made=custom?this.generated.ready.get(p.key):undefined;
+    const far=custom?(detail===0?made?.far:undefined):detail===0 && p.trunk>0 ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
+    const key = made ? p.key+(far?"@picture":"@shape") : far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
     let mesh = this.batches.get(key);
     const needed=this.population.get(p.key)!;
     // Allocate for the population of this design, not the world ceiling.
@@ -704,9 +723,10 @@ export class Planting {
     if (!mesh) {
       const grass = isLow(p.kind);
       const grown=isGrown(p.kind);
-      const material = far ? far.material : grown ? this.frondMaterial() : p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
-      const solid=!grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
+      const material = far ? far.material : made ? made.material : grown ? this.frondMaterial() : p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
+      const solid=made && !far ? made.solid.clone() : custom ? template(p.kind,p.form,0) : !grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
       const geometry=far ? cardGeometry(far.card,solid) : solid;
+      if(far && grass)geometry.getAttribute("forgeFlex").setY(0,-1).setY(1,-1).setY(2,-1).setY(3,-1);
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
       const batch = mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
       // A whole tree's leaves cover what is behind them. At most a few dozen trees are whole at a time.
@@ -738,7 +758,8 @@ export class Planting {
       if (partial && !this.changedKeys.has(mesh.userData.formKey)) continue;
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) {
-        if ((key.includes("{") && !this.activeKeys.has(mesh.userData.formKey)) || (key.includes("@canopy") && !this.dense)) {
+        if ((!this.activeKeys.has(mesh.userData.formKey) && (key.includes("{") || isSlot(mesh.userData.formKey))) ||
+            (this.generated.ready.has(mesh.userData.formKey) && !key.endsWith("@picture") && !key.endsWith("@shape")) || (key.includes("@canopy") && !this.dense)) {
           this.batches.delete(key);
           this.group.remove(mesh);
           mesh.dispose();
