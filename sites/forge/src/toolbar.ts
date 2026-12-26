@@ -1,3 +1,4 @@
+import { isSlot,title as treeName } from "./tree-design.js";
 import type { forgeWelcome } from "./welcome.js";
 import { currentForm, fullscreenState } from "nswp-sdk/three";
 import { walkWords, WALK_WORDS_MS } from "./arriving.js";
@@ -816,7 +817,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool==="land" ? (b.roadActive?"Drag to lay or erase roads · Customize finishes in Materials":b.layer==="river"?(b.riverMode==="rock"?"Tap a rock to select · Drag to move":b.riverMode==="layer"?"Drag downhill over rock or water · [ ] for width":"Drag downhill · Trace over a ledge to make a waterfall"):b.layer==="pond"?(b.enclosePond?"Draw around it and let go · [ ] for bank width":"Drag to paint water · [ ] for width"):b.layer==="forest"?"Tap for a grove or drag for a forest · Plant for settings":"Drag to paint · Paint for settings") :
       tool==="erode" && f.transport ? "Drag across a slope · Release to move sediment" :
       tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
-      tool==="plant" ? b.pickPlant?"Tap the base of a plant to make it independent":b.selectedPlant?"Editing one "+b.selectedPlant.kind+" · Choose a species to plant again":"Drag to paint · [ ] for brush radius" :
+      tool==="plant" ? b.pickPlant?"Tap the base of a plant to make it independent":b.singlePlant?"Tap open ground to place one plant":b.selectedPlant?"Editing one "+(isSlot(b.selectedPlant.kind)?treeName(b.selectedPlant.kind,b.selectedPlant.form):b.selectedPlant.kind)+" · Choose a species to plant again":"Drag to paint · [ ] for brush radius" :
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
       tool === "select" && b.handles.clipping ? "Drag a coral corner to clip · Esc cancels" :
@@ -837,7 +838,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       f.shaping && !f.spherical && f.curve === "level" ? "Drag to level at the first point’s height" :
       tool !== "off" ? (f.view.active ? "Drag to sculpt · Shift + wheel for size · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
       f.displays.interactive && !f.playing ? "Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active && touch ? "Drag to move, pinch to zoom, twist to turn" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
-    const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer==="river"&&b.riverMode==="rock"?"Rocks":b.layer==="river"&&b.riverMode==="layer"?"Layer · "+b.radius/500+" m wide":b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.seed+" · "+b.plantRadius/1000+" m"+(b.seed==="erase"?"":" · "+b.plantScale+"%"):f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
+    const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer==="river"&&b.riverMode==="rock"?"Rocks":b.layer==="river"&&b.riverMode==="layer"?"Layer · "+b.radius/500+" m wide":b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?(isSlot(b.seed)?treeName(b.seed,b.selectedPlant?.form??b.state.paint?.garden?.[b.seed]):b.seed)+" · "+b.plantRadius/1000+" m"+(b.seed==="erase"?"":" · "+b.plantScale+"%"):f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
     const info = f.bench?.active ? "Studio · " + selectionSize : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;
     const cue = drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help;

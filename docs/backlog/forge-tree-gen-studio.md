@@ -20,7 +20,7 @@ The branch starts from today's main. These pieces are on their way into main and
 ## What has to hold
 
 - **A saved world opens as it was.** Plants and woods saved today keep their kinds, places and sizes, or are turned into new ones by a rule that is tested.
-- **One new format, not two.** World format 25 is shared by the new plants (their slots, the rule's number and what is set by hand) and by larger worlds that are counted by their packed size. Saves that stream have a number of their own and don't wait for it. One release reads all of 25 with every writer closed, and a later one opens a writer. If one of the two has to go live alone first, the other takes 26. The Forge session keeps the list.
+- **Release order, 26 December.** The owner requested Fern Falls first for a physical Quest comparison. Format 25 reads Tree Gen designs. The packed-size change needs 26. Only the preview enables new authoring actions. [Headset steps](../../sites/forge/tree-gen.md#compare-fern-falls-on-quest). The headset comparison is outstanding.
 - **Before it plants on real maps:** quick strokes in woods are no slower than on the live Forge, and there is a figure from a Quest.
 - **A stroke stays quick.** The heights of the plants and what decides on them stay known between strokes (`plantHeights`, `decisions`), so that a stroke moves only the plants it reaches.
 - **Small saves.** A wood is saved as its recipe and not as its trees.

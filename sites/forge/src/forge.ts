@@ -307,6 +307,7 @@ export class Forge {
     if(!this.switching)this.horizon.sync(this.stream);
     if(this.woods)for(const trees of this.woods){
       trees.lowPoly=this.blockout.planting.lowPoly;
+      trees.middleLOD=this.blockout.planting.middleLOD;
       trees.viewer(head.x,head.z,false,head.y,eye,dt,this.camera);
     }
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt,this.camera);
@@ -373,6 +374,7 @@ export class Forge {
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
   panel: "studio" | "comments" | "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
+  treePen?: import("./tree-sketch-tools.js").TreePen;
   private building: number | "mouse" | null = null;
   private get hand() {
     return this.elevation.hand ?? this.pen.hand ?? this.building ?? this.stroke?.hand;
@@ -619,6 +621,7 @@ export class Forge {
     this.woods=groups.map(group=>{
       const trees=new Planting(this.group,this.blockout.wind,this.localEye);
       trees.lowPoly=this.blockout.planting.lowPoly;
+      trees.middleLOD=this.blockout.planting.middleLOD;
       trees.apply(group,ground,r.studio!.paint!,()=>true);
       return trees;
     });
@@ -666,7 +669,7 @@ export class Forge {
       for(const name of ["position","normal","exposureMask","landWeights"]) bytes+=g.getAttribute(name).array.byteLength;
       bytes+=g.index!.array.byteLength;
     }
-    return {generationMs:this.generationMs,lastInstallMs:this.lastInstallMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.settling||this.blockout.planting.cards.taking,failed:this.detailError,focus:this.focus,swaps:this.swaps,
+    return {generationMs:this.generationMs,lastInstallMs:this.lastInstallMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.settling||this.blockout.planting.cards.taking||this.blockout.planting.generated.taking,failed:this.detailError,focus:this.focus,swaps:this.swaps,
       patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels,budget:this.terrainLoad,terrainBatches:{...this.terrainBatches.stats},horizon:{...this.horizon.stats}};
   }
 
@@ -1405,7 +1408,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.treePen?.mesh?[this.treePen.mesh]:[]), ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -1684,6 +1687,7 @@ export class Forge {
     }
     if (this.blockout.tool) {
       if (!this.ready) return false;
+      if(this.treePen?.enabled()){this.treePen.begin(at);this.building=hand;return true;}
       if(this.blockout.tool==="effect"){
         try{
           if(!this.fx.testing&&this.fx.current.kind==="Paint"){this.fx.beginPaint(at);this.building=hand;return true;}
@@ -1835,6 +1839,7 @@ export class Forge {
     if(this.elevation.hand!==undefined)return this.elevation.extend(at);
     if(this.pen.enabled) return this.pen.move(at);
     if(this.fx.stroke)return this.fx.paint(at);
+    if(this.treePen?.drawing)return this.treePen.move(at);
     if (this.building !== null) return this.blockout.move(at);
     const st = this.stroke;
     if (!st) return;
@@ -1985,6 +1990,7 @@ export class Forge {
   }
 
   cancel(): void {
+    this.treePen?.cancel();
     this.elevation.cancel();
     this.fx.stroke=undefined;
     this.pen.cancel();
@@ -2008,6 +2014,7 @@ export class Forge {
     if (this.building !== null) {
       this.building = null;
       try {
+        if(this.treePen?.drawing){await this.treePen.end();this.note();return;}
         if(this.fx.stroke){
           const effects=[...this.fx.list],stroke=this.fx.stroke;
           if(!stroke.path!.length&&this.fx.selected<0&&this.fx.draft.path){
@@ -2127,6 +2134,9 @@ export class Forge {
       const r = { ...this.recipe() };
       if (value) r.studio = layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24);
       else delete r.studio;
+      const format=formatNeeded(r.studio,r.edits,r.terrain,r.boundsMm[3]);
+      if(format)r.format=format;
+      else delete r.format;
       const history = branch ? r.edits : this.displayed.history;
       if (!(await this.replace(r, history, [], "layout"))) return false;
       this.historyLength = history.length;
@@ -3431,6 +3441,7 @@ export class Forge {
     const r = this.recipe();
     const o = this.group.worldToLocal(origin.clone());
     const d = dir.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
+    if(this.treePen?.enabled()&&!this.view.landing)return this.treePen.project(o,d);
     if (this.blockout.tool === "select" && this.camera && !this.blockout.drawing) {
       this.blockout.screenUp.set(0,1,0).applyQuaternion(this.camera.quaternion).applyQuaternion(this.group.quaternion.clone().invert());
     }
@@ -4237,6 +4248,7 @@ export class Forge {
       this.brush.quaternion.identity();
       const look=this.brush.material as THREE.MeshBasicMaterial;
       look.opacity=BRUSH_OPACITY;
+      if(this.treePen?.enabled()){this.brush.scale.setScalar(Math.min(.12,.008/this.group.scale.x));return;}
       if(this.elevation.paintingRegion){this.brush.scale.setScalar(this.elevation.radius);return;}
       if(this.blockout.tool==="effect"&&this.fx.current.kind==="Paint"){this.brush.scale.setScalar(this.fx.current.w/2000);return;}
       if(this.placing){this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));return}
