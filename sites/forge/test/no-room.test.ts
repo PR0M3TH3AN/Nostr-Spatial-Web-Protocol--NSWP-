@@ -4,6 +4,7 @@ import { memory } from "./device-memory.js";
 import { largeStore } from "./device-large.js";
 import { newRecipe, normalize } from "../src/voxel/recipe.js";
 import { localPrefix } from "../src/library.js";
+import { ALONE, shutRows } from "../src/alone.js";
 
 /* A full device, and an account that didn't take it: the only copy of a drawing is the one on screen. */
 const prefix = localPrefix(pubkey), other = "a".repeat(64);
@@ -72,7 +73,8 @@ test("the account goes: the drawing waits in the tab, and is back on the device 
   goes(before);
   // Somebody else at this device learns that there is something, not whose or what. Leaving the tab would lose it.
   const guest = await open(bare, true);
-  expect(await guest.until(() => guest.said.some((s) => /waits in this tab/.test(s)))).toBe(true);
+  expect(await guest.until(() => guest.said.some((s) => /isn't saved anywhere yet/.test(s)))).toBe(true);
+  expect(guest.label("fg-waits")).toMatch(/^A drawing here isn't saved anywhere yet\./);
   expect(guest.said.join() + guest.all().join()).not.toContain(name);
   expect(guest.f.leavingCosts()).toBe(true);
   full = false;
@@ -116,3 +118,103 @@ test("another account gets nothing of it", async () => {
   vi.stubGlobal("sessionStorage", memory(new Map(), 0).store);
   expect(holdInTab(prefix, doc)).toBe(false);
 }, 30_000);
+
+/* The tab has no room either. Then the page is all there is of the drawing: it doesn't begin anew, and shows nothing of it. */
+function shut(page: Page) {
+  const reload = vi.fn(), seen: boolean[] = [];
+  Object.assign(globalThis.location, { reload });
+  Object.assign(document, { body: { append() {} }, querySelectorAll: () => [] });
+  page.f.hide = (on: boolean) => { seen.push(on); page.f.away = on; };
+  signer.state = "locked";
+  page.signIn();
+  return { reload, seen };
+}
+/** Somebody signs in, on the same page. */
+function comes(page: Page, who: string) {
+  signer.pubkey = who;
+  signer.state = "unlocked";
+  page.signIn();
+}
+const card = [ALONE.waits, ALONE.signIn, ALONE.leave];
+
+test("the tab refuses too: the page stays, hidden, with one card, and goes only after a second press", async () => {
+  vi.stubGlobal("sessionStorage", memory(new Map(), 0).store);
+  const page = await unkept(), name = page.f.keeping.said().name, { reload, seen } = shut(page);
+  expect([reload.mock.calls.length, seen]).toEqual([0, [true]]);
+  expect(page.all()).toEqual(card);
+  expect(page.all().join() + page.line()).not.toContain(name);
+  expect(page.f.keeping.said()).toBeUndefined();
+  expect(page.f.leavingCosts()).toBe(true);
+  page.press("fg-alone-leave");
+  expect(page.all()).toEqual([ALONE.gone, ALONE.keep, ALONE.leave]);
+  page.press("fg-alone-keep");
+  expect(page.all()).toEqual(card);
+  page.press("fg-alone-leave");
+  expect(reload).not.toHaveBeenCalled();
+  page.press("fg-alone-leave");
+  expect(reload).toHaveBeenCalledTimes(1);
+}, 30_000);
+
+test("a drawing larger than what the tab still takes stays in the page, and leaves no half of it in the tab", async () => {
+  const full = memory(new Map([["something", "x".repeat(4_999_000)]]), 5_000_000);
+  vi.stubGlobal("sessionStorage", full.store);
+  const page = await unkept(), { reload, seen } = shut(page);
+  expect([reload.mock.calls.length, seen, page.all()]).toEqual([0, [true], card]);
+  expect([...full.raw.keys()]).toEqual(["something"]);
+}, 30_000);
+
+test("another account signs in: it sees the card and nothing else, and nothing of it is written", async () => {
+  vi.stubGlobal("sessionStorage", memory(new Map(), 0).store);
+  const page = await unkept(), { reload, seen } = shut(page);
+  account.refuse = () => false;
+  full = false;
+  comes(page, other);
+  await new Promise((r) => setTimeout(r, 300));
+  expect([reload.mock.calls.length, seen, page.all()]).toEqual([0, [true], card]);
+  expect(page.f.keeping.said()).toBeUndefined();
+  expect([account.db.size, [...small.raw.keys(), ...large.raw.keys()].filter((k) => k.includes(other))]).toEqual([0, []]);
+}, 30_000);
+
+test("the same account comes back to the page: everything is there, still not saved, and Save takes it", async () => {
+  vi.stubGlobal("sessionStorage", memory(new Map(), 0).store);
+  const page = await unkept(), root = page.root(), { reload, seen } = shut(page);
+  comes(page, other);
+  signer.state = "locked";
+  page.signIn();
+  comes(page, pubkey);
+  expect([reload.mock.calls.length, seen, page.root()]).toEqual([0, [true, false], root]);
+  expect(page.said.at(-1)).toBe("Your drawing is back. It still isn't saved anywhere.");
+  await listed(page);
+  expect(page.all().filter((l) => card.includes(l as never))).toEqual([]);
+  expect(page.f.keeping.said()).toMatchObject({ warn: true });
+  expect(page.f.leavingCosts()).toBe(true);
+  account.refuse = () => false;
+  await page.press("fg-save");
+  expect(await page.until(() => account.db.size && !page.f.leavingCosts()), [...page.said, ...page.warned].join(" | ")).toBe(true);
+}, 40_000);
+
+test("the tab was closed: a new one says nothing of a drawing, to anybody", async () => {
+  goes(await unkept());
+  expect(tab.raw.size).toBe(1);
+  vi.stubGlobal("sessionStorage", memory().store);
+  const guest = await open(bare, true);
+  await guest.until(() => false, 300);
+  expect([guest.label("fg-waits"), guest.f.leavingCosts()]).toEqual(["", false]);
+  const page = await open(bare);
+  await listed(page);
+  expect([page.root() === tab.raw.keys().next().value, page.f.leavingCosts(), page.said.some((s) => /is back/.test(s))]).toEqual([false, false, false]);
+}, 40_000);
+
+test("while it waits, only what is the visitor's own stays in the menu", () => {
+  const rows: { id: string; hidden?: () => boolean }[] = [], controls = { add: (...a: never[]) => void rows.push(...a) };
+  let away = false;
+  shutRows(controls as never, () => away);
+  const own = { id: "arm-raise", section: "forge", quiet: true, hidden() { return !this.quiet; } }, add = controls.add as (...a: object[]) => void;
+  add(own, { id: "fg-save", section: "my-worlds" }, { id: "signer", section: "you" }, { id: "fg-alone", section: "my-worlds" });
+  // The same rows are put in again whenever something changes.
+  add(own);
+  const seen = () => rows.filter((r) => !r.hidden?.()).map((r) => r.id);
+  expect(seen()).toEqual(["arm-raise", "fg-save", "signer", "fg-alone", "arm-raise"]);
+  away = true;
+  expect(seen()).toEqual(["signer", "fg-alone"]);
+});

@@ -28,6 +28,7 @@ import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { toolbar } from "./toolbar.js";
 import { desktopWelcome, mobileWelcome } from "./welcome.js";
+import { shutRows } from "./alone.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { openForgePage, opening } from "./opening.js";
@@ -253,6 +254,7 @@ void startWorld({
     void load
       .then(async (o) => {
         stage = "scene";
+        shutRows(kit.controls, () => !!forge?.away);
         forge = new Forge(kit, o.recipe, hands);
         forge.published = visiting;
         forge.stream=o.stream;

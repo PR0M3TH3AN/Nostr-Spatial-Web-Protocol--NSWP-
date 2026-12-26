@@ -13,6 +13,11 @@ export interface Standing {
   keptAt?: number;
   /** The last version the account is known to have: when it was saved, and whether it is all of what is on screen. */
   saved?: { at: number; all: boolean };
+  /**
+   * What this device remembers of `saved`, and the account itself doesn't bear out: its list doesn't name the version (`gone`), a
+   * part of it is missing there (`torn`), or it hasn't answered on this visit (`silent`), which says nothing of what it has.
+   */
+  doubt?: "gone" | "torn" | "silent";
   /** A save is on its way to the account at this moment. */
   going?: boolean;
   /** The account's last version was made on another device, and what is on screen doesn't come from it. */
@@ -26,10 +31,10 @@ export interface Standing {
   /** In a headset nothing can be downloaded. */
   inXR?: boolean;
 }
-export type Press = "sign-in" | "save" | "download" | "open-newer" | "open-account" | "keep-own" | "full-copy" | "files";
+export type Press = "sign-in" | "save" | "download" | "open-newer" | "open-account" | "keep-own" | "full-copy" | "files" | "ask-again";
 export const PRESSES: Record<Press, string> = {
   "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "open-account": "Open the one from your account", "keep-own": "Keep this as a world of its own",
-  "full-copy": "Save a full copy", files: "Save to Files",
+  "full-copy": "Save a full copy", files: "Save to Files", "ask-again": "Ask again",
 };
 export interface Said {
   name: string;
@@ -72,6 +77,9 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   if (s.newer) return say("Newer on another device", "What you see here stays on this device, whichever you choose.", ["open-newer", "keep-own"]);
   if (s.going) return say("On its way", "This version is going to your account. It's kept in this browser meanwhile.");
   if (!s.saved) return say("Only in this browser so far", "Your other devices can't open it yet.", ["save"]);
+  if (s.doubt === "silent") return say("Your account can't be reached", (s.saved.all ? "This version was" : "This world was") + " saved there at " + at(s.saved.at) + ". Whether it's still there can't be told now. What you see is kept in this browser.", s.saved.all ? ["ask-again"] : ["ask-again", "save"]);
+  if (s.doubt === "gone") return say("Not found in your account", "It was saved there at " + at(s.saved.at) + ", but your account doesn't show it now. It's kept in this browser: save it again for your other devices.", ["save"]);
+  if (s.doubt === "torn") return say("Not complete in your account", "A part of this version is missing there, so your other devices can't open it. It's kept in this browser: save it again.", ["save"]);
   if (!s.saved.all) return say("In your account as of " + at(s.saved.at) + ", the rest in this browser", "Your other devices open it as it was at " + at(s.saved.at) + ".", ["save"]);
   if (s.thin !== undefined && now - s.thin > 86_400_000) return say("In your account, one copy only", "Only one relay has this version. Save to Files keeps a second copy.", ["files"]);
   if (s.thin !== undefined) return say("On its way", "One relay has this version so far. The Forge keeps sending it, also at your next visit.");

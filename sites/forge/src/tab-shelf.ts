@@ -13,10 +13,12 @@ export function holdInTab(prefix: string, doc: Document): boolean {
   try {
     const name = KEY + prefix + doc.info.root, text = new TextDecoder().decode(privateFile(doc));
     sessionStorage.setItem(name, text);
-    return sessionStorage.getItem(name) === text;
+    if (sessionStorage.getItem(name) === text) return true;
+    sessionStorage.removeItem(name);
   } catch {
-    return false;
+    /* No room in the tab either, or this page may not use it. */
   }
+  return false;
 }
 /** The newest first. */
 export async function heldInTab(prefix: string): Promise<Document[]> {
