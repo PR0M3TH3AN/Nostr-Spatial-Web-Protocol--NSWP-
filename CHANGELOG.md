@@ -142,6 +142,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   then those kept by name. Right before anything goes, the account's list is read again, so nothing that was deleted meanwhile comes back. A relay that
   says no isn't asked again that day, and its words are kept on the device. Where BitRelay only wanted a sign-in, the page no longer says that it takes no
   more today.
+- **A signed-in person's saves can use the room their account has on BitRelay.** An account can claim a larger room there, but until now a world's saves only
+  had the smaller one anyone gets. The kit now hands such a save to the visitor's sign-in address, which sends it on as them. Nobody is asked anything, and the
+  world gets no sign-in of its own. It starts working once the sign-in address offers it. `publishWithRoom` does the same for records a page sends itself. Where
+  somebody leaves halfway through a save, the next visit hands over the records BitRelay still lacks, a while after the world has loaded. Scores, achievements
+  and the Bag have the same room with `publish: worldPublish()`.
+- **"No more today" no longer keeps a person's later saves from BitRelay.** One such refusal, or being asked to sign in, used to close it to their saves for up
+  to a week. A full account there still does.
 
 ## 0.183.0
 

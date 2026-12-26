@@ -5434,6 +5434,8 @@ var NSWP = (() => {
       const clean3 = cleanRelayUrl(url);
       if (!clean3)
         continue;
+      if (clean3 === BITRELAY && /^rejected: (auth-required|rate-limited):/.test(said3))
+        continue;
       const had = next[clean3] && now - next[clean3].at <= RELAY_PICK.staleMs ? next[clean3] : { ok: 0, failed: 0, at: now };
       let { ok, failed: failed2 } = had;
       if (said3 === "ok" || said3 === "eose")
@@ -5447,7 +5449,7 @@ var NSWP = (() => {
       const closed = { ...had.closed ?? {} };
       if (/^closed: (auth-required|restricted):/.test(said3))
         closed.read = now;
-      if (/^rejected: (auth-required|restricted):/.test(said3))
+      if ((clean3 !== BITRELAY || /^rejected: restricted: (your |storage-full)/.test(said3)) && /^rejected: (auth-required|restricted):/.test(said3))
         closed.write = now;
       next[clean3] = { ok, failed: failed2, at: now, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
     }
@@ -9395,7 +9397,7 @@ ${roomName}`)));
     const behaviors = ITEM_BEHAVIORS.filter((b) => getTags(event, "behavior").some((t) => t[1] === b));
     const fitsTag = tag2("fits")?.slice(1) ?? [];
     const colliders = getTags(event, "collider").slice(0, ITEM_LIMITS.colliders).map(readCollider).filter((c) => c !== null);
-    const sends = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s) => s !== null);
+    const sends2 = getTags(event, "sends").slice(0, ITEM_LIMITS.sends).map(readSend).filter((s) => s !== null);
     const itemSounds = Object.fromEntries(getTags(event, "sound").slice(0, ITEM_LIMITS.sounds).map((t) => [t[1], cleanFile(t[2], t[3])]).filter((s) => typeof s[0] === "string" && PLAIN.test(s[0]) && s[1] !== null));
     const rounds = [];
     for (const t of getTags(event, "rounds").slice(0, ITEM_LIMITS.sends)) {
@@ -9405,7 +9407,7 @@ ${roomName}`)));
         if (key === "reload" || key === "every")
           r[key] = Number(value);
       }
-      if (sends.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r))
+      if (sends2.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r))
         rounds.push(r);
     }
     const plays = {};
@@ -9437,7 +9439,7 @@ ${roomName}`)));
       // Named, and run by nothing yet: where it runs, and what it may ask for, is protocol/17-items.md.
       script: sc ? cleanFile(sc[1], sc[2]) : null,
       sounds: itemSounds,
-      sends,
+      sends: sends2,
       rounds,
       plays,
       effects: getTags(event, "effect").slice(0, ITEM_LIMITS.sends).map((t) => {
@@ -9449,7 +9451,7 @@ ${roomName}`)));
       tints: getTags(event, "tint").slice(0, ITEM_LIMITS.tints).map((t) => ({ slot: t[1] ?? "", label: cleanLine(t[2], ITEM_LIMITS.label), color: t[3] ?? "" })).filter((t, i, all) => PLAIN.test(t.slot) && t.label !== "" && HEX2.test(t.color) && all.findIndex((x) => x.slot === t.slot) === i),
       grips,
       carry: ITEM_CARRIES.includes(carryWord ?? "") ? carryWord : null,
-      muzzle: muzzle && itemPoint(muzzle) && nearItemBox(muzzle, box) && sends.length > 0 ? muzzle : null,
+      muzzle: muzzle && itemPoint(muzzle) && nearItemBox(muzzle, box) && sends2.length > 0 ? muzzle : null,
       license: cleanLine(tag2("license")?.[1], 40),
       at: Number.isInteger(event.created_at) ? event.created_at : 0
     };
@@ -9468,14 +9470,14 @@ ${roomName}`)));
     const width = max[0] - min[0];
     const height = max[1] - min[1];
     const length = max[2] - min[2];
-    const sends = (item.sends?.length ?? 0) > 0;
-    const saidMuzzle = sends ? item.muzzle ?? null : null;
-    const muzzle = sends ? saidMuzzle ?? [heldMm(cx), heldMm(min[1] + height * 0.7), heldMm(min[2])] : null;
+    const sends2 = (item.sends?.length ?? 0) > 0;
+    const saidMuzzle = sends2 ? item.muzzle ?? null : null;
+    const muzzle = sends2 ? saidMuzzle ?? [heldMm(cx), heldMm(min[1] + height * 0.7), heldMm(min[2])] : null;
     const saidGrips = (item.grips ?? []).slice(0, 2);
     if (saidGrips.length) {
       const grips = saidGrips.map((g) => ({ ...g, closed: closedOf(g) }));
       const carry = item.carry ?? (item.aim ? "aimed" : grips.length === 2 ? "front" : "side");
-      return { grips, carry, muzzle, guessed: !item.carry || sends && !saidMuzzle };
+      return { grips, carry, muzzle, guessed: !item.carry || sends2 && !saidMuzzle };
     }
     if (item.aim) {
       const long = length > 0.45;
@@ -10194,6 +10196,8 @@ ${roomName}`)));
       return [];
     return SIGNER_MORE.filter((name2) => input.includes(name2));
   }
+  var RELAY_NOT_SENT = ["offline", "limited", "unclaimed", "not-ours", "full"];
+  var RELAY_SAID = 160;
   var ID2 = /^[0-9a-z-]{1,40}$/i;
   var wrapped = (data) => {
     if (!data || typeof data !== "object")
@@ -10242,6 +10246,8 @@ ${roomName}`)));
         ...d.allowInVr === true ? { allowInVr: true } : {},
         // That it saves many public files at one press (`file-save-batch`). Left out by one that doesn't: one at a time.
         ...pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {},
+        // That it sends their records to BitRelay as them (`relayPublish`). Left out by one that doesn't, and for a guest.
+        ...pubkey && d.unlocked && d.supportsRelayPublish === true ? { supportsRelayPublish: true } : {},
         // That a comment made here can go straight to a session of theirs. Left out for a guest and at any other address.
         ...pubkey && d.unlocked && d.agents === true ? { agents: true } : {}
       };
@@ -10322,6 +10328,13 @@ ${roomName}`)));
       return { t: "sessionsSealed", id: d.id, message: d.message, seals: d.seals };
     if (d.t === "sessionsMessage" && d.message && typeof d.message === "object")
       return { t: "sessionsMessage", id: d.id, message: d.message };
+    if (d.t === "relayPublished" && typeof d.ok === "boolean") {
+      if (d.ok)
+        return { t: "relayPublished", id: d.id, ok: true };
+      const said3 = cleanLine(d.said, RELAY_SAID);
+      const why = RELAY_NOT_SENT.find((w) => w === d.why);
+      return { t: "relayPublished", id: d.id, ok: false, ...said3 ? { said: said3 } : {}, ...why ? { why } : {} };
+    }
     if (d.t === "message" && cleanRead(d.message))
       return { t: "message", id: d.id, message: cleanRead(d.message) };
     if (d.t === "opened" && cleanSlot(d.slot) && fitsInSave(d.data) && typeof d.at === "number" && Number.isFinite(d.at))
@@ -18527,6 +18540,235 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/relay-room.ts
+  var HAND_OVER_MS = 1e4;
+  var ASKED = "rejected: auth-required: sign in as the author";
+  var FULL = "rejected: restricted: your storage on BitRelay is full";
+  var NO_MORE_TODAY = "rejected: rate-limited: no more records today on BitRelay; more after 00:00 UTC";
+  var SAME_MOST = 3;
+  var REMEMBERED = 200;
+  var DAY_MS = 24 * 3600 * 1e3;
+  var handing = /* @__PURE__ */ new WeakMap();
+  var handedBy = (signer) => {
+    let mine = handing.get(signer);
+    if (!mine) {
+      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve(), finished: null };
+      handing.set(signer, mine = made);
+      signer.onChange(() => {
+        if (made.asked !== signer.pubkey) made.asked = null;
+        if (made.unclaimed !== signer.pubkey) made.unclaimed = null;
+        if (made.spent?.who !== signer.pubkey) made.spent = null;
+      });
+    }
+    return mine;
+  };
+  var pause = (ms) => new Promise((done) => setTimeout(() => done(null), ms));
+  var OWED_KEY = "nswp:bitrelay-owed";
+  var OWED = { most: 300, forMs: 30 * DAY_MS };
+  var deviceStore = () => {
+    try {
+      return globalThis.localStorage ?? null;
+    } catch {
+      return null;
+    }
+  };
+  var readOwed = (store2) => {
+    const all = {};
+    try {
+      const kept3 = JSON.parse(store2?.getItem(OWED_KEY) ?? "null");
+      for (const [who2, theirs] of Object.entries(kept3 && typeof kept3 === "object" ? kept3 : {})) {
+        if (!isHex64(who2) || !theirs || typeof theirs !== "object") continue;
+        const good = Object.entries(theirs).filter((e) => Array.isArray(e[1]) && isHex64(e[1][0]) && Number.isFinite(e[1][1]) && Number.isFinite(e[1][2]));
+        if (good.length) all[who2] = Object.fromEntries(good);
+      }
+    } catch {
+    }
+    return all;
+  };
+  var changeOwed = (store2, who2, change2) => {
+    const all = readOwed(store2);
+    const theirs = all[who2] ?? {};
+    if (!store2 || !change2(theirs)) return;
+    const left = Object.entries(theirs).filter(([, o]) => Date.now() - o[2] < OWED.forMs).sort((a, b) => b[1][2] - a[1][2]).slice(0, OWED.most);
+    if (left.length) all[who2] = Object.fromEntries(left);
+    else delete all[who2];
+    try {
+      if (Object.keys(all).length) store2.setItem(OWED_KEY, JSON.stringify(all));
+      else store2.removeItem(OWED_KEY);
+    } catch {
+    }
+  };
+  var owe = (store2, e) => changeOwed(store2, e.pubkey, (theirs) => {
+    const d = getTagValue(e, "d") ?? "";
+    const had = theirs[d];
+    if (had && (had[0] === e.id || had[1] > e.created_at)) return false;
+    theirs[d] = [e.id, e.created_at, Date.now()];
+    return true;
+  });
+  var paid = (store2, who2, id2) => changeOwed(store2, who2, (theirs) => {
+    const d = Object.keys(theirs).find((k) => theirs[k][0] === id2);
+    if (d === void 0) return false;
+    delete theirs[d];
+    return true;
+  });
+  var ownRoomFull = (said3) => /^restricted: (your\b.*\bfull\b|storage-full\b)/i.test(said3);
+  var settles = (said3) => {
+    const words2 = said3.replace(/^rejected: /, "");
+    return said3 === "ok" || ownRoomFull(words2) || /^(blocked|invalid):/.test(words2) && !/\btoday\b/i.test(words2);
+  };
+  function savesOwed(who2, store2 = deviceStore()) {
+    return new Set(Object.values(readOwed(store2)[who2] ?? {}).map((o) => o[0]));
+  }
+  var FINISH_AFTER_MS = 15e3;
+  var FETCH = { saves: 6, relays: 4, most: 12, ms: 8e3 };
+  async function finishSaves(s, publish, o) {
+    const who2 = s.pubkey;
+    if (!who2 || !s.canRelayPublish) return;
+    const mine = handedBy(s);
+    if (mine.finished === who2) return;
+    mine.finished = who2;
+    const goOn = () => s.pubkey === who2 && s.canRelayPublish && mine.unclaimed !== who2 && !(mine.spent?.who === who2 && Date.now() < mine.spent.until);
+    const ids = [...savesOwed(who2, o.store)].filter((id2) => !mine.records.has(id2));
+    if (!ids.length || !goOn()) return;
+    const own3 = await relaysOf(who2, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
+    const from = [...new Set([...own3, ...o.usual()].map((r) => cleanRelayUrl(r)).filter((r) => !!r && r !== BITRELAY))].slice(0, FETCH.most);
+    let unreached = 0;
+    for (let i = 0; i < ids.length && from.length; i += FETCH.saves) {
+      const some = ids.slice(i, i + FETCH.saves);
+      const found2 = /* @__PURE__ */ new Map();
+      const said3 = {};
+      for (const urls of [from.slice(0, FETCH.relays), from.slice(FETCH.relays)]) {
+        const left = some.filter((id2) => !found2.has(id2));
+        if (!left.length || !urls.length || !goOn()) continue;
+        const got = await o.query(urls, { ids: left, authors: [who2], kinds: [SAVE_KIND], limit: left.length }, FETCH.ms).catch(() => null);
+        for (const e of got?.events ?? []) if (left.includes(e.id) && e.pubkey === who2 && e.kind === SAVE_KIND && verifyEvent(e)) found2.set(e.id, e);
+        Object.assign(said3, got?.relays);
+      }
+      for (const id2 of some) {
+        if (!goOn()) return;
+        const event = found2.get(id2);
+        if (!event) {
+          if (surelyNone(said3, Date.now())) paid(o.store, who2, id2);
+          continue;
+        }
+        const turn2 = mine.last.then(async () => {
+          if (!goOn()) return null;
+          if (mine.records.has(id2)) return "elsewhere";
+          const now = { times: 1, said: mine.words };
+          mine.records.set(id2, now);
+          const answer2 = await s.relayPublish(event).catch(() => null);
+          if (answer2?.ok) now.said = "ok";
+          return answer2;
+        });
+        mine.last = Promise.race([turn2, pause(HAND_OVER_MS)]);
+        const answer = await turn2;
+        if (!answer) return;
+        if (answer === "elsewhere") continue;
+        if (answer.ok || answer.why === "full" && (!answer.said || ownRoomFull(answer.said)) || answer.why === "not-ours") paid(o.store, who2, id2);
+        else if (answer.why === "unclaimed") return void (s.pubkey === who2 && (mine.unclaimed = who2));
+        else if (answer.why === "limited") return void (s.pubkey === who2 && (mine.spent = { who: who2, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
+        else if (answer.said?.startsWith("rate-limited:")) return;
+        else if (answer.why !== "offline" && answer.said && settles(`rejected: ${answer.said}`)) paid(o.store, who2, id2);
+        else if (++unreached > 1) return;
+      }
+    }
+  }
+  function publishWithRoom(signer, publish = publishEvent, room3 = {}) {
+    const store2 = room3.storage !== void 0 ? room3.storage : deviceStore();
+    const send = sendWithRoom(signer, publish);
+    if (Object.keys(readOwed(store2)).length && (room3.query || typeof document !== "undefined")) {
+      const later = (fn) => void setTimeout(fn, FINISH_AFTER_MS).unref?.();
+      later(() => {
+        const s = signer();
+        if (!s) return;
+        const go2 = () => void finishSaves(s, send, { query: room3.query ?? queryRelays, usual: room3.usual ?? (() => DEFAULT_RELAYS), store: store2 }).catch(() => {
+        });
+        go2();
+        let known = s.pubkey;
+        s.onChange(() => {
+          if (s.pubkey !== known && (known = s.pubkey)) later(go2);
+        });
+      });
+    }
+    return async (relays, event, timeoutMs, o = {}) => {
+      const s = signer();
+      const url = relays.find((r) => cleanRelayUrl(r) === BITRELAY);
+      if (!url || event.kind !== SAVE_KIND || !s?.canRelayPublish || s.pubkey !== event.pubkey) return send(relays, event, timeoutMs, o);
+      owe(store2, event);
+      const hear = (said3) => void (said3[url] !== void 0 && settles(said3[url]) && paid(store2, event.pubkey, event.id));
+      const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
+      hear(sent.relays);
+      return sent;
+    };
+  }
+  function sendWithRoom(signer, publish) {
+    return async (relays, event, timeoutMs, o = {}) => {
+      const url = relays.find((r) => cleanRelayUrl(r) === BITRELAY);
+      const s = signer();
+      if (!url || !s?.canRelayPublish || s.pubkey !== event.pubkey || event.kind === WRAP_KIND) return publish(relays, event, timeoutMs, o);
+      const mine = handedBy(s);
+      if (mine.unclaimed === event.pubkey) return publish(relays, event, timeoutMs, o);
+      const spent = () => mine.spent?.who === event.pubkey && Date.now() < mine.spent.until;
+      const handOver = (late) => {
+        const read6 = async (answer) => {
+          if (!answer) return mine.words;
+          if (answer.ok) return "ok";
+          if (answer.why === "full") return /^restricted: .*\bfull\b/i.test(answer.said ?? "") ? `rejected: ${answer.said}` : FULL;
+          if (answer.said) return `rejected: ${answer.said}`;
+          if (answer.why === "limited") {
+            if (s.pubkey === event.pubkey) mine.spent = { who: event.pubkey, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS };
+            return NO_MORE_TODAY;
+          }
+          if (answer.why === "unclaimed" && s.pubkey === event.pubkey) mine.unclaimed = event.pubkey;
+          if (answer.why === "offline") return (await publish([url], event, timeoutMs)).relays[url] ?? "timeout";
+          return mine.words;
+        };
+        const turn2 = mine.last.then(async () => {
+          if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return mine.words;
+          const before = mine.records.get(event.id) ?? { times: 0, said: mine.words };
+          if (before.said === "ok" || before.times >= SAME_MOST) return before.said;
+          if (spent()) return NO_MORE_TODAY;
+          const now = { times: before.times + 1, said: before.said };
+          mine.records.delete(event.id);
+          mine.records.set(event.id, now);
+          if (mine.records.size > REMEMBERED) mine.records.delete(mine.records.keys().next().value);
+          const answer = s.relayPublish(event).then(read6).catch(() => mine.words).then((said3) => now.said = said3);
+          const soon2 = await Promise.race([answer, pause(HAND_OVER_MS)]);
+          if (soon2 !== null) return soon2;
+          void answer.then((said3) => said3 !== mine.words && said3 !== "timeout" && late(said3));
+          return mine.words;
+        });
+        mine.last = turn2;
+        return turn2;
+      };
+      const tellLate = (said3) => o.onLate?.({ [url]: said3 });
+      const together = async (others2, handed) => {
+        const said3 = await (Object.values(others2).includes("ok") ? Promise.race([handed, pause(RELAY_PICK.oneMoreMs)]) : handed);
+        if (said3 !== null) return { relays: { ...others2, [url]: said3 } };
+        void handed.then(tellLate);
+        return { relays: others2 };
+      };
+      if (mine.asked === event.pubkey && !spent()) {
+        const handed = handOver(tellLate);
+        const rest = relays.filter((r) => r !== url);
+        return together(rest.length ? (await publish(rest, event, timeoutMs, o)).relays : {}, handed);
+      }
+      const wants = (said3) => {
+        if (!said3?.startsWith("rejected: auth-required:")) return false;
+        mine.words = said3;
+        if (s.pubkey === event.pubkey) mine.asked = event.pubkey;
+        return true;
+      };
+      const sent = await publish(relays, event, timeoutMs, {
+        ...o,
+        onLate: (late) => wants(late[url]) ? void handOver(tellLate).then(tellLate) : o.onLate?.(late)
+      });
+      if (!wants(sent.relays[url])) return sent;
+      const { [url]: _refused, ...others } = sent.relays;
+      return together(others, handOver(tellLate));
+    };
+  }
+
   // packages/sdk/src/saves.ts
   var SAVE_NEWS = {
     away: "Your account couldn't be reached, so this is the save on this device. It may not be your newest.",
@@ -18540,7 +18782,6 @@ ${e.o.says}`;
   function createSaves(opts = {}) {
     const now = opts.now ?? (() => Date.now());
     const query = opts.query ?? queryRelays;
-    const publish = opts.publish ?? publishEvent;
     const usual = () => opts.relays ?? DEFAULT_RELAYS;
     const signer = () => (typeof opts.signer === "function" ? opts.signer() : opts.signer) ?? null;
     const store2 = (() => {
@@ -18551,6 +18792,7 @@ ${e.o.says}`;
         return null;
       }
     })();
+    const publish = publishWithRoom(signer, opts.publish ?? publishEvent, { ...opts.query ? { query } : {}, usual, storage: store2 });
     const keyFor = (who2, slot) => `nswp:save:${who2 ?? "guest"}:${slot}`;
     const time = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : void 0;
     const readLocal = (who2, slot) => {
@@ -19020,6 +19262,8 @@ ${e.o.says}`;
     sessionsAuth: async () => null,
     sessionsSeal: async () => null,
     sessionsOpen: async () => null,
+    canRelayPublish: false,
+    relayPublish: async () => null,
     score: async () => null,
     achieve: async () => null,
     bagAdd: async () => ({ refused: null }),
@@ -19081,6 +19325,7 @@ ${e.o.says}`;
     let confirming = null;
     let allowInVr = false;
     let filesAtOnce = false;
+    let relayAsThem = false;
     let agentsHere = false;
     const lineHeard = /* @__PURE__ */ new Set();
     const answering = /* @__PURE__ */ new Map();
@@ -19374,6 +19619,7 @@ ${e.o.says}`;
         vr2 = reply.unlocked ? [...reply.vr ?? []] : [];
         allowInVr = reply.allowInVr === true;
         filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
+        relayAsThem = reply.unlocked && reply.guest !== true && reply.supportsRelayPublish === true;
         agentsHere = reply.unlocked && reply.agents === true;
         if (confirming && !vr2.length && !(allowInVr && confirming.what === "allow")) confirming = null;
         const pressed = reply.id ? answering.get(reply.id) : void 0;
@@ -19925,6 +20171,13 @@ ${e.o.says}`;
         if (state !== "unlocked" || !frame2 || !more.includes("messages")) return Promise.resolve(null);
         return askAbout({ t: "reach", id: `m${++n}`, relays: [...relays] }, (reply) => reply.t === "signed" && isReachAsked(reply.event, { pubkey, relays }) ? reply.event : null);
       },
+      get canRelayPublish() {
+        return relayAsThem;
+      },
+      relayPublish(event) {
+        if (state !== "unlocked" || !frame2 || !relayAsThem || event.pubkey !== pubkey) return Promise.resolve(null);
+        return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => reply.t === "relayPublished" ? { ok: reply.ok, ...reply.said ? { said: reply.said } : {}, ...reply.why ? { why: reply.why } : {} } : null, 6e4);
+      },
       sessionsAuth(relay, challenge2) {
         if (state !== "unlocked" || !frame2 || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge2)) return Promise.resolve(null);
         return askAbout({ t: "sessionsAuth", id: `s${++n}`, relay, challenge: challenge2 }, (reply) => reply.t === "signed" && isSessionsAuthAsked(reply.event, { pubkey, relay, challenge: challenge2 }) ? reply.event : null);
@@ -20374,6 +20627,10 @@ ${e.o.says}`;
   function worldSaves() {
     return kept ?? (kept = createSaves({ signer: () => signerNamed() ? worldSigner() : null, onNews: (words2) => savesSay ? savesSay(words2) : void savesNews.push(words2) }));
   }
+  function worldPublish() {
+    return sends ?? (sends = publishWithRoom(() => signerNamed() ? worldSigner() : null));
+  }
+  var sends = null;
   var savesNews = [];
   var savesSay = null;
   var USE_OTHER_MS = 2e4;
@@ -21147,7 +21404,7 @@ ${e.o.says}`;
     let unwatch = null;
     let seeking2 = 0;
     let seekTimer;
-    let paid = false;
+    let paid2 = false;
     let lists2 = null;
     let listState = "none";
     let ownerBlocked = [];
@@ -21248,9 +21505,9 @@ ${e.o.says}`;
         if (!signer || !buyer) return shut(signer ? "signed-out" : "no-signer");
         if (inviteState === "reading" || listState === "reading") return;
         if (!isInvited(buyer)) return shut("not-invited");
-        if (!paid) return set("open", "");
+        if (!paid2) return set("open", "");
       }
-      if (!paid) {
+      if (!paid2) {
         if (lists2 && buyer && listState === "reading") return;
         return set("open", "");
       }
@@ -21372,7 +21629,7 @@ ${e.o.says}`;
       listings = cleanAccess(opts.listings ? [...opts.listings] : access.listings, access.sellers);
       const named2 = file?.worlds?.[access.d]?.access;
       const meant = opts.listings ? opts.listings.length > 0 : Array.isArray(named2) ? named2.length > 0 : named2 !== void 0;
-      paid = meant;
+      paid2 = meant;
       byInvitation = access.byInvitation;
       if ((access.keepers || byInvitation) && access.sellers.length) {
         lists2 = { root: access.keepers, subjects: access.sellers.map((key) => worldSubject(key, access.d)) };
@@ -21413,7 +21670,7 @@ ${e.o.says}`;
         if (inviteState === "unanswered" && !invited.length) return "This world is by invitation, and its owner's list of who is invited couldn't be read just now. It is being asked for again.";
         return "This world is by invitation, and its owner hasn't invited you.";
       }
-      if (byInvitation && (reason === "signed-out" || reason === "no-signer") && !paid) return reason === "signed-out" ? "This world is by invitation. Sign in, so it can see whether you are invited." : "This world is by invitation, and sign-in is done at a sign-in address: this world was given none for you.";
+      if (byInvitation && (reason === "signed-out" || reason === "no-signer") && !paid2) return reason === "signed-out" ? "This world is by invitation. Sign in, so it can see whether you are invited." : "This world is by invitation, and sign-in is done at a sign-in address: this world was given none for you.";
       const list = offerList();
       const firstUnread = [...unread.values()][0];
       const sale = list.length ? `Past here is for people who have bought it: ${list.map((o) => `${o.name}, ${o.words}`).join("; or ")}.` : `Past here is for people who have bought it. ${firstUnread ? unreadWords(firstUnread) : "What it costs is being read."}`;
@@ -21441,7 +21698,7 @@ ${e.o.says}`;
         return offerList();
       },
       get read() {
-        return !paid || offers3.size > 0 || unread.size > 0;
+        return !paid2 || offers3.size > 0 || unread.size > 0;
       },
       get until() {
         return state === "open" && held2 ? held2.expiresAt : null;
@@ -24755,7 +25012,7 @@ ${e.o.says}`;
         changed();
       }, Math.max(0, Math.min(2147e6, (ends - now()) * 1e3 + 50)));
     };
-    const paid = (thing) => {
+    const paid2 = (thing) => {
       if (!open3) return false;
       const note = o.note(thing);
       if (!note) return false;
@@ -24773,9 +25030,9 @@ ${word}`;
       return got;
     };
     return {
-      paid,
+      paid: paid2,
       shows(member, thing) {
-        if (!paid(thing)) return true;
+        if (!paid2(thing)) return true;
         const holder = member.identity;
         if (!holder) return false;
         const at = now();
@@ -66011,8 +66268,8 @@ void main() {
         if (said4 && o.me()) o.tell(said4);
         return;
       }
-      const sends = ask.ask === "send" ? item.sends.find((s) => s.name === ask.name) : void 0;
-      if (ask.ask !== "send" || !sends) return;
+      const sends2 = ask.ask === "send" ? item.sends.find((s) => s.name === ask.name) : void 0;
+      if (ask.ask !== "send" || !sends2) return;
       const r = item.rounds.find((x) => x.of === ask.name);
       const heldLoad = r ? loads.get(r.of) : void 0;
       if (r && heldLoad) {
@@ -66030,8 +66287,8 @@ void main() {
         moment("empty");
         return;
       }
-      const { from, dir } = aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
-      const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(sends.speed ?? ask.speed).toArray(), stick: sends.stick ?? ask.stick };
+      const { from, dir } = aim(sends2.lift ?? ask.lift, sends2.spread ?? ask.spread);
+      const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(sends2.speed ?? ask.speed).toArray(), stick: sends2.stick ?? ask.stick };
       const said3 = buildShot(shot);
       const read6 = said3 ? parseShot(said3) : null;
       if (!said3 || !read6) return;
@@ -67189,16 +67446,16 @@ void main() {
   var SPEECH_FULL = 768;
   var speechLabel = (width) => ({
     paint(canvas, text2) {
-      const FULL = SPEECH_FULL;
+      const FULL2 = SPEECH_FULL;
       const PAD2 = 30;
       const LINE2 = 54;
       const TAIL = 22;
       const g = canvas.getContext("2d");
       const font2 = "500 42px system-ui, sans-serif";
       g.font = font2;
-      const rows = wrapWords(text2, (t) => g.measureText(t).width, FULL - PAD2 * 2, 5);
+      const rows = wrapWords(text2, (t) => g.measureText(t).width, FULL2 - PAD2 * 2, 5);
       const wide = Math.ceil(Math.max(80, ...rows.map((r) => g.measureText(r).width))) + PAD2 * 2;
-      canvas.width = Math.min(FULL, wide);
+      canvas.width = Math.min(FULL2, wide);
       canvas.height = rows.length * LINE2 + PAD2 * 1.4 + TAIL;
       const h = canvas.height - TAIL;
       g.fillStyle = "rgba(246,248,251,0.95)";
@@ -67377,15 +67634,15 @@ void main() {
     let myHat = null;
     let wearTurn = Promise.resolve();
     const told = (item) => {
-      const paid = item ? d.ownPaid?.(item) : null;
-      if (!paid) return item;
-      return paid.proof && d.showsBought?.() !== false ? item : "";
+      const paid2 = item ? d.ownPaid?.(item) : null;
+      if (!paid2) return item;
+      return paid2.proof && d.showsBought?.() !== false ? item : "";
     };
     const sayProofs = () => {
       const proofs = [];
       for (const item of [mine, myHat?.item ?? ""]) {
-        const paid = item ? d.ownPaid?.(item) : null;
-        if (paid?.proof && told(item)) proofs.push(paid.proof);
+        const paid2 = item ? d.ownPaid?.(item) : null;
+        if (paid2?.proof && told(item)) proofs.push(paid2.proof);
       }
       session2?.setProofs(proofs);
     };
@@ -77392,7 +77649,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       overlay: makeOverlay(),
       presses: null
     };
-    const bag = createBag({ me, ...relays?.length ? { relays } : {} });
+    const bag = createBag({ me, publish: worldPublish(), ...relays?.length ? { relays } : {} });
     const selling = SELLING_OPEN ? createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null, me, open: true }) : void 0;
     setEngineSelling(selling ?? null);
     const bagging = addBagControls2(controls2, {
