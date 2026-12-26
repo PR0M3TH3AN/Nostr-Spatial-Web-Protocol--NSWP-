@@ -213,6 +213,7 @@ export class Blockout {
   plantScale=100;
   plantRadius=250;
   forestFringe=25;
+  forestSow?: import("./sown.js").Sow;
   forestMix?: import("./voxel/studio.js").ForestMix;
   get plantBrush(){return this.tool==="plant"&&!this.pickPlant&&!this.selectedPlant;}
   private lastDab?: [number, number];
@@ -503,6 +504,7 @@ export class Blockout {
   onSpawnPreview?: (spawn?:Spawn)=>void;
   private draftPlants?:Plant[];
   private plantGrid?:PlantGrid;
+  singlePlant=false;
   pickPlant=false;
   specimen?:number;
   get selectedPlant(){
@@ -739,8 +741,12 @@ export class Blockout {
       this.plantChanged=true;
       return;
     }
-    if(this.selectedPlant)return;
-    const r=this.plantRadius;
+    if(this.selectedPlant || this.singlePlant&&this.plantChanged)return;
+    if(this.singlePlant && list.filter(p=>p.form).length>=specimenLimit){
+      this.traceError="Eight unique plants already. Rejoin one to its species first.";
+      return;
+    }
+    const r=this.singlePlant?0:this.plantRadius;
     if (this.lastDab && (x-this.lastDab[0])**2+(z-this.lastDab[1])**2 < Math.min(r*.3,350)**2) return;
     this.lastDab=[x,z];
     if(kind==="erase"){
@@ -774,6 +780,10 @@ export class Blockout {
         if(!Number.isFinite(ground)||ground<waterHeight(this.plan,u,v)-30||
           ground/1000+h>ceiling(scale,this.maxHeightM)||!this.clear(u/1000,ground/1000,v/1000,h))continue;
         const plant = {kind,x:u,z:v,...(scale!==100?{scale}:{})};
+        if(this.singlePlant){
+          this.specimen=u*1048576+v;
+          Object.assign(plant,{form:{...this.state.paint?.garden?.[kind],fixed:1}});
+        }
         grid.add(plant);
         list.push(plant);
         left--;
@@ -1654,7 +1664,7 @@ export class Blockout {
     }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
-      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,real:true as const,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
+      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestSow?{sow:structuredClone(this.forestSow)}:{real:true as const,...(this.forestMix?{mix:[...this.forestMix]}:{})})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
       if(this.layer==="pond"&&this.enclosePond)this.draftMark.enclosed=true;
       if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
@@ -2215,6 +2225,7 @@ export class Blockout {
     if(plants){
       if(!this.plantChanged)return this.state;
       if(this.pickPlant)this.pickPlant=false;
+      this.singlePlant=false;
       s.plants=plants;
       return layout(s,this.halfExtent,this.maxHeightM>24);
     }

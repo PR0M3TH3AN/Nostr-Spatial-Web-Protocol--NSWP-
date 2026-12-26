@@ -83,6 +83,9 @@ setTimeout(
   9 * 60 * 1000,
 ).unref();
 
+const fernBench=process.argv.includes("--fern-bench");
+if(fernBench&&(!process.argv.includes("--fern-falls")||!process.argv.includes("--vulkan")||STRESS||process.env.FORGE_BENCH_OUT))
+  throw Error("Use --fern-bench with --fern-falls --vulkan only");
 // Optional local GPU run. Keep the same origin seal and assertions on either backend.
 const graphics = [...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)];
 // Uncapped throughput is a separate diagnostic. Never mix it into the
@@ -94,6 +97,7 @@ if (process.argv.includes("--uncapped-spawn")) {
   graphics.push("--disable-frame-rate-limit");
   console.log("Uncapped desktop throughput only");
 }
+if(fernBench)graphics.push("--disable-frame-rate-limit");
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...graphics] });
 
 // Two independent browser profiles. Only the test signer and the encrypted events are shared.
@@ -3352,6 +3356,187 @@ async function worldTrials() {
     check(variant+" stereo render clean",!stereo.errors.length,stereo.errors.slice(0,3));
     await vr.close();
     }
+    return;
+  }
+  if(process.argv.includes("--fern-falls")){
+    if(fernBench){
+      const {verifyGpu}=await import("../sites/forge/benchmark-gpu.mjs");
+      await verifyGpu(browser);
+      console.log("Fern Falls hardware Vulkan verified, uncapped desktop");
+    }
+    const ctx=await context();
+    // Hold the real worker back to inspect the exact first-load state.
+    let startWorker,held=false;
+    const gate=new Promise(resolve=>{startWorker=resolve;});
+    if(!fernBench)await ctx.route("**/tree-worker.js*",async route=>{
+      held=true;
+      await gate;
+      await route.fallback();
+    });
+    const h=await open(ctx,fernBench?"?recipe=/examples/fern-falls.json":"");
+    const press=id=>h.ev(id=>window.__nswpTest.controls.run(id),id);
+    if(!fernBench){
+      check("My Worlds opens Fern Falls",await press("fg-test-fern"));
+      await h.until(async()=>{const f=await h.forge();return f?.ready && f.root?.startsWith("72962be2") && !f.overview;},45000);
+    }
+    const {page,ev,shot,frames}=h;
+    const map=await ev(()=>window.__forge.recipe());
+    check("Fern Falls opens with all eight editable designs",Object.keys(map.studio?.paint?.garden??{}).length===8,map.format);
+    const plants=(loading=false)=>ev(loading=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      const counts={};
+      scene.traverseVisible(o=>{
+        if(!/^forge-(tree|plant)[A-Z]$/.test(o.name)||!o.count)return;
+        if(!o.material.map || (loading && (o.userData.detail!==0||o.geometry.drawRange.count!==6)))
+          throw Error("Unexpected substitute for "+o.name);
+        if(!!o.userData.treeLoading===loading)counts[o.name]=(counts[o.name]??0)+o.count;
+      });
+      return counts;
+    },loading);
+    await h.until(async()=>Object.keys(await plants(!fernBench)).length>=4,15000);
+    await shot("tree-forest");
+    if(fernBench)await page.getByLabel("Forge workspace").locator('[data-tool="Explore"]').click({timeout:9000});
+    await h.until(async()=>!(await h.forge()).overview,15000);
+    if(!fernBench){
+      try{
+        const cards=await h.until(async()=>Object.keys(await plants(true)).length===8,10000);
+        check("All eight designs use their own pictures during a worker delay",held && cards,await plants(true));
+        await shot("tree-loading");
+      }finally{startWorker();}
+    }
+    const visible=await h.until(async()=>{const p=await plants();return Object.keys(p).length>=8&&p;},50000);
+    check("All canopy and cover models reach the player",!!visible,await plants());
+    await frames(6);
+    await shot("tree-fern");
+    if(fernBench){
+      if(!visible)throw Error("Wait for every design before timing");
+      const {compareFern}=await import("./forge-fern-benchmark.mjs");
+      await compareFern(h,check);
+    }
+    if(!fernBench){
+      const running=()=>ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="my-worlds").items.some(i=>i.id==="fg-fern-test" && i.label==="Stop speed test"));
+      for(const suffix of ["","-off"]){
+        const started=await press("fg-fern-test"+suffix);
+        await frames(5);
+        check("Started LOD "+(suffix?"off":"on")+" in My Worlds",started && await running());
+        await press("fg-fern-test");
+        await frames(3);
+        check("Stop returns to both choices",!(await running()));
+      }
+    }
+    check("Fern Falls WebGL clean",!h.errors.length,h.errors.slice(0,3));
+    await ctx.close();
+    return;
+  }
+  if(process.argv.includes("--tree-gen")){
+    const ctx=await context(),h=await open(ctx),{page,ev,frames,shot}=h;
+    const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
+    const pick=async id=>{await prop.locator('[data-id="fg-plant-'+id+'"]').click({timeout:8000});await frames(3);};
+    const recipe=()=>ev(()=>window.__forge.recipe());
+    const drawn=()=>ev(()=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      return scene.getObjectsByProperty("name","forge-treeA").filter(o=>o.visible&&o.count&&o.material.map)
+        .map(o=>[o.userData.detail,o.count,o.geometry.drawRange.count===6?2:o.geometry.index.count/3]);
+    });
+    await dock.locator('[data-tool="Plant"]').click({timeout:5000});
+    await pick("studio");
+    await shot("tree-library");
+    await pick("result-0");
+    await pick("single");
+    await page.mouse.click(542,360);
+    const loaded=await h.until(async()=>(await drawn()).length,25000);
+    check("Tree Gen grows from the Plant inspector",loaded && (await recipe()).format>=25,await drawn());
+    await shot("tree-first");
+    const first=(await recipe()).studio?.plants;
+    check("Place one opens an independent design",first?.length===1 && first[0].form?.fixed===1,first);
+    await pick("variant");
+    const one=(await recipe()).studio;
+    check("Art direction leaves the shared design untouched",one.plants[0].form.variant===1 && !one.paint.garden.treeA.variant,one.plants[0]);
+    await pick("part");
+    await pick("section-describe");
+    const prompt=prop.locator('[data-id="fg-plant-prompt"]');
+    await prompt.fill("A 12 m English Oak with Silver Birch bark and Japanese Maple leaves, seed 42");
+    await prompt.press("Enter");
+    await pick("suggest");
+    await prop.locator('[data-id="fg-plant-apply"]').waitFor({state:"visible",timeout:18000});
+    await pick("apply");
+    const suggested=(await recipe()).studio.plants[0].form;
+    check("An offline prompt creates a local hybrid without retaining the text",
+      suggested.barkFrom===1&&suggested.leafFrom>1&&suggested.seed===42&&suggested.height===120&&!JSON.stringify(suggested).includes("English"),suggested);
+    await pick("part");
+    await pick("section-surface");
+    await pick("surface-add");
+    await pick("surface-mode");
+    await pick("surface-add");
+    const paint=(await recipe()).studio.plants[0].form.surface?.leaf;
+    check("Leaf paint and layers persist together",paint?.layers.length===1&&paint.strokes.length===1,paint);
+    await pick("part");
+    await pick("section-draw");
+    await pick("sketch-branch");
+    await page.mouse.move(542,360);
+    await page.mouse.down();
+    await page.mouse.move(581,339,{steps:5});
+    await page.mouse.up();
+    await frames(6);
+    const branch=(await recipe()).studio.plants[0].form.sketch?.branches;
+    check("Dragging draws an editable branch",branch?.length===1,branch);
+    await pick("part");
+    await pick("section-files");
+    for(const [button,header] of [["save","{"],["export-glb","glTF"],["export-png","89504e47"]]){
+      const d=page.waitForEvent("download",{timeout:30000});
+      await pick(button);
+      const bytes=readFileSync(await (await d).path());
+      check("Local plant "+button,button==="export-png"?bytes.subarray(0,4).toString("hex")===header:
+        bytes.subarray(0,header.length).toString()===header,bytes.length);
+    }
+    await pick("rejoin");
+    await pick("next-empty");
+    await pick("result-3");
+    await pick("group-forest");
+    await pick("sow");
+    await page.mouse.click(580,390);
+    await frames(8);
+    const wood=(await recipe()).studio?.marks?.at(-1);
+    check("Forest saves both designs as one stroke",wood?.sow?.plants.map(p=>p[0]).join()==="treeA,treeB",wood);
+    await shot("tree-mix");
+    await pick("groves");
+    await pick("wood-0");
+    await page.mouse.click(474,396);
+    await frames(6);
+    const oakwood=(await recipe()).studio;
+    check("Woodland preset adds canopy and cover without changing the first stroke",
+      oakwood.marks.length===2 && oakwood.marks[1].sow?.plants.length===4 &&
+      oakwood.marks[0].sow.plants.length===2 && oakwood.paint.garden.treeB.model===3,oakwood.marks);
+    await page.mouse.move(542,360);
+    await page.mouse.down({button:"right"});
+    await page.mouse.move(567,166,{steps:5});
+    await page.mouse.up({button:"right"});
+    await page.mouse.move(542,360);
+    await page.mouse.wheel(0,-500);
+    await frames(6);
+    await shot("tree-grove");
+    for(const delta of [-600,-600]){await page.mouse.wheel(0,delta);await frames(4);}
+    await shot("tree-close");
+    check("Near view uses the generated mesh",await h.until(async()=>(await drawn()).some(([level])=>level===2),9000),await drawn());
+    let middle=false;
+    for(const delta of [800,650,330,330,410,680]){
+      await page.mouse.wheel(0,delta);await frames(4);
+      if(!middle && (await drawn()).some(([level,,n])=>level===1&&n>2&&n<=1750)){
+        middle=true;
+        await shot("tree-middle");
+        await ev(()=>window.__nswpTest.controls.run("fg-access-middle-plants"));await frames(4);
+        check("Mid-range detail can be disabled",!(await drawn()).some(([level])=>level===1),await drawn());
+        await shot("tree-middle-off");
+        await ev(()=>window.__nswpTest.controls.run("fg-access-middle-plants"));await frames(4);
+        check("Mid-range detail reuses the design",(await drawn()).some(([level])=>level===1),await drawn());
+      }
+    }
+    check("Intermediate view uses a reduced solid",middle,await drawn());
+    check("Distant view uses generated cards",await h.until(async()=>(await drawn()).some(([level,,n])=>!level&&n===2),9000),await drawn());
+    check("Tree Gen WebGL clean",!h.errors.length,h.errors.slice(0,3));
+    await ctx.close();
     return;
   }
   if (process.argv.includes("--finishes")) {

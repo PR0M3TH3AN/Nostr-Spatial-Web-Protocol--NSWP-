@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
 import { holds, namesIn, numberOf, stampOf, type Made } from "../src/lasting-table.js";
 import { MOST_FILES, packVersion, readList, readParts, UnknownForm, type Piece, type Written } from "../src/stream-pack.js";
@@ -139,6 +140,22 @@ function byPlace(r: Recipe, made: Made): Piece[] {
   return [...old.values(), ...now.filter((p) => p.name.startsWith("at/") && !p.name.startsWith("at/strokes/"))];
 }
 const open = async (r: Recipe) => { const names = await Lasting.open(r, undefined, { name: "Robin", kind: "person" }, true, W); return { names, made: names.table(r) }; };
+
+test("Fern Falls, with its Tree Gen plants, designs and mixes, is written and comes back, and so does an edit of one plant", async () => {
+  streamed.open = true;
+  const r = normalize(JSON.parse(readFileSync(new URL("../examples/fern-falls.json", import.meta.url), "utf8")));
+  expect(r.format).toBe(25);
+  const { names, made } = await open(r), first = await writeVersion(r, made, []), files = new Map([[first.hash, first.file]]), get = async (hash: string) => files.get(hash)!;
+  const got = (await readVersion(first.file, get)).recipe;
+  expect(recipeText(got)).toBe(recipeText(r));
+  const s = r.studio!, next = normalize({ ...r, studio: { ...s, plants: s.plants!.map((p, i) => (i ? p : { ...p, scale: 140, form: { ...p.form, yaw: 70 } })) } });
+  expect(recipeText(next)).not.toBe(recipeText(r));
+  const edit = names.change(next, await stampOf(r, made))!;
+  expect(edit).toBeTruthy();
+  const second = await writeVersion(next, names.table(next), [edit], first);
+  files.set(second.hash, second.file);
+  expect(recipeText((await readVersion(second.file, get)).recipe)).toBe(recipeText(next));
+});
 
 test("maps of 320 and 640 m, low and with a mountain: strokes up to their edges are written and come back", { timeout: 60_000 }, async () => {
   streamed.open = true;

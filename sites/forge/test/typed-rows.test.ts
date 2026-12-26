@@ -51,5 +51,5 @@ it("a typed row that asks for a number or a color opens on the keys for it", () 
       expect(row, `${file}: ${row.slice(0, 160)}`).toMatch(new RegExp(`fits: ?"${asks}"`));
     }
   }
-  expect(found).toEqual({ number: 7, color: 9 });
+  expect(found).toEqual({ number: 7, color: 10 });
 });

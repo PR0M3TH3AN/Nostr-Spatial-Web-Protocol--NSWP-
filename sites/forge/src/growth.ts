@@ -1,3 +1,6 @@
+import { readSketch,type TreeSketch } from "./tree-sketch.js";
+import { readSurface,type TreeSurface } from "./tree-surface.js";
+import { controls, treeControls, isSlot, checkSlot } from "./tree-slots.js";
 import { flora, isSpecies } from "./flora.js";
 import type { Plant } from "./voxel/studio.js";
 
@@ -5,6 +8,7 @@ import type { Plant } from "./voxel/studio.js";
 export const oakStyle = (form?: Growth) => form?.style || (form && Object.keys(form).length ? 0 : 3);
 export const oakStyles = ["Classic", "Low-poly", "Painterly", "Realistic"] as const;
 export const growthRanges = {
+  ...controls,
   classic: [0, 1, 0],
   style: [0, 3, 0],
   fixed: [0, 1, 0],
@@ -23,21 +27,36 @@ export const growthRanges = {
   reach: [25, 180, 100],
   bend: [-80, 80, 0],
 } as const;
-export type Growth = Partial<Record<keyof typeof growthRanges, number>>;
+export type Growth = Partial<Record<keyof typeof growthRanges, number>> & { sketch?:TreeSketch; surface?:TreeSurface };
 export type Garden = Partial<Record<Plant["kind"], Growth>>;
 export const specimenLimit = 8;
 export function growth(form: Growth, kind: Plant["kind"] = "oak") {
   if (!form || typeof form !== "object" || Array.isArray(form)) throw Error("Expected a plant design.");
   const out: Growth = {};
   for (const k of Object.keys(form).sort() as (keyof Growth)[]) {
+    if(k==="sketch"){
+      if(!isSlot(kind)||!kind.startsWith("tree"))throw Error("Draw on a Tree Gen tree.");
+      out.sketch=readSketch(form.sketch);
+      continue;
+    }
+    if(k==="surface"){
+      if(!isSlot(kind))throw Error("Choose a Tree Gen plant.");
+      out.surface=readSurface(form.surface);
+      continue;
+    }
     if (!Object.hasOwn(growthRanges, k)) throw Error("Unknown plant control.");
-    if (kind !== "oak" && ["classic", "style", "fixed", "forks", "droop", "crown"].includes(k))
+    if(Object.hasOwn(treeControls,k) && !kind.startsWith("tree"))throw Error("Choose a tree for this control.");
+    if(Object.hasOwn(controls,k) && !isSlot(kind)) throw Error("Tree Gen control on a legacy plant.");
+    if (isSlot(kind) && ["classic","style","forks","droop","crown","root","reach","bend","density","twist"].includes(k))
+      throw Error("Unknown Tree Gen control.");
+    if (kind !== "oak" && !(k==="fixed" && isSlot(kind)) && ["classic", "style", "fixed", "forks", "droop", "crown"].includes(k))
       throw Error("Oak controls require an oak.");
     const [lo, hi, base] = growthRanges[k],
       v = form[k]!;
     if (!Number.isSafeInteger(v) || v < lo || v > hi) throw Error("Invalid plant control.");
     if (v !== base) out[k] = v;
   }
+  checkSlot(kind,out);
   if (out.style && out.classic) throw Error('Choose one oak style.');
   return out;
 }

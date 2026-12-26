@@ -80,7 +80,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    form button{padding-inline:6px}
    input[type=range][data-id^=fg-studio-]{display:block;min-height:16px;margin:0 0 8px;padding:0}
    main button:is([data-id^=fg-fx-tab-],[data-id^=fg-fx-new-]){display:inline-block;vertical-align:middle;width:48%;margin:2px 1%;padding:6px;text-align:center}
-   main button:is([data-id^=fg-plant-group],[data-id^=fg-plant-area],[data-id^=fg-plant-style]){display:inline-block;width:48%;margin:2px 1%;padding:5px 2px;text-align:center;font-size:12px}
+   main button:is([data-id^=fg-plant-group],[data-id^=fg-plant-area],[data-id^=fg-plant-style],[data-id^=fg-plant-section]){display:inline-block;width:48%;margin:2px 1%;padding:5px 2px;text-align:center;font-size:12px}
    main button[data-id^=fg-plant-group]{width:31%}
    main input[type=range]{padding:0;min-height:18px}
    .profile{margin:5px 0 8px}
@@ -346,7 +346,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         if(row.kind==="file"){
           const button=document.createElement("button"),input=document.createElement("input");
           button.textContent=row.label;
-          input.type="file";input.accept="image/png";
+          button.dataset.id=row.id;
+          input.type="file";input.accept=row.id.startsWith("fg-plant-")?".json,application/json":"image/png";
           input.onchange=()=>{if(input.files?.[0])c.run(row.id,undefined,input.files[0])};
           button.onclick=()=>input.click();
           main.append(button);

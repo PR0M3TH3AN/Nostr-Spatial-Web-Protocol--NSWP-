@@ -1,3 +1,4 @@
+import { isSlot } from "../src/tree-slots.js";
 import { it, expect } from "vitest";
 import { Group, Scene, Vector3 } from "three";
 import { collections, encodeKit, decodeKit, original } from "../src/catalog.js";
@@ -102,6 +103,10 @@ it("never duplicates a detached fern, even when the canopy grows again", () => {
 });
 it("keeps generated meshes deterministic, wind ready and bounded", () => {
   for (const kind of species) {
+    if (isSlot(kind)) {
+      expect(() => template(kind, form)).toThrow("Tree Gen designs require their own mesh or picture.");
+      continue;
+    }
     const a = template(kind, form),
       b = template(kind, form);
     expect(a.attributes.position.array).toEqual(b.attributes.position.array);
