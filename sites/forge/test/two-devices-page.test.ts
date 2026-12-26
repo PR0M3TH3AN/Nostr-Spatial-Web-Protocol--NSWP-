@@ -270,6 +270,8 @@ for (const then of ["back", "leave"] as const) test("asked about it, also on the
   old.online();
   expect(await old.until(() => old.label("fg-since-line") === question)).toBe(true);
   expect(old.said.filter((s) => s === question)).toHaveLength(1);
+  // Once on the panel, and its answer is the bright button.
+  expect([old.line(), old.bright()[0], old.bright().filter((b) => b.startsWith("Save"))]).toEqual(["", "Bring it back", []]);
   const page = await open(empty);
   expect(await page.until(() => page.label("fg-since-line") === question)).toBe(true);
   expect(page.all()).toEqual(expect.arrayContaining([question, "Bring it back", "Leave it deleted"]));
@@ -277,6 +279,7 @@ for (const then of ["back", "leave"] as const) test("asked about it, also on the
   expect(page.label("fg-since-line")).toBe("");
   if (then === "back") {
     expect(await page.until(() => page.said.some((s) => /brought it back/.test(s)))).toBe(true);
+    expect([page.label("fg-undone-line"), page.line()]).toEqual([expect.stringMatching(/brought it back/), ""]);
     expect(await now()).toEqual([1, 3]);
   } else {
     await page.until(() => false, 5000);

@@ -2638,7 +2638,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save",
     // The sentence about a world that is gone is a row of its own, on top.
     // While a drawing waits for its account to come back, nothing of that account is told.
-    note: () => shutIn ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && status === downSaid()) ? "" : status) });
+    note: () => shutIn ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && sinceWords(asksBack()!.name)].includes(status)) ? "" : status) });
   actions.push({
     id: "fg-performance", section: "world-settings", label: "Performance monitor",
     hidden: () => !kit.monitor || !f.inXR || f.playing || !!confirm,
@@ -2907,7 +2907,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-save",
     icon: "save",
-    tone: "primary",
+    // Beside a question its answer is the bright one.
+    tone: () => (asksBack() ? "normal" : "primary"),
     hidden: () => main() || nothingHere(),
     label: () => f.stream ? "Save a full copy" :
       f.team?.active && !f.team.hosting
@@ -3331,7 +3332,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-behind-line", kind: "line", label: () => behindWords(few()), hidden: () => main() || !few(), act() {} });
   add({ id: "fg-behind-save", icon: "save", label: () => few() === 1 ? "Save it to your account" : "Save them to your account", hidden: () => main() || !few(), act: () => sendBehind() });
   add({ id: "fg-since-line", kind: "line", hidden: () => !asksBack(), act() {}, label: () => (asksBack() ? sinceWords(asksBack()!.name) : "") });
-  add({ id: "fg-since-back", icon: "folder", label: "Bring it back", hidden: () => !asksBack(), act: bringSaveBack });
+  add({ id: "fg-since-back", icon: "folder", tone: "primary", label: "Bring it back", hidden: () => !asksBack(), act: bringSaveBack });
   add({ id: "fg-since-leave", icon: "close", label: "Leave it deleted", hidden: () => !asksBack(), act() {
     const { world, root } = asksBack()!;
     since(world);

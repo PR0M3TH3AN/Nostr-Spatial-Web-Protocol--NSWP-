@@ -84,6 +84,8 @@ export async function open(start: Recipe, guest = false, offer = false) {
     /** The guest signs in with BitLogin while the page stays open. */
     signIn() { signer.guest = false; for (const f of heardOf) f(); },
     said, warned, f, label, online: () => heard.online!(), root: () => state.root,
+    /** The bright one of the panel's buttons, or several. */
+    bright: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.() && (typeof a.tone === "function" ? a.tone() : a.tone) === "primary").map((a) => label(a.id)),
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),
     press: (id: string, value?: unknown) => actions.find((x) => x.id === id).act(value),
     async draw(recipe: Recipe) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; },
