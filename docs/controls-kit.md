@@ -2497,6 +2497,55 @@ const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "devi
 - A signer has to implement its side. Until the visitor's does, `kept` is
   `"device"`, and nothing else changes for the world.
 
+### Saves too large for a save
+
+`worldSaves()` holds small things. A world people build in, whose saves run
+to many kilobytes, can keep them as files in a folder of its own among the
+visitor's files ([NSWP-10](../protocol/10-identity.md), "A site's own
+folder"). They allow it once, on their sign-in address's page, and from then
+on it saves with no question. No sign-in address offers it yet, so
+`signer.own` is null everywhere for now: write for both.
+
+```ts
+import { worldSigner } from "nswp-sdk/three";
+
+const signer = worldSigner();
+signer.useOwnFiles({ name: "the Forge", saves: "worlds" }); // once, as the page starts: its line stands in the sign-in's Allow
+
+async function saveWorld(pressed: boolean) {
+  const own = signer.own; // null: not here. Save as you do without it
+  if (!own) return saveOldWay();
+  const kept = await own.put({ key: worldId, name: worldName, bytes: pack(), type: "application/gzip", base: openVersion, ask: pressed });
+  if (kept.is === "saved") openVersion = kept.file;
+  else if (kept.is === "refused" && kept.why === "newer") askWhichToKeep(kept.files);
+  else keepOnThisDevice(kept);
+}
+```
+
+- **`ask: true` only from a press.** It opens the sign-in address's window
+  where they haven't allowed it, and goes on with the save after their yes.
+  A save your page makes by itself leaves it out.
+- **`not-allowed` and `unanswered`:** after their own no (`not-allowed`) a
+  save doesn't ask again in this visit, so put a button of your own beside it
+  that calls `own.ask()`. `unanswered` means that the question ended with
+  neither: its window went first, say. Nothing was sent. Don't call it a no:
+  the next press on Save asks again, and a save by itself never does. Say, for
+  example, "Nobody answered BitLogin's question, so this version is only on
+  this device. Press Save to be asked again."
+- **`unknown` is not a no.** The bytes may have arrived. Look for their
+  `sha256` in `await own.list(key)` before you say it wasn't saved.
+- **`newer`:** another device saved since `base`. Nothing was lost and
+  nothing was saved. Ask the person; to go on from here, save with the
+  newest as `base`.
+- **`uses`** names every earlier file a version needs, where you save only
+  what changed. On `missing`, send a whole one. A file whose own version has
+  been cleared stands in no list, so `get` has no hash to hold it to: keep
+  the hash of each part in the file that names it, and check it yourself.
+- **To open the newest,** take `newest` from `own.list(key)`, not the latest
+  `at`: two devices' clocks may differ.
+- **In a headset** the yes can't be given where the browser shows no
+  windows: `why: "in-headset"`, with words to show once. Save as before.
+
 ### Talking with a character
 
 A character's conversation is the world's own data: branching lines, what

@@ -3,6 +3,8 @@ import { ceiling, flora, isLow, realScale, species } from "./flora.js";
 import { rootStride } from "./prepared-roots.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
+import type { Recipe } from "./voxel/recipe.js";
+import { touchedGround } from "./voxel/touched.js";
 import { drawnPond, untangle } from "./voxel/pond.js";
 import { fillPond, pondLevel } from "./pond-water.js";
 import type { RegionMaps } from "./region-stage.js";
@@ -550,18 +552,28 @@ export class Blockout {
   /** The next stroke plants everything afresh. */
   forgetPlants(){this.completeProbes=false;this.plantingDirty=true;}
   private get knowsPlants(){return this.completeProbes && !!this.terrain && !this.plantingDirty && !this.detailsDirty && this.halfExtent>32000;}
-  /** The places near these chunks whose height the plants know, x and z in turn (mm): what a stroke there has to read again. */
-  plantPlaces(keys:string[],span:number):number[]{
-    return this.knowsPlants && this.state.motion?.ground!==false ? [...probesNear(this.plantHeights,keys,span)].flatMap(([key,x,z])=>[x,z]) : [];
+  /**
+   * The places near these chunks whose height the plants know, x and z in turn (mm): what a stroke there has to read again.
+   * `touched`: where the ground can have changed at all (voxel/touched.ts). The others keep the height they have.
+   */
+  plantPlaces(keys:string[],span:number,touched?:Touched):number[]{
+    return this.knowsPlants && this.state.motion?.ground!==false ? [...probesNear(this.plantHeights,keys,span,touched)].flatMap(([key,x,z])=>[x,z]) : [];
   }
+  /**
+   * The world whose ground the plants stand on. Whoever has just refreshed them says so. Everything that refreshes them
+   * forgets it first, so that a landing or arriving land never leaves an older one standing here.
+   */
+  planted?:Recipe;
+  /** Where the ground can differ from the one the plants stand on. Undefined where nobody knows, and then all are read again. */
+  touchedBy(r:Recipe):Touched|undefined{return this.planted&&touchedGround(this.planted,r);}
   /** `read`: heights somebody read beforehand in the new ground. What is missing there is read here. */
-  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>){
+  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched){
     if(!this.knowsPlants)return this.refreshPlants(true,false,keys);
     const pack=this.waterDirty?this.plan?.refreshChannels(this.land??this.state):undefined;
     if(this.waterDirty && !pack)return this.refreshPlants(true,false,keys);
     // A surface edit cannot change a placement decision unless one of
     // its inputs changed. Include rejected candidates, pad and root probes.
-    const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain!,read);
+    const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain!,read,touched);
     const keep=(!this.waterDirty && !changed.size) || this.canLift(changed);
     if(keep)pack?.();
     if(keep && changed.size)this.planting.lift(changed);
@@ -613,6 +625,7 @@ export class Blockout {
     };
   }
   refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps,stroke?:"resettle"|"retain"){
+    this.planted=undefined;
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
     if(detailsOnly && !this.detailsDirty)return;
     this.plantingDirty=false;
@@ -2236,7 +2249,8 @@ export const probeLimit=2*(5*largeLimits.trees+largeLimits.grass);
 
 // Dirty voxel keys use signed chunk coordinates. Check neighbouring
 // columns too for boundary interpolation and probes at the outer edge.
-function* probesNear(heights:ReadonlyMap<number,number>,keys:string[],span:number):Generator<[key:number,x:number,z:number,height:number]>{
+type Touched=(x:number,z:number)=>boolean;
+function* probesNear(heights:ReadonlyMap<number,number>,keys:string[],span:number,touched?:Touched):Generator<[key:number,x:number,z:number,height:number]>{
   const columns=new Set<number>();
   for(const key of keys){
     const {cx,cz}=parseKey(key);
@@ -2244,12 +2258,12 @@ function* probesNear(heights:ReadonlyMap<number,number>,keys:string[],span:numbe
   }
   for(const [key,height] of heights){
     const x=Math.round(key/1048576),z=key-x*1048576;
-    if(columns.has(Math.floor(x/span)*1048576+Math.floor(z/span)))yield [key,x,z,height];
+    if(columns.has(Math.floor(x/span)*1048576+Math.floor(z/span)) && (!touched || touched(x,z)))yield [key,x,z,height];
   }
 }
-function refreshGroundProbes(heights:Map<number,number>,keys:string[],span:number,sample:Ground,read?:ReadonlyMap<number,number>){
+function refreshGroundProbes(heights:Map<number,number>,keys:string[],span:number,sample:Ground,read?:ReadonlyMap<number,number>,touched?:Touched){
   const changed=new Map<number,number>();
-  for(const [key,x,z,height] of probesNear(heights,keys,span)){
+  for(const [key,x,z,height] of probesNear(heights,keys,span,touched)){
     const next=read?.get(key)??sample(x,z)??0;
     if(!Object.is(next,height)){changed.set(key,next);heights.set(key,next);}
   }

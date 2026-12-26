@@ -5,6 +5,9 @@
   world with a video feed algo in 3D and a large theater? Would we need
   to refactor bitvid to do this from its main domain so it serves the 2D
   site and this 3D world in the same domain?"
+- **Asked again:** 2026-12-26, by the owner: "just wondering, could bitvid also be a bitportal world where we can see and play videos
+  with other users all synced together in the room watching the same video? On a large screen or something?" Answered yes, with the
+  approach below. First step: one theater, one video, two people in step, tried on the Quest. After terrain and streamed saves.
 - **Who:** nobody yet. BitVid's own repo and session when it is taken up;
   the NSWP builder for what the kit lacks (video on a screen, a hall of
   posters, playback kept in step).

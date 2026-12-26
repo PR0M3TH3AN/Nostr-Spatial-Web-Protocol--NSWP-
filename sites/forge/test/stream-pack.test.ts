@@ -119,8 +119,10 @@ test("a world as parts and back: the same world, with its names, and a small cha
 /** Many hands' strokes: over each other, of every kind, large and small, on hills. */
 const sculpted = (n: number, from: Recipe = normalize(newRecipe(3))): Recipe => {
   const profile = { curve: "round" as const, core: 35, height: 900, noise: 30, scale: 4000 };
+  // All over the map, whatever its size, and up to its edges.
+  const far = from.boundsMm[3] / 32000;
   return normalize({ ...from, edits: Array.from({ length: n }, (_, i): Stroke => {
-    const x = ((i * 7919) % 90 - 45) * 1000, z = ((i * 104729) % 90 - 45) * 1000, radiusMm = [2000, 5000, 9000, 17000][i % 4]!, pointsMm: Stroke["pointsMm"] = [[x, 5000, z], [x + 4000, 5200, z + 1500], [x + 7000, 5100, z + 5000]];
+    const x = Math.round(((i * 7919) % 58 - 32) * 1000 * far), z = Math.round(((i * 104729) % 59 - 32) * 1000 * far), radiusMm = [2000, 5000, 9000, 17000][i % 4]!, pointsMm: Stroke["pointsMm"] = [[x, 5000, z], [x + 4000, 5200, z + 1500], [x + 6000, 5100, z + 5000]];
     return { id: i + 1, op: (["add", "dig", "smooth", "add"] as const)[i % 4]!, radiusMm, pointsMm, profile, ...(i % 4 === 2 ? { strength: 2 } : {}) };
   }) });
 };
@@ -137,6 +139,24 @@ function byPlace(r: Recipe, made: Made): Piece[] {
   return [...old.values(), ...now.filter((p) => p.name.startsWith("at/") && !p.name.startsWith("at/strokes/"))];
 }
 const open = async (r: Recipe) => { const names = await Lasting.open(r, undefined, { name: "Robin", kind: "person" }, true, W); return { names, made: names.table(r) }; };
+
+test("maps of 320 and 640 m, low and with a mountain: strokes up to their edges are written and come back", { timeout: 60_000 }, async () => {
+  streamed.open = true;
+  const mountain: Stroke = { id: 1, op: "add", radiusMm: 32000, pointsMm: [[-12000, 6000, 0], [12000, 6000, 4000]], profile: { curve: "round", core: 35, height: 20000, noise: 0, scale: 8000, pitchMm: 1000 } };
+  for (const side of [320, 640] as const) for (const tall of [false, true]) {
+    const low = sculpted(90, normalize(newRecipe(3, side))), r = tall ? normalize({ ...low, edits: [mountain, ...low.edits.map((e) => ({ ...e, id: e.id + 1 }))] }) : low;
+    expect(Math.min(...r.edits.flatMap((e) => e.pointsMm.map((p) => p[0])))).toBeLessThan(-side * 400);
+    expect(r.boundsMm[4] > 24000).toBe(tall);
+    const { names, made } = await open(r), first = await writeVersion(r, made, []), got = (await readVersion(first.file, async () => first.file)).recipe;
+    expect(recipeText(got)).toBe(recipeText(r));
+    // And one more, at the edge, as an edit and in the next version.
+    const next = normalize({ ...r, edits: [...r.edits, { ...r.edits.at(-1)!, id: r.edits.at(-1)!.id + 1, pointsMm: [[side * 500, 5000, -side * 500]] }] }), edit = names.change(next, await stampOf(r, made))!;
+    expect(edit).toBeTruthy();
+    const second = await writeVersion(next, names.table(next), [edit], first);
+    const files = new Map([[first.hash, first.file], [second.hash, second.file]]);
+    expect(recipeText((await readVersion(second.file, async (hash) => files.get(hash)!)).recipe)).toBe(recipeText(next));
+  }
+});
 
 test("strokes in the order they were made: the same world and the same ground, to the last bit", { timeout: 60_000 }, async () => {
   streamed.open = true;

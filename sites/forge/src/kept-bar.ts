@@ -1,5 +1,5 @@
 import { whole } from "./day-names.js";
-import { PRESSES, type Press, type Said, type Where } from "./standing.js";
+import { PRESSES, quick, SAVING, type Press, type Said, type Where } from "./standing.js";
 
 /** What My Worlds knows of the world on screen, for the bar, a phone and the wrist (standing.ts has the words). */
 export interface Keeping {
@@ -19,14 +19,17 @@ export interface Keeping {
 
 const line = (d: string) => '<svg viewBox="0 0 18 16" width="18" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
 const CLOUD = '<path d="M5.6 12.6a3.2 3.2 0 0 1-.4-6.3A4.4 4.4 0 0 1 13.6 7a2.9 2.9 0 0 1-.3 5.6"/>';
-/** A screen: only here. A cloud with an arrow: on its way. A cloud with a tick: in the account. */
+const SCREEN = line('<rect x="2.5" y="2.5" width="13" height="8.6" rx="1.3"/><path d="M6.2 13.6h5.6"/>');
+/** A screen: only here. A cloud with an arrow: on its way. A cloud with a tick: in the account. A mark in a circle: something to look at. */
 export const SIGNS: Record<Where, string> = {
-  here: line('<rect x="2.5" y="2.5" width="13" height="8.6" rx="1.3"/><path d="M6.2 13.6h5.6"/>'),
+  here: SCREEN,
+  changed: SCREEN,
+  look: line('<circle cx="9" cy="8" r="6"/><path d="M9 4.9v3.7M9 11v.1"/>'),
   going: line(CLOUD + '<path d="M9.4 14V8.6M7.3 10.6l2.1-2 2.1 2"/>'),
   there: line(CLOUD + '<path d="M7 11l1.9 1.9 3.3-3.7"/>'),
 };
 export const placeColors = `
-    [data-where=here] .place{color:#f3bd62}[data-where=there] .place{color:#93d6a1}[data-where=going] .place{color:#dcdcdc}
+    [data-where=here] .place{color:#f3bd62}[data-where=there] .place{color:#93d6a1}[data-where=going] .place,[data-where=changed] .place,[data-where=look] .place{color:#e6e6e6}
     .place svg{flex:none;vertical-align:-3px;margin-right:5px}
     .part{height:5px;border-radius:3px;background:#5c5c5c;overflow:hidden}.part i{display:block;height:100%;width:0;background:#f0f0f0;transition:width .35s ease-out}`;
 /** The bar of a save. It says how far it is to somebody who can't see it, too. */
@@ -45,14 +48,16 @@ export const PAUSE_MS = 2500;
 export const keptStyle = (wide: string) => `${placeColors}
     .where{box-sizing:border-box;overflow:hidden}.where[hidden]{display:none}
     .where .in{display:flex;align-items:center;gap:6px}
-    .kept{flex:1;min-width:0;justify-content:flex-start;text-align:left;gap:10px;font-size:13px;font-weight:500;color:var(--muted);background:none;height:auto}
+    .kept{flex:1;min-width:0;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;white-space:normal;text-align:left;gap:10px;font-size:13px;font-weight:500;color:var(--muted);background:none;height:auto}
     .kept canvas{flex:none;width:38px;height:38px;border-radius:7px}.kept canvas[hidden]{display:none}
     .kept .t{min-width:0;display:block}
     .kept b{display:block;color:var(--ink);font-size:15px;line-height:1.25;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .kept span.place{display:block;min-width:0;line-height:1.35}
-    .where .now{flex:none;margin-right:8px;background:#eee;color:#181818;font-weight:650;font-size:13px;padding:0 13px;min-height:32px;border-radius:7px}
+    .kept small{display:block;font-size:12px;line-height:1.35;opacity:.72}
+    .where .now{flex:none;white-space:nowrap;margin-right:8px;background:#eee;color:#181818;font-weight:650;font-size:13px;padding:0 13px;min-height:32px;border-radius:7px}
     .where .now:hover{background:#fff;color:#181818}
-    .where>.part{margin:0 11px 10px}
+    .where>.part{margin:5px 12px 11px}
+    @media(hover:none){.kept:hover{background:none;border-color:transparent}}
     .where .also{margin:0;padding:6px 11px 9px;border-top:1px solid var(--line);font-size:12px;line-height:1.35;color:var(--ink)}
     .where .also .part{margin-top:5px}.where [hidden]{display:none}
     .kept[data-warn] .place,.said[data-warn] p{color:#ff9d8f}
@@ -90,7 +95,7 @@ export const keptStyle = (wide: string) => `${placeColors}
 /** The name and its state in the bar, and the small card a press on it opens. */
 export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, say: (words: string) => void) {
   const box = document.createElement("div"), inner = document.createElement("div"), bar = document.createElement("button"), words = document.createElement("span"), name = document.createElement("b"), line = document.createElement("span"),
-    sight = document.createElement("canvas"), now = document.createElement("button"), part = partBar("Saving to your account"), also = document.createElement("div"), other = document.createElement("span"), its = partBar("Saving another world"),
+    sight = document.createElement("canvas"), now = document.createElement("button"), part = partBar(SAVING), also = document.createElement("div"), other = document.createElement("span"), its = partBar("Saving another world"), since = document.createElement("small"),
     card = document.createElement("section"), more = document.createElement("p"), two = document.createElement("div"), presses = document.createElement("div");
   bar.type = now.type = "button";
   box.className = "where";
@@ -99,15 +104,20 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   words.className = "t";
   line.className = "place";
   now.className = "now";
-  now.textContent = "Save";
-  now.onclick = () => { now.blur(); keeping()?.press("save"); };
+  now.onclick = () => {
+    now.blur();
+    const p = said?.presses[0];
+    // Both versions stand in the card, and stay there until one is chosen.
+    if (p === "see-other") { look(); return open(true); }
+    if (p) keeping()?.press(p);
+  };
   also.className = "also";
   also.setAttribute("role", "status");
   also.append(other, its.el);
   sight.width = sight.height = 96;
   sight.setAttribute("aria-hidden", "true");
-  box.hidden = card.hidden = sight.hidden = now.hidden = also.hidden = part.el.hidden = true;
-  words.append(name, line);
+  box.hidden = card.hidden = since.hidden = sight.hidden = now.hidden = also.hidden = part.el.hidden = true;
+  words.append(name, line, since);
   bar.append(sight, words);
   inner.append(bar, now);
   box.append(inner, part.el, also);
@@ -140,7 +150,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     });
   };
   /** The card has the same press, with what it is for. Never two of them. */
-  const besides = () => { now.hidden = !card.hidden || said?.where !== "here" || !said.presses.includes("save"); };
+  const besides = () => { now.textContent = quick(said) ?? ""; now.hidden = !card.hidden || !now.textContent; };
   const open = (on: boolean) => {
     card.hidden = !on || !said?.more;
     bar.setAttribute("aria-expanded", String(!card.hidden));
@@ -163,12 +173,12 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   let seenPicture: HTMLCanvasElement | null = null, seenAt = 0;
   /** What moves by itself: no button is made anew for it, or a press on one would be lost. */
   const move = () => {
-    const at = performance.now(), picture = said?.where ? keeping()?.picture() ?? null : null;
+    const at = performance.now(), picture = said?.line ? keeping()?.picture() ?? null : null;
     part.el.hidden = said?.part === undefined;
     if (said?.part !== undefined) part.set(said.part);
     also.hidden = !said?.also;
     if (said?.also) {
-      const says = whole(said.also.name) + " is saving to your account";
+      const says = "Saving " + whole(said.also.name) + " to your account";
       if (other.textContent !== says) { other.textContent = says; its.el.setAttribute("aria-label", says); }
       its.set(said.also.part);
     }
@@ -197,6 +207,8 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     name.textContent = whole(said.name);
     line.innerHTML = said.where ? SIGNS[said.where] : "";
     line.append(said.line);
+    since.textContent = said.since ?? "";
+    since.hidden = !said.since;
     if (said.where) box.dataset.where = said.where; else delete box.dataset.where;
     besides();
     more.textContent = said.more;
