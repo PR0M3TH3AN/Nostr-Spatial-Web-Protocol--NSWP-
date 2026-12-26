@@ -11,7 +11,9 @@
 //   0. Before anything is cut: our worlds' page against the template's, as fetched (`npm run template:parity`); and
 //      BitPortal's own list of the kit's entries (its scripts/sdk-entries.mjs, `sdkEntries`) against the kit's
 //      `exports`, both as fetched, so a new entry stops the release here, where stopping costs nothing, and not at
-//      BitPortal's vendor step after NSWP's version is merged (kit 0.112.0, `nswp-sdk/keep-open`).
+//      BitPortal's vendor step after NSWP's version is merged (kit 0.112.0, `nswp-sdk/keep-open`). Then BitPortal's
+//      own check of the menu's rows (its test/exact-press.test.ts), run in its worktree with this kit vendored as it
+//      stands on main, so a row BitPortal hasn't decided on stops here too (kit 0.184.0, `bag-check-again`).
 //   1. NSWP: the version pull request as fleet rule 11 says (the `## Next` heading gets the number under it,
 //      KIT_VERSION, `npm run build`, the engine script rebuilt), the kit's plugin cut for it (what changed in it said
 //      under the heading, its version and "Cut for kit <number>" stamped: docs/plans/kit-plugin-cut.md), the full gate,
@@ -56,11 +58,11 @@ const stop = (words) => {
 };
 const say = (words) => console.log(words);
 const show = (cmd, argv, cwd) => `${cmd} ${argv.join(" ")}   (in ${cwd})`;
-/** Run a command, its output shown as it comes. Anything but exit 0 stops everything. */
-const run = (cmd, argv, cwd) => {
+/** Run a command, its output shown as it comes, with `env` added to what it is given. Anything but exit 0 stops everything. */
+const run = (cmd, argv, cwd, env = {}) => {
   say(`  $ ${show(cmd, argv, cwd)}`);
   try {
-    execFileSync(cmd, argv, { cwd, stdio: "inherit" });
+    execFileSync(cmd, argv, { cwd, stdio: "inherit", env: { ...process.env, ...env } });
   } catch (e) {
     stop(`"${cmd} ${argv.join(" ")}" didn't exit 0 (${e.status ?? e.code ?? "it couldn't be run"}), in ${cwd}`);
   }
@@ -254,11 +256,27 @@ async function main() {
     rmSync(work, { recursive: true, force: true });
   };
   try {
-    // ---------------------------------------------------------------- 1. NSWP: the version pull request
-    say("1. NSWP: the version");
+    // ---------------------------------------------------------------- 0. BitPortal's check of the menu's rows
+    // Its own test on its own copy, with the kit as main has it now: the same vendor step and the same rule as in 3.
+    say("0. BitPortal: does it know every row of the kit's menu?");
     const cut = join(work, "nswp-version");
     worktree(nswp, cut);
     run("npm", ["ci"], cut);
+    run("npm", ["run", "build", "-w", "@nswp/core"], cut);
+    const p = join(work, "bitportal");
+    worktree(portal, p);
+    run("npm", ["ci"], p);
+    run("npm", ["run", "vendor", "--", "--only", "nswp"], p, { NSWP_CHECKOUT: cut });
+    try {
+      // The one file by itself: BitPortal's `npm test` ends with a look at its built page, and nothing is built here.
+      run("npm", ["exec", "--", "vitest", "run", "test/exact-press.test.ts"], p);
+    } catch (e) {
+      stop(`${e.message}.\n  BitPortal's check of the menu's rows is above. A row it doesn't know is decided in BitPortal first: named in src/shared/exact-press.ts where a press just beside it may set it off, else in test/exact-press.test.ts. Nothing was cut`);
+    }
+    say("  ✔  BitPortal has decided on every row of the kit's menu (its test/exact-press.test.ts)");
+
+    // ---------------------------------------------------------------- 1. NSWP: the version pull request
+    say("\n1. NSWP: the version");
     cutVersion(cut, number);
     say(`  ✔  CHANGELOG.md and KIT_VERSION say ${number}`);
     // The kit's plugin, cut for this kit: what changed in it since the last kit (from the commit that made it), said
@@ -300,11 +318,9 @@ async function main() {
 
     // ---------------------------------------------------------------- 3. BitPortal
     say("\n3. BitPortal: the kit vendored");
-    const p = join(work, "bitportal");
-    if (dry) say(`  would, on a branch ${branch} from BitPortal's main, run: npm ci, npm run vendor -- --only nswp, npm run gate; commit "Kit ${number} vendored (${from})"; push, open the pull request, and merge it the same way`);
+    if (dry) say(`  would, on a branch ${branch} from BitPortal's main, run: npm run vendor -- --only nswp, npm run gate; commit "Kit ${number} vendored (${from})"; push, open the pull request, and merge it the same way`);
     else {
-      worktree(portal, p);
-      run("npm", ["ci"], p);
+      // In its worktree of step 0: vendored again, now from the merge.
       run("npm", ["run", "vendor", "--", "--only", "nswp"], p);
       run("npm", ["run", "gate"], p);
       run("git", ["add", "-A"], p);
