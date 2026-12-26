@@ -8,7 +8,7 @@
 //   press     from the press to the first ground on screen       begin     what the press itself takes the page
 // And letting go, on a low map (no broad stroke: its hills are solid pieces) as on a tall one, 500 strokes: a long line, a short one, each twice, seen from close by.
 //   made again    pieces and helper time between letting go and the finished ground: what is kept from the preview isn't in it
-//   all quiet     from letting go until the page has nothing left to do, so work that only moved behind the ground still shows
+//   all quiet     from letting go until the page has nothing left to do but the lighter copies for a distance, which are told by themselves
 //   page/helpers  what one preview waits for: the page (sending, putting it in the scene, the picture), or the helpers
 // It says what it stands on, or stops: a graphics card, pictures at a steady pace before anything is drawn, and the ground under the
 // brush as fine as the page shows it to somebody whose brush is there. SEE=close (as one works) or map (the whole map in view).
@@ -90,8 +90,11 @@ try {
     const card = await ev(() => { const gl = window.__forge.theForge().renderer.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); });
     if (/swiftshader|llvmpipe|software/i.test(card)) throw Error("No graphics card: " + card + ". Every picture would be the processor's, and hide the rest.");
     const pace = await ev(() => new Promise((done) => { window.__pics.length = 0; setTimeout(() => { const g = window.__pics.slice(1).map((p, i) => p - window.__pics[i]).sort((a, b) => a - b); done([g[g.length >> 1], g.at(-1)]); }, 2000); }));
-    console.log(`  (${count} strokes, ${land ?? "tall"}: ${card.slice(0, 70)}; before anything is drawn a picture each ${pace[0].toFixed(1)} ms, longest ${Math.round(pace[1])})`);
-    check(count + " strokes: pictures at a steady pace before anything is drawn", pace[0] <= 20, pace[0]);
+    // What every figure below stands on. Told each time a map opens, and kept in the JSON as part "stands on".
+    console.log(`  card: ${card.slice(0, 90)} | still picture: ${pace[0].toFixed(1)} ms, longest ${Math.round(pace[1])} | ${count} strokes, ${land ?? "tall"} map`);
+    rows.push({ part: "stands on", count, land: land ?? "tall", card, stillMs: pace[0], stillLongestMs: pace[1] });
+    keep();
+    if (!(pace[0] <= 20)) throw Error(`A still picture takes ${pace[0].toFixed(1)} ms. Nothing drawn at that pace can be judged.`);
     /** Shows a place from there, and waits for the ground the page would show under a brush of this size. Says how fine it is. */
     const look = async (x, z, radius, scale) => {
       await ev(([x, z, radius, scale]) => {
@@ -168,10 +171,12 @@ try {
         const share = (list) => ["wait", "post", "helpers", "put", "picture"].map((k) => mid(list.map((v) => v[k])) ?? "-").join(" / ");
         const quiet = await until(() => ev(() => { const f = window.__forge.theForge(); if (f.ready && !f.pending && !window.__forge.adaptive().busy) { const t = window.__quiet ??= performance.now(); return performance.now() - t > 400 ? t : null; } window.__quiet = undefined; return null; }), 60000);
         await ev(() => { window.__quiet = undefined; });
-        const row = { part, land, shares, landed: got.landed - end.released, quiet: quiet ? quiet - end.released : null, steps: { queue: end.started - end.released, prepare: end.prepared - end.started, helpers: end.meshed - end.prepared, put: end.drawn - end.meshed, picture: end.shown - end.drawn }, again: end.patches, againMs: end.workMs, count, tool, radius, pass, press: one ? one.shown - drew.pressed : null, begin: drew.begin, step: drew.step, behind, finished: end.shown - end.released, still: Math.max(...gaps), early: drew.early, pieces: shown.map((b) => b.patches) };
+        // A build that keeps what the hand has drawn makes the lighter copies for a distance after a pause of its own.
+        const copies = await until(() => ev(() => { const f = window.__forge.theForge(); return f.heavy?.size || f.lightening ? null : performance.now(); }), 60000);
+        const row = { part, land, shares, landed: got.landed - end.released, quiet: quiet ? quiet - end.released : null, copies: copies ? copies - end.released : null, kept: end.kept ?? 0, steps: { queue: end.started - end.released, prepare: end.prepared - end.started, helpers: end.meshed - end.prepared, put: end.drawn - end.meshed, picture: end.shown - end.drawn }, again: end.patches, againMs: end.workMs, count, tool, radius, pass, press: one ? one.shown - drew.pressed : null, begin: drew.begin, step: drew.step, behind, finished: end.shown - end.released, still: Math.max(...gaps), early: drew.early, pieces: shown.map((b) => b.patches) };
         rows.push(row);
         console.log(`  ${what}: press ${one ? Math.round(row.press) : "nothing shown"} (${one?.patches ?? 0} pieces, begin ${Math.round(drew.begin)}, helpers ${one ? Math.round(one.answered - one.sent) : "-"}, slowest piece ${one ? Math.round(one.slowestMs) : "-"}) | behind the hand after that ${mid(later.map((b) => b.shown - b.asked))}, longest ${most(later.map((b) => b.shown - b.asked))} (slowest piece ${most(later.map((b) => b.slowestMs))}, a batch waits on the hand's side ${most(later.map((b) => b.sent - b.asked))}) | finished ${Math.round(row.finished)} | still ${Math.round(row.still)} | one step at most ${Math.round(drew.step)}${drew.early ? " | STOPPED EARLY" : ""}`);
-        console.log(`      one preview (wait / sending / helpers / into the scene / picture): first ${share(shares.slice(0, 1))}, then ${share(shares.slice(1))} | letting go: finished ${Math.round(row.finished)} (queue ${Math.round(row.steps.queue)}, prepare ${Math.round(row.steps.prepare)}, helpers ${Math.round(row.steps.helpers)}, page ${Math.round(row.steps.put)}, picture ${Math.round(row.steps.picture)}), made again ${row.again} pieces, ${Math.round(row.againMs)} ms of helpers; in the world after ${Math.round(row.landed)}, all quiet after ${row.quiet === null ? "more than a minute" : Math.round(row.quiet)}`);
+        console.log(`      one preview (wait / sending / helpers / into the scene / picture): first ${share(shares.slice(0, 1))}, then ${share(shares.slice(1))} | letting go: finished ${Math.round(row.finished)} (queue ${Math.round(row.steps.queue)}, prepare ${Math.round(row.steps.prepare)}, helpers ${Math.round(row.steps.helpers)}, page ${Math.round(row.steps.put)}, picture ${Math.round(row.steps.picture)}), kept ${row.kept} pieces, made again ${row.again}, ${Math.round(row.againMs)} ms of helpers; in the world after ${Math.round(row.landed)}, all quiet after ${row.quiet === null ? "more than a minute" : Math.round(row.quiet)}, lighter copies there after ${row.copies === null ? "more than a minute" : "at most " + Math.round(row.copies)}`);
         await settle(); undone = await undo(before); await page.waitForTimeout(300);
       }
       check(`${land} · ${count} · ${tool}: no page errors`, !errors.length, errors.join(" ; ")); await ctx.close(); keep();
