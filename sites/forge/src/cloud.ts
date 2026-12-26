@@ -41,7 +41,7 @@ import type { WorldSigner } from "nswp-sdk/three";
 import { Missing, TakenDown, takenDown, within } from "./taken-down.js";
 import { askOwn, relaysOf, sendWell } from "../../../packages/sdk/src/relay-book.js";
 import { publishWithRoom, savesOwed } from "../../../packages/sdk/src/relay-room.js";
-import { copy, inTwoPlaces, onlyOnce, type Piece, type Refusals, type Rests } from "./copies.js";
+import { copy, inTwoPlaces, onlyOnce, type Piece, type Refusals, Rests } from "./copies.js";
 import {
   beginning,
   id,
@@ -188,7 +188,7 @@ export class Cloud {
     return this.lacks === "today" && ![...this.missed.values()].includes("today");
   }
   /** The records this save is made of, and which relays said they took each. None for one that was sent on an earlier visit. */
-  private took = new Map<string, { address: string; at: Set<string> }>();
+  private took = new Map<string, { address: string; at: Set<string>; before?: boolean }>();
   /** Those records of the last save that aren't known to be in two places. Nothing: it was there already, and nothing new is known. */
   thin: Piece[] | undefined;
   /** What relays refuse with is noted here. */
@@ -222,6 +222,19 @@ export class Cloud {
       this.check();
     }
     return thin;
+  }
+  /**
+   * The records of a version for BitRelay: the parts, then its own, which names them, so that a version there is never without its
+   * parts. `newest`: the world's record after that, if it names this version. Nothing: it can't be told now.
+   */
+  async records(r: Entry, newest: boolean): Promise<string[] | undefined> {
+    const relays = await this.whereto(), e = (await onlyOnce([r.event!], { owner: this.owner, relays, query: this.query, rest: new Rests() })).found.get(r.event!);
+    this.check();
+    if (!e) return;
+    const ids: unknown = JSON.parse((await this.opened(e)).data).ids;
+    if (!Array.isArray(ids) || !ids.every(isHex64) || ids.length >= READ_PARTS) return;
+    const tip = newest ? (await this.standing(relays, [await this.address(slot(r.world))])).at(await this.address(slot(r.world))) : undefined;
+    return [...ids, r.event!, ...(tip && JSON.parse((await this.opened(tip)).data).event === r.event ? [tip.id] : [])];
   }
   /** Every record of a version in the account. */
   private async piecesOf(event: string): Promise<Piece[]> {
@@ -946,7 +959,7 @@ export class Cloud {
   private async there(event: string, name: string, data: string) {
     const e = (await this.read({ ids: [event] }))[0];
     if (!e || (await this.opened(e, name)).data !== data) return false;
-    if (!this.took.has(event)) this.took.set(event, { address: getTagValue(e, "d")!, at: new Set() });
+    if (!this.took.has(event)) this.took.set(event, { address: getTagValue(e, "d")!, at: new Set(), before: true });
     return true;
   }
   /**
@@ -1126,8 +1139,8 @@ export class Cloud {
     // Sent on an earlier visit: then nobody here heard who took it, and it is looked at like one that is missing.
     const made: Piece[] = listOnly ? await this.piecesOf(event).catch(() => []) : parted.flatMap((id) => (id && this.took.has(id) ? [[id, this.took.get(id)!.address] as Piece] : []));
     const thin = () => [...made, ...(tipId ? [[tipId, address] as Piece] : [])].filter(([id]) => !inTwoPlaces(this.took.get(id)?.at ?? []));
-    // The second yes often comes a moment after the first: nobody has to read of it.
-    for (let n = 0; n < 10 && !listOnly && thin().length && this.lateYes; n++) await new Promise((done) => setTimeout(done, this.lateYes / 10));
+    // The second yes often comes a moment after the first: nobody has to read of it. What went out on an earlier visit gets none any more.
+    for (let n = 0; n < 10 && !listOnly && thin().some(([id]) => !this.took.get(id)?.before) && this.lateYes; n++) await new Promise((done) => setTimeout(done, this.lateYes / 10));
     this.check();
     this.thin = thin();
     // Older ones go by themselves once the owner has agreed, a few at a time: it takes a signature. Only now that the new one is there.

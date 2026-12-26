@@ -36,8 +36,9 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Beside, type Look, Cloud, account, eventRef, headRef, inspectPost, openPost, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
-import { savesOwed } from "../../../packages/sdk/src/relay-room.js";
+import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.js";
 import { Caretaker } from "./copies.js";
+import { Handing } from "./handing.js";
 import { type Lacking, Late, Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
@@ -616,8 +617,18 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       free: () => signed() && !busy && !sending, quiet: () => listed && quiet(), slow: () => f.inXR,
     });
   }
+  /** Hands saves from before to the person's own room at BitRelay, by itself: see handing.ts. One for each account. */
+  let hands: Handing | undefined;
+  function handsOn(): Handing | undefined {
+    if (!who) return;
+    return hands ??= new Handing(near, localPrefix(who), {
+      rows: () => living(rows, marks).filter((r) => r.event && r.address), older: () => older, records: (r, newest) => connect().records(r, newest),
+      account: async () => { const cloud = connect(); return living(await cloud.index(), cloud.marks); }, hand: (ids, o) => handOverSaves(signer, ids, o),
+      quiet: () => signed() && !busy && !sending && listed && quiet(), can: () => !!signer.canRelayPublish && !isFull(),
+    });
+  }
   /** A test world's page measures: nothing goes on behind it. */
-  const takeCare = (saved = false) => { if (!isTestMap(f.performanceSample?.test)) caring()?.start(saved); };
+  const takeCare = (saved = false) => { if (!isTestMap(f.performanceSample?.test)) caring()?.start(saved), handsOn()?.start(); };
   const makers = new Map<string, string>();
   /** Somebody else's world on screen, as they made it: who that is, by their own profile. */
   function theirWorld(): { name: string; maker?: string } | undefined {
@@ -1142,7 +1153,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     cloud.asksOnce = true;
     cloud.told = ({ done, of, wait }) => {
       if (owner !== who) return;
-      sendingNow = safeHere(doc.info.root) + "Saving to your account" + (of > 1 ? ": " + done + " of " + of + "." : "…") + (wait ? " Goes on in " + wait + " seconds." : "") + (round ? " " + round.count : "");
+      sendingNow = safeHere(doc.info.root) + "Saving to your account" + (of > 1 ? (done < of ? ": " + done + " of " + of + "." : ". Checking that it's all there.") : "…") + (wait ? " Goes on in " + wait + " seconds." : "") + (round ? " " + round.count : "");
       c.add();
     };
     cloud.plain = async (r) => tableless.has(r.event) || library().plain(r);
@@ -3313,7 +3324,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     accountSession = Symbol();
     clearTimeout(nextTry);
     care?.stop();
-    care = undefined;
+    hands?.stop();
+    care = hands = undefined;
     sending?.cloud.stop();
     inHand.clear();
     round = undefined;

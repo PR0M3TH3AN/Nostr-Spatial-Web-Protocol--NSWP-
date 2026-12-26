@@ -3,11 +3,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent, type publishEvent } from "@nswp/core";
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
-import { publishWithRoom, savesOwed } from "../../../packages/sdk/src/relay-room.js";
+import { handOverSaves, publishWithRoom, savesOwed } from "../../../packages/sdk/src/relay-room.js";
 import { Cloud } from "../src/cloud.js";
 import { Caretaker, Copies, inTwoPlaces, Looked, Refusals, Rests, RESTS, toLookAt, type Piece } from "../src/copies.js";
+import { HAND, Handing } from "../src/handing.js";
 import { id, indexSlot, thumbnail, type Document, type Entry } from "../src/library.js";
-import { olderSlot } from "../src/older.js";
+import { olderSlot, type Older } from "../src/older.js";
 import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
 
 const [NOS, PRIMAL, SNORT, MOM] = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"] as const;
@@ -208,7 +209,7 @@ async function ten() {
   };
   const single = () => { const at = new Map<string, string[]>(); for (const [r, db] of all.db) for (const e of db.values()) at.set(e.id, [...(at.get(e.id) ?? []), r]); return [...at.values()].filter((r) => !inTwoPlaces(r)).length; };
   all.net.signed.length = all.net.sent.length = 0;
-  return { ...all, rows, raw, state, visit, goes, single };
+  return { ...all, rows, raw, store, state, visit, goes, single };
 }
 
 test("ten worlds on one relay only: each gets a second place, one after the other, without a signature and never to BitRelay from here", async () => {
@@ -350,3 +351,113 @@ test("a second yes that comes a moment later still counts for the save", async (
   await c.save(await draw(first), rows);
   expect(c.thin).toEqual([]);
 }, 30_000);
+
+/** Ten worlds on one public relay, and BitLogin sending them on to BitRelay as `hands` says. */
+async function toHand(hands: (e: NostrEvent, n: number) => { ok: boolean; why?: string; said?: string } | undefined = () => undefined) {
+  const all = await ten(), order: string[] = [], state = { rows: all.rows, account: undefined as Entry[] | undefined, older: undefined as Older | undefined, quiet: true }, seen = { most: 0, lists: 0 };
+  const visit = () => {
+    forgetRelays();
+    const who = { ...all.signer, canRelayPublish: true, onChange: () => () => {}, relayPublish: async (e: NostrEvent) => {
+      const no = hands(e, order.push(e.id));
+      if (!no) all.db.get(BITRELAY)!.set(getTagValue(e, "d")!, e);
+      return no ?? { ok: true };
+    } };
+    return new Handing(all.store, "p:", {
+      rows: () => state.rows, older: () => state.older, records: (r, newest) => all.cloud().records(r, newest), quiet: () => state.quiet, can: () => true,
+      account: async () => state.account ?? all.cloud().index(),
+      hand: (ids, o) => (seen.lists++, handOverSaves(who as never, ids, { ...o, storage: all.store as Storage, query: all.query as never, publish: all.publish })),
+    });
+  };
+  /** One visit to its end: how many records went in it. */
+  const goes = async (h: Handing) => {
+    const from = order.length;
+    for (let s = await h.next(), n = 0; s !== undefined && n < 30; s = await h.next(), n++) now += s * 1000;
+    return order.length - from;
+  };
+  const has = async (r: Entry) => (await all.cloud().records(r, true))!.map((id) => [...all.db.get(BITRELAY)!.values()].some((e) => e.id === id));
+  return { ...all, order, state, seen, visit, goes, has };
+}
+
+test("ten worlds from before go to the person's room by themselves: one version after the other, its own record after its parts", async () => {
+  const { order, rows, cloud, net, visit, goes, has } = await toHand(), want: string[] = [];
+  for (const r of toLookAt(rows)) want.push(...(await cloud().records(r, true))!);
+  expect(want.length).toBeGreaterThan(20);
+  let visits = 0;
+  for (; order.length < want.length && visits < 5; visits++) expect(await goes(visit())).toBeLessThanOrEqual(40);
+  expect(order).toEqual(want);
+  expect((await Promise.all(rows.map(has))).flat().every(Boolean)).toBe(true);
+  expect(net.signed).toEqual([]);
+  // It is all there: another visit asks for nothing.
+  await goes(visit());
+  net.asked = 0;
+  expect([await goes(visit()), net.asked]).toEqual([0, 0]);
+}, 60_000);
+
+test("the room is full in the middle: it ends there, and goes on another day", async () => {
+  let room = 7;
+  const { order, rows, visit, goes, has } = await toHand((_e, n) => (n > room ? { ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full: 10 MB kept." } : undefined));
+  expect(await goes(visit())).toBe(8);
+  now += 3_600_000;
+  expect(await goes(visit())).toBe(0);
+  room = 1000;
+  now += 86_400_000;
+  for (let n = 0; n < 5; n++) await goes(visit());
+  expect((await Promise.all(rows.map(has))).flat().every(Boolean)).toBe(true);
+  // Only the refused one went twice.
+  expect(order.length - new Set(order).size).toBe(1);
+}, 60_000);
+
+test("the page is closed in the middle: nothing more goes, and the next visit goes on where it was", async () => {
+  let open: Handing | undefined;
+  const { order, rows, visit, goes, has } = await toHand((_e, n) => { if (n === 7) open?.stop(); return undefined; });
+  open = visit();
+  expect(await goes(open)).toBe(7);
+  open = undefined;
+  for (let n = 0; n < 5; n++) await goes(visit());
+  expect((await Promise.all(rows.map(has))).flat().every(Boolean)).toBe(true);
+  expect(new Set(order).size).toBe(order.length);
+}, 60_000);
+
+test("deleted on another device meanwhile: that world doesn't go, the others do", async () => {
+  const all = await toHand(), last = toLookAt(all.rows).at(-1)!, its = (await all.cloud().records(last, true))!;
+  all.state.account = all.rows.filter((r) => r !== last);
+  for (let n = 0; n < 5; n++) await all.goes(all.visit());
+  expect(all.order.filter((id) => its.includes(id))).toEqual([]);
+  expect((await Promise.all(all.rows.filter((r) => r !== last).map(all.has))).flat().every(Boolean)).toBe(true);
+}, 60_000);
+
+test("sixty an hour are through: it ends without a word, and the next visit goes on", async () => {
+  let many = 5;
+  const { order, rows, visit, goes, has } = await toHand((_e, n) => (n > many ? { ok: false, said: "rate-limited: too many older saves this hour" } : undefined));
+  expect(await goes(visit())).toBe(6);
+  many = 1000;
+  for (let n = 0; n < 5; n++) await goes(visit());
+  expect((await Promise.all(rows.map(has))).flat().every(Boolean)).toBe(true);
+  expect(order.length - new Set(order).size).toBe(1);
+}, 60_000);
+
+test("while somebody plays nothing goes; begun meanwhile, the one on its way is the last", async () => {
+  const all = await toHand((_e, n) => { if (n === 3) all.state.quiet = false; return undefined; }), page = all.visit();
+  all.state.quiet = false;
+  expect([await page.next(), all.seen.lists]).toEqual([HAND.busy, 0]);
+  all.state.quiet = true;
+  const run = page.next();
+  await new Promise((r) => setTimeout(r, 1500));
+  expect(all.order).toHaveLength(3);
+  all.state.quiet = true;
+  await run;
+  expect(all.order.length).toBeGreaterThan(10);
+}, 60_000);
+
+test("of a world's versions the newest goes, and those kept by name; the others leave the room to the next save", async () => {
+  const all = await toHand(), first = await draw();
+  let rows = await all.cloud().save(first, all.rows), next = first;
+  for (let n = 0; n < 3; n++) rows = await all.cloud().save((next = await draw(next)), rows);
+  all.db.get(BITRELAY)!.clear();
+  const its = rows.filter((r) => r.world === first.info.world).sort((a, b) => b.date - a.date);
+  expect(its).toHaveLength(4);
+  all.state.rows = its;
+  all.state.older = { kept: [{ event: its[2]!.event!, at: 1, name: "Before the storm" }] } as unknown as Older;
+  await all.goes(all.visit());
+  expect(its.map((r) => all.order.includes(r.event!))).toEqual([true, false, true, false]);
+}, 60_000);

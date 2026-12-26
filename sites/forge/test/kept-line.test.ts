@@ -316,6 +316,31 @@ test("a world saved long ago is looked at by itself, once nobody builds", async 
   expect(line(page) === undefined || !/one copy/.test(line(page)![1]!)).toBe(true);
 }, 60_000);
 
+test("a world saved long ago is looked up at BitRelay by itself, and only where BitLogin sends records on", async () => {
+  const first = await ready(), seen = () => JSON.parse(small.raw.get(prefix + "handed") ?? "[]").length;
+  await first.draw(strokes(1));
+  await first.press("fg-as", "Island");
+  expect(await first.until(() => line(first)![1] === "In your account")).toBe(true);
+  let asked = 0;
+  const visit = async (canRelayPublish: boolean) => {
+    signer.state = "locked";
+    const page = await open(empty);
+    Object.assign(signer, { canRelayPublish, relayPublish: async () => (asked++, { ok: true }) });
+    // Every page loads its own copy of the code.
+    Object.assign((await import("../src/handing.js")).HAND, { arrived: 1, next: 1, busy: 1 });
+    (document as { hidden: boolean }).hidden = false;
+    await page.until(() => /account revisions/.test(page.line()));
+    return page;
+  };
+  await visit(false);
+  await new Promise((r) => setTimeout(r, 2500));
+  expect(seen()).toBe(0);
+  const page = await visit(true);
+  expect(await page.until(() => seen() === 1, 20_000)).toBe(true);
+  // BitRelay had it already, so nothing went, and nothing was said.
+  expect([asked, page.said.filter((s) => /BitRelay|copies/.test(s))]).toEqual([0, []]);
+}, 60_000);
+
 test("BitRelay wants a sign-in: two others have it, and no full day is blamed", async () => {
   const page = await ready();
   account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");

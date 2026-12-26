@@ -171,7 +171,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   to a week. A full account there still does.
 - **Forge: saves use the person's own room at BitRelay** (`publishWithRoom`). BitRelay counts a save towards that room only with a sign-in, which a
   world never makes: BitLogin sends it on. While BitRelay is still taking one in, the page says "Saved. More copies are on their way.", and the line
-  beside the world's name changes by itself once it has it.
+  beside the world's name changes by itself once it has it. **Saves from before go there too, by themselves** (`handOverSaves`): the newest version of
+  each world, then those kept by name, forty records a visit at most, only while nobody plays, builds or saves. The other older versions stay on the
+  public relays, so that they don't fill the room the next save needs. At the end of a save the page says "Checking that it's all there."
 - **BitAgents is a tab of its own in every world's menu,** right after Travel, in place of the row there (`packages/sdk/src/ui/agents-row.ts`). Its one button
   says before the press where it leads: "Open BitAgents", over the world, in a browser that shows windows in the headset; "Go to your agents", in your room and
   back, in any other. In a headset the menu now always opens with Travel and BitAgents in sight, also after its tabs were slid along. A world has nothing to
