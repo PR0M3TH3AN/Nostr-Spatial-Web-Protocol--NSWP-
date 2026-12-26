@@ -120,7 +120,7 @@ test("a world as parts and back: the same world, with its names, and a small cha
 const sculpted = (n: number, from: Recipe = normalize(newRecipe(3))): Recipe => {
   const profile = { curve: "round" as const, core: 35, height: 900, noise: 30, scale: 4000 };
   return normalize({ ...from, edits: Array.from({ length: n }, (_, i): Stroke => {
-    const x = ((i * 7919) % 90 - 45) * 1000, z = ((i * 104729) % 90 - 45) * 1000, radiusMm = [2000, 5000, 9000, 17000][i % 4]!, pointsMm: Stroke["pointsMm"] = [[x, 5000, z], [x + 4000, 5200, z + 1500], [x + 7000, 5100, z + 5000]];
+    const x = ((i * 7919) % 50 - 28) * 1000, z = ((i * 104729) % 51 - 28) * 1000, radiusMm = [2000, 5000, 9000, 17000][i % 4]!, pointsMm: Stroke["pointsMm"] = [[x, 5000, z], [x + 4000, 5200, z + 1500], [x + 7000, 5100, z + 5000]];
     return { id: i + 1, op: (["add", "dig", "smooth", "add"] as const)[i % 4]!, radiusMm, pointsMm, profile, ...(i % 4 === 2 ? { strength: 2 } : {}) };
   }) });
 };
