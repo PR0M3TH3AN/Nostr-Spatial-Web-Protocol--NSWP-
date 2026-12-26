@@ -134,6 +134,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a comment on a world you never saved is found again, however the page ended.** After more building with Comments closed, a headset or
   browser that ended the page at once left the comment behind, unseen. Now every version is noted before it is written. Comments left behind by an older
   Forge come back when Comments opens, where the drawings kept in this browser show that one led to the other. Their old place stays as it was.
+- **Forge: a saved world is kept in two places before it's called safe** (`sites/forge/src/copies.ts`). Until now a save was done as soon as one
+  relay had each piece; who refused was forgotten, and the page could say "Saved to your account" with a single copy. Now a version is whole once BitRelay
+  has every piece, or two relays that aren't run by the same people do. What is missing is noted on the device and copied on slowly, also at the next
+  visit, without another signature or question. Meanwhile it says "On its way" beside the world's name, and after a day "one copy only" with "Save to
+  Files" beside it. Worlds saved before this are looked at, too, one version after the other while nobody builds or plays: the newest of each world first,
+  then those kept by name. Right before anything goes, the account's list is read again, so nothing that was deleted meanwhile comes back. A relay that
+  says no isn't asked again that day, and its words are kept on the device. Where BitRelay only wanted a sign-in, the page no longer says that it takes no
+  more today.
 
 ## 0.183.0
 

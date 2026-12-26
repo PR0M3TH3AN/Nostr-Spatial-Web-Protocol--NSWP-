@@ -1,6 +1,6 @@
 // The line beside a world's name: whether it is kept, and where. A guest, signed in and not saved, saved, drawn on since, and
 // not kept, each on a desk, a phone and the wrist; the guest's sentence once by itself; two fingers on a phone. No account and
-// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--shared] [--vulkan]     (SHOTS=<folder>)
+// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--shared] [--times] [--vulkan]     (SHOTS=<folder>)
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
 import { chromium } from "playwright-core";
@@ -26,11 +26,13 @@ const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, 
 const until = async (what, ok = Boolean, ms = 20000) => { const end = performance.now() + ms; for (;;) { const got = await Promise.resolve().then(what).catch(() => undefined); if (ok(got) || performance.now() > end) return got; await new Promise((r) => setTimeout(r, 100)); } };
 
 const files = "https://files.example.org", blobs = new Map();
+let made = "";
 const serve = (ctx) => ctx.route("**/*", (route) => {
   const u = new URL(route.request().url());
   if (u.protocol === "blob:" || u.protocol === "data:") return route.continue();
   if (u.origin === files && blobs.has(u.pathname)) return fulfill(route, { contentType: "application/gzip", headers: { "Access-Control-Allow-Origin": origin }, body: blobs.get(u.pathname) });
   if (u.origin !== origin) return route.abort();
+  if (made && u.pathname === "/made.json") return fulfill(route, { status: 200, contentType: types[".json"], body: made });
   const file = normalize(join(dist, u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname));
   if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
   return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: u.pathname === "/app.js" ? opened : readFileSync(file) });
@@ -350,12 +352,76 @@ async function shared(browser) {
   await ctx.close();
 }
 
+/**
+ * How long an ordinary save takes until the line says "In your account", and what stands there meanwhile. A world of a few
+ * records, and relays that each take a time of their own to say yes. With `later`, BitRelay asks for a sign-in instead.
+ */
+const YES_MS = { "relay.bitblocks.network": 120, "nos.lol": 250, "relay.primal.net": 400, "relay.snort.social": 700, "nostr.mom": 900 };
+async function times(browser, later) {
+  const name = (words) => "desk, a save" + (later ? " while BitRelay wants a sign-in" : "") + ": " + words, errors = [];
+  kept.db.clear();
+  // A made-up world, the same every time: strokes all over, none like the other.
+  let seed = 7;
+  const any = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  const edits = Array.from({ length: 1500 }, (_, i) => { const x = any(58000) - 29000, z = any(58000) - 29000, y = any(2000); return { id: i + 1, op: any(3) ? "add" : "dig", radiusMm: 500 + any(700), pointsMm: Array.from({ length: 4 }, () => [x + any(3000), y + any(600), z + any(3000)]) }; });
+  made = JSON.stringify(checked({ ...newRecipe(573), edits }));
+  kept.late = () => 100;
+  kept.relay = (url, t, e, _filters, send) => {
+    const host = new URL(url).host;
+    if (t !== "EVENT" || e.kind !== 37304) return false;
+    setTimeout(() => {
+      if (later && host === "relay.bitblocks.network") return send("OK", e.id, false, "auth-required: sign in as the author to use your BitLogin allowance");
+      kept.db.set(e.id, e);
+      send("OK", e.id, true, "");
+    }, YES_MS[host] ?? 300);
+    return true;
+  };
+  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+  await serve(ctx); await simulateAccount(ctx);
+  const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a);
+  page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => void d.accept().catch(() => {}));
+  try {
+    await page.goto(origin + "/?recipe=/made.json");
+    await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 });
+    const begin = page.getByRole("button", { name: "Start creating" });
+    if (await begin.isVisible().catch(() => false)) await begin.click();
+    const note = () => ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return String(typeof s.note === "function" ? s.note() : s.note); });
+    await until(note, (s) => /account revisions/.test(s));
+    await until(() => ev(() => window.__forge.theForge().ready));
+    // The page itself writes down every change of what stands there.
+    await ev(() => {
+      const f = window.__forge.theForge(), from = performance.now(), seen = (window.__seen = []);
+      window.__watch = setInterval(() => {
+        const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"), now = [f.keeping.said().line, String(typeof s.note === "function" ? s.note() : s.note)], last = seen.at(-1);
+        if (!last || last[1] !== now[0] || last[2] !== now[1]) seen.push([Math.round(performance.now() - from), ...now]);
+      }, 50);
+      f.keeping.press("save");
+    });
+    await until(() => ev(() => window.__forge.theForge().keeping.said().line), (l) => l === "In your account", 90000);
+    if (shots) await page.screenshot({ path: join(shots, "kept-desk-times-" + (later ? "2-sign-in" : "1-all") + ".png") });
+    // What still changes after that, and whether it goes back.
+    await page.waitForTimeout(6000);
+    const seen = await ev(() => (clearInterval(window.__watch), window.__seen)), saves = [...kept.db.values()].filter((e) => e.kind === 37304).length;
+    console.log("TIMES " + (later ? "sign-in" : "all") + " records " + saves + " " + JSON.stringify(seen));
+    const done = seen.findIndex((s) => s[1] === "In your account"), since = done < 0 ? null : seen[done][0] - (seen.find((s) => s[1] === "On its way")?.[0] ?? 0);
+    console.log("TIMES " + (later ? "sign-in" : "all") + ' from "On its way" to "In your account": ' + since + " ms");
+    check(name("a world of several records"), saves >= 4, saves);
+    check(name("it ends in the account, and stays there"), done >= 0 && seen.at(-1)[1] === "In your account", seen);
+    check(name("nobody reads of copies that are still on their way"), !seen.some((s) => /More copies are on their way/.test(s[2])), seen);
+    check(name("no page errors"), !errors.length, errors);
+  } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); if (shots) await page.screenshot({ path: join(shots, "kept-desk-times-stopped.png") }).catch(() => {}); }
+  await ctx.close();
+  kept.relay = kept.late = undefined;
+  made = "";
+}
+
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-const some = process.argv.includes("--second") || process.argv.includes("--shared"), part = (name) => !some || process.argv.includes("--" + name);
+const some = process.argv.includes("--second") || process.argv.includes("--shared") || process.argv.includes("--times"), part = (name) => !some || process.argv.includes("--" + name);
 for (const d of devices) {
   if (!some) for (const account of [false, true]) await visit(d, account, browser);
   if (d === "desk" && part("shared")) await shared(browser);
   if (part("second")) await second(d, browser);
+  if (d === "desk" && part("times")) for (const later of [false, true]) await times(browser, later);
 }
 await browser.close();
 console.log(bad ? "bad " + bad : "all good"); process.exit(bad ? 1 : 0);
