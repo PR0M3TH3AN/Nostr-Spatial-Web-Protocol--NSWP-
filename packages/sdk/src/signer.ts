@@ -52,8 +52,10 @@ export interface CommentSessionsLine {
    * Ask the visitor to let this world do it: once, on their sign-in address's own page, so from a press (in a headset,
    * `outOfVr`). True once they said yes, or had already. Where no page can be shown, `sessions` says whether they have
    * allowed it meanwhile, on their phone say: it is refused with `not-allowed` until then.
+   *
+   * `start`: that it may start a new session for a comment too, where the list says that this is still to be asked (`CommentStart.ask`).
    */
-  allow(): Promise<boolean>;
+  allow(o?: { start?: boolean }): Promise<boolean>;
   /**
    * Send one, at the visitor's press, and hear where it stands. The id is the comment's and not the press's: pressed again,
    * give the same comment, and it never arrives twice. Thinned here where it is too large.
@@ -1001,10 +1003,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const commentLine: CommentSessionsLine = {
     // The signer gives computers a moment to answer afresh, and may have relays to reach first.
     sessions: () => (agentsHere && frame ? askAbout<CommentSessions | CommentSessionNo>({ t: "agents", id: `ag${++n}` }, (reply) => (reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply)), 15_000) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
-    async allow() {
+    async allow(o) {
       if (!agentsHere || !frame) return false;
       const id = `aa${++n}`;
-      const answer = putToThem({ t: "agentsAllow", id }, (reply) => reply.t === "agents-allowed", { within: 15_000 });
+      const answer = putToThem({ t: "agentsAllow", id, ...(o?.start ? { start: true as const } : {}) }, (reply) => reply.t === "agents-allowed", { within: 15_000 });
       const asked = put.get(id);
       const yes = (await answer) ?? false;
       // The signer asks quickly, while a window can still open, and may read only then that they allowed it long ago.
