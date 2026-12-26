@@ -83,6 +83,9 @@ setTimeout(
   9 * 60 * 1000,
 ).unref();
 
+const fernBench=process.argv.includes("--fern-bench");
+if(fernBench&&(!process.argv.includes("--fern-falls")||!process.argv.includes("--vulkan")||STRESS||process.env.FORGE_BENCH_OUT))
+  throw Error("Use --fern-bench with --fern-falls --vulkan only");
 // Optional local GPU run. Keep the same origin seal and assertions on either backend.
 const graphics = [...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)];
 // Uncapped throughput is a separate diagnostic. Never mix it into the
@@ -94,6 +97,7 @@ if (process.argv.includes("--uncapped-spawn")) {
   graphics.push("--disable-frame-rate-limit");
   console.log("Uncapped desktop throughput only");
 }
+if(fernBench)graphics.push("--disable-frame-rate-limit");
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...graphics] });
 
 // Two independent browser profiles. Only the test signer and the encrypted events are shared.
@@ -3355,28 +3359,56 @@ async function worldTrials() {
     return;
   }
   if(process.argv.includes("--fern-falls")){
-    const ctx=await context(),h=await open(ctx,"?recipe=/examples/fern-falls.json");
+    if(fernBench){
+      const {verifyGpu}=await import("../sites/forge/benchmark-gpu.mjs");
+      await verifyGpu(browser);
+      console.log("Fern Falls hardware Vulkan verified, uncapped desktop");
+    }
+    const ctx=await context();
+    // Hold the real worker back to inspect the exact first-load state.
+    let startWorker,held=false;
+    const gate=new Promise(resolve=>{startWorker=resolve;});
+    if(!fernBench)await ctx.route("**/tree-worker.js*",async route=>{
+      held=true;
+      await gate;
+      await route.fallback();
+    });
+    const h=await open(ctx,"?recipe=/examples/fern-falls.json");
     const {page,ev,shot,frames}=h;
     const map=await ev(()=>window.__forge.recipe());
     check("Fern Falls opens with all eight editable designs",Object.keys(map.studio?.paint?.garden??{}).length===8,map.format);
-    const plants=()=>ev(()=>{
+    const plants=(loading=false)=>ev(loading=>{
       let scene=window.__nswpTest.console.group;
       while(scene.parent)scene=scene.parent;
       const counts={};
       scene.traverseVisible(o=>{
-        if(/^forge-(tree|plant)[A-Z]$/.test(o.name)&&o.count&&o.material.map)
-          counts[o.name]=(counts[o.name]??0)+o.count;
+        if(!/^forge-(tree|plant)[A-Z]$/.test(o.name)||!o.count)return;
+        if(!o.material.map || (loading && (o.userData.detail!==0||o.geometry.drawRange.count!==6)))
+          throw Error("Unexpected substitute for "+o.name);
+        if(!!o.userData.treeLoading===loading)counts[o.name]=(counts[o.name]??0)+o.count;
       });
       return counts;
-    });
-    await h.until(async()=>Object.keys(await plants()).length>=4,35000);
+    },loading);
+    await h.until(async()=>Object.keys(await plants(!fernBench)).length>=4,15000);
     await shot("tree-forest");
     await page.getByLabel("Forge workspace").locator('[data-tool="Explore"]').click({timeout:9000});
     await h.until(async()=>!(await h.forge()).overview,15000);
+    if(!fernBench){
+      try{
+        const cards=await h.until(async()=>Object.keys(await plants(true)).length===8,10000);
+        check("All eight designs use their own pictures during a worker delay",held && cards,await plants(true));
+        await shot("tree-loading");
+      }finally{startWorker();}
+    }
     const visible=await h.until(async()=>{const p=await plants();return Object.keys(p).length>=8&&p;},50000);
     check("All canopy and cover models reach the player",!!visible,await plants());
     await frames(6);
     await shot("tree-fern");
+    if(fernBench){
+      if(!visible)throw Error("Wait for every design before timing");
+      const {compareFern}=await import("./forge-fern-benchmark.mjs");
+      await compareFern(h,check);
+    }
     check("Fern Falls WebGL clean",!h.errors.length,h.errors.slice(0,3));
     await ctx.close();
     return;

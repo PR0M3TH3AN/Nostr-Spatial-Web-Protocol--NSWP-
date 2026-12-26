@@ -51,7 +51,7 @@ function siteOptions(f:Growth){
         exposure:(f.exposure??72)/100,branching:(f.branching??65)/100}}:{})
   };
 }
-export function buildPlant({kind, form,compact}:Request) {
+export function buildPlant({kind, form,compact}:Request, starter=false) {
   const f=growth(form??{},kind), low=isLow(kind), id=idOf(kind,f), species=models[id][0];
   const variant=variants(id)[f.variant??0];
   const base=rules({species,...(low?{variant}:{habit:variant}),seed:f.seed??359,
@@ -195,8 +195,8 @@ export function buildPlant({kind, form,compact}:Request) {
   bakeSurface(f.surface,atlas,sources);
   const shape={normal:new Float32Array(normals),position:new Float32Array(positions),color:new Float32Array(colors),index:new Uint16Array(indices),uv:new Float32Array(tex)};
   if(!Object.values(shape).every(a=>a.every(Number.isFinite)))throw Error("Invalid plant.");
-  const card=takePictures(shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},compact?(low?48:80):(low?80:160),
-    {under:.63,fall:1,light:1.04},compact?48:80,Infinity,false);
+  const card=takePictures(shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},starter?(low?80:144):compact?(low?48:80):(low?80:160),
+    {under:.63,fall:1,light:1.04},starter?32:compact?48:80,Infinity,false);
   return {shape,flex,middle:middlePlant(shape,flex,woodIndices,low),atlas,card,woodIndices,barkOffset,mips:atlasMips(atlas)};
 }
 if(typeof self!=="undefined" && typeof document==="undefined")self.onmessage=({data}:MessageEvent<Request>)=>{

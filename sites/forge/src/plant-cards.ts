@@ -15,7 +15,7 @@ export const pictureLimit = { full: 8, all: 20 };
 /** The sharp picture, its views from above where there is room and where there isn't, and the quick one that is shown until it is there. */
 export const pictureSize = { full: 256, above: 128, plain: 64, first: 64 };
 type Plan = { above: number; from: string };
-/** The far pictures, taken one plant at a time in a worker. Until one is there, the plant keeps its solid far shape. */
+/** The far pictures, taken one plant at a time in a worker. Until one is there, only the shadow uses the solid far shape. */
 export class PlantCards {
   private readonly ready = new Map<string, Far>();
   private readonly asked = new Map<string, CardAsk>();

@@ -107,6 +107,7 @@ if(process.argv.includes("--tree-gen")){
   for(const file of ["NOTICE.md","LICENSE-2.0.txt"])
     cpSync(join(dir,"vendor/tree-gen/editor/tree-prompt",file),join(out,"tree-prompt-"+file));
 }
+const treeStart=process.argv.includes("--tree-gen")?(await import("./tree-start.mjs")).starter(out):null;
 const treeVersion = createHash("sha256").update(readFileSync(join(out,"tree-worker.js"))).digest("hex").slice(0,16);
 const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);
 const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-preview-worker.js"))).digest("hex").slice(0,16);
@@ -114,7 +115,7 @@ const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge
 await build({
   ...common,
   entryPoints: { app: join(dir, "src", "main.ts") },
-  define: { __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",

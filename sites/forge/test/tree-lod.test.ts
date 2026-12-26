@@ -82,6 +82,15 @@ it("queues the nearest visible design, retargets between jobs, and ignores stale
     workers[1].onmessage({data:{key:"0",result}});
     expect(batches.ready.size).toBe(1);
     expect(batches.taking).toBe(false);
+    batches.beginView();
+    batches.consider("1",1);
+    batches.dispatch();
+    workers[1].onerror();
+    expect(workers).toHaveLength(3);
+    expect(sent.at(-1)?.key).toBe("1");
+    workers[2].onmessage({data:{key:"1",result}});
+    expect(batches.ready.has("1")).toBe(true);
+    expect(batches.previews.has("1")).toBe(false);
   }finally{vi.unstubAllGlobals();}
 },20000);
 
@@ -99,4 +108,32 @@ it("keeps coverage from every side of compact bamboo and tree pictures",()=>{
       }
     }
   }
+},20000);
+
+it("waits for the actual design and reuses only its own card during a reload",()=>{
+  const p=new Planting(new Group(),new Wind());
+  const designs:Plant[]=[{kind:"treeA",x:0,z:0,form:{model:37,seed:735}}];
+  const {key,form}=prepareRoots(designs,undefined,()=>true,original).designs[0];
+  const apply=(plants:Plant[])=>p.apply(plants,undefined,original,()=>true);
+  apply(designs);
+  p.viewer(0,3,false);
+  expect(p.batches.size).toBe(0);
+  expect(p.clear(0,0,0,1.6)).toBe(false);
+  const sample=buildPlant({key,kind:"treeA",form});
+  p.generated.add(key,sample);
+  p.viewer(0,3,false);
+  expect(p.batches.get(key+"@shape")?.count).toBe(1);
+  apply([]);
+  apply([{...designs[0],form:{...form,seed:736}}]);
+  expect(p.batches.size).toBe(0);
+  apply(designs);
+  const preview=p.batches.get(key+"@card")!;
+  expect(preview.userData.treeLoading).toBe(true);
+  expect(preview.geometry.drawRange).toEqual({start:0,count:6});
+  expect(p.generated.previews.get(key)?.card).toBe(sample.card);
+  p.generated.add(key,sample);
+  p.viewer(0,3,false);
+  expect(p.generated.previews.size).toBe(0);
+  expect(p.batches.has(key+"@card")).toBe(false);
+  expect(p.batches.get(key+"@shape")?.count).toBe(1);
 },20000);

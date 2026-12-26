@@ -8,14 +8,14 @@ export function cardTexture(card: Card) {
 }
 
 /** One card, then the solid far shape, which only the sun's shadow draws. The card's corners say left or right and down or up. The shader stands it up, the same for both eyes. */
-export function cardGeometry(card: Card, solid: T.BufferGeometry) {
-  const g = new T.BufferGeometry(), p = solid.getAttribute("position"), n = 4 + p.count, position = new Float32Array(n * 3), uv = new Float32Array(n * 2), normal = new Float32Array(n * 3).fill(1), flex = new Float32Array(n * 2);
-  position.set([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]); position.set(p.array, 12);
+export function cardGeometry(card: Card, solid?: T.BufferGeometry) {
+  const g = new T.BufferGeometry(), p = solid?.getAttribute("position"), n = 4 + (p?.count??0), position = new Float32Array(n * 3), uv = new Float32Array(n * 2), normal = new Float32Array(n * 3).fill(1), flex = new Float32Array(n * 2);
+  position.set([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]); if(p)position.set(p.array, 12);
   uv.set([0, 0, 1, 0, 1, 1, 0, 1]);
   // Only the top corners lean in the wind.
   flex[4] = flex[6] = 0.3;
   g.setAttribute("position", new T.BufferAttribute(position, 3)); g.setAttribute("normal", new T.BufferAttribute(normal, 3)); g.setAttribute("uv", new T.BufferAttribute(uv, 2)); g.setAttribute("forgeFlex", new T.BufferAttribute(flex, 2));
-  g.setIndex([0, 1, 2, 0, 2, 3, ...Array.from(solid.index!.array, (i) => i + 4)]);
+  g.setIndex([0, 1, 2, 0, 2, 3, ...Array.from(solid?.index?.array??[], (i) => i + 4)]);
   g.setDrawRange(0, 6);
   // A leaning picture reaches past the plant's own ball.
   g.boundingSphere = new T.Sphere(new T.Vector3(...card.centre), card.radius * Math.SQRT2);

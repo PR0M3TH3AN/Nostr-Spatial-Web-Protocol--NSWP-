@@ -54,10 +54,7 @@ const viewRank=(along:number,range:number)=>1-.34*along/Math.max(.01,range);
 /** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
 export const oakNear = 12;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2):T.BufferGeometry {
-  if(isSlot(kind)){
-    if(isLow(kind))return template("fern",form,0).scale(2,2,2);
-    return canopy("oak",form,true).scale(10/6,10/6,10/6);
-  }
+  if(isSlot(kind))throw Error("Tree Gen designs require their own mesh or picture.");
   if(kind==="oak"&&form?.style)return oak(form,detail);
   if(kind==="pine")return detail ? shaped(evergreen(form),form) : canopy("pine",form);
   if(isGrown(kind)){
@@ -563,7 +560,7 @@ export class Planting {
       this.changedKeys.add(p.key);
     }
     if(this.changedKeys.size){
-      // A worker may have replaced cheap placeholders during the stroke.
+      // A worker may have completed a design during the stroke.
       // Recount detail slots before the first upload at their actual cost.
       if(this.generated.arrived.size){
         const lifted=[...this.changedKeys];
@@ -737,7 +734,7 @@ export class Planting {
   }
   private readonly weights=new Map<string,number>();
   private plantLevel(p:Instance,remaining:number):Detail {
-    if(remaining<=0)return 0;
+    if(remaining<=0 || (isSlot(p.kind) && !this.generated.ready.has(p.key)))return 0;
     if(p.near && this.weight(p)<=remaining)return 2;
     if(!this.extended || !isSlot(p.kind))return 0;
     const design=this.generated.ready.get(p.key);
@@ -783,7 +780,11 @@ export class Planting {
     const distant=this.dense && detail===0 && p.trunk>0 && !p.form?.fixed;
     // The outermost tier is a picture of the same design.
     const custom=isSlot(p.kind), made=custom?this.generated.ready.get(p.key):undefined;
-    const far=custom?(detail===0?made?.far:undefined):detail===0 && p.trunk>0 ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
+    // Never substitute a generic plant, including after a worker error.
+    const preview=custom && !made ? this.generated.previews.get(p.key) : undefined;
+    if(custom && !made && (!preview || fade<0))return;
+    if(preview){detail=0;fade=0;}
+    const far=custom?(detail===0?made?.far??preview:undefined):detail===0 && p.trunk>0 ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
     const mid=detail===1 && made?.middle;
     const key = made ? (far?made.pictureKey:mid?made.midKey:made.shapeKey) : far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
     let mesh = this.batches.get(key);
@@ -805,8 +806,8 @@ export class Planting {
       const material = far ? far.material : made ? made.material : grown ? this.frondMaterial() : p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
       // Only one near batch owns this design. Keep worker arrays in place
       // across buffer growth instead of cloning the mesh at each resize.
-      const solid=made && !far ? mid || made.solid : custom ? template(p.kind,p.form,0) : !grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
-      const geometry=far ? cardGeometry(far.card,solid) : solid;
+      const solid=made && !far ? mid || made.solid : custom ? (grass ? undefined : canopy("oak",p.form,true).scale(10/6,10/6,10/6)) : !grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
+      const geometry=far ? cardGeometry(far.card,solid) : solid!;
       if(far && grass)geometry.getAttribute("forgeFlex").setY(0,-1).setY(1,-1).setY(2,-1).setY(3,-1);
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
       const batch = mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
@@ -814,14 +815,23 @@ export class Planting {
       batch.nearFirst = p.trunk>0 && detail===2 && !far;
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(3*mesh.instanceMatrix.count),3));
       mesh.castShadow = !grass;
-      if(far){
+      if(far && !grass){
         // The sun still sees the solid shape. A card turned to the visitor would throw a shadow that turns with them.
         const solidCount=geometry.index!.count-6;
         mesh.onBeforeShadow=()=>geometry.setDrawRange(6,solidCount);
         mesh.onAfterShadow=()=>geometry.setDrawRange(0,6);
       }
+      // Older designs can also be waiting on their own picture worker.
+      // Retain their inexpensive shadow and instance bounds, but keep
+      // that shadow hull out of every colour pass, including wireframe.
+      if(!far && detail===0 && p.trunk>0){
+        geometry.setDrawRange(0,0);
+        mesh.onBeforeShadow=()=>geometry.setDrawRange(0,geometry.index!.count);
+        mesh.onAfterShadow=()=>geometry.setDrawRange(0,0);
+      }
       mesh.receiveShadow = true;
       mesh.name = "forge-" + p.kind;
+      mesh.userData.treeLoading = !!preview;
       mesh.userData.formKey = p.key;
       mesh.userData.low = grass;
       mesh.userData.miniature = distant && this.miniature;

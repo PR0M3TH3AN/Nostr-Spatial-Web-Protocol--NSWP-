@@ -1,6 +1,7 @@
 import * as T from "three";
 import { cardMaterial } from "./plant-card-draw.js";
-import { pictureLimit } from "./plant-cards.js";
+import {starterCards} from "./tree-start.js";
+import { pictureLimit, type Far } from "./plant-cards.js";
 import { isSlot } from "./tree-slots.js";
 import type { Request, Result } from "./tree-worker.js";
 import type { Species } from "./flora.js";
@@ -24,7 +25,29 @@ export class TreeBatches {
   private sharp=new Set<string>();
   private current=new Set<string>();
   private busy?:string;
+  private retried=false;
   private failed=new Set<string>();
+  // Reuse only exact designs on undo and re-entry. Keep CPU pixels,
+  // never textures or meshes, and bound both memory and entry count.
+  private recent=new Map<string,Result["card"]>();
+  private bytes=0;
+  readonly previews=new Map<string,Far>();
+  private preview(key:string,card:Result["card"]){
+    if(!this.current.has(key)||this.ready.has(key)||this.previews.has(key))return;
+    this.previews.set(key,{card,material:cardMaterial(card,this.base)});
+    this.arrived.add(key);
+  }
+  private forget(key:string){
+    const card=this.recent.get(key);
+    if(card){this.bytes-=card.data.byteLength;this.recent.delete(key);}
+  }
+  private clearPreview(key:string){
+    const far=this.previews.get(key);
+    if(!far)return;
+    far.material.map?.dispose();
+    far.material.dispose();
+    this.previews.delete(key);
+  }
   readonly ready=new Map<string,Entry>();
   readonly arrived=new Set<string>();
   get taking(){return !!this.busy;}
@@ -48,8 +71,22 @@ export class TreeBatches {
       this.current.add(key);
       if(this.busy!==key && !this.ready.has(key) && !this.failed.has(key))this.pending.set(key,{ask:{key,kind,form},distance:Infinity});
     }
+    for(const key of this.previews.keys())if(!this.current.has(key))this.clearPreview(key);
+    const missing=new Set<string>();
+    for(const key of this.current){
+      if(this.ready.has(key)||this.previews.has(key))continue;
+      const cached=this.recent.get(key);
+      if(cached)this.preview(key,cached);
+      else missing.add(key);
+    }
+    starterCards(missing)?.then(cards=>{
+      for(const [key,card] of cards)this.preview(key,card);
+    });
     for(const key of this.failed)if(!this.current.has(key))this.failed.delete(key);
     for(const [key,d] of this.ready)if(!this.current.has(key)){
+      this.recent.set(key,d.far.card);
+      this.bytes+=d.far.card.data.byteLength;
+      while(this.bytes>4*1024*1024 || this.recent.size>8)this.forget(this.recent.keys().next().value!);
       d.solid.dispose();d.middle?.dispose();
       for(const m of [d.material,d.far.material]){m.map?.dispose();m.dispose();}
       this.ready.delete(key);
@@ -72,10 +109,16 @@ export class TreeBatches {
     this.busy=ask.key;
     let active:Worker|undefined;
     const stop=()=>{
-      if(active!==this.worker || this.busy!==ask.key)return;
+      if((active && active!==this.worker) || this.busy!==ask.key)return;
       this.worker?.terminate();this.worker=undefined;this.busy=undefined;
+      if(!this.retried){
+        this.retried=true;
+        if(this.current.has(ask.key))this.pending.set(ask.key,{ask,distance:nearest});
+        this.dispatch();
+        return;
+      }
       this.pending.clear();
-      console.warn("Tree Gen worker unavailable. Keeping basic plant shapes.");
+      console.warn("Tree Gen worker unavailable. Only available design pictures will be shown.");
     };
     try {
       const worker=active=this.worker??=new Worker(new URL("./tree-worker.js?v="+__treeVersion,document.baseURI),{type:"module"});
@@ -84,12 +127,13 @@ export class TreeBatches {
       worker.onmessage=({data}:{data:{key:string;result?:Result;error?:string}})=>{
         if(worker!==this.worker || this.busy!==data.key)return;
         this.busy=undefined;
+        this.retried=false;
         if(this.current.has(data.key)){
           if(data.result){
             if(!ask.compact)this.sharp.add(data.key);
             this.add(data.key,data.result);
           }
-          else {this.failed.add(data.key);console.warn("Tree Gen kept the basic plant shape.",data.error);}
+          else {this.failed.add(data.key);console.warn("Tree Gen could not grow this design.",data.error);}
         }
         this.dispatch();
       };
@@ -98,6 +142,8 @@ export class TreeBatches {
   }
   add(key:string,{shape,atlas,flex,card,mips,middle}:Result){
     this.pending.delete(key);
+    this.forget(key);
+    this.clearPreview(key);
     const material=this.base.clone();
     material.flatShading=false;
     material.onBeforeCompile=(shader,renderer)=>{
