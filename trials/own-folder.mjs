@@ -150,7 +150,10 @@ const browser = await chromium.launch({
 
 // ---------------------------------------------------------------- what a person does
 const errors = [];
+const watched = new WeakSet();
 const watch = (p, who) => {
+  if (watched.has(p)) return p;
+  watched.add(p);
   p.on("pageerror", (e) => errors.push(`${who}: ${e.message}`));
   p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(`${who} console: ${m.text().slice(0, 300)}`));
   return p;
@@ -194,11 +197,25 @@ const put = (p, seed, size, more = {}) => p.evaluate((a) => window.trial.put(...
 const list = (p) => p.evaluate(() => window.trial.list());
 const same = (p, file, seed, size) => p.evaluate((a) => window.trial.same(...a), [file, seed, size]);
 const signedIn = (h) => h.state === "unlocked" && h.guest !== true;
-/** BitLogin's window, opened by a press on `id`. */
+/** The windows `p` has open. */
+const windowsOf = async (ctx, p) => {
+  const all = await Promise.all(ctx.pages().map(async (w) => (w !== p && (await w.opener().catch(() => null)) === p ? w : null)));
+  return all.filter((w) => w && !w.isClosed());
+};
+/**
+ * BitLogin's window, after a press on `id`: a new one, or the one that is still up. A sign-in's window goes a moment
+ * after the page knows who is there, and a press in that moment brings the next question into the same window.
+ */
 const windowOf = async (ctx, p, id) => {
-  const [win] = await Promise.all([ctx.waitForEvent("page"), p.click(id)]);
+  const before = await windowsOf(ctx, p);
+  await p.click(id);
+  const [win] = await until(() => windowsOf(ctx, p), (all) => Array.isArray(all) && all.length > 0);
+  if (!win) throw new Error(`no window of BitLogin's after a press on ${id}`);
+  if (before.includes(win)) say(`     the press on ${id} came while BitLogin's window was still up: the same window is used`);
   return watch(win, "window");
 };
+/** That it goes by itself once it has its answer. */
+const goes = async (win, after) => check(`${after}: BitLogin's window goes by itself`, (await until(async () => win.isClosed(), Boolean, 15_000)) === true);
 const signIn = async (ctx, p, atCard = async () => {}) => {
   const win = await windowOf(ctx, p, "#in"), allow = win.locator("#allow-family:visible, #allow:visible").first();
   await allow.waitFor({ timeout: 60_000 });
@@ -212,7 +229,9 @@ const answer = async (win, press, shot) => {
   await win.locator("#confirm").waitFor({ state: "visible", timeout: 60_000 });
   if (shot) await win.screenshot({ path: join(SHOTS, shot) });
   await win.waitForTimeout(1200);
-  await (press === "close" ? win.close() : win.locator(`#confirm-${press}`).click());
+  if (press === "close") return void (await win.close());
+  await win.locator(`#confirm-${press}`).click();
+  await goes(win, `the folder's question, ${press}`);
 };
 /** The person's own page of sites, with the button beside this one. */
 const sitesOf = async (ctx) => {
@@ -241,7 +260,9 @@ const byPhone = async (phone, headset, p, atAsk) => {
   await pair.waitForTimeout(1000);
   if (await pair.locator("#vr-out").isVisible()) await pair.locator("#vr-out").click();
   await pair.locator("#ask-family").click();
-  return until(() => how(p), signedIn, 60_000);
+  const now = await until(() => how(p), signedIn, 60_000);
+  await goes(hs, "signed in by the phone");
+  return now;
 };
 
 const parts = {
@@ -313,10 +334,10 @@ const parts = {
     let opened = 0;
     headset.on("page", () => opened++);
     const no = await put(p, 1, 3000, { ask: true });
-    check("vr: Save opens no window, and says the way", no.why === "in-headset" && /phone/.test(no.words ?? "") && !opened, no);
+    check("vr: Save opens no window, and says the way", no.why === "in-headset" && /phone/.test(no.words ?? "") && !opened && headset.pages().length === 1, no);
     await (await sitesOf(phone)).allow();
     const saved = await until(() => put(p, 1, 3000, { ask: true }), (r) => r.is === "saved", 60_000);
-    check("vr: allowed on the phone, Save saves, and still no window", saved.is === "saved" && !opened, saved);
+    check("vr: allowed on the phone, Save saves, and still no window", saved.is === "saved" && !opened && headset.pages().length === 1, saved);
     check("vr: and it reads back whole", !!saved.file && (await same(p, saved.file, 1, 3000)));
     await Promise.all([phone.close(), headset.close()]);
   },
