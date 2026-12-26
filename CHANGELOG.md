@@ -149,6 +149,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   and the Bag have the same room with `publish: worldPublish()`.
 - **"No more today" no longer keeps a person's later saves from BitRelay.** One such refusal, or being asked to sign in, used to close it to their saves for up
   to a week. A full account there still does.
+- **Forge: saves use the person's own room at BitRelay** (`publishWithRoom`). BitRelay counts a save towards that room only with a sign-in, which a
+  world never makes: BitLogin sends it on. While BitRelay is still taking one in, the page says "Saved. More copies are on their way.", and the line
+  beside the world's name changes by itself once it has it.
 
 ## 0.183.0
 

@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent, type publishEvent } from "@nswp/core";
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
+import { publishWithRoom, savesOwed } from "../../../packages/sdk/src/relay-room.js";
 import { Cloud } from "../src/cloud.js";
 import { Caretaker, Copies, inTwoPlaces, Looked, Refusals, Rests, RESTS, toLookAt, type Piece } from "../src/copies.js";
 import { id, indexSlot, thumbnail, type Document, type Entry } from "../src/library.js";
@@ -13,7 +14,7 @@ const [NOS, PRIMAL, SNORT, MOM] = ["wss://nos.lol", "wss://relay.primal.net", "w
 const SIGN_IN = "rejected: auth-required: sign in as the author to use your BitLogin allowance", origin = "https://forge.bitblocks.network";
 let clock = 1800000000, now = 0, seed = 0;
 beforeEach(() => { forgetRelays(); now = 1_800_000_000_000; vi.spyOn(Date, "now").mockImplementation(() => now); });
-afterEach(() => void vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function setup() {
   const key = crypto.getRandomValues(new Uint8Array(32)), pubkey = getPublicKey(key), conversationKey = getConversationKey(key, pubkey);
@@ -36,9 +37,9 @@ function setup() {
     if (said === "ok" && (!old || old.created_at < e.created_at)) db.get(u)!.set(d, e);
     return [u, said];
   })) });
-  const cloud = () => { const c = new Cloud(signer, query, publish); c.waits = [0, 1, 1]; c.most = { parts: 48, chars: 300 }; return c; };
+  const cloud = (send = publish) => { const c = new Cloud(signer, query, send); c.waits = [0, 1, 1]; c.most = { parts: 48, chars: 300 }; return c; };
   const at = ([event]: Piece) => DEFAULT_RELAYS.filter((r) => [...db.get(r)!.values()].some((e) => e.id === event));
-  return { net, db, cloud, at };
+  return { net, db, cloud, at, signer, publish, query };
 }
 function small() {
   const raw = new Map<string, string>();
@@ -259,3 +260,35 @@ test("deleted on another device while this one is still copying: not one more re
   // The others went on.
   expect(net.sent.length).toBeGreaterThan(5);
 }, 60_000);
+
+/** BitRelay wants a sign-in, and BitLogin sends the record on as `hands` says. */
+async function handed(hands: (e: NostrEvent) => Promise<{ ok: boolean; why?: string; said?: string } | null>) {
+  const all = setup(), { store } = small(), who = Object.assign(all.signer, { canRelayPublish: true, onChange: () => () => {}, relayPublish: hands });
+  vi.stubGlobal("localStorage", store);
+  const send = publishWithRoom(() => who as never, all.publish, { storage: store, query: all.query as never });
+  const first = await draw(), rows = await all.cloud(send).save(first, []);
+  all.net.says = (r) => (r === BITRELAY ? SIGN_IN : undefined);
+  const c = all.cloud(send);
+  await c.save(await draw(first), rows);
+  return { ...all, c, store };
+}
+
+test("handed to BitRelay after its sign-in: it has all of it, and nothing is said", async () => {
+  const { c, signer } = await handed(async () => ({ ok: true }));
+  expect([c.bitrelay, c.thin, savesOwed(signer.pubkey).size]).toEqual([undefined, [], 0]);
+}, 30_000);
+
+test("BitRelay takes its time: still on its way, never a full day; and once it has it, the save knows by itself", async () => {
+  let open!: () => void;
+  const gate = new Promise<void>((done) => (open = done)), { c, signer } = await handed(async () => (await gate, { ok: true }));
+  expect([c.bitrelay, c.thin]).toEqual(["later", []]);
+  expect(savesOwed(signer.pubkey).size).toBeGreaterThan(1);
+  open();
+  for (let n = 0; n < 200 && c.bitrelay; n++) await new Promise((r) => setTimeout(r, 10));
+  expect([c.bitrelay, savesOwed(signer.pubkey).size]).toEqual([undefined, 0]);
+}, 30_000);
+
+test("the person's room there is full: that is said, and nothing is owed", async () => {
+  const { c } = await handed(async () => ({ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full: 10 MB kept." }));
+  expect([c.bitrelay, c.roomSize]).toEqual(["full", 10_000_000]);
+}, 30_000);

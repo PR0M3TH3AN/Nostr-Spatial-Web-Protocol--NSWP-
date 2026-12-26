@@ -40,6 +40,7 @@ import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
 import { Missing, TakenDown, takenDown, within } from "./taken-down.js";
 import { askOwn, relaysOf, sendWell } from "../../../packages/sdk/src/relay-book.js";
+import { publishWithRoom, savesOwed } from "../../../packages/sdk/src/relay-room.js";
 import { copy, inTwoPlaces, onlyOnce, type Piece, type Refusals, type Rests } from "./copies.js";
 import {
   beginning,
@@ -122,6 +123,14 @@ const HEAD_CHARS = 2000,
   MOST_PAGES = 40;
 /** Not a piece that was written over with nearly nothing. */
 const holdsMuch = (e?: NostrEvent) => !!e && e.content.length > 400;
+/** One way to send for each signer: made anew for every Cloud, each would look after an earlier visit's saves again. */
+const rooms = new WeakMap<object, typeof publishEvent>();
+const roomFor = (signer: Signer) => {
+  let send = rooms.get(signer);
+  if (!send) rooms.set(signer, (send = publishWithRoom(() => signer as unknown as WorldSigner)));
+  return send;
+};
+
 const sameFree = (a: Free, b: Free) => a.base === b.base && a.event === b.event && a.by === b.by && a.at === b.at;
 export class Cloud {
   private owner: string;
@@ -129,7 +138,7 @@ export class Cloud {
   constructor(
     private signer: Signer,
     private query = queryRelays,
-    private publish = publishEvent,
+    private publish: typeof publishEvent = roomFor(signer),
   ) {
     this.owner = account(signer) ?? "";
     this.check();
@@ -163,13 +172,20 @@ export class Cloud {
   /** BitRelay took something after it had asked for a sign-in to go on: it was the room that ran out, not the day's saves, which count every save. */
   private tookMore = false;
   /** Saved, but not on BitRelay: the account is full there, or the relay itself is, or it takes no more today. */
-  get bitrelay(): "full" | "relay" | "today" | undefined {
+  get bitrelay(): "full" | "relay" | "today" | "later" | undefined {
+    const why = this.lacks;
+    if (why && !(why === "today" && this.asksSignIn)) return why;
+    // It hasn't said yet that it has all of it: the kit goes on handing it over, also at the next visit.
+    const owed = this.took.size ? savesOwed(this.owner) : undefined;
+    return owed && [...this.took.keys()].some((id) => owed.has(id)) ? "later" : why;
+  }
+  private get lacks(): "full" | "relay" | "today" | undefined {
     const said = [...this.missed.values()].map((m) => (m === "allowance" ? (this.tookMore ? "full" as const : "today" as const) : m));
     return said.includes("full") ? "full" : said[0];
   }
   /** BitRelay asked for a sign-in, which isn't given yet: that says nothing of how much it would take. */
   get asksSignIn() {
-    return this.bitrelay === "today" && ![...this.missed.values()].includes("today");
+    return this.lacks === "today" && ![...this.missed.values()].includes("today");
   }
   /** The records this save is made of, and which relays said they took each. None for one that was sent on an earlier visit. */
   private took = new Map<string, { address: string; at: Set<string> }>();

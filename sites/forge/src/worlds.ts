@@ -36,8 +36,9 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Beside, type Look, Cloud, account, eventRef, headRef, inspectPost, openPost, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
+import { savesOwed } from "../../../packages/sdk/src/relay-room.js";
 import { Caretaker } from "./copies.js";
-import { Late, Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
+import { type Lacking, Late, Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
 import { allGone, deletionOf, downQuestion, downWords, earlierPublic, HEADSET_MOST, isDeletionOf, lookOut, nobodyReached, readDowns, sendDown, stillTold, stillTried, withDown, type Down, type Out } from "./take-down.js";
@@ -579,7 +580,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   /** Which version BitRelay lacks is heard only while it is sent: this device remembers it for the line beside its name. */
   const lackingAt = () => localPrefix(who) + "lacking";
-  function heardLacking(row: Entry, why?: "full" | "relay" | "today") {
+  function heardLacking(row: Entry, why?: Lacking[2]) {
     const all = readLacking(near.getItem(lackingAt())), rest = all.filter(([world]) => world !== row.world);
     if (!why && rest.length === all.length) return;
     try {
@@ -587,6 +588,23 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     } catch {
       /* The line says "In your account", as it does with it. */
     }
+  }
+  /** BitRelay is still taking it in: what it comes to is said beside the name by itself. */
+  function hearLater(row: Entry, cloud: Cloud, times = 60) {
+    const owner = who;
+    setTimeout(() => {
+      if (owner !== who || !times) return;
+      if (cloud.bitrelay === "later") return hearLater(row, cloud, times - 1);
+      heardLacking(row, cloud.bitrelay);
+      c.add();
+    }, 5000);
+  }
+  /** Of an earlier visit: once the kit has handed over all this device owed, BitRelay has it. Looked up a few times a minute at most. */
+  let owing: { of: string; at: number; any: boolean } | undefined;
+  function stillOwed() {
+    if (!who) return false;
+    if (owing?.of !== who || Date.now() - owing.at > 10_000) owing = { of: who, at: Date.now(), any: savesOwed(who).size > 0 };
+    return owing.any;
   }
   /** Looks after versions in the account that aren't in two places yet, by itself: see copies.ts. One for each account. */
   let care: Caretaker | undefined;
@@ -641,7 +659,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       name: active?.name ?? openGuest?.name ?? f.stream?.index.info.name ?? (built ? unnamed() : ""), account: signed(), built,
       kept: !f.unwritten || !!it, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
       saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere(), thin: it && caring()?.since(it),
-      ...(lacks ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
+      ...(lacks && (lacks !== "later" || stillOwed()) ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
     });
   }
   /** Pressed while the list is read, or a stroke is still made: it goes ahead right after, instead of not at all. */
@@ -1155,6 +1173,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!doc.made) tableless.add(row.event!);
     unsure.delete(row.world);
     heardLacking(row, cloud.bitrelay);
+    if (cloud.bitrelay === "later") hearLater(row, cloud);
     if (cloud.thin) caring()?.put(row.world, row.root, cloud.thin);
     takeCare(true);
     const unkept = await Promise.resolve(library().put(row)).then(() => "", (e) => " · This device " + (noSpace(e) ? "has no room for a copy" : "couldn't keep a copy"));
@@ -1243,8 +1262,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       tries = 0;
       sendingNow = "";
       fullUntil.delete(versionOf(next.info));
-      const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, cloud.bitrelay && !cloud.asksSignIn ? "public" : "in") ? round : undefined;
-      const words = (cloud.thin?.length || caring()?.since(row) !== undefined ? "Saved. More copies are on their way." + (cloud.bitrelay === "full" ? " Your BitRelay storage is full." + roomHint(cloud) : "") : cloud.bitrelay === "full" && smaller() ? LESS_ROOM : cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
+      const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, cloud.bitrelay && cloud.bitrelay !== "later" && !cloud.asksSignIn ? "public" : "in") ? round : undefined;
+      const words = (cloud.bitrelay === "later" || cloud.thin?.length || caring()?.since(row) !== undefined ? "Saved. More copies are on their way." + (cloud.bitrelay === "full" ? " Your BitRelay storage is full." + roomHint(cloud) : "") : cloud.bitrelay === "full" && smaller() ? LESS_ROOM : cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
         : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay && !cloud.asksSignIn ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + unkept + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
       const all = several?.over ? several.words + (cloud.bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : (several && several.count + (cloud.thin?.length ? " More copies are on their way." : "")) ?? words;
       if (several?.done) round = undefined;

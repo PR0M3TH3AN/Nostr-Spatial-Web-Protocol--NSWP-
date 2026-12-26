@@ -326,6 +326,21 @@ test("BitRelay wants a sign-in: two others have it, and no full day is blamed", 
   expect([line(page)![1], small.raw.has(prefix + "copies")]).toEqual(["In your account", false]);
 }, 30_000);
 
+test("BitRelay is still taking it in: said, and gone by itself once it has it", async () => {
+  const page = await ready();
+  let has = false;
+  // BitLogin sends it on, and BitRelay takes its time.
+  Object.assign(signer, { canRelayPublish: true, relayPublish: async () => { while (!has) await new Promise((r) => setTimeout(r, 50)); return { ok: true }; } });
+  account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => page.said.some((s) => s.startsWith("Saved")), 30_000)).toBe(true);
+  expect(page.said.filter((s) => s.startsWith("Saved"))).toEqual(["Saved. More copies are on their way."]);
+  expect([line(page)![1], page.f.keeping.said().more]).toEqual(["In your account", "Your other devices can open this version. BitRelay doesn't have it yet."]);
+  has = true;
+  expect(await page.until(() => /^Saved at /.test(page.f.keeping.said().more), 20_000)).toBe(true);
+}, 90_000);
+
 test("Save pressed while the list is still being read goes ahead right after", async () => {
   const page = await open(empty);
   await page.draw(strokes(1));
