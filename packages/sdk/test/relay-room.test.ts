@@ -2,7 +2,7 @@ import { BITRELAY, finalizeEvent, getPublicKey, learnRelays, publishEvent, signe
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FINISH_AFTER_MS, HAND_OVER_MS, handOverSaves, type MayGo, publishWithRoom, savesOwed } from "../src/relay-room.js";
+import { AGAIN, FINISH_AFTER_MS, HAND_OVER_MS, handOverSaves, type MayGo, publishWithRoom, savesOwed } from "../src/relay-room.js";
 import { forgetRelays } from "../src/relay-book.js";
 import { createSaves } from "../src/saves.js";
 import type { WorldSigner } from "../src/signer.js";
@@ -418,6 +418,216 @@ describe("a save left halfway, at the next visit", () => {
 
   it("a note on the device that isn't one is read as none", () => {
     for (const bad of ["x", "[]", "null", "{\"a\":1}", JSON.stringify({ [me]: { d: ["short", 1, 2] } })]) expect(savesOwed(me, { getItem: () => bad }).size).toBe(0);
+  });
+});
+
+describe("a save BitRelay didn't answer, in a page that stays open", () => {
+  const WHO = getPublicKey(sha256(utf8ToBytes("somebody else")));
+  let at = 1_800_200_000;
+  const save = (d: string): NostrEvent => finalizeEvent({ kind: 37304, created_at: ++at, tags: [["d", d]], content: "" }, KEY);
+  /** One browser and the relays: `up` is BitRelay answering, `there` what it has. Each `tab` is a page of its own on it. */
+  const browser = (o: { asks?: boolean } = {}) => {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+    const others = new Map<string, NostrEvent>();
+    const there = new Set<string>();
+    const w = { storage, there, up: true, handed: [] as string[], looks: 0, answer: null as null | ((e: NostrEvent) => Promise<RelayPublished | null>), owed: () => savesOwed(me, storage).size };
+    const tab = () => {
+      const changes: (() => void)[] = [];
+      const signer = {
+        pubkey: me as string | null,
+        canRelayPublish: true,
+        onChange: (fn: () => void) => (changes.push(fn), () => {}),
+        relayPublish: async (e: NostrEvent): Promise<RelayPublished | null> => {
+          w.handed.push(e.id);
+          if (w.answer) return w.answer(e);
+          if (!w.up) return { ok: false, why: "offline" };
+          there.add(e.id);
+          return { ok: true };
+        },
+      };
+      const publish = (async (to: string[], e: NostrEvent) => {
+        if (to.includes(OTHER)) others.set(e.id, e);
+        const own = !w.up ? "timeout" : o.asks ? ASKS : (there.add(e.id), "ok");
+        return { relays: Object.fromEntries(to.map((r) => [r, r === BITRELAY ? own : "ok"])) };
+      }) as typeof publishEvent;
+      const query = (async (urls: string[], filter: { ids?: string[] }) => {
+        const own = urls.length === 1 && urls[0] === BITRELAY;
+        if (own && filter.ids) w.looks++;
+        if (own && !w.up) return { events: [], relays: { [BITRELAY]: "timeout" } };
+        return { events: [...others.values()].filter((e) => filter.ids?.includes(e.id) && (!own || there.has(e.id))), relays: Object.fromEntries(urls.map((u) => [u, "eose"])) };
+      }) as never;
+      const send = publishWithRoom(() => signer as unknown as WorldSigner, publish, { query, usual: () => [BITRELAY, OTHER], storage });
+      return { signer, send: (e: NostrEvent) => send([BITRELAY, OTHER], e), as: (who: string | null) => ((signer.pubkey = who), changes.forEach((fn) => fn())) };
+    };
+    return Object.assign(w, { tab });
+  };
+  const MIN = 60_000;
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  for (const asks of [false, true])
+    it(`goes there by itself once BitRelay answers again${asks ? ", where it asks for a sign-in" : ""}: all of it, once, and nothing after`, async () => {
+      const w = browser({ asks }), t = w.tab();
+      if (asks) await t.send(save("before"));
+      w.up = false;
+      const some = Array.from({ length: 8 }, (_, i) => save(`piece-${i}`));
+      for (const e of some) void t.send(e);
+      await pass(2 * MIN);
+      expect(w.owed()).toBe(8);
+      w.up = true;
+      w.handed = [];
+      await pass(AGAIN.firstMs);
+      expect([w.owed(), some.filter((e) => w.there.has(e.id)).length]).toEqual([0, 8]);
+      expect([...w.handed].sort()).toEqual(some.map((e) => e.id).sort());
+      const looks = w.looks;
+      await pass(5 * 3600_000);
+      expect([w.looks, w.handed.length]).toEqual([looks, 8]);
+    });
+
+  it("silent for good, it is asked seldom and given nothing, however many saves wait", async () => {
+    const w = browser(), t = w.tab();
+    w.up = false;
+    for (let i = 0; i < 40; i++) {
+      await t.send(save(`piece-${i}`));
+      await pass(6000);
+    }
+    expect(w.owed()).toBe(40);
+    await pass(8 * 3600_000);
+    expect(w.handed).toEqual([]);
+    // After 5, 10 and 20 minutes, then every half hour.
+    expect(w.looks).toBeGreaterThan(14);
+    expect(w.looks).toBeLessThan(20);
+    expect(w.owed()).toBe(40);
+  });
+
+  it("one that never gets an answer goes three times in a visit at most, and then holds up nobody", async () => {
+    const w = browser(), t = w.tab();
+    w.up = false;
+    const bad = save("bad");
+    await t.send(bad);
+    w.up = true;
+    w.answer = async (e) => (e.id === bad.id ? null : (w.there.add(e.id), { ok: true }));
+    await pass(10 * 3600_000);
+    expect(w.handed).toEqual([bad.id, bad.id, bad.id]);
+    w.up = false;
+    await t.send(save("good"));
+    w.up = true;
+    await pass(AGAIN.mostMs + MIN);
+    expect([w.owed(), w.handed.length]).toEqual([1, 4]);
+  });
+
+  it("one it took without a word is found there and not given again", async () => {
+    const w = browser(), t = w.tab(), e = save("x");
+    w.up = false;
+    await t.send(e);
+    w.there.add(e.id);
+    w.up = true;
+    await pass(AGAIN.firstMs + MIN);
+    expect([w.owed(), w.handed]).toEqual([0, []]);
+  });
+
+  it("what settles it ends it: their room full, no more today, no larger room", async () => {
+    for (const [no, owed] of [[{ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full." }, 0], [{ ok: false, why: "limited" }, 2], [{ ok: false, why: "unclaimed" }, 2]] as [RelayPublished, number][]) {
+      const w = browser(), t = w.tab();
+      w.up = false;
+      await t.send(save("a"));
+      await t.send(save("b"));
+      w.up = true;
+      w.answer = async () => no;
+      await pass(3 * 3600_000);
+      expect([no.why, w.owed(), w.handed.length]).toEqual([no.why, owed, owed ? 1 : 2]);
+    }
+  });
+
+  it("signed out, or somebody else signed in, nothing goes; back again, theirs does", async () => {
+    const w = browser(), t = w.tab();
+    w.up = false;
+    await t.send(save("x"));
+    w.up = true;
+    for (const who of [null, WHO]) {
+      t.as(who);
+      await pass(2 * 3600_000);
+      expect([who, w.handed, w.looks]).toEqual([who, [], 0]);
+    }
+    t.as(me);
+    await pass(AGAIN.firstMs + MIN);
+    expect([w.owed(), w.handed.length]).toEqual([0, 1]);
+  });
+
+  it("changed while it is at it: it ends there", async () => {
+    const w = browser(), t = w.tab();
+    w.up = false;
+    for (let i = 0; i < 4; i++) await t.send(save(`piece-${i}`));
+    w.up = true;
+    w.answer = async (e) => (w.there.add(e.id), t.as(WHO), { ok: true });
+    await pass(3600_000);
+    expect(w.handed.length).toBe(1);
+  });
+
+  it("waits while a save is on its way, and goes after it", async () => {
+    const w = browser({ asks: true }), t = w.tab();
+    await t.send(save("before"));
+    w.up = false;
+    await t.send(save("x"));
+    await pass(AGAIN.firstMs - 5000);
+    w.up = true;
+    w.handed = [];
+    let answered = (_: RelayPublished): void => {};
+    w.answer = () => new Promise((ok) => (answered = ok));
+    // Sent to BitRelay alone, so its answer is waited for: ten seconds, across the time of the look.
+    const now = save("now");
+    const looks = w.looks;
+    void t.send(now);
+    await pass(8000);
+    expect([w.looks, w.handed]).toEqual([looks, [now.id]]);
+    w.answer = null;
+    answered({ ok: true });
+    await pass(2 * MIN);
+    expect([w.owed(), w.handed.length]).toEqual([0, 2]);
+  });
+
+  for (const locks of [true, false])
+    it(`two tabs: nothing goes twice${locks ? "" : ", also where a page is given no locks"}`, async () => {
+      let taken = false;
+      const request = async (_name: string, _o: object, run: (lock: object | null) => Promise<void>) => {
+        if (!locks) throw new Error("not here");
+        if (taken) return run(null);
+        taken = true;
+        return run({}).finally(() => (taken = false));
+      };
+      vi.stubGlobal("navigator", { locks: { request } });
+      const w = browser(), [a, b] = [w.tab(), w.tab()];
+      w.up = false;
+      const mine = Array.from({ length: 5 }, (_, i) => save(`a-${i}`)), its = Array.from({ length: 5 }, (_, i) => save(`b-${i}`));
+      for (const e of mine) await a.send(e);
+      if (!locks) await pass(30_000);
+      for (const e of its) await b.send(e);
+      w.up = true;
+      w.answer = (e) => new Promise((ok) => setTimeout(() => (w.there.add(e.id), ok({ ok: true })), 300));
+      await pass(20 * MIN);
+      expect(w.owed()).toBe(0);
+      expect([...w.handed].sort()).toEqual([...mine, ...its].map((e) => e.id).sort());
+    });
+
+  it("back in sight or online it looks a few seconds later, and not again and again", async () => {
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" }), win = new EventTarget();
+    vi.stubGlobal("document", page);
+    vi.stubGlobal("window", win);
+    const w = browser(), t = w.tab();
+    w.up = false;
+    await t.send(save("x"));
+    await pass(MIN);
+    win.dispatchEvent(new Event("online"));
+    await pass(AGAIN.soonMs + 100);
+    expect(w.looks).toBe(1);
+    for (let i = 0; i < 20; i++) {
+      page.dispatchEvent(new Event("visibilitychange"));
+      await pass(1000);
+    }
+    expect(w.looks).toBe(1);
+    w.up = true;
+    await pass(MIN);
+    expect([w.looks, w.owed()]).toEqual([2, 0]);
   });
 });
 

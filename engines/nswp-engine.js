@@ -18663,13 +18663,14 @@ ${e.o.says}`;
   var FULL = "rejected: restricted: your storage on BitRelay is full";
   var NO_MORE_TODAY = "rejected: rate-limited: no more records today on BitRelay; more after 00:00 UTC";
   var SAME_MOST = 3;
+  var ANSWER_MS = 9e4;
   var REMEMBERED = 200;
   var DAY_MS = 24 * 3600 * 1e3;
   var handing = /* @__PURE__ */ new WeakMap();
   var handedBy = (signer) => {
     let mine = handing.get(signer);
     if (!mine) {
-      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve(), finished: null, given: Promise.resolve() };
+      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve(), finished: null, given: Promise.resolve(), sending: 0, again: null };
       handing.set(signer, mine = made);
       signer.onChange(() => {
         if (made.asked !== signer.pubkey) made.asked = null;
@@ -18764,6 +18765,7 @@ ${e.o.says}`;
     return new Set(Object.values(readOwed(store2)[who2] ?? {}).map((o) => o[0]));
   }
   var FINISH_AFTER_MS = 15e3;
+  var AGAIN = { firstMs: 5 * 6e4, mostMs: 30 * 6e4, soonMs: 5e3, apartMs: 6e4 };
   var FETCH = { saves: 6, relays: 4, most: 12, ms: 8e3 };
   var savesFrom = async (who2, publish, o) => {
     const own3 = await relaysOf(who2, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
@@ -18782,13 +18784,15 @@ ${e.o.says}`;
     return { found: found2, said: said3 };
   };
   var SWITCH_MS = 1e3;
-  var handOne = (s, mine, event, may, store2) => {
+  var handOne = (s, mine, event, may, store2, again = false) => {
     const turn2 = mine.last.then(async () => {
       if (!await may()) return "not-now";
-      if (mine.records.has(event.id)) return "elsewhere";
-      const now = { times: 1, said: mine.words };
+      const before = mine.records.get(event.id);
+      if (before && !(again && goesAgain(before))) return "elsewhere";
+      const now = { times: (before?.times ?? 0) + 1, said: mine.words, open: Date.now() + ANSWER_MS };
       mine.records.set(event.id, now);
       const answer = await s.relayPublish(event).catch(() => null);
+      now.open = 0;
       if (answer?.ok) now.said = "ok";
       if (answer?.why === "not-ours") await pause(SWITCH_MS);
       if (!answer?.ok && s.pubkey !== event.pubkey) return mine.records.delete(event.id), "not-now";
@@ -18799,21 +18803,37 @@ ${e.o.says}`;
     mine.last = Promise.race([turn2, pause(HAND_OVER_MS)]);
     return turn2;
   };
+  var goesAgain = (r) => Date.now() >= r.open && r.times < SAME_MOST && !settles(r.said);
   var unclear = (a) => !a || !a.ok && (a.why === "offline" || (!a.why || a.why === "full" && !!a.said) && !settles(`rejected: ${a.said}`) && !/^rate-limited:|\btoday\b/i.test(a.said ?? ""));
   var noMoreToday = (s, mine, who2) => void (s.pubkey === who2 && (mine.spent = { who: who2, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
-  async function finishSaves(s, publish, o) {
+  async function finishSaves(s, publish, o, again = false) {
     const who2 = s.pubkey;
     if (!who2 || !s.canRelayPublish) return;
     const mine = handedBy(s);
-    if (mine.finished === who2) return;
+    if (!again && mine.finished === who2) return;
     mine.finished = who2;
-    const goOn = () => s.pubkey === who2 && s.canRelayPublish && mine.unclaimed !== who2 && !(mine.spent?.who === who2 && Date.now() < mine.spent.until);
-    const ids = triedLast(o.store, [...savesOwed(who2, o.store)].filter((id2) => !mine.records.has(id2)));
+    const goOn = () => mayGoOn(s, mine, who2) && !(again && mine.sending > 0);
+    const ids = triedLast(o.store, [...savesOwed(who2, o.store)].filter((id2) => {
+      const r = mine.records.get(id2);
+      return !r || again && goesAgain(r);
+    }));
     if (!ids.length || !goOn()) return;
-    const from = await savesFrom(who2, publish, o);
+    let from = null;
     let unreached = 0;
-    for (let i = 0; i < ids.length && from.length; i += FETCH.saves) {
-      const some = ids.slice(i, i + FETCH.saves);
+    for (let i = 0; i < ids.length; i += FETCH.saves) {
+      const still = again ? savesOwed(who2, o.store) : null;
+      const some = ids.slice(i, i + FETCH.saves).filter((id2) => !still || still.has(id2));
+      if (again && some.length) {
+        const there = await o.query([BITRELAY], { ids: some, authors: [who2], kinds: [SAVE_KIND], limit: some.length }, FETCH.ms).catch(() => null);
+        for (const e of there?.events ?? []) {
+          const n = some.indexOf(e.id);
+          if (n >= 0) paid(o.store, who2, some.splice(n, 1)[0]);
+        }
+        if (there?.relays[BITRELAY] !== "eose") return;
+      }
+      if (!some.length) continue;
+      from ?? (from = await savesFrom(who2, publish, o));
+      if (!from.length) return;
       const { found: found2, said: said3 } = await fetchSaves(some, from, who2, o.query, goOn);
       for (const id2 of some) {
         if (!goOn()) return;
@@ -18822,7 +18842,7 @@ ${e.o.says}`;
           if (surelyNone(said3, Date.now())) paid(o.store, who2, id2);
           continue;
         }
-        const answer = await handOne(s, mine, event, goOn, o.store);
+        const answer = await handOne(s, mine, event, goOn, o.store, again);
         if (!answer || answer === "not-now") return;
         if (answer === "elsewhere") continue;
         if (answer.ok || answer.why === "full" && (!answer.said || ownRoomFull(answer.said)) || answer.why === "not-ours") paid(o.store, who2, id2);
@@ -18834,16 +18854,82 @@ ${e.o.says}`;
       }
     }
   }
+  var mayGoOn = (s, mine, who2) => s.pubkey === who2 && s.canRelayPublish && mine.unclaimed !== who2 && !(mine.spent?.who === who2 && Date.now() < mine.spent.until);
+  async function aloneAtOwed(run2) {
+    let mineToDo = true;
+    const locks = typeof navigator === "undefined" ? void 0 : navigator.locks;
+    if (!locks) return await run2(), true;
+    let begun = false;
+    try {
+      await locks.request("nswp:bitrelay-owed", { ifAvailable: true }, async (lock) => {
+        mineToDo = !!lock;
+        if (lock) begun = true, await run2();
+      });
+    } catch {
+      if (!begun) await run2().catch(() => {
+      });
+    }
+    return mineToDo;
+  }
+  function askAgainLater(s, finish, store2) {
+    const mine = handedBy(s);
+    const owed = () => s.pubkey ? savesOwed(s.pubkey, store2).size : 0;
+    const any = () => !!s.pubkey && mayGoOn(s, mine, s.pubkey) && [...savesOwed(s.pubkey, store2)].some((id2) => {
+      const r = mine.records.get(id2);
+      return !r || Date.now() < r.open || goesAgain(r);
+    });
+    if (mine.again) return mine.again.arm();
+    const stop = () => {
+      if (a.timer) clearTimeout(a.timer);
+      a.timer = null;
+    };
+    const wait = (ms) => {
+      stop();
+      a.timer = setTimeout(() => void look(), ms);
+      a.timer.unref?.();
+    };
+    const arm = () => void (!a.timer && !a.running && any() && wait(a.waitMs));
+    const a = mine.again = { timer: null, waitMs: AGAIN.firstMs, at: 0, running: false, arm };
+    const look = async () => {
+      a.timer = null;
+      if (a.running || !any()) return;
+      if (mine.sending || [...mine.records.values()].some((r) => Date.now() < r.open)) return wait(AGAIN.apartMs);
+      const before = owed();
+      a.running = true;
+      a.at = Date.now();
+      const alone = await aloneAtOwed(finish).catch(() => true);
+      a.running = false;
+      if (!any()) return void (a.waitMs = AGAIN.firstMs);
+      if (!alone || mine.sending) return wait(AGAIN.apartMs);
+      a.waitMs = owed() < before ? AGAIN.firstMs : Math.min(a.waitMs * 2, AGAIN.mostMs);
+      wait(a.waitMs);
+    };
+    const soon2 = () => void (!a.running && any() && wait(Math.max(AGAIN.soonMs, a.at + AGAIN.apartMs - Date.now())));
+    if (typeof document !== "undefined") document.addEventListener?.("visibilitychange", () => document.visibilityState === "visible" && soon2());
+    if (typeof window !== "undefined") window.addEventListener?.("online", soon2);
+    let known = s.pubkey;
+    s.onChange(() => {
+      if (s.pubkey === known) return;
+      known = s.pubkey;
+      stop();
+      a.waitMs = AGAIN.firstMs;
+      arm();
+    });
+    arm();
+  }
   function publishWithRoom(signer, publish = publishEvent, room3 = {}) {
     const store2 = room3.storage !== void 0 ? room3.storage : deviceStore();
     const send = sendWithRoom(signer, publish);
-    if (Object.keys(readOwed(store2)).length && (room3.query || typeof document !== "undefined")) {
+    const asks = { query: room3.query ?? queryRelays, usual: room3.usual ?? (() => DEFAULT_RELAYS), store: store2 };
+    const canAsk = !!room3.query || typeof document !== "undefined";
+    const askOwed = (s) => canAsk && askAgainLater(s, () => finishSaves(s, send, asks, true), store2);
+    if (canAsk && Object.keys(readOwed(store2)).length) {
       const later = (fn) => void setTimeout(fn, FINISH_AFTER_MS).unref?.();
       later(() => {
         const s = signer();
         if (!s) return;
-        const go2 = () => void finishSaves(s, send, { query: room3.query ?? queryRelays, usual: room3.usual ?? (() => DEFAULT_RELAYS), store: store2 }).catch(() => {
-        });
+        const go2 = () => void finishSaves(s, send, asks).catch(() => {
+        }).then(() => askOwed(s));
         go2();
         let known = s.pubkey;
         s.onChange(() => {
@@ -18857,9 +18943,16 @@ ${e.o.says}`;
       if (!url || event.kind !== SAVE_KIND || !s?.canRelayPublish || s.pubkey !== event.pubkey) return send(relays, event, timeoutMs, o);
       owe(store2, event);
       const hear = (said3) => void (said3[url] !== void 0 && settles(said3[url]) && paid(store2, event.pubkey, event.id));
-      const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
-      hear(sent.relays);
-      return sent;
+      const mine = handedBy(s);
+      mine.sending++;
+      try {
+        const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
+        hear(sent.relays);
+        return sent;
+      } finally {
+        mine.sending--;
+        askOwed(s);
+      }
     };
   }
   function sendWithRoom(signer, publish) {
@@ -18886,14 +18979,14 @@ ${e.o.says}`;
         };
         const turn2 = mine.last.then(async () => {
           if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return mine.words;
-          const before = mine.records.get(event.id) ?? { times: 0, said: mine.words };
+          const before = mine.records.get(event.id) ?? { times: 0, said: mine.words, open: 0 };
           if (before.said === "ok" || before.times >= SAME_MOST) return before.said;
           if (spent()) return NO_MORE_TODAY;
-          const now = { times: before.times + 1, said: before.said };
+          const now = { times: before.times + 1, said: before.said, open: Date.now() + ANSWER_MS };
           mine.records.delete(event.id);
           mine.records.set(event.id, now);
           if (mine.records.size > REMEMBERED) mine.records.delete(mine.records.keys().next().value);
-          const answer = s.relayPublish(event).then(read6).catch(() => mine.words).then((said3) => now.said = said3);
+          const answer = s.relayPublish(event).then(read6).catch(() => mine.words).then((said3) => (now.open = 0, now.said = said3));
           const soon2 = await Promise.race([answer, pause(HAND_OVER_MS)]);
           if (soon2 !== null) return soon2;
           void answer.then((said3) => said3 !== mine.words && said3 !== "timeout" && late(said3));
