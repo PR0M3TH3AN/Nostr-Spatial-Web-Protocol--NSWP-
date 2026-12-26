@@ -31,6 +31,32 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1200 }, serviceWorkers: "block" });
   // The smaller-picture test stands in BitBrowser's menu only. This one says it is BitBrowser, and that it can do nothing more.
   const costs = process.argv.includes("--costs"), shadows = process.argv.includes("--shadows"), size = process.argv.includes("--size") || costs || shadows; if (size) await ctx.addInitScript(() => { window.nswp = { can: () => false }; });
+  // With --sculpt: every question to the page's helpers and every answer, from outside, so that it is the same for any build.
+  if (process.argv.includes("--sculpt")) await ctx.addInitScript(() => {
+    const said = (window.__asked = []), Real = window.Worker;
+    let helpers = 0;
+    window.Worker = class extends Real {
+      constructor(url, o) {
+        super(url, o);
+        if (!String(url).includes("forge-worker")) return;
+        const n = helpers++, jobs = new Map(), send = this.postMessage.bind(this);
+        this.postMessage = (m, ...rest) => {
+          if (m?.job !== undefined) {
+            const what = m.prepare ? "prepare" : m.preview || m.tip ? "preview" : m.shores ? "shore" : m.places ? "places" : m.ahead ? "ahead" : m.repaint ? "paint" : m.patches ? "pieces" : "other";
+            const one = { n, what, whole: !!m.recipe, asked: performance.now(), keys: m.keys?.length ?? 0, got: 0 };
+            jobs.set(m.job, one); said.push(one); if (said.length > 4000) said.shift();
+          }
+          return send(m, ...rest);
+        };
+        this.addEventListener("message", (e) => {
+          const one = jobs.get(e.data?.job); if (!one) return;
+          const now = performance.now(), work = (e.data.fieldMs ?? 0) + (e.data.meshMs ?? 0);
+          one.first ??= now; one.last = now; one.got++; one.work = (one.work ?? 0) + work; one.most = Math.max(one.most ?? 0, work);
+          if (one.got >= one.keys) jobs.delete(e.data.job);
+        });
+      }
+    };
+  });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });
     { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => (window.__session = await ask(...a)); }`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
@@ -365,6 +391,16 @@ try {
     const after = (v) => v === undefined ? "-" : Math.round(v - e.released);
     console.log(`     STEPS ${["heapSmall", "riverLarge", "heapLarge"][Math.floor(i / 3)]} ${i % 3 + 1}: started ${after(e.started)} prepared ${after(e.prepared)} meshed ${after(e.meshed)} drawn ${after(e.drawn)} shown ${after(e.shown)} · ${e.patches} pieces, helpers ${Math.round(e.workMs)}, slowest ${Math.round(e.slowestMs)}`);
   }
+  // The same for each kind of question: what a helper still had to do as the hand let go, and what came until the ground was there.
+  for (const text of await ev(() => window.__forge.strokes().ends.slice(-9).flatMap((e, i) => {
+    const end = e.shown ?? performance.now(), at = (v) => (v === undefined ? "-" : Math.round(v - e.released)), kinds = new Map();
+    for (const q of window.__asked) {
+      if (q.asked > end || (q.last ?? Infinity) < e.released) continue;
+      const kind = q.what + (q.asked < e.released ? " from before" : "");
+      if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(q);
+    }
+    return [...kinds].map(([kind, all]) => `     HELPERS ${["heapSmall", "riverLarge", "heapLarge"][Math.floor(i / 3)]} ${i % 3 + 1}: ${kind}: ${all.map((q) => `h${q.n} ${q.keys}${q.whole ? "+map" : ""} asked ${at(q.asked)} answers ${at(q.first)}..${at(q.last)} work ${Math.round(q.work ?? 0)} most ${Math.round(q.most ?? 0)}`).join(" | ")}`);
+  }))) console.log(text);
   check("the question comes by itself", !!await until(() => row("fg-sculpt-asks"), 30000), await row("fg-sculpt-step"));
   await wrist(); await page.waitForTimeout(1200); await pic("4-how");
   check("until they answer, the result waits, and the tab says so", sends === 0 && /^The result goes to BitPulse with your answer/.test(await row("fg-sculpt-status") ?? ""), await row("fg-sculpt-status"));
