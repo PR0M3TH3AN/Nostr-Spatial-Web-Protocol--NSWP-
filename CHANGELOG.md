@@ -29,6 +29,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   (`sites/forge/src/voxel/field.ts`). The ground is the same.
 - **Forge: the end of a line is seen sooner after letting go of the brush.** The preview that was still being made as the hand let go is shown now,
   until the finished ground takes its place (`sites/forge/src/forge.ts`). Never over a new line, and not after undo or a change of world.
+- **Forge: Claude hears how to get a window beside the door.** Where the wall is too short for it, the answer says how long the wall has to be for this very window and at
+  which place it then fits, and which other walls take it as they are. The description of the openings says it beforehand (`sites/forge/src/workshop.ts`).
 
 ## 0.184.0
 
