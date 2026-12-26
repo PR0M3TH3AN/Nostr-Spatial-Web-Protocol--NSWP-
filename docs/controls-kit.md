@@ -1308,19 +1308,20 @@ leave by it, as through any door:
 leaving: async (to) => { await crossing.leave(to); return { ...travelling(), moving }; }
 ```
 
-**Their agents** are their own client's to show, never a world's. Under Travel, `addViewControls` adds a **BitAgents** row
-(`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row (an Airlock on a site the page
-names). It takes the first way that works where the visitor is, and a world has nothing to add for any of them:
+**Their agents** are their own client's to show, never a world's. Right after Travel, `addViewControls` adds a
+**BitAgents** tab with one large button (`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row
+(an Airlock on a site the page names). The button takes the first way that works where the visitor is and says before the
+press where it leads. A world has nothing to add for any of them, and leaves the tab's id, `agents`, to the kit:
 
-1. **"BitAgents"**, in a browser that shows a page's window in the headset (`nswp.can("windows")`, BitBrowser): their
+1. **"Open BitAgents"** ("Opens here. You stay in this world."), in a browser that shows a page's window in the headset (`nswp.can("windows")`, BitBrowser): their
    client's own `/agents/` page opens over the world, from the press. They stay in VR and in the world. It is opened
    with `noopener`: the world has no handle on it and can't tell whether it opened.
-2. **No row**, while their client lends this world its BitAgents tab ("A tab the client lends", above): it is in the
-   menu already.
-3. **"BitAgents · opens in your room"**, anywhere else. Pressed, it leaves by the same `leaving`, with `who=agents` on the
+2. **No tab of the kit's**, while their client lends this world its BitAgents tab ("A tab the client lends", above): that one
+   stands in its place, beside Travel.
+3. **"Go to your agents"** ("They open in your room. Its way back brings you here, where you stand."), anywhere else. Pressed, it leaves by the same `leaving`, with `who=agents` on the
    door back (`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back.
 
-After 3 they come back where they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they
+After 3 they come back where they stood: the button marks the tab first (`markComingBack`), and a page that keeps where they
 stand with `createStay` puts them back on arrival when `stay.cameBack` says so:
 
 ```js
@@ -1328,8 +1329,8 @@ const stay = createStay();
 const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
 ```
 
-Under a client that draws the menu, the world doesn't describe the row upward: the client's own BitAgents stands in its
-place. An engine's menu has the same row (`agentsRow`): it opens the window by itself, and only for the room is the engine
+Under a client that draws the menu, the world doesn't describe the tab upward, and a client takes none from a world: the
+client's own BitAgents stands there. An engine's menu has the same button (`agentsRow`): it opens the window by itself, and only for the room is the engine
 told `{ type: "agents" }`, to call `NSWP.agents(state)`.
 
 ### A comment to their agents
@@ -1364,6 +1365,17 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
 - `nobody` is the sentence for when there is nobody to send to. Show it as it is. Where the person has no computer connected
   it reads "No computers found. If you've added one, open BitPortal once.", and only after a look at their own press:
   call `look(true)` from the press, and `look()` everywhere else. Most people have no computer, so they aren't told unasked.
+- `builds` of a target is `"yes"` or `"no"`: whether that session can build in a world at all. Left out, it isn't known: let them ask it all the same.
+- `starts` holds the new sessions their computers can start, a row each, apart from `targets`: show them only where a person would
+  want one, as where they can build. `choose` one and `send` as with any other. After that nobody is chosen until the new session
+  stands in the list, and then that is: the kit asks about that one by itself. Keep `starts: true` in what you write down of
+  the comment, and give it to `commentStandingSaid`, whose sentences are others then (hand it the standing's `why` too). Leave to build can go with that first comment, from one press on a button that says both,
+  like "Send, and let Claude build here". The kit's own card shows none of them.
+- `ask: true` on one of `starts`: they are asked once whether this world may start a chat. Call `allow({ start: true })` straight
+  from the press that is to start it, and `send` once that is true: the list has been read again by then. A `send` before is refused with
+  `not-allowed`, and the list stays as it is. In a headset that shows no window, offer to leave VR and allow it there (`outOfVr`, from that press),
+  and keep the comment meanwhile; their phone is the second way (`COMMENT_CHOICE_SAYS.onPhone`).
+- `buildsIn` of a target is the world it was started for, `{ site, name, id?, address? }`: where that is yours, offer it before a new one.
 - `send(comment, build)` gives the session leave to build in your world along with the comment
   ([NSWP-19](../protocol/19-spatial-comments.md), "Leave to build"). **Call it so only from the person's own press for that**, on
   a button that says it: neither the kit nor BitLogin can see the press, so your world has to hold it, best with a test. With a
@@ -1891,6 +1903,37 @@ await askSoon(filter, { own: [], usual: DEFAULT_RELAYS }, (got, whole) => show(g
 const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kept } }); // { events, state, relays, own }
 ```
 
+- **A signed-in person's records can have more room on BitRelay** than
+  anyone's do, once their account has claimed it. Saves use it by
+  themselves. For what else your page sends for them (a score, an
+  achievement, their bag, records of your own through `sendWell`), give
+  `publish: worldPublish()`. It is called like
+  `publishEvent` and answers the same. Where BitRelay asks for a sign-in,
+  it hands the record to the visitor's sign-in address, which sends it as
+  them. With an address that can't, everything stays as it was. Its answer
+  for BitRelay says "restricted: … is full" where making room helps, and
+  "rate-limited: … today …" where only the next day (UTC) does.
+  A save that BitRelay hasn't said it has is remembered on the device, by
+  its id. Where the visitor left halfway, the next visit finds it on their
+  other relays and hands it over, some fifteen seconds after the world has
+  loaded, and says nothing about it. A page that tells people where a save
+  is can ask `savesOwed(theirKey)`: the ids of those BitRelay still lacks.
+  What was saved before the kit noted this stands in no such note. A page with
+  a library of its own can give those records' ids, the ones that matter most
+  first, and the kit hands over what BitRelay lacks:
+
+  ```ts
+  const { left, gone, why } = await handOverSaves(worldSigner(), ids, {
+    may: (id) => (deleted.has(id) ? "never" : !playing), // asked before each; false: again in a while; a promise will do
+    most: 40, // each takes from what they may save today
+  });
+  ```
+
+  One at a time, in the same line as what they save now, so call it after your
+  library has been read and leave it alone. It ends at the first "full" and at
+  "no more today", clears nothing and says nothing. `why: "hour"` is no refusal:
+  go on an hour later, or at the next visit. Never give it the ids in `gone` again.
+  One that got no clear answer in two visits goes last by itself, whatever your order.
 - **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
   `DEFAULT_RELAYS`), and always one more than would be asked without it, so
   no backup loses its place. It holds nobody up either: once the other
@@ -2077,13 +2120,14 @@ Optional. If your world keeps score, name a board and record what a visitor
 makes ([NSWP-15](../protocol/15-scores.md)):
 
 ```ts
-import { addScoreControls, createScores, worldSigner } from "nswp-sdk/three";
+import { addScoreControls, createScores, worldPublish, worldSigner } from "nswp-sdk/three";
 
 const scores = createScores({
   world: "37300:<your publisher key>:<your world's d>",
   worldUrl: location.origin,
   boards: [{ id: "lantern-run", title: "Lantern Run", order: "low", format: "time" }],
   hand: { pubkey: () => worldSigner().pubkey, sign: (w, b, s) => worldSigner().score(w, b, s) },
+  publish: worldPublish(), // sent with the room their account has on BitRelay
 });
 addScoreControls(controls, { scores, signedIn: () => worldSigner().state === "unlocked" });
 
@@ -2104,7 +2148,7 @@ Optional, and built like scores. Name your achievements, and say when a
 visitor earns one ([NSWP-16](../protocol/16-achievements.md)):
 
 ```ts
-import { addAchievementControls, createAchievements, worldSigner } from "nswp-sdk/three";
+import { addAchievementControls, createAchievements, worldPublish, worldSigner } from "nswp-sdk/three";
 
 const achievements = createAchievements({
   world: "37300:<your publisher key>:<your world's d>",
@@ -2114,6 +2158,7 @@ const achievements = createAchievements({
     { id: "under-thirty", title: "Lamplighter", about: "In less than thirty seconds", hidden: true },
   ],
   hand: { pubkey: () => worldSigner().pubkey, sign: (w, id, title) => worldSigner().achieve(w, id, title) },
+  publish: worldPublish(),
 });
 addAchievementControls(controls, { achievements, signedIn: () => worldSigner().state === "unlocked" });
 
@@ -2167,13 +2212,13 @@ presence somewhere to fetch items from. A world that doesn't do this can't
 draw them, and says `"items": "none"` in its announcement:
 
 ```ts
-import { addBagControls, createBag, createItems, createPresence, worldSigner } from "nswp-sdk/three";
+import { addBagControls, createBag, createItems, createPresence, worldPublish, worldSigner } from "nswp-sdk/three";
 
 const items = createItems();
 const presence = createPresence({ scene, camera, items, itemsRule: () => "allowed" /* …the rest */ });
 const me = () => (worldSigner().state === "unlocked" ? worldSigner().pubkey : null);
 addBagControls(controls, {
-  bag: createBag({ me }),
+  bag: createBag({ me, publish: worldPublish() }),
   items,
   me,
   rule: () => "allowed",

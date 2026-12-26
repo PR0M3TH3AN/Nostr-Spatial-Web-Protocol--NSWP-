@@ -1682,6 +1682,11 @@ export interface MenuDrawing {
   paint(): boolean;
   /** Whatever they show, the next `paint` draws them anew. */
   again(): void;
+  /**
+   * The menu comes up on this tab ("" for the first): its rows from the top, and the strip from its start, slid only as
+   * far as that tab needs. So Travel and BitAgents are in sight as it opens, however far along the strip was left.
+   */
+  openOn(section: string): void;
   /** What is at a point of the sheet (in CSS pixels from its top left): a pressable box's id, or null. */
   sheetAt(x: number, y: number): string | null;
   barAt(x: number, y: number): string | null;
@@ -1831,6 +1836,11 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
     again() {
       sheetDrawn = "";
       barDrawn = "";
+    },
+    openOn(section) {
+      d.section = section;
+      d.rowsScroll = d.tabsScroll = 0;
+      shownTab = "";
     },
     sheetAt(x, y) {
       const L = sheetLayout;

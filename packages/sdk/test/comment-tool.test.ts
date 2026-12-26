@@ -12,7 +12,7 @@ import { COMMENT_COLOURS, commentPinHead, createCommentInk } from "../src/commen
 import { createCommentReach } from "../src/comment-reach.js";
 import { COMMENT_BOARD, commentButtonBoxes, createCommentBoard, createCommentCard } from "../src/comment-sheet.js";
 import { addCommentTool, COMMENT_TOOL, COMMENT_TOOL_WORDS, type CommentTool, type CommentToolOptions } from "../src/comment-tool.js";
-import { createCommentChoice, COMMENT_CHOICE, COMMENT_CHOICE_SAYS } from "../src/comment-choice.js";
+import { commentStandingSaid, createCommentChoice, COMMENT_CHOICE, COMMENT_CHOICE_SAYS } from "../src/comment-choice.js";
 import type { CommentWords } from "../src/comment-words.js";
 import type { CommentSessionNo, CommentSessionsLine } from "../src/signer.js";
 import { createKeyboard } from "../src/keyboard.js";
@@ -1122,6 +1122,237 @@ describe("straight to a session of theirs", () => {
     await c.look();
     expect(c.nobody).toBe("");
     c.dispose();
+  });
+
+  it("says of a target whether it can build, only where the list does", async () => {
+    const got = list([1, "Forge", 9], [2, "Harbour", 8], [3, "Tarn", 7]);
+    got.computers[0]!.sessions[0]!.builds = "yes";
+    got.computers[0]!.sessions[1]!.builds = "no";
+    got.computers[0]!.sessions[0]!.buildsIn = { site: "https://forge.example", name: "Harbor" };
+    const l = lineOf(got);
+    const c = createCommentChoice({ line: () => l.line, who: () => "a" });
+    await c.look();
+    expect(c.targets.map((t) => [t.name, t.builds])).toEqual([["Forge", "yes"], ["Harbour", "no"], ["Tarn", undefined]]);
+    expect(c.targets[2]).not.toHaveProperty("builds");
+    expect(c.targets.map((t) => t.buildsIn?.name)).toEqual(["Harbor", undefined, undefined]);
+    c.dispose();
+  });
+
+  describe("a new session, started for a comment", () => {
+    const withStart = (...sessions: Parameters<typeof list>) => {
+      const got = list(...sessions);
+      got.computers[0]!.starts = [{ id: handle(90), kind: "claude" }];
+      return got;
+    };
+    /** A choice whose line answers with `reply`, and says of a comment what `stands` does. */
+    const choiceOf = (l: ReturnType<typeof lineOf>) => {
+      const t = { reply: {} as Partial<CommentStanding> | CommentSessionNo, stands: null as Partial<CommentStanding> | null };
+      const line: CommentSessionsLine = {
+        ...l.line,
+        send: async (to, c) => (l.sent.push([to, c]), "refused" in t.reply ? t.reply : { id: c.id, step: "sent", ...t.reply }),
+        standing: async (ids) => (t.stands ? ids.map((id) => ({ id, step: "given" as const, ...t.stands })) : []),
+      };
+      return Object.assign(t, { c: createCommentChoice({ line: () => line, who: () => "a" }) });
+    };
+
+    it("stands apart from the sessions, is never chosen by itself, and is nowhere on the kit's own card", async () => {
+      const l = lineOf(withStart());
+      const { c } = choiceOf(l);
+      await c.look();
+      expect([c.targets, c.chosen]).toEqual([[], null]);
+      expect(c.starts).toEqual([{ id: handle(90), name: "New chat that can build", computer: "Desktop", off: false, detail: "Claude · Desktop", starts: true }]);
+      l.got = list([1, "Forge", 9]);
+      await c.look();
+      expect([c.starts, c.chosen?.name]).toEqual([[], "Forge"]);
+      const t = await ready(lineOf(withStart([1, "Forge", 9], [2, "Harbour", 8])));
+      t.press("choose");
+      await settled();
+      expect(t.sheet!.buttons.filter((b) => /New chat/.test(b.label))).toEqual([]);
+    });
+
+    it("is started by one comment: the next goes to the one it started, once that stands in the list", async () => {
+      const l = lineOf(withStart([1, "Forge", 9]));
+      const t = choiceOf(l);
+      const one = comment();
+      await t.c.look();
+      t.c.choose(handle(90));
+      expect(await t.c.send(one)).toEqual({ went: true, step: "sent", said: COMMENT_CHOICE_SAYS.starting });
+      expect(l.sent.map(([to]) => to)).toEqual([handle(90)]);
+      // Nobody is chosen meanwhile: another press can't start a second.
+      expect(t.c.chosen).toBeNull();
+      await t.c.look();
+      expect(t.c.chosen).toBeNull();
+      l.got = withStart([5, "Builds in Harbor", 10], [1, "Forge", 9]);
+      t.stands = { session: handle(5) };
+      expect(await t.c.standing([one.id])).toEqual([{ id: one.id, step: "given", session: handle(5) }]);
+      await settled();
+      expect(t.c.chosen).toMatchObject({ id: handle(5), name: "Builds in Harbor" });
+      expect(t.c.chosen).not.toHaveProperty("starts");
+    });
+
+    it("takes leave to build with the first comment, in one press", async () => {
+      const l = lineOf(withStart([1, "Forge", 9]));
+      const calls: unknown[][] = [];
+      const line = { ...l.line, send: async (...args: Parameters<CommentSessionsLine["send"]>) => (calls.push(args), { id: args[1].id, step: "sent" as const, build: true }) };
+      const c = createCommentChoice({ line: () => line, who: () => "a" });
+      await c.look();
+      c.choose(handle(90));
+      const one = comment();
+      const build = { v: 1 as const, page: "a".repeat(64), relays: ["wss://relay.example.org"], seat: "b".repeat(32), place: { x: 1, z: 2 }, world: "Bellwater", until: NOW + 60 };
+      expect(await c.send(one, build)).toEqual({ went: true, step: "sent", said: COMMENT_CHOICE_SAYS.starting, build: true });
+      expect(calls).toEqual([[handle(90), one, build]]);
+      expect(c.chosen).toBeNull();
+      c.dispose();
+    });
+
+    it("is followed by the choice itself, at each change and once a minute, until it is known or nothing was started", async () => {
+      vi.useFakeTimers();
+      try {
+        const asked: string[][] = [];
+        const l = lineOf(withStart([1, "Forge", 9]));
+        let stands: Partial<CommentStanding> = { step: "given" };
+        const line: CommentSessionsLine = { ...l.line, standing: async (ids) => (asked.push(ids), ids.map((id) => ({ id, step: "sent" as const, ...stands }))) };
+        const c = createCommentChoice({ line: () => line, who: () => "a" });
+        const start = async () => {
+          await c.look();
+          c.choose(handle(90));
+          const one = comment();
+          await c.send(one);
+          return one.id;
+        };
+        // Given, with nobody named yet: a card has no more to ask, and the choice goes on.
+        const id = await start();
+        l.change();
+        await vi.advanceTimersByTimeAsync(0);
+        expect([asked, c.chosen]).toEqual([[[id]], null]);
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs);
+        expect(asked.length).toBe(2);
+        l.got = withStart([5, "Builds in Harbor", 10], [1, "Forge", 9]);
+        stands = { step: "given", session: handle(5) };
+        l.change();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(c.chosen?.name).toBe("Builds in Harbor");
+        l.change();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * 3);
+        expect(asked.length).toBe(3);
+        // Nothing was started: nothing is left to ask about.
+        stands = { step: "late" };
+        await start();
+        l.change();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * 3);
+        expect(asked.length).toBe(4);
+        // Never told: it ends by itself. And so does a choice that is put away.
+        stands = { step: "sent" };
+        await start();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * (COMMENT_CHOICE.startAsks + 5));
+        expect(asked.length).toBe(4 + COMMENT_CHOICE.startAsks);
+        await start();
+        c.dispose();
+        await vi.advanceTimersByTimeAsync(COMMENT_CHOICE.startAskMs * 3);
+        expect(asked.length).toBe(4 + COMMENT_CHOICE.startAsks);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("is asked for once, straight from the press that starts it, where the list says so; the sessions that are there go on meanwhile", async () => {
+      const asking = withStart([1, "Forge", 9]);
+      asking.computers[0]!.starts![0]!.ask = true;
+      const l = lineOf(asking);
+      const allows: unknown[][] = [];
+      let answer: CommentStanding["step"] | CommentSessionNo = { refused: "not-allowed" };
+      const line: CommentSessionsLine = {
+        ...l.line,
+        allow: async (...args) => (allows.push(args), l.may),
+        send: async (to, c) => (l.sent.push([to, c]), to === handle(1) ? { id: c.id, step: "sent" } : typeof answer === "string" ? { id: c.id, step: answer } : answer),
+      };
+      const c = createCommentChoice({ line: () => line, who: () => "a" });
+      await c.look();
+      expect([c.starts[0]!.ask, c.targets[0]!]).toEqual([true, expect.not.objectContaining({ ask: true })]);
+      c.choose(handle(90));
+      // Sent before they were asked: not allowed, and nothing else changes, nor is the list read again.
+      const { looks } = l;
+      expect(await c.send(comment())).toEqual({ went: false, step: null, said: COMMENT_CHOICE_SAYS.notAllowed, refused: "not-allowed" });
+      await settled();
+      expect([c.state, c.targets.length, c.starts.length, c.chosen?.id, l.looks]).toEqual(["ready", 1, 1, handle(90), looks]);
+      // A no leaves all as it was.
+      l.may = false;
+      expect(await c.allow({ start: true })).toBe(false);
+      expect([c.state, c.chosen?.id, c.starts[0]!.ask]).toEqual(["ready", handle(90), true]);
+      // A comment to a session that is there never asks.
+      c.choose(handle(1));
+      expect(await c.send(comment())).toMatchObject({ went: true, step: "sent" });
+      expect(allows.length).toBe(1);
+      // A yes: asked within the press, what is known stays up, and then the list is read again.
+      c.choose(handle(90));
+      l.may = true;
+      const states: string[] = [];
+      c.onChange(() => states.push(c.state));
+      const may = c.allow({ start: true });
+      expect(allows).toEqual([[{ start: true }], [{ start: true }]]);
+      l.got = withStart([1, "Forge", 9]);
+      expect(await may).toBe(true);
+      expect(new Set(states)).toEqual(new Set(["ready"]));
+      expect(c.chosen).toMatchObject({ id: handle(90), starts: true });
+      expect(c.chosen).not.toHaveProperty("ask");
+      answer = "sent";
+      expect(await c.send(comment())).toMatchObject({ went: true, said: COMMENT_CHOICE_SAYS.starting });
+      // The first yes of all is asked for as before.
+      await c.allow();
+      expect(allows.at(-1)).toEqual([]);
+      c.dispose();
+    });
+
+    it("refused though the list didn't say they are to be asked: the list is read again, and says which yes is missing", async () => {
+      const l = lineOf(withStart([1, "Forge", 9]));
+      const t = choiceOf(l);
+      await t.c.look();
+      t.c.choose(handle(90));
+      t.reply = { refused: "not-allowed" };
+      l.got = withStart([1, "Forge", 9]);
+      l.got.computers[0]!.starts![0]!.ask = true;
+      expect(await t.c.send(comment())).toMatchObject({ went: false, refused: "not-allowed" });
+      await settled();
+      expect([t.c.state, t.c.chosen?.id, t.c.chosen?.ask]).toEqual(["ready", handle(90), true]);
+      l.got = { refused: "not-allowed" };
+      await t.c.look();
+      expect([t.c.state, t.c.targets, t.c.starts]).toEqual(["ask", [], []]);
+    });
+
+    it("a reason changes nothing in what is said of a comment to a session that is there", () => {
+      const to = { name: "Forge" };
+      expect(commentStandingSaid("limited", to, false, "many")).toBe(commentStandingSaid("limited", to));
+    });
+
+    it("whoever they chose meanwhile stays", async () => {
+      const l = lineOf(withStart([1, "Forge", 9]));
+      const t = choiceOf(l);
+      const one = comment();
+      await t.c.look();
+      t.c.choose(handle(90));
+      await t.c.send(one);
+      t.c.choose(handle(1));
+      l.got = withStart([5, "Builds in Harbor", 10], [1, "Forge", 9]);
+      t.stands = { session: handle(5) };
+      await t.c.standing([one.id]);
+      await t.c.look();
+      expect(t.c.chosen!.name).toBe("Forge");
+    });
+
+    it("says what is true of one that wasn't started, and stays chosen for the same comment again", async () => {
+      const l = lineOf(withStart());
+      const t = choiceOf(l);
+      await t.c.look();
+      t.c.choose(handle(90));
+      const says = COMMENT_CHOICE_SAYS;
+      for (const [reply, words] of [[{ step: "unreached" }, says.notThere], [{ step: "late" }, says.tooLate], [{ step: "limited" }, says.noneStarted], [{ step: "limited", why: "many" }, says.manyChats], [{ step: "limited", why: "building" }, says.enoughBuild], [{ step: "limited", why: "seat" }, says.sameBuild], [{ refused: "slow" }, says.manyChats], [{ refused: "unanswered" }, says.unanswered]] as const) {
+        t.reply = reply;
+        expect(await t.c.send(comment())).toMatchObject({ went: false, said: words });
+        expect(t.c.chosen?.id).toBe(handle(90));
+      }
+      t.reply = { step: "unsure" };
+      expect(await t.c.send(comment())).toMatchObject({ went: true, said: says.startUnsure });
+    });
   });
 
   it("gives a session leave to build only where a world's own card hands it over, and hands its answer back", async () => {

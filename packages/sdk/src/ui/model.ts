@@ -715,6 +715,9 @@ const read = (t: Text | undefined): string => (typeof t === "function" ? t() : (
 /** The sections every world has, in the order they are shown. */
 const STANDARD: UiSection[] = [
   { id: "travel", label: "Travel", icon: "door" },
+  // Their own agents, beside Travel in every world (ui/agents-row.ts): the owner looked for them there (2026-12-25). In a
+  // client's own menu its BitAgents tab, by the same id, stands here too. Empty, and not shown, with no client to ask.
+  { id: "agents", label: "BitAgents", icon: "chat" },
   // Who the visitor is here. It has something in it only for one who came through a client (ui/identity.ts).
   { id: "you", label: "You", icon: "you" },
   // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
@@ -1045,7 +1048,10 @@ export function createControls(opts: ControlsOptions): Controls {
   function addSection(s: UiSection): void {
     tellOfTab(s.id);
     const i = sections.findIndex((x) => x.id === s.id);
-    if (i === -1) sections.push({ ...s });
+    // A tab the client lent (ui/lent-tab.ts, `LENT`) stands where the menu's own of that name does, not after Help.
+    const own = i === -1 && s.id.startsWith("lent:") ? sections.findIndex((x) => x.id === s.id.slice(5)) : -1;
+    if (own !== -1) sections.splice(own + 1, 0, { ...s });
+    else if (i === -1) sections.push({ ...s });
     else sections[i] = { ...sections[i], ...s };
   }
 

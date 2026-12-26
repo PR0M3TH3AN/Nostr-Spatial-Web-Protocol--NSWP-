@@ -252,6 +252,9 @@ export function learnRelays(notes: RelayNotes, results: Record<string, string>, 
   for (const [url, said] of Object.entries(results)) {
     const clean = cleanRelayUrl(url);
     if (!clean) continue;
+    // BitRelay's word on one person's account (sign in; no more today) says nothing of the relay: it still takes what
+    // is sent as them. Remembered as neither.
+    if (clean === BITRELAY && /^rejected: (auth-required|rate-limited):/.test(said)) continue;
     const had = next[clean] && now - next[clean]!.at <= RELAY_PICK.staleMs ? next[clean]! : { ok: 0, failed: 0, at: now };
     let { ok, failed } = had;
     if (said === "ok" || said === "eose") ok++;
@@ -264,7 +267,9 @@ export function learnRelays(notes: RelayNotes, results: Record<string, string>, 
     // OK false (publishEvent says "rejected: …"), with the reason NIP-01 gives for a sign-in or a payment.
     const closed = { ...(had.closed ?? {}) };
     if (/^closed: (auth-required|restricted):/.test(said)) closed.read = now;
-    if (/^rejected: (auth-required|restricted):/.test(said)) closed.write = now;
+    // BitRelay only where this person's room there is full: more would only use up what is freed. Not where the relay
+    // itself is full for today: a week without it would be too long.
+    if ((clean !== BITRELAY || /^rejected: restricted: (your |storage-full)/.test(said)) && /^rejected: (auth-required|restricted):/.test(said)) closed.write = now;
     next[clean] = { ok, failed, at: now, ...(closed.read !== undefined || closed.write !== undefined ? { closed } : {}) };
   }
   // The longest untried are forgotten first.

@@ -31,20 +31,21 @@ request that does the work. The page of what is in motion (the board,
 What is being worked on now and what comes next, in order, kept by the orchestrator and changed the day it moves.
 The owner's backlog page reads this list. Each line: the item, who has it, and where it stands.
 
-Today's order (2026-12-23). The laptop is the Forge's; all other sessions' heavy checks run on the owner's desktop. The owner's
-standing words: the experience of people using it comes first, and the Forge and BitBrowser must be smooth on a Quest 3S.
+The order in the evening of 2026-12-25. The laptop is the Forge's; all other sessions' heavy checks run on the owner's desktop, one
+after another. The owner's standing words: the experience of people using it comes first, and everything works "with one login and
+no annoyance".
 
-1. `forge-river-lake-sea`: the Forge release with rivers that join the sea, solid rocks, better sand and the wave settings. The Forge
-   session; its full test run comes next.
-2. `bitbrowser-windows-fit-the-room`: the room layout is out as a switch, off at first; the owner tries it on the Quest. The BitBrowser session.
-3. `bitbrowser-as-smooth-as-the-quest-browser`: the test with a smaller picture, live with the Forge release. Its answer decides
-   whether sharper-in-the-middle drawing is built. The Forge, BitBrowser and Performance sessions.
-4. `agents-pictures-scrollbars-menus` and `refresh-brings-you-back`: pictures, kept threads and Refresh in BitPortal, one deploy. The
-   BitAgents and BitPortal sessions.
-5. A sign-in that stays: measured on the desktop first, then mended. The BitLogin session.
-6. `forge-water`: a rolling sea beside still lakes and rivers. The Forge session, after its release.
-7. `uploads-without-a-question-each-time`: one yes, then no more questions. The BitLogin session, after the sign-in.
-8. `agents-read-our-apps`: agents read BitPulse with an account the owner grants. The BitPulse session.
+1. `forge-agents-build-too`: Claude builds in the world while the owner stands in it. Stopping it is tested on the desktop next; the
+   button that starts a new Claude is being built. The Forge, BitAgents and BitLogin sessions.
+2. `bitlogin-windows-one-standard`: BitLogin's windows with a way out, a tick, and closing by themselves. The first release is
+   written and read; it goes live after two other releases of BitLogin. The BitLogin session.
+3. `agents-model-picker`: a button that changes between Claude and Codex inside one chat. Written; its short runs on the desktop
+   come next. The BitAgents session.
+4. `phone-arrival-and-cyberspace-horizon` and `hyperspace-never-stops`: BitPortal's loading screen, then its doors. The BitPortal session.
+5. `bitbrowser-file-picker-goes-black`: comes with BitBrowser's next update, after the owner has opened today's twice. The BitBrowser session.
+6. `bitagents-tab-in-every-world`: the tab in the Forge's menu, first in kit 0.184.0. The NSWP builder.
+7. `satisfied-bitlogin-wallet`: small fixes first, then the two ways to pay. The Satisfied session.
+8. The Forge's large brush on a crowded map, slower since release 35: measured before anything else in the terrain goes out. The Forge session.
 
 ## The order unbriefed items are taken in
 
@@ -405,7 +406,7 @@ urgent (a live fault), it goes first.
 | [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md) | Sign in with BitLogin and every Claude Code and Codex thread on every computer you hook up is in the BitPortal menu: list, talk (voice too), start, stop, attach; hosts per computer over sealed NIP-17 on his relay and open relays | NSWP-Agents (hosts, relay, waker); BitPortal (the panel); BitBrowser (voice) | **first now (asked a third time 2026-12-23): in every world, not only the room** · building · website and full panel live through BitPortal #610, immersive menu tracked below |
 | [bitbrowser-file-picker-goes-black](bitbrowser-file-picker-goes-black.md) | BitBrowser: turning the head or moving the hands while choosing files makes the screen black (reported 2026-12-25) | BitBrowser | mended in the code, in the update with the wide window; not on a headset yet |
 | [agents-without-extra-steps](agents-without-extra-steps.md) | Writing to your agents with your sign-in alone, no BitLogin window in between, in all our own apps; the windows that stay look like BitBrowser's panels (asked 2026-12-25) | BitAgents; BitLogin; BitBrowser | **first now:** BitPortal asks BitLogin without a window first (built, being tested); the owner said yes to the line that replaces the Forge's own question, not built yet; wide windows go into BitBrowser's next larger update |
-| [bitagents-tab-in-every-world](bitagents-tab-in-every-world.md) | A BitAgents tab in every world's menu, the Forge first; then the chats themselves in it (asked 2026-12-23, again 2026-12-25) | NSWP builder; BitAgents, with BitPortal; Forge | asked; the tab next in the kit |
+| [bitagents-tab-in-every-world](bitagents-tab-in-every-world.md) | A BitAgents tab in every world's menu, the Forge first; then the chats themselves in it (asked 2026-12-23, again 2026-12-25) | NSWP builder; BitAgents, with BitPortal; Forge | the tab is written (PR 2557), for kit 0.184.0; the chats in it are planned |
 | [agents-in-world-workspace](agents-in-world-workspace.md) | ChatGPT-style Agents in the VR menu with threads, chat and composer together | NSWP and BitPortal | building · kit and client branches, Quest check open |
 | [bitrelay-finished-and-everywhere](bitrelay-finished-and-everywhere.md) | Finish BitRelay (paid file room Plus 1 GB / Creator 5 GB, the real Plus purchase, open items), then integrate it into every site | BitRelay, then each site | building |
 | [checkout-with-payment-choices](checkout-with-payment-choices.md) | One checkout page: pay any Lightning wallet by invoice or the BitLogin wallet; one invoice for every sale, and BitLogin as a panel on all our sites (asked again 2026-12-21) | BitLogin, BitUnlock, BitRelay | planning |
@@ -452,7 +453,7 @@ urgent (a live fault), it goes first.
 | [a-vr-button-in-bitbrowsers-bar](a-vr-button-in-bitbrowsers-bar.md) | A VR button in BitBrowser's own bar; and VR that didn't start from a world's bar, fixed on both sides (asked 2026-12-21) | BitBrowser; NSWP builder | asked; the fault is fixed in BitBrowser's build and kit 0.173.0 |
 | [forge-quest-tests-row](forge-quest-tests-row.md) | Quest tests in Forge: one press, no address to type (asked 2026-12-21) | Forge | live in Forge since 2026-12-22 (now 8a6d9c05: smaller picture, Palm Bay, sculpting); the smaller picture is to be tried on a Quest |
 | [forge-hands-on-tests](forge-hands-on-tests.md) | Tests that need your hands lead one step at a time and send their result by themselves (asked 2026-12-22) | Forge, BitPulse | live in Forge since 2026-12-23 (eb8cd487) for sculpting; to be tried on a Quest |
-| [forge-ground-follows-the-hand](forge-ground-follows-the-hand.md) | Sculpting in Forge: the ground follows about half a second behind the hand, longer on long strokes (reported 2026-12-22) | Forge | live in Forge since 2026-12-22; the test that shows it is clearer since 2026-12-23; to be tried on a Quest; 2026-12-25: the owner asks for ten times faster on complex maps, now the Forge's first work; three smaller gains are finished and wait for their tests |
+| [forge-ground-follows-the-hand](forge-ground-follows-the-hand.md) | Sculpting in Forge: the ground follows about half a second behind the hand, longer on long strokes (reported 2026-12-22) | Forge | live in Forge since 2026-12-22; the test that shows it is clearer since 2026-12-23; to be tried on a Quest; 2026-12-25: the owner asks for ten times faster on complex maps, now the Forge's first work; the small brush beside caves, water and buildings is live since that evening, the large brush comes next |
 | [forge-smooth-in-caves](forge-smooth-in-caves.md) | Smoothing inside a cave changes only the surface it touches, never the roof or the hill above (reported 2026-12-24) | Forge | floors live since 2026-12-24, Forge 5c6571a6; the hill above is merged (PR 2459), not live yet; walls and ceilings open |
 | [bitbrowser-as-smooth-as-the-quest-browser](bitbrowser-as-smooth-as-the-quest-browser.md) | The same world as smooth in BitBrowser as in the Quest's own browser; first comparison 43.7 against 65 to 67 frames a second (asked 2026-12-22) | BitBrowser; Performance | building; a test with a smaller picture decides the next step |
 | [bitbrowser-windows-same-size](bitbrowser-windows-same-size.md) | Windows side by side have the same size: a new one takes the size of the one in use, and a row makes them all alike (asked 2026-12-23) | BitBrowser | built, goes out with the Files panel; not tried on a Quest |
@@ -464,7 +465,7 @@ urgent (a live fault), it goes first.
 | [what-you-can-touch](what-you-can-touch.md) | A short pointer line on what can be pressed, and a mark where a thing can be taken, only when needed (asked 2026-12-21; still missing in many menus, 2026-12-23) | NSWP builder; BitPortal; Forge and Worlds | **first now** · live in the kit's worlds, clear light and steady hand since kit 0.179.0; BitPortal's room and Cyberspace built, being tested |
 | [wrist-hint-over-a-panel](wrist-hint-over-a-panel.md) | The first-time hint for the wrist menu waits while somebody is reading a panel (asked 2026-12-22) | NSWP builder (kit); BitPortal (names its boards) | built, not released |
 | [standing-payments](standing-payments.md) | Subscriptions that renew from the BitLogin wallet: a switch at checkout, the seller's grace period, reminders; a BitUnlock fee paid twice sent back (asked 2026-12-21) | BitUnlock; BitLogin | in the plan (the owner, 2026-12-24); the trial with pretend sats is being built |
-| [satisfied-bitlogin-wallet](satisfied-bitlogin-wallet.md) | Satisfied: pay from the BitLogin wallet or from another Lightning wallet (NWC), and later within a limit the person sets (asked 2026-12-25) | Satisfied; BitLogin | planned |
+| [satisfied-bitlogin-wallet](satisfied-bitlogin-wallet.md) | Satisfied: pay from the BitLogin wallet or from another Lightning wallet (NWC), and later within a limit the person sets (asked 2026-12-25) | Satisfied; BitLogin | BitLogin's half is written, not live; Satisfied's two ways to pay are being drawn |
 | [sealed-things](sealed-things.md) | Files, articles, worlds and doors that only buyers can open (asked 2026-12-21) | BitUnlock; BitLogin; BitRoad; Forge | step 1 approved: one file, pretend sats, not live |
 | [speed-reports-by-themselves](speed-reports-by-themselves.md) | Speed and crash reports are on and send themselves in BitBrowser's Dev builds and the Forge's Quest tests, with one switch; Do Not Track is respected (asked 2026-12-22) | BitPulse; BitBrowser; Forge | designing |
 | [forge-river-lake-sea](forge-river-lake-sea.md) | River, lake and sea meet as one water, also after sculpting; rocks one can't walk through (asked 2026-12-23) | Forge | all live since 2026-12-23 (Forge 3322ed6f), not yet tried on a Quest |

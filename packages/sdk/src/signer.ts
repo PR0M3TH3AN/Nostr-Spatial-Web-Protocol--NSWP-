@@ -22,6 +22,7 @@ import { askedName, askWindowHeld, askWindowOpened } from "./ui/row-now.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedWords, tellOpen, tellRefused, tellSlow } from "./refused.js";
 import type { PayAnswer } from "./pay-answer.js";
+import type { RelayPublished } from "@nswp/core";
 import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
 import { ITEM_REFUSALS, isItemAsked, itemAskOf, type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue, type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
@@ -53,8 +54,10 @@ export interface CommentSessionsLine {
    * Ask the visitor to let this world do it: once, on their sign-in address's own page, so from a press (in a headset,
    * `outOfVr`). True once they said yes, or had already. Where no page can be shown, `sessions` says whether they have
    * allowed it meanwhile, on their phone say: it is refused with `not-allowed` until then.
+   *
+   * `start`: that it may start a new session for a comment too, where the list says that this is still to be asked (`CommentStart.ask`).
    */
-  allow(): Promise<boolean>;
+  allow(o?: { start?: boolean }): Promise<boolean>;
   /**
    * Send one, at the visitor's press, and hear where it stands. The id is the comment's and not the press's: pressed again,
    * give the same comment, and it never arrives twice. Thinned here where it is too large.
@@ -467,6 +470,14 @@ export interface WorldSigner {
    * open the announcements first, or ask again). Null as for `sessionsAuth`.
    */
   sessionsOpen(wrap: NostrEvent): Promise<Message | "not-sessions" | null>;
+  /** Whether it sends the visitor's records to BitRelay as them, as its state last said. False for a guest. */
+  readonly canRelayPublish: boolean;
+  /**
+   * Have a record signed here a moment ago sent to BitRelay as the visitor, so that it counts towards their account's
+   * room. Null where it can't be asked, was refused, or said nothing in a minute. `publishWithRoom` (relay-room.ts)
+   * asks this at the right time; call that instead.
+   */
+  relayPublish(event: NostrEvent): Promise<RelayPublished | null>;
   /**
    * Have the visitor's score signed (protocol/15-scores.md): for this world, on one of its boards. Any world its
    * visitor has unlocked may ask; a score is public, so ask only when the visitor has said to post it. What
@@ -637,6 +648,8 @@ const NONE: WorldSigner = {
   sessionsAuth: async () => null,
   sessionsSeal: async () => null,
   sessionsOpen: async () => null,
+  canRelayPublish: false,
+  relayPublish: async () => null,
   score: async () => null,
   achieve: async () => null,
   bagAdd: async () => ({ refused: null }),
@@ -741,6 +754,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let allowInVr = false;
   /** That the signer saves many public files at one press (`saveFiles`), as its state last said. */
   let filesAtOnce = false;
+  /** That the signer sends their records to BitRelay as them (`relayPublish`), as its state last said. */
+  let relayAsThem = false;
   /** That a comment made here can go straight to a session of theirs, as its state last said. */
   let agentsHere = false;
   const lineHeard = new Set<() => void>();
@@ -1051,10 +1066,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const commentLine: CommentSessionsLine = {
     // The signer gives computers a moment to answer afresh, and may have relays to reach first.
     sessions: () => (agentsHere && frame ? askAbout<CommentSessions | CommentSessionNo>({ t: "agents", id: `ag${++n}` }, (reply) => (reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply)), 15_000) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
-    async allow() {
+    async allow(o) {
       if (!agentsHere || !frame) return false;
       const id = `aa${++n}`;
-      const answer = putToThem({ t: "agentsAllow", id }, (reply) => reply.t === "agents-allowed", { within: 15_000 });
+      const answer = putToThem({ t: "agentsAllow", id, ...(o?.start ? { start: true as const } : {}) }, (reply) => reply.t === "agents-allowed", { within: 15_000 });
       const asked = put.get(id);
       const yes = (await answer) ?? false;
       // The signer asks quickly, while a window can still open, and may read only then that they allowed it long ago.
@@ -1133,6 +1148,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       vr = reply.unlocked ? [...(reply.vr ?? [])] : [];
       allowInVr = reply.allowInVr === true;
       filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
+      relayAsThem = reply.unlocked && reply.guest !== true && reply.supportsRelayPublish === true;
       agentsHere = reply.unlocked && reply.agents === true;
       // A question up stays only while the signer still lets it be drawn: its VR way, or for an Allow, allowInVr.
       if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
@@ -1775,6 +1791,13 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     reach(relays) {
       if (state !== "unlocked" || !frame || !more.includes("messages")) return Promise.resolve(null);
       return askAbout({ t: "reach", id: `m${++n}`, relays: [...relays] }, (reply) => (reply.t === "signed" && isReachAsked(reply.event, { pubkey, relays }) ? reply.event : null));
+    },
+    get canRelayPublish() {
+      return relayAsThem;
+    },
+    relayPublish(event) {
+      if (state !== "unlocked" || !frame || !relayAsThem || event.pubkey !== pubkey) return Promise.resolve(null);
+      return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => (reply.t === "relayPublished" ? { ok: reply.ok, ...(reply.said ? { said: reply.said } : {}), ...(reply.why ? { why: reply.why } : {}) } : null), 60_000);
     },
     sessionsAuth(relay, challenge) {
       if (state !== "unlocked" || !frame || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge)) return Promise.resolve(null);

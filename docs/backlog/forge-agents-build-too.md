@@ -23,7 +23,12 @@
   edit maps that the player is in and commenting on in real time like a user." And: "the entire point of spacial comments is to use in VR..."
   And: "streaming save data i think would make this doable from whatever computer".
 - **And, on 2026-12-25:** "And what's the status of the steaming saves in forge so we can get agents editing live maps with the player."
-- **State (2026-12-25):** live are the commands an agent can have the open page carry out, building around somebody who walks there, and comments straight to a session. Missing is the
+- **State (2026-12-25, evening):** a real Claude built a small house in the Forge's page on the desktop, five checks out of five.
+  Written and read, not live: the agent's seat in the open page, with Stop, "Take back what Claude built" and "Send Claude away";
+  and the computer's half, which starts a new Claude that knows only this world. The owner said yes to a new Claude that builds
+  for an hour at most without asking at each step. Still to be built: the two buttons, "Build here with a new Claude" and "Send,
+  and let Claude build here". It is switched on once a whole run from the press to the house is green.
+- **State (2026-12-25, morning):** live are the commands an agent can have the open page carry out, building around somebody who walks there, and comments straight to a session. Missing is the
   agent's seat in the open page. The orchestrator moved it to the front of the Forge's order. It doesn't wait for saves in parts.
 - **Who:** the Forge session. The chat and the comments' shared half: BitAgents. The skill: the Tessera session, with the
   Forge checking the facts. The shop: BitRoad and the NSWP builder ([forge-asset-store](forge-asset-store.md)).
