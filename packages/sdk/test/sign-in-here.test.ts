@@ -20,7 +20,7 @@ const { signInFirst, guestHere } = await import("../src/ui/sign-in-here.js");
 const { addAchievementControls } = await import("../src/achieving.js");
 const { addScoreControls } = await import("../src/scoring.js");
 
-const signedOut = (): Fake => ({ state: "locked", asking: false, unanswered: false, host: "signin.example", panel: false, pubkey: null, name: null, guest: null, unlock: vi.fn(() => true), lock: vi.fn() });
+const signedOut = (): Fake => ({ state: "locked", asking: false, unanswered: false, host: "signin.example", panel: false, pubkey: null, name: null, guest: null, unlock: vi.fn(() => true), lock: vi.fn(), secureInWindow: vi.fn(() => false) });
 /** Signed in as a guest account the sign-in address made (protocol/10-identity.md, "A guest"). */
 const asGuest = (): Fake => ({ ...signedOut(), state: "unlocked", pubkey: "c".repeat(64), guest: true });
 const row = (c: ReturnType<typeof createControls>, section: string) => c.view().sections.find((s) => s.id === section)?.items ?? [];

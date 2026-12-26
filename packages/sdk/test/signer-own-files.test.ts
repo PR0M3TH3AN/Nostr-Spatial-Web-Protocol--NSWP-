@@ -172,7 +172,7 @@ describe("their yes", () => {
     state({ more: [] });
     const done = signer.own!.put(world(bytesOf("w"), { ask: true }));
     win.closed = true;
-    await pass(400 + OWN_FILES_WAIT.graceMs + 1);
+    await pass(1600 + OWN_FILES_WAIT.graceMs + 1);
     expect(await done).toEqual({ is: "refused", why: "not-allowed" });
     expect(await signer.own!.put(world(bytesOf("w"), { ask: true }))).toEqual({ is: "refused", why: "not-allowed" });
     expect(opened).toHaveBeenCalledTimes(1);
@@ -180,13 +180,25 @@ describe("their yes", () => {
     const again = signer.own!.ask();
     expect(opened).toHaveBeenCalledTimes(2);
     win.closed = true;
-    await pass(500);
+    await pass(1700);
     // The signer says it a moment after its page has gone.
     state();
     expect(await again).toEqual({ is: "done" });
     opened.mockReturnValue(null as never);
     state({ more: [] });
     expect(await signer.own!.ask()).toEqual({ is: "refused", why: "no-window" });
+  });
+
+  it("a window that says from the start that it is closed may be drawn by the browser: the question stands, and their yes counts", async () => {
+    state({ more: [] });
+    opened.mockImplementation(() => (win = { closed: true, focus() {} }));
+    let said: unknown = null;
+    const asked = signer.own!.ask().then((how) => (said = how));
+    await pass(30_000);
+    expect(said).toBeNull();
+    state();
+    await asked;
+    expect(said).toEqual({ is: "done" });
   });
 
   it("a yes given with the sign-in, or in a window that has gone, may come late: it is looked for, for a minute and no longer", async () => {
@@ -224,7 +236,7 @@ describe("their yes", () => {
     await pass(whole);
     const done = signer.own!.ask();
     win.closed = true;
-    await pass(400 + OWN_FILES_WAIT.graceMs + 1);
+    await pass(1600 + OWN_FILES_WAIT.graceMs + 1);
     expect(await done).toEqual({ is: "refused", why: "not-allowed" });
     before = looks();
     await pass(whole);
@@ -269,7 +281,7 @@ describe("their yes", () => {
     const first = signer.own!.ask();
     expect([opened.mock.calls.length, sent("want").length]).toEqual([++shown, ++asked]);
     win.closed = true;
-    await pass(OWN_FILES_WAIT.graceMs + 500);
+    await pass(1600 + OWN_FILES_WAIT.graceMs + 1);
     expect(await first).toEqual({ is: "refused", why: "not-allowed" });
     // A note of theirs, and answered.
     void signer.sign({ kind: 1, tags: [], content: "Hello", created_at: 1 } as never);

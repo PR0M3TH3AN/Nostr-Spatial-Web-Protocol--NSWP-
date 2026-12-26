@@ -11,17 +11,21 @@ export const slotOf = (e: NostrEvent) => openSave(e, { conversationKey, world: s
 /**
  * The account: the newest save at each address, for every relay. `hide`: not shown for this question. `silent`: no relay answers it.
  * `refuse`: BitLogin gives no signature; `slow`: and says that it was only too often. `lost`: it can't say where this slot is.
- * `asks`: what it was asked to sign, given or not.
+ * `asks`: what it was asked to sign, given or not. `answer`: no relay says anything before this is done.
  */
 export const account = {
-  db: new Map<string, NostrEvent>(), asked: [] as Filter[], signed: [] as string[], asks: [] as string[], slow: false,
+  db: new Map<string, NostrEvent>(), asked: [] as Filter[], signed: [] as string[], asks: [] as string[], slow: false, answer: undefined as Promise<unknown> | undefined,
+  /** What each relay says to a save. */ says: (_url: string): string => "ok",
   hide: (_slot: string, _f: Filter): boolean => false, silent: (_f: Filter): boolean => false, refuse: (_slot: string): boolean => false, lost: (_slot: string): boolean => false,
   write(slot: string, data: string) { const e = finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key); account.db.set(getTagValue(e, "d")!, e); return e; },
   read: (slot: string) => { const e = account.db.get(saveAddress(conversationKey, site, slot)!); return e && openSave(e, { conversationKey, world: site, pubkey })!.data; },
-  reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.hide = account.silent = account.refuse = account.lost = () => false; },
+  reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.answer = undefined; account.says = () => "ok"; account.hide = account.silent = account.refuse = account.lost = () => false; },
 };
 let heardOf: (() => void)[] = [];
+/** BitLogin's first answer, where a test lets it take a moment. */
+export const first: { answer?: Promise<void> } = {};
 const signerOf = () => ({
+  whenAnswered: async (_ms: number) => first.answer,
   state: "unlocked", pubkey, guest: false, device: false, more: [] as string[], onChange(f: () => void) { heardOf.push(f); }, vr: [] as string[], sign: async () => null, propose: async (note: { kind: number; content: string; tags?: string[][] }) => (net.propose ? net.propose(note) : null),
   find: async (slot: string) => account.lost(slot) ? null : saveAddress(conversationKey, site, slot), open: async (e: NostrEvent) => openSave(e, { conversationKey, world: site, pubkey }),
   save: async (slot: string, data: string) => (account.asks.push(slot), account.refuse(slot)) ? null : (account.signed.push(slot), finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key)),
@@ -38,9 +42,10 @@ const query = async (urls: string[], filter: Filter | Filter[]) => {
   }
   const f = Array.isArray(filter) ? filter[0]! : filter, quiet = account.silent(f);
   account.asked.push(f);
-  return { relays: Object.fromEntries(urls.map((u) => [u, quiet ? "timeout" : "eose"])), events: quiet ? [] : [...account.db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !account.hide(slotOf(e), f)) };
+  await account.answer;
+  return { relays: Object.fromEntries(urls.map((u) => [u, quiet ? "timeout" : "eose"])), events: quiet ? [] : [...account.db.values()].filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)) && !account.hide(e.kind === 1 ? "" : slotOf(e), f)) };
 };
-const publish = async (urls: string[], e: NostrEvent) => { if (net.send && (e.kind === 1 || e.kind === 5)) return { relays: Object.fromEntries(urls.map((u) => [u, net.send!(u, e) ?? "timeout"])) }; account.db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, "ok"])) }; };
+const publish = async (urls: string[], e: NostrEvent) => { if (net.send && (e.kind === 1 || e.kind === 5)) return { relays: Object.fromEntries(urls.map((u) => [u, net.send!(u, e) ?? "timeout"])) }; account.db.set(getTagValue(e, "d")!, e); return { relays: Object.fromEntries(urls.map((u) => [u, account.says(u)])) }; };
 /** How BitLogin's screen comes up out of a headset; straight away where a test says nothing else. */
 export const aside: { way?: (c: unknown, put: () => { shown: boolean; gone: Promise<void> }) => { shown: boolean; gone: Promise<void> } } = {};
 vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), outOfVr: (c: unknown, put: () => { shown: boolean; gone: Promise<void> }) => (aside.way ? aside.way(c, put) : put()), worldSigner: () => signer, refusedForNow: () => account.slow }));
@@ -48,8 +53,8 @@ vi.mock("@nswp/core", async (real) => ({ ...(await real<object>()), queryRelays:
 
 /** Whatever the panel asks of a part that plays no role here: nothing there, and calling it does nothing. */
 const nothing = (own: object): any => new Proxy(own, { get: (o: any, k) => (k in o ? o[k] : k === "then" || typeof k === "symbol" ? undefined : () => undefined) });
-/** A page opens, and the one before it is gone: it knows nothing of what that one had read. `guest`: nobody has signed in yet. */
-export async function open(start: Recipe, guest = false) {
+/** A page opens, and the one before it is gone: it knows nothing of what that one had read. `guest`: nobody has signed in yet. `offer`: the empty map, which offers a world to go on with. */
+export async function open(start: Recipe, guest = false, offer = false) {
   signer.state = "locked";
   heardOf = [];
   signer = Object.assign(signerOf(), { guest });
@@ -71,7 +76,7 @@ export async function open(start: Recipe, guest = false) {
     openSample() {}, mapNamed() {}, arrivePublished() {}, inspectEntrance() {}, explore() {}, setMode() {}, closeWorlds: undefined, warning: (text: string) => void warned.push(text), refuse: (text: string) => void warned.push(text),
   };
   const controls = nothing({ add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
-  myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f);
+  myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f, undefined, offer);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
   const page = {
     /** Every line and button the panel shows now. */
@@ -79,8 +84,18 @@ export async function open(start: Recipe, guest = false) {
     /** The guest signs in with BitLogin while the page stays open. */
     signIn() { signer.guest = false; for (const f of heardOf) f(); },
     said, warned, f, label, online: () => heard.online!(), root: () => state.root,
+    /** The bright one of the panel's buttons, or several. */
+    bright: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.() && (typeof a.tone === "function" ? a.tone() : a.tone) === "primary").map((a) => label(a.id)),
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),
-    press: (id: string, value?: unknown) => actions.find((x) => x.id === id).act(value),
+    /** By a hand: rows that take each other's place don't count in the first moment. */
+    async press(id: string, value?: unknown) {
+      if (/^fg-(since|undone)-/.test(id)) await new Promise((r) => setTimeout(r, 520));
+      return actions.find((x) => x.id === id).act(value);
+    },
+    /** The small words under a row. */
+    detail: (id: string) => { const d = actions.find((x) => x.id === id)?.detail; return typeof d === "function" ? d() : d ?? ""; },
+    /** Right away, as a second press of the same hand comes. */
+    again: (id: string) => { const a = actions.find((x) => x.id === id); if (!a.hidden?.()) return a.act(); },
     async draw(recipe: Recipe) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; },
     /** So long in real time. A stop of the whole computer (heat, sleep) counts as a tenth of a second: nothing here went on meanwhile. */
     async until(ok: () => unknown, ms = 15_000) {

@@ -1,5 +1,8 @@
 // Older Forge builds put every hash in localStorage. Keep those readable, but
 // spill to a transactional store before edits crowd out login and preferences.
+import { begunAt, begunText, drawnFrom } from "./day-names.js";
+import { merge, mergeMarks, readShelf, writeList, type Entry } from "./library.js";
+
 /** A function gets what stands there at that moment, written by whichever page, and says what comes in its place. */
 type Pair = [string, string | ((now: string | null) => string)];
 /** The browser's large store failed: nothing is known of what stands there. It never means that something is gone or damaged. */
@@ -70,6 +73,10 @@ async function read(key: string) {
     req.onerror = () => reject(req.error);
   });
 }
+/** Nothing of this change is written. A browser that has given it up already says so by throwing, and that is no second fault. */
+function cancel(tx: IDBTransaction) {
+  try { tx.abort(); } catch { /* It is over. */ }
+}
 /** One change of the large store, done when it is written. `durability`: "strict" waits for the disk. */
 async function change(work: (store: IDBObjectStore) => void, durability: IDBTransactionDurability = "default") {
   const tx = await looking("readwrite", { durability });
@@ -79,7 +86,7 @@ async function change(work: (store: IDBObjectStore) => void, durability: IDBTran
     try {
       work(tx.objectStore("revisions"));
     } catch (e) {
-      tx.abort();
+      cancel(tx);
       reject(e);
     }
   });
@@ -91,7 +98,8 @@ const NEAR = "near:";
 /** `was`: what the small store held when it refused. If that has changed since, another page wrote there later. */
 type Spilled = { value: string; was: string | null };
 const spill = new Map<string, Spilled>();
-const isFull = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
+/** Whether this refusal says that there is no room left. */
+export const isFull = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
 let large = typeof indexedDB !== "undefined", refused = false, writing: Promise<unknown> = Promise.resolve();
 function put(key: string, s: Spilled | null) {
   writing = writing.then(() => change((store) => void (s ? store.put(s, NEAR + key) : store.delete(NEAR + key)))).catch(() => {
@@ -193,7 +201,8 @@ async function moveGroup(pairs: Pair[]) {
       there.onsuccess = () => { if (there.result === undefined) store.put(v, k); };
     }
   }, "strict");
-  for (const [k, v] of pairs) if (await read(k) === v && localStorage.getItem(k) === v) localStorage.removeItem(k);
+  const copies = await Promise.all(pairs.map(([k]) => read(k)));
+  for (const [i, [k, v]] of pairs.entries()) if (copies[i] === v && localStorage.getItem(k) === v) localStorage.removeItem(k);
 }
 /**
  * Whether it is finished: every old drawing that can move has moved, or there are few and nothing was refused.
@@ -226,6 +235,101 @@ export async function moveOld(quiet: () => boolean, pause = () => new Promise<vo
     return true;
   }
 }
+const WORLD = /^forge:(user:[0-9a-f]{64}:)?$/;
+const fields = ["library", "last", "begun", "last-at"] as const;
+type Pointers = Record<typeof fields[number], string | null>;
+
+function pointedAt(p: Pointers, rows: Entry[]) {
+  const { last, begun } = p;
+  if (last === null) return -1;
+  // Earlier visits have only the date of the drawing or its library entry.
+  return begunAt(p["last-at"], last) ?? Math.max(drawnFrom(begun, last)?.at ?? 0, begunAt(begun, last) ?? 0,
+    ...rows.filter((r) => r.root === last).map((r) => r.date));
+}
+
+/** Keep the small store usable on its own. Remember exactly which of its entries have already been taken over. */
+function together(big: Pointers, small: Pointers, previous?: Pointers, onlyHere?: (row: Entry) => boolean): Pointers {
+  const a = readShelf(big.library), b = readShelf(small.library);
+  let library = big.library;
+  if (small.library && small.library !== previous?.library) {
+    // A later visit may have let go of some of the earlier versions in the large store.
+    const old = readShelf(previous?.library ?? null);
+    const seen = new Set([...old.rows, ...old.marks].map((r) => JSON.stringify(r)));
+    const added = (r: unknown) => !seen.size || !seen.has(JSON.stringify(r));
+    let incoming = b.rows.filter(added);
+    if (onlyHere) {
+      // On the first visit there is no earlier snapshot to distinguish additions from old copies.
+      const newest = Math.max(-1, ...a.rows.map((r) => r.date), ...a.marks.map((m) => m.at));
+      const known = new Set(a.rows.map((r) => r.world + r.root));
+      if (new Set([...known, ...incoming.map((r) => r.world + r.root)]).size > 512)
+        throw Error("Library full. Existing saves preserved.");
+      incoming = incoming.filter((r) => r.date > newest || (!known.has(r.world + r.root) && onlyHere(r)));
+    }
+    const rows = merge([...incoming, ...a.rows].sort((x, y) => x.date - y.date));
+    const marks = mergeMarks(a.marks, b.marks.filter(added));
+    library = writeList(rows, marks);
+    if (readShelf(library).marks.length !== marks.length) throw Error("Library full. Existing saves preserved.");
+  }
+  const changed = fields.some((k) => k !== "library" && small[k] !== previous?.[k]);
+  if (changed && pointedAt(small, b.rows) > pointedAt(big, a.rows))
+    return { library, last: small.last, begun: small.begun ?? "", "last-at": small["last-at"] ?? "" };
+  return { ...big, library };
+}
+
+/** Compare keys only, including versions kept with a table of names. */
+function smallOnly(prefix: string, keys: IDBValidKey[]) {
+  const small = new Set(oldKeys()), large = new Set(keys);
+  return ({ root, world }: Entry) => {
+    const key = prefix + root, own = key + ":" + world;
+    return (small.has(key) || small.has(own)) && !large.has(key) && !large.has(own);
+  };
+}
+
+/** Read and join the lists in one transaction. Bodies are already read from either store, and move in groups in moveOld. */
+async function prepareWorld(prefix: string) {
+  const source = prefix + "from-small";
+  let big: Pointers | undefined, joined: Pointers | undefined;
+  try {
+    await change((store) => {
+      const library = store.get(prefix + "library"), last = store.get(prefix + "last"), begun = store.get(prefix + "begun");
+      const when = store.get(prefix + "last-at"), previous = store.get(source);
+      // Requests in this transaction finish in order.
+      previous.onsuccess = () => {
+        const current: Pointers = { library: library.result ?? null, last: last.result ?? null, begun: begun.result ?? null, "last-at": when.result ?? null };
+        big = current;
+        if (current.library === null && current.last === null) return;
+        const small = { library: legacy(prefix + "library"), last: legacy(prefix + "last"), begun: legacy(prefix + "begun"), "last-at": legacy(prefix + "last-at") };
+        if (fields.every((k) => small[k] === null) || fields.every((k) => small[k] === previous.result?.[k])) return;
+        const join = (keys?: IDBValidKey[]) => {
+          try {
+            const next = together(current, small, previous.result, keys && smallOnly(prefix, keys));
+            for (const k of fields) if (next[k] !== current[k]) store.put(next[k], prefix + k);
+            store.put(small, source);
+            joined = next;
+          } catch {
+            cancel(store.transaction);
+          }
+        };
+        if (!previous.result?.library && current.library && small.library) {
+          const keys = store.getAllKeys(IDBKeyRange.bound(prefix + "0", prefix + "g"));
+          keys.onsuccess = () => join(keys.result);
+        } else join();
+      };
+    }, "strict");
+  } catch {
+    // Keep the last committed list available for reading and writing. Another opening tries the join again.
+    joined = undefined;
+  }
+  const result = joined ?? big;
+  if (!result) return;
+  prepared.add(prefix);
+  for (const k of fields) {
+    const value = result[k];
+    if (value === null) heads.delete(prefix + k);
+    else heads.set(prefix + k, value);
+  }
+}
+
 export const device = {
   getItem(key: string) {
     return heads.get(key) ?? legacy(key);
@@ -252,6 +356,7 @@ export const device = {
   },
   async prepare(prefix: string) {
     if (typeof indexedDB === "undefined") return;
+    if (WORLD.test(prefix)) return prepareWorld(prefix);
     for (const key of [prefix + "last", prefix + "library", prefix + "begun"]) {
       // Private browsing can disable IndexedDB independently of Web Storage.
       const value = await read(key).catch(() => null);
@@ -317,7 +422,9 @@ export const device = {
       library = prefix + "library";
     // Another page may have moved the list to the large store since this one looked.
     if (!prepared.has(prefix) || (!heads.has(last) && !heads.has(library))) await device.prepare(prefix);
-    // Once a namespace spills, its newer pointers must always win on reload.
+    const root = WORLD.test(prefix) ? entries.find(([k]) => k === last)?.[1] : undefined;
+    const when = typeof root === "string" ? begunText(Date.now(), root) : undefined;
+    // Once a namespace spills, update its pointers in the same transaction as the drawing.
     if (!heads.has(last) && !heads.has(library)) {
       try {
         if (remaining === undefined) {
@@ -331,6 +438,9 @@ export const device = {
         remaining -= texts.reduce((n, [, v]) => n + v.length, 0);
         if (remaining >= 0 || typeof indexedDB === "undefined") {
           for (const [k, v] of texts) localStorage.setItem(k, v);
+          if (when) {
+            try { localStorage.setItem(prefix + "last-at", when); } catch { /* The drawing itself comes first. */ }
+          }
           return;
         }
       } catch {
@@ -342,19 +452,24 @@ export const device = {
     let wrong: unknown;
     await change((store) => {
       const put = (k: string, v: string) => { store.put(v, k); written.set(k, v); };
+      if (when) put(prefix + "last-at", when);
       for (const [k, v] of entries) {
         if (typeof v === "string") { put(k, v); continue; }
         const now = store.get(k);
         now.onsuccess = () => {
           try {
-            put(k, v(now.result ?? legacy(k)));
+            const base = now.result ?? legacy(k);
+            put(k, v(base));
+            // The very first change of the list already includes what was read from the small store.
+            if (k === library && WORLD.test(prefix) && now.result === undefined && base !== null)
+              store.put({ library: base, last: null, begun: null, "last-at": null }, prefix + "from-small");
           } catch (e) {
             wrong = e;
-            store.transaction.abort();
+            cancel(store.transaction);
           }
         };
       }
     }).catch((e) => { throw wrong ?? e; });
-    for (const [k, v] of written) if (k === last || k === library || k === prefix + "begun") heads.set(k, v);
+    for (const [k, v] of written) if (fields.some((field) => k === prefix + field)) heads.set(k, v);
   },
 };

@@ -87,20 +87,49 @@ during which the laptop stopped for heat don't count. The crowded map has 450 st
 | Large brush, Lantern Tarn | 596 | 591 |
 
 - **The finest pieces** keep what the older strokes made of them, so a new stroke only adds itself (`BrushCache`).
+  **That works only on a map without broad strokes.** A broad stroke is what the 25 m brush makes from the map view; it gives the whole map
+  high ground, and there nothing is kept. In Node, one thread, all pieces under one stroke of the 4.5 m brush on the crowded map: 7 ms without a broad stroke
+  anywhere, 746 ms with a single one 140 m away (found by Performance, 24 December).
 - **Hillsides seen from the map** went through every older stroke for every point, some of them twice. That is arranged
-  better and takes about half the time, with nothing kept (`profile-height.ts`, `path-contact.ts`).
+  better and takes about half the time, with nothing kept (`profile-height.ts`, `path-contact.ts`). The large brush's gain in the table comes
+  from this alone.
 - **What is left of the 1,874** against the 395 of a map with few strokes, measured on the third stroke (Performance's reading of the timing logs):
-  the helpers' ground 631 more, of which unequal shares explain about 150; the page's step for the plants 299; the shore's reading of the
+  the helpers' ground 631 more, very likely most of it the hillsides' pieces of 8 m, and about 150 of it unequal shares; the page's step for the plants 299; the shore's reading of the
   ground 264; preparing the stroke 173.
 - **The plants:** working them out again takes only 47 to 73 ms. About 330 ms are some 5,300 single questions for the ground's height, each
   through all older strokes.
-- **Next, in this order:** ask those questions in the helpers, beside the shore's, and give the page only the answers; a quicker answer
-  where many strokes lie over each other (`top` in `field.ts`, which the shore uses too); then time the helpers' ground by kind of piece
-  before anything is built for it. Pieces worked out ahead: not now, the first stroke isn't slower than the ones after it.
+- **The plants' questions: done**, and with them those of the signs and of the 1.8 m figure, which asked next. The helpers answer them, and the page
+  only stands everything on the answers. Longest single picture after a large stroke, middle values on this laptop (power-saver), before → after: crowded map
+  438 → 135 ms (six strokes each), Lantern Tarn 237 → 122 (24 each). On the crowded map's twin with few strokes nothing changes. How soon the ground is
+  finished is not certainly better, and behind the hand it is the same. Sharing the shore's and the plants' questions among all three helpers gave no
+  shorter time, so that was left out.
+- **River beds on a 640 m map: done.** After each stroke every bed was worked out again. Now only those are that the stroke reaches, or that lie below it on
+  the same stream. The first aim after a large stroke on Lantern Tarn, in the middle on this laptop: 92 → 18 ms, at most 26.
+- **River beds on a 320 m map: open, a step of its own.** All its water is one bed there. It can't simply be cut into pages: the shore's rim is worked out
+  point by point from neighbours that have already changed, so pages could come out slightly different.
 - **Open ground under a small brush** went through every older stroke for every column, on the finest pieces too, because `BrushCache` only holds
   pieces with caves, water or buildings. Now each column keeps what the older strokes left at the heights the search asks for (`kept-heights.ts`,
   about 130 KB a piece, 6 MB a helper at most). A stroke on top is worked out alone. A broad stroke moves all of it, so nothing is kept across one.
+- **Next, in this order:** the hillsides on high
+  ground: keep something for the pieces a new broad stroke doesn't reach (that mends the small brush there), and make the hillsides themselves
+  quicker (the large brush needs that); then a quicker answer where many strokes lie over each other (`top` in `field.ts`, which the shore uses too). Pieces worked out ahead: not now, the first stroke isn't slower than the ones after it.
 - **Only where somebody can sculpt** is anything kept: a visitor's helpers keep nothing.
+
+**Maps shaped with the large brush (24 December).** One stroke made from the map view gives the whole map high ground, and there nothing is kept: every
+older stroke is worked out again for each piece. Such a stroke also lifts what was sculpted before it, and how far was asked anew for each older stroke at
+each point. Now it is worked out once for each point (`laterLift`). Twelve strokes for each build on a made-up map of 457 strokes, 350 of them over each
+other and seven large ones, in a sealed desktop page on the laptop with "power-saver", both orders, not on a Quest. Milliseconds, the middle one:
+
+| | Before | After |
+|---|---:|---:|
+| Large brush: ground behind the hand | 862 (651 to 1,098) | 620 (266 to 792) |
+| Large brush: finished after letting go | 3,422 (1,668 to 3,953) | 2,778 (1,801 to 3,239) |
+| Large brush: longest picture after letting go | 640 | 636 |
+| Small brush: ground behind the hand | 160 (56 to 257) | 136 (56 to 256) |
+| Small brush: finished after letting go | 870 (233 to 1,094) | 836 (288 to 1,050) |
+
+The small brush's difference is no larger than between two runs of one build. All of it is still far from what the sculpting test asks for: **keeping
+something on high ground too is next.**
 
 ### A press just beside the map (asked by the orchestrator, 25 December 2026; to be built)
 
@@ -109,6 +138,35 @@ drawn until the trigger is let go, though the hand has long been over the ground
 as long as the trigger is still held and the press is less than about a second old. The hint comes only if it never lands. A press that began on
 a menu, a panel or the headset's keyboard never becomes a line. If it causes lines nobody meant, it goes again. How a line is drawn and how
 fast it follows stay as they are.
+
+## Ten times faster on complex maps (2026-12-25)
+
+The owner, from the headset, sent as a comment out of the live Forge: "I need
+smoothing and other terrain tools to work like 10x faster on complex maps like this. Its bassicicly so slow its unusable."
+
+**Decided:** this comes before the Forge's other work, right after the release that was already nearly ready.
+
+1. **First, what is finished:** NSWP 2479, 2481 and 2488, with that release if the tests are green. On the made-up crowded map they
+   take the large brush from 3.4 to 2.8 s until the ground is finished, and shorten the pause after letting go. That isn't ten times.
+2. **Then the cause:** a new stroke is worked out through every older one below it. The older ground is to be kept as finished
+   ground, with only the new stroke worked out on top. The list of strokes stays what counts for Undo, saving and other people.
+   Out in the open the ground is kept that way since the release of 25 December. Beside caves, water and graded buildings it wasn't:
+   there every stroke was slow, and not only the first. The attempt of 24 December helps exactly there. It had been set aside
+   because the crowded map had no such place. `crowdedCave()` in `sites/forge/src/crowded.ts` now has all three.
+3. **Next:** the first touch at a place, which still works through every older stroke, and the large brush, which throws away
+   everything that is kept. Then showing the finished ground as soon as its pieces are there, and Smooth's own look at the heights.
+
+**Live since 2026-12-25 (Forge e66c95d5, NSWP 2565):** the kept ground beside caves, water and buildings. On the desktop, on `crowdedCave()`, with the
+small brush and Smooth, from the hand to the ground behind it: beside a room 445 and 437 → 31 and 31 ms, over a tunnel 113 and 110 → 27 and 28,
+at the river 39 and 40 → 33 and 33. Finished after letting go: 565 and 576 → 209 and 202, 423 and 401 → 144 and 139, 255 and 256 → 188 and 185.
+Not measured on a Quest.
+
+**What got worse with it, cause not known yet:** the large brush at the wood with the river on the crowded map. The finished ground comes after
+2645 and 2716 ms instead of 1914 and 1947. On the crowded hills the middle stayed (2798 and 2760 → 2696 and 2645), but the slowest single line
+took longer (3056 and 2913 → 4590 and 3574). **First goal of the next step:** back to 1.9 and 2.8 s at least, then towards 300 ms.
+
+**Goals, on the crowded map and on one with ten times as many strokes:** the ground behind the hand in under 50 ms, finished in under
+300 ms after letting go.
 
 ## Done looks like
 

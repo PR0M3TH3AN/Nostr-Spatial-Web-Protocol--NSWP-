@@ -98,7 +98,7 @@ try {
   // Somebody opens the small world, and the large one from the list, and builds in it.
   const bo = await person();
   let v = await visit(bo, link(small));
-  let s = await v.press("fg-link", (s) => s.note.includes("Opened a new local copy"));
+  let s = await v.press("fg-link", (s) => s.note.includes("Opened a copy"));
   check("1 a shared world opens as a copy", !s.late, s);
   await v.page.close();
   v = await visit(bo, "");
@@ -109,7 +109,6 @@ try {
   check("2 the large one opens in pieces from the list", !s.late, s);
   await v.page.waitForFunction(() => window.__nswpTest.state.forge.exploring);
   await v.run("fg-explore");
-  await v.until((s) => s.note.includes("Regional sculpt"));
   await v.page.waitForFunction(() => window.__nswpTest.state.forge.ready && !window.__nswpTest.state.forge.exploring);
   const before = await v.forge();
   const draw = async () => {
@@ -140,13 +139,13 @@ try {
   held = [small, island, profile, takeDown(small, stranger)];
   const eve = await person();
   v = await visit(eve, link(small));
-  s = await v.press("fg-link", (s) => s.note.includes("Opened a new local copy"));
+  s = await v.press("fg-link", (s) => s.note.includes("Opened a copy"));
   check("3 a stranger's deletion changes nothing", !s.late, s);
   await v.page.close();
   mute = true;
   v = await visit(eve, link(small));
   const from = Date.now();
-  s = await v.press("fg-link", (s) => s.note.includes("Opened a new local copy"));
+  s = await v.press("fg-link", (s) => s.note.includes("Opened a copy"));
   check("4 without an answer it opens after the limit", !s.late && Date.now() - from < 8000, [Date.now() - from, s]);
   await v.page.close();
   mute = false;
@@ -207,7 +206,7 @@ try {
   v = await visit(bo, link(island));
   s = await v.press("fg-link", (s) => s.items.some((i) => i.id === "fg-taken-line" && i.label.includes(YOURS)));
   check("14 also when no relay has the post any more", says(s, "This world can't be found right now. " + YOURS), s);
-  s = await v.press("fg-save", (s) => s.note.includes("Opened a new local copy"));
+  s = await v.press("fg-save", (s) => s.note.includes("Opened a copy"));
   there = await v.forge();
   check("15 saved as a full copy, with the strokes", !s.late && there.strokes === spots.length + drawn.strokes - before.strokes, [there, drawn, before, s]);
   await v.page.close();

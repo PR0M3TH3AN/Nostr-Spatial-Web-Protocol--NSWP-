@@ -288,7 +288,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       const x = 671,
         w = 391,
         top = 69,
-        start = top + 58,
+        guest = items.get("arm-guest"),
+        start = top + 58 + (guest ? 52 : 0),
         limit = height - start - 18;
       const groups = new Map<string, UiItemView[]>();
       const add = (group: string, i: UiItemView) => {
@@ -303,11 +304,21 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       for (const i of ordinary) {
         const k = i.id;
         if (skip.test(k) || isStepRow(k)) continue;
-        if (k === "fg-continue" || k === "fg-blank") {
+        // It stands in the line under the title.
+        if (guest && (/^fg-(agent-stop|agent-stopped|stop-here)$/.test(k) || (k === "fg-agent-state" && i.label === guest.label + "."))) continue;
+        if (/^fg-(newer|continue.*|blank)$/.test(k)) {
+          if (!root) continue;
           add("Last time", i);
           continue;
         }
+        // Where this world is kept: on the first page, and on every one while something has to be done.
+        if (k.startsWith("fg-kept")) {
+          if (root || items.get("fg-kept")?.tone === "warn") add("This world", i);
+          continue;
+        }
         if (root) {
+          // Whoever builds here comes before the tools.
+          if (k.startsWith("fg-agent-")) add(f.guest!.name, i);
           if (/^fg-tab-(build|terrain|nature|lighting|entities|kits|studio)$/.test(k)) add("All editor settings", i);
           continue;
         }
@@ -348,6 +359,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         add(group, i);
       }
       const order = [
+        "This world",
         "Last time",
         ...skyGroups,
         riverGroup,
@@ -446,11 +458,21 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       const content = y - start + (more ? 46 : 0);
       const viewport = { y: start, h: Math.min(limit, content) };
       const scroll = Math.min(offset, Math.max(0, content - limit));
-      panel(x, top, w, viewport.h + 68);
+      panel(x, top, w, start - top + viewport.h + 10);
       header("Tool", x + 16, top + 28);
       text(title === "Sky" ? "Sky & lighting" : title, x + 76, top + 28, 17, ink, 680, w - 164);
       button("close", "Done", x + w - 76, top + 9, 66, 38, false, undefined, false, true);
       rect(x, top + 55, w, 1, 0, "#494949");
+      if (guest) {
+        const stops = items.has("arm-stop"), room = w - 112;
+        rect(x + 1, top + 56, w - 2, 51, 0, "#2b2b2b");
+        rect(x, top + 107, w, 1, 0, "#494949");
+        button("act:arm-guest", "", x + 8, top + 61, room, 42);
+        fixed.at(-1)!.label = guest.label;
+        text(guest.label, x + 17, top + 82, 15, ink, 600, room - 34);
+        text("›", x + room - 6, top + 81, 20, muted, 600, 20, true);
+        if (stops) button("act:arm-stop", "Stop", x + w - 96, top + 61, 86, 42, true);
+      }
       g.save();
       g.beginPath();
       g.rect(x, start, w, viewport.h);
@@ -504,7 +526,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             bx + dx,
             by + (h - (i.slider ? 19 : 0) - (i.detail ? 17 : 0) - (lines.length - 1) * 19) / 2 + 19 * j,
             15,
-            i.kind === "line" ? muted : color,
+            i.kind === "line" ? (i.tone === "warn" ? "#ff9d8f" : i.id === "fg-kept" ? ink : muted) : color,
             on ? 650 : 500,
             bw - dx - 10 - inset,
           ),

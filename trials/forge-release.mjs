@@ -402,7 +402,7 @@ async function regionTrial(){
   }
   assert.equal(stats.resident,1);
   assert.equal(reads,before+(hierarchical?3:2));
-  await guest.run("fg-explore",null,s=>s.note?.includes("Regional sculpt"));
+  assert.ok(await page.evaluate(()=>window.__nswpTest.controls.run("fg-explore")));
   await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&!window.__nswpTest.state.forge.exploring);
   if(await page.locator("#forge-welcome button").isVisible())await page.locator("#forge-welcome button").click({timeout:5000});
   await page.getByLabel("Forge workspace").locator('[data-tool="Raise"]').click({timeout:5000});
@@ -419,7 +419,7 @@ async function regionTrial(){
   await page.waitForFunction(id=>window.__nswpTest.state.forge.ready&&!window.__forge.recipe().edits.some(e=>e.id===id),count+1);
   await page.evaluate(()=>window.__nswpTest.controls.run("forge-redo"));
   await page.waitForFunction(id=>window.__nswpTest.state.forge.ready&&window.__forge.recipe().edits.some(e=>e.id===id),count+1);
-  await guest.run("fg-save",null,s=>s.note?.includes("Opened a new local copy"));
+  await guest.run("fg-save",null,s=>s.note?.includes("Opened a copy"));
   const full=await page.evaluate(()=>window.__forge.recipe().edits);
   assert.deepEqual(full,[...original,stroke]);
   const root=await page.evaluate(()=>window.__nswpTest.state.forge.root);
@@ -433,7 +433,7 @@ async function regionTrial(){
   await guest.ctx.close();
 
   const reader=await open("open="+ref,false,false);
-  await reader.run("fg-link",null,s=>s.note?.includes("Opened a new local copy"));
+  await reader.run("fg-link",null,s=>s.note?.includes("Opened a copy"));
   assert.equal(await reader.page.evaluate(()=>window.__nswpTest.state.forge.root),root);
   assert.deepEqual(await reader.page.evaluate(()=>window.__forge.recipe().edits),full);
   await reader.ctx.close();
@@ -477,7 +477,7 @@ async function tileTrial(){
   },null,{timeout:30000});
   assert.equal(reads,before+5);
   assert.equal(await guest.page.evaluate(()=>window.__nswpTest.state.forge.root),root);
-  await guest.run("fg-explore",null,s=>s.note?.includes("Opened a new local copy"));
+  await guest.run("fg-explore",null,s=>s.note?.includes("Opened a copy"));
   await guest.page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&!window.__nswpTest.state.forge.exploring);
   assert.equal(await guest.page.evaluate(()=>window.__nswpTest.state.forge.root),root);
   assert.equal(reads,before+6);
@@ -563,7 +563,7 @@ async function release(){
   const before = reads;
   const reader = await open("open=" + ref, false);
   assert.equal(reads, before);
-  await reader.run("fg-link", null, (s) => s.note?.includes("Opened a new local copy"));
+  await reader.run("fg-link", null, (s) => s.note?.includes("Opened a copy"));
   assert.equal(reads, before + 2);
   assert.equal(await reader.page.evaluate(() => window.__nswpTest.state.forge.root), root);
   assert.equal(await reader.page.evaluate(() => window.__forge.recipe().studio.game.pieces.length), 8);

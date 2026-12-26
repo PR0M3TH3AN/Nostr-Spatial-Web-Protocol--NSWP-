@@ -23,7 +23,16 @@
   edit maps that the player is in and commenting on in real time like a user." And: "the entire point of spacial comments is to use in VR..."
   And: "streaming save data i think would make this doable from whatever computer".
 - **And, on 2026-12-25:** "And what's the status of the steaming saves in forge so we can get agents editing live maps with the player."
-- **State (2026-12-25):** live are the commands an agent can have the open page carry out, building around somebody who walks there, and comments straight to a session. Missing is the
+- **State (2026-12-26):** the agent's seat is in the live page (Forge 500211b8, NSWP 2594), shut: nobody sees it yet. "Let Claude build here"
+  stands where Send stood, for one hour and one world; Stop is one press away on every page; what it built can be taken back and brought back.
+  Tried at a desk, on a phone's size and in a made-up headset with a made-up agent, not on a Quest. Before it opens: the words of the yes, what stands after Stop and
+  Take back, and one real run from the press to the house. The button that starts a new Claude is written and comes after.
+- **State (2026-12-25, evening):** a real Claude built a small house in the Forge's page on the desktop, five checks out of five.
+  Written and read, not live: the agent's seat in the open page, with Stop, "Take back what Claude built" and "Send Claude away";
+  and the computer's half, which starts a new Claude that knows only this world. The owner said yes to a new Claude that builds
+  for an hour at most without asking at each step. Still to be built: the two buttons, "Build here with a new Claude" and "Send,
+  and let Claude build here". It is switched on once a whole run from the press to the house is green.
+- **State (2026-12-25, morning):** live are the commands an agent can have the open page carry out, building around somebody who walks there, and comments straight to a session. Missing is the
   agent's seat in the open page. The orchestrator moved it to the front of the Forge's order. It doesn't wait for saves in parts.
 - **Who:** the Forge session. The chat and the comments' shared half: BitAgents. The skill: the Tessera session, with the
   Forge checking the facts. The shop: BitRoad and the NSWP builder ([forge-asset-store](forge-asset-store.md)).
@@ -197,6 +206,10 @@ name the number and what fits: 2 of 9 refused over three runs, the wish done in 
 
 - A room's entrance gets its own width and height. A release that reads it comes first, then the tool.
 - **Wood for things.** Models built from parts have five finishes (Brass, Enamel, Amber, Iron, Porcelain). An agent asked for a wooden table reaches for one that isn't there.
+
+**Left from the seat (25 December 2026).** The version from before an agent comes is a world of its own beside the real one, because a version on the device
+can't carry a name yet. Once it can, that becomes a named version of the world itself ("Before Claude built here", and "After Claude built here" for the
+one at the end), and the world of its own goes.
 
 ## Must not
 

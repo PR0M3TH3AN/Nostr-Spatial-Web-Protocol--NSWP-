@@ -632,7 +632,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 
 | From the world | The signer answers |
 |---|---|
-| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"), and `supportsFileBatch: true` where it saves many public files at one press (`file-save-batch`). Said again, unasked, whenever it changes |
+| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"), `supportsFileBatch: true` where it saves many public files at one press (`file-save-batch`), and `supportsRelayPublish: true` where it sends this visitor's records to BitRelay as them (`relayPublish`). Said again, unasked, whenever it changes |
 | `sign`, with `event`: `kind`, `content`, `tags` | `signed`, with the whole signed note; or `refused`. Or, where the sign-in address puts it to the person first (a note to post, for a visitor signed in with no Allow), `asking` at once, then under the same `id` `signed` or `refused` ("Asking the person", below) |
 | `pass`, with `session`: a session public key | `signed`, with a room pass the signer wrote, and `device`, the grant behind it, where its own device key wrote it ("A device's own key", above); or `refused` ("A pass from the signer", below) |
 | `lock` | `state`, locked. The visitor's own way to end it, from the world's menu |
@@ -657,6 +657,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `reach`, with `relays` | `signed`, with the list of where the visitor's messages reach them (kind 10050); or `refused` |
 | `score`, with `world`, `board` and `score` | `signed`, with the visitor's score for that world's board; or `refused` ([NSWP-15](15-scores.md)) |
 | `achieve`, with `world`, `achievement` and `title` | `signed`, with a note that the visitor holds that achievement of that world; or `refused` ([NSWP-16](16-achievements.md)) |
+| `relayPublish`, with `event`: a record of the visitor's, signed for this page a moment ago, or a save of this world's ([NSWP-12](12-saves.md)) from an earlier visit | `relayPublished`: `ok: true` once BitRelay has it; `ok: false` with `said`, BitRelay's own words, where it didn't take it, or with `why` where it wasn't sent: `full` (their storage there has no room for a record that adds to it; with `said` too where BitRelay said so), `limited` (no more goes today, until midnight UTC, or the same record was asked more than three times), `offline`, `unclaimed` or `not-ours`; or `refused`. Making room helps against `full` only. With no question put to anyone. Asked only where `state` says `supportsRelayPublish`, and only after BitRelay answered this page `auth-required:`, or for a save left over from an earlier visit. The signer sends such a save only where it opens as this world's own and nothing newer, and no deletion of it, is on the visitor's other relays (else `not-ours`, or `offline` where none of them answered), and only so many an hour: past that `said` begins `rate-limited:` and holds for older saves alone. The signer signs in there itself: a world is never given a relay sign-in for this |
 | `confirmed`, with `confirm`, `yes`, `file` for a pick, and `answer` and `account` for an Allow | The visitor's press on a question the signer put as `confirm`: what the ask was for, or `refused` ("The VR way", under "Asking the person") |
 | `vrOff` | `state`, without `vr` ("The VR way") |
 | `walletState`, `walletReceive`, `walletClaim`, `walletSend`, `walletTake`, `filesList`, `fileOpen`, `fileSave` | The VR way's wallet and files, where `vr` names them ("The VR way") |
@@ -837,8 +838,9 @@ always will. A world can put them to the visitor instead:
   comes at the end of the five minutes is read the same way as nothing
   heard. The world then says it didn't hear whether it was paid, and to look
   in the wallet before sending it again. It says that nothing went only where
-  that is certain: `why: "declined"`, a No to a question the world drew
-  itself, or a question the world itself never put. A `refused` without that
+  that is certain: `why: "declined"`, `why: "slow"` as the first answer
+  (asked too often, so the person was never asked), a No to a question the
+  world drew itself, or a question the world itself never put. A `refused` without that
   word, or with one the world doesn't know, is never certain, whenever it
   comes: also one that comes before `asking`, or where there is none, as in
   the VR way. After a yes to a question the world drew, it is read the same
@@ -846,13 +848,19 @@ always will. A world can put them to the visitor instead:
   said as not finished; with `words`, the world shows the words and adds
   nothing about money. `why: "unclear"` is never read as a no: they said
   yes, and the sign-in address doesn't know how it ended, so the world says
-  what it says when nothing was heard. (Kit: `payAnswer`, `tipAnswer`, `walletSendAnswer`.)
+  what it says when nothing was heard. Where the sign-in address's page is
+  closed with nothing said, the same holds from that moment: the world gives
+  it a few seconds to say how it ended (`why: "declined"` where nothing was
+  paid), then says that it isn't known yet, still takes an answer that comes,
+  and offers no new payment before it was looked up: `have` for a purchase, their wallet
+  for the rest. (Kit: `payAnswer`, `tipAnswer`, `walletSendAnswer`.)
 - **A question that wasn't put.** `refused` with `why: "open"` says that this
   question was never put to the person, since an earlier one of the same
   page's is still open, and `words` what to do. The earlier one goes on, and
   is answered under its own `id`, so a world ends an earlier question only
   once the sign-in address has taken up the new one (`asking`, `confirm`, or
-  an answer that isn't `open`).
+  an answer that isn't `open`). `why: "slow"` as the first answer says the
+  same for another reason: this site has asked too often.
 - **To be paid, a world asks for one payment** (`pay`). It makes the
   invoice itself, with whoever it takes payments through, and the sign-in
   address shows the visitor the amount and pays at their press. The world
@@ -1108,6 +1116,11 @@ buying.**
   - `refused` with `why: "declined"`: the person said no, before any
     payment. Only then may a world say that nothing was charged. A No to a
     question the world drew itself ("The VR way") is as certain.
+  - `refused` with `why: "slow"` as the first answer, before any `asking` or
+    `confirm`: this site has asked too often, and the person was never
+    asked. As certain: the world says that nothing was paid, and to try
+    again in a while. Once the question was taken up, `slow` says nothing
+    certain, and is read as `unclear`, below.
   - `refused` with `why: "unclear"`: they said yes, and how it ended isn't
     known. Read as no answer, below, whatever `words` it carries.
   - `refused` with `words`: the world shows the words, and adds nothing
@@ -1213,7 +1226,7 @@ the signed note itself, to anyone, cached five minutes.
   others.
 
 **A paid thing held or worn shows its proof** (settled 2026-12-03; built
-in the kit, closed by `SELLING_OPEN`: `proof:` in a room, [NSWP-06](06-rooms.md);
+in the kit: `proof:` in a room, [NSWP-06](06-rooms.md);
 `createPaidShown`; `docs/plans/selling-a-paid-item-and-skin.md` and
 `docs/plans/selling-what-a-world-learns.md`). Others are never handed the
 receipt itself: it names the order, the payments, the shares and the terms,
@@ -1617,6 +1630,15 @@ a world's) is then the listing, and names each platform that may sell it:
 ```
 ["nswp:platform", <the platform's key>]
 ```
+
+**A note that speaks of a sale is never free.** A price (other than `0`), an
+`nswp:platform`, an `nswp:share`, an `nswp:term` or any `br:` tag on a
+thing's note says it is for sale (the kit's `saysForSale`). A reader that
+can't read that sale, or sells nothing itself, shows the thing as for sale
+and not sold there. It lets nobody hold, wear or show it but someone with a
+receipt for it, and never takes "I can't read this" for "it costs nothing":
+a note may be written by rules newer than its reader. A maker who gives a
+thing away takes those tags off.
 
 One tag for each platform. A note with none is sold by nobody but its
 maker. Under a platform, the platform is the **seller**, and the maker is

@@ -2,7 +2,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { getPublicKey, signerMessage, type SpatialComment } from "@nswp/core";
+import { getPublicKey, signerMessage, type CommentBuild, type SpatialComment } from "@nswp/core";
 
 const SIGN_IN = "https://signin.example";
 const me = getPublicKey(sha256(utf8ToBytes("nswp comment line test key")));
@@ -70,6 +70,7 @@ it("their yes is asked on the sign-in address's own page, opened once", async ()
   const may = signer.commentLine!.allow();
   await settled();
   expect(last()).toMatchObject({ t: "agentsAllow" });
+  expect(last()).not.toHaveProperty("start");
   const { id: ask } = last();
   say({ t: "asking", id: ask });
   say({ t: "asking", id: ask });
@@ -80,6 +81,16 @@ it("their yes is asked on the sign-in address's own page, opened once", async ()
   await settled();
   say({ t: "refused", id: last().id, why: "declined" });
   expect(await no).toBe(false);
+});
+
+it("that a new session may be started too is asked for in the same way, at the same press", async () => {
+  const may = signer.commentLine!.allow({ start: true });
+  // Within the press itself: a window opened later is held back.
+  expect(last()).toMatchObject({ t: "agentsAllow", start: true });
+  say({ t: "asking", id: last().id });
+  expect(opened).toHaveBeenCalledTimes(1);
+  say({ t: "agents-allowed", id: last().id });
+  expect(await may).toBe(true);
 });
 
 it("a yes given before and read only after the question shuts the page just opened, and no other", async () => {
@@ -124,4 +135,55 @@ it("hands over the whole comment, takes only that comment's step, and tells of c
   expect(last()).toMatchObject({ t: "agentsComments", ids: [id] });
   say({ t: "agents-comments", id: last().id, comments: [{ id, step: "given" }] });
   expect(await stands).toEqual([{ id, step: "given" }]);
+});
+
+const leave = (over: Partial<CommentBuild> = {}): CommentBuild => ({ v: 1, page: "a".repeat(64), relays: ["wss://relay.example.org"], seat: "b".repeat(32), place: { x: 1.5, z: -2 }, world: "Bellwater", until: Math.floor(Date.now() / 1000) + 3600, ...over });
+
+it("takes leave to build along with a comment, and always says whether it went", async () => {
+  const build = leave();
+  // What the signer says of it: yes, no, and nothing at all, as one that knows nothing of it. Never an error.
+  for (const [said, got] of [[{ build: true }, true], [{ build: false }, false], [{}, false]] as const) {
+    const sent = signer.commentLine!.send(session, comment, build);
+    await settled();
+    expect(last()).toMatchObject({ t: "agentsSend", to: session, comment, build });
+    say({ t: "agents-sent", id: last().id, comment: { id, step: "sent", ...said } });
+    expect(await sent).toEqual({ id, step: "sent", build: got });
+  }
+  // Without it, nothing is asked or said of one.
+  const plain = signer.commentLine!.send(session, comment);
+  await settled();
+  expect(last()).not.toHaveProperty("build");
+  say({ t: "agents-sent", id: last().id, comment: { id, step: "sent" } });
+  expect(await plain).toEqual({ id, step: "sent" });
+  // It may turn into a no later.
+  const stands = signer.commentLine!.standing([id]);
+  await settled();
+  say({ t: "agents-comments", id: last().id, comments: [{ id, step: "given", build: false }] });
+  expect(await stands).toEqual([{ id, step: "given", build: false }]);
+});
+
+it("a leave that is wrong or over is refused as that, here or by the signer, and the comment doesn't go", async () => {
+  const before = frameWindow.postMessage.mock.calls.length;
+  for (const build of [leave({ until: Math.floor(Date.now() / 1000) }), leave({ seat: "short" }), { ...leave(), place: { x: 1, y: 0, z: 1 } }]) expect(await signer.commentLine!.send(session, comment, build)).toEqual({ refused: "build" });
+  await settled();
+  expect(frameWindow.postMessage.mock.calls.length).toBe(before);
+  const sent = signer.commentLine!.send(session, comment, leave());
+  await settled();
+  say({ t: "refused", id: last().id, why: "build" });
+  expect(await sent).toEqual({ refused: "build" });
+});
+
+it("waits longer for a comment with leave to build: the signer first asks whether its computer is there", async () => {
+  const late = async (build: CommentBuild | undefined, after: number) => {
+    const sent = signer.commentLine!.send(session, comment, build);
+    await settled();
+    const { id: ask } = last();
+    await vi.advanceTimersByTimeAsync(after);
+    say({ t: "agents-sent", id: ask, comment: { id, step: "sent", ...(build ? { build: true } : {}) } });
+    return sent;
+  };
+  expect(await late(undefined, 24_900)).toEqual({ id, step: "sent" });
+  expect(await late(undefined, 25_100)).toEqual({ refused: "unanswered" });
+  expect(await late(leave(), 27_600)).toEqual({ id, step: "sent", build: true });
+  expect(await late(leave(), 30_100)).toEqual({ refused: "unanswered" });
 });

@@ -110,15 +110,38 @@ an account is signed in, not a guest.
 
 | Ask | Answer |
 |---|---|
-| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed }] }] }` |
-| `{ t: "agentsAllow", id }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
-| `{ t: "agentsSend", id, to, comment, points? }` | `{ t: "agents-sent", id, comment: { id, step, again? } }` |
-| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again? }] }` |
+| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds?, buildsIn? }], starts? }] }` |
+| `{ t: "agentsAllow", id, start? }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
+| `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build?, session?, why? } }` |
+| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build?, session?, why? }] }` |
 
 `{ t: "agents-changed" }` comes by itself when the list or a comment's step has changed: the world asks again.
 
 - **What a world learns** is names, what each session is doing (`working`, `idle` or `waiting`), and times in seconds.
   Never a key, a relay or a word of a chat. A session's `id` is a handle the signer makes for that one site.
+- **`builds`** is `"yes"` or `"no"`: whether the session has the tools to build in a world, given leave to (below). Left out, it isn't
+  known, and a world never reads that as a no.
+- **`buildsIn`** is the world a session was started for (`starts`): `{ site, name, id?, address? }`, as the comment had them. A signer
+  hands it only to that site. There, a world can offer the same session again instead of a new one each time.
+- **`starts`** is there where a computer can start a new session for a comment: `[{ id, kind: "claude", ask? }]`, `id` a handle like
+  a session's. A world starts one by sending a comment `to` it, at the visitor's own choice of it, and never by itself.
+  - Sent again, the same comment never starts a second one.
+  - `session` in the comment's answers is the handle of the one it started. It comes once that stands in the list, and
+    after `agents-changed`: until then it is left out, also after `given`. So a world asks at each `agents-changed`, and about once a minute besides,
+    since a signer may stop listening where nobody asks. Every later comment goes `to` that handle.
+  - It never waits for a computer that is off: the step is then `unreached`, or `late` where it came too late to start one, or
+    `limited` where none was started. `why` then says why not: `"building"`, as many are at work there as that computer takes,
+    `"many"`, too many were started lately, or `"seat"`, the leave to build given with the same comment before still stands
+    and has to end first. Left out, it isn't known. (A comment to a session that is there can be `limited` with `"many"` too.)
+  - One that has started and never comes to stand in the list keeps its step, `given` say, without `session`: a world doesn't
+    wait for another.
+  - `unsure` where nobody can tell whether one started: a world offers to look again, not to send a new comment.
+  - `ask: true` on one: the visitor let this site send comments, and hasn't said yet that it may start a session. The press that
+    is to start one then sends `agentsAllow` with `start: true` first. Until they said yes, a comment `to` it is refused with
+    `not-allowed`, and nothing else changes: comments to sessions that are there go as before. Left out, or anything but `true`,
+    there is nothing to ask.
+  - Leave to build (below) can go with that first comment, so one press does both, on a button that says both. It then has no
+    `of`. Where the answer's `build` is `false`, the leave goes `to` the handle in `session`, as to any other session.
 - **`agentsAllow` goes only from the visitor's press,** since the signer may need to open its page. In a headset that
   shows no windows a world doesn't send it. It sends `agents`, and where that is refused with `not-allowed` it says that
   the yes can be given on their phone.
@@ -136,7 +159,28 @@ an account is signed in, not a guest.
 | `unreached`, `old`, `gone`, `late`, `limited`, `field` | Nothing went, and nothing will by itself: no relay was reached, the computer's program is too old, the session is gone, it came too late, too many at once, or it can't be taken |
 
 Refused with `why`: `not-allowed` (the visitor hasn't said yes to this site), `unread` (it couldn't be looked up now, which
-is never a no), `no-session`, `unreadable`, `slow`. No answer is never read as not sent.
+is never a no), `no-session`, `unreadable`, `build` (below), `slow`. No answer is never read as not sent.
+
+**Leave to build.** With a comment, a world can give the session leave to build in the world as it stands open:
+
+```json
+{ "v": 1, "page": "<64 hex>", "relays": ["wss://…"], "seat": "<32 hex>", "place": { "x": 1.5, "z": -2 }, "world": "Harbor", "until": 1800003600, "of": "<24 hex>" }
+```
+
+`page` is a key the page made for this alone, `relays` the one to three it listens on, `seat` a secret for one seat, `place`
+the spot in metres and nothing more, `world` a name of at most 80 characters, `until` seconds, at most 61 minutes ahead. `of` is
+the id of the comment this one repeats, where that went without leave, and is left out otherwise. At most 1,000 characters
+as JSON, and no other field.
+
+- **It belongs to the person's own press for it,** on that comment and that session. The signer can't see the press, so
+  the world has to hold it: no other button, timer or program gives leave.
+- It goes inside the seal, and only to a computer that is there now. To any other, the comment goes without it.
+- `build` in the answer says which: `true` where it went along, `false` where only the comment did, or nothing. **Left out, it
+  is `false`.** A `true` can turn into `false` once the computer has said whether the leave could be used: the world reads it
+  again after `agents-changed`. That somebody builds is shown only by their taking the seat.
+- A leave that isn't as above, or whose time is over, is refused with `why: "build"`, and the comment doesn't go either.
+- Pressed again on the same leave: the same comment `id` and the same `seat`.
+- The answer may take a few seconds longer, since the signer may first ask whether the computer is there.
 
 ## What an agent reads
 

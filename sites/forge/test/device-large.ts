@@ -8,14 +8,15 @@ export function largeStore(raw = new Map<string, unknown>()) {
     let open = 0, over = false;
     const settle = () => later(() => { if (!open && !over) { over = true; tx.oncomplete?.(); } });
     const ask = (work: () => unknown) => { const req: Record<string, any> = {}; open++; later(() => { if (over) return; req.result = work(); req.onsuccess?.(); open--; settle(); }); return req; };
-    tx.abort = () => { if (over) return; over = true; raw.clear(); for (const [k, v] of before) raw.set(k, v); later(() => tx.onabort?.()); };
+    tx.abort = () => { if (over) throw new DOMException("The transaction has finished.", "InvalidStateError"); over = true; raw.clear(); for (const [k, v] of before) raw.set(k, v); later(() => tx.onabort?.()); };
     tx.objectStore = () => ({
-      transaction: tx, get: (k: string) => ask(() => raw.get(k)), put: (v: unknown, k: string) => ask(() => raw.set(k, v)), delete: (k: string | Range) => ask(() => (typeof k === "string" ? raw.delete(k) : inside(k).forEach((one) => raw.delete(one)))),
+      transaction: tx, get: (k: string) => ask(() => raw.get(k)), put: (v: unknown, k: string) => { if (store.refuse()) { tx.error = new DOMException("full", "QuotaExceededError"); if (!over) tx.abort(); } return ask(() => raw.set(k, v)); }, delete: (k: string | Range) => ask(() => (typeof k === "string" ? raw.delete(k) : inside(k).forEach((one) => raw.delete(one)))),
       getAllKeys: (r?: Range) => ask(() => inside(r)), getAll: (r?: Range) => ask(() => inside(r).map((k) => raw.get(k))),
     });
     settle();
     return tx;
   };
   const indexedDB = { open: () => { const req: Record<string, any> = { result: { transaction, createObjectStore() {} } }; later(() => req.onsuccess?.()); return req; } };
-  return { raw, indexedDB, IDBKeyRange: { bound: (from: string, to: string): Range => ({ from, to }) } };
+  const store = { refuse: () => false, raw, indexedDB, IDBKeyRange: { bound: (from: string, to: string): Range => ({ from, to }) } };
+  return store;
 }

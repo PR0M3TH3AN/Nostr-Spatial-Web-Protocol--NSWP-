@@ -113,6 +113,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
 - **152. The stars keep moving between two worlds** (three minutes; once the next kit release is live): walk through five doors in a
   row in BitBrowser. See 152 below.
+- **155. The stars while a world is being built** (two minutes; once the kit release after 0.183.0 is live): arrive in the Grove and the
+  Cathedral, and watch the stars just before each world shows. See 155 below.
 - **149. The Forge: the bunker, with its own materials** (two minutes; live since 2026-12-24, Forge 5fb8172a): walk through the first
   bunker, and say whether the picture stands still as its walls come into view. See 149 below.
 - **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
@@ -127,6 +129,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   built last, a stroke may begin just beside the map, and small strokes on much-shaped ground. See 158 below.
 - **159. The Forge: the question before a world is taken down** (one minute; live since 2026-12-25, Forge c2568769): read it in VR and end
   on **Keep it**. See 159 below.
+- **163. The Forge: where your world is kept, and the newest one offered** (three minutes; live since 2026-12-25, Forge 709cf9ad): save on the
+  computer, open the Forge on the Quest, and read the line on your wrist. See 163 below.
 - **148. Typing is part of the menu** (four minutes; in the Forge since 2026-12-24, Forge 5c6571a6): in the Forge, menu, **Wavlake**, press the
   search field, type a song and press Search. See 148 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
@@ -2652,7 +2656,7 @@ Press **Join room** once more if you want to be with others again.
 
 You asked why BitAgents only works in your room. In BitBrowser it now opens in every world on the new kit.
 
-1. Go to the Grove in VR. Open the menu, then **Travel**, then **BitAgents**. The row no longer says "opens in your room".
+1. Go to the Grove in VR. Open the menu, then **BitAgents**, right beside **Travel**, then **Open BitAgents**. (Up to kit 0.183.0 it is a row under **Travel**.)
 2. Your agents open over the Grove. Write one line to an agent and send it.
 3. Close the window.
 
@@ -3001,6 +3005,19 @@ between the two is its own next step, so a short change there is still expected.
 **Say:** how long the stars stood still at most, and in which world; whether the pace feels gentle or too fast; and whether
 any of it made you feel unwell.
 
+## 155. The stars while a world is being built (two minutes; once the kit release after 0.183.0 is live)
+
+You saw the picture stand still at the door. Part of it was the new world being built in one go, about a second. It is now built in
+small pieces, and the stars get a picture in between. In a made-up headset the longest stop fell from 0.7 and 0.9 seconds to 0.15. Not
+tried on a Quest.
+
+1. In BitBrowser, in VR, walk through a door to the **Grove**. **Right:** the stars keep moving until the Grove stands there. A tiny
+   stutter is expected; a stop you could count isn't.
+2. Go on to the **Cathedral**, our heaviest world. **Right:** the same.
+3. As the Cathedral appears, turn your head at once. **Right:** the picture follows you.
+
+**Say:** in which world the stars stopped, if they did, and whether it was before or after the world showed.
+
 ## 149. The Forge: the bunker, with its own materials (two minutes; live since 2026-12-24, Forge 5fb8172a)
 
 One wall can now have a material of its own, with splits, hairline cracks and settling marks, and a way in can be wider. The Forge
@@ -3097,3 +3114,17 @@ nothing is taken down and BitLogin isn't asked.
 - With no published world in the list there is no **Take it down…**, and nothing to check.
 
 **Say:** whether any word made you unsure what would happen.
+
+## 163. The Forge: where your world is kept, and the newest one offered (three minutes; live since 2026-12-25, Forge 709cf9ad)
+
+The steps are in point 5u of [the short list](owner-checklist.md). Tried in a made-up headset, never on a Quest.
+
+- **The offer, right:** the empty map says **Go on with** and the name of the world you saved last, wherever you saved it, with "on another
+  device" under it. Over a slow connection it may offer this device's own world first, and say once that the other one is newer.
+- **The line, right:** "In your account" once a save is there. After a change it says up to when your account has it. "Only in this browser"
+  stands there while you aren't signed in.
+- **Shaping (Forge e66c95d5, live since 2026-12-25):** beside a cave, water or a building the ground should follow the small brush like out in the
+  open. The first touch at a place may still take a moment. That was measured on a computer only.
+
+**Say:** whether the line ever said something that wasn't so, and whether shaping still feels slow, near a cave, water or a building, or
+out on open ground.

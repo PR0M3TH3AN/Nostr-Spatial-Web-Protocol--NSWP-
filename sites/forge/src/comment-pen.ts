@@ -3,6 +3,7 @@ import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import { ReviewPanel } from "./review-panel.js";
 import type { Forge } from "./forge.js";
+import type { Recipe } from "./voxel/recipe.js";
 import { Notebook, versionWords } from "./comment-book.js";
 import { near } from "./device.js";
 import { drawn, pointedAt, Sends } from "./comment-send.js";
@@ -108,15 +109,33 @@ export class CommentPen {
    */
   get sendable() {
     const c = this.selected;
-    return !!c && c.id === this.fresh && !this.finishing && !this.speaking && !this.sends.busy(c) && !this.sends.done(c) &&
+    return !!c && c.id === this.fresh && !this.f.guest?.wasTold(c.id) && !this.finishing && !this.speaking && !this.sends.busy(c) && !this.sends.done(c) &&
       !(this.straight.offered && (this.straight.has(c) || this.straight.busy()));
   }
-  private get about() { return { name: this.f.reviewAbout().name ?? "A world that isn't saved", id: this.book!.world }; }
+  private get about() { return { name: this.f.guest?.worldSaid ?? this.f.reviewAbout().name ?? "A world that isn't saved", id: this.book!.world }; }
   /** Goes on by itself: what the sender says is shown, and the comment stays in the list whatever comes of it. */
   send() {
     const c = this.selected;
+    // What went to an agent already isn't told a second time.
+    if (c && this.f.guest?.hears) return this.straight.has(c) ? undefined : this.f.guest.tell(c.id, c.text, this.spotOf(c));
     if (c) void (this.straight.offered ? this.straight.press(c, this.about) : this.sends.send(c, this.about));
   }
+  /** Where a comment stands, in metres. */
+  private spotOf(c: Comment) { const [x, y, z] = c.marks[0]!.pointsMm[0]!; return { x: x / 1000, y: y / 1000, z: z / 1000 }; }
+  /** Who "Let … build here" stands for, under a comment that went to them. `can` false: their chat has no tools for it. */
+  private get letsIn() {
+    const { guest } = this.f;
+    return this.selected && !this.removal && this.straight.offered && guest?.welcome && !guest.wasTold(this.selected.id) ? this.straight.mayLetIn(this.selected) : undefined;
+  }
+  /** The press that lets the agent build here. Nothing else on this page makes an invitation. */
+  private letIn() {
+    const c = this.selected, { guest } = this.f, to = this.letsIn;
+    if (!c || !guest || !to || !this.straight.letIn(c, this.about, (name) => guest.invite(name, this.spotOf(c)))) return;
+    if (!guest.awaits(to.name, c.id)) return this.straight.forget();
+    this.say(this.straight.given(c) ? guest.onItsWay : guest.state());
+  }
+  /** On with the next one: what is shown stays in the list. */
+  another() { if (this.current() && !this.active) { this.straight.shut(); this.show(-1); this.refresh(); } }
   /** Laid ready in BitAgents, where they choose who gets it. */
   leave() {
     const c = this.selected;
@@ -145,6 +164,8 @@ export class CommentPen {
   ) {
     this.straight = new Straight({
       prefix: () => this.prefix || f.prefix, store: near, inXR: () => this.f.inXR, say: (s) => this.say(s), refresh: () => this.refresh(),
+      leave: (comment, step, build) => this.f.guest?.leave(comment, step, build),
+      dropped: (why) => this.f.guest?.noMore(why),
     }, way);
     if (typeof window === "undefined") return;
     window.addEventListener("pagehide", () => { this.resume(); this.noteVersion(); });
@@ -156,8 +177,40 @@ export class CommentPen {
   /** An unsaved world has no name to keep comments under: its place goes along with it through its versions. */
   private trail?: Notebook;
   private noteVersion() {
+    const { f } = this;
+    if (f.root) this.following()?.seen(f.root);
+  }
+  private following() {
     const { trail, f } = this;
-    if (trail && !trail.empty && f.root && f.prefix === this.trailPrefix && f.reviewWorld() === null) trail.seen(f.root);
+    return trail && !trail.empty && f.prefix === this.trailPrefix && f.reviewWorld() === null ? trail : undefined;
+  }
+  /**
+   * This version is about to be written down. The comments are found by it from then on, however the page ends. A drawing opened
+   * again without a world (`?resume=1`) brings its own along, though nobody opens them; an empty map brings none, since every
+   * new world begins on one. Whatever goes wrong here, it is written.
+   */
+  becomes(root: string, drawing: () => Recipe) {
+    const { f } = this;
+    try {
+      const drawn = () => { const r = drawing(); return !!r.edits.length || !!r.studio; };
+      if (near.loaded && f.reviewWorld() === null && (!this.trail || this.trailPrefix !== f.prefix) && drawn()) {
+        this.trail = new Notebook(near, f.prefix, root, null);
+        this.trailPrefix = f.prefix;
+      }
+      this.following()?.remember(root);
+    } catch { /* Closed storage: the comments are found from the versions known before. */ }
+  }
+  /**
+   * An older Forge noted the versions of an unsaved drawing only while its comments were open, or when the page closed in peace.
+   * What was left behind is found by the drawings this browser keeps: one of them led to the one that is open.
+   */
+  private async findOlder(book: Notebook) {
+    if (!book.astray) return;
+    const from = await this.f.cameFrom().catch(() => []), shown = this.selected?.id;
+    if (this.book !== book || !book.cameFrom(from)) return;
+    if (shown) this.index = book.saved.findIndex((c) => c.id === shown);
+    this.redraw();
+    this.refresh();
   }
   private trailPrefix = "";
   /** Another world is about to be opened in this page. */
@@ -198,7 +251,7 @@ export class CommentPen {
     if (this.speaking) return this.letGo(), false;
     if (this.active) this.end();
     if (this.sendable) {
-      if (!this.straight.offered) return this.send(), false;
+      if (this.f.guest?.hears || !this.straight.offered) return this.send(), false;
       if (this.straight.byButton(this.selected, this.about) !== "open") return false;
       this.f.wrist.open();
       return true;
@@ -313,7 +366,7 @@ export class CommentPen {
     this.index = this.book!.saved.findIndex((c) => c.id === id);
     this.note = this.noteId = "";
     this.resume();
-    this.say(before + (!this.f.inXR ? "Comment saved." : "Comment saved. " + (this.straight.offered ? this.straight.forButton() : "B sends it to an agent.")));
+    this.say(before + (!this.f.inXR ? "Comment saved." : "Comment saved. " + (this.f.guest?.hears ? "B tells " + this.f.guest.name + "." : this.straight.offered ? this.straight.forButton() : "B sends it to an agent.")));
   }
   private attempt(fn: () => void) {
     try {
@@ -354,6 +407,7 @@ export class CommentPen {
       // Asks for nothing yet. It only finds out who could listen, so that the first hold is heard.
       if (f.inXR) this.listen();
       this.straight.look();
+      void this.findOlder(book);
       if (book.unread) this.say("Some older comments here can't be read. They are left as they are.");
     });
   }
@@ -383,8 +437,19 @@ export class CommentPen {
       f.panel === "comments"
     );
   }
+  /** The drawing was saved for the first time while its comments are open: it is still the same one, and so is what is shown. */
+  private named(): boolean {
+    const { book, f, active, finishing } = this, shown = this.selected?.id;
+    if (!book || book.world !== null || f.reviewWorld() === null || f.prefix !== this.prefix || f.panel !== "comments" || f.playing || active || finishing || !book.was(f.root)) return false;
+    if (!f.ready) return true;
+    this.open();
+    if (!this.current()) return false;
+    this.show(this.book!.saved.findIndex((c) => c.id === shown));
+    this.refresh();
+    return true;
+  }
   update() {
-    if (!this.current()) {
+    if (!this.current() && !this.named()) {
       this.f.setMode("off");
       this.refresh();
       return;
@@ -566,16 +631,30 @@ export class CommentPen {
     );
     // The first thing anybody sees: a finished comment and its one press to an agent.
     // Not "send": that is a row of the private reviews, and of two rows with one id only the last is shown.
+    const guest = () => this.f.guest;
+    const sendLabel = (otherwise: () => string) => (guest()?.hears ? "Tell " + guest()!.name : direct() ? this.straight.send().label : otherwise());
+    const sendDetail = () => (direct() && !guest()?.hears ? this.straight.send().detail : "");
     row(
       "to-agent",
-      () => (direct() ? this.straight.send().label : this.sends.done(this.selected) ? "Send to an agent again" : "Send to an agent"),
+      () => sendLabel(() => (this.sends.done(this.selected) ? "Send to an agent again" : "Send to an agent")),
       () => this.send(),
-      () => selected() && !this.removal && !this.sends.busy(this.selected) && !(direct() && this.straight.has(this.selected)),
-      { tone: () => (this.sends.done(this.selected) ? "normal" : "primary"), careful: true, ...(straight.agentCard ? { detail: () => (direct() ? this.straight.send().detail : "") } : {}) },
+      () => selected() && !this.removal && !guest()?.wasTold(this.selected!.id) && !this.sends.busy(this.selected) && !(direct() && this.straight.has(this.selected)),
+      { tone: () => (this.sends.done(this.selected) || guest()?.asks ? "normal" : "primary"), careful: true, ...(straight.agentCard ? { detail: sendDetail } : {}) },
     );
+    // The yes itself, where Send stood: this row's own press, never B's and never another row's.
+    const lets = () => { const to = this.letsIn; return to?.can === false ? undefined : to; };
+    // What a plain comment doesn't do is said here, beside what would change it, before anybody waits for a house.
+    const yes = (n: number) => {
+      const to = this.letsIn;
+      if (!to) return "";
+      const all = to.can === false ? guest()!.cant : guest()!.yes(to.name);
+      return n in all ? all[n] + (to.can !== false && n === all.length - 1 ? ` Until you press this, ${to.name} can only answer.` : "") : "";
+    };
+    row("let-in", () => `Let ${lets()?.name ?? "it"} build here`, () => this.letIn(), () => !!lets(), { tone: "primary", careful: true, detail: () => (lets() ? yes(0) : "") });
+    for (let n = 0; n < 2; n++) row("let-in-" + (n + 1), () => yes(n), () => {}, () => !!yes(n) && (n > 0 || !lets()), { kind: "line" });
     if (straight.agentCard) {
       row("other", () => this.straight.other(this.selected).label, () => this.straight.pressOther(this.selected),
-        () => direct() && selected() && !this.removal && !this.sends.busy(this.selected) && !this.straight.has(this.selected),
+        () => direct() && !guest()?.hears && selected() && !this.removal && !this.sends.busy(this.selected) && !this.straight.has(this.selected),
         { careful: true, detail: () => this.straight.other(this.selected).detail });
       row("again", "Send again", () => this.straight.again(this.selected), () => direct() && selected() && !this.removal && this.straight.unsure(this.selected), { careful: true });
       this.straight.rows((id, extra) => {
@@ -586,8 +665,6 @@ export class CommentPen {
         this.leave();
       });
     }
-    const became = () => (direct() && this.straight.said(this.selected)) || this.sends.said(this.selected);
-    row("sent", became, () => {}, () => selected() && !!became(), { kind: "line" });
     const stepColor = () => row(
       "step-color",
       () => "Color · " + this.book!.draft!.ink,
@@ -616,17 +693,17 @@ export class CommentPen {
     // Kept first, then sent. A spot alone needs words: an agent couldn't know what it is about.
     row(
       "step-send",
-      () => (direct() ? this.straight.send().label : "Send to an agent"),
+      () => sendLabel(() => "Send to an agent"),
       () => {
         this.save(this.note || DRAWING_ONLY);
         this.send();
       },
       () => idle() && (!!this.note || drawn(this.book!.draft!)),
-      { tone: () => (this.note ? "primary" : "normal"), careful: true, ...(straight.agentCard ? { detail: () => (direct() ? this.straight.send().detail : "") } : {}) },
+      { tone: () => (this.note ? "primary" : "normal"), careful: true, ...(straight.agentCard ? { detail: sendDetail } : {}) },
     );
     if (straight.agentCard)
       row("step-other", () => this.straight.other().label, () => this.straight.pressOther(),
-        () => direct() && idle() && (!!this.note || drawn(this.book!.draft!)), { careful: true, detail: () => this.straight.other().detail });
+        () => direct() && !guest()?.hears && idle() && (!!this.note || drawn(this.book!.draft!)), { careful: true, detail: () => this.straight.other().detail });
     row(
       "step-native",
       "Keyboard mic · BitBrowser",
@@ -705,6 +782,9 @@ export class CommentPen {
       () => true,
       { kind: "line" },
     );
+    // Where it is stands right under the comment itself, away from what is said about whoever builds.
+    const became = () => guest()?.saidOf(this.selected?.id) || (direct() && this.straight.said(this.selected)) || this.sends.said(this.selected);
+    row("sent", became, () => {}, () => selected() && !!became(), { kind: "line" });
     row(
       "version",
       () => versionWords(this.selected!, this.book!.root, this.f.reviewAbout().versions),

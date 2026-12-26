@@ -7,6 +7,77 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **A site can keep its large saves in a folder of its own among its visitor's files, once their sign-in offers it** (`signer.own`, `signer.useOwnFiles`;
   `packages/sdk/src/own-files.ts`, `protocol/10-identity.md`). Allowed once, it then saves with no question at each save. A version may build on earlier
   files, and one that would pass over a newer version from another device isn't saved: the site is told, and asks. Nothing changes until a sign-in address offers it.
+- **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
+  spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
+  (`sites/forge/src/both.ts`).
+- **Forge: the card with both versions stays open while you compare them**, and shows each from above. **Version history** says
+  which version is on screen, and what each one holds, lamps and buildings included. Right after buttons have changed places, a
+  second press does nothing, and **Keep it** stands before **Delete it again**.
+- **The Forge: one of your agents can build in the open world with you** (`sites/forge/src/seat.ts`, `agent-guest.ts`). Shut for now, and not tried on a
+  Quest. A comment goes to a session as before; it can answer, but not build. Where Send stood there is then **Let Claude build here**, which may be
+  pressed at once: the agent is let in by itself as soon as it has the comment. That is for one hour and this world only, and the world is kept first as it
+  is. The agent is a figure with its name. While it builds the wrist opens on one large **Stop**, which
+  holds at once: what is still being prepared doesn't go up, also when one command has many pieces. It
+  is first on its other pages too, and at a desk and on a phone one line in every panel has it; then come **Go on**, **Take back what Claude built** and
+  **Send Claude away**. When it asks something, its question stands there with **Answer**. Taking back can be brought back, and somebody who stands upstairs is let down softly. When it is done a version is kept by itself, and
+  the wrist says where. It can't save or publish, and it is let in by a press on that row and nothing else. A page that was closed opens the world with
+  what was built, and nothing that was said or sent before goes up or is said a second time. When its turn is over, the line says so until you have looked.
+- **Forge: with two worlds to save, the page says which one is there** and which one goes next.
+- **Forge: a copy of a shared world has its own name from the first moment.** While **Save a full copy** was at work, the bar could show the
+  name of another world for a moment.
+- **Forge: a save goes on while BitRelay says nothing.** Once another relay has a part of it, the next one goes. BitRelay is sent every part all the same, and gets what it
+  missed by itself at the next visit. Until then the page says "More copies are on their way." (`sites/forge/src/cloud.ts`).
+
+## 0.184.0
+
+- **The kit's plugin, cut for kit 0.184.0** (`plugins/bitportal-kit/`, version 0.184.0): changed since kit 0.183.0: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
+- **From "Who you are" and "Change how you look" people come back where they stood** (`packages/sdk/src/ui/identity.ts`), as from "Go to your agents". Pressed and stayed
+  after all, the next arrival is an ordinary one. For a page that keeps more than where they stand: `goingToComeBack()` from `nswp-sdk/three` says, as the page goes, that they
+  are leaving for their own room to come back.
+- **A sign-in closed without a yes lets go of what was pressed for it**, however soon it is closed: in its own window (`packages/sdk/src/window-gone.ts`) and in the panel a client draws, for
+  a guest asked to secure their account too. Signing in later, for something else, does nothing they pressed before.
+- **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen
+  again as soon as they are in sight, so Follow, pressed signed out, is seen to have become Unfollow. And "The room sees you as Ada now." no longer covers what came of that press.
+- **Buy pressed too often says that nothing was paid.** A sign-in address takes only so many questions from one site in a while. Where it says so at once (`why: "slow"`), the
+  visitor was never asked, and now reads "Not paid. Your sats are still yours. Try again in a little while." Buy can be pressed again. Before, a paid entrance said that it
+  didn't finish, and what to do if they did pay. It holds for a thing for sale and for a paid entrance (`gate.refusal`); your own code reads `why: "slow"` from
+  `signer.buyAnswer`. Any other end is said as before.
+- **A tapped walk goes along an edge and doesn't stick to it** (`createStroll`). Tap a door or the floor past a corner, a pillar or a table, and you slide along
+  it as with the keys, or go round it where the way is short. The line on the floor shows that way. Where there is none, the walk ends and its marks go. It
+  never turns into a doorway you are only passing, and never holds a frame to look. A headset's step slides the same way (`stepAlong`), and lands a moment later where the looking takes more than one frame. A world that uses `createStroll` gets it by itself.
+- **A thing for sale is never treated as free** (`saysForSale` in the core; `createSelling`, `createPaidShown`, the Bag, "Your look"). Where a thing's
+  note says any word of a sale and this kit can't sell it, whether it can't read that sale or sells nothing itself, the Bag says "This world can't sell
+  this yet." It can be looked at, and tried on the preview, and only someone who has it holds or wears it. On others it is drawn beside a proof, as paid
+  things are. A thing with no such words is free, as before. Worlds and engines get this without a line of their own. For a page that uses the answers:
+  `SaleAnswer` has `not-here`, `yours` may have no `thing`, and `createPaidShown` no longer takes `open` or `platform`.
+  Where their sign-in address gives no answer to whether they have it, that is never taken for a no: it is asked again by itself, and at once when they
+  press Hold, Wear or **Check again**. What they arrived wearing goes back on once the answer is there. (`haveAnswer` of the signer, `SaleAnswer`'s `waits`.)
+- **`nswp sign-world` refuses a name written slightly wrong** (`worldFieldIssue`, `packages/core/src/world-fields.ts`). What an announcement doesn't know is
+  passed over, so `acces` for `access` announced a paid world as free, and `by_invitation` for `byInvitation` one by invitation as open. Now it says which
+  name was meant, and signs nothing. A site's own names in `world.json` (`music`, `sky`) are passed over as before.
+- **The stars keep moving while a world is built** (`packages/sdk/src/arrive.ts`, `sites/shared/world.ts`). Coming through a door in a headset, the new
+  world was built in one go and the picture stood still for as long. It is now built in pieces, with a frame of the stars between them: the
+  longest stop fell from 0.6 to 0.13 s in the Grove and from 0.9 to 0.15 s in the Cathedral (a made-up headset, a processor slowed four times). The world
+  stands 0.1 to 0.2 s later, and the picture is calm about 0.1 s later. On a screen nothing changes. A world of its own does it with
+  `await pauseForStars()` (docs/controls-kit.md), and ours with `kit.pause()` in an `async build`. Shader programs and pictures are made a few at a
+  time then, too. No key or press reaches a world before its visitor sees it. Not yet tried on a Quest (check 155).
+- **A world says when it leaves** (`packages/sdk/src/client-frame.ts`, `index.ts`; NSWP-02, "The world is leaving"). A world shown inside its visitor's client
+  tells the page above just before it goes through a door, home or to their doors, and again if they stay after all. It never says where to. A client that draws the
+  stars between worlds can then keep them up from the first moment, where the frame went dark until the Airlock had loaded. Nothing changes in a world opened by
+  itself, or in a client that doesn't listen for it. Every world gets it with the kit and changes nothing.
+- **What somebody pressed before signing in is done once they have** (`packages/sdk/src/ui/sign-in-here.ts`). Signed out, Follow, Write, a score's Post,
+  Show, joining a room for signed-in people, the post box and Buy at a paid world's way in started the sign-in and then forgot the press. Now it is carried
+  out: "Signed in. You follow Ada." Once, within five minutes, on the same page, for the newest press; a guest's once the account is their own. Closing
+  the sign-in without a yes ends it, and so does a plain "Sign in". A post, a message and a purchase only open, ready: sending and paying stay a press of their own. What following or writing needs their say for is asked on the
+  sign-in's own page. Follow and Write stand beside a person for somebody signed out too, where they can sign in. For a world's own rows:
+  `signInFirst(controls, line, { then })` from `nswp-sdk/ui`. Nothing to do for a world that uses the kit's rows.
+- **Three lines are shorter** (`packages/sdk/src/ui/vr-aside.ts`). In a headset the lines for allowing, securing an account and paying no longer say "Close
+  it when you're done.": those windows close by themselves. Files and Wallet still say it.
+- **A closed window is noticed at once** (`packages/sdk/src/window-gone.ts`, `signer.ts`). When somebody closes their sign-in address's window, or their client's
+  panel, without an answer, the world knows it about a second later: what was asked is over, and in a headset the way back into VR is offered. Of a tip or a purchase it says
+  "Checking whether anything was paid…", then "Not paid." where their sign-in address says so. With no word from it, "We don't know yet", with "Look
+  again" in place of the price, in the room, the Bag and at a paid door; an answer or a receipt that comes later still counts
+  and is said. For a world with rows of its own: `later` on the "unanswered" of `tipAnswer`, `payAnswer`, `walletSendAnswer` and `buyAnswer`, and `gate.closedBuy`.
 - **`scripts/sign-as.mjs` signs a public profile and a listing's topics.** `sign-profile` signs a key's own profile (name, about, website, picture), and
   `sign-listing` signs one of its Tessera listings again with only its topics changed. Both write a file and publish nothing. Topics may have spaces and
   capitals now, as Tessera shows them.
@@ -19,6 +90,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   fires and takes nothing behind the replies. The line under them reads "↑ ↓ or the wheel to choose, then click or F to say it". The casual way, a phone and
   a headset are as they were. A page of your own that hears presses on the window asks `repliesUp()` from `nswp-sdk/three` first.
   The Forge does: a click on a reply leaves a sign or a switch behind it alone, and a finger still holds a sign on a phone.
+- **Notes stand clear of a game's own buttons** (`packages/sdk/src/game-hud.ts`). The game HUD (`createGameHud`) says where its buttons along the foot of the
+  view are, and the lines said over the view stand above them, in a world's own menu and under a client's. On an upright phone and at a desk they lay on the
+  buttons for a few seconds. Nothing to do for a world; what the visitor holds doesn't move for it.
+- **Notes don't pile up over a page's own panel** (`packages/sdk/src/ui/hud.ts`, `says-place.ts`). Where a page says its panel with `addViewCover`, only the
+  newest of the lines said shows over it, as in the menu, and the others show again as it closes. On a phone three of them lay over an editor's foot. "Signed
+  in as" stood clear of such a panel already; the docs say so now. A panel nobody names, and every page without one, is as it was.
 - **The first note in a headset no longer closes the menu under somebody's hand** (`packages/sdk/src/comfort-controls.ts`). "How you move" still goes by itself, menu and all, after 15 seconds where nobody touches it. Once a visitor has pressed or scrolled anything there, the menu stays until they put it away. And a way of moving they chose in that menu meanwhile is kept: it used to go back to smooth as the note went. The same in Godot worlds.
 - **Forge: less room at BitRelay than before lets no older version go unasked** (`sites/forge/src/older.ts`, `cloud.ts`). The yes that older versions may
   make room now holds for the size BitRelay named then. In less room, for example after a plan has ended, nothing more goes for lack of room, and the page
@@ -45,6 +122,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   their phone. No page of their agents has to be open, and a computer that is off gets the comment when it's back on. The pin stays until the session
   has the comment. A press on the button again never sends it twice. BitLogin offers this to the Forge alone, so other worlds' cards stay as they were. A
   world with a card of its own takes `createCommentChoice` from `nswp-sdk/three`. Not yet tried on a Quest (check 151).
+- **A comment to an agent's session can carry leave to build** (core `readCommentBuild`, `CommentSessionsLine.send` and `CommentChoice.send`,
+  protocol/19-spatial-comments.md). A world gives it only at the person's own press for it. The answer says whether it went along, and a leave that
+  is wrong or over is refused with `build`, with nothing sent. Without it, a comment goes as before.
+- **A world can show which of your agents' sessions can build, and offer a new one** (`builds` and `starts` in core `comment-to-session.ts`,
+  `CommentChoice.starts`, protocol/19-spatial-comments.md). Both only where the visitor's sign-in address says so. A new session is started by one
+  comment, never twice by the same, and what comes after goes to the session it started. Somebody who let a world send comments before is asked once more,
+  at the press that starts one (`ask`, `allow({ start: true })`). The kit's own comment card is as it was.
 - **Forge: a thing made in the Studio has a name.** **What is it called?** stands above the button that publishes. Without a name, that button asks for one first,
   in a headset with the keyboard. The item, its file and the button carry it, where everything was called "Woodland lantern" before. The name isn't part of the
   model (`sites/forge/src/studio-names.ts`), so worlds and older drafts open as they did, and a thing already published is renamed, not doubled.
@@ -72,8 +156,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a shared world that its maker took down stays down** (`sites/forge/src/taken-down.ts`). Its old link says "Ada has taken this world down." with
   a way to other worlds, and it is gone from the lists, also where a relay still has the post. Only a deletion signed by the post's own author counts. If no
   relay answers within a second and a half, the world opens as before. Whoever made a copy finds it there, and strokes on a large shared world still open,
-  with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. The Forge has no
-  button for taking a world down yet. Not tried on a Quest.
+  with **Save a full copy**. They can also be found in My Worlds, and the post is kept beside them, in case no relay has it any more. Not tried on
+  a Quest.
 - **Forge: the sculpting test always goes on to its crowded map.** The last line could still be being written down when the second map was asked for, and then
   the test ended after its first half without saying so. It waits for that now.
 - **The Forge: small strokes on ground that many strokes have shaped take far less work.** Open ground keeps, for each of its columns, what the older
@@ -89,6 +173,82 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   gave no answer, are sent the same deletion again when the Forge opens, for a week. If an earlier version turns up later, it says so. If the public one is the last copy, it is saved to My Worlds first. Publishing
   again gives a new link; the old one stays closed. At every question in My Worlds "Keep it" now stands last, under the question. A world with a door stays open. Copies that others made stay, and so do the files
   of a large world. Tried in a made-up headset, not yet on a Quest.
+- Forge: beside the open world's name it now says where it is kept: only in this browser, in your account, in your account as of
+  a time, newer on another device, changed here and there, or not kept, and what to do then. It stands under the bar, on a phone under the tools, and in a
+  headset on top of the Editor tab. Somebody without an account is told once, at the first pause, that this browser may forget
+  their world. "Keep this version" is called "Name this version", and on a phone the hint says what fingers do.
+  When a device has no room left, one press still saves the open world to the account, and the next save goes on in the same world.
+  Not tried on a Quest.
+- Forge: on a second device the empty map offers the newest world of your account, by picture and name, and gets it when you press. Of this
+  device's last world and a later one from another device, the later is offered, with its day below the name. A later version of the same
+  world opens and says so. This device's own no longer waits until every relay has answered: a press opens it at once, and what comes
+  later is told and moves nothing. If the account doesn't give it, the version on this device is one press away, and **Start new** works
+  the whole time. Not tried on a Quest.
+- Forge: what you drew on a saved world and didn't save comes back under that world's name when the page opens again, and the line beside
+  the name says what isn't in your account. Until now it came back as a world of its own, called by the day. Drawings that already lie
+  there under such a name stay as they are.
+- Forge: with the tools out on a shared world, the line beside its name says that some tools need a copy of your own, with **Save a full
+  copy** beside it.
+- **The Forge, on a phone: Health and Stamina stand below the tools while you play.** They lay over the left half of them and covered the
+  words on how to walk. Upright and lying down, however many rows the tools take. "Signed in as …" stands
+  below them too, and lay over them before. Tried in a made-up phone.
+- **The Forge, while you play: the newest note is always seen whole.** When three came soon after each other, the newest was cut away and the
+  oldest stood there, at a desk and on a phone. A phone shows one now, a desk two, clear of the game's buttons and of the prompt to use
+  something. With one of the Forge's panels open on a phone it stands below the panel, or beside it where the phone lies down.
+- **Forge: on a 640 m map a stroke works out only the river and pond beds it reaches** (`sites/forge/src/voxel/basins.ts`, `field.ts`). It used to go through every bed
+  of the map again. A stroke across a stream also makes the beds below it again, and nothing else. On maps of every size each point of a bed asks
+  a brush for its shape once instead of twice. The beds are the same to the last bit.
+- **Forge: after a stroke, the helpers read the ground under the plants, the signs and the 1.8 m figure too** (`sites/forge/src/jobs.ts`, `voxel/worker.ts`, `blockout.ts`). On a map with many
+  strokes over each other the page asked for some thousand heights itself, each through all older strokes. They all stand exactly where they stood. What is kept
+  for sculpting also goes when you step down from the table into the world, and the texts of strokes long gone no longer pile up.
+- **Forge: sculpting with the large brush gets quicker on maps that were shaped with it before** (`sites/forge/src/voxel/field.ts`). A stroke made from the
+  map view lifts everything that was sculpted below it. How far was worked out anew for every older stroke at every point; now it is once for each point.
+  On a crowded map the ground follows the hand about a quarter sooner and is finished about a fifth sooner, on a laptop. The ground is the same to the last bit.
+- **Forge: sculpting beside caves, water and buildings no longer works through every older stroke again** (`sites/forge/src/voxel/field.ts`). On maps with
+  high ground, which is every map that was once shaped with the large brush, the ground there was made anew from the first stroke for each new look. Now each
+  helper keeps what the older strokes made of a piece, as it already did on low maps, and works out only the newest. The first touch at a place still takes as
+  long as before. The ground is the same to the last bit: over a tunnel, beside a graded room and at a river, through Undo, somebody else's strokes and large
+  strokes in between (`sites/forge/test/kept-beside-caves.test.ts`). `trials/forge-beside-caves.mjs` measures it. Not tried on a Quest.
+- **Forge: a comment on a world you never saved is found again, however the page ended.** After more building with Comments closed, a headset or
+  browser that ended the page at once left the comment behind, unseen. Now every version is noted before it is written. Comments left behind by an older
+  Forge come back when Comments opens, where the drawings kept in this browser show that one led to the other. Their old place stays as it was.
+- **A signed-in person's saves can use the room their account has on BitRelay.** An account can claim a larger room there, but until now a world's saves only
+  had the smaller one anyone gets. The kit now hands such a save to the visitor's sign-in address, which sends it on as them. Nobody is asked anything, and the
+  world gets no sign-in of its own. It starts working once the sign-in address offers it. `publishWithRoom` does the same for records a page sends itself. Where
+  somebody leaves halfway through a save, the next visit hands over the records BitRelay still lacks, a while after the world has loaded. Scores, achievements
+  and the Bag have the same room with `publish: worldPublish()`.
+- **Older saves can go to the person's room on BitRelay too** (`handOverSaves`, `packages/sdk/src/relay-room.ts`). A page that finds them in its own library
+  gives their ids and says when they may go. The kit hands over what BitRelay lacks, one at a time beside what the person saves now, and ends where their room
+  is full or no more goes today. Nothing is cleared for it, and nobody is asked anything.
+- **"No more today" no longer keeps a person's later saves from BitRelay.** One such refusal, or being asked to sign in, used to close it to their saves for up
+  to a week. A full account there still does.
+- **Forge: saves use the person's own room at BitRelay** (`publishWithRoom`). BitRelay counts a save towards that room only with a sign-in, which a
+  world never makes: BitLogin sends it on. While BitRelay is still taking one in, the page says "Saved. More copies are on their way.", and the line
+  beside the world's name changes by itself once it has it. **Saves from before go there too, by themselves** (`handOverSaves`): the newest version of
+  each world, then those kept by name, forty records a visit at most, only while nobody plays, builds or saves. The other older versions stay on the
+  public relays, so that they don't fill the room the next save needs. At the end of a save the page says "Checking that it's all there."
+- **Forge: from your agents back into the same world** (`sites/forge/src/room-and-back.ts`). "Go to your agents" leaves for the person's room. What is
+  drawn is kept on the device first, and on the way back that world opens by itself. Every other way out of the kit's keeps the drawing first too.
+- **BitAgents is a tab of its own in every world's menu,** right after Travel, in place of the row there (`packages/sdk/src/ui/agents-row.ts`). Its one button
+  says before the press where it leads: "Open BitAgents", over the world, in a browser that shows windows in the headset; "Go to your agents", in your room and
+  back, in any other. In a headset the menu now always opens with Travel and BitAgents in sight, also after its tabs were slid along. A world has nothing to
+  do. The tab's id, `agents`, is the visitor's: a client takes no tab of that name from a world (protocol/02-doors.md), and over a page of its
+  own shows only its own.
+- **Forge: a saved world is kept in two places before it's called safe** (`sites/forge/src/copies.ts`). Until now a save was done as soon as one
+  relay had each piece; who refused was forgotten, and the page could say "Saved to your account" with a single copy. Now a version is whole once BitRelay
+  has every piece, or two relays that aren't run by the same people do. What is missing is noted on the device and copied on slowly, also at the next
+  visit, without another signature or question. Meanwhile it says "On its way" beside the world's name, and after a day "one copy only" with "Save to
+  Files" beside it. Worlds saved before this are looked at, too, one version after the other while nobody builds or plays: the newest of each world first,
+  then those kept by name. Right before anything goes, the account's list is read again, so nothing that was deleted meanwhile comes back. A relay that
+  says no isn't asked again that day, and its words are kept on the device. Where BitRelay only wanted a sign-in, the page no longer says that it takes no
+  more today.
+- **Forge: the line beside a world's name goes by what the account shows** (`sites/forge/src/standing.ts`). It names a version the account's list doesn't
+  have, or has only in part, and offers Save; where the account can't be reached it says that, with "Ask again". A save is read back whole before
+  it's called saved. Bringing a world back can be broken off and tried again with its whole history.
+- **Forge: deleting a drawing that was never saved** takes the steps that led to it on the same ground, and leaves one on other ground alone.
+- **Forge: a drawing that finds no room on a full device** waits in its tab while its account is signed out (`sites/forge/src/tab-shelf.ts`), and is there
+  again after signing in. Where the tab has no room either, the page stays, closed, with one card, until that account is back
+  (`sites/forge/src/alone.ts`).
 
 ## 0.183.0
 
@@ -99,8 +259,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **COMBATRIG's rooms can use our TURN service** (`services/ice/`). Two players whose computers can't reach each other directly still meet there, as in every
   world of ours. It answers exactly `https://combatrig.net` and `https://www.combatrig.net` beside bitportal.network and bitblocks.network, once the service
   is deployed again. The limit per address, the hour a credential lasts and the stop at 800 GB a month are the same.
-- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, what the older strokes made
-  of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
+- **Forge: sculpting stays quicker where many strokes lie over each other** (`sites/forge/src/voxel/`). For the finest pieces, on a map without
+  broad strokes (the largest brushes make them from the map view), what the older strokes made of the ground is kept, up to 36 MB in all, and a new stroke only adds itself. Undo and somebody else's stroke throw away only the pieces they reach. The
   memory goes back after five minutes without sculpting, when you explore, and when a measurement begins. A visit to a published world keeps nothing. The heights of all other pieces are worked out
   about twice as fast, without keeping anything. The ground is the same to the last bit.
 - **Forge: smoothing a hill leaves the cave below it alone.** From above, Smooth used to reach down and fill or squeeze a cave a few metres under the

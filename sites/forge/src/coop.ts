@@ -380,6 +380,8 @@ export class Coop {
     this.send();
     this.refresh();
   }
+  /** The drawing isn't to be seen any more, by the others either (alone.ts). */
+  close() { this.stop("Co-op ended."); }
   private stop(message: string) {
     const s = this.live;
     if (!s) return;

@@ -1,3 +1,8 @@
+import { AgentGuest } from "./agent-guest.js";
+import { Builder } from "./builder.js";
+import { near } from "./device.js";
+import { whole } from "./day-names.js";
+import { PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { newKinds } from "./new-kinds.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
@@ -83,10 +88,21 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom."),
   });
+  // On the wrist the name and where it is kept stand on top of the Editor's own page. Out of a headset the bar has them (kept-bar.ts).
+  const kept = () => (f.inXR ? f.keeping?.said() : undefined);
   const actions: UiAction[] = [
-    { id: "fg-newer", kind: "line", section: "forge", label: () => f.startOffer?.newer() ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.newer(), act() {} },
-    { id: "fg-continue", label: () => f.startOffer?.newer() ? "Reload" : "Go on with " + (f.startOffer?.name() ?? ""), picture: () => f.startOffer?.picture() ?? null, section: "forge", icon: "rewind",
-      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.resume() },
+    { id: "fg-kept", kind: "line", section: "forge", tone: () => kept()?.warn ? "warn" : "normal", label: () => { const s = kept(); return s ? whole(s.name) + (s.line ? " · " + s.line : "") : ""; }, hidden: () => !kept(), act() {} },
+    { id: "fg-kept-more", kind: "line", section: "forge", label: () => kept()?.more ?? "", hidden: () => !kept()?.presses.length || !kept()!.more, act() {} },
+    ...[0, 1].map((n): UiAction => ({ id: "fg-kept-side-" + n, kind: "tile", section: "forge", hidden: () => !kept()?.two, picture: () => kept()?.two?.[n]?.picture() ?? null,
+      label: () => { const side = kept()?.two?.[n]; return side ? side.label + " · " + side.small : ""; }, act: () => { if (n) void f.keeping?.press("see-other"); } })),
+    ...(Object.keys(PRESSES) as Press[]).map((p): UiAction => ({ id: "fg-kept-" + p, section: "forge", tone: () => (kept()?.two && kept()!.presses[0] === p ? "primary" : "normal"), icon: p === "sign-in" ? "key" : p === "save" ? "save" : "folder", label: PRESSES[p],
+      hidden: () => !kept()?.presses.includes(p), act: () => void f.keeping?.press(p) })),
+    { id: "fg-newer", kind: "line", section: "forge", label: () => f.startOffer?.now().said ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.now().said, act() {} },
+    { id: "fg-continue", label: () => f.startOffer?.now().go ?? "", picture: () => (f.startOffer?.now().named && f.startOffer.picture()) || null, section: "forge", icon: "rewind",
+      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.go() },
+    { id: "fg-continue-small", kind: "line", section: "forge", label: () => f.startOffer?.now().small ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.now().small, act() {} },
+    { id: "fg-continue-here", label: () => f.startOffer?.now().other ?? "", section: "forge", icon: "folder",
+      hidden: () => !f.startOffer?.visible() || !f.startOffer.now().other, act: () => f.startOffer?.other() },
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
@@ -1175,6 +1191,27 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   section = "comments";
   f.pen.sends.ask = (then) => askWorldSigner(c, { presenting: () => f.inXR })("messages", "lay this ready for your agents", then);
   f.pen.straight.controls = c;
+  f.guest = new AgentGuest({
+    store: near, prefix: () => f.prefix, root: () => f.root ?? "", busy: () => f.workshopPage().busy(),
+    world: () => ({ name: f.reviewAbout().name ?? "this world", id: f.reviewWorld() }),
+    keepAside: (agent) => f.keepAside(agent),
+    come(name, from) {
+      const b = new Builder(f, kit, name, undefined, from);
+      return { tag: b.tag, workshop: b.workshop, run: (command, input) => b.run(command, input), firmly: (work) => b.firmly(work), hold: (on) => b.hold(on), speak: (words, at) => b.figure.speak(words, at), gone: () => b.gone() };
+    },
+    goBack: () => f.goBack(), keepAfter: () => f.keepAfter(), headset: () => f.inXR,
+    steps: () => f.steps, undo: () => f.undoBuilt(), forget: () => f.pen.straight.forget(), signIn: () => { c.run("fg-login"); },
+    ask: () => {
+      // The pen lies behind Stop, and isn't there on foot. They stay where they stand.
+      f.wrist.tools();
+      f.exploring = false;
+      c.run("fg-tab-comments");
+      f.pen.another(); if (f.inXR) c.say("Point, hold A or X, and say it.");
+    },
+    saves: () => f.saveState(), save: () => f.saveNow(), say: (words) => c.say(words), refresh: () => c.add(),
+    heard: (comment, name) => f.pen.straight.arrived(comment, name),
+  });
+  f.guest.rows((row) => actions.push(f.wrist.agent(row)));
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
     () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
     () => c.run("messages-setup"));
@@ -1191,6 +1228,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const rows = [...actions, ...basics];
   rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
+  // My Worlds adds its own rows after this one.
+  c.add(...f.wrist.stops().filter((a) => a.section !== "forge"));
   c.add(...withStepRows(f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")), () => f.inXR),
     ...f.wrist.shortcuts(rows, () => c.theme.scale > 1));
 }

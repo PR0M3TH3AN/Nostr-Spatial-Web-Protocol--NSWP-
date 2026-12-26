@@ -295,7 +295,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if (isStepRow(id)) continue;
       // Its own button stands beside Undo on every screen.
       if (id === "forge-delete") continue;
-      if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-continue|fg-blank)$/.test(id)) continue;
+      if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-newer|fg-continue.*|fg-blank)$/.test(id)) continue;
       if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant" && current!=="land") continue;
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
@@ -323,7 +323,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         main.append(h);
       }
       for (const row of items) {
-        if (f.panel==="comments" && !/^(fg-comment-|fg-release$|forge-view$)/.test(row.id)) continue;
+        // It stands in the line that every panel has.
+        if (row.id === "fg-agent-stop") continue;
+        if (f.panel==="comments" && !/^(fg-comment-|fg-agent-|fg-release$|forge-view$)/.test(row.id)) continue;
         if(f.panel==="hud" && !/^(fg-tab-|fg-hud-|fg-explore$|forge-(undo|redo)$)/.test(row.id)) continue;
         if (f.panel === "visit" && f.exploring && !row.id.startsWith("visit-") && row.id !== "fg-explore") continue;
         if (elevationRow(main,row,c)) continue;
@@ -518,7 +520,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           if (line) b.title = line.replies.map(r=>r.say+" → "+r.to).join("\n") || "End";
         } else b.append(row.label);
         // A few words under it, as the headset's menu draws them.
-        if (row.detail && row.id.startsWith("fg-comment-")) {
+        if (row.detail && /^fg-(comment|since)-/.test(row.id)) {
           const under=document.createElement("small");
           under.textContent=row.detail;
           under.style.cssText="display:block;opacity:.78;font-size:12px";
@@ -598,7 +600,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     true,
   );
   return {
-    dismiss,
+    header, dismiss,
     focus:()=>host.hidden?undefined:focus,
     open(forTool = false, palette?:Focus) {
       if(palette!=="Materials")f.materialsOpen=false;

@@ -11,7 +11,7 @@
  * else is made, and nothing costs anything. The visitor's own levels are set before it, and "Room echo" off takes the
  * echo away whatever the world says.
  */
-import { roomImpulse, type Reverb } from "@nswp/core";
+import { roomImpulse, roomImpulseFor, type Reverb } from "@nswp/core";
 
 export interface RoomBus {
   /** Where the place's sounds go in. */
@@ -22,6 +22,8 @@ export interface RoomBus {
   readonly reverb: Reverb | null;
   /** Make the room answer this way, or not at all (null). The echo already ringing fades out first. */
   set(reverb: Reverb | null): void;
+  /** The same, with `turn` awaited between its pieces: a tenth of a second's work and more on a slow device. */
+  setInTurns(reverb: Reverb | null, turn: () => Promise<void>): Promise<void>;
   /** The visitor's "Room echo": off takes the echo away, whatever the world says. */
   setHeard(on: boolean): void;
   readonly heard: boolean;
@@ -46,7 +48,7 @@ export function createRoomBus(ctx: BaseAudioContext, reverb: Reverb | null = nul
 
   const wetLevel = () => (now && heard ? now.wet : 0);
 
-  const build = (r: Reverb): { nodes: AudioNode[]; wet: GainNode } => {
+  const build = (r: Reverb, answer?: [Float32Array, Float32Array]): { nodes: AudioNode[]; wet: GainNode } => {
     const pre = ctx.createDelay(1);
     pre.delayTime.value = r.predelay;
     const dull = ctx.createBiquadFilter();
@@ -62,7 +64,7 @@ export function createRoomBus(ctx: BaseAudioContext, reverb: Reverb | null = nul
       const echo = ctx.createConvolver();
       // Its own energy is set (`roomImpulse`): not scaled again by the browser.
       echo.normalize = false;
-      const [left, right] = roomImpulse(ctx.sampleRate, r);
+      const [left, right] = answer ?? roomImpulse(ctx.sampleRate, r);
       const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
       buffer.copyToChannel(left as Float32Array<ArrayBuffer>, 0);
       buffer.copyToChannel(right as Float32Array<ArrayBuffer>, 1);
@@ -125,6 +127,20 @@ export function createRoomBus(ctx: BaseAudioContext, reverb: Reverb | null = nul
     m.wet.gain.setTargetAtTime(level, t, 0.15);
   };
 
+  const put = (r: Reverb | null, answer?: [Float32Array, Float32Array]) => {
+    const old = made;
+    now = r;
+    made = r ? build(r, answer) : null;
+    if (made) fadeTo(made, wetLevel());
+    // What was ringing fades out, then is taken apart.
+    if (old) {
+      fadeTo(old, 0);
+      setTimeout(() => takeApart(old), 1000);
+    }
+  };
+  /** Which asking is the latest: one overtaken while its turn was awaited is dropped. */
+  let asked = 0;
+
   const bus: RoomBus = {
     input,
     output,
@@ -135,21 +151,28 @@ export function createRoomBus(ctx: BaseAudioContext, reverb: Reverb | null = nul
       return heard;
     },
     set(r) {
-      const old = made;
-      now = r;
-      made = r ? build(r) : null;
-      if (made) fadeTo(made, wetLevel());
-      // What was ringing fades out, then is taken apart.
-      if (old) {
-        fadeTo(old, 0);
-        setTimeout(() => takeApart(old), 1000);
+      asked++;
+      put(r);
+    },
+    async setInTurns(r, turn) {
+      const mine = ++asked;
+      let answer: [Float32Array, Float32Array] | undefined;
+      if (r?.way === "room") {
+        await turn();
+        const left = roomImpulseFor(0, ctx.sampleRate, r);
+        await turn();
+        answer = [left, roomImpulseFor(1, ctx.sampleRate, r)];
       }
+      await turn();
+      // The browser readies the echo as it is given the answer, in one piece: a convolver for each ear took twice as long.
+      if (mine === asked) put(r, answer);
     },
     setHeard(on) {
       heard = on;
       if (made) fadeTo(made, wetLevel());
     },
     dispose() {
+      asked++;
       if (made) takeApart(made);
       made = null;
       input.disconnect();

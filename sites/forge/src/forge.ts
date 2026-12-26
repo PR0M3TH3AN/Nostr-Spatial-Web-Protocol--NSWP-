@@ -7,7 +7,11 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
-import { begunAt, writeDrawing } from "./day-names.js";
+import type { OfferWords } from "./offer.js";
+import { drawnFrom, writeDrawing, type From } from "./day-names.js";
+import { begunBefore } from "./library.js";
+import type { Keeping } from "./kept-bar.js";
+import { NOT_WRITTEN } from "./standing.js";
 import { chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
@@ -16,6 +20,7 @@ import { prepareElevation } from "./elevation-preview.js";
 import { Landscape, waterHeight } from "./landscape.js";
 import { Landing, type Site } from "./landing.js";
 import type { Landed } from "./landing-job.js";
+import type { AgentGuest } from "./agent-guest.js";
 import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
@@ -133,6 +138,8 @@ const STEP_UP = 1.2;
 const SLAB_STEP = 0.501;
 /** How long a standing visitor takes to settle onto ground an edit changed under them (s): one eased move. */
 const SETTLE_S = 0.3;
+/** Where a floor goes from under them it takes longer: so much more for each metre down (s), and never more than this in all. */
+const DOWN_S = 0.3, DOWN_MOST_S = 1.8;
 /** Air kept round the eye (m): the eye and a point this far each way along each axis. The camera's near plane is 0.05 m. */
 const EYE_CLEAR = 0.3;
 /** How far above the ground under it a sign hangs (m), and where each stands (the recipe's frame, m: x, z). */
@@ -204,7 +211,7 @@ export class Forge {
     const ch = hit.site.onHit;
     if (ch) this.displays.signals.send(ch, !this.fxSignal(ch), "impact");
   }
-  private readonly localEye=new THREE.Vector3();
+  readonly localEye=new THREE.Vector3();
   private actionButtons = 0;
   private holdPointers = new Set<number>();
   private buttons(pressed: number, allowed: boolean) {
@@ -238,6 +245,7 @@ export class Forge {
   }
   updateEffects(dt:number){
     this.builder?.update(dt);
+    this.guest?.update();
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
     this.bakeStep();
@@ -342,8 +350,20 @@ export class Forge {
   /** Open the desktop inspector, optionally on one palette or as the current tool's properties. */
   openInspector?:(palette?:Palette,forTool?:boolean)=>void;
   reviewWorld: () => string | null = () => null;
+  /** The versions on this device that led to the one that is open. */
+  cameFrom: () => Promise<string[]> = async () => [];
   /** The name of the world that is open, and the versions its list knows. */
   reviewAbout: () => { name: string | null; versions: { root: string; date: number }[] } = () => ({ name: null, versions: [] });
+  /** An agent that builds here with them (agent-guest.ts). */
+  guest?: AgentGuest;
+  /** This version as a world of its own on this device, beside the open one, before this agent is let in. */
+  keepAside: (agent: string) => Promise<void> = async () => { throw Error("There is no device to keep it on."); };
+  saveState: () => { account: boolean; kept: "account" | "going" | "device" | "none" } = () => ({ account: false, kept: "none" });
+  /** Its work gets saved as this world's newest version, as Save would do it. */
+  keepAfter: () => Promise<void> = async () => {};
+  /** The drawing from before the agent, into this world again, as one step of Undo. False: there is none, or it couldn't. */
+  goBack: () => Promise<boolean | "unkept" | "busy"> = async () => false;
+  saveNow: () => void = () => {};
   readonly elevation:ElevationEditor;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
@@ -366,10 +386,29 @@ export class Forge {
     return this.view.active && !this.view.landing && !this.elevation.open && !this.placing && !this.pen.enabled && !this.bench?.active &&
       (b.tool ? !b.rockMode && !b.pickingRoad && ["land", "plant", "path", "wall"].includes(b.tool) : this.mode !== "off");
   }
-  private readonly changes: ({at:number;mend:true;before:Recipe;after:Recipe} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
-  private switching = false;
+  private turning = false;
+  /** Something else has the world at the moment: no tool, no save and no key does anything. */
+  private get switching() { return this.turning || this.away; }
+  private set switching(on: boolean) { this.turning = on; }
+  /** Its account has gone, and this page has the only copy (alone.ts): nobody sees the world or reaches it. */
+  away = false;
+  private readonly shroud = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 8), new THREE.MeshBasicMaterial({ color: 0x383838, side: THREE.BackSide, fog: false }));
+  hide(on: boolean) {
+    if (on === this.away) return;
+    if (on) { this.setMode("off"); this.resetMotion(); }
+    this.away = on;
+    this.group.visible = !on;
+    if (this.bench?.view) this.bench.view.root.visible = !on;
+    // Around their head: the sky is the world's, too.
+    this.shroud.frustumCulled = false;
+    if (on) this.kit.scene.add(this.shroud);
+    else this.kit.scene.remove(this.shroud);
+    this.note();
+    this.kit.controls.add();
+  }
   /** Whether they have worlds, from this device or their account; nothing while that is being looked up (worlds.ts). */
   hasWorlds?: () => boolean | undefined;
   prepareRefresh?: () => Promise<boolean>;
@@ -378,14 +417,23 @@ export class Forge {
   leavingCosts?: () => boolean;
   /** The last change isn't on this device: it is being written, or couldn't be. */
   unkept = false;
+  /** The last change couldn't be written to this device; and when one was last written, since this world was opened. */
+  unwritten = false;
+  keptAt?: number;
+  /** What My Worlds knows of where this world is kept. */
+  keeping?: Keeping;
   /** When the first thing was built in what is open since it was opened or saved. */
   begun?: number;
+  /** The saved world that what is drawn now goes on from, as My Worlds knows it. */
+  goesOnFrom?: () => From | undefined;
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
   /** Drawing, or the ground of what was drawn is still being made. */
   get unfinished() { return this.busyDrawing || !!this.pending; }
   get transitioning() { return this.switching; }
   // A world-local choice. Never overwrite the visitor's movement preference in other worlds.
-  startOffer?: { visible(): boolean; name(): string; picture(): CanvasImageSource | null; /** What to say once it was pressed and only a newer Forge opens it; `resume` then loads the page again. */ newer(): string; resume(): void; dismiss(): void };
+  startOffer?: { visible(): boolean; name(): string; picture(): CanvasImageSource | null; now(): OfferWords;
+    /** The bright button, and the one beside it. */
+    go(): void; other(): void; dismiss(): void };
   openWorlds?:()=>void;
   closeWorlds?: () => void;
   worldsShown?: () => boolean;
@@ -456,11 +504,12 @@ export class Forge {
     return {
       root: this.root,
       recipe: checked(this.recipe()),
-      thumb: thumbnail(
-        Array.from(this.meshes.values(), (m) => m.geometry.getAttribute("position").array),
-        this.recipe(),
-      ),
+      thumb: this.fromAbove(),
     };
+  }
+  /** The tiny map of it that travels with the list of worlds. */
+  fromAbove() {
+    return thumbnail(Array.from(this.meshes.values(), (m) => m.geometry.getAttribute("position").array), this.recipe());
   }
   async startRegionalEdit(strokes:Stroke[]){
     const stream=this.stream;
@@ -472,7 +521,7 @@ export class Forge {
       try{
         if(!await this.replace(r,r.edits,[],"load",false)){
           stream.editing=false;
-          throw Error("Could not restore regional draft.");
+          throw Error("What you built here couldn't be put back on this world.");
         }
         stream.overlay=r.edits.slice(-strokes.length);
         this.requested=this.strokes;
@@ -486,6 +535,7 @@ export class Forge {
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     const r = checked(recipe);
     this.pen.leaving();
+    this.guest?.leaving();
     const keys = r.boundsMm[3]>=160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
     this.switching = true;
     const before = this.prefix;
@@ -1221,6 +1271,7 @@ export class Forge {
     kit.controls.onSignal?.(name => {
       // The console signals before its open flag changes. It also steps aside
       // temporarily for the XR keyboard, which still blocks editing.
+      if (name === "menuOpen") this.wrist.opens();
       if (name === "menuClose" && this.pen.finishing) queueMicrotask(() => {
         if (!kit.editingBlocked?.()) this.pen.resume();
       });
@@ -1349,6 +1400,8 @@ export class Forge {
     return r.studio?.motion?.ground === false ? 32767 : this.reader(r)(x, y, z);
   }
 
+  /** The top of the ground in mm at places the helpers read in this very recipe, by `x * 1048576 + z` in mm: the first question to a reader of its own costs the page a tenth of a second. */
+  private readonly tops = new WeakMap<Recipe, ReadonlyMap<number, number>>();
   private reader(r: Recipe) {
     let reader = this.readers.get(r);
     if (!reader) {
@@ -2058,6 +2111,46 @@ export class Forge {
     }
   }
 
+  /** How many steps of Undo were made: a run of them can be undone together. */
+  get steps(){return this.cursor;}
+  /** Another drawing takes this one's place, in the same world and as one step of Undo. False: it couldn't. */
+  async exchange(next:Recipe):Promise<boolean>{
+    const source=this.recipe();
+    if(!this.ready || this.busyDrawing || this.playing || this.placing || this.stream || this.hydrating || this.team?.active || this.team?.blocked || source.district){
+      this.refuse("Finish the current edit first.");
+      return false;
+    }
+    if(next.boundsMm.join()!==source.boundsMm.join()){this.refuse("The map had another size then. Open it from My Worlds.");return false;}
+    this.switching=true;
+    try{
+      const r=checked(next);
+      if(!await this.wholly(r,r.edits,()=>this.recipe()===source))return false;
+      this.changes.splice(this.cursor);
+      this.changes.push({at:r.edits.length,from:source.edits.length,whole:true,before:source,after:r});
+      if(this.changes.length>128)this.changes.shift();
+      this.cursor=this.changes.length;
+      return true;
+    }catch(e){
+      this.refuse((e as Error).message);
+      return false;
+    }finally{
+      this.switching=false;
+      this.note();
+      this.kit.controls.add();
+    }
+  }
+  private async wholly(r:Recipe,history:Stroke[],valid=()=>true){
+    if(!await this.replace(r,history,this.mapSide===64?candidateChunks(r).map(keyOf):[],"load",true,valid,true))return false;
+    this.requested=this.strokes;
+    return true;
+  }
+  /** Undo and Redo of such a step: the very strokes come back, and what could be redone after them. */
+  private async exchangeBack(to:Recipe,later:Stroke[]){
+    this.switching=true;
+    try{return await this.wholly(to,to.edits.concat(later));}
+    finally{this.switching=false;this.note();this.kit.controls.add();}
+  }
+
   async resizeMap(side: MapSide, replay = false) {
     const reject = (why:string) => this.refuse(why,{tool:"world"});
     if (side === this.mapSide) return true;
@@ -2118,7 +2211,7 @@ export class Forge {
     if(b)this.group.add(b.figure.group);
   }
   private readonly here = {x:0,y:0,z:0,head:0};
-  /** Where they stand, in the recipe's frame. Nothing in the overview. */
+  /** Where they stand, in the recipe's frame. Nothing in the overview: nobody stands there. */
   get standing() {
     const h=this.lastHead;
     if(this.view.active||!h)return;
@@ -2180,9 +2273,10 @@ export class Forge {
       write:async(root,text)=>{
         const at=this.displayed;
         try{
-          if(this.landing?.keeps!==false){await writeDrawing(device,this.prefix,root,text,this.begun);at.saved=true;if(this.displayed===at)this.unkept=false;}
+          if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.());at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
-          this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
+          this.unwritten=true;
+          this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
         }
         this.updateSignSoon();
       },
@@ -2335,17 +2429,19 @@ export class Forge {
   }
   async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack()):this.stepBack(); }
   async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepOn()):this.stepOn(); }
-  private async stepBack(): Promise<void> {
+  /** The last step of what was built, also where Undo is for the pen just now. */
+  async undoBuilt(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack(true)):this.stepBack(true); }
+  private async stepBack(built=false): Promise<void> {
     if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
-    if(this.pen.enabled) return this.pen.undo();
+    if(this.pen.enabled && !built) return this.pen.undo();
     if (this.team?.active) {
       if (!this.ready || !this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
       return this.team.propose({ remove: this.team.removable });
     }
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
-      if (this.ready && (await ("mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepLayout(edit.before)))) this.cursor--;
+      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepLayout(edit.before)))) this.cursor--;
       return;
     }
     if (this.building !== null) return;
@@ -2360,8 +2456,8 @@ export class Forge {
     if(this.pen.enabled) return this.pen.undo(true);
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.",{tool:"history",operation:"redo",reason:"unsupported"});
     const edit = this.changes[this.cursor];
-    if (edit && this.requested === edit.at) {
-      if (this.ready && (await ("mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepLayout(edit.after)))) this.cursor++;
+    if (edit && this.requested === ("whole" in edit ? edit.from : edit.at)) {
+      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepLayout(edit.after)))) this.cursor++;
       return;
     }
     if (this.building !== null) return;
@@ -2540,7 +2636,7 @@ export class Forge {
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
-    let root: string, text: string, shore: ShoreGround | undefined;
+    let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined;
     try {
       if (prepared) text = prepared.text;
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
@@ -2556,13 +2652,19 @@ export class Forge {
       // The shore reads the same exact ground, off the page. It waits for the ground's own answers, never the other way round.
       const moved=!interfaceOnly && ground && wide && !crossing ? kind==="load"||groundChanged ? undefined : chunkColumns(kind!=="layout"||recut?keys:[],r.boundsMm[3]) : null;
       const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
+      // The plants near a stroke stand on that ground too: some thousand heights, each through all older strokes.
+      // So do the signs held above it and the figure at the map's edge, wherever the stroke was.
+      const places=prepared && wide && ground && !crossing ? [...this.blockout.plantPlaces(keys,r.grid.chunkCells*r.grid.cellMm),...this.standingPlaces(r)] : [];
+      const standing=places.length ? this.jobs.heights(r,places).catch(()=>undefined) : undefined;
       // A world opened in pieces, or by a visitor: its plants, roads and water are worked out off the page as well. An editor's
       // own map keeps what the page learns while planting, for quick strokes.
       const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
         ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
       const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
-      const [answers, hash, read, cover] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, painting]);
+      const [answers, hash, read, cover, stood] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting]);
       shore = read;
+      heights = stood;
+      if (stood) this.tops.set(r, stood);
       meshedAt = performance.now();
       made = answers;
       if (!valid()) return false;
@@ -2698,9 +2800,9 @@ export class Forge {
     }
     let saved = false;
     if(kind!=="load")this.unkept=true;
+    else if(!resizing){this.unwritten=false;this.keptAt=undefined;}
     if(kind!=="load")this.begun??=Date.now();
-    // One opened again goes on from its day. Bare ground is a new beginning.
-    else if(!resizing)this.begun=root && (r.edits.length || r.studio) ? begunAt(device.getItem(this.prefix+"begun"),root) : undefined;
+    else if(!resizing)this.begun=begunBefore(device,this.prefix,root,r);
     if(save && this.stream?.editing && kind!=="load"){
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
@@ -2712,17 +2814,22 @@ export class Forge {
         if(from.length){stream.postKept=key;this.builtIn?.();}
         saved=true;
       }catch{
-        this.warning("Regional draft save failed. Save a full copy in Worlds before leaving.",{tool:"world",operation:"save",reason:"storage"});
+        this.unwritten=true;
+        this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
       }
     }
     if (save && !this.stream) {
       try {
-        await writeDrawing(device,this.prefix,root,text,this.begun);
+        this.pen.becomes(root,()=>r);
+        // One that is opened again keeps the world it came from. What My Worlds names is still the one before.
+        await writeDrawing(device,this.prefix,root,text,this.begun,kind==="load"&&!resizing?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.());
         saved = true;
       } catch {
-        this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
+        this.unwritten = true;
+        this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
       }
     }
+    if (saved) { this.unwritten = false; this.keptAt = Date.now(); }
     this.performanceSample=undefined;
     this.mapNamed?.();
     if(kind==="load" && !resizing){
@@ -2760,7 +2867,7 @@ export class Forge {
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
     if(prepared && wide && ground)
-      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm);
+      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights);
     else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
@@ -2893,7 +3000,7 @@ export class Forge {
       zm = Math.round(z * 1000);
     let y = Math.round(fromY * 1000);
     if(r.boundsMm[4]>24000){
-      const top=this.reader(r).top(xm,zm);
+      const top=this.tops.get(r)?.get(xm*1048576+zm) ?? this.reader(r).top(xm,zm);
       if(Number.isFinite(top) && y>=top)return floor(top/1000);
     }
     if (this.sample(r, xm, y, zm) < 0) return null;
@@ -3025,7 +3132,7 @@ export class Forge {
         } else this.groundOffset += delta * Math.min(1, dt * 6);
       } else if (this.settle) {
         const st = this.settle;
-        st.t = Math.min(1, st.t + dt / SETTLE_S);
+        st.t = Math.min(1, st.t + dt / Math.min(DOWN_MOST_S, SETTLE_S + DOWN_S * Math.max(0, st.from - st.to)));
         st.ms += dt * 1000;
         st.frames++;
         const e = st.t * st.t * (3 - 2 * st.t);
@@ -3097,6 +3204,14 @@ export class Forge {
     this.placeSigns();
   }
 
+  /** Where the 1.8 m figure's shelf takes its height from (m). */
+  private guideAt(r: Recipe): [x: number, z: number] { return [r.boundsMm[0] / 1000 + 0.25, 0]; }
+
+  /** Where the signs and the figure ask for the ground after every stroke, x and z in turn (mm). */
+  private standingPlaces(r: Recipe): number[] {
+    return [...this.signs.map((s) => [s.x, s.z]), this.guideAt(r)].flat().map((v) => Math.round(v * 1000));
+  }
+
   /** Each held sign: whether its middle is in air, and how far above the ground under it it hangs (m): for a trial. */
   signTops(): { x: number; z: number; air: boolean; lift: number; top: number; ground: [number, number, number] }[] {
     const r = this.recipe();
@@ -3123,7 +3238,7 @@ export class Forge {
       // Stand on a little shelf at the left edge, clear of editable ground.
       const r = this.recipe();
       const x = r.boundsMm[0]/1000;
-      const y = this.groundBelow(r,x+.25,0,r.boundsMm[4]/1000) ?? r.terrain.baseMm/1000;
+      const y = this.groundBelow(r,...this.guideAt(r),r.boundsMm[4]/1000) ?? r.terrain.baseMm/1000;
       this.guide.position.set(x-2.25, y, 0);
     }
     if(this.guide) this.guide.visible = show;
@@ -3442,6 +3557,7 @@ export class Forge {
       this.blockout.cutaway(false);
       this.returnAbove=!this.published;
       this.exploring=!this.published;
+      this.jobs.forget();
       this.switching=false;
       this.setMode("off");
       this.placeSigns();
@@ -3579,6 +3695,9 @@ export class Forge {
   watch(blank: boolean): void {
     // Even on a very slow build, never reveal a partially loaded 1:1 landscape.
     if (blank) this.group.visible = false;
+    // Known before the first picture too: behind the stars of an arrival nothing of the world is drawn yet.
+    this.renderer ??= this.kit.drawnWith?.renderer ?? null;
+    this.camera ??= this.kit.drawnWith?.camera ?? null;
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
@@ -3633,6 +3752,7 @@ export class Forge {
       // Never steer the editor from a reflection probe or thumbnail pass.
       if(renderer.xr.isPresenting ? camera!==renderer.xr.getCamera() : !!renderer.getRenderTarget())return;
       this.camera = camera;
+      if (this.away) camera.getWorldPosition(this.shroud.position);
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.

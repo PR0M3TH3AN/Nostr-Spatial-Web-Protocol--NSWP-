@@ -83,6 +83,10 @@ export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\
 
 /** Another device saved this world meanwhile, from the same version before it: this save never takes its place. */
 export class Newer extends Error {}
+/** Its world was deleted after this save was made (`at`): it never undoes that by itself. They are asked. */
+export class Since extends Newer {
+  constructor(readonly at: number) { super("This world was deleted since."); }
+}
 /**
  * Why a save that failed waits. It leaves the list only when it is in the account, was deleted, or was read and is damaged;
  * where another device's save is newer (nothing here) it is noted as one that stayed. Whatever else went wrong, it waits.
@@ -257,6 +261,16 @@ export function readStayed(text: string | null): Stayed[] {
   try {
     const all: unknown = JSON.parse(text ?? "[]");
     return Array.isArray(all) ? all.filter((s): s is Stayed => Array.isArray(s) && s.length === 2 && validId(s[0]) && isHex64(s[1])).slice(0, MOST) : [];
+  } catch {
+    return [];
+  }
+}
+/** Versions in the account that BitRelay didn't take, the newest first, and why: heard while each was sent, and nowhere later. */
+export type Lacking = [world: string, root: string, why: "full" | "relay" | "today" | "later"];
+export function readLacking(text: string | null): Lacking[] {
+  try {
+    const all: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(all) ? all.filter((l): l is Lacking => Array.isArray(l) && l.length === 3 && validId(l[0]) && isHex64(l[1]) && ["full", "relay", "today", "later"].includes(l[2])).slice(0, MOST) : [];
   } catch {
     return [];
   }
