@@ -432,6 +432,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let quietly = false;
   /** What is said once the world being opened is there, where the press has its own words. Empty: nothing, because more follows with the same press. */
   let openedAs: string | undefined;
+  /**
+   * The name of what is being opened. A copy is on screen before this device has kept it, and nobody reads another world's
+   * name meanwhile. `after`: the drawing it takes the place of, which keeps its own name until then.
+   */
+  let coming: { name: string; after?: string | null } | undefined;
+  const nameNow = () => active?.name ?? openGuest?.name ?? f.stream?.index.info.name ?? (coming && coming.after !== f.root ? coming.name : undefined);
   /** A shared world that isn't there any more, as somebody asked for it: what is said, and what they still have of it. */
   let taken: { words: string; down: boolean; mine?: From; copy?: Entry } | undefined;
   /** It is gone, and nothing of theirs is on screen: there is nothing to save, only somewhere else to go. */
@@ -500,6 +506,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       else if (!(e instanceof TakenDown)) f.warning(status,{tool:"world",operation:text.startsWith("Saving")?"save":text.startsWith("Opening")?"load":"other"});
     } finally {
       busy = false;
+      coming = undefined;
       display();
       if (pendingRefresh) {
         pendingRefresh = false;
@@ -625,7 +632,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const it = inside.find((r) => r.root === root) ?? (root === together ? inside.find((r) => r.root === active!.root) : undefined), last = it ?? inside.find((r) => r.date <= active!.date);
     const lacks = it && readLacking(near.getItem(lackingAt())).find(([world, of]) => world === it.world && of === it.root)?.[2];
     return standing({
-      name: active?.name ?? openGuest?.name ?? f.stream?.index.info.name ?? (built ? unnamed() : ""), account: signed(), built,
+      name: nameNow() ?? (built ? unnamed() : ""), account: signed(), built,
       kept: !f.unwritten || !!it, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
       saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere(),
       ...(lacks ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
@@ -1482,6 +1489,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const current = () => owner === account(signer) && ((!head && !nextVisit) || session === accountSession);
       if (!current()) throw Error("Account changed.");
       await preserveDraft(owner, root);
+      coming = info && { name: copy ? title(Array.from(info.name).slice(0, 29).join("") + " copy") : info.name, after: f.stream ? undefined : root };
       await f.load(recipe, localPrefix(owner), current,stream);
       if (!current()) throw Error("Account changed.");
       if(sample)f.openSample(sample);
@@ -1519,7 +1527,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // Take the complete snapshot before starting the asynchronous view transition.
       try {
         if (info && copy) {
-          const doc = snapshot(title(Array.from(info.name).slice(0, 29).join("") + " copy"));
+          const doc = snapshot(coming!.name);
           await keep(doc).catch((e) => {
             check(owner);
             // Without an account there is no other place for it.
@@ -2397,7 +2405,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         ? "Save a co-op copy"
         : (who ? "Save to account" : "Save locally") +
           " · " +
-          (active?.name ?? openGuest?.name ?? (level && level.root === f.root ? level.name + " copy" : unnamed())),
+          (nameNow() ?? (level && level.root === f.root ? level.name + " copy" : unnamed())),
     act: () => save(),
   });
   // Immutable local atlas heads are independent of ordinary account saves.

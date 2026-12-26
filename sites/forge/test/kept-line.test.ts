@@ -127,6 +127,23 @@ test("a shared world with the tools out and nothing built says what a copy is fo
   expect([line(page)![0], page.f.stream, await inAccount()]).toEqual(["Lantern Tarn copy", undefined, []]);
 }, 60_000);
 
+for (const guest of [false, true]) test("while a copy of a shared world is made" + (guest ? " by a guest" : "") + ", its name is never another world's", async () => {
+  const page = guest ? await open(empty, true) : await ready(), seen: string[] = [];
+  await shared(page, strokes(4));
+  page.f.stream.overlay = [];
+  const look = () => { const s = page.f.keeping.said(); if (s) seen.push(s.name + " · " + s.line); };
+  // The two moments between the shared world and the copy: its ground stands, and it is about to be written to this device.
+  const load = page.f.load, snapshot = page.f.snapshot.bind(page.f);
+  let looked = 0;
+  page.f.load = async (...a: unknown[]) => { await load(...a); looked++; look(); };
+  page.f.snapshot = () => { const s = snapshot(); if (!page.f.stream) { looked++; look(); queueMicrotask(look); } return s; };
+  page.f.keeping.press("full-copy");
+  expect(await page.until(() => { look(); return seen.at(-1) === "Lantern Tarn copy · " + (guest ? "Only in this browser" : "Only in this browser so far") && looked > 1; }), JSON.stringify([seen, page.said, page.warned])).toBe(true);
+  expect(seen.map((s) => s.split(" · ")[0]).filter((n) => n !== "Lantern Tarn" && n !== "Lantern Tarn copy")).toEqual([]);
+  // Once it is the copy's, it stays the copy's.
+  expect(seen.slice(seen.findIndex((s) => s.startsWith("Lantern Tarn copy"))).every((s) => s.startsWith("Lantern Tarn copy"))).toBe(true);
+}, 60_000);
+
 for (const room of [true, false]) test("strokes in a shared world " + (room ? "" : "on a full device ") + "go to the account with one press", async () => {
   const page = await ready(), at = await shared(page, strokes(4));
   small.raw.set(at, '[{"id":4}]');
