@@ -1,25 +1,20 @@
 /**
- * "Go to your agents" leaves for the person's own room, and its way back brings them here, where they stood
- * (packages/sdk/src/ui/agents-row.ts). The address is that of an empty map, so this tab remembers which world was open.
+ * "Go to your agents" leaves for the person's own room, "Who you are" and "Change how you look" for their client, and the way
+ * back brings them here, where they stood (packages/sdk/src/stay.ts). The address is that of an empty map, so this tab remembers which world was open.
  * Going anywhere else is no coming back: then the empty map offers the last world as ever.
  */
-import { STAY_BACK_SEC } from "../../../packages/sdk/src/stay.js";
+import { goingToComeBack, STAY_BACK_SEC } from "../../../packages/sdk/src/stay.js";
 
 const KEY = "forge:back-to";
-/** The kit marks the tab this long before the page goes, at most: it looks up the way back's door and shows the crossing. */
-const JUST_NOW_SEC = 20;
 const now = () => Date.now() / 1000;
 
-/** The kit has just marked this tab as one that comes back (`markComingBack`). */
-function comesBack(): boolean {
-  const at = Number(sessionStorage.getItem("nswp:stood-back:" + location.pathname) ?? NaN);
-  return Math.abs(now() - at) <= JUST_NOW_SEC;
-}
-
-/** The page is going. Where it comes back, this world is the one to open. `prefix`: whose it is on this device. */
+/**
+ * The page is going. Where it comes back, this world is the one to open. `prefix`: whose it is on this device. A note already
+ * written stays when they didn't get away after all: the kit's mark does too, and the next going writes it anew.
+ */
 export function noteWorldLeft(prefix: string, root: string): void {
   try {
-    if (comesBack()) sessionStorage.setItem(KEY, JSON.stringify({ prefix, root, at: now() }));
+    if (goingToComeBack()) sessionStorage.setItem(KEY, JSON.stringify({ prefix, root, at: now() }));
   } catch {
     /* The empty map offers it. */
   }

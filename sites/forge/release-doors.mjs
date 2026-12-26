@@ -1,5 +1,6 @@
 import { doorDetails } from "./src/door-details.ts";
 import { verifyDoorMedia } from "./src/release.ts";
+import { howItWent } from "./src/relay-words.ts";
 // Public operation only with explicit event ids. Never loads a key.
 // Verify the whole deployed set first. Read back posts before advertising doors.
 import { readFileSync } from "node:fs";
@@ -100,6 +101,7 @@ for (const e of before.events) {
   if (entry && entry.event.id !== e.id && e.created_at >= entry.event.created_at)
     throw Error("Newer listing online. Check " + entry.row.slug);
 }
+const missing = [];
 for (const part of ["post", "event"]) {
   const events = entries.map((a) => a[part]).filter(Boolean);
   if (!events.length) continue;
@@ -107,13 +109,10 @@ for (const part of ["post", "event"]) {
     for (const event of events) {
       if (event.pubkey !== publisher) continue; // creator posts must already be public
       const result = await publishEvent(relays, event, 7000);
-      console.log(
-        part,
-        event.id.slice(0, 10),
-        Object.entries(result.relays)
-          .filter(([, s]) => s === "ok")
-          .map(([r]) => r),
-      );
+      const went = howItWent(result.relays);
+      console.log(part, event.id.slice(0, 10), went.took);
+      for (const said of went.not) console.log("  not on " + said);
+      if (!went.bitrelay) missing.push(event.id);
     }
   const filter = { ids: events.map((e) => e.id), kinds: [part === "post" ? 1 : WORLD_KIND], "#t": ["forge"] };
   const result = await Promise.all(relays.map((r) => queryRelays([r], filter, 8500)));
@@ -124,3 +123,5 @@ for (const part of ["post", "event"]) {
   }
 }
 process.exit(0);
+// The rest is public and stays so. Whoever runs this has to know that BitRelay hasn't got it.
+if (missing.length) throw Error("Not on BitRelay: " + missing.join(", ") + ". Publish them again.");

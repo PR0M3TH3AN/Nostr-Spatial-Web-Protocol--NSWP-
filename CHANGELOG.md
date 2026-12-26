@@ -7,6 +7,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
+- **Forge: back from "Who you are" and "Change how you look" the same world opens,** as after "Go to your agents"
+  (`sites/forge/src/room-and-back.ts`, with the kit's `goingToComeBack`). Publishing the Forge's doors names every relay that didn't
+  take one, with its own words, and ends with an error where BitRelay is among them.
 
 ## 0.184.0
 
