@@ -3,6 +3,8 @@ import { ceiling, flora, isLow, realScale, species } from "./flora.js";
 import { rootStride } from "./prepared-roots.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
+import type { Recipe } from "./voxel/recipe.js";
+import { touchedGround } from "./voxel/touched.js";
 import { drawnPond, untangle } from "./voxel/pond.js";
 import { fillPond, pondLevel } from "./pond-water.js";
 import type { RegionMaps } from "./region-stage.js";
@@ -557,6 +559,13 @@ export class Blockout {
   plantPlaces(keys:string[],span:number,touched?:Touched):number[]{
     return this.knowsPlants && this.state.motion?.ground!==false ? [...probesNear(this.plantHeights,keys,span,touched)].flatMap(([key,x,z])=>[x,z]) : [];
   }
+  /**
+   * The world whose ground the plants stand on. Whoever has just refreshed them says so. Everything that refreshes them
+   * forgets it first, so that a landing or arriving land never leaves an older one standing here.
+   */
+  planted?:Recipe;
+  /** Where the ground can differ from the one the plants stand on. Undefined where nobody knows, and then all are read again. */
+  touchedBy(r:Recipe):Touched|undefined{return this.planted&&touchedGround(this.planted,r);}
   /** `read`: heights somebody read beforehand in the new ground. What is missing there is read here. */
   refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched){
     if(!this.knowsPlants)return this.refreshPlants(true,false,keys);
@@ -616,6 +625,7 @@ export class Blockout {
     };
   }
   refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps,stroke?:"resettle"|"retain"){
+    this.planted=undefined;
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
     if(detailsOnly && !this.detailsDirty)return;
     this.plantingDirty=false;

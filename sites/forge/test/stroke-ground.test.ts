@@ -152,6 +152,19 @@ it("every plant's height is right after strokes at its foot, over a tunnel, besi
   go("somebody else's",[...all.slice(0,-1),raise(first+5,x+2500,z,y),all.at(-1)!]);
   expect(moved).toBeGreaterThan(20);
   expect(snapshot(b)).toEqual(snapshot(grown(r)));
+  // An agent's change lands and moves the ground, and an Undo takes it back to the very strokes the plants knew before:
+  // as many strokes, none that differs, and yet all they stand on has to be read again.
+  b.planted=r;
+  const landed={...r,edits:[...r.edits,raise(first+6,x,z,y)]}, keys=chunksTouched(landed,landed.edits.at(-1)!).map(keyOf), before=new Map(heights);
+  b.terrain=fieldReader(landed).top; b.refreshPlants(true,false,keys);
+  const lifted=[...heights].filter(([key,y])=>before.has(key)&&before.get(key)!==y).map(([key])=>key);
+  expect(lifted.length).toBeGreaterThan(5);
+  b.terrain=fieldReader(r).top; b.refreshStroke(keys,8000,undefined,b.touchedBy(r));
+  expect(lifted.map(key=>heights.get(key))).toEqual(lifted.map(key=>before.get(key)));
+  expect(snapshot(b)).toEqual(snapshot(grown(r)));
+  // Known again, a stroke reads only what it reaches.
+  b.planted=r;
+  expect(b.plantPlaces(keys,8000,b.touchedBy(landed)).length).toBeLessThan(b.plantPlaces(keys,8000).length);
 },60000);
 
 it("matches point sampling when searching a column through overlapping surface and volume edits",()=>{
