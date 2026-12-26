@@ -1,5 +1,5 @@
 // Sculpting at a real pace: ordinary brushes at a desk, on the same made-up 640 m map with 50, 500 and 5,000 strokes in it.
-// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace, ROUNDS=1, SEE=close, LANDS=low,tall (also wood,river), REST=0, OUT=)
+// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace (also quick), ROUNDS=1, SEE=close, LANDS=low,tall (also wood,river,lowwood), REST=0, OUT=)
 // Two lines quickly one after the other, as somebody sculpts: 0.8 s each, the second pressed 150 ms after letting go of the first.
 //   behind    from the hand's move to the ground on screen that shows it        finished  from letting go to the finished ground
 //   next      from the second press to the first ground that shows it           still     the longest time without a new picture
@@ -31,6 +31,7 @@ export function map(count, land = "tall") {
   if (land === "wood" || land === "river") return crowded();
   let n = 77;
   const between = (a, b) => { n = (n * 16807) % 2147483647; return Math.round(a + (b - a) * (n / 2147483647)); };
+  // The low map with the woods of the crowded one, also where the strokes lie thickest. Its sea lies lower, or the woods would drown.
   const kinds = [{ op: "add" }, { op: "dig" }, { op: "smooth", strength: 2 }, { op: "erode", pattern: "runoff", strength: 2 }], base = newRecipe(7, 640);
   const edits = Array.from({ length: count }, (_, i) => {
     const reach = i % 2 ? 20000 : 120000, radiusMm = between(8, 24) * 250, x = between(-reach, reach), z = between(-reach, reach), y = between(3000, 7000), kind = kinds[i % 4];
@@ -38,14 +39,15 @@ export function map(count, land = "tall") {
   });
   // The first one is broad, from the map view: it gives the map high ground, as every map has that was once made with the large brush.
   if (land === "tall") edits[0] = { id: 1, op: "add", radiusMm: 32000, pointsMm: [[-12000, 6000, 0], [12000, 6000, 4000]], profile: { curve: "round", core: 35, height: 6000, noise: 0, scale: 8000, pitchMm: 1000 } };
-  return whole({ ...base, edits });
+  return whole({ ...base, edits, ...(land === "lowwood" ? { studio: { ...crowded().studio, sea: 0, marks: crowded().studio.marks.filter((m) => m.kind === "forest") } } : {}) });
 }
 
 const maps = (process.env.MAPS ?? "50,500,5000").split(",").map(Number), places = [["in the heap", [0, 0]], ["away from it", [90, 90]]];
 const brushes = [["smooth", 2], ["smooth", 5], ["smooth", 10], ["smooth", 25], ["raise", 5], ["raise", 10], ["raise", 25], ["dig", 5], ["dig", 10], ["erode", 5], ["erode", 10], ["tunnel", 2], ["tunnel", 5]];
 const see = process.env.SEE ?? "close", parts = (process.env.PARTS ?? "first,finish,pace").split(","), long = [["smooth", 10.25], ["smooth", 5], ["raise", 10.25], ["tunnel", 3]], lands = (process.env.LANDS ?? "low,tall").split(","), ending = 500;
 // REST=500: before a line, the hand rests that long (ms) with its brush where the line begins, as somebody does who aims. A Forge
-// that gets ground ready for a resting brush can only show it this way. 0: the press comes 300 ms after the tool is chosen.
+// that gets ground ready for a resting brush can only show it this way. 0: the hand comes from 30 m away and presses at once.
+// The brush goes along with the hand all the time, as under a mouse.
 const rest = Number(process.env.REST ?? 0), paceLands = process.env.LANDS ? lands.filter((l) => l === "low" || l === "tall") : ["tall"];
 // Two places on the sculpting test's crowded map (457 strokes, 320 m): with woods on the ground, and across a river in a wood.
 const found = { wood: [0, 0], river: [80, -60] };
@@ -92,12 +94,14 @@ try {
       const f = window.__forge.theForge(), say = f.kit.controls.say; if (!f.view.active) f.toggleView(true);
       window.__said = []; f.kit.controls.say = function (t) { window.__said.push(String(t)); return say.apply(this, arguments); };
       window.__pics = []; const tick = () => { window.__pics.push(performance.now()); requestAnimationFrame(tick); }; tick();
-      // Holds the brush at a point. Answers with how many pieces the page had asked its helpers to get ready there, or null where a Forge doesn't.
-      window.__aim = (at, radius, rest) => new Promise((go) => {
-        if (!rest) return setTimeout(() => go(null), 300);
+      window.__hand = (p, radius) => { f.brush.position.copy(p); f.brush.scale.setScalar(radius); f.brush.visible = true; };
+      // Brings the brush to a point in `way` ms, and rests there. Answers with how many pieces the page has asked its helpers to
+      // get ready so far, or null where a Forge doesn't.
+      window.__aim = (at, radius, rest, way = 300, off = f.brush.position.clone().set(at.x + 30, at.y, at.z)) => new Promise((go) => {
         const from = performance.now(), hold = () => {
-          f.brush.position.copy(at); f.brush.scale.setScalar(radius); f.brush.visible = true;
-          if (performance.now() - from < rest) return requestAnimationFrame(hold);
+          const t = performance.now() - from;
+          window.__hand(off.clone().lerp(at, Math.min(1, t / way)), radius);
+          if (t < way + rest) return setTimeout(hold, 11);
           go(f.jobs?.seen?.keys?.size ?? null);
         }; hold();
       });
@@ -161,7 +165,7 @@ try {
           if (!ok) return done({ ok, begin, pressed });
           const go = () => {
             const s = performance.now() - pressed;
-            if (s < ms && f.stroke) { const a = performance.now(); f.extend(way[Math.min(n - 1, Math.floor(s / 25))].clone()); step = Math.max(step, performance.now() - a); return setTimeout(go, 11); }
+            if (s < ms && f.stroke) { const a = performance.now(), to = way[Math.min(n - 1, Math.floor(s / 25))]; window.__hand(to, radius); f.extend(to.clone()); step = Math.max(step, performance.now() - a); return setTimeout(go, 11); }
             const early = !f.stroke; void f.end(); done({ ok, begin, pressed, step, early, ready });
           };
           setTimeout(go, 11);
@@ -218,14 +222,14 @@ try {
             mark.began = performance.now();
             const go = () => {
               const s = performance.now() - mark.began;
-              if (s < 800 && f.stroke) { const a = performance.now(); f.extend(ways[k][Math.min(32, Math.floor(s / 25))].clone()); own.push(performance.now() - a); return setTimeout(go, 11); }
+              if (s < 800 && f.stroke) { const a = performance.now(), to = ways[k][Math.min(32, Math.floor(s / 25))]; window.__hand(to, radius); f.extend(to.clone()); own.push(performance.now() - a); return setTimeout(go, 11); }
               mark.stopped = !f.stroke; mark.let = performance.now(); void f.end(); then();
             };
             setTimeout(go, 11);
           };
           press();
         };
-        window.__aim(ways[0][0], radius, rest).then((ready) => line(0, () => setTimeout(() => line(1, () => done({ marks, ready, own: Math.max(...own) })), 150)));
+        window.__aim(ways[0][0], radius, rest).then((ready) => line(0, () => window.__aim(ways[1][0], radius, 0, 150, ways[0][32]).then(() => line(1, () => done({ marks, ready, own: Math.max(...own) })))));
       }), [tool, radius, ...at, rest]);
       const wanted = drew.marks.filter((m) => m.began).length;
       const got = wanted ? await until(() => ev((n) => { const s = window.__forge.strokes(); return s.ends.length >= n && s.ends.every((e) => e.shown !== undefined) ? { ...s, pics: window.__pics } : null; }, wanted), 45000) : { batches: [], ends: [], pics: [] };
@@ -240,6 +244,54 @@ try {
       if (!await undo(before)) { check(what + ": Undo", false); break; }
     }
     check(count + " strokes: no page errors", !errors.length, errors.join(" ; ")); await ctx.close(); keep();
+  }
+  // Somebody who sculpts fast: 12 short strokes, each begun where the last one ended or beside it, twice over the same ground.
+  // Between two strokes the hand moves for 120 ms, and rests for REST. Nothing is undone and nothing is waited for.
+  if (parts.includes("quick")) for (const land of lands) for (const count of found[land] ? [crowded().edits.length] : maps) {
+    console.log(`\n${land} · ${count} strokes: 12 short strokes one after the other, the hand resting ${rest} ms before each:`);
+    for (const [tool, radius] of [["smooth", 10.25], ["smooth", 5], ["raise", 10.25], ["tunnel", 5]]) {
+      const here = await open(count, false, land); if (!here) continue;
+      const { ctx, ev, until, settle, page, errors, look } = here, [X, Z] = found[land] ?? [0, 0];
+      await look(X, Z, radius, see === "map" ? 0 : 0.012); await settle();
+      for (const pass of ["first time", "again"]) {
+        const what = `${land} · ${count} · ${tool} ${radius} m · ${pass}`;
+        const drew = await ev(([tool, radius, X, Z, rest]) => new Promise((done) => {
+          const f = window.__forge.theForge(), V = f.brush.position.constructor, top = f.reader(f.recipe()).top, marks = [];
+          f.setMode({ raise: "add", tunnel: "dig" }[tool] ?? tool); f.volume = tool === "tunnel"; f.radiusM = radius;
+          const ways = Array.from({ length: 12 }, (_, k) => Array.from({ length: 17 }, (_, i) => { const a = X - 21 + (k % 6) * 7 + i / 16 * 6, b = Z + (k < 6 ? -5 : 5); return new V(a, top(a * 1000, b * 1000) / 1000, b); }));
+          window.__forge.strokes(true); window.__pics.length = window.__said.length = 0;
+          const next = async (k) => {
+            if (k === ways.length) return done({ marks, ready: f.jobs?.seen?.keys?.size ?? null });
+            await (k ? window.__aim(ways[k][0], radius, rest, 120, ways[k - 1][16]) : window.__aim(ways[0][0], radius, rest));
+            const mark = { pressed: performance.now() }; marks.push(mark);
+            const press = () => {
+              if (!f.begin(ways[k][0].clone(), "mouse")) { if (performance.now() - mark.pressed > 5000) { mark.refused = true; return next(k + 1); } return setTimeout(press, 16); }
+              mark.began = performance.now();
+              const go = () => {
+                const s = performance.now() - mark.began;
+                if (s < 400 && f.stroke) { const to = ways[k][Math.min(16, Math.floor(s / 25))]; window.__hand(to, radius); f.extend(to.clone()); return setTimeout(go, 11); }
+                mark.stopped = !f.stroke; mark.let = performance.now(); void f.end(); next(k + 1);
+              };
+              setTimeout(go, 11);
+            };
+            press();
+          };
+          void next(0);
+        }), [tool, radius, X, Z, rest]);
+        const began = drew.marks.filter((m) => m.began), got = await until(() => ev((n) => { const s = window.__forge.strokes(); return s.ends.length >= n && s.ends.every((e) => e.shown !== undefined) ? { ...s, pics: window.__pics } : null; }, began.length), 90000);
+        const said = await ev(() => [...new Set(window.__said)]);
+        if (!got || !began.length) { check(what + ": all strokes are finished", false, `${began.length} of 12 begun; ${said.join(" ; ").slice(0, 200)}`); break; }
+        const shown = got.batches.filter((b) => b.shown !== undefined), gaps = got.pics.slice(1).map((p, i) => p - got.pics[i]);
+        // From pressing to the first ground of that very stroke. One that showed nothing before the next press has none.
+        const press = began.map((m, k) => { const b = shown.find((v) => v.asked >= m.pressed && v.asked < (began[k + 1]?.pressed ?? Infinity)); return b ? b.shown - m.pressed : null; });
+        const row = { part: "quick", land, count, tool, radius, pass, rest, ready: drew.ready, press, behind: shown.map((b) => b.shown - b.asked), finished: got.ends.map((e) => e.shown - e.released), helpers: got.ends.map((e) => e.meshed - e.prepared), begin: began.map((m) => m.began - m.pressed), still: most(gaps), all: Math.max(...got.ends.map((e) => e.shown)) - began.at(-1).let, refused: 12 - began.length, stopped: began.filter((m) => m.stopped).length, said };
+        rows.push(row); keep();
+        const seen = press.filter((v) => v !== null);
+        console.log(`  ${what}: press ${mid(seen)}, longest ${most(seen)}${seen.length < press.length ? ` (${press.length - seen.length} showed nothing in time)` : ""} | behind ${mid(row.behind)}, longest ${most(row.behind)} | finished ${mid(row.finished)}, longest ${most(row.finished)} | all done ${Math.round(row.all)} after the last | still ${row.still}${row.refused || row.stopped || said.length ? ` | refused ${row.refused}, stopped early ${row.stopped}: ${said.join(" ; ").slice(0, 160)}` : ""}`);
+        await settle(); await page.waitForTimeout(300);
+      }
+      check(`${land} · ${count} · ${tool}: no page errors`, !errors.length, errors.join(" ; ")); await ctx.close(); keep();
+    }
   }
   if (parts.includes("first")) {
     console.log("\nFirst touch against the second time (press / longest behind the hand / finished):");
