@@ -305,12 +305,17 @@ async function visit(mode, browser) {
     }
     await stopFromEverywhere(a);
     await a.run("say", { text: "The hut stands. Shall the door be wider?" });
-    await says("agent-state", "Claude asks:", "a question is one");
-    await says("agent-words", "The hut stands. Shall the door be wider?", "and stands under it in its own words");
+    const question = async () => {
+      await says("agent-state", "Claude asks:", "a question is one");
+      await says("agent-words", "The hut stands. Shall the door be wider?", "and stands under it in its own words");
+    };
+    // On the arm it is behind the line, whatever tool is open.
+    if (xr) await until(() => ev(() => window.__forge.theForge().guest.atWork), (t) => t === "Claude asks you something"); else await question();
     await wrist("asks");
     if (xr) {
       if (await aim("Claude asks you something")) { await sleep(450); await button("trigger", 1); await sleep(180); await button("trigger", 0); }
       check(name("a press on the line under the title leads to the question"), !!(await until(() => row("wrist-tools"), (r) => r?.length))?.length && !!(await row("agent-answer")).length, await rows());
+      await question();
       await wrist("the-question");
       await ev(() => window.__nswpTest.console.setOpen(false));
     }
@@ -361,7 +366,10 @@ async function visit(mode, browser) {
     await state(/^What Claude built is here\. Let it go on\?$/, "a page that was closed asks", 20000);
     // Nobody has to look for it: the line at the top asks, and a press on it leads to both answers.
     if (xr) {
-      await ev(() => { if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });
+      // It had opened by itself on entering, before the page knew that somebody was building here. A page under the hand doesn't change by itself: the next time it opens on the question.
+      await ev(() => window.__nswpTest.console.setOpen(false));
+      await sleep(300);
+      await ev(() => window.__nswpTest.controls.signal("show:forge"));
       check(name("the wrist opens on the question"), await until(() => ev(() => { const { wrist, guest } = window.__forge.theForge(); return wrist.focused && guest.standing; }), (s) => s === "left", 5000) === "left", await rows());
       await wrist("the-wrist-opens-on-it");
       await ev(() => { const { wrist } = window.__forge.theForge(); wrist.tools(); if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });

@@ -8,7 +8,8 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".json": "applic
 /** In the page before anything else. `url`: the relay of the seat. */
 export const inPage = (url) => {
   // Open from the first moment on: a page that was closed asks whether somebody was building here as soon as it looks for its last world.
-  const opening = setInterval(() => { const guest = window.__forge?.theForge?.().guest; if (guest) { guest.allowed.open = true; guest.road.url = url; clearInterval(opening); } }, 4);
+  // The Forge itself comes a moment after its page: until then there is nothing to open.
+  const opening = setInterval(() => { const guest = window.__forge?.theForge?.()?.guest; if (guest) { guest.allowed.open = true; guest.road.url = url; clearInterval(opening); } }, 4);
   window.__says = "";
   // The clock can be put forward, and stays so when the page is opened again.
   let ahead = 0;
