@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, one press on "Chat" always brings the chat** (`packages/sdk/src/console-sheet.ts`). On a tab a page draws itself (`localPanel`) it did nothing to be seen: now the menu goes to its Room tab with the
+  chat beside it. The same for "Post". And a chat that was left up out of sight comes back at the first press, where that press used to put it away. Nothing to do for a world.
 - **A sign-in closed without a yes lets go of what was pressed for it**, however soon it is closed: in its own window (`packages/sdk/src/window-gone.ts`) and in the panel a client draws, for
   a guest asked to secure their account too. Signing in later, for something else, does nothing they pressed before.
 - **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen
