@@ -13242,6 +13242,9 @@ postMessage({ t: "started" });
   function sayToClient(word) {
     if (framed()) say({ ...word, nswp: "menu" });
   }
+  function sayLeaving(going) {
+    if (framed()) say({ nswp: "leaving", going });
+  }
   function askClientForScreen(fill) {
     if (framed()) say({ nswp: "screen", fill });
   }
@@ -18222,6 +18225,7 @@ ${e.o.says}`;
     const still = () => {
       if (over) return;
       stop();
+      sayLeaving(false);
       stayed("unanswered");
     };
     const gone = () => {
@@ -18243,6 +18247,7 @@ ${e.o.says}`;
     addEventListener("pagehide", gone);
     navigation?.addEventListener?.("navigate", hear);
     leavingOnPurpose();
+    sayLeaving(true);
     location.assign(to);
   };
   var leaveNoted = (how, way, opts) => {

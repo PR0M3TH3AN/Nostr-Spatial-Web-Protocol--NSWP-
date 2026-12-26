@@ -64,7 +64,8 @@ Asked by BitPortal and BitBrowser on 2026-12-24, agreed between the two. The fir
 - **The stars as a drawing of their own:** `nswp-sdk/stars`. No three.js, and it runs in a worker.
 - **`motion` on `arriveImmersive`,** for a page that knows the visitor's setting.
 - **A word to the page above as a world leaves by a door,** before the address changes, and one if they stay after all. It says
-  nothing about where to. Without it BitPortal's page hears nothing until the Airlock has loaded.
+  nothing about where to. Without it BitPortal's page hears nothing until the Airlock has loaded. **Built on 2026-12-24**
+  (`sayLeaving` in `packages/sdk/src/client-frame.ts`; protocol/02-doors.md, "The world is leaving"); BitPortal's page doesn't use it yet.
 - **A world loaded before it is seen,** one way for a frame and for a page loaded ahead:
   - *it can wait* is a line in the world's manifest, since a client has to know before it loads it;
   - *not seen yet* and *shown* are `document.prerendering` and `prerenderingchange` in a page loaded ahead, and the client's messages

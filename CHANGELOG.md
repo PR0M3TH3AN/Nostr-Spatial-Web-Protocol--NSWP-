@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world says when it leaves** (`packages/sdk/src/client-frame.ts`, `index.ts`; NSWP-02, "The world is leaving"). A world shown inside its visitor's client
+  tells the page above just before it goes through a door, home or to their doors, and again if they stay after all. It never says where to. A client that draws the
+  stars between worlds can then keep them up from the first moment, where the frame went dark until the Airlock had loaded. Nothing changes in a world opened by
+  itself, or in a client that doesn't listen for it. Every world gets it with the kit and changes nothing.
 - **What somebody pressed before signing in is done once they have** (`packages/sdk/src/ui/sign-in-here.ts`). Signed out, Follow, Write, a score's Post,
   Show, joining a room for signed-in people, the post box and Buy at a paid world's way in started the sign-in and then forgot the press. Now it is carried
   out: "Signed in. You follow Ada." Once, within five minutes, on the same page, for the newest press; a guest's once the account is their own. Closing
