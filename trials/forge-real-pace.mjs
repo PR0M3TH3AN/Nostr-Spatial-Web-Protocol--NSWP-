@@ -1,5 +1,5 @@
 // Sculpting at a real pace: ordinary brushes at a desk, on the same made-up 640 m map with 50, 500 and 5,000 strokes in it.
-// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace (also quick,freeze), ROUNDS=1, SEE=close, LANDS=low,tall (also wood,river,lowwood), REST=0, SKIP= (quick: raise), ONLY= (pace: tunnel), OUT=)
+// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace (also quick,freeze), ROUNDS=1, SEE=close, LANDS=low,tall (also wood,river,lowwood), REST=0, SKIP= (quick: raise), ONLY= (pace: tunnel), SLOW=1, OUT=)
 // Two lines quickly one after the other, as somebody sculpts: 0.8 s each, the second pressed 150 ms after letting go of the first.
 //   behind    from the hand's move to the ground on screen that shows it        finished  from letting go to the finished ground
 //   next      from the second press to the first ground that shows it           still     the longest time without a new picture
@@ -89,6 +89,8 @@ try {
     const gl = document.body.appendChild(document.createElement("canvas")).getContext("webgl2"); if (!gl) return;
     for (const from = performance.now(); performance.now() - from < 2500 || (gl.isContextLost() && performance.now() - from < 8000);) { gl.clearColor(Math.random(), 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); await new Promise(requestAnimationFrame); }
   });
+  const empty = await plain.evaluate(() => new Promise((done) => { const at = [], go = (t) => { at.push(t); if (at.length < 61) return requestAnimationFrame(go); const g = at.slice(1).map((v, i) => v - at[i]).sort((a, b) => a - b); done(g[g.length >> 1]); }; requestAnimationFrame(go); }));
+  console.log(`an empty page: ${empty.toFixed(1)} ms a picture`); rows.push({ part: "empty page", ms: empty });
   await plain.close();
   console.log("build", readFileSync(join(dist, "nswp-build.json"), "utf8").trim());
   const open = async (count, told, land) => {
@@ -139,7 +141,10 @@ try {
     console.log(`  card: ${card.slice(0, 90)} | still picture: ${pace[0].toFixed(1)} ms, longest ${Math.round(pace[1])} | ${count} strokes, ${land ?? "tall"} map`);
     rows.push({ part: "stands on", count, land: land ?? "tall", card, stillMs: pace[0], stillLongestMs: pace[1] });
     keep();
-    if (!(pace[0] <= 20)) throw Error(`A still picture takes ${pace[0].toFixed(1)} ms. Nothing drawn at that pace can be judged.`);
+    const drawn = await ev(() => { const f = window.__forge.theForge(), gl = f.renderer.getContext(), i = f.renderer.info.render, a = window.__forge.adaptive?.(); return { pixels: [gl.drawingBufferWidth, gl.drawingBufferHeight], ratio: f.renderer.getPixelRatio(), calls: i.calls, triangles: i.triangles, adaptive: a && JSON.parse(JSON.stringify(a)) }; }).catch((e) => String(e).slice(0, 120));
+    rows.at(-1).drawn = drawn; console.log("  one picture:", JSON.stringify(drawn).slice(0, 700)); keep();
+    // SLOW=1: a computer that is slow by itself, as somebody has it at home. Its figures are its own, never beside a quick one's.
+    if (!(pace[0] <= 20) && !process.env.SLOW) throw Error(`A still picture takes ${pace[0].toFixed(1)} ms. Nothing drawn at that pace can be judged.`);
     /** Shows a place from there, and waits for the ground the page would show under a brush of this size. Says how fine it is. */
     const look = async (x, z, radius, scale) => {
       await ev(([x, z, radius, scale]) => {
