@@ -103,6 +103,9 @@ Moved forward by the owner and being finished first, before the light kit and th
 
 ## Plants, scatter and models
 
+- [x] [Tree Gen preview](../../sites/forge/tree-gen.md) with recipe slots, single specimens, woodland mixes and worker-built mesh and card LOD.
+- [ ] [Tree Gen release checks](../backlog/forge-tree-gen-studio.md) with shared format 25 review, reader rollout, desktop stroke comparison, Quest 3S and BitBrowser measurements, then authoring rollout.
+
 Beside the numbered order, by the owner's word of 22 December 2026. The steps are in [plants, scatter and models](../backlog/forge-vegetation-and-models.md).
 
 - [x] One table of plants that everything reads. Saved worlds look exactly the same.

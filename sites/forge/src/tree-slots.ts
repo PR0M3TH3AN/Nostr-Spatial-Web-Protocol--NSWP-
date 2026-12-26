@@ -48,4 +48,3 @@ export function checkSlot(kind:Species,form:Growth) {
 // Rule 1 is implicit. Each model needs only its layer and stage count here.
 // Keep this table small so terrain workers never load two thousand species names.
 import index from "./tree-index.json" with { type: "json" };
-
