@@ -791,3 +791,14 @@ it("the yes to new chats was taken back: nothing goes, and the next press asks",
   await p.press("to-agent"); await later();
   expect([l.asks, l.sent.at(-1)![0], guest.taken]).toEqual([["new chats"], NEW, true]);
 });
+
+it("pressed twice while the window is up: asked once, let in once", async () => {
+  const l = made(able(TWO, { ask: true, builds: { Forge: "no" } })), { p, guest } = await went(l);
+  expect(p.row("let-in")!.label).toBe("Let Claude build here");
+  [l.yes, l.reads] = [true, 60_000];
+  void p.press("let-in"); void p.press("let-in"); await later(5000);
+  await p.press("let-in"); await later(5000);
+  expect([l.asks, l.sent.length, guest.taken]).toEqual([["new chats"], 1, false]);
+  await later(120_000);
+  expect([l.asks, l.sent.slice(1).map(([to]) => to), l.builds.filter(Boolean).length, guest.taken]).toEqual([["new chats"], [NEW], 1, true]);
+});

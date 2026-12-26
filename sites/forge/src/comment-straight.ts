@@ -312,6 +312,8 @@ export class Straight {
     const to = this.mayLetIn(c);
     if (!c || !to || to.can === false || this.yes || this.soon) return false;
     const { by } = to;
+    // BitLogin's window may be up for this very press: a second one opens no other.
+    if (by && this.sending) return false;
     if (by) return this.starts(c, by, () => begun() && this.begin({ ...this.by(by), c, about, make }));
     return begun() && this.begin({ c, about, to: this.went.get(c.id)!.to!, name: to.name, make });
   }
