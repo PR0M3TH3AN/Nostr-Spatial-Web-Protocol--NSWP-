@@ -54,8 +54,13 @@ export { SCHEMA } from "./strokes.js";
  *  24: smooth strokes on a wall or a ceiling (`along` on a stroke), 2026-12-24. Read, kept and drawn; no tool here makes one yet.
  *  25: Tree Gen rule 1, garden designs, single specimens and forest mixes.
  */
-export const FORMAT = 25;
+// Local palette preview. Level 26 is reserved for packed sizes in another branch.
+export const FORMAT = 27;
+const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(studio?.paint?.season || newWater(studio?.paint?.water) || studio?.waters?.some(w=>newWater(w.look)) ||
+    studio?.marks?.some(m=>m.formation||m.falls?.stone) ||
+    studio?.plants?.some(p=>p.origin||p.turn||p.lift))return 27;
   if (studio?.plants?.some(p=>isSlot(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(isSlot) ||
       studio?.marks?.some(m=>m.sow?.plants.some(([k])=>isSlot(k)))) return 25;
   if (edits?.some(s=>s.along)) return 24;
@@ -129,7 +134,7 @@ export interface Stroke {
 }
 
 /** A world of a later format, which only a newer Forge reads. */
-export const needsNewer = (r: unknown) => ((r as Recipe | null)?.format ?? 0) > FORMAT;
+export const needsNewer = (r: unknown) => (r as Recipe | null)?.format===26 || ((r as Recipe | null)?.format ?? 0) > FORMAT;
 export const newerWords = (n: number) => n === 1
   ? "1 world was made with a newer Forge. Reload this page to open it."
   : n.toLocaleString("en-US") + " worlds were made with a newer Forge. Reload this page to open them.";
@@ -163,7 +168,7 @@ export function normalize(input: unknown): Recipe {
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
   if (r.format !== undefined) {
     const format = int(r.format, "format", 1);
-    if (format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
+    if (format === 26 || format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
   }
   if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");
   const seed = int(r.seed, "seed", 0, 0xffffffff);

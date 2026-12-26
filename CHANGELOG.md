@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge landscape preview** adds a visual plant catalog, reusable designs, grass mixes, seasons, specimen transforms, rock formations and water palettes. Test on a copy with the [preview guide](sites/forge/tree-gen.md#landscape-preview). New landscape data uses experimental world format 27.
+
 - **Forge can read Tree Gen plant designs.** The preview build adds a searchable Plant library, four woodland mixes, local descriptions, seasonal controls, branch drawing, surface painting and specimen export. Fern Falls demonstrates mixed canopy and ground cover. Nearby trees use smoother trunks, detailed fronds and filtered leaves. The optional mid-range mesh shares the existing forest triangle budget. Fern Falls loads with its own distant views while the worker grows the detailed plants. [Preview instructions](sites/forge/tree-gen.md). The normal build keeps these authoring actions closed while the shared format 25 reader is under review.
 
 - **A save into a site's own folder tells a no from no answer** (`signer.own`). Where the question's window goes before anybody answered, the site hears `unanswered`

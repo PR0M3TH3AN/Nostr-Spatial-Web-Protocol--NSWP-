@@ -83,7 +83,8 @@ export interface Lamp {
   range: number;
   color: number;
 }
-export type Plant = { detached?:true; form?:Growth; kind:Species; x:number; z:number; scale?:number };
+export const specimenKey=(p:Plant)=>(p.origin?.[0]??p.x)*1048576+(p.origin?.[1]??p.z);
+export type Plant = { origin?:[number,number]; lift?:number; turn?:number; detached?:true; form?:Growth; kind:Species; x:number; z:number; scale?:number };
 export const MAX_TREES=3072, MAX_GRASS=16384;
 function plants(input:Plant[]|undefined,half:number){
   if(input===undefined)return;
@@ -91,12 +92,16 @@ function plants(input:Plant[]|undefined,half:number){
   const treeLimit=large?largeLimits.trees:MAX_TREES, grassLimit=large?largeLimits.grass:MAX_GRASS;
   if(!Array.isArray(input) || input.length>treeLimit+grassLimit) throw Error("Too many plantings.");
   let trees=0,grass=0,unique=0;
-  const out=input.map(({kind,x,z,scale,form,detached})=>{
+  const out=input.map(({kind,x,z,scale,form,detached,origin,lift,turn})=>{
     if (!isSpecies(kind)) throw Error("Unknown plant.");
     if(isLow(kind)) grass++; else trees++;
     if(detached!==undefined&&(detached!==true||!form))throw Error("Invalid detached plant.");
     if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
-    return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,maxScale)}),x:n(x,-half,half),z:n(z,-half,half)};
+    if((origin!==undefined || lift!==undefined || turn!==undefined) && !form)throw Error("Select one plant before posing it.");
+    if(origin!==undefined && (!Array.isArray(origin)||origin.length!==2))throw Error("Invalid plant origin.");
+    return {kind,...(origin?{origin:[n(origin[0],-half,half),n(origin[1],-half,half)] as [number,number]}:{}),
+      ...(lift!==undefined&&lift!==0?{lift:n(lift,-5000,5000)}:{}),
+      ...(turn!==undefined&&turn!==0?{turn:n(turn,0,359)}:{}),...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,maxScale)}),x:n(x,-half,half),z:n(z,-half,half)};
   });
   if(trees>treeLimit || grass>grassLimit) throw Error("Up to "+treeLimit+" trees and "+grassLimit+" grass patches.");
   if(trees>MAX_TREES)checkRegions(out.filter(p=>!isLow(p.kind)),MAX_TREES,"trees");
@@ -120,12 +125,16 @@ function scenery(v: Backdrop): Backdrop {
 }
 
 // Points are X,Z,Y. The last coordinate is a water level or paint contact in mm.
-export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink","road","unroad","region"] as const;
+export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink","road","unroad","region","outcrop"] as const;
 export type Layer = typeof layers[number];
 // Relative density of oak, pine, fern and grass. Missing means the original edge/shade ecology.
 export type ForestMix = [number, number, number, number];
 export type RockEdit = {id:number;x?:number;z?:number;scale?:number;hide?:true};
+export const stoneTypes=["granite","slate","basalt","sandstone","rounded"] as const;
+export type StoneType=typeof stoneTypes[number];
+export type Formation={stone:StoneType;rise:number;density:number;seed:number};
 export type Falls = {
+  stone?:StoneType;
   layer?:true; style?:"silk"|"torrent"|"braid"; rocks?:number; seed?:number; rate?:number;
   edits?:RockEdit[];
 };
@@ -133,6 +142,7 @@ function readFalls(m:Mark,half:number):Falls|undefined {
   const f=m.falls;
   if(f===undefined)return;
   if(!f || typeof f!=="object" || Array.isArray(f) || m.kind!=="river" ||
+    (f.stone!==undefined&&!stoneTypes.includes(f.stone)) ||
     (f.layer!==undefined && (f.layer!==true || m.points.length<2)) ||
     (f.style!==undefined && !["silk","torrent","braid"].includes(f.style)))
     throw Error("Invalid waterfall settings.");
@@ -147,12 +157,13 @@ function readFalls(m:Mark,half:number):Falls|undefined {
     return {id,...(e.x===undefined?{}:{x:n(e.x,-half,half),z:n(e.z!,-half,half)}),
       ...(e.scale===undefined?{}:{scale:n(e.scale,25,300)})};
   }).sort((a,b)=>a.id-b.id);
-  return {...(f.layer?{layer:true}:{}),style:f.style??"braid",rocks:n(f.rocks??0,0,100),
+  return {...(f.stone?{stone:f.stone}:{}),...(f.layer?{layer:true}:{}),style:f.style??"braid",rocks:n(f.rocks??0,0,100),
     seed:n(f.seed??1,0,65535),rate:n(f.rate??100,10,250),...(edits?.length?{edits}:{})};
 }
 
 // Terrain edit ID at which this watercourse was drawn. Absent on older maps.
 export type Mark = {
+  formation?:Formation;
   /** Generated channel freeboard in mm when the route differs from its seed. */
   followBank?:number;
   /** A river that opens where it meets a lake or the sea (format 17). One without it keeps the width it was painted with. */
@@ -182,9 +193,16 @@ function marks(input:Mark[]|undefined,half:number){
     const radius=n(m.radius,250,1_000_000);
     const points=m.points.map((p):[number,number,number]=>{
       if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
-      const widePaint=m.facing!==undefined && half>=160000;
+      const widePaint=(m.facing!==undefined||m.kind==="outcrop") && half>=160000;
       return [n(p[0],-half,half),n(p[1],-half,half),widePaint?n(p[2],-128000,384000):n(p[2],-8000,24000)];
     });
+    if(m.kind==="outcrop" || m.formation!==undefined){
+      const a=m.formation;
+      if(m.kind!=="outcrop" || !a || !stoneTypes.includes(a.stone) || m.facing!==undefined || m.road!==undefined || m.enclosed!==undefined || m.set!==undefined ||
+        m.natural!==undefined || m.after!==undefined || m.followBank!==undefined || m.softness!==undefined || m.depth!==undefined)
+        throw Error("Invalid outcrop.");
+      return {kind:m.kind,radius,points,formation:{stone:a.stone,rise:n(a.rise,20,800),density:n(a.density,1,100),seed:n(a.seed,0,65535)}};
+    }
     if(m.enclosed!==undefined){
       const last=points.at(-1)!;
       if(m.enclosed!==true||m.kind!=="pond"||!m.natural||points.length<4||last[0]!==points[0][0]||last[1]!==points[0][1])

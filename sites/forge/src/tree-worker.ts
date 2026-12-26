@@ -18,7 +18,7 @@ import { sites,axes,finishes,idOf, models, variants, type Slot } from "./tree-de
 import { growth, type Growth } from "./growth.js";
 import { flora,isLow } from "./flora.js";
 
-export type Request = {key:string;kind:Slot;form?:Growth;compact?:boolean};
+export type Request = {key:string;kind:Slot;form?:Growth;compact?:boolean;preview?:true};
 export type Result = ReturnType<typeof buildPlant>;
 export const maxTriangles = (low:boolean,compact=false) => compact ? (low?1100:4200) : (low?2800:9000);
 // Three independently adjustable limbs. Offsets are fractions of specimen height.
@@ -202,6 +202,11 @@ export function buildPlant({kind, form,compact}:Request, starter=false) {
 if(typeof self!=="undefined" && typeof document==="undefined")self.onmessage=({data}:MessageEvent<Request>)=>{
   const port=self as unknown as Worker;
   try{
+    if(data.preview){
+      const {card}=buildPlant(data,true);
+      port.postMessage({card},[card.data.buffer]);
+      return;
+    }
     const result=buildPlant(data);
     const buffers=[...Object.values(result.shape),...Object.values(result.middle??{}),result.flex,result.atlas,result.card.data,...result.mips.map(m=>m.data)].map(a=>a.buffer);
     port.postMessage({key:data.key,result},buffers);

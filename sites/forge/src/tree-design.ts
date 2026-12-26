@@ -13,6 +13,9 @@ export const title = (kind:string, f?:Growth) => models[idOf(kind,f)][0];
 export const woods = {
   "Oak and bluebells":[[0,72],[1,28],[173,60],[392,40]],
   "Mountain pines":[[5,65],[3,35],[113,76],[121,24]],
+  "High meadow":[[113,45],[114,35],[213,20]],
+  "Reed bank":[[142,30],[143,42],[192,28]],
+  "Woodland floor":[[181,48],[148,30],[223,22]],
   "Stream bank":[[8,50],[2,30],[1,20],[142,60],[392,40]],
 } as const;
 export function woodDesigns(name:keyof typeof woods, garden:Partial<Record<Slot,Growth>>){
