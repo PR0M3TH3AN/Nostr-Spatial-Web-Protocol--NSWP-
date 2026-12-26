@@ -38,6 +38,8 @@ setTimeout(() => {
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const visit = async (name, { viewport = { width: 1100, height: 700 }, phone = false, headset = false } = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+  // At a desk, the casual way: a press on the floor or a thing walks there. A desk starts the intense way (deskIntense), where a click never does.
+  if (!phone && !headset) await ctx.addInitScript(() => { try { localStorage.setItem("nswp:fps", "0"); } catch { /* a page that keeps nothing */ } });
   if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
