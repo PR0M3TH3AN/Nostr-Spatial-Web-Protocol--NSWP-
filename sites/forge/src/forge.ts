@@ -1631,6 +1631,12 @@ export class Forge {
     if(this.kit.warn)this.kit.warn(text);
     else this.kit.controls.say(text);
   }
+  /** The last change couldn't be written. Beside the map that stands in the box with the world's name, with a button. */
+  private notWritten(): void {
+    const as:IssueContext={tool:"world",operation:"save",reason:"storage"};
+    if(!this.inXR&&this.view.active&&this.keeping?.said()?.warn)this.issues.record(this,NOT_WRITTEN,as);
+    else this.warning(NOT_WRITTEN,as);
+  }
   refuse(why: string, context?:IssueContext): void {
     this.refused = { why, n: this.refused.n + 1 };
     this.warning(why, context);
@@ -2395,7 +2401,7 @@ export class Forge {
           if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.());at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
           this.unwritten=true;
-          this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
+          this.notWritten();
         }
         this.updateSignSoon();
       },
@@ -2952,7 +2958,7 @@ export class Forge {
         saved=true;
       }catch{
         this.unwritten=true;
-        this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
+        this.notWritten();
       }
     }
     if (save && !this.stream) {
@@ -2963,7 +2969,7 @@ export class Forge {
         saved = true;
       } catch {
         this.unwritten = true;
-        this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
+        this.notWritten();
       }
     }
     if (saved) { this.unwritten = false; this.keptAt = Date.now(); }

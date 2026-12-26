@@ -54,7 +54,7 @@ test("Harbor comes back as Harbor, with changes that aren't in the account, and 
   expect(offered(page)).toBe("Harbor");
   await goOn(page, 2);
   expect(said(page).name).toBe("Harbor");
-  expect(await page.until(() => /^In your account as of .+, the rest in this browser$/.test(said(page).line)), said(page).line).toBe(true);
+  expect(await page.until(() => said(page).line === "New changes only on this device"), said(page).line).toBe(true);
   expect(kept()).toHaveLength(2);
   expect(kept().find((r) => r.count === 2)).toMatchObject({ world: before!.world, name: "Harbor", parent: before!.root });
   expect(kept().find((r) => r.count === 2)!.event).toBeUndefined();

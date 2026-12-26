@@ -35,7 +35,7 @@ import { FORMAT } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
-import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Stuck, Today, Newer, Since, Unsigned, Untabled } from "./sending.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Stuck, Today, Newer, Since, Unsigned, UNREACHED, Untabled } from "./sending.js";
 import { earlierMayGo, allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
@@ -363,7 +363,7 @@ export class Cloud {
       ...(later ? { onNewer: (more: { events: NostrEvent[] }) => later(this.fitting(more.events, filter)) } : {}),
     });
     this.check();
-    if (got.state === "unreached") throw new Late("Account relays unavailable. Try Refresh.");
+    if (got.state === "unreached") throw new Late(UNREACHED);
     this.own = got.own;
     return this.fitting(got.events, filter);
   }
@@ -549,7 +549,7 @@ export class Cloud {
     });
     this.check();
     const some = others.filter((r) => said.has(r)).length;
-    if (!said.size) throw new Late("Account relays unavailable. Try Refresh.");
+    if (!said.size) throw new Late(UNREACHED);
     return {
       /** BitRelay itself answered. `most`: and so did at least half of the others. */
       bitrelay: said.has(BITRELAY), most: said.has(BITRELAY) && some * 2 >= others.length,
@@ -932,7 +932,7 @@ export class Cloud {
     const named = known.filter((r) => r.world === world), asked = named.filter((r) => r.event && r.address);
     const unreached = () => new Late("BitRelay can't be reached. Nothing was deleted. Try again later.");
     const mineOf = (rows: Entry[]) => withoutGone(merge(asked, rows), this.older).filter((r) => r.world === world);
-    const early = await this.index().catch((e) => { throw e instanceof Late && /relays unavailable/.test(e.message) ? unreached() : e; }), address = await this.address(slot(world));
+    const early = await this.index().catch((e) => { throw e instanceof Late && e.message === UNREACHED ? unreached() : e; }), address = await this.address(slot(world));
     // Only what the question was about goes. Anything newer: nothing is deleted, and they are asked again.
     const look = async () => {
       const now = await this.see(world);
@@ -1384,9 +1384,8 @@ export class Cloud {
     let state: Sending = { info, over: [...new Set([...over, ...(same?.over ?? [])])].slice(0, 64), ids: same?.ids ?? [], ...(same?.base ? { sum: same.sum, base: same.base, reused: same.reused } : {}) };
     const note = (more: Partial<Sending> = {}) => this.unsent?.put((state = { ...state, ...more }));
     const cut = (all: string) => { const { chars } = this.most; return Array.from({ length: Math.ceil(all.length / chars) }, (_, i) => all.slice(i * chars, (i + 1) * chars)); };
-    let packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
-    // The names never keep a world from being saved.
-    if (doc.made && parts.length > this.most.parts) parts = cut(packed = await pack(fileOf(doc)));
+    // One with names never goes without them: the edits made on it speak of those names, and nobody could put them onto it again.
+    const packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
     if (!parts.length || parts.length > this.most.parts) throw new Stuck("Too large for your account. Save to Files keeps it.", true, Date.now() + 3600_000);
     note();
     this.told((this.going = { done: 0, of: parts.length }));

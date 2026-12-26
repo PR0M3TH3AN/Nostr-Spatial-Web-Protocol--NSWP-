@@ -29,5 +29,11 @@ export class Gap extends NewerForm {
 }
 /** Changes this Forge can read, but not put onto this version: they were made on another one. Nothing may be saved over them. */
 export class Apart extends NewerForm {
-  constructor() { super("This world has newer changes, made on a version that isn't here. They are kept as they are. Save As keeps yours as a world of its own."); }
+  constructor(words = "This world has newer changes, made on a version that isn't here. They are kept as they are. Save As keeps yours as a world of its own.") { super(words); }
 }
+/** Each device's changes make a world, and all of them together don't: what one may hold is more than used up. */
+export class Crowded extends Apart {
+  constructor() { super("This world was changed on two devices, and both together are more than one world holds. All of it is kept. Save As keeps yours as a world of its own."); }
+}
+/** Both sides are here (`otherSide` in stream-open.ts), and nobody has said yet which one goes on. */
+export const TWO_SIDES = "This world was changed in two places. Both are kept. Choose which one goes on.";
