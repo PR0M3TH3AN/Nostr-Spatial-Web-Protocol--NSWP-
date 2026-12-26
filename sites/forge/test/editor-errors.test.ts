@@ -18,7 +18,7 @@ it("tallies closed reasons locally without recording message text or counting ga
   expect(errors.summary()).toBe("2 rejected · 1 failed · Last world save · storage ×1");
   expect(send).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(errors)).not.toContain("Alice");
-  expect(classify("terrain","This stroke exceeds the sculpting budget.").reason).toBe("limit");
+  expect(classify("terrain","This map can't take more of this brush. Use a smaller one, or undo some strokes to make room.").reason).toBe("limit");
   expect(classify("terrain","Terrain strokes cross that boundary.").reason).toBe("out_of_bounds");
   expect(classify("terrain","Preview unavailable.").disposition).toBe("failure");
 });

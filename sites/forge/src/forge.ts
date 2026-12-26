@@ -67,7 +67,7 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
-import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
+import { comingNext, moreStrokes, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
@@ -101,7 +101,7 @@ import { resizedMap, type MapSide } from "./map-size.js";
 import { putModel, assetId, studioStamps } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
-import { checked, countWork, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
+import { checked, countWork, MAX_BYTES, SCULPT_LIMIT, strokeRoom, strokeWork, TEXT_ROOM, thumbnail } from "./library.js";
 import { stillRight, type Drawn } from "./voxel/drawn.js";
 import { airDistance,tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
@@ -1073,7 +1073,7 @@ export class Forge {
   private landedAt = 0;
   /** A preview of the stroke in the hand had to go: it is drawn anew as a whole. */
   private lost = false;
-  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean; under?:boolean; over?:boolean } | null = null;
+  private stroke: { s: Stroke; remaining:number; counted:Parameters<typeof strokeWork>[2]; letters:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean; under?:boolean; over?:boolean } | null = null;
   private readonly readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
@@ -1640,6 +1640,14 @@ export class Forge {
     this.note();
   }
 
+  /** How many letters a new stroke may still take, so that none is drawn to its end and then can't be kept. */
+  private lettersLeft(r: Recipe): number {
+    const text=this.displayed.text ?? strokeFrame(this.recipe()).text, known=this.recipe().edits.length;
+    // Words in other alphabets take more bytes than letters. Only worth counting where it gets tight.
+    const size=text.length<TEXT_ROOM/3 ? text.length : new TextEncoder().encode(text).length;
+    return TEXT_ROOM-size-(r.edits.length>known ? JSON.stringify(r.edits.slice(known)).length : 0);
+  }
+
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
     if(this.elevation.open)return this.elevation.begin(at,hand);
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
@@ -1733,10 +1741,13 @@ export class Forge {
     const shape = this.spherical || under ? {} : { profile:pulledProfile({...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})},pull) };
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
     const r=base;
-    const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? countWork(r));
-    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm, pointsMm: [this.sculptPoint(at,under && radiusMm,under?.over)] }, hand, pull, under: !!under && !under.over, over: !!under?.over,
+    // In co-op every page counts, and one from before may be among them.
+    const {model:counted,left:remaining}=strokeRoom(r,moreStrokes.open && !this.stream && !this.team?.active,this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined));
+    const letters=this.stream ? Infinity : this.lettersLeft(r);
+    if(letters<400)return (this.refuse("This map is as full as a saved world can be. Undo some strokes to make room."),false);
+    this.stroke = { remaining, counted, letters, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm, pointsMm: [this.sculptPoint(at,under && radiusMm,under?.over)] }, hand, pull, under: !!under && !under.over, over: !!under?.over,
       sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
-    if(sculptWork(r,this.stroke.s)>this.stroke.remaining){
+    if(strokeWork(r,this.stroke.s,counted)>remaining){
       this.stroke=null;
       this.refuse(SCULPT_LIMIT);
       return false;
@@ -1844,13 +1855,13 @@ export class Forge {
     st.s.pointsMm.push(p);
     st.sourceY?.push(this.toMm(at)[1]);
     // Only the chunks the newest piece reaches change.
-    if(sculptWork(this.recipe(),st.s)>st.remaining){
+    if(strokeWork(this.recipe(),st.s,st.counted)>st.remaining || JSON.stringify(st.s).length+100>st.letters){
       // Keep the last valid gesture rather than losing the entire range.
       st.s.pointsMm.pop();
       if(replace)st.s.pointsMm.push(last);
       st.sourceY?.pop();
       this.issues.record(this,"",{tool:"terrain",reason:"limit"});
-      this.kit.controls.say("Stopped at the sculpting limit. Reduce the brush radius for the next stroke.");
+      this.kit.controls.say("The line is kept up to here. This map can't take more of this brush: use a smaller one, or undo some strokes to make room.");
       void this.end();
       return;
     }

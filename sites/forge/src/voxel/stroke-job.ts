@@ -3,7 +3,7 @@ import { adjustedStudio, bedChunks, chunksTouched, keyOf, strokeBox } from "./fi
 import { changedChannels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import { landscapeBounds, normalizeEdits } from "./strokes.js";
-import { countWork, readBudget, MAX_BYTES } from "./sculpt-budget.js";
+import { countWork, readBudget, TEXT_ROOM } from "./sculpt-budget.js";
 import { onlyHills, solidAlone, streamedPlan, type Focus } from "./residency.js";
 
 export type StrokeFrame = { before: string; after: string };
@@ -29,7 +29,7 @@ export async function prepareStroke(input: Recipe, request: StrokeRequest) {
   stamps?.push(performance.timeOrigin + performance.now());
   const text = frame.before + canonical(edits) + frame.after;
   const bytes = new TextEncoder().encode(text);
-  if (bytes.length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
+  if (bytes.length > TEXT_ROOM) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
   stamps?.push(performance.timeOrigin + performance.now());
   // Undoing the last broad stroke changes the vertical band too.
   const oldEdits = edits.slice(0, from).concat(removed);

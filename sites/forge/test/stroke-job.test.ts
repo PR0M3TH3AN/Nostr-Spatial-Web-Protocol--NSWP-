@@ -47,7 +47,7 @@ it("rejects out-of-order history, out-of-bounds strokes, excess work and oversiz
   const r = newRecipe(1,640), request = {frame:strokeFrame(r).frame,from:0,removed:[]};
   await expect(prepareStroke({...r, edits:[stamp, stamp]},request)).rejects.toThrow(/rise in order/);
   await expect(prepareStroke({...r, edits:[{...stamp,pointsMm:[[320001,0,0]]}]},request)).rejects.toThrow(/whole number/);
-  await expect(prepareStroke({...r, edits:[{...stamp,radiusMm:500000}]},request)).rejects.toThrow(/budget/);
+  await expect(prepareStroke({...r, edits:[{...stamp,radiusMm:500000}]},request)).rejects.toThrow(/make room/);
   await expect(prepareStroke(r,{...request,frame:{before:"é".repeat(524288),after:""}})).rejects.toThrow(/1 MiB/);
 });
 

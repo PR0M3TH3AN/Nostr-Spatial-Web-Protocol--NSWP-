@@ -394,13 +394,13 @@ it("refuses oversized stamps before meshing and finishes an overlong drag at its
   f.sculptScale="Detail"; // Full-resolution override still observes the original guard.
   f.radiusM=500;
   expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(false);
-  expect(say).toHaveBeenCalledWith(expect.stringMatching(/smaller radius/));
+  expect(say).toHaveBeenCalledWith(expect.stringMatching(/make room/));
   expect(out).toHaveLength(0);
   expect(f.ready).toBe(true);
   f.radiusM=180;
   expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(true);
   f.extend(new THREE.Vector3(46,4,0));
-  expect(say).toHaveBeenCalledWith(expect.stringMatching(/Stopped at the sculpting limit/));
+  expect(say).toHaveBeenCalledWith(expect.stringMatching(/kept up to here/));
   await prepareNext();
   flush();
   await vi.waitFor(()=>expect(f.ready).toBe(true));

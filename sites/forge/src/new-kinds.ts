@@ -24,5 +24,10 @@ export const waterJoins: { open: boolean } = { open: true };
 export const wallMaterials: { open: boolean } = { open: false };
 /** Tools that give a room's entrance a size of its own (format 22). There is no row for it yet; one waits for this, too. */
 export const entranceSizes: { open: boolean } = { open: false };
+/**
+ * New strokes are counted by the strip they brushed, and a world may hold ten times as much. Closed until a Forge that opens
+ * such worlds has been live for one release: older pages stay open for days, and refuse them.
+ */
+export const moreStrokes: { open: boolean } = { open: false };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;
 export const comingNext = "The new plants and the rolling sea are only in Palm Bay for now. They come to your own worlds with the next update.";

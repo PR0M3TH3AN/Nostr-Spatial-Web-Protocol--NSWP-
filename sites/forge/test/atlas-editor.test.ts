@@ -172,7 +172,7 @@ it("enumerates giant radius neighbours by swept contact, preserving the sculptin
   const atlas = storage();
   base.recipe.edits = [giant];
   await expect(editDistrict(atlas, base, "Budget")).rejects.toThrow(
-    /sculpting budget/,
+    /make room/,
   );
   expect(atlas.root).toBeNull();
 });

@@ -6,7 +6,7 @@ import { DEFAULTS, newerWords, normalize, stateRoot, type Recipe } from "./voxel
 import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
 import { readBudget, MAX_BYTES } from "./voxel/sculpt-budget.js";
-export { checkBudget, countWork, MAX_BYTES, READ_BUDGET, SCULPT_BUDGET, SCULPT_LIMIT, strokeWork, sculptBudget, sculptWork } from "./voxel/sculpt-budget.js";
+export { checkBudget, countWork, MAX_BYTES, READ_BUDGET, SCULPT_BUDGET, SCULPT_LIMIT, strokeRoom, strokeWork, TEXT_ROOM, sculptBudget, sculptWork } from "./voxel/sculpt-budget.js";
 
 export const indexSlot = "forge-library-v1";
 export const id = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);

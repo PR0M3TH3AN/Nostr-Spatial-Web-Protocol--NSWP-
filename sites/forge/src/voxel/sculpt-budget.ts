@@ -35,8 +35,15 @@ export function checkBudget(r: Recipe, model: Accounting = "columns", most = SCU
   return work;
 }
 
+/** What a new stroke in this world may still cost, and how it is counted. */
+export function strokeRoom(r:Recipe,more:boolean,spent?:number):{model:Accounting;left:number} {
+  return more ? {model:"strip",left:Math.min(SCULPT_BUDGET,READ_BUDGET-countWork(r,"strip"))}
+              : {model:"surface",left:SCULPT_BUDGET-(spent ?? countWork(r))};
+}
+/** How long a world's drawing may be, with room for what a save adds. The worker holds the same line. */
+export const TEXT_ROOM=MAX_BYTES-4096;
 export const SCULPT_BUDGET=600_000_000;
-export const SCULPT_LIMIT="This stroke exceeds the sculpting budget. Try a smaller radius or a shorter stroke, or undo earlier sculpting.";
+export const SCULPT_LIMIT="This map can't take more of this brush. Use a smaller one, or undo some strokes to make room.";
 export function strokeWork(r:Recipe,s:Recipe["edits"][number],model: Accounting = "columns") {
   const b = strokeBox(s);
   if(model==="strip" && !s.profile && s.pointsMm.length>1){

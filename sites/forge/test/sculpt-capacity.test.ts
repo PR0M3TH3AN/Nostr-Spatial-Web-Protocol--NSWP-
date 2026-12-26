@@ -1,7 +1,7 @@
 import {expect,it} from "vitest";
 import {applyEdit} from "../src/collaboration.js";
 import {checked,fileOf,fromFile,thumbnail} from "../src/library.js";
-import {checkBudget,countWork,readBudget,READ_BUDGET,sculptBudget,sculptWork,strokeWork,SCULPT_BUDGET} from "../src/voxel/sculpt-budget.js";
+import {checkBudget,countWork,readBudget,READ_BUDGET,sculptBudget,sculptWork,strokeRoom,strokeWork,SCULPT_BUDGET} from "../src/voxel/sculpt-budget.js";
 import {newRecipe,stateRoot,strokeFrame,type Stroke} from "../src/voxel/recipe.js";
 import {fieldReader,fieldAt,hillsHeight,liftedBox} from "../src/voxel/field.js";
 import {tilePlan,previewTiles,type Tile} from "../src/voxel/residency.js";
@@ -13,14 +13,14 @@ const smooth:Stroke={id:1,op:"smooth",strength:2,profile,radiusMm:320000,pointsM
 it("round trips 1,000 whole-island passes and preserves the per-recipe safety guard",async()=>{
   const recipe=checked({...newRecipe(7,640),edits:Array.from({length:1000},(_,i)=>({...smooth,id:i+1,
     pointsMm:[[i%5*250,4000+i%7*100,0]]}))});
-  expect(()=>checkBudget({...recipe,edits:recipe.edits.slice(0,1)})).toThrow(/budget/);
+  expect(()=>checkBudget({...recipe,edits:recipe.edits.slice(0,1)})).toThrow(/make room/);
   expect(sculptBudget(recipe)).toBeLessThan(SCULPT_BUDGET);
   const root=await stateRoot(recipe);
   const bytes=fileOf({recipe,info:{name:"Island",world:"1".repeat(24),root,date:0,seed:7,
     parent:null,count:recipe.edits.length,thumb:thumbnail([],recipe)}});
   expect((await fromFile(bytes)).recipe).toEqual(recipe);
-  expect(()=>sculptBudget({...recipe,edits:Array.from({length:2000},(_,i)=>({...smooth,id:i+1}))})).toThrow(/budget/);
-  expect(()=>checked({...recipe,edits:[{id:1,op:"dig",pointsMm:smooth.pointsMm,radiusMm:320000}]})).toThrow(/budget/);
+  expect(()=>sculptBudget({...recipe,edits:Array.from({length:2000},(_,i)=>({...smooth,id:i+1}))})).toThrow(/make room/);
+  expect(()=>checked({...recipe,edits:[{id:1,op:"dig",pointsMm:smooth.pointsMm,radiusMm:320000}]})).toThrow(/make room/);
 });
 
 /** A walk of 100 m around a bay, as a person draws it. */
@@ -35,7 +35,7 @@ it("opens a world with far more sculpting than may be made yet, and counts a str
   }
   // One of these used up a world. Two hundred can be opened, kept in a file and read back.
   const many={...r,edits:Array.from({length:200},(_,i)=>bay(i+1,{}))};
-  expect(()=>sculptBudget(many)).toThrow(/budget/);
+  expect(()=>sculptBudget(many)).toThrow(/make room/);
   expect(countWork(many)).toBeGreaterThan(SCULPT_BUDGET);
   expect(checked(many).edits).toHaveLength(200);
   expect(readBudget(many)).toBeLessThan(READ_BUDGET);
@@ -44,9 +44,27 @@ it("opens a world with far more sculpting than may be made yet, and counts a str
   expect(strokeWork(r,curved,"strip")).toBe(strokeWork(r,curved,"surface"));
   // There is still an end, for one stroke and for all of them.
   const ball=(id:number)=>({id,op:"dig" as const,radiusMm:150000,pointsMm:[[0,4000,0]]} as Stroke);
-  expect(()=>checked({...newRecipe(7,640),edits:[{...ball(1),radiusMm:320000}]})).toThrow(/budget/);
+  expect(()=>checked({...newRecipe(7,640),edits:[{...ball(1),radiusMm:320000}]})).toThrow(/make room/);
   expect(checked({...newRecipe(7,640),edits:Array.from({length:10},(_,i)=>ball(i+1))}).edits).toHaveLength(10);
-  expect(()=>checked({...newRecipe(7,640),edits:Array.from({length:60},(_,i)=>ball(i+1))})).toThrow(/budget/);
+  expect(()=>checked({...newRecipe(7,640),edits:Array.from({length:60},(_,i)=>ball(i+1))})).toThrow(/make room/);
+});
+
+it("a full world takes ten times as much once new strokes are counted by their strip",()=>{
+  const r=newRecipe(7,320), full={...r,edits:Array.from({length:200},(_,i)=>bay(i+1,{}))};
+  // As it is counted today, the next stroke is refused. The old sum can be handed over when it is known.
+  expect(strokeRoom(full,false).left).toBeLessThan(0);
+  expect(strokeRoom(full,false,1000)).toEqual({model:"surface",left:SCULPT_BUDGET-1000});
+  const {model,left}=strokeRoom(full,true);
+  expect(strokeWork(full,bay(201,{}),model)).toBeLessThan(left);
+  // What may be made can be opened: one stroke never more than before, all of them never more than is read.
+  expect(left).toBeLessThanOrEqual(SCULPT_BUDGET);
+  expect(strokeRoom({...r,edits:[]},true).left).toBe(SCULPT_BUDGET);
+  let n=200;
+  while(strokeWork(r,bay(n+1,{}),model)<=strokeRoom({...r,edits:Array.from({length:n},(_,i)=>bay(i+1,{}))},true).left)n+=200;
+  // Lines of 100 m each. Counted as today, the second one is refused already.
+  expect(n).toBeGreaterThanOrEqual(800);
+  expect(countWork({...r,edits:[bay(1,{}),bay(2,{})]})).toBeGreaterThan(SCULPT_BUDGET);
+  expect(checked({...r,edits:Array.from({length:n-200},(_,i)=>bay(i+1,{pointsMm:bay(i+1,{}).pointsMm.slice(0,3)}))}).edits).toHaveLength(n-200);
 });
 
 it("keeps diagonal brush paths editable and shares a full-map smooth in co-op",()=>{
@@ -55,7 +73,7 @@ it("keeps diagonal brush paths editable and shares a full-map smooth in co-op",(
   for(const s of [smooth,{...smooth,op:"erode" as const,pattern:"gullies" as const},
     {op:"add" as const,profile,id:1,radiusMm:21750,pointsMm},
     {op:"dig" as const,profile:{...profile,curve:"level" as const},id:1,radiusMm:21750,pointsMm}]){
-    expect(()=>checkBudget({...r,edits:[s]})).toThrow(/budget/);
+    expect(()=>checkBudget({...r,edits:[s]})).toThrow(/make room/);
     expect(sculptWork(r,s)).toBeLessThan(SCULPT_BUDGET/20);
     expect(checked({...r,edits:[s]}).edits[0]).toEqual(s);
   }
