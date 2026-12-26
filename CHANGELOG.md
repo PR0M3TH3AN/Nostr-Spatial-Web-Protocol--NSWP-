@@ -36,6 +36,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a long stroke costs what it brushed.** Smoothing over a cave, digging a tunnel and the other brushes without a curve asked every part of
   the stroke at every sample, and every stroke rebuilt the whole rectangle around its path. Now each block of ground asks only the parts that can be
   the nearest, and only the ground along the path is rebuilt. The shape is the same to the bit (`sites/forge/test/strokes-by-strip.test.ts`).
+- **Forge: opens worlds with up to ten times as much sculpting.** A stroke is counted by the strip it brushed instead of the rectangle around it.
+  New strokes are still held to the old count: that changes with the next release, once every open page can read such a world
+  (`sites/forge/src/voxel/sculpt-budget.ts`).
 
 ## 0.184.0
 

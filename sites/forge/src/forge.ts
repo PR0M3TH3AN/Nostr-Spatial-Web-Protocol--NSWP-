@@ -101,7 +101,7 @@ import { resizedMap, type MapSide } from "./map-size.js";
 import { putModel, assetId, studioStamps } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
-import { checked, sculptBudget, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
+import { checked, countWork, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
 import { airDistance,tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
@@ -1636,7 +1636,7 @@ export class Forge {
     const shape = this.spherical || under ? {} : { profile:pulledProfile({...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})},pull) };
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
     const r=base;
-    const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? sculptBudget(r));
+    const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? countWork(r));
     this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm, pointsMm: [this.sculptPoint(at,under && radiusMm,under?.over)] }, hand, pull, under: !!under && !under.over, over: !!under?.over,
       sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
     if(sculptWork(r,this.stroke.s)>this.stroke.remaining){

@@ -3,7 +3,7 @@ import { maxLeaves } from "./manifest-tree.js";
 import { rowLayer, streamOrder, type StreamLayer } from "./stream-layers.js";
 import type { Decal } from "./decal-data.js";
 import {largeLimits} from "./regional-budget.js";
-import { checked, checkBudget, strokeWork, SCULPT_BUDGET } from "./library.js";
+import { checked, checkBudget, countWork, READ_BUDGET, strokeWork, SCULPT_BUDGET } from "./library.js";
 import type { Bounds, Pin } from "./release-codec.js";
 import { nextStrokeId } from "./voxel/basins.js";
 import { strokeBox } from "./voxel/field.js";
@@ -25,7 +25,7 @@ export type Row = ["edits",number,Stroke] | ["plants",number,Plant] | ["marks",n
 type Definition = Omit<Asset,"poses"> & {slot:number; count:number};
 type Reference = Omit<Definition,"model"> & {triangles:number};
 const stride=64; // Up to 64 copies per model version.
-export type Scene = {order?:Order; base:Recipe; next:number; work?:number; columnWork?:true; surfaceWork?:true; assets?:(Definition|Reference)[]; layered?:true; emitterCount?:number; decalCount?:number};
+export type Scene = {order?:Order; base:Recipe; next:number; work?:number; columnWork?:true; surfaceWork?:true; stripWork?:true; assets?:(Definition|Reference)[]; layered?:true; emitterCount?:number; decalCount?:number};
 const keys=["edits","marks","plants","blocks","lights","models","poses","effects","decals"] as const;
 const invalid=()=>{throw Error("Invalid spatial page.")};
 const blank=():Bounds=>[Infinity,Infinity,-Infinity,-Infinity];
@@ -117,10 +117,10 @@ export function partition(r:Recipe){
   }
   const base={...r,edits,...(studio?{studio}:{})};
   // Keep existing manifests byte-compatible when the old reservation fits.
-  const work=checkBudget(r,"surface");
+  const work=countWork(r);
   const columns=r.edits.reduce((sum,s)=>sum+strokeWork(r,s,"columns"),0);
   const volume=r.edits.reduce((sum,s)=>sum+strokeWork(r,s,"volume"),0);
-  const scene:Omit<Scene,"assets"> & {assets?:Definition[]}={base,next:nextStrokeId(r),...(volume<=SCULPT_BUDGET?{work:volume}:columns<=SCULPT_BUDGET?{work:columns,columnWork:true}:{work,surfaceWork:true}),...(assets.length?{assets}:{}),
+  const scene:Omit<Scene,"assets"> & {assets?:Definition[]}={base,next:nextStrokeId(r),...(volume<=SCULPT_BUDGET?{work:volume}:columns<=SCULPT_BUDGET?{work:columns,columnWork:true}:work<=SCULPT_BUDGET?{work,surfaceWork:true}:{work:checkBudget(r,"strip",READ_BUDGET),stripWork:true}),...(assets.length?{assets}:{}),
     ...(s?.decals?.length?{decalCount:s.decals.length}:{}),
     ...(s?.effects?.length && !studio?.effects?{emitterCount:s.effects.length}:{})};
   const buckets=new Map<string,Row[]>();
@@ -197,10 +197,13 @@ export function readScene(value:unknown,seed:number,versions?:number):Scene {
   if(base.seed!==seed||base.boundsMm[3]<160000||!Number.isSafeInteger(s.next)||s.next<nextStrokeId(base))invalid();
   if(s.surfaceWork!==undefined && (s.surfaceWork!==true || s.columnWork!==undefined || s.work===undefined))invalid();
   if(s.columnWork!==undefined && (s.columnWork!==true || s.work===undefined))invalid();
-  if(s.work!==undefined&&(!Number.isSafeInteger(s.work)||s.work<checkBudget(base,s.surfaceWork?"surface":s.columnWork?"columns":"volume")||s.work>SCULPT_BUDGET))invalid();
+  if(s.stripWork!==undefined && (s.stripWork!==true || s.surfaceWork!==undefined || s.columnWork!==undefined || s.work===undefined))invalid();
+  const most=s.stripWork?READ_BUDGET:SCULPT_BUDGET;
+  if(s.work!==undefined&&(!Number.isSafeInteger(s.work)||s.work>most||s.work<checkBudget(base,s.stripWork?"strip":s.surfaceWork?"surface":s.columnWork?"columns":"volume",most)))invalid();
   const scene:Scene={base,next:s.next,work:s.work};
   if(s.surfaceWork)scene.surfaceWork=true;
   if(s.columnWork)scene.columnWork=true;
+  if(s.stripWork)scene.stripWork=true;
   if(versions!==undefined){
     if(s.layered!==true||versions!==(s.assets?.length??0)||s.work===undefined)invalid();
     scene.layered=true;
@@ -313,7 +316,7 @@ export function compose(scene:Scene,pages:Map<Pin,Row[]>,complete=false,definiti
     if(models.length)studio!.models=models;
   }
   const recipe=checked({...base,edits:edits.sort((a,b)=>a.id-b.id),...(studio?{studio}:{})});
-  const work=checkBudget(recipe,scene.surfaceWork || scene.work===undefined ? "surface":scene.columnWork?"columns":"volume");
+  const work=scene.stripWork?checkBudget(recipe,"strip",READ_BUDGET):checkBudget(recipe,scene.surfaceWork || scene.work===undefined ? "surface":scene.columnWork?"columns":"volume");
   if(scene.work!==undefined&&(work>scene.work || (complete&&work!==scene.work)))invalid();
   if(nextStrokeId(recipe)>next || (complete&&nextStrokeId(recipe)!==next))invalid();
   for(const [p,rows] of pages){
