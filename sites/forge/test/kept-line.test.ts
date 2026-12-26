@@ -123,7 +123,8 @@ test("a shared world with the tools out and nothing built says what a copy is fo
   page.f.stream.overlay = [];
   expect(page.f.keeping.said()).toEqual({ name: "Lantern Tarn", line: "A shared world", more: "You're building on a shared world. Some tools need a copy of your own.", presses: ["full-copy"], warn: false });
   page.f.keeping.press("full-copy");
-  expect(await page.until(() => line(page)![1] === "Only in this browser so far"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
+  // Open already, the copy has no name until this device has it.
+  expect(await page.until(() => line(page)![0] === "Lantern Tarn copy" && line(page)![1] === "Only in this browser so far"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
   expect([line(page)![0], page.f.stream, await inAccount()]).toEqual(["Lantern Tarn copy", undefined, []]);
 }, 60_000);
 
