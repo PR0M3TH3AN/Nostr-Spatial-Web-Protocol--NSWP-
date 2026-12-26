@@ -210,3 +210,4 @@
 - **Returning makers and visitors.** Continue your world or start new on arrival. A blocked saved entrance falls back to a checked landing and shows the problem when editing.
 - Shaping hills on a map without mountains follows the hand with less work: plain hills are one height for each place there too, as on a map with mountains. Tunnels, water, floors and weathered rock stay as they were.
 - Where steep brushes fold the ground over itself, the ground that is drawn is the one you stand on.
+- In woods, a stroke is finished sooner: only the plants under it have their height read again.
