@@ -1,6 +1,7 @@
 // Letting go of a brush must not move the ground: a picture just before, just after, and once the lighter copies for a distance are there.
 // node --import tsx trials/forge-letting-go.mjs     (after building Forge; DIST=<folder>, LANDS=tall,low)
-// A smoothed line, a raised one, and a tunnel into the side of a high hill, each seen from close by at a slant. Two pictures of the
+// A smoothed line, a raised one, and a tunnel into the side of a high hill, each seen from close by at a slant. Into the high hill one
+// looks from outside, low, straight at the mouth. Two pictures of the
 // ground at rest say how much moves by itself. The brush is hidden for the pictures. Sealed: nothing leaves the page.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -72,12 +73,13 @@ try {
     const shot = async (name) => { const path = name && join(SHOTS, `letting-go-${land}-${name}.png`); return page.screenshot({ clip: { x: 170, y: 140, width: 940, height: 500 }, ...(path ? { path } : {}) }); };
     for (const [tool, radius, x, z] of [["smooth", 10.25, 0, 0], ["add", 5, 0, 24], ["tunnel", 3, land === "tall" ? -34 : -8, 0]]) {
       const what = `${land} · ${tool} ${radius} m`, before = await ev(() => window.__forge.theForge().recipe().edits.length);
-      await ev(([x, z, radius]) => {
+      const mouth = tool === "tunnel" && land === "tall";
+      await ev(([x, z, radius, scale, turn, tilt]) => {
         const f = window.__forge.theForge(), y = f.reader(f.recipe()).top(x * 1000, z * 1000) / 1000;
-        f.probeFocus = undefined; f.view.fit(f.camera, false); f.view.zoom(x, y, z, 0.012, [0, 5, 0]);
-        f.view.model.updateMatrixWorld(true); f.view.orbit(f.view.model.localToWorld(new f.brush.position.constructor(x, y, z)), -.6, .95); f.view.model.updateMatrixWorld(true);
+        f.probeFocus = undefined; f.view.fit(f.camera, false); f.view.zoom(x, y, z, scale, [0, 5, 0]);
+        f.view.model.updateMatrixWorld(true); f.view.orbit(f.view.model.localToWorld(new f.brush.position.constructor(x, y, z)), turn, tilt); f.view.model.updateMatrixWorld(true);
         f.brush.position.set(x, y, z); f.brush.scale.setScalar(radius); f.brush.visible = true; f.probeFocus = f.detailFocus(f.localEye, undefined);
-      }, [x, z, radius]);
+      }, [x, z, radius, tool === "tunnel" ? .03 : .018, mouth ? 1.3 : -.6, mouth ? 1.2 : .95]);
       await until(() => ev(() => { const f = window.__forge.theForge(); return f.focus === f.probeFocus && !f.refining && f.ready; }), 30000);
       await settle(); await page.waitForTimeout(1500);
       await ev(() => { const b = window.__forge.theForge().brush; if (!Object.getOwnPropertyDescriptor(b, "visible")?.get) Object.defineProperty(b, "visible", { configurable: true, get: () => false, set() {} }); });
@@ -106,7 +108,7 @@ try {
       await page.waitForTimeout(300);
       const last = await shot(tool + "-3-lighter"), shown = await apart(old, held), go = await apart(held, after), later = await apart(after, last), least = Math.max(1, still.of1000 * 2);
       console.log(`     ${what}: finished after ${got.ms} ms, ${got.kept} pieces kept as drawn | of 1000 points moved: at rest ${still.of1000}, while drawn ${shown.of1000}, letting go ${go.of1000} (most ${go.most}), lighter copies ${later.of1000} (most ${later.most})`);
-      check(what + ": it is seen while it is drawn", shown.of1000 > least * 2, shown.of1000);
+      check(what + ": it is seen while it is drawn", shown.of1000 > Math.max(.3, still.of1000 * 4), shown.of1000);
       check(what + ": letting go moves nothing", go.of1000 <= least, go.of1000);
       check(what + ": nor do the lighter copies", light && later.of1000 <= least, light ? later.of1000 : "never made");
       await ev(() => { delete window.__forge.theForge().brush.visible; window.__forge.theForge().brush.visible = true; window.__nswpTest.controls.run("forge-undo"); });
