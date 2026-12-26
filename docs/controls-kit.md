@@ -1909,7 +1909,10 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
   A save that BitRelay hasn't said it has is remembered on the device, by
   its id. Where the visitor left halfway, the next visit finds it on their
   other relays and hands it over, some fifteen seconds after the world has
-  loaded, and says nothing about it. A page that tells people where a save
+  loaded, and says nothing about it. A page that stays open does the same
+  while something is owed: BitRelay is asked again about five minutes after a
+  save it didn't answer, then less and less often, down to every half hour,
+  and a few seconds after the page is back in sight or online. A page that tells people where a save
   is can ask `savesOwed(theirKey)`: the ids of those BitRelay still lacks.
   What was saved before the kit noted this stands in no such note. A page with
   a library of its own can give those records' ids, the ones that matter most
