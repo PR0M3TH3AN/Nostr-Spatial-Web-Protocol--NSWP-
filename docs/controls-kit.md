@@ -210,7 +210,9 @@ then `await room.rejoinAsSignedIn()`. It is true once joined again; false,
 doing nothing, where they are in no room or one is being joined or left
 already; false too where joining again didn't work, and they are told so. A
 microphone the browser doesn't give back is said, one press away. Don't
-copy the steps: they change with the room.
+copy the steps: they change with the room. Whoever they had chosen in People is
+chosen again once in sight, and who the room sees isn't said over what came of
+a press they signed in for (`signInFirst`).
 
 **Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
 given the arrival (`addRoomControls(controls, presence, { arrived: context })`),

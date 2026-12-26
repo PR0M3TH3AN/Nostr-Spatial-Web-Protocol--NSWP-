@@ -79475,6 +79475,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let listed = [];
     let extras = [];
     let chosen = null;
+    let backBy = 0;
     let headcount = 0;
     let toldOfMusic = false;
     const blockedNote = () => {
@@ -79521,7 +79522,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       for (const id2 of [...listed, ...extras]) controls2.remove(id2);
       extras = [];
       listed = here.map((m) => `person-${m.pubkey.slice(0, 12)}`);
-      if (!here.some((m) => m.pubkey === chosen)) chosen = null;
+      if (here.some((m) => m.pubkey === chosen)) backBy = 0;
+      else if (Date.now() >= backBy) chosen = null;
       controls2.addSection({
         id: "people",
         label: "People",
@@ -79871,10 +79873,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!s || busy || turning) return false;
       if (!asked2 && !!hereAs() === !s.self.guest) return false;
       turning = busy = true;
+      backBy = chosen ? Infinity : 0;
       try {
-        return await joinAgain(presence3, { stopWatching: () => [...watching3.keys()].forEach((key) => stopWatching(key)), microphone, tell: tell2 });
+        return await joinAgain(presence3, { stopWatching: () => [...watching3.keys()].forEach((key) => stopWatching(key)), microphone, tell: tell2, quiet: () => justCarriedOut(controls2) });
       } finally {
         turning = busy = false;
+        if (backBy) backBy = Date.now() + BACK_WITHIN_MS;
         refresh();
       }
     };
@@ -80182,6 +80186,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       travelling: () => ({ joined: !!presence3.session && !presence3.roomPrivate, mic: !!presence3.session && !presence3.roomPrivate && presence3.micOn, blocked: presence3.newlyBlocked() })
     };
   }
+  var BACK_WITHIN_MS = 2e4;
   async function joinAgain(room3, steps) {
     if (!room3.session) return false;
     const mic = room3.micOn;
@@ -80197,7 +80202,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     const heard = mic ? await steps.microphone().catch(() => false) : true;
     const seen2 = room3.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room3.session?.self.name} now.`;
-    steps.tell(heard ? seen2 : `${seen2} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
+    if (!heard || !steps.quiet?.()) steps.tell(heard ? seen2 : `${seen2} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
     return true;
   }
   function carriedOver(arrived3, kept3) {

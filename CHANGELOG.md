@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen
+  again as soon as they are in sight, so Follow, pressed signed out, is seen to have become Unfollow. And "The room sees you as Ada now." no longer covers what came of that press.
 - **Buy pressed too often says that nothing was paid.** A sign-in address takes only so many questions from one site in a while. Where it says so at once (`why: "slow"`), the
   visitor was never asked, and now reads "Not paid. Your sats are still yours. Try again in a little while." Buy can be pressed again. Before, a paid entrance said that it
   didn't finish, and what to do if they did pay. It holds for a thing for sale and for a paid entrance (`gate.refusal`); your own code reads `why: "slow"` from

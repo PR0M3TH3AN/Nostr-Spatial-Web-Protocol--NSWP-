@@ -2,9 +2,10 @@
 // `signInFirst` with a wish, packages/sdk/src/ui/sign-in-here.ts). Four visitors, each in a browser of their own, in
 // this checkout's Gallery as built. Ada is in the room by name. What should hold:
 //   A. Ben, signed out, picks Ada in People, and Follow is there. One real press of it opens one sign-in window; what
-//      following needs his say for is named to the sign-in address before that window opens; nothing is followed yet.
+//      following needs his say for is named to the sign-in address before that window's page runs; nothing is followed yet.
 //   B. He signs in and allows it: Ada is followed with no other press and no other window, in the list he had, with
-//      nobody lost from it; and the line says "Signed in. You follow Ada." and still says so six seconds later.
+//      nobody lost from it; the line says "Signed in. You follow Ada." and still says so six seconds later; and
+//      Ada's card is there again, with Unfollow, once the room is joined as him.
 //   C. Signing out and in again follows nobody.
 //   D. Cara presses the same, signs in, and says no to that part there: she isn't asked again, nothing is signed or
 //      sent, and the line says so.
@@ -37,7 +38,8 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the sites first: n
 const results = {};
 const fail = [];
 const check = (name, ok, got) => {
-  results[name] = ok ? "ok" : { failed: got ?? null };
+  // As it was at this check: what was heard goes on being written to.
+  results[name] = ok ? "ok" : { failed: structuredClone(got ?? null) };
   if (!ok) fail.push(name);
 };
 const now = () => Math.floor(Date.now() / 1000);
@@ -64,7 +66,7 @@ window.__signIn = (w) => { who = w; state(); };
 addEventListener("message", async (e) => {
   const d = e.data;
   if (e.origin !== WORLD || !d || d.nswp !== "nswp-signer") return;
-  window.__heard(d.t, d.more ?? null);
+  window.__heard(d.t, d.more ?? null, Date.now());
   if (d.t === "state") return state(d.id);
   if (d.t === "have") return say({ t: "none", id: d.id });
   if (d.t === "pass" && who) return say({ t: "signed", id: d.id, event: JSON.parse(await window.__pass(d.session)) });
@@ -84,7 +86,14 @@ const visitor = async (name, { signedIn = false } = {}) => {
   });
   /** What the sign-in address was asked, and the windows opened, in the order they came. */
   const heard = [];
-  await ctx.exposeFunction("__heard", (t, more) => void heard.push(more ? `${t}:${more.join(",")}` : t));
+  /** When each was, by the clock of the page it came to: what is told to this script from two pages may come in either order. */
+  const when = {};
+  await ctx.exposeFunction("__heard", (t, more, at) => {
+    const what = more ? `${t}:${more.join(",")}` : t;
+    heard.push(what);
+    when[what] ??= at;
+  });
+  await ctx.exposeFunction("__windowRuns", (at) => void (when["window runs"] ??= at));
   await ctx.exposeFunction("__first", () => (signedIn ? { pubkey: getPublicKey(keys[name]), name, more: [] } : null));
   await ctx.exposeFunction("__pass", (session) => JSON.stringify(finalizeEvent(buildRoomPass({ session, origin: WORLD, name, createdAt: now() }), keys[name])));
   await ctx.exposeFunction("__follow", (asked) => {
@@ -105,7 +114,7 @@ const visitor = async (name, { signedIn = false } = {}) => {
     if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
     if (url.origin === SIGN_IN && url.pathname === "/connect/") {
       heard.push("window");
-      return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in sign-in window</title><p>Nothing is asked here." });
+      return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>stand-in sign-in window</title><script>window.__windowRuns(Date.now())</script><p>Nothing is asked here." });
     }
     if (url.origin !== WORLD) return route.abort();
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
@@ -126,7 +135,7 @@ const visitor = async (name, { signedIn = false } = {}) => {
   const signIn = (more) => page.frames().find((f) => f.url().startsWith(SIGN_IN)).evaluate((w) => window.__signIn(w), more ? { pubkey: getPublicKey(keys[name]), name, more } : null);
   const room = () => ev(() => window.__nswpTest?.state?.room ?? null).catch(() => null);
   const row = (id) => ev((x) => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === x)?.label ?? null, id);
-  return { name, ctx, page, errors, popups, said, heard, ev, signIn, room, row };
+  return { name, ctx, page, errors, popups, said, heard, when, ev, signIn, room, row };
 };
 const until = async (ask, ms = 20000) => {
   const end = Date.now() + ms;
@@ -185,7 +194,8 @@ try {
   const pressed = await pressFollow(ben, session);
   check("A: signed out, Ben has Follow beside Ada, by name", pressed.label === "Follow Ada" && !!pressed.at, pressed);
   check("A: one press opens one sign-in window", ben.popups.length === 1 && ben.heard.filter((t) => t === "window").length === 1, { popups: ben.popups.length, heard: ben.heard });
-  check("A: following was named to the sign-in address before the window opened", ben.heard.includes("want:follows") && ben.heard.indexOf("want:follows") < ben.heard.indexOf("window"), ben.heard);
+  await until(() => ben.when["window runs"], 5000);
+  check("A: following was named to the sign-in address before its window ran", ben.when["want:follows"] <= ben.when["window runs"], { heard: ben.heard, when: ben.when });
   check("A: nobody is followed before he has signed in", !ben.heard.includes("follow") && followsOf("Ben").join() === FRIEND, { heard: ben.heard, follows: followsOf("Ben") });
 
   await closeWindows(ben);
@@ -197,7 +207,7 @@ try {
   await ben.page.waitForTimeout(6000);
   check("B: the line says so, and nothing covers it", ben.said.at(-1) === "Signed in. You follow Ada. Anyone can see who you follow.", ben.said);
   check("B: no second window, and it was asked for once", ben.popups.length === 1 && ben.heard.filter((t) => t === "follow").length === 1, { popups: ben.popups.length, heard: ben.heard });
-  check("B: the row says he follows her", (await until(async () => (await ben.row("person-follow")) === "Unfollow Ada", 5000)) === true, await ben.row("person-follow"));
+  check("B: the row says he follows her", (await until(async () => (await ben.row("person-follow")) === "Unfollow Ada", 15000)) === true, { row: await ben.row("person-follow"), room: await ben.room() });
 
   await ben.signIn(null);
   await ben.page.waitForTimeout(1500);

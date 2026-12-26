@@ -15,7 +15,7 @@ import { sayWhole, type Controls } from "./ui/model.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { vrOrAside } from "./ui/vr-way.js";
-import { SIGN_IN_WISH_MS, signInFirst, signInStarts, wishOnceSignedIn } from "./ui/sign-in-here.js";
+import { justCarriedOut, SIGN_IN_WISH_MS, signInFirst, signInStarts, wishOnceSignedIn } from "./ui/sign-in-here.js";
 import { fileFaultLine, ownHostsOnly, setOwnHostsOnly } from "./file-hosts.js";
 import { arrivesUnseen, chatSwitch, modelsSwitch, picturesSwitch, unseenSwitch } from "./visitor-switches.js";
 import { sizeSwitch } from "./own-size.js";
@@ -524,6 +524,11 @@ export function addRoomControls(
   /** What is offered about the person last selected, and the way back for anyone blocked. */
   let extras: string[] = [];
   let chosen: string | null = null;
+  /**
+   * The room is being joined again as whoever signs for them now, or was a moment ago: until then whoever they had
+   * chosen is waited for, since the others come into sight one after another. 0 where nobody is.
+   */
+  let backBy = 0;
   let headcount = 0;
   let toldOfMusic = false;
   // Who is blocked is always in sight here, in a room or out of one, with the way to undo it beside each name.
@@ -586,7 +591,8 @@ export function addRoomControls(
     for (const id of [...listed, ...extras]) controls.remove(id);
     extras = [];
     listed = here.map((m) => `person-${m.pubkey.slice(0, 12)}`);
-    if (!here.some((m) => m.pubkey === chosen)) chosen = null;
+    if (here.some((m) => m.pubkey === chosen)) backBy = 0;
+    else if (Date.now() >= backBy) chosen = null;
     controls.addSection({
       id: "people",
       label: "People",
@@ -1028,10 +1034,13 @@ export function addRoomControls(
     if (!s || busy || turning) return false;
     if (!asked && !!hereAs() === !s.self.guest) return false;
     turning = busy = true;
+    // The card they pressed Follow on, say, is there again after it.
+    backBy = chosen ? Infinity : 0;
     try {
-      return await joinAgain(presence, { stopWatching: () => [...watching.keys()].forEach((key) => stopWatching(key)), microphone, tell });
+      return await joinAgain(presence, { stopWatching: () => [...watching.keys()].forEach((key) => stopWatching(key)), microphone, tell, quiet: () => justCarriedOut(controls) });
     } finally {
       turning = busy = false;
+      if (backBy) backBy = Date.now() + BACK_WITHIN_MS;
       refresh();
     }
   };
@@ -1387,16 +1396,20 @@ export function addRoomControls(
   };
 }
 
+/** How long after joining again whoever they had chosen is waited for, in milliseconds. */
+const BACK_WITHIN_MS = 20_000;
+
 /** What `joinAgain` needs of the room: the visitor's place in it, and leaving and joining. */
 export type RoomToJoinAgain = Pick<Presence, "session" | "micOn" | "roomName" | "roomPrivate" | "leave" | "join">;
 
 /**
  * Leave the room the visitor is in and join it again, as whoever signs for them now: the same room, open or private,
  * the screens they were watching let go first, and their microphone turned on again if it was on. Says who the room
- * sees now, or that the microphone couldn't come back, or that joining again didn't work. False where they are in no
+ * sees now, or that the microphone couldn't come back, or that joining again didn't work. Who the room sees isn't said
+ * where that would cover what came of the press they signed in for (`quiet`). False where they are in no
  * room, or joining again failed.
  */
-export async function joinAgain(room: RoomToJoinAgain, steps: { stopWatching: () => void; microphone: () => Promise<boolean>; tell: (words: string) => void }): Promise<boolean> {
+export async function joinAgain(room: RoomToJoinAgain, steps: { stopWatching: () => void; microphone: () => Promise<boolean>; tell: (words: string) => void; quiet?: () => boolean }): Promise<boolean> {
   if (!room.session) return false;
   const mic = room.micOn;
   const name = room.roomName;
@@ -1411,7 +1424,7 @@ export async function joinAgain(room: RoomToJoinAgain, steps: { stopWatching: ()
   }
   const heard = mic ? await steps.microphone().catch(() => false) : true;
   const seen = room.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room.session?.self.name} now.`;
-  steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
+  if (!heard || !steps.quiet?.()) steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
   return true;
 }
 
