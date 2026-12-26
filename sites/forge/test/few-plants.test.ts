@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import {expect,it} from "vitest";
 import {Group,Scene} from "three";
 import {Blockout,groundMaterial} from "../src/blockout.js";
@@ -5,8 +6,9 @@ import {paint} from "../src/leaf-pictures.js";
 import {studio,type Mark,type Plant,type Studio} from "../src/voxel/studio.js";
 import {adjustedStudio,chunksTouched,fieldReader,keyOf} from "../src/voxel/field.js";
 import {touchedGround} from "../src/voxel/touched.js";
+import {isSlot} from "../src/tree-slots.js";
 import {crowded,overTunnel,riverWood} from "../src/crowded.js";
-import type {Recipe,Stroke} from "../src/voxel/recipe.js";
+import {normalize,type Recipe,type Stroke} from "../src/voxel/recipe.js";
 
 // After a stroke only the plants change that the new ground turned. Here that is held against planting everything again, which is
 // what the Forge did before: the same plants in the same order, the same rows, mulch and shade. Not a list of cases somebody
@@ -197,8 +199,16 @@ it("plants all again when the rules, the plants set by hand or the water change,
   expect(sum.swapped).toBeGreaterThan(5);
 },60000);
 
-it("holds for real strokes of every tool, by the river too, for Undo, Redo and what somebody else draws",()=>{
-  const start=crowded(),half=start.boundsMm[3],first=start.edits.at(-1)!.id+1;
+/** Fern Falls, all of whose plants are Tree Gen's. A map of its 64 m is always planted whole, so here it lies in one of 320 m. */
+function fernFalls():Recipe{
+  const r=normalize(JSON.parse(readFileSync(new URL("../examples/fern-falls.json",import.meta.url),"utf8")));
+  return {...r,boundsMm:[-160000,-8000,-160000,160000,24000,160000]};
+}
+for(const [name,make,places] of [
+  ["the crowded map",crowded,[["the wood",overTunnel[0]*1000,overTunnel[2]*1000],["the river",riverWood[0]*1000,riverWood[2]*1000]]],
+  ["Fern Falls",fernFalls,[["its wood",-14000,-10000],["its other side",12000,12000]]],
+] as const)it(`holds for real strokes of every tool on ${name}, for Undo, Redo and what somebody else draws`,()=>{
+  const start=make(),half=start.boundsMm[3],first=start.edits.at(-1)!.id+1;
   const few=build(adjustedStudio(start)!,fieldReader(start).top,half),all=build(adjustedStudio(start)!,few.terrain!,half,true),sum=counted(few);
   let r:Recipe=start;
   const go=(what:string,edits:Stroke[])=>{
@@ -212,7 +222,8 @@ it("holds for real strokes of every tool, by the river too, for Undo, Redo and w
   const profile={curve:"round" as const,core:35,height:1500,noise:30,scale:4000};
   let id=first;
   const at=(x:number,z:number,op:Stroke["op"],more:Partial<Stroke>={}):Stroke=>({id:id++,op,radiusMm:7000,pointsMm:[[x,6000,z],[x+4000,6000,z+1500]],profile,...more} as Stroke);
-  for(const [where,x,z] of [["the wood",overTunnel[0]*1000,overTunnel[2]*1000],["the river",riverWood[0]*1000,riverWood[2]*1000]] as const){
+  if(name==="Fern Falls")expect(inside(few).visiblePlants.every(p=>isSlot(p.kind))).toBe(true);
+  for(const [where,x,z] of places){
     for(const [what,s] of [["raise",at(x,z,"add")],["smooth",at(x+2000,z,"smooth",{strength:3})],["dig",at(x-3000,z+2000,"dig")],
       ["level",at(x,z-3000,"add",{profile:{...profile,curve:"level" as const}})]] as const)go(`${what} in ${where}`,[...r.edits,s]);
     const now=r.edits;
@@ -220,6 +231,7 @@ it("holds for real strokes of every tool, by the river too, for Undo, Redo and w
     go("somebody else's",[...now.slice(0,-1),at(x+5000,z+4000,"add"),now.at(-1)!]);
   }
   expect(differs(few,all),"at the end").toEqual([]);
-  expect(sum.whole).toBe(0);
+  // Five of the strokes there cost a tree its footing that was set by hand in a sown wood.
+  expect(sum.whole).toBe(name==="Fern Falls"?5:0);
   expect(sum.swapped).toBeGreaterThan(8);
 },60000);
