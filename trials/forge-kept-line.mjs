@@ -37,11 +37,12 @@ const serve = (ctx) => ctx.route("**/*", (route) => {
   if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
   return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: u.pathname === "/app.js" ? opened : readFileSync(file) });
 });
-// A device without any room left, from the moment __full is set: the small store throws, the tab's too, the large one calls the whole change off.
+// A device without any room left, from the moment __full is set: the small store throws, the tab's too, the large one calls the whole change off,
+// as a browser does it: never in the middle of the code that writes, but right after it.
 const fills = (ctx) => ctx.addInitScript(() => {
   const set = Storage.prototype.setItem;
   Storage.prototype.setItem = function (k, v) { if (window.__full) throw new DOMException("full", "QuotaExceededError"); set.call(this, k, v); };
-  for (const key of ["put", "add"]) { const own = IDBObjectStore.prototype[key]; IDBObjectStore.prototype[key] = function (...a) { const req = own.apply(this, a); if (window.__full) this.transaction.abort(); return req; }; }
+  for (const key of ["put", "add"]) { const own = IDBObjectStore.prototype[key]; IDBObjectStore.prototype[key] = function (...a) { const req = own.apply(this, a); if (window.__full) queueMicrotask(() => { try { this.transaction.abort(); } catch { /* Called off already, or done. */ } }); return req; }; }
 });
 const light = (page, n) => page.evaluate((n) => { const f = window.__forge.theForge(), s = f.blockout.state; return f.change({ ...s, lights: [...s.lights, { x: n * 2000, y: 2500, z: 0, color: 0xffeecc, range: 8000, power: 20 }] }); }, n);
 const arrive = async (page) => { await page.goto(origin + "/"); await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 }); };
@@ -93,13 +94,13 @@ async function visit(device, account, browser) {
       check(name("and saves it with a change"), await until(async () => (await its())?.line === "In your account" && !(await there.evaluate(() => window.__forge.theForge().unfinished)), Boolean, 40000), await its());
       const lights = () => ev(() => window.__forge.theForge().blockout.state.lights.length), had = await lights();
       await page.waitForTimeout(500); await ev(() => window.__nswpTest.controls.run("fg-refresh"));
-      await shows("the first device, drawn on since, sees it", "Changed here and on another device", 30000);
+      await shows("the first device, drawn on since, sees it", "Changed on two devices", 30000);
       if (!(await card.isVisible())) await bar.click();
-      check(name("and has both ways"), (await card.innerText()).includes("Both stay, whichever you choose.") && (await card.getByRole("button").allInnerTexts()).join() === "Open the one from your account,Keep this as a world of its own", await card.innerText());
+      check(name("and has both ways"), (await card.innerText()).includes("Harbor was changed on two devices. Both are kept.".replace("Harbor", (await said()).name)) && (await card.locator("div:not(.two) button").allInnerTexts()).join() === "See it,Go on with this one,Keep both as two worlds", await card.innerText());
       await picture("8-newer");
-      await card.getByRole("button", { name: "Keep this as a world of its own" }).click();
-      const got = await until(said, (s) => / copy$/.test(s?.name ?? "") && s.line === "In your account", 40000);
-      check(name("this one is a world of its own, with every stroke"), / copy$/.test(got?.name ?? "") && got.line === "In your account" && (await lights()) === had, [got, had, await lights()]);
+      await card.getByRole("button", { name: "Keep both as two worlds" }).click();
+      const got = await until(said, (s) => / from .+$/.test(s?.name ?? "") && s.line === "In your account", 40000);
+      check(name("this one is a world of its own, with every stroke"), / from .+$/.test(got?.name ?? "") && got.line === "In your account" && (await lights()) === had, [got, had, await lights()]);
       await page.waitForTimeout(600); await picture("9-own");
     } finally { await ctx2.close(); }
   };
@@ -107,7 +108,7 @@ async function visit(device, account, browser) {
     await arrive(page);
     const begin = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
     if (await begin.isVisible().catch(() => false)) await (phone ? begin.tap() : begin.click());
-    if (account) await until(() => ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return /account revisions/.test(String(typeof s.note === "function" ? s.note() : s.note)); }));
+    if (account) await until(() => ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return /(?:versions?|Nothing) in your account/.test(String(typeof s.note === "function" ? s.note() : s.note)); }));
     if (xr) {
       await ev(() => window.__xr.position.set(0, 1.6, 0)); await ev(() => window.__nswpTest.controls.run("vr"));
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1500);
@@ -262,27 +263,27 @@ async function second(device, browser) {
     await press("Open that one", "fg-continue-here");
     await opens("the one on this device opens", "3,Harbor,Newer on another device");
     await light(page, 7);
-    await opens("changed on both sides, it says so", "4,Harbor,Changed here and on another device");
+    await opens("changed on both sides, it says so", "4,Harbor,Changed on two devices");
     if (!xr && !(await both.isVisible())) await (phone ? bar.tap() : bar.click());
-    check(name("with both ways"), JSON.stringify((await ev(() => window.__forge.theForge().keeping.said())).presses) === '["open-account","keep-own"]' && (xr || (await until(() => both.innerText(), (t) => t?.includes("Both stay")) ?? "").includes("Both stay, whichever you choose.")));
+    check(name("with both ways"), JSON.stringify((await ev(() => window.__forge.theForge().keeping.said())).presses) === '["see-other","go-on-this","keep-both"]' && (xr || (await until(() => both.innerText(), (t) => t?.includes("Both are kept.")) ?? "").includes("Both are kept.")));
     await picture("6-changed-on-both", both);
     // Never saved, and the page opens again.
     await come();
-    await expects("what was never saved is offered under its world's name", /^Go on with Harbor\|.*Start new$/);
+    await expects("what was never saved is offered under its world's name", /^Go on with Harbor[| ]Changed on two devices\|Start new$/);
     await picture("7-unsaved-again");
     await press(/^Go on with/, "fg-continue");
-    await opens("and it is still Harbor, changed on both sides", "4,Harbor,Changed here and on another device");
-    await ev(() => window.__forge.theForge().keeping.press("keep-own"));
+    await opens("and it is still Harbor, changed on both sides", "4,Harbor,Changed on two devices");
+    await ev(() => window.__forge.theForge().keeping.press("keep-both"));
     // A save reads back what it sent before it says "In your account". So far no relay here shows a single record.
-    check(name("kept beside it, and not called saved while nobody can read it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return s?.name === "Harbor copy" && s.line === "Only in this browser so far"; }), Boolean, 40000), await ev(() => window.__forge.theForge().keeping.said()));
+    check(name("kept beside it, and not called saved while nobody can read it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return /^Harbor from /.test(s?.name) && s.line === "Only in this browser so far"; }), Boolean, 40000), await ev(() => window.__forge.theForge().keeping.said()));
     kept.late = undefined;
-    check(name("kept as a world of its own beside it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return s?.name === "Harbor copy" && s.line === "In your account"; }), Boolean, 70000), await ev(() => window.__forge.theForge().keeping.said()));
+    check(name("kept as a world of its own beside it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return /^Harbor from /.test(s?.name) && s.line === "In your account"; }), Boolean, 70000), await ev(() => window.__forge.theForge().keeping.said()));
     // The list itself comes late.
     kept.late = undefined;
     await theirs(5, 5, "Orchard");
     kept.late = () => 4000;
     await come();
-    await expects("the account is slow: this device's own stands there", /^Go on with Harbor copy\|Start new$/, 3500);
+    await expects("the account is slow: this device's own stands there", /^Go on with Harbor from [^|]+\|Start new$/, 3500);
     // Not only written somewhere: it can be read on the screen, and is looked at while it stands there.
     const words = "Orchard is newer, from another device. It's first in My Worlds.";
     if (!xr) {
@@ -291,7 +292,7 @@ async function second(device, browser) {
     }
     const late = (await until(told, (t) => t.some((s) => s.trim() === words), 30000)).filter((s) => s.includes(words));
     check(name("told once, and moves nothing"), late.filter((s) => s.trim() === words).length === 1, late);
-    await expects("the same offer still stands", /^Go on with Harbor copy\|Start new$/, 100);
+    await expects("the same offer still stands", /^Go on with Harbor from [^|]+\|Start new$/, 100);
     const at = await ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"), is = (v) => (typeof v === "function" ? v() : v); return s.items.map((i) => String(is(i.label))).filter((l) => /Orchard|Harbor/.test(l)); });
     check(name("and it is first in My Worlds"), !!at[0]?.startsWith("Orchard"), at);
     kept.late = undefined;
@@ -323,7 +324,7 @@ async function shared(browser) {
     await arrive(page);
     const begin = page.getByRole("button", { name: "Start creating" });
     if (await begin.isVisible().catch(() => false)) await begin.click();
-    await until(worlds, (s) => /account revisions/.test(s?.note));
+    await until(worlds, (s) => /(?:versions?|Nothing) in your account/.test(s?.note));
     await press("fg-browse-community");
     const list = await until(worlds, (s) => s?.items.some((i) => i.id.startsWith("fg-result-") && i.label.includes("Island")));
     await press(list.items.find((i) => i.id.startsWith("fg-result-") && i.label.includes("Island"))?.id);
@@ -390,7 +391,7 @@ async function times(browser, later) {
     const begin = page.getByRole("button", { name: "Start creating" });
     if (await begin.isVisible().catch(() => false)) await begin.click();
     const note = () => ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return String(typeof s.note === "function" ? s.note() : s.note); });
-    await until(note, (s) => /account revisions/.test(s));
+    await until(note, (s) => /(?:versions?|Nothing) in your account/.test(s));
     await until(() => ev(() => window.__forge.theForge().ready));
     // The page itself writes down every change of what stands there.
     await ev(() => {
