@@ -66,7 +66,7 @@ try {
     if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") { sends++; to = url.pathname; body = route.request().postData(); bodies.push(body); return route.fulfill({ status: takes ? 204 : 400, headers: { "access-control-allow-origin": WORLD } }); } return route.abort(); }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : (costs || shadows) && extname(on) === ".js" ? hurried(readFileSync(on, "utf8")) : readFileSync(on) });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: extname(on) !== ".js" ? readFileSync(on) : [url.pathname === "/app.js" && opened, (costs || shadows) && hurried].reduce((js, change) => change ? change(js) : js, readFileSync(on, "utf8")) });
   });
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
