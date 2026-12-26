@@ -193,11 +193,26 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   is full or no more goes today. Nothing is cleared for it, and nobody is asked anything.
 - **"No more today" no longer keeps a person's later saves from BitRelay.** One such refusal, or being asked to sign in, used to close it to their saves for up
   to a week. A full account there still does.
+- **Forge: saves use the person's own room at BitRelay** (`publishWithRoom`). BitRelay counts a save towards that room only with a sign-in, which a
+  world never makes: BitLogin sends it on. While BitRelay is still taking one in, the page says "Saved. More copies are on their way.", and the line
+  beside the world's name changes by itself once it has it. **Saves from before go there too, by themselves** (`handOverSaves`): the newest version of
+  each world, then those kept by name, forty records a visit at most, only while nobody plays, builds or saves. The other older versions stay on the
+  public relays, so that they don't fill the room the next save needs. At the end of a save the page says "Checking that it's all there."
+- **Forge: from your agents back into the same world** (`sites/forge/src/room-and-back.ts`). "Go to your agents" leaves for the person's room. What is
+  drawn is kept on the device first, and on the way back that world opens by itself. Every other way out of the kit's keeps the drawing first too.
 - **BitAgents is a tab of its own in every world's menu,** right after Travel, in place of the row there (`packages/sdk/src/ui/agents-row.ts`). Its one button
   says before the press where it leads: "Open BitAgents", over the world, in a browser that shows windows in the headset; "Go to your agents", in your room and
   back, in any other. In a headset the menu now always opens with Travel and BitAgents in sight, also after its tabs were slid along. A world has nothing to
   do. The tab's id, `agents`, is the visitor's: a client takes no tab of that name from a world (protocol/02-doors.md), and over a page of its
   own shows only its own.
+- **Forge: a saved world is kept in two places before it's called safe** (`sites/forge/src/copies.ts`). Until now a save was done as soon as one
+  relay had each piece; who refused was forgotten, and the page could say "Saved to your account" with a single copy. Now a version is whole once BitRelay
+  has every piece, or two relays that aren't run by the same people do. What is missing is noted on the device and copied on slowly, also at the next
+  visit, without another signature or question. Meanwhile it says "On its way" beside the world's name, and after a day "one copy only" with "Save to
+  Files" beside it. Worlds saved before this are looked at, too, one version after the other while nobody builds or plays: the newest of each world first,
+  then those kept by name. Right before anything goes, the account's list is read again, so nothing that was deleted meanwhile comes back. A relay that
+  says no isn't asked again that day, and its words are kept on the device. Where BitRelay only wanted a sign-in, the page no longer says that it takes no
+  more today.
 
 ## 0.183.0
 

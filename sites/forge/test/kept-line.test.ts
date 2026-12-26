@@ -123,7 +123,8 @@ test("a shared world with the tools out and nothing built says what a copy is fo
   page.f.stream.overlay = [];
   expect(page.f.keeping.said()).toEqual({ name: "Lantern Tarn", line: "A shared world", more: "You're building on a shared world. Some tools need a copy of your own.", presses: ["full-copy"], warn: false });
   page.f.keeping.press("full-copy");
-  expect(await page.until(() => line(page)![1] === "Only in this browser so far"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
+  // Open already, the copy has no name until this device has it.
+  expect(await page.until(() => line(page)![0] === "Lantern Tarn copy" && line(page)![1] === "Only in this browser so far"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
   expect([line(page)![0], page.f.stream, await inAccount()]).toEqual(["Lantern Tarn copy", undefined, []]);
 }, 60_000);
 
@@ -266,6 +267,135 @@ test("which version BitRelay lacks is read from this device, and only of that ve
   expect(page.f.keeping.said().more).toMatch(/^Saved at /);
   for (const text of [null, "{", "{}", '[["a"]]', '[["a","b","full"]]']) expect(readLacking(text)).toEqual([]);
 }, 40_000);
+
+test("saved in one place only: it doesn't sound whole, is copied by itself, and goes on at the next visit", async () => {
+  let page = await ready();
+  account.says = (url) => (url.includes("primal") ? "ok" : url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "timeout");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => page.said.some((s) => s.startsWith("Saved")))).toBe(true);
+  expect(page.said.filter((s) => s.startsWith("Saved"))).toEqual(["Saved. More copies are on their way."]);
+  const notes = () => (JSON.parse(small.raw.get(prefix + "copies") ?? "[]") as [string, string, unknown[]][]).flatMap((n) => n[2]).length, all = notes(), signed = account.signed.length;
+  expect(all).toBeGreaterThan(1);
+  expect(line(page)!.slice(1)).toEqual(["On its way", ""]);
+  expect(page.f.keeping.said().more).toBe("One relay has this version so far. The Forge keeps sending it, also at your next visit.");
+  // Asked with every picture: the storage is not read each time for this.
+  const read = vi.spyOn(small.store, "getItem");
+  for (let i = 0; i < 20; i++) page.f.keeping.said();
+  expect(read.mock.calls.filter(([k]) => k.endsWith("copies"))).toEqual([]);
+  read.mockRestore();
+  // One at a time.
+  expect(await page.until(() => notes() < all)).toBe(true);
+  expect(notes()).toBe(all - 1);
+  signer.state = "locked";
+  // A day later, still so: it doesn't say "On its way" for ever, and names what helps.
+  small.raw.set(prefix + "copies", small.raw.get(prefix + "copies")!.replace(/,(\d{13}),0\]/g, (_, at) => "," + (Number(at) - 86_400_001) + ",0]"));
+  page = await ready();
+  await page.openWorld("Island");
+  expect(line(page)!.slice(1)).toEqual(["In your account, one copy only", "files"]);
+  expect(await page.until(() => line(page)![1] === "In your account", 60_000)).toBe(true);
+  expect([small.raw.has(prefix + "copies"), account.signed.length]).toEqual([false, signed]);
+}, 120_000);
+
+test("a world saved long ago is looked at by itself, once nobody builds", async () => {
+  let page = await ready();
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => line(page)![1] === "In your account")).toBe(true);
+  signer.state = "locked";
+  page = await ready();
+  // Every page loads its own copy of the code.
+  Object.assign((await import("../src/copies.js")).PACE, { looks: 1, look: 1, saved: 1 });
+  const seen = () => JSON.parse(small.raw.get(prefix + "copied") ?? "[]").length;
+  page.online();
+  // A tab nobody looks at asks for nothing.
+  await new Promise((r) => setTimeout(r, 1500));
+  expect(seen()).toBe(0);
+  (document as { hidden: boolean }).hidden = false;
+  page.online();
+  expect(await page.until(() => seen() === 1, 20_000)).toBe(true);
+  expect(line(page) === undefined || !/one copy/.test(line(page)![1]!)).toBe(true);
+}, 60_000);
+
+test("a world saved long ago is looked up at BitRelay by itself, and only where BitLogin sends records on", async () => {
+  const first = await ready(), seen = () => JSON.parse(small.raw.get(prefix + "handed") ?? "[]").length;
+  await first.draw(strokes(1));
+  await first.press("fg-as", "Island");
+  expect(await first.until(() => line(first)![1] === "In your account")).toBe(true);
+  let asked = 0;
+  const visit = async (canRelayPublish: boolean) => {
+    signer.state = "locked";
+    const page = await open(empty);
+    Object.assign(signer, { canRelayPublish, relayPublish: async () => (asked++, { ok: true }) });
+    // Every page loads its own copy of the code.
+    Object.assign((await import("../src/handing.js")).HAND, { arrived: 1, next: 1, busy: 1 });
+    (document as { hidden: boolean }).hidden = false;
+    await page.until(() => /account revisions/.test(page.line()));
+    return page;
+  };
+  await visit(false);
+  await new Promise((r) => setTimeout(r, 2500));
+  expect(seen()).toBe(0);
+  const page = await visit(true);
+  expect(await page.until(() => seen() === 1, 20_000)).toBe(true);
+  // BitRelay had it already, so nothing went, and nothing was said.
+  expect([asked, page.said.filter((s) => /BitRelay|copies/.test(s))]).toEqual([0, []]);
+}, 60_000);
+
+test("BitRelay wants a sign-in: two others have it, and no full day is blamed", async () => {
+  const page = await ready();
+  account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => page.said.some((s) => s.startsWith("Saved")))).toBe(true);
+  expect(page.said.filter((s) => s.startsWith("Saved"))).toEqual(["Saved to your account · Island"]);
+  expect([line(page)![1], small.raw.has(prefix + "copies")]).toEqual(["In your account", false]);
+}, 30_000);
+
+test("BitRelay is still taking it in: said, and gone by itself once it has it", async () => {
+  const page = await ready();
+  let has = false;
+  // BitLogin sends it on, and BitRelay takes its time.
+  Object.assign(signer, { canRelayPublish: true, relayPublish: async () => { while (!has) await new Promise((r) => setTimeout(r, 50)); return { ok: true }; } });
+  account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => page.said.some((s) => s.startsWith("Saved")), 30_000)).toBe(true);
+  expect(page.said.filter((s) => s.startsWith("Saved"))).toEqual(["Saved. More copies are on their way."]);
+  expect([line(page)![1], page.f.keeping.said().more]).toEqual(["In your account", "Your other devices can open this version. BitRelay doesn't have it yet."]);
+  has = true;
+  expect(await page.until(() => /^Saved at /.test(page.f.keeping.said().more), 20_000)).toBe(true);
+}, 90_000);
+
+test("two saves of one world: what comes of the older one doesn't take away what the newer one says", async () => {
+  const page = await ready(), lacking = () => JSON.parse(small.raw.get(prefix + "lacking") ?? "[]") as [string, string, string][];
+  let has = false, full = false, came = 0;
+  Object.assign(signer, { canRelayPublish: true, relayPublish: async () => {
+    if (full) return { ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full: 10 MB kept." };
+    while (!has) await new Promise((r) => setTimeout(r, 50));
+    came++;
+    return { ok: true };
+  } });
+  account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => lacking()[0]?.[2] === "later", 30_000)).toBe(true);
+  const first = lacking()[0]!;
+  // The next one finds the room full, while the first is still on its way.
+  full = true;
+  await page.draw(strokes(2));
+  await page.press("fg-save");
+  expect(await page.until(() => lacking()[0]?.[2] === "full", 30_000)).toBe(true);
+  const [world, root] = lacking()[0]!, words = "Your BitRelay storage is full. Only public relays have this version.";
+  expect(await page.until(() => page.f.keeping.said().more === words, 10_000)).toBe(true);
+  expect([world === first[0], root === first[1]]).toEqual([true, false]);
+  has = true;
+  expect(await page.until(() => came > 0, 10_000)).toBe(true);
+  // Longer than the first one waits between two looks.
+  await new Promise((r) => setTimeout(r, 6500));
+  expect(lacking()).toEqual([[world, root, "full"]]);
+  expect(page.f.keeping.said().more).toBe(words);
+}, 90_000);
 
 test("Save pressed while the list is still being read goes ahead right after", async () => {
   const page = await open(empty);
