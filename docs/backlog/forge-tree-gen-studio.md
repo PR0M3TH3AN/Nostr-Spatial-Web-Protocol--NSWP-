@@ -6,6 +6,14 @@ Asked by the owner on 26 December 2026, of a Codex session on the branch `codex/
 
 Tree Gen Studio is under the MIT license, so its code may be used with its notice kept.
 
+## Delivery and acceptance
+
+- [x] Standalone Forge reads format 25. My Worlds offers Fern Falls with separate Mid-range LOD on and off runs. Both BitPulse labels are live.
+- [x] [Local palette preview](../../sites/forge/tree-gen.md#landscape-preview) adds species portraits, saved designs, forest and meadow presets, season and wind, single plant transforms, river stone and outcrop brushes and water palettes.
+- [ ] Check the two 30-second runs from the same view on a physical Quest 3S. Exercise wrist selection and brush latency in a dense forest.
+- [ ] Integrate the packed-size reader before releasing any format 27 writers. Recheck compatibility of earlier saves and round trips between editors.
+- [ ] Extend direct scene handles to all supported selections, including ground snap and constrained axes. Preview brush density and draw cost before painting.
+
 ## What else is moving in Forge meanwhile
 
 The branch starts from today's main. These pieces are on their way into main and touch the same files. Join main again before asking for a merge.

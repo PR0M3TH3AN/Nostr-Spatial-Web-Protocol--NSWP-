@@ -3442,7 +3442,14 @@ async function worldTrials() {
     });
     await dock.locator('[data-tool="Plant"]').click({timeout:5000});
     await pick("studio");
+    check("Six worker portraits in the library",await h.until(()=>prop.locator('[data-id^="fg-plant-result-"] canvas').count().then(n=>n===6),20000));
     await shot("tree-library");
+    const firstCard=prop.locator('[data-id="fg-plant-result-0"]');
+    const firstName=await firstCard.textContent();
+    await pick("page-next");
+    check("Library paging changes the species",firstName!==await firstCard.textContent());
+    await pick("page-back");
+    check("Library paging returns to the first species",firstName===await firstCard.textContent());
     await pick("result-0");
     await pick("single");
     await page.mouse.click(542,360);
@@ -3491,6 +3498,13 @@ async function worldTrials() {
       check("Local plant "+button,button==="export-png"?bytes.subarray(0,4).toString("hex")===header:
         bytes.subarray(0,header.length).toString()===header,bytes.length);
     }
+    const start=(await recipe()).studio.plants[0];
+    await pick("pose");
+    for(const key of ["x-plus","y-plus","z-minus","rotate-plus","scale-plus"])await pick("pad-"+key);
+    const moved=(await recipe()).studio.plants[0];
+    check("Transform one tree without moving its design",moved.x===start.x+500 && moved.z===start.z-500 &&
+      moved.lift===500 && moved.turn===15 && moved.scale>(start.scale??100) && moved.origin[0]===start.x,moved);
+    await pick("ground");
     await pick("rejoin");
     await pick("next-empty");
     await pick("result-3");
@@ -3535,6 +3549,30 @@ async function worldTrials() {
     }
     check("Intermediate view uses a reduced solid",middle,await drawn());
     check("Distant view uses generated cards",await h.until(async()=>(await drawn()).some(([level,,n])=>!level&&n===2),9000),await drawn());
+    await pick("climate");
+    await pick("season-287");
+    check("World season persists", (await recipe()).studio.paint.season===287);
+    await pick("group-cover");
+    await pick("library-grass");
+    check("Grass library loads six portraits",await h.until(()=>prop.locator('[data-id^="fg-plant-result-"] canvas').count().then(n=>n===6),20000));
+    await shot("tree-grasses");
+    await pick("cancel-browse");
+    check("Closing the library leaves the garden untouched",JSON.stringify((await recipe()).studio.paint.garden)===JSON.stringify(oakwood.paint.garden));
+    await pick("group-trees");
+    await pick("garden");
+    await pick("garden-1");
+    check("Reusing a design spends no slots",JSON.stringify((await recipe()).studio.paint.garden)===JSON.stringify(oakwood.paint.garden));
+    await dock.locator('[data-tool="Paint"]').click({timeout:5000});
+    const choose=async id=>{await prop.locator('[data-id="fg-'+id+'"]').click({timeout:5000});await frames(4);};
+    await choose("land-outcrop");
+    await choose("outcrop-style");
+    await page.mouse.click(542,360);
+    await frames(10);
+    check("Paint adds a shaped outcrop",!!(await recipe()).studio.marks.at(-1)?.formation);
+    await dock.locator('[data-tool="Water"]').click({timeout:5000});
+    await choose("land-river");
+    await choose("water-rock-style");
+    check("River material is editable",!(await prop.locator('[data-id="fg-water-rock-style"]').innerText()).includes("mixed"));
     check("Tree Gen WebGL clean",!h.errors.length,h.errors.slice(0,3));
     await ctx.close();
     return;

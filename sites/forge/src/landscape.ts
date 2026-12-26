@@ -1,3 +1,4 @@
+import {specimenKey} from "./voxel/studio.js";
 import { flora, isLow, maxScale, oldScale, type Species } from "./flora.js";
 import { footprint } from "./voxel/pond.js";
 // One bounded plan for water, hand-painted ground and generated planting.
@@ -315,7 +316,7 @@ export class Landscape {
     this.cover.clear();this.candidates.clear();this.order=undefined;
     this.roads.update(s.marks);
     for(const m of s.marks??[]){
-      if(m.sow||m.facing||m.kind==="road"||m.kind==="unroad"||m.kind==="region"||waterTools.some(k=>k===m.kind))continue;
+      if(m.kind==="outcrop"||m.sow||m.facing||m.kind==="road"||m.kind==="unroad"||m.kind==="region"||waterTools.some(k=>k===m.kind))continue;
       this.visit(m,m.radius,key=>this.page(key).stamp(m,this.candidates,this.columns));
     }
     for(const [key,p] of this.channels)this.stampWater(key,p);
@@ -476,7 +477,7 @@ export class Landscape {
       }
       return true;
     };
-    const pinned=new Set(manual.filter(p=>p.form).map(p=>p.x*1048576+p.z));
+    const pinned=new Set(manual.filter(p=>p.form).flatMap(p=>[specimenKey(p),p.x*1048576+p.z]));
     for (const p of manual) add(p);
     // Woods saved as a rule stand on their own: one may be sown under another. The older forests below keep off their trees.
     this.sownBy.clear();

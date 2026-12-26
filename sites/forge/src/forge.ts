@@ -948,7 +948,7 @@ export class Forge {
           if(staged && valid() && cover?.packedPlants){
             await preparing.assemble(unpackPlants(cover),valid);
           }
-          if(staged && valid() && cover && maps && recipe.studio?.marks?.some(m=>m.kind==="river")){
+          if(staged && valid() && cover && maps && recipe.studio?.marks?.some(m=>m.kind==="river"||m.kind==="outcrop")){
             const next=new Map(answers.map((answer,i)=>[answer.key,staged![i]] as const));
             const rocks=this.blockout.water.crags.stage(adjustedStudio(recipe)?.marks??[],cover.plan,
               (x,z,limit)=>soil(this.meshes,next,x,z,limit,tiles));
