@@ -73,6 +73,10 @@ async function read(key: string) {
     req.onerror = () => reject(req.error);
   });
 }
+/** Nothing of this change is written. A browser that has given it up already says so by throwing, and that is no second fault. */
+function cancel(tx: IDBTransaction) {
+  try { tx.abort(); } catch { /* It is over. */ }
+}
 /** One change of the large store, done when it is written. `durability`: "strict" waits for the disk. */
 async function change(work: (store: IDBObjectStore) => void, durability: IDBTransactionDurability = "default") {
   const tx = await looking("readwrite", { durability });
@@ -82,7 +86,7 @@ async function change(work: (store: IDBObjectStore) => void, durability: IDBTran
     try {
       work(tx.objectStore("revisions"));
     } catch (e) {
-      tx.abort();
+      cancel(tx);
       reject(e);
     }
   });
@@ -303,7 +307,7 @@ async function prepareWorld(prefix: string) {
             store.put(small, source);
             joined = next;
           } catch {
-            store.transaction.abort();
+            cancel(store.transaction);
           }
         };
         if (!previous.result?.library && current.library && small.library) {
@@ -461,7 +465,7 @@ export const device = {
               store.put({ library: base, last: null, begun: null, "last-at": null }, prefix + "from-small");
           } catch (e) {
             wrong = e;
-            store.transaction.abort();
+            cancel(store.transaction);
           }
         };
       }

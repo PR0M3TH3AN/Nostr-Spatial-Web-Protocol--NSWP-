@@ -87,7 +87,15 @@ export async function open(start: Recipe, guest = false, offer = false) {
     /** The bright one of the panel's buttons, or several. */
     bright: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.() && (typeof a.tone === "function" ? a.tone() : a.tone) === "primary").map((a) => label(a.id)),
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),
-    press: (id: string, value?: unknown) => actions.find((x) => x.id === id).act(value),
+    /** By a hand: rows that take each other's place don't count in the first moment. */
+    async press(id: string, value?: unknown) {
+      if (/^fg-(since|undone)-/.test(id)) await new Promise((r) => setTimeout(r, 520));
+      return actions.find((x) => x.id === id).act(value);
+    },
+    /** The small words under a row. */
+    detail: (id: string) => { const d = actions.find((x) => x.id === id)?.detail; return typeof d === "function" ? d() : d ?? ""; },
+    /** Right away, as a second press of the same hand comes. */
+    again: (id: string) => { const a = actions.find((x) => x.id === id); if (!a.hidden?.()) return a.act(); },
     async draw(recipe: Recipe) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; },
     /** So long in real time. A stop of the whole computer (heat, sleep) counts as a tenth of a second: nothing here went on meanwhile. */
     async until(ok: () => unknown, ms = 15_000) {

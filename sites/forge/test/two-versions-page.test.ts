@@ -39,9 +39,17 @@ async function both() {
   expect(await page.until(() => said(page)?.line === "Changed on two devices"), JSON.stringify([said(page), page.line()])).toBe(true);
   return { page, of: first.info.world, mine, theirs: theirs.info.root };
 }
-const sees = async (page: Page, n: number) => { page.f.keeping.press("see-other"); expect(await page.until(() => page.f.strokes === n), JSON.stringify([page.said, page.warned])).toBe(true); await idle(page); };
+/** By a hand: the presses don't count in the first moment after they have changed. */
+const choose = async (page: Page, p: string) => { await page.until(() => false, 520); expect(page.f.keeping.press(p)).not.toBe(false); };
+async function sees(page: Page, n: number) {
+  await choose(page, "see-other");
+  // Until the other one is there, and for a moment after, no press chooses.
+  expect(page.f.keeping.press("go-on-this")).toBe(false);
+  expect(await page.until(() => page.f.strokes === n), JSON.stringify([page.said, page.warned])).toBe(true);
+  await idle(page);
+}
 
-test("both stand side by side, it is said once, and See it goes there and back without a loss", async () => {
+test("both stand side by side, it is said once, and a press goes there and back without a loss", async () => {
   const { page, of, mine, theirs } = await both();
   expect(said(page)).toMatchObject({ name: "Harbor", more: two, warn: false, presses: ["see-other", "go-on-this", "keep-both"] });
   expect(said(page).two.map((s: any) => s.label)).toEqual(["On screen now", "The other one"]);
@@ -66,7 +74,7 @@ test("both stand side by side, it is said once, and See it goes there and back w
 
 test("Go on with this one: the account goes on from it, the other is kept under its day and stands first, and Undo asks again", async () => {
   const { page, of, mine, theirs } = await both();
-  page.f.keeping.press("go-on-this");
+  await choose(page, "go-on-this");
   expect(await page.until(() => page.said.includes(going))).toBe(true);
   expect(said(page)).toMatchObject({ line: "Going on with this one", more: going, presses: ["undo-choice"] });
   await page.until(() => false, 1500);
@@ -75,14 +83,16 @@ test("Go on with this one: the account goes on from it, the other is kept under 
   // For every other device it comes from the one it goes over: only newer.
   expect(now.rows[0]).toMatchObject({ root: mine, parent: theirs });
   expect(now.kept.map((k) => k.name)).toEqual([expect.stringMatching(/^Harbor from \d+ \w+, /)]);
-  page.f.keeping.press("undo-choice");
+  await choose(page, "undo-choice");
   expect(said(page)).toMatchObject({ line: "Changed on two devices", presses: ["go-on-this", "see-other", "keep-both"] });
-  page.f.keeping.press("go-on-this");
+  await choose(page, "go-on-this");
   await page.until(() => false, 1500);
   // From the versions, the other way round.
   await page.press("fg-tile-0");
   await page.press("fg-history");
   expect(page.label("fg-tile-0")).toMatch(/^The other one · another device, \d+ \w+, /);
+  // Which of them is open, once.
+  expect([0, 1, 2].map((i) => / · on screen now$/.test(page.label("fg-tile-" + i)))).toEqual([false, true, false]);
   await page.press("fg-tile-0");
   expect(page.all()).toEqual(expect.arrayContaining(["Go on with this one instead", "Make it a world of its own", "Don't keep it any longer"]));
   expect(page.all()).not.toContain("Restore as a copy");
@@ -97,7 +107,7 @@ test("Go on with this one: the account goes on from it, the other is kept under 
 test("the other one chosen after a look: nothing is sent, and this device's stays among the versions", async () => {
   const { page, of } = await both();
   await sees(page, 3);
-  page.f.keeping.press("go-on-this");
+  await choose(page, "go-on-this");
   // The account never had this device's: it says so, there and at its picture.
   const here = "Going on with this one. Yours from this device is in My Worlds, Harbor, Version history, on this device only.";
   expect(await page.until(() => page.said.includes(here)), JSON.stringify(page.said)).toBe(true);
@@ -117,7 +127,7 @@ test("the other one chosen after a look: nothing is sent, and this device's stay
 for (const looked of [false, true]) test("Keep both as two worlds" + (looked ? ", with the other one on screen" : ""), async () => {
   const { page, of } = await both();
   if (looked) await sees(page, 3);
-  page.f.keeping.press("keep-both");
+  await choose(page, "keep-both");
   expect(await page.until(() => page.said.some((s) => /^Kept as two worlds: Harbor and Harbor from \d+ \w+, .+\.$/.test(s))), JSON.stringify([page.said, page.warned])).toBe(true);
   await page.until(() => false, 2000);
   expect(page.f.strokes).toBe(looked ? 3 : 2);
@@ -129,7 +139,7 @@ for (const looked of [false, true]) test("Keep both as two worlds" + (looked ? "
 
 test("chosen, and the other device saves once more: it is two again", async () => {
   const { page, of, theirs } = await both();
-  page.f.keeping.press("go-on-this");
+  await choose(page, "go-on-this");
   await page.until(() => false, 1500);
   // It hadn't heard of the choice, and its save was on its way.
   const late = await world(4, of, theirs), c = await other();

@@ -101,7 +101,8 @@ async function two(device, browser) {
   const name = (words) => device + ": " + words;
   kept.db.clear();
   const there = await person(browser, "desk"), here = await person(browser, device), { ev, xr, card, touch } = here;
-  const press = async (words, row) => { if (xr) return here.run(row); if (!(await card.isVisible())) await touch(here.bar); await touch(card.getByRole("button", { name: words })); };
+  /** By a hand: a press right after the choices have changed doesn't count. */
+  const press = async (words, row) => { await here.page.waitForTimeout(700); if (xr) return here.run(row); if (!(await card.isVisible())) await touch(here.bar); await touch(card.getByRole("button", { name: words })); };
   /** Where the map lies before them. */
   const spot = () => ev(() => { const g = window.__forge.theForge().group; return [...g.position.toArray(), ...g.quaternion.toArray(), g.scale.x].map((n) => Math.round(n * 1000) / 1000).join(); });
   try {
@@ -126,13 +127,14 @@ async function two(device, browser) {
     check(name("a press on the picture shows the other one"), await until(here.lights, (n) => n === 4) === 4, await here.lights());
     await until(here.said, (s) => s?.presses[0] === "go-on-this");
     check(name("at the same spot"), await spot() === before, [before, await spot()]);
+    if (!xr) check(name("the card stays there with both"), await card.isVisible() && (await card.locator("div:not(.two) button").first().innerText()) === "Go on with the one on screen", await card.innerText().catch(() => ""));
     if (xr) await here.wrist();
     await here.picture("2-looked");
-    await press("See it", "fg-kept-see-other");
+    await press("See the other one", "fg-kept-see-other");
     check(name("and back, with every stroke"), await until(here.lights, (n) => n === 3) === 3, await here.lights());
     await until(here.said, (s) => /this device/.test(s?.two?.[0].small ?? ""));
     if (xr) await here.wrist();
-    await press("Go on with this one", "fg-kept-go-on-this");
+    await press("Go on with the one on screen", "fg-kept-go-on-this");
     const going = "Going on with this one. The other is in My Worlds, Harbor, Version history.";
     check(name("Go on with this one: it says where the other is"), await here.told(going) && (await here.said())?.presses.join() === "undo-choice", await here.said());
     if (xr) await here.wrist();
@@ -166,15 +168,18 @@ async function two(device, browser) {
     await there.run(tile?.[0]); await there.run("fg-delete"); await there.run("fg-delete-yes");
     check(name("deleted on the other device"), !!await until(there.note, (s) => /^Deleted Harbor/.test(s), 40000), await there.note());
     await here.ctx.setOffline(false); await ev(() => dispatchEvent(new Event("online")));
-    const question = "You've deleted Harbor since. Bring it back?";
+    const question = "Harbor was deleted on another device. Bring it back?";
     check(name("the save that waited asks first"), !!await until(here.rows, (r) => r?.some(([, label]) => label === question), 60000), [await here.note(), await here.rows()]);
     if (xr) await here.wrist("my-worlds"); else await ev(() => window.__forge.theForge().openWorlds?.());
     await here.picture("6-deleted-since", false);
     await there.run("fg-refresh"); await until(there.note, (s) => /(?:versions?|Nothing) in your account/.test(s));
     check(name("and nothing came back by itself"), !(await there.rows()).some(([id, label]) => id.startsWith("fg-tile-") && label.startsWith("Harbor ·")), await there.rows());
+    await here.page.waitForTimeout(700);
     await here.run("fg-since-back");
     const back = await until(here.rows, (r) => r?.some(([, label]) => /This save brought it back/.test(label)), 60000);
     check(name("Bring it back does, and says what it did"), /^You deleted Harbor on another device\. This save brought it back, with \d+ earlier versions?\.$/.test(back?.find(([id]) => id === "fg-undone-line")?.[1] ?? "") && back.some(([, label]) => label === "Delete it again"), back);
+    const rows = back?.map(([id]) => id) ?? [], line = rows.indexOf("fg-undone-line");
+    check(name("Keep it stands where Bring it back was"), rows.slice(line, line + 3).join() === "fg-undone-line,fg-undone-keep,fg-undone-delete", rows);
     await here.picture("7-brought-back", false);
     check(name("no page errors"), !here.errors.length && !there.errors.length, [here.errors, there.errors]);
   } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); await here.picture("stopped", false).catch(() => {}); }

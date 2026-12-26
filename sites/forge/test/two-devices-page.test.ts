@@ -60,7 +60,8 @@ for (const then of ["delete", "keep"] as const) test("a save crosses the deletio
   expect(await now()).toEqual([1, 2]);
   expect(page.label("fg-undone-line")).toBe(undone);
   expect(page.said).toContain(undone);
-  expect(page.all().slice(0, 4)).toEqual(expect.arrayContaining([undone, "Delete it", "Keep it"]));
+  const rows = page.all();
+  expect(rows.slice(rows.indexOf(undone), rows.indexOf(undone) + 3)).toEqual([undone, "Keep it", "Delete it"]);
   await page.press("fg-undone-" + then);
   expect(await now()).toEqual(then === "keep" ? [1, 2] : []);
   expect(page.label("fg-undone-line")).toBe("");
@@ -235,7 +236,7 @@ for (const known of [false, true]) test("a save that waited since before the del
   expect(await now()).toEqual([]);
   expect(small.raw.has(prefix + second.info.root)).toBe(true);
   await page.until(() => page.label("fg-since-line"), 3000);
-  expect(page.label("fg-since-line")).toBe("You've deleted Harbor since. Bring it back?");
+  expect(page.label("fg-since-line")).toBe("Harbor was deleted on another device. Bring it back?");
 }, 40_000);
 
 /** The page stays open: Harbor was read, a save of it found no relay that took it, and then it was deleted elsewhere. */
@@ -261,10 +262,10 @@ test("the same on a page that stayed open and never heard of the deletion", asyn
   expect(await now()).toEqual([]);
   expect(small.raw.has(prefix + root)).toBe(true);
   await page.until(() => page.label("fg-since-line"), 3000);
-  expect(page.label("fg-since-line")).toBe("You've deleted Harbor since. Bring it back?");
+  expect(page.label("fg-since-line")).toBe("Harbor was deleted on another device. Bring it back?");
 }, 40_000);
 
-const question = "You've deleted Harbor since. Bring it back?";
+const question = "Harbor was deleted on another device. Bring it back?";
 for (const then of ["back", "leave"] as const) test("asked about it, also on the next visit, and " + (then === "back" ? "Bring it back does" : "Leave it deleted stays"), async () => {
   const { page: old } = await stayedOpen();
   old.online();
@@ -272,10 +273,15 @@ for (const then of ["back", "leave"] as const) test("asked about it, also on the
   expect(old.said.filter((s) => s === question)).toHaveLength(1);
   // Once on the panel, and its answer is the bright button.
   expect([old.line(), old.bright()[0], old.bright().filter((b) => b.startsWith("Save"))]).toEqual(["", "Bring it back", []]);
+  // This very world is on screen: the two answers are all there is, and one of them says what becomes of it.
+  expect(old.all().filter((s) => /^Save to account/.test(s))).toEqual([]);
+  expect(old.detail("fg-since-leave")).toBe("What's on screen stays, as a new world.");
   const page = await open(empty);
   expect(await page.until(() => page.label("fg-since-line") === question)).toBe(true);
   expect(page.all()).toEqual(expect.arrayContaining([question, "Bring it back", "Leave it deleted"]));
   await page.press("fg-since-" + then);
+  // The same hand once more: nothing that stands there now counts.
+  for (const id of ["fg-since-back", "fg-since-leave", "fg-undone-keep", "fg-undone-delete"]) void page.again(id);
   expect(page.label("fg-since-line")).toBe("");
   if (then === "back") {
     expect(await page.until(() => page.said.some((s) => /brought it back/.test(s)))).toBe(true);

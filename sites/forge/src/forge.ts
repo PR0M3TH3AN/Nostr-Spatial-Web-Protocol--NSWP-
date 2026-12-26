@@ -490,11 +490,12 @@ export class Forge {
     return {
       root: this.root,
       recipe: checked(this.recipe()),
-      thumb: thumbnail(
-        Array.from(this.meshes.values(), (m) => m.geometry.getAttribute("position").array),
-        this.recipe(),
-      ),
+      thumb: this.fromAbove(),
     };
+  }
+  /** The tiny map of it that travels with the list of worlds. */
+  fromAbove() {
+    return thumbnail(Array.from(this.meshes.values(), (m) => m.geometry.getAttribute("position").array), this.recipe());
   }
   async startRegionalEdit(strokes:Stroke[]){
     const stream=this.stream;

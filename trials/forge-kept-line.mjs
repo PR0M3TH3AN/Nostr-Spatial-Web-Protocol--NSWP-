@@ -96,7 +96,7 @@ async function visit(device, account, browser) {
       await page.waitForTimeout(500); await ev(() => window.__nswpTest.controls.run("fg-refresh"));
       await shows("the first device, drawn on since, sees it", "Changed on two devices", 30000);
       if (!(await card.isVisible())) await bar.click();
-      check(name("and has both ways"), (await card.innerText()).includes("Harbor was changed on two devices. Both are kept.".replace("Harbor", (await said()).name)) && (await card.locator("div:not(.two) button").allInnerTexts()).join() === "See it,Go on with this one,Keep both as two worlds", await card.innerText());
+      check(name("and has both ways"), (await card.innerText()).includes("Harbor was changed on two devices. Both are kept.".replace("Harbor", (await said()).name)) && (await card.locator("div:not(.two) button").allInnerTexts()).join() === "See the other one,Go on with the one on screen,Keep both as two worlds", await card.innerText());
       await picture("8-newer");
       await card.getByRole("button", { name: "Keep both as two worlds" }).click();
       const got = await until(said, (s) => / from .+$/.test(s?.name ?? "") && s.line === "In your account", 40000);

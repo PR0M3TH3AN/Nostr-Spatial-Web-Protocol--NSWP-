@@ -7,6 +7,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
+- **Forge: the card with both versions stays open while you compare them**, and shows each from above. **Version history** says
+  which version is on screen, and what each one holds, lamps and buildings included. Right after buttons have changed places, a
+  second press does nothing, and **Keep it** stands before **Delete it again**.
 
 ## 0.184.0
 

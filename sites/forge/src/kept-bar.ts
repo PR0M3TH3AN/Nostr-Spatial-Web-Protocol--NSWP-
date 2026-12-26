@@ -5,7 +5,8 @@ import { PRESSES, type Press, type Said } from "./standing.js";
 export interface Keeping {
   /** Nothing where nobody's work is on screen: a test map, or a world somebody else hosts. */
   said(): Said | undefined;
-  press(p: Press): void;
+  /** False: it came too soon after the presses had changed, or while the other version is still being opened, and does nothing. */
+  press(p: Press): boolean | void;
   /** Whether somebody without an account has built something and still has to hear where it is kept. Asked with every picture, so it costs next to nothing. */
   untold(): boolean;
   /** It is said now, once in this browser: the words, or nothing where they don't fit. */
@@ -65,6 +66,12 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   card.append(more, two, presses);
   bar.setAttribute("aria-controls", card.id);
   let said: Said | undefined, drawn = "", still = 0, painted = 0;
+  /**
+   * They look at the other version, and the card stays there with both until they choose or close it, also while they turn the
+   * map. `seen`: when two were last there. The world is opened in between, and says something else for a moment.
+   */
+  let compares = false, seen = 0;
+  const look = () => { if (keeping()?.press("see-other") !== false) { compares = true; seen = performance.now(); } };
   /** The pictures get finer while they stand there: painted again now and then. */
   const paint = (now = performance.now()) => {
     if (card.hidden || !said?.two || now - painted < 400) return;
@@ -85,18 +92,23 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     paint();
   };
   open(false);
-  bar.onclick = () => { bar.blur(); open(!!card.hidden); };
+  bar.onclick = () => { bar.blur(); compares = false; open(!!card.hidden); };
   addEventListener("pointerdown", (e) => {
-    if (!card.hidden && !e.composedPath().includes(card) && !e.composedPath().includes(bar)) open(false);
+    if (!card.hidden && !compares && !e.composedPath().includes(card) && !e.composedPath().includes(bar)) open(false);
   }, true);
   addEventListener("keydown", (e) => {
     if (card.hidden || e.key !== "Escape") return;
+    compares = false;
     open(false);
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
   const draw = () => {
     said = keeping()?.said();
+    if (compares) {
+      if (said?.two) seen = performance.now();
+      else if (performance.now() - seen > 10_000) compares = false;
+    }
     const now = JSON.stringify(said ?? null);
     if (now === drawn) return paint();
     drawn = now;
@@ -116,7 +128,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
       b.append(document.createElement("canvas"), label, small);
       // A press on the other one's picture shows it. What is on screen is on screen.
       b.disabled = !n;
-      b.onclick = () => { b.blur(); open(false); keeping()?.press("see-other"); };
+      b.onclick = () => { b.blur(); look(); };
       return b;
     }));
     painted = 0;
@@ -125,10 +137,16 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = PRESSES[p];
-      b.onclick = () => { b.blur(); open(false); keeping()?.press(p); };
+      b.onclick = () => {
+        b.blur();
+        if (p === "see-other") return look();
+        if (keeping()?.press(p) === false) return;
+        compares = false;
+        open(false);
+      };
       return b;
     }));
-    if (!said.more) open(false);
+    if (compares) open(!!said.two); else if (!said.more) open(false);
   };
   return {
     bar, card, draw,

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { sharing, stateOf, unsaved } from "../src/drafts.js";
+import { sharing, stateOf, unsaved, madeOf, placedOf } from "../src/drafts.js";
 import { behindWords, guestWords, lookedWords, ONLY_HERE } from "../src/library.js";
 import { FORMAT, needsNewer, newerWords, newRecipe, recipeText, type Recipe } from "../src/voxel/recipe.js";
 
@@ -85,4 +85,10 @@ it("what is only in this browser says what clearing it does", () => {
   for (const words of [guestWords(1), guestWords(3), behindWords(1), ONLY_HERE]) expect(words).toContain("Only in this browser. Clearing its site data deletes it.");
   expect(behindWords(1)).toMatch(/^1 world isn't in your account yet\. /);
   expect(behindWords(12)).toBe("12 worlds aren't in your account yet. Only in this browser. Clearing its site data deletes them.");
+});
+
+it("says what a version holds, and of one with lamps alone never that it has no strokes", () => {
+  expect([madeOf(0, 4), madeOf(1, 1), madeOf(12, 0), madeOf(0, 0)]).toEqual([["4 things placed"], ["1 stroke", "1 thing placed"], ["12 strokes"], []]);
+  expect(placedOf({ studio: { lights: [1, 2], blocks: [1], sky: 5 } })).toBe(3);
+  expect([placedOf({}), placedOf(null)]).toEqual([0, 0]);
 });

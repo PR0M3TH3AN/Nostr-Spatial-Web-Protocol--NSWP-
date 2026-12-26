@@ -65,6 +65,7 @@ import {
   guestWords,
   backWords, countWords, sinceWords, deleteAgain, deleteQuestion, undoneWords,
   lookedWords,
+  picture,
   plural,
   living,
   mergeMarks,
@@ -82,7 +83,8 @@ import { identityCurve } from "./voxel/elevation-curve.js";
 import { seaControls } from "./elevation-tools.js";
 import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
 import { needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.js";
-import type { Draft } from "./drafts.js";
+import { madeOf, placedOf, type Draft } from "./drafts.js";
+import { COMMENT_TOOL } from "../../../packages/sdk/src/comment-tool.js";
 import { BROUGHT, type Brought, bringOver, guestsLeft, readBrought, withBrought } from "./guest-worlds.js";
 import { stampOf, type Made, type Table } from "./lasting-table.js";
 import { Lasting, Lost, retrieve as retrieveOf, tableFor, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
@@ -321,7 +323,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     });
   }
   const whole = () => drafts.filter((d) => !d.small).length;
-  const draftWords = (d: Draft) => [d.strokes ? plural(d.strokes, "stroke") : "", d.placed ? plural(d.placed, "thing") + " placed" : "", d.side + " m"].filter(Boolean).join(" · ");
+  const draftWords = (d: Draft) => [...madeOf(d.strokes, d.placed), d.side + " m"].join(" · ");
   const goOn = (d: Draft) => load(async () => {
     const kept = JSON.parse(await device.body(localPrefix(who) + d.root) ?? "null");
     if (needsNewer(kept)) throw Error(newerWords(1));
@@ -781,7 +783,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       kept: !f.unwritten || !!sure, doubt, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
       saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere() && !(settled?.chose && newerElsewhere()!.root === settled.there), thin: sure && caring()?.since(sure),
       ...(two ? { two: { looked: !!two.pair.looked,
-        now: { label: "On screen now", small: sideWords(two.pair.on, two.pair.on === "here" ? f.keptAt ?? active!.date : active!.date), picture: () => image({ ...active!, root: shotOf(active!.world, root ?? active!.root) }) },
+        now: { label: "On screen now", small: sideWords(two.pair.on, two.pair.on === "here" ? f.keptAt ?? active!.date : active!.date), picture: () => mapNow(active!.world, root ?? active!.root) },
         other: { label: "The other one", small: sideWords(theirSide, two.other.date), picture: picturesOf(two.other) } } } : {}),
       ...(settled?.chose && lately?.world === active!.world && lately.until > Date.now() ? { chosen: goingOnWords(active!.name, asideOnlyHere(settled)) } : {}),
       ...(lacks && (lacks !== "later" || stillOwed()) ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
@@ -860,6 +862,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const other = on === "here" ? all.find((r) => r.root === had.there) : all.find((r) => r.root === had.here) ?? all.find((r) => !r.event && r.root !== had.there && r.root !== mine);
     return other && { pair: { ...had, on }, other };
   }
+  /** The other one is being opened. */
+  let seeing = false;
   /** The other one stands there to be looked at, at the same spot. Pressed again, the first one is back. */
   function seeOther() {
     const two = twoNow(), mine = onScreen();
@@ -883,6 +887,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const top = rows.find((r) => r.world === pair.world && r.event), over = top && !madeFrom(listedHere(), pair.world, mine).has(top.root) ? top.root : undefined;
     keepPair({ ...pair, ...(pair.on === "here" ? { here: mine } : {}), chose: pair.on, over, named: false, looked: true, said: true });
     lately = { world: pair.world, until: Date.now() + 120_000 };
+    turned();
     // The account goes on from this one, too: its other devices open it from now on.
     if (over) await save(); else void compare();
     say(goingOnWords(name, asideOnlyHere(pairOf(pair.world))));
@@ -966,12 +971,23 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const lib = library(), top = rows.find((r) => r.world === world && r.event), own = lib.list().find((r) => r.world === world);
     return !!top && !!own && !lib.has(top) && !rows.some((r) => r.world === world && r.root === own.root && r.event) && own.parent !== top.root;
   }
-  const picturesOf = (row: Entry) => () => image(row);
-  /** What is on screen, as a picture: not a new one with every stroke, as each is made in the background. */
-  let shot = { world: "", root: "", at: 0 };
-  function shotOf(world: string, root: string) {
-    if (shot.world !== world || (shot.root !== root && performance.now() - shot.at > 5000)) shot = { world, root, at: performance.now() };
-    return shot.root;
+  /**
+   * Both versions as the same small map from above, which shows where they differ. The finer pictures of My Worlds look at a world
+   * from one side, and leave out its lamps.
+   */
+  const maps = new Map<string, HTMLCanvasElement>();
+  const picturesOf = (row: Entry) => () => {
+    const had = maps.get(row.root) ?? picture(row);
+    if (maps.size > 8) maps.clear();
+    maps.set(row.root, had);
+    return had;
+  };
+  /** What is on screen: not a new one with every stroke, as each is made in the background. */
+  let shot: { world: string; root: string; at: number; map?: HTMLCanvasElement } = { world: "", root: "", at: 0 };
+  function mapNow(world: string, root: string) {
+    if (shot.world !== world || !shot.map || (shot.root !== root && performance.now() - shot.at > 5000))
+      shot = { world, root, at: performance.now(), map: picture({ ...active!, thumb: f.ready && root !== active!.root ? f.fromAbove() : active!.thumb }) };
+    return shot.map!;
   }
   /** The world's other version, first among its versions, once they went on with the first. */
   const putAside = () => {
@@ -1001,6 +1017,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   f.keeping = {
     said: whereKept,
     press(p) {
+      // These take each other's place, too, and what they mean depends on which version is on screen.
+      if (p === "see-other" || p === "go-on-this" || p === "keep-both" || p === "undo-choice") {
+        if (seeing || !still()) return false;
+        turned();
+      }
       if (p === "save") return void soon(async () => {
         // A shared world open in pieces becomes one of theirs first, and goes to the account with the same press.
         if (f.stream) { openedAs = ""; await fullCopy().finally(() => { openedAs = undefined; }); }
@@ -1016,7 +1037,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         if (!c.run("signer")) say("Open BitPortal to sign in.");
         return;
       }
-      if (p === "see-other") return void soon(seeOther);
+      if (p === "see-other") {
+        seeing = true;
+        return void soon(seeOther).finally(() => { seeing = false; turned(); });
+      }
       if (p === "go-on-this") return void soon(() => goOnWithThis());
       if (p === "keep-both") return void soon(keepBoth);
       if (p === "undo-choice") return undoChoice();
@@ -1047,9 +1071,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** The rows whose file this device doesn't have any more, or not whole. */
   const lost = new Set<string>();
   /** What this device has of a version, at a glance: opening it checks the rest. "unread": its storage says nothing just now. */
+  /** How many things stand in the versions somebody has looked at, by root. */
+  const holds = new Map<string, number>();
   async function hereOf(row: Entry): Promise<"whole" | "newer" | "lost" | "unread"> {
     const lib = library();
-    const got = await lib.peek(row).then((kept) => !kept ? "lost" as const : needsNewer(kept) ? "newer" as const : "whole" as const, () => "unread" as const);
+    const got = await lib.peek(row).then((kept) => (kept && holds.set(row.root, placedOf((kept as { recipe?: unknown }).recipe ?? kept)), !kept) ? "lost" as const : needsNewer(kept) ? "newer" as const : "whole" as const, () => "unread" as const);
     if (lib.who === who && got === "lost") lost.add(row.root);
     return got;
   }
@@ -1172,6 +1198,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function tellCrossed(cloud: Cloud) {
     for (const c of cloud.crossed.splice(0)) {
       undone = [...undone.filter((u) => u.world !== c.world), c];
+      turned();
       const row = living(rows, marks).find((r) => r.world === c.world);
       if (row) say(undoneWords(row.name, c.how));
     }
@@ -1609,8 +1636,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     await heed(news);
     if (owner !== who) return;
     since(undefined, [info.world, info.root]);
-    if (busy) c.say(sinceWords(info.name)); else say(sinceWords(info.name));
+    const asks = sinceWords(info.name, !deletedHere(info.world));
+    turned();
+    if (busy) c.say(asks); else say(asks);
   }
+  /** Deleted by this very device, as far as it remembers. */
+  const deletedHere = (world: string) => !!who && savedHere(who).gone.some((g) => g.world === world);
+  const question = () => { const row = asksBack(); return row ? sinceWords(row.name, !deletedHere(row.world)) : ""; };
+  /**
+   * These rows take each other's place, and some of them delete. Right after they have changed a press counts for none of them:
+   * it was meant for the one that stood there before.
+   */
+  let changed = -Infinity;
+  const turned = () => { changed = performance.now(); }, still = () => performance.now() - changed >= COMMENT_TOOL.still;
+  const read = (act: () => void | Promise<void>) => () => { if (still()) { turned(); return act(); } };
   function bringSaveBack() {
     const row = asksBack()!, gone = marks.find((m) => m.world === row.world && m.name !== null);
     return run("Bringing back " + row.name + "…", async () => {
@@ -1775,6 +1814,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const pressedMore = () => waiting as Wanted | undefined;
       if (cloud.revived) {
         undone = [...undone.filter((u) => u.world !== world), { ...cloud.revived, how: "back" }];
+        turned();
         say(backWords(row.name, cloud.revived.versions));
       }
       // What they pressed last isn't there yet: "Saved" would be read as if it were.
@@ -2644,7 +2684,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save",
     // The sentence about a world that is gone is a row of its own, on top.
     // While a drawing waits for its account to come back, nothing of that account is told.
-    note: () => shutIn ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && sinceWords(asksBack()!.name)].includes(status)) ? "" : status) });
+    note: () => shutIn ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && question()].includes(status)) ? "" : status) });
   actions.push({
     id: "fg-performance", section: "world-settings", label: "Performance monitor",
     hidden: () => !kit.monitor || !f.inXR || f.playing || !!confirm,
@@ -2915,7 +2955,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     icon: "save",
     // Beside a question its answer is the bright one.
     tone: () => (asksBack() ? "normal" : "primary"),
-    hidden: () => main() || nothingHere(),
+    // While it asks about this very world, both answers say what becomes of it, and Save isn't a third.
+    hidden: () => main() || nothingHere() || (!!asksBack() && asksBack()!.world === active?.world),
     label: () => f.stream ? "Save a full copy" :
       f.team?.active && !f.team.hosting
         ? "Save a co-op copy"
@@ -3089,7 +3130,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       kind: "tile",
       picture: () => (row() ? image(row()) : null),
       mark: () => (row() && shownThere(row()) ? "check" : "save"),
-      label: () => (isOther(row()) ? otherWords(putAside()!.pair.chose === "here" ? "there" : "here", row()!.date, asideOnlyHere(putAside()!.pair)) : row() ? ((history && keptName(older, row().event)) || row().name) + " · " + dated(row()) + (!history && twoIn(row().world) ? " · " + TWO : "") : ""),
+      label: () => (isOther(row()) ? otherWords(putAside()!.pair.chose === "here" ? "there" : "here", row()!.date, asideOnlyHere(putAside()!.pair)) : row() ? ((history && keptName(older, row().event)) || row().name) + " · " + dated(row()) + (!history && twoIn(row().world) ? " · " + TWO : "") + (history && row().root === onScreen() ? " · on screen now" : "") : ""),
       hidden: () => makingRoom || !!taking || !!selected || bin || loose || choosing || !!confirm || !row(),
       act() {
         selected = row();
@@ -3148,7 +3189,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         ? [
             dated(selected),
             "Seed " + selected.seed,
-            selected.count + " strokes",
+            ...madeOf(selected.count, holds.get(selected.root) ?? 0),
             shownThere(selected) ? "Account" : lost.has(selected.root) ? "" : selected.event ? "Not found in your account" : "Only in this browser",
           ].filter(Boolean).join(" · ")
         : "",
@@ -3337,18 +3378,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const few = () => behind().length + heldBack();
   add({ id: "fg-behind-line", kind: "line", label: () => behindWords(few()), hidden: () => main() || !few(), act() {} });
   add({ id: "fg-behind-save", icon: "save", label: () => few() === 1 ? "Save it to your account" : "Save them to your account", hidden: () => main() || !few(), act: () => sendBehind() });
-  add({ id: "fg-since-line", kind: "line", hidden: () => !asksBack(), act() {}, label: () => (asksBack() ? sinceWords(asksBack()!.name) : "") });
-  add({ id: "fg-since-back", icon: "folder", tone: "primary", label: "Bring it back", hidden: () => !asksBack(), act: bringSaveBack });
-  add({ id: "fg-since-leave", icon: "close", label: "Leave it deleted", hidden: () => !asksBack(), act() {
+  add({ id: "fg-since-line", kind: "line", hidden: () => !asksBack(), act() {}, label: question });
+  add({ id: "fg-since-back", icon: "folder", tone: "primary", label: "Bring it back", hidden: () => !asksBack(), act: read(bringSaveBack) });
+  add({ id: "fg-since-leave", icon: "close", label: "Leave it deleted", hidden: () => !asksBack(),
+    detail: () => (asksBack() && asksBack()!.world === active?.world ? "What's on screen stays, as a new world." : ""), act: read(() => {
     const { world, root } = asksBack()!;
     since(world);
     inHand.delete(root);
     // What is on screen stays, and is a new world from here on.
     if (active?.world === world) active = undefined;
     c.add();
-  } });
+  }) });
   add({ id: "fg-undone-line", kind: "line", hidden: () => !undoneNow(), act() {}, label: undoneLine });
-  add({ id: "fg-undone-delete", icon: "close", tone: "warn", label: () => (undoneNow()?.how === "back" ? "Delete it again" : "Delete it"), hidden: () => !undoneNow(), act() {
+  // Where "Bring it back" stood the harmless one stands.
+  add({ id: "fg-undone-keep", icon: "check", label: "Keep it", hidden: () => !undoneNow(), act: read(() => { const u = undoneNow(); undone = undone.filter((o) => o !== u); c.add(); }) });
+  add({ id: "fg-undone-delete", icon: "close", tone: "warn", label: () => (undoneNow()?.how === "back" ? "Delete it again" : "Delete it"), hidden: () => !undoneNow(), act: read(() => {
     const { world, how } = undoneNow()!;
     selected = undoneRow();
     askAbout(world);
@@ -3356,8 +3400,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (how !== "saving") return remove();
     removing = true;
     c.add();
-  } });
-  add({ id: "fg-undone-keep", icon: "check", label: "Keep it", hidden: () => !undoneNow(), act() { const u = undoneNow(); undone = undone.filter((o) => o !== u); c.add(); } });
+  }) });
   add({ id: "fg-stayed-line", kind: "line", hidden: () => main() || !stayed().length, act() {},
     label: () => stayed()[0] ? twoWords(stayed()[0]!.name) : "" });
   add({ id: "fg-stayed-open", icon: "folder", label: "Open it as a world of its own", hidden: () => main() || !stayed().length, act: openStayed });
