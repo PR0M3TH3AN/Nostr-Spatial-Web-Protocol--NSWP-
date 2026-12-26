@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Following tab stays while the list is looked for** (`packages/sdk/src/following.ts`). It says so in a row of its own, "Getting your list…", so the menu of a visitor's client keeps the tab too:
+  it left it for another one until the list had come. And while the list is still on its way the tab no longer says it couldn't be read. Where it can't be, it says "Your list couldn't be read just now." with "Look again". Nothing to do for a world.
+- **In a headset, one press on "Chat" always brings the chat** (`packages/sdk/src/console-sheet.ts`). On a tab a page draws itself (`localPanel`) it did nothing to be seen: now the menu goes to its Room tab with the
+  chat beside it. The same for "Post". And a chat that was left up out of sight comes back at the first press, where that press used to put it away. Nothing to do for a world.
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
