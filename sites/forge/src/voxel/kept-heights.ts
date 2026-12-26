@@ -87,7 +87,7 @@ export class KeptHeights {
   }
   /**
    * What is kept of this piece, begun where the newest stroke reaches it. `strokes`: those over it, without the broad ones.
-   * With `ahead` all of them count as older: nobody draws yet, and the next stroke is to find them done.
+   * With `ahead` nobody draws yet. The last one still isn't in what is kept, so that taking it back costs nothing.
    */
   piece(r: Recipe, x: number, z: number, span: number, strokes: readonly Stroke[], ahead = false): Piece | undefined {
     this.last = undefined;
@@ -133,7 +133,7 @@ export class KeptHeights {
     this.pieces.set(key, p);
     p.run = this.run;
     p.guess &&= ahead;
-    const of = strokes.map((s, i) => this.name(s, ahead || i < strokes.length - 1)), broad = lifts.map(({ s }) => this.name(s));
+    const of = strokes.map((s, i) => this.name(s, i < strokes.length - 1)), broad = lifts.map(({ s }) => this.name(s));
     if (broad.length !== p.broad.length || broad.some((n, i) => n !== p!.broad[i])) p.done.fill(UNKNOWN);
     p.broad = broad;
     let same = 0;

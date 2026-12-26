@@ -57,13 +57,13 @@ it("filled ahead over the tunnel, the first touch finds its ground, and nothing 
   expect(found(drawn)).toBe(1);
   // Large strokes go without what is kept, and leave it.
   expect([found(over), found(drawn)]).toEqual([0, 1]);
-  // Filled again, it is there already. Given back in the middle, or made by a hand that was quicker, the late piece isn't taken.
+  // Filled again, it is there already. Given back in the middle, the late piece isn't taken. A hand that was quicker goes on from the half that is there.
   expect(cache.ahead(r, c).next().done).toBe(true);
   cache.forget();
   const late = cache.ahead(r, c); late.next(); cache.forget(); while (!late.next().done);
   expect(cache.kept).toBe(0);
   const slow = cache.ahead(r, c); slow.next();
-  expect(found(drawn)).toBe(0);
+  expect(found(drawn)).toBe(1);
   while (!slow.next().done);
   expect([found(drawn), found(like([...drawn.edits, small(first + 1, overTunnel, 2, "add")]))]).toEqual([1, 1]);
 }, 60000);
