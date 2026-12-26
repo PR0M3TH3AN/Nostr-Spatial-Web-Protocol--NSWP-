@@ -18,8 +18,9 @@
 import { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
 import { askWindowShown, watchWindowGone } from "./window-gone.js";
-import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
-import { BUY_TOO_OFTEN, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedWords, tellOpen, tellRefused, tellSlow } from "./refused.js";
+import { checkDestination, cleanLine, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
+import { BUY_TOO_OFTEN, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, QUESTION_FIRST, refusedWords, tellOpen, tellRefused, tellSlow } from "./refused.js";
+import { createOwnFiles, type OwnFiles } from "./own-files.js";
 import type { PayAnswer } from "./pay-answer.js";
 import type { RelayPublished } from "@nswp/core";
 import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
@@ -299,6 +300,18 @@ export interface WorldSigner {
    * that file's bytes. Nothing else may be asked of them while it runs: a new question ends this one.
    */
   saveFiles(batch: { title: string; files: { name: string; type?: string; bytes: Uint8Array | ArrayBuffer }[]; post?: boolean }, progress?: (done: number, total: number) => void): Promise<FilesSaved | null>;
+  /**
+   * This site's own folder among their files (own-files.ts; protocol/10-identity.md, "A site's own folder"): allowed once,
+   * and kept from then on with no question at each save. Null where it can't be had: an older sign-in address, a guest, a
+   * headset's own key. Then save as before. `onChange` tells when it comes or goes, and when their yes does.
+   */
+  readonly own: OwnFiles | null;
+  /**
+   * Say once, as the page starts, that this site keeps files in a folder of its own: its line then stands in the one Allow
+   * of a sign-in, on a phone too. It asks nobody anything by itself. `name` and `saves`: what the site is
+   * called in a sentence, and what it saves there ("the Forge", "worlds").
+   */
+  useOwnFiles(o?: { name?: string; saves?: string }): void;
   /**
    * Ask the visitor to hand this world one of their files: they browse
    * their own files on their sign-in address's page, choose one, and say
@@ -614,6 +627,8 @@ const NONE: WorldSigner = {
   saveFile: () => Promise.resolve(null),
   filesAtOnce: false,
   saveFiles: () => Promise.resolve(null),
+  own: null,
+  useOwnFiles() {},
   pickFile: () => Promise.resolve(null),
   tip: () => Promise.resolve(false),
   tipAnswer: () => Promise.resolve({ is: "declined" }),
@@ -702,6 +717,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const kept = new Map<string, { answer: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Questions of `kept` and `pending` whose page has been shown at their "asking": shown once, however often it is said. */
   const shownFor = new Set<string>();
+  /** The page shown last for one of them, and which: it stands there while that question has no answer. */
+  let shownAt: { id: string; page: Page } | null = null;
   const askAbout = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, ms = 8000): Promise<T | null> =>
     new Promise((done) => {
       const timer = setTimeout(() => {
@@ -880,8 +897,40 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     // A new ask: what is said of its answer is its own, never the last one's "not so fast".
     tellSlow(false);
     tellOpen("");
-    frame?.contentWindow?.postMessage(signerMessage(message), origin);
+    post(message);
   };
+  /** The same for what nobody pressed for (a save of the site's own folder, once a while): what is said now stays. */
+  const post = (message: Parameters<typeof signerMessage>[0]) => frame?.contentWindow?.postMessage(signerMessage(message), origin);
+
+  // This site's own folder (own-files.ts).
+  let ownSite: { name: string; saves: string } | null = null;
+  let ownWanted = false;
+  const ownOffered = () => offers?.includes("own-files") === true;
+  /** Before a sign-in, once: that its line stand in the Allow. Only to a signer that says it has the line. */
+  const wantOwn = () => {
+    if (ownSite === null || ownWanted || !ownOffered() || !(state === "locked" || guest === true)) return;
+    ownWanted = true;
+    post({ t: "want", id: `w${++n}`, more: ["own-files"] });
+  };
+  const ownFiles = createOwnFiles({
+    post,
+    nextId: () => `of${++n}`,
+    who: () => (state === "unlocked" ? pubkey : null),
+    allowed: () => state === "unlocked" && more.includes("own-files"),
+    onChange: (fn) => (watchers.add(fn), () => void watchers.delete(fn)),
+    show(id) {
+      post({ t: "want", id, more: ["own-files"] });
+      const page = showPage(true);
+      if (!page) return null;
+      let gone = false;
+      page.whenGone(() => void (gone = true));
+      // What a window says of itself isn't believed at once (window-gone.ts). A panel that never came up says nothing.
+      return { still: () => !gone && (!!page.shut || page.still()) };
+    },
+    busy: () => (paymentFirst() ? refusedWords(PAYMENT_FIRST) : questionUp() ? QUESTION_FIRST : null),
+    look: () => post({ t: "state", id: `s${++n}` }),
+    site: () => ownSite ?? { name: "", saves: "" },
+  });
 
   /** The client's panel as a page that was shown: up from its being asked for until it goes, or never came up. */
   const panelPage = (): Page => {
@@ -950,6 +999,17 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     sayPaymentFirst = setTimeout(() => {
       for (const fn of [...wordsHeard]) fn(words);
     }, 0);
+    return true;
+  };
+  /** A question of another kind that stands on the sign-in address's page, unanswered: brought to the front. */
+  const questionUp = (): boolean => {
+    const asked = shownAt && (kept.has(shownAt.id) || pending.has(shownAt.id)) ? shownAt.page : [...put.values()].find((q) => !q.money && q.at === "page" && q.up?.still())?.up;
+    if (!asked?.still()) return false;
+    try {
+      asked.front();
+    } catch {
+      /* it is open all the same */
+    }
     return true;
   };
   /** Whatever payment was open is waited for no longer by a new question. Its own answer is still listened for. */
@@ -1097,6 +1157,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     const reply = readSignerReply(e.data);
     if (!reply) return;
     heardSince = true;
+    if (ownFiles.heard(reply)) return;
     // A signer holding only a device key says no to what only the identity's key may sign, and may say what to do.
     if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
     // "Not so fast" is said of what the visitor did. A pass is the page's own asking, and is asked for again without a word.
@@ -1106,6 +1167,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     if (reply.t === "ready") {
       // The frame is new, and knows of no payment asked before.
       letPast();
+      ownFiles.lost();
+      ownWanted = false;
       asking = false;
       if (state === "none") state = "locked";
       // Before the first sign-in: that it be for this world's whole family. Asked once; an older signer says nothing.
@@ -1125,6 +1188,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       answered = true;
       asking = false;
       if (!reply.unlocked || (reply.pubkey ?? null) !== pubkey) letPast();
+      const asThemselves = state === "unlocked" && guest !== true;
       state = reply.unlocked ? "unlocked" : "locked";
       pubkey = reply.unlocked ? (reply.pubkey ?? null) : null;
       name = reply.unlocked ? (reply.name ?? null) : null;
@@ -1143,6 +1207,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
       relayAsThem = reply.unlocked && reply.guest !== true && reply.supportsRelayPublish === true;
       agentsHere = reply.unlocked && reply.agents === true;
+      wantOwn();
+      // Just signed in, with the folder's line in the Allow.
+      if (ownWanted && !asThemselves && state === "unlocked" && guest !== true) ownFiles.lookForYes();
       // A question up stays only while the signer still lets it be drawn: its VR way, or for an Allow, allowInVr.
       if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
       // The answer to a press on an Allow drawn in VR (`confirmed`): that question is done.
@@ -1269,9 +1336,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         clearTimeout(asked.timer);
         giveUp();
       };
-      if (!page) over();
+      if (!page) return over();
+      shownAt = { id: reply.id, page };
       // Closed with nothing said: nothing was done, and nobody waits on.
-      else page.whenGone(() => void setTimeout(over, CLOSED_GRACE_MS));
+      page.whenGone(() => void setTimeout(over, CLOSED_GRACE_MS));
       return;
     }
     shownFor.delete(reply.id);
@@ -1472,6 +1540,13 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     },
     get filesAtOnce() {
       return filesAtOnce;
+    },
+    get own() {
+      return state !== "none" && frame && ownOffered() && guest !== true && !device ? ownFiles : null;
+    },
+    useOwnFiles(o = {}) {
+      ownSite = { name: cleanLine(o.name, 48), saves: cleanLine(o.saves, 48) };
+      wantOwn();
     },
     get panel() {
       // Only the panel of this signer's own address can find this signer: any other client's is no use here.
@@ -1740,7 +1815,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     },
     want(asked) {
       // Only what this signer says it has a question for, where it says.
-      const wanted = cleanMore([...asked]).filter((name) => !offers || offers.includes(name));
+      const wanted = cleanMore([...asked]).filter((name) => (offers ? offers.includes(name) : name !== "own-files"));
       if (state === "none" || !frame || wanted.length === 0) return false;
       tell({ t: "want", id: `w${++n}`, more: wanted });
       return true;
@@ -1882,6 +1957,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     dispose() {
       endSignIn();
       disposed = true;
+      ownFiles.lost();
       for (const go of [...firstAnswer]) go();
       clearTimeout(waiting);
       removeEventListener("message", onMessage);

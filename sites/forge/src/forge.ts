@@ -101,7 +101,7 @@ import { resizedMap, type MapSide } from "./map-size.js";
 import { putModel, assetId, studioStamps } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
-import { checked, sculptBudget, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
+import { checked, countWork, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
 import { airDistance,tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
@@ -1068,6 +1068,8 @@ export class Forge {
   private previewPlan?: Map<string,Tile>;
   private previewBusy = false;
   private previewWanted: Stroke[] = [];
+  /** The stroke let go of last, until its finished ground is there or anything else changes the ground: its last preview may still land. */
+  private ending: object | null = null;
   mode: Mode = "off";
   materialsOpen = false;
   paintErosion = false;
@@ -1468,6 +1470,7 @@ export class Forge {
     this.previewPlan=undefined;
     if(previewed)this.blockout.followSoil();
     this.previewField = null;
+    this.ending = null;
   }
 
   /** Stage the entire batch before touching the scene. A preview never disposes committed geometry. */
@@ -1633,7 +1636,7 @@ export class Forge {
     const shape = this.spherical || under ? {} : { profile:pulledProfile({...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})},pull) };
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
     const r=base;
-    const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? sculptBudget(r));
+    const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? countWork(r));
     this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm, pointsMm: [this.sculptPoint(at,under && radiusMm,under?.over)] }, hand, pull, under: !!under && !under.over, over: !!under?.over,
       sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
     if(sculptWork(r,this.stroke.s)>this.stroke.remaining){
@@ -1771,6 +1774,10 @@ export class Forge {
   /** Hand to ground, for the Quest test and trials. */
   readonly strokeClock = new StrokeClock();
 
+  /** Whether a preview of this stroke belongs on the ground: while it is drawn, and its last one until the finished ground is there. */
+  private mayShow(st: object): boolean {
+    return this.stroke ? this.stroke === st : this.ending === st && !this.playing && !this.switching && !this.kit.crossingActive?.();
+  }
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */
   private preview(segment?:Stroke): void {
     if(segment){
@@ -1800,7 +1807,7 @@ export class Forge {
     void this.jobs
       .preview(r, extra, send, patches)
       .then((answers) => {
-        if (this.stroke !== st) return;
+        if (!this.mayShow(st)) return;
         const answered = performance.now();
         const slow = answers.find((a) => a.slow)?.slow;
         if (slow && !st.slow) {
@@ -1818,6 +1825,7 @@ export class Forge {
         }
         this.draw(answers, true);
         this.lightLine(extra);
+        if(!this.stroke)this.fresh?.release(performance.now());
         const columns=new Set<number>();
         if(patches){
           // The soil index is keyed by immutable plan. Only copy it when
@@ -1909,6 +1917,7 @@ export class Forge {
     const st = this.stroke;
     if (!st) return;
     this.stroke = null;
+    this.ending = st;
     this.previewWanted = [];
     this.strokeClock.release(st.s.id, performance.now());
     this.fresh?.release(performance.now());
@@ -2432,6 +2441,7 @@ export class Forge {
   /** The last step of what was built, also where Undo is for the pen just now. */
   async undoBuilt(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack(true)):this.stepBack(true); }
   private async stepBack(built=false): Promise<void> {
+    this.ending = null;
     if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled && !built) return this.pen.undo();
@@ -2451,6 +2461,7 @@ export class Forge {
   }
 
   private async stepOn(): Promise<void> {
+    this.ending = null;
     if(this.stream && (!this.stream.editing || this.hydrating))return;
     if (this.bench?.active) { this.bench.draft.history(true); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo(true);
@@ -2565,6 +2576,7 @@ export class Forge {
   }
   private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing): Promise<boolean> {
     const start = performance.now();
+    if (kind !== "commit") this.ending = null;
     let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [], opened: Opened | undefined;
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;

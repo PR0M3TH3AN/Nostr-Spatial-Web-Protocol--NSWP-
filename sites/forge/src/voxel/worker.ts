@@ -11,7 +11,7 @@ import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
 import { BasinCache } from "./basins.js";
-import { BrushCache, fieldReader, parseKey, previewBasin, sculptedBasin } from "./field.js";
+import { BrushCache, fieldReader, forgetLifts, parseKey, previewBasin, sculptedBasin } from "./field.js";
 import { KeptHeights } from "./kept-heights.js";
 import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
@@ -68,7 +68,7 @@ const fields = new BrushCache(), surfaces = new KeptHeights();
 // Five minutes without a change to the ground, and the memory goes back.
 const REST = 300000;
 let rest: ReturnType<typeof setTimeout> | undefined;
-const forget = () => { fields.forget(); surfaces.forget(); };
+const forget = () => { fields.forget(); surfaces.forget(); forgetLifts(); };
 const later = () => { clearTimeout(rest); rest = setTimeout(forget, REST); };
 const heights = () => { later(); return surfaces; };
 /** As the last message said it: ground asked for while editing may be read only once they explore. */

@@ -10020,6 +10020,89 @@ ${roomName}`)));
     return !!hash && bytesToHex(sha256(hexToBytes(preimage))) === hash;
   }
 
+  // packages/core/dist/own-files.js
+  var OWN_FILES = { uses: 40, reads: 200, worlds: 300, versions: 200, servers: 10, server: 120, gets: 6 };
+  var OWN_FILES_REFUSALS = [
+    "not-allowed",
+    "signed-out",
+    "no-server",
+    "no-fitting-server",
+    "unreachable",
+    "full",
+    "folders-full",
+    "too-many-today",
+    "too-big",
+    "server-refused",
+    "unread",
+    "slow",
+    "not-found",
+    "unclear",
+    "missing",
+    "newer"
+  ];
+  var OWN_FILE_STEPS = ["sending", "checking", "listing"];
+  var isOwnFile = (v2) => typeof v2 === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(v2);
+  var isOwnKey = (v2) => typeof v2 === "string" && /^[0-9a-f]{24}$/.test(v2);
+  var ownCount = (v2) => Number.isSafeInteger(v2) && v2 >= 0;
+  var ownBag = (v2) => v2 && typeof v2 === "object" ? v2 : {};
+  var ownIds = (v2, most = OWN_FILES.reads) => Array.isArray(v2) && v2.length <= most && v2.every(isOwnFile) ? [...new Set(v2)] : null;
+  function readRoom(v2) {
+    const r = ownBag(v2);
+    if (!ownCount(r.used) || !ownCount(r.of))
+      return {};
+    const parts4 = ["versions", "checkpoints", "others", "rest"].filter((k) => ownCount(r[k]));
+    return { room: { used: r.used, of: r.of, ...Object.fromEntries(parts4.map((k) => [k, r[k]])) } };
+  }
+  var readToday = (v2) => {
+    const t = ownBag(v2);
+    return ownCount(t.used) && ownCount(t.of) ? { today: { used: t.used, of: t.of } } : {};
+  };
+  function cleanOwnPut(v2) {
+    const p = ownBag(v2);
+    const name2 = cleanFileName(p.name);
+    const bytes = cleanFileBytes(p.bytes);
+    const uses = p.uses === void 0 ? [] : ownIds(p.uses, OWN_FILES.uses);
+    const checkpoint = p.checkpoint === void 0 ? "" : cleanFileName(p.checkpoint);
+    if (!isOwnKey(p.key) || !name2 || !bytes || !uses || p.checkpoint !== void 0 && !checkpoint)
+      return null;
+    if (p.open !== void 0 && !isOwnFile(p.open) || p.base !== void 0 && !isOwnFile(p.base))
+      return null;
+    return { key: p.key, name: name2, bytes, type: cleanFileType(p.type), ...p.open ? { open: p.open } : {}, ...checkpoint ? { checkpoint } : {}, ...uses.length ? { uses } : {}, ...p.base ? { base: p.base } : {} };
+  }
+  function readVersion(v2) {
+    const o = ownBag(v2);
+    if (!isOwnFile(o.file) || !isHex64(o.sha256) || !ownCount(o.size) || !ownCount(o.at))
+      return [];
+    const uses = ownIds(o.uses);
+    const checkpoint = cleanFileName(o.checkpoint);
+    const sealed = o.sealed === void 0 || o.sealed === null ? "" : isOwnFile(o.sealed) ? o.sealed : "unknown";
+    return [{ file: o.file, sha256: o.sha256, size: o.size, at: o.at, listed: o.listed === true, ...checkpoint ? { checkpoint } : {}, ...uses?.length ? { uses } : {}, ...isOwnFile(o.base) ? { base: o.base } : {}, ...sealed ? { sealed } : {} }];
+  }
+  function readOwnFilesReply(d, id2) {
+    if (d.t === "own-saving" && OWN_FILE_STEPS.includes(d.step))
+      return { t: "own-saving", id: id2, step: d.step };
+    if (d.t === "own-saved" && isOwnFile(d.file) && isHex64(d.sha256) && ownCount(d.size) && ownCount(d.at)) {
+      const servers = (Array.isArray(d.servers) ? d.servers : []).slice(0, OWN_FILES.servers).flatMap((s) => cleanLine(s, OWN_FILES.server) || []);
+      return { t: "own-saved", id: id2, file: d.file, sha256: d.sha256, size: d.size, at: d.at, listed: d.listed === true, servers, ...readRoom(d.room), ...readToday(d.today), ...d.already === true ? { already: true } : {} };
+    }
+    if (d.t === "own-worlds" && Array.isArray(d.worlds)) {
+      const worlds = d.worlds.slice(0, OWN_FILES.worlds).flatMap((w) => {
+        const o = ownBag(w);
+        return isOwnKey(o.key) && ownCount(o.versions) && ownCount(o.size) && ownCount(o.at) ? [{ key: o.key, name: cleanFileName(o.name), versions: o.versions, size: o.size, at: o.at }] : [];
+      });
+      return { t: "own-worlds", id: id2, worlds, ...readRoom(d.room), ...readToday(d.today) };
+    }
+    if (d.t === "own-versions" && isOwnKey(d.key) && Array.isArray(d.versions))
+      return { t: "own-versions", id: id2, key: d.key, name: cleanFileName(d.name), versions: d.versions.slice(0, OWN_FILES.versions).flatMap(readVersion), ...isOwnFile(d.newest) ? { newest: d.newest } : {}, ...readRoom(d.room), ...readToday(d.today) };
+    if (d.t === "own-done" && isOwnFile(d.file))
+      return { t: "own-done", id: id2, file: d.file };
+    return null;
+  }
+  function readOwnRefusal(d) {
+    const files2 = Array.isArray(d.files) ? d.files.filter(isOwnFile).slice(0, OWN_FILES.reads) : [];
+    return { ...readRoom(d.room), ...readToday(d.today), ...ownCount(d.after) ? { after: d.after } : {}, ...ownCount(d.limit) ? { limit: d.limit } : {}, ...files2.length ? { files: files2 } : {} };
+  }
+
   // packages/core/dist/cancelled.js
   var CANCELLED_KIND = 30078;
   var CANCELLED_NAME = "bitunlock:cancelled:v1";
@@ -10219,7 +10302,7 @@ ${roomName}`)));
   function cleanWalletUri(input) {
     return typeof input === "string" && input.length <= 2e3 && /^nostr\+walletconnect:\/\/[0-9a-f]{64}\?[\x21-\x7e]+$/.test(input) ? input : "";
   }
-  var SIGNER_MORE = ["follows", "messages", "items"];
+  var SIGNER_MORE = ["follows", "messages", "items", "own-files"];
   function cleanMore(input) {
     if (!Array.isArray(input))
       return [];
@@ -10283,6 +10366,8 @@ ${roomName}`)));
     }
     if (typeof d.id !== "string" || !ID2.test(d.id))
       return null;
+    if (d.t.startsWith("own-"))
+      return readOwnFilesReply(d, d.id);
     if (d.t === "wallet-state") {
       const wallet = readVrWallet(d);
       return wallet ? { t: "wallet-state", id: d.id, ...wallet } : null;
@@ -10296,7 +10381,7 @@ ${roomName}`)));
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
     }
     if (d.t === "refused")
-      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : COMMENT_SESSION_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {} };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : COMMENT_SESSION_REFUSALS.includes(d.why) ? { why: d.why } : OWN_FILES_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {}, ...readOwnRefusal(d) };
     if (d.t === "bagAdded" && hasEventShape(d.event))
       return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
     if (d.t === "asking")
@@ -18526,6 +18611,7 @@ ${e.o.says}`;
   var FROM_YOUR_PHONE = "Do this from your phone.";
   var ONE_MOMENT = "One moment, then try again.";
   var PAYMENT_FIRST = "Finish the payment that's open first.";
+  var QUESTION_FIRST = "Answer the question that's open first.";
   var PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
   var BUY_TOO_OFTEN = "Not paid. Your sats are still yours. Try again in a little while.";
   var onDevice = false;
@@ -19385,6 +19471,306 @@ ${e.o.says}`;
     return () => clearInterval(look);
   }
 
+  // packages/sdk/src/in-vr.ts
+  var vrNow = () => false;
+  var sayWhetherInVr = (fn) => void (vrNow = fn);
+  var pageInVr = () => vrNow();
+  function windowsShownInVr() {
+    try {
+      return globalThis.nswp?.can?.("windows") === true;
+    } catch {
+      return false;
+    }
+  }
+
+  // packages/sdk/src/own-files.ts
+  var OWN_FILES_WAIT = {
+    /** With nothing heard at all of a save, it isn't known how it ended. */
+    firstMs: 1e4,
+    /** Between one word of a save and the next, and for a file to come. The signer says its step again every 20 s. */
+    wordMs: 12e4,
+    /** For a list. */
+    askMs: 3e4,
+    /** For a name, or putting one in the bin: another page of theirs may be changing the folder first. */
+    changeMs: 6e4,
+    /** For their yes, as long as the sign-in address keeps the question. */
+    yesMs: 5 * 6e4,
+    /** After its page has gone, for the signer to say how it stands. */
+    graceMs: 3e3,
+    /**
+     * When the signer is asked again how it stands, after a sign-in whose Allow had the line, or a page that has gone: their
+     * yes is written beside the sign-in, and it may be a few seconds before the signer reads it.
+     */
+    looksMs: [4e3, 1e4, 2e4, 4e4, 6e4],
+    /** For a press in VR once they were told to allow it on their phone, and when in that time the signer is asked again: it may keep a no for 5 s. */
+    phoneMs: 8e3,
+    againMs: 5200
+  };
+  var allowOwnFilesWords = (site, saves = "") => `Allow ${site || "this world"} to save ${saves || "its work"} in your files, on your phone or outside VR. It sees only the files it made.`;
+  async function hashAside(bytes) {
+    try {
+      const hash = await crypto.subtle.digest("SHA-256", bytes);
+      return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch {
+      return fileHash(bytes);
+    }
+  }
+  function createOwnFiles(line3) {
+    const W = OWN_FILES_WAIT;
+    const waiting3 = /* @__PURE__ */ new Map();
+    const named2 = /* @__PURE__ */ new Map();
+    let whose = line3.who();
+    const refused = (why, more = {}) => ({ is: "refused", why, ...more });
+    const UNKNOWN = { is: "unknown" };
+    const send = (request, firstMs, nextMs, onStep) => new Promise((done2) => {
+      const answer = (reply) => {
+        clearTimeout(timer);
+        waiting3.delete(request.id);
+        done2(reply);
+      };
+      let timer = setTimeout(() => answer(null), firstMs);
+      waiting3.set(request.id, {
+        answer,
+        step(reply) {
+          clearTimeout(timer);
+          timer = setTimeout(() => answer(null), nextMs);
+          try {
+            if (reply.t === "own-saving") onStep?.(reply.step);
+          } catch {
+          }
+        }
+      });
+      line3.post(request);
+    });
+    const noFrom = (reply) => {
+      if (reply?.t !== "refused" || reply.why === "unclear") return UNKNOWN;
+      if (reply.why === "not-allowed") line3.look();
+      const { t: _t, id: _id2, why, ...says } = reply;
+      return { is: "refused", ...why ? { why } : {}, ...says };
+    };
+    const barred = () => !line3.who() ? refused("signed-out") : line3.allowed() ? null : refused("not-allowed");
+    let looks = [];
+    const stopLooking = () => {
+      for (const t of looks) clearTimeout(t);
+      looks = [];
+    };
+    const lookForYes = () => {
+      stopLooking();
+      if (!line3.allowed()) looks = W.looksMs.map((ms) => setTimeout(() => line3.look(), ms));
+    };
+    let asking = null;
+    let stands = null;
+    const open3 = /* @__PURE__ */ new Set();
+    let saidNo = false;
+    let toldInVr = false;
+    const wordsInVr = () => allowOwnFilesWords(line3.site().name, line3.site().saves);
+    const canAsk = () => !pageInVr() || windowsShownInVr();
+    let finding2 = null;
+    let wayToldOf = false;
+    const findInVr = () => finding2 ?? (finding2 = new Promise((done2) => {
+      const end = (yes) => {
+        clearTimeout(moment);
+        clearTimeout(again);
+        off();
+        finding2 = null;
+        wayToldOf = !yes;
+        if (!yes) lookForYes();
+        done2(yes ? { is: "done" } : refused("in-headset"));
+      };
+      stopLooking();
+      const moment = setTimeout(() => end(false), wayToldOf ? W.phoneMs : W.graceMs);
+      const again = wayToldOf ? setTimeout(() => line3.look(), W.againMs) : void 0;
+      const off = line3.onChange(() => {
+        if (line3.allowed()) end(true);
+      });
+      line3.look();
+    }));
+    const ask = (inPut = false) => {
+      if (line3.allowed()) return Promise.resolve({ is: "done" });
+      if (asking) return asking;
+      if (!canAsk())
+        return findInVr().then((how) => {
+          if (how.is === "done" || inPut && toldInVr) return how;
+          if (inPut) toldInVr = true;
+          return { ...how, words: wordsInVr() };
+        });
+      const first = line3.busy();
+      if (first) return Promise.resolve(refused("open", { words: first }));
+      const id2 = line3.nextId();
+      open3.add(id2);
+      const page = line3.show(id2);
+      if (!page) return Promise.resolve(refused("no-window"));
+      asking = new Promise((done2) => {
+        const nobody = () => {
+          end(refused("unanswered"));
+          lookForYes();
+        };
+        const end = (how) => {
+          clearInterval(look);
+          clearTimeout(cap);
+          clearTimeout(grace);
+          off();
+          asking = stands = null;
+          done2(how);
+        };
+        let grace;
+        stands = { id: id2, end, nobody };
+        const cap = setTimeout(nobody, W.yesMs);
+        const look = setInterval(() => {
+          if (grace !== void 0 || page.still()) return;
+          line3.look();
+          grace = setTimeout(nobody, W.graceMs);
+        }, 400);
+        const off = line3.onChange(() => {
+          if (line3.allowed()) end({ is: "done" });
+        });
+      });
+      return asking;
+    };
+    let saving = Promise.resolve();
+    let fetching = 0;
+    const turns = [];
+    const turn2 = async (run2) => {
+      if (fetching < OWN_FILES.gets) fetching++;
+      else await new Promise((go2) => turns.push(go2));
+      try {
+        return await run2();
+      } finally {
+        const next = turns.shift();
+        if (next) next();
+        else fetching--;
+      }
+    };
+    const put = async (v2) => {
+      let yes = null;
+      if (v2.ask === true && !line3.allowed()) {
+        if (!canAsk()) yes = ask(true);
+        else if (!saidNo || asking) yes = ask();
+      }
+      if (yes) {
+        const said3 = await yes;
+        if (said3.is !== "done") return said3.is === "unknown" ? refused("unanswered") : said3;
+      }
+      const no6 = barred();
+      if (no6) return no6;
+      const who2 = line3.who();
+      const mine = async () => {
+        let given;
+        try {
+          given = await v2.bytes;
+        } catch {
+          given = null;
+        }
+        if (line3.who() !== who2) return refused("signed-out");
+        const now = barred();
+        if (now) return now;
+        if (given instanceof Uint8Array && given.length > FILE_LIMITS.bytes) return refused("too-big", { limit: FILE_LIMITS.bytes });
+        const { ask: _ask, onStep, ...rest } = v2;
+        const asked2 = cleanOwnPut({ ...rest, bytes: cleanFileBytes(given) });
+        if (!asked2) return refused("not-sound");
+        const hash = hashAside(asked2.bytes);
+        const reply = await send({ t: "own-put", id: line3.nextId(), ...asked2 }, W.firstMs, W.wordMs, onStep);
+        if (reply?.t !== "own-saved") return noFrom(reply);
+        const sha2562 = await hash;
+        if (reply.sha256 !== sha2562 || reply.size !== asked2.bytes.length) return UNKNOWN;
+        named2.set(reply.file, sha2562);
+        const { t: _t, id: _id2, ...saved } = reply;
+        return { is: "saved", ...saved };
+      };
+      const turnOf = saving.then(mine);
+      saving = turnOf.catch(() => {
+      });
+      return turnOf;
+    };
+    const list = async (key) => {
+      const no6 = barred();
+      if (no6) return no6;
+      if (key !== void 0 && !isOwnKey(key)) return refused("not-sound");
+      const reply = await send({ t: "own-list", id: line3.nextId(), ...key !== void 0 ? { key } : {} }, W.askMs, W.askMs);
+      if (key === void 0 ? reply?.t !== "own-worlds" : reply?.t !== "own-versions" || reply.key !== key) return noFrom(reply);
+      const { t: _t, id: _id2, ...said3 } = reply;
+      if ("versions" in said3) for (const f of said3.versions) named2.set(f.file, f.sha256);
+      return { is: "done", ...said3 };
+    };
+    const done = async (request) => {
+      const reply = await send(request, W.changeMs, W.changeMs);
+      return reply?.t === "own-done" && reply.file === request.file ? { is: "done", file: reply.file } : noFrom(reply);
+    };
+    const dropAll = () => {
+      for (const w of [...waiting3.values()]) w.answer(null);
+    };
+    line3.onChange(() => {
+      const now = line3.who();
+      if (looks.length && (line3.allowed() || !now)) stopLooking();
+      if (line3.allowed()) open3.clear();
+      if (now === whose) return;
+      if (whose && now) saidNo = false;
+      open3.clear();
+      whose = now;
+      named2.clear();
+      dropAll();
+    });
+    return {
+      get allowed() {
+        return line3.allowed();
+      },
+      get canAsk() {
+        return canAsk();
+      },
+      ask: () => ask(),
+      put,
+      list,
+      get: (file) => turn2(async () => {
+        const no6 = barred();
+        if (no6) return no6;
+        if (!isOwnFile(file)) return refused("not-sound");
+        const reply = await send({ t: "own-get", id: line3.nextId(), file }, W.wordMs, W.wordMs);
+        if (reply?.t !== "file") return noFrom(reply);
+        const hash = named2.get(file);
+        if (hash && await hashAside(reply.bytes) !== hash) return refused("not-these-bytes");
+        return { is: "done", name: reply.name, type: reply.type, bytes: reply.bytes };
+      }),
+      async rename(file, name2) {
+        const no6 = barred();
+        if (no6) return no6;
+        const clean3 = cleanFileName(name2);
+        if (!isOwnFile(file) || name2 !== "" && !clean3) return refused("not-sound");
+        return done({ t: "own-name", id: line3.nextId(), file, name: clean3 });
+      },
+      async remove(file) {
+        const no6 = barred();
+        if (no6) return no6;
+        return isOwnFile(file) ? done({ t: "own-remove", id: line3.nextId(), file }) : refused("not-sound");
+      },
+      heard(reply) {
+        if (reply.t === "refused" && open3.has(reply.id)) {
+          if (reply.why === "open" || reply.why === "slow") {
+            open3.delete(reply.id);
+            if (stands?.id === reply.id) stands.end(noFrom(reply));
+            return false;
+          }
+          open3.clear();
+          if (reply.why === "declined") {
+            saidNo = true;
+            stands?.end(refused("not-allowed"));
+          } else stands?.nobody();
+          return false;
+        }
+        const w = "id" in reply && reply.id ? waiting3.get(reply.id) : void 0;
+        if (!w) return false;
+        if (reply.t === "own-saving") w.step(reply);
+        else w.answer(reply);
+        return true;
+      },
+      lost() {
+        stopLooking();
+        open3.clear();
+        dropAll();
+      },
+      lookForYes
+    };
+  }
+
   // packages/sdk/src/signer.ts
   var BAG_ADD_WAIT_MS = 2e4;
   var NONE2 = {
@@ -19436,6 +19822,9 @@ ${e.o.says}`;
     saveFile: () => Promise.resolve(null),
     filesAtOnce: false,
     saveFiles: () => Promise.resolve(null),
+    own: null,
+    useOwnFiles() {
+    },
     pickFile: () => Promise.resolve(null),
     tip: () => Promise.resolve(false),
     tipAnswer: () => Promise.resolve({ is: "declined" }),
@@ -19501,6 +19890,7 @@ ${e.o.says}`;
     const pending = /* @__PURE__ */ new Map();
     const kept3 = /* @__PURE__ */ new Map();
     const shownFor = /* @__PURE__ */ new Set();
+    let shownAt = null;
     const askAbout = (request, read6, ms = 8e3) => new Promise((done) => {
       const timer = setTimeout(() => {
         kept3.delete(request.id);
@@ -19627,8 +20017,35 @@ ${e.o.says}`;
     const tell2 = (message) => {
       tellSlow(false);
       tellOpen("");
-      frame2?.contentWindow?.postMessage(signerMessage(message), origin);
+      post(message);
     };
+    const post = (message) => frame2?.contentWindow?.postMessage(signerMessage(message), origin);
+    let ownSite = null;
+    let ownWanted = false;
+    const ownOffered = () => offers3?.includes("own-files") === true;
+    const wantOwn = () => {
+      if (ownSite === null || ownWanted || !ownOffered() || !(state === "locked" || guest === true)) return;
+      ownWanted = true;
+      post({ t: "want", id: `w${++n}`, more: ["own-files"] });
+    };
+    const ownFiles = createOwnFiles({
+      post,
+      nextId: () => `of${++n}`,
+      who: () => state === "unlocked" ? pubkey : null,
+      allowed: () => state === "unlocked" && more.includes("own-files"),
+      onChange: (fn) => (watchers10.add(fn), () => void watchers10.delete(fn)),
+      show(id2) {
+        post({ t: "want", id: id2, more: ["own-files"] });
+        const page = showPage(true);
+        if (!page) return null;
+        let gone = false;
+        page.whenGone(() => void (gone = true));
+        return { still: () => !gone && (!!page.shut || page.still()) };
+      },
+      busy: () => paymentFirst() ? refusedWords(PAYMENT_FIRST) : questionUp() ? QUESTION_FIRST : null,
+      look: () => post({ t: "state", id: `s${++n}` }),
+      site: () => ownSite ?? { name: "", saves: "" }
+    });
     const panelPage = () => {
       const asked2 = Date.now();
       let was = clientPanelOpen();
@@ -19684,6 +20101,15 @@ ${e.o.says}`;
       sayPaymentFirst = setTimeout(() => {
         for (const fn of [...wordsHeard]) fn(words2);
       }, 0);
+      return true;
+    };
+    const questionUp = () => {
+      const asked2 = shownAt && (kept3.has(shownAt.id) || pending.has(shownAt.id)) ? shownAt.page : [...put.values()].find((q2) => !q2.money && q2.at === "page" && q2.up?.still())?.up;
+      if (!asked2?.still()) return false;
+      try {
+        asked2.front();
+      } catch {
+      }
       return true;
     };
     const letPast = () => {
@@ -19807,11 +20233,14 @@ ${e.o.says}`;
       const reply = readSignerReply(e.data);
       if (!reply) return;
       heardSince2 = true;
+      if (ownFiles.heard(reply)) return;
       if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
       if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow");
       if (reply.t === "refused" && reply.why === "open") tellOpen(reply.words || PAYMENT_FIRST);
       if (reply.t === "ready") {
         letPast();
+        ownFiles.lost();
+        ownWanted = false;
         asking = false;
         if (state === "none") state = "locked";
         if (ownFamily && !familyAsked) {
@@ -19829,6 +20258,7 @@ ${e.o.says}`;
         answered = true;
         asking = false;
         if (!reply.unlocked || (reply.pubkey ?? null) !== pubkey) letPast();
+        const asThemselves = state === "unlocked" && guest !== true;
         state = reply.unlocked ? "unlocked" : "locked";
         pubkey = reply.unlocked ? reply.pubkey ?? null : null;
         name2 = reply.unlocked ? reply.name ?? null : null;
@@ -19846,6 +20276,8 @@ ${e.o.says}`;
         filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
         relayAsThem = reply.unlocked && reply.guest !== true && reply.supportsRelayPublish === true;
         agentsHere = reply.unlocked && reply.agents === true;
+        wantOwn();
+        if (ownWanted && !asThemselves && state === "unlocked" && guest !== true) ownFiles.lookForYes();
         if (confirming && !vr2.length && !(allowInVr && confirming.what === "allow")) confirming = null;
         const pressed = reply.id ? answering.get(reply.id) : void 0;
         if (pressed !== void 0) {
@@ -19952,8 +20384,9 @@ ${e.o.says}`;
           clearTimeout(asked2.timer);
           giveUp();
         };
-        if (!page) over();
-        else page.whenGone(() => void setTimeout(over, CLOSED_GRACE_MS));
+        if (!page) return over();
+        shownAt = { id: reply.id, page };
+        page.whenGone(() => void setTimeout(over, CLOSED_GRACE_MS));
         return;
       }
       shownFor.delete(reply.id);
@@ -20131,6 +20564,13 @@ ${e.o.says}`;
       },
       get filesAtOnce() {
         return filesAtOnce;
+      },
+      get own() {
+        return state !== "none" && frame2 && ownOffered() && guest !== true && !device ? ownFiles : null;
+      },
+      useOwnFiles(o = {}) {
+        ownSite = { name: cleanLine(o.name, 48), saves: cleanLine(o.saves, 48) };
+        wantOwn();
       },
       get panel() {
         return !test && clientSignsInAt() === real.origin;
@@ -20382,7 +20822,7 @@ ${e.o.says}`;
         return askAbout({ t: "open", id: `o${++n}`, event }, (reply) => reply.t === "opened" ? { slot: reply.slot, data: reply.data, at: reply.at } : null);
       },
       want(asked2) {
-        const wanted = cleanMore([...asked2]).filter((name3) => !offers3 || offers3.includes(name3));
+        const wanted = cleanMore([...asked2]).filter((name3) => offers3 ? offers3.includes(name3) : name3 !== "own-files");
         if (state === "none" || !frame2 || wanted.length === 0) return false;
         tell2({ t: "want", id: `w${++n}`, more: wanted });
         return true;
@@ -20510,6 +20950,7 @@ ${e.o.says}`;
       dispose() {
         endSignIn();
         disposed = true;
+        ownFiles.lost();
         for (const go2 of [...firstAnswer]) go2();
         clearTimeout(waiting3);
         removeEventListener("message", onMessage);
@@ -20565,6 +21006,7 @@ ${e.o.says}`;
   var hosts = /* @__PURE__ */ new WeakMap();
   function hostVrAside(controls2, host) {
     hosts.set(controlsOf(controls2), host);
+    sayWhetherInVr(() => host.presenting());
   }
   var VR_ASIDE_SAYS = {
     // BitLogin's sign-in, as a desk gets it, on this device: its panel over the world where the client draws one
@@ -20598,13 +21040,6 @@ ${e.o.says}`;
     }
     return false;
   };
-  function windowsShownInVr() {
-    try {
-      return globalThis.nswp?.can?.("windows") === true;
-    } catch {
-      return false;
-    }
-  }
   var OUTSIDE_END_LOOK_MS = 500;
   var backAfterOutsideEnd = (host, gone) => {
     let offered = false;
