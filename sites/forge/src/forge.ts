@@ -1027,6 +1027,7 @@ export class Forge {
   }
   private installPieces(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     const before=this.recipe();
+    this.planted=undefined;
     const redo=this.displayed.history.slice(this.strokes);
     this.displayed={...this.displayed,recipe,text:undefined,frame:undefined,work:undefined,history:recipe.edits.concat(redo)};
     this.requested=this.strokes;
@@ -1069,7 +1070,7 @@ export class Forge {
   /** Previews that are the finished ground of the stroke being finished: nothing throws them away any more. */
   private readonly finished = new Map<string, THREE.Mesh>();
   /** Pieces kept as they were drawn, still without lighter copies for a distance. */
-  /** The ground the plants stand on now. */
+  /** The ground the plants stand on now: from it a stroke knows which of them it can't have reached. Undefined while that isn't sure. */
   private planted: Recipe | undefined;
   private readonly heavy = new Set<string>();
   private lightening = false;
@@ -2413,6 +2414,7 @@ export class Forge {
     const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,{pick}=b;
     const of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks,chosen=pick&&was?canonical(of(was)[pick.index]):"";
     this.switching=true;
+    this.planted=undefined;
     try{
       if(this.playing&&this.playedOn===undefined)this.playedOn=this.root;
       if(moved){
@@ -2434,6 +2436,7 @@ export class Forge {
       // One that changes water goes the usual way (landing.ts).
       b.waterStays=true;
       try{b.refreshPlants(moved,!moved,moved?a.keys:undefined,false,cover,maps);}finally{b.waterStays=false;}
+      this.planted=r;
       if(moved)b.terrainRevision++;
       const history=branch?r.edits:before.history;
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,root:a.hash,revision:before.revision+1,saved:false};
