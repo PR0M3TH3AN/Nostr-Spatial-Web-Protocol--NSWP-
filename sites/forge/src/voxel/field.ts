@@ -965,7 +965,10 @@ export const chunksAround = (r: Recipe, s: Stroke): number => boxChunks(r,dirtyB
 /** Without those that only the rectangle around the stroke holds: seen from above, its brush never came near them. */
 function alongPath(r:Recipe,s:Stroke,all:ChunkKey[],span:number):ChunkKey[] {
   if(all.length<3 || s.pointsMm.length<2 || s.profile?.pitchMm)return all;
-  const reach=strokeReach(s)+HALO*r.grid.cellMm+1, columns=new Map<number,boolean>();
+  // A tunnel writes how far away it is into the samples around it. On a steep slope one of those can still be beside the ground,
+  // and tilt its light: a metre more, and what is left out is the same surface.
+  const beyond=s.profile || s.op==="smooth" || s.op==="erode" ? 0 : 1000;
+  const reach=strokeReach(s)+HALO*r.grid.cellMm+1+beyond, columns=new Map<number,boolean>();
   return all.filter(({cx,cz})=>{
     const key=cx*4096+cz;
     let near=columns.get(key);
