@@ -14,6 +14,7 @@
  * moves money or holds a key.
  */
 import { readReceipt, readThingForSale, SELLING_OPEN, type NostrEvent, type Receipt, type ReceiptIssuer, type ThingForSale } from "@nswp/core";
+import { certain, CHECKING_PAID, closedWord, NO_RECEIPT_YET, NOT_PAID, paymentClosed } from "./pay-answer.js";
 import type { BuyAnswer } from "./signer.js";
 
 /**
@@ -43,11 +44,17 @@ export const LOOK_AGAIN_MS: readonly number[] = [4_000, 10_000, 20_000, 40_000, 
 /** For anything but a certain answer: true whether or not they paid, and it says how to find out. */
 const UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
 
+type Closed = "checking" | "unknown" | "looked";
+
 export type SaleAnswer =
   | { readonly is: "free" }
   | { readonly is: "not-known"; readonly thing: ThingForSale }
-  /** `unfinished`: they paid toward it this visit, and no receipt has come yet. */
-  | { readonly is: "for-sale"; readonly thing: ThingForSale; readonly unfinished?: true }
+  /**
+   * `unfinished`: they paid toward it this visit, and no receipt has come yet. `closed`: its page was closed with nothing
+   * said. "checking" while their sign-in address may still say how it ended; "unknown" until it has been looked for,
+   * which is what the next `buy` does; and then "looked".
+   */
+  | { readonly is: "for-sale"; readonly thing: ThingForSale; readonly unfinished?: true; readonly closed?: Closed }
   | { readonly is: "yours"; readonly thing: ThingForSale; readonly until: number | null; readonly receipt: NostrEvent; readonly proof: string | null };
 
 export interface SellingOptions {
@@ -73,8 +80,12 @@ export interface SellingOptions {
 export interface Selling {
   /** What a thing is to this visitor now. Asks their sign-in address once, the first time, where it can. */
   answer(thing: string): SaleAnswer;
-  /** Buy it, on the sign-in address's own panel. Says what happened, in words for them. */
-  buy(thing: string): Promise<Buying>;
+  /**
+   * Buy it, on the sign-in address's own panel. Says what happened, in words for them. Where its page was closed with
+   * nothing said (`closed: "unknown"`), this only looks for the receipt: no question is put to them, and nothing is paid.
+   * `meanwhile` is told what to say before it is over: that it is being checked whether anything was paid.
+   */
+  buy(thing: string, meanwhile?: (words: string) => void): Promise<Buying>;
   /** Told whenever an answer changes. */
   onChange(fn: () => void): () => void;
   /**
@@ -107,6 +118,8 @@ export function createSelling(o: SellingOptions): Selling {
   const asking = new Set<string>();
   /** Paid toward, with no receipt yet, per key: the looking under way for each, so that a newer one ends the older. */
   const unfinished = new Map<string, object>();
+  /** Its page was closed with nothing said, per key (`SaleAnswer.closed`). */
+  const unsure = new Map<string, Closed>();
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const fn of [...listeners]) {
@@ -168,7 +181,49 @@ export function createSelling(o: SellingOptions): Selling {
   const keep = (k: string, got: { event: NostrEvent; proof?: string | null }): void => {
     answered.set(k, { event: got.event, proof: got.proof ?? null });
     unfinished.delete(k);
+    unsure.delete(k);
     changed();
+  };
+  /** At their press: whether it is theirs after all. */
+  const lookNow = async (thing: string, k: string, name: string): Promise<Buying> => {
+    const got = (await o.signer()?.have(thing).catch(() => null)) ?? null;
+    const theirs = key(thing) === k ? got : null;
+    if (theirs && check(thing, theirs.event)) keep(k, theirs);
+    if (check(thing, answered.get(k)?.event ?? null)) return { ok: true, said: `${name} is yours, in every world.` };
+    if (unsure.has(k)) unsure.set(k, "looked");
+    changed();
+    return { ok: false, said: NO_RECEIPT_YET };
+  };
+  /** Its page was closed with nothing said: looked for by itself a few times, and an answer that comes after all counts. */
+  const afterClosed = (thing: string, k: string, name: string, later: Promise<BuyAnswer>): Promise<string | null> => {
+    unsure.set(k, "unknown");
+    return new Promise((say) => {
+      // Nothing found, and no word that they paid: they may only have closed it, so nothing is said minutes later.
+      void lookAgain(thing, k, name).then((words) => {
+        if (!words || !unsure.has(k)) return say(words);
+        unsure.set(k, "looked");
+        changed();
+        say(null);
+      });
+      const mine = unfinished.get(k);
+      void later.then((a) => {
+        // Another purchase of it since, a receipt already, or another account: nothing left to say here.
+        if (unfinished.get(k) !== mine || key(thing) !== k) return;
+        if (a.is === "bought" && check(thing, a.event)) {
+          keep(k, a);
+          say(`${name} is yours, in every world.`);
+        } else if (a.is === "bought" || a.is === "unconfirmed") {
+          // Paid, by their sign-in address's own word: the looking goes on, and says how it ended.
+          unsure.delete(k);
+          changed();
+        } else if (a.is === "declined") {
+          unfinished.delete(k);
+          unsure.delete(k);
+          changed();
+          say(NOT_PAID);
+        }
+      });
+    });
   };
   return {
     answer(thing) {
@@ -181,20 +236,56 @@ export function createSelling(o: SellingOptions): Selling {
       }
       const got = answered.get(k) ?? null;
       const held = check(thing, got?.event ?? null);
-      return held && got ? { is: "yours", thing: sale, until: held.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...(unfinished.has(k) ? { unfinished: true as const } : {}) };
+      return held && got ? { is: "yours", thing: sale, until: held.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...(unfinished.has(k) ? { unfinished: true as const } : {}), ...(unsure.has(k) ? { closed: unsure.get(k)! } : {}) };
     },
     own(thing) {
       const a = this.answer(thing);
       if (a.is === "free") return null;
       return { proof: a.is === "yours" ? a.proof : null };
     },
-    async buy(thing) {
+    async buy(thing, meanwhile) {
       const sale = forSale(thing);
       if (!sale) return { ok: false, said: "That isn't for sale." };
       const signer = o.signer();
       if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
       const k = key(thing);
-      const answer = await buyFrom(signer, thing).catch((): BuyAnswer => ({ is: "unanswered" }));
+      if (unsure.get(k) === "checking") return { ok: false, said: CHECKING_PAID };
+      if (unsure.get(k) === "unknown") return lookNow(thing, k, sale.name);
+      let answer = await buyFrom(signer, thing).catch((): BuyAnswer => ({ is: "unanswered" }));
+      const later = answer.is === "unanswered" ? answer.later : undefined;
+      if (later) {
+        unsure.set(k, "checking");
+        changed();
+        meanwhile?.(CHECKING_PAID);
+        let heard: BuyAnswer | null = null;
+        void later.then((a) => (heard = a), () => {});
+        answer = (await closedWord(later)) ?? answer;
+        if (answer.is === "unanswered" && key(thing) === k) {
+          // No word of it: whether they hold it already, before saying that nobody knows. Still "checking" meanwhile, so
+          // that nothing offers it again; a word that comes while it is looked for counts too.
+          const got = (await signer.have(thing).catch(() => null)) ?? null;
+          if (key(thing) === k && got && check(thing, got.event)) {
+            keep(k, got);
+            return { ok: true, said: `${sale.name} is yours, in every world.` };
+          }
+          answer = certain(heard as BuyAnswer | null) ?? answer;
+        }
+        if (answer.is === "declined") {
+          unsure.delete(k);
+          changed();
+          return { ok: false, said: NOT_PAID };
+        }
+        if (key(thing) !== k) {
+          // Another account now: whoever comes back to this one is told that it isn't known, and may look.
+          unsure.set(k, "unknown");
+          changed();
+          return { ok: false, said: UNSURE };
+        }
+        if (answer.is === "unanswered") return { ok: false, said: paymentClosed(sale.sats), later: afterClosed(thing, k, sale.name, later) };
+        // Known now: what follows says which, and draws it.
+        unsure.delete(k);
+        if (answer.is === "refused") changed();
+      }
       if (answer.is === "bought" && check(thing, answer.event)) {
         keep(k, answer);
         return { ok: true, said: `${sale.name} is yours, in every world.` };
