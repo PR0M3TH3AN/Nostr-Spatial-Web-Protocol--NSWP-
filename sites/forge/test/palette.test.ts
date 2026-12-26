@@ -1,0 +1,73 @@
+import {it,expect} from "vitest";
+import {Group,Scene,Vector3} from "three";
+import {Blockout,groundMaterial} from "../src/blockout.js";
+import {Crags} from "../src/crags.js";
+import {normalize} from "../src/voxel/recipe.js";
+import {studio,stoneTypes,type Plant,type Mark} from "../src/voxel/studio.js";
+
+const dab:Mark={kind:"outcrop",points:[[0,0,500]],radius:3000,formation:{stone:"granite",seed:5,density:75,rise:100}};
+it("keeps legacy worlds compatible and checks new landscape data",()=>{
+  const save=(s:Partial<ReturnType<typeof studio>>)=>normalize({seed:8,studio:{...studio(),...s}});
+  expect(save({plants:[{kind:"treeA",x:0,z:0}]}).format).toBe(25);
+  expect(()=>normalize({seed:8,format:26})).toThrow(/format 26/);
+  const rocks=save({marks:[dab]});
+  expect(rocks.format).toBe(27);
+  expect(normalize(JSON.parse(JSON.stringify(rocks)))).toEqual(rocks);
+  expect(()=>save({marks:[{...dab,formation:undefined}]})).toThrow();
+});
+it("seats each outcrop deterministically, conforms after terrain edits and keeps a bounded shared mesh",()=>{
+  const crags=new Crags(new Group()),shapes=new Set<string>();
+  for(const stone of stoneTypes){
+    const mark={...dab,formation:{...dab.formation!,stone}};
+    const build=(y:number)=>crags.prepare([mark],undefined,()=>y);
+    const a=build(300),b=build(800);
+    expect(a.pieces.length).toBeGreaterThan(1);
+    expect(a.full.length/3).toBeLessThanOrEqual(9792);
+    expect(a.geometry!.attributes.position.array.every(Number.isFinite)).toBe(true);
+    expect(a.pieces[0].stone).toEqual(b.pieces[0].stone);
+    expect(b.pieces[0].box.max.y-a.pieces[0].box.max.y).toBeCloseTo(.5);
+    shapes.add(JSON.stringify(a.pieces[0].box));
+    a.geometry!.dispose();b.geometry!.dispose();
+  }
+  expect(shapes.size).toBe(stoneTypes.length);
+});
+it("paints rock geometry on dry terrain and can undo it without adding a sea",()=>{
+  const root=new Group(),editor=new Blockout(new Scene(),root,groundMaterial());
+  editor.soil=editor.bed=()=>4000;
+  editor.tool="land";editor.layer="outcrop";
+  const before=editor.state;
+  editor.begin(new Vector3(0,4,0));
+  editor.move(new Vector3(4,4,2));
+  editor.apply(editor.finishDrag());
+  editor.refreshPlants(false,true);
+  expect(editor.state.marks?.[0].formation).toEqual(editor.formation);
+  expect(editor.state.sea).toBeUndefined();
+  expect(root.getObjectByName("forge-crags")?.visible).toBe(true);
+  editor.tool="land";
+  editor.layer="river";
+  editor.riverMode="rock";
+  const hit=editor.water.crags.pick;
+  editor.water.crags.pick=()=>({mark:0,id:0,x:0,z:0,scale:100});
+  expect(editor.begin(new Vector3(0,4,0))).toBe(false);
+  expect(editor.pickedRock).toBeUndefined();
+  editor.water.crags.pick=hit;
+  editor.apply(before);
+  editor.refreshPlants(false,true);
+  expect(!!root.getObjectByName("forge-crags")?.visible).toBe(false);
+});
+it("makes a styled river without shifting the waterline or replacing hand-picked rocks",()=>{
+  const editor=new Blockout(new Scene(),new Group(),groundMaterial());
+  editor.soil=editor.bed=()=>4000;
+  editor.tool="land";editor.layer="river";editor.fallsRocks=100;
+  editor.begin(new Vector3(0,8,0));
+  editor.move(new Vector3(3,4,2));
+  editor.apply(editor.finishDrag());
+  const before=editor.state.marks![0];
+  editor.fallsStone="granite";
+  const after=editor.updateRiver();
+  expect(after.marks![0]).toEqual({...before,falls:{...before.falls,stone:"granite"}});
+  expect(normalize({seed:8,studio:after}).format).toBe(27);
+  editor.apply(after);
+  editor.fallsStone=undefined;
+  expect(editor.updateRiver().marks![0]).toEqual(before);
+});

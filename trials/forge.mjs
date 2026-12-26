@@ -3535,6 +3535,17 @@ async function worldTrials() {
     }
     check("Intermediate view uses a reduced solid",middle,await drawn());
     check("Distant view uses generated cards",await h.until(async()=>(await drawn()).some(([level,,n])=>!level&&n===2),9000),await drawn());
+    await dock.locator('[data-tool="Paint"]').click({timeout:5000});
+    const choose=async id=>{await prop.locator('[data-id="fg-'+id+'"]').click({timeout:5000});await frames(4);};
+    await choose("land-outcrop");
+    await choose("outcrop-style");
+    await page.mouse.click(542,360);
+    await frames(10);
+    check("Paint adds a shaped outcrop",!!(await recipe()).studio.marks.at(-1)?.formation);
+    await dock.locator('[data-tool="Water"]').click({timeout:5000});
+    await choose("land-river");
+    await choose("water-rock-style");
+    check("River material is editable",!(await prop.locator('[data-id="fg-water-rock-style"]').innerText()).includes("mixed"));
     check("Tree Gen WebGL clean",!h.errors.length,h.errors.slice(0,3));
     await ctx.close();
     return;

@@ -120,12 +120,16 @@ function scenery(v: Backdrop): Backdrop {
 }
 
 // Points are X,Z,Y. The last coordinate is a water level or paint contact in mm.
-export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink","road","unroad","region"] as const;
+export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink","road","unroad","region","outcrop"] as const;
 export type Layer = typeof layers[number];
 // Relative density of oak, pine, fern and grass. Missing means the original edge/shade ecology.
 export type ForestMix = [number, number, number, number];
 export type RockEdit = {id:number;x?:number;z?:number;scale?:number;hide?:true};
+export const stoneTypes=["granite","slate","basalt","sandstone","rounded"] as const;
+export type StoneType=typeof stoneTypes[number];
+export type Formation={stone:StoneType;rise:number;density:number;seed:number};
 export type Falls = {
+  stone?:StoneType;
   layer?:true; style?:"silk"|"torrent"|"braid"; rocks?:number; seed?:number; rate?:number;
   edits?:RockEdit[];
 };
@@ -133,6 +137,7 @@ function readFalls(m:Mark,half:number):Falls|undefined {
   const f=m.falls;
   if(f===undefined)return;
   if(!f || typeof f!=="object" || Array.isArray(f) || m.kind!=="river" ||
+    (f.stone!==undefined&&!stoneTypes.includes(f.stone)) ||
     (f.layer!==undefined && (f.layer!==true || m.points.length<2)) ||
     (f.style!==undefined && !["silk","torrent","braid"].includes(f.style)))
     throw Error("Invalid waterfall settings.");
@@ -147,12 +152,13 @@ function readFalls(m:Mark,half:number):Falls|undefined {
     return {id,...(e.x===undefined?{}:{x:n(e.x,-half,half),z:n(e.z!,-half,half)}),
       ...(e.scale===undefined?{}:{scale:n(e.scale,25,300)})};
   }).sort((a,b)=>a.id-b.id);
-  return {...(f.layer?{layer:true}:{}),style:f.style??"braid",rocks:n(f.rocks??0,0,100),
+  return {...(f.stone?{stone:f.stone}:{}),...(f.layer?{layer:true}:{}),style:f.style??"braid",rocks:n(f.rocks??0,0,100),
     seed:n(f.seed??1,0,65535),rate:n(f.rate??100,10,250),...(edits?.length?{edits}:{})};
 }
 
 // Terrain edit ID at which this watercourse was drawn. Absent on older maps.
 export type Mark = {
+  formation?:Formation;
   /** Generated channel freeboard in mm when the route differs from its seed. */
   followBank?:number;
   /** A river that opens where it meets a lake or the sea (format 17). One without it keeps the width it was painted with. */
@@ -182,9 +188,16 @@ function marks(input:Mark[]|undefined,half:number){
     const radius=n(m.radius,250,1_000_000);
     const points=m.points.map((p):[number,number,number]=>{
       if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
-      const widePaint=m.facing!==undefined && half>=160000;
+      const widePaint=(m.facing!==undefined||m.kind==="outcrop") && half>=160000;
       return [n(p[0],-half,half),n(p[1],-half,half),widePaint?n(p[2],-128000,384000):n(p[2],-8000,24000)];
     });
+    if(m.kind==="outcrop" || m.formation!==undefined){
+      const a=m.formation;
+      if(m.kind!=="outcrop" || !a || !stoneTypes.includes(a.stone) || m.facing!==undefined || m.road!==undefined || m.enclosed!==undefined || m.set!==undefined ||
+        m.natural!==undefined || m.after!==undefined || m.followBank!==undefined || m.softness!==undefined || m.depth!==undefined)
+        throw Error("Invalid outcrop.");
+      return {kind:m.kind,radius,points,formation:{stone:a.stone,rise:n(a.rise,20,800),density:n(a.density,1,100),seed:n(a.seed,0,65535)}};
+    }
     if(m.enclosed!==undefined){
       const last=points.at(-1)!;
       if(m.enclosed!==true||m.kind!=="pond"||!m.natural||points.length<4||last[0]!==points[0][0]||last[1]!==points[0][1])

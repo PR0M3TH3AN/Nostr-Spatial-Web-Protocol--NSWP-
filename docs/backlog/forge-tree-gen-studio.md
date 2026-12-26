@@ -6,6 +6,15 @@ Asked by the owner on 26 December 2026, of a Codex session on the branch `codex/
 
 Tree Gen Studio is under the MIT license, so its code may be used with its notice kept.
 
+## Delivery and acceptance
+
+- [x] Release the format 25 reader and both Fern Falls comparison labels.
+- [ ] Compare both runs on Quest 3S from the same view at 72 fps.
+- [x] Preview outcrops and styled river stones.
+- [ ] Integrate the packed-size reader and check round trips before releasing writers.
+- [ ] Check terrain stroke timing, real wrist interaction and frame times on Quest 3S.
+- [ ] Extend scene drag handles to all supported selections, with cancel and ground snap.
+
 ## What else is moving in Forge meanwhile
 
 The branch starts from today's main. These pieces are on their way into main and touch the same files. Join main again before asking for a merge.

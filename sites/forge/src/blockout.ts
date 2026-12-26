@@ -229,6 +229,8 @@ export class Blockout {
   riverMode:"channel"|"layer"|"rock"="channel";
   ribbonRadius=500;
   fallsStyle:"silk"|"torrent"|"braid"="braid";
+  formation:import("./voxel/studio.js").Formation={stone:"granite",rise:110,density:50,seed:1};
+  fallsStone?:import("./voxel/studio.js").StoneType;
   fallsRocks=65;
   fallsRate=100;
   fallsSeed=1;
@@ -244,6 +246,7 @@ export class Blockout {
     const mark=this.state.marks?.[this.lastRiver];
     if(!mark?.falls || this.riverMode==="rock")return;
     const f=mark.falls;
+    this.fallsStone=f.stone;
     this.fallsStyle=f.style??"braid";
     this.fallsRate=f.rate??100;
     this.fallsRocks=f.rocks??0;
@@ -252,7 +255,7 @@ export class Blockout {
   }
   private flowOptions(){
     return {...(this.riverMode==="layer"?{layer:true as const}:{}),style:this.fallsStyle,
-      rocks:this.fallsRocks,seed:this.fallsSeed,rate:this.fallsRate};
+      ...(this.fallsStone?{stone:this.fallsStone}:{}),rocks:this.fallsRocks,seed:this.fallsSeed,rate:this.fallsRate};
   }
   removeLayer(){
     const index=this.lastRiver;
@@ -265,6 +268,7 @@ export class Blockout {
     const s=structuredClone(this.state), mark=s.marks?.[this.lastRiver];
     if(!mark)return this.state;
     if(this.riverMode==="layer")mark.radius=this.ribbonRadius;
+    if(mark.falls)delete mark.falls.stone;
     mark.falls={...mark.falls,...this.flowOptions()};
     this.pickedRock=undefined;
     return layout(s,this.halfExtent,this.maxHeightM>24);
@@ -372,7 +376,7 @@ export class Blockout {
     const x=Math.round(at.x*1000)||0,z=Math.round(at.z*1000)||0;
     const prev=pts.at(-1);
     if(Math.abs(x)>this.halfExtent||Math.abs(z)>this.halfExtent)return;
-    const tall=m.facing && this.maxHeightM>24;
+    const tall=(m.facing||m.kind==="outcrop") && this.maxHeightM>24;
     const y=Math.max(tall?-128000:-8000,Math.min(tall?384000:24000,Math.round(at.y*1000)))||0;
     if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing||m.falls?.layer?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
     if(pts.length>=96&&(this.roadActive||m.enclosed)){
@@ -384,7 +388,7 @@ export class Blockout {
       pts.splice(0,pts.length,...reduced);
     }
     if(pts.length>=96){this.traceError="Use a shorter stroke.";return;}
-    let h=0;
+    let h=m.kind==="outcrop"?y:0;
     if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
     if(m.kind==="pond"||m.kind==="river"){
       // A ribbon sits over the visible water or stone. It never excavates.
@@ -439,10 +443,10 @@ export class Blockout {
     this.surfacePaint=!!s.marks?.some(m=>m.facing);
     // A dragged boulder or a decorative stream doesn't change planting,
     // the coastal distance field or the mesh for the underlying lake.
-    const detailsKey=JSON.stringify(s.marks?.map(m=>m.kind==="river"?m:null)??[]);
+    const detailsKey=JSON.stringify(s.marks?.map(m=>m.kind==="river"||m.kind==="outcrop"?m:null)??[]);
     this.detailsDirty ||= this.detailsKey!==detailsKey;
     this.detailsKey=detailsKey;
-    const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
+    const marks=s.marks?.filter(m=>m.kind!=="outcrop" && !m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
       {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
     const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,...waysKey(s)]);
     if(this.marksKey===key)return;
@@ -1617,7 +1621,9 @@ export class Blockout {
   }
   begin(at: THREE.Vector3) {
     if(this.rockMode){
-      const rock=this.pickedRock=this.water.crags.pick(at);
+      const hit=this.water.crags.pick(at);
+      // Painted outcrops share the river mesh, but edits address river recipes only.
+      const rock=this.pickedRock=hit && this.waterMarks[hit.mark]?.falls ? hit : undefined;
       this.pick=null;
       this.highlight();
       if(!rock)return false;
@@ -1666,6 +1672,7 @@ export class Blockout {
       this.samples=[];this.heights=[];
       this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestSow?{sow:structuredClone(this.forestSow)}:{real:true as const,...(this.forestMix?{mix:[...this.forestMix]}:{})})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
       if(this.layer==="pond"&&this.enclosePond)this.draftMark.enclosed=true;
+      if(this.layer==="outcrop")this.draftMark.formation={...this.formation};
       if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
         this.draftMark.facing=[];

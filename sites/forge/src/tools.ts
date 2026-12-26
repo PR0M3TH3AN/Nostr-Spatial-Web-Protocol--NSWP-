@@ -1,3 +1,4 @@
+import {stoneTypes} from "./voxel/studio.js";
 import {treeTools} from "./tree-tools.js";
 import {isSlot} from "./tree-slots.js";
 import { AgentGuest } from "./agent-guest.js";
@@ -917,6 +918,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     });
   environment.slider("fg-water-speed","Flow speed",()=>!drawingRiver(),
     ()=>b.fallsRate,async n=>{b.fallsRate=n;},250,10);
+  add({id:"fg-water-rock-style",label:()=>"River stone · "+(b.fallsStone??"mixed"),hidden:()=>!drawingRiver(),
+    act(){b.fallsStone=stoneTypes[b.fallsStone?stoneTypes.indexOf(b.fallsStone)+1:0];c.add();}});
   environment.slider("fg-water-rocks","Rock density",()=>!drawingRiver(),
     ()=>b.fallsRocks,async n=>{b.fallsRocks=n;});
   add({
@@ -951,6 +954,16 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     ()=>b.waterDepth,async n=>{b.waterDepth=n;c.add();},3000,100,n=>n+" mm");
   for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land"||b.roadActive||river()&&b.riverMode==="rock",
     label:()=>(sign>0?"Widen":"Narrow")+" · "+metres(b.radius)+" radius",act:()=>f.resize(sign*.25)});
+  land("outcrop","Paint outcrops");
+  const noStone=()=>b.tool!=="land"||b.layer!=="outcrop";
+  add({id:"fg-outcrop-style",label:()=>"Stone · "+b.formation.stone,hidden:noStone,
+    act(){b.formation.stone=stoneTypes[(stoneTypes.indexOf(b.formation.stone)+1)%stoneTypes.length];c.add();}});
+  for(const [key,label,min,max] of [["rise","Height",20,800],["density","Density",1,100]] as const)
+    environment.slider("fg-outcrop-"+key,label,noStone,()=>b.formation[key],n=>{b.formation[key]=n;c.add();},max,min,n=>n+"%");
+  add({id:"fg-outcrop-seed",label:()=>"Shuffle · "+b.formation.seed,hidden:noStone,
+    act(){b.formation.seed=(b.formation.seed+1)%65536;c.add();}});
+  add({id:"fg-outcrop-apply",label:"Update last outcrop",hidden:()=>noStone()||!b.state.marks?.some(m=>m.formation),
+    act:()=>change(s=>{s.marks!.filter(m=>m.formation).at(-1)!.formation={...b.formation};})});
   land("forest","Plant forest");
   land("grow","Grow plants");land("shrink","Shrink plants");land("clear","Clear planting");
   for(const sectionName of ["nature","terrain"]){

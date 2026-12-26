@@ -25,6 +25,13 @@ The normal build includes the reader. Only the preview build enables the new Pla
 4. Cycle **Adjust** for shape, trunk, bark, branches, leaves, leaf shape and flower or fruit settings. For a tree, choose **Custom limb**, select A, B or C and raise Length above zero. Set the attachment height, direction, rise, arch, thickness and shoots. Length zero hides the limb. Species use different growth rules. For instance, a ground-cover card has no editable trunk. **Exact rotation and size** turns off the placement jitter. The paint scale and any explicit scale on a root still apply.
 5. In **Forest**, choose **Woodland mixes** for oak and bluebells, mountain pines, a stream bank or Fern Falls. Starters use existing matching designs and fill free slots. Or choose **Mix Tree Gen designs** for a custom mix. Canopy and cover are weighted separately. Set spacing, seed, variation, fringe and brush size, then drag. **Painted mix** cycles backward through saved strokes. **Load painted mix** copies a recipe for reuse. **Update painted mix** changes the chosen stroke, keeping its excluded roots.
 
+## Landscape preview
+
+Use local copies only. This review branch supports experimental formats 27. It cannot read packed-size format 26 yet. Live Forge supports up to 25.
+
+- **Water → River → River stone** chooses mixed, granite, slate, basalt, sandstone or rounded rocks.
+- **Paint → Paint outcrops** draws formations on land. Set relative height, density and seed and use **Update last outcrop** to reshape the last stroke. Formations follow the ground and share a bounded mesh with river stones. They do not change terrain elevation.
+
 ## Fern Falls
 
 Open [the editable world](examples/fern-falls.json) with `?recipe=/examples/fern-falls.json` on a local preview. Choose **Explore** at the waterfall. Back in **Edit**, pick a planted tree to change one specimen or reuse the [eight-design mix](examples/fern-falls.wood.json) on another map. It combines Douglas fir, western hemlock, vine maple and western redcedar with two ferns, salal and lupines. An imported mix reuses matching designs and needs enough free slots for the rest.
