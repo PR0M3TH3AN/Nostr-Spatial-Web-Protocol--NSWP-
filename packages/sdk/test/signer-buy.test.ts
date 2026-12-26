@@ -217,6 +217,23 @@ describe("buying a listing, and asking what is held", () => {
     expect(await silent).toBeNull();
   });
 
+  it("takes the kept receipts off the device as they sign out or somebody else signs in, not as a page starts locked", () => {
+    const held = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v), removeItem: (k: string) => void held.delete(k) });
+    const put = () => void held.set("nswp:receipts", JSON.stringify({ me, things: [[LISTING, receipt(), null]] }));
+    put();
+    say({ t: "state", unlocked: true, pubkey: me, name: "Test Person" });
+    expect(held.has("nswp:receipts")).toBe(true);
+    say({ t: "state", unlocked: false });
+    expect(held.has("nswp:receipts")).toBe(false);
+    // Locked from the start says nothing of who was here: they stay for them, and are read for nobody else.
+    put();
+    say({ t: "state", unlocked: false });
+    expect(held.has("nswp:receipts")).toBe(true);
+    say({ t: "state", unlocked: true, pubkey: getPublicKey(key(9)), name: "The next person" });
+    expect(held.has("nswp:receipts")).toBe(false);
+  });
+
   it("asks for nothing that isn't a listing, or while nobody is signed in here", async () => {
     // A thing's own coordinate is a listing when a platform sells it (a hat's 37303, a world's 37300); one of no
     // addressable kind (1, 20000) never is.
