@@ -248,6 +248,8 @@ export class Cloud {
   }
   /** So long BitRelay may take at the end of a save. */
   patience = 4000;
+  /** So long a second relay may take to say that it has the last records (ms). */
+  lateYes = 2000;
   /** The page knows that BitRelay is full, from a save before. */
   private isFull = false;
   /** What BitRelay took of this save. */
@@ -1123,7 +1125,11 @@ export class Cloud {
     await this.settled();
     // Sent on an earlier visit: then nobody here heard who took it, and it is looked at like one that is missing.
     const made: Piece[] = listOnly ? await this.piecesOf(event).catch(() => []) : parted.flatMap((id) => (id && this.took.has(id) ? [[id, this.took.get(id)!.address] as Piece] : []));
-    this.thin = [...made, ...(tipId ? [[tipId, address] as Piece] : [])].filter(([id]) => !inTwoPlaces(this.took.get(id)?.at ?? []));
+    const thin = () => [...made, ...(tipId ? [[tipId, address] as Piece] : [])].filter(([id]) => !inTwoPlaces(this.took.get(id)?.at ?? []));
+    // The second yes often comes a moment after the first: nobody has to read of it.
+    for (let n = 0; n < 10 && !listOnly && thin().length && this.lateYes; n++) await new Promise((done) => setTimeout(done, this.lateYes / 10));
+    this.check();
+    this.thin = thin();
     // Older ones go by themselves once the owner has agreed, a few at a time: it takes a signature. Only now that the new one is there.
     const going = this.older?.agreed ? mayGo(confirmed.filter((r) => r.world === world), this.older, new Set([...this.open(), ...ours].filter((r): r is string => !!r))) : [];
     if (going.length >= 3) await this.letGo(going.filter((r) => confirmed.filter((o) => o.event === r.event).length === 1)).catch(() => {});

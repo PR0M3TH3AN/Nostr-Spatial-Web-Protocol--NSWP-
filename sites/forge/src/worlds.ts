@@ -593,7 +593,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function hearLater(row: Entry, cloud: Cloud, times = 60) {
     const owner = who;
     setTimeout(() => {
-      if (owner !== who || !times) return;
+      // A newer save of this world has its own word by now: this one says nothing any more.
+      if (owner !== who || !times || !readLacking(near.getItem(lackingAt())).some(([world, root]) => world === row.world && root === row.root)) return;
       if (cloud.bitrelay === "later") return hearLater(row, cloud, times - 1);
       heardLacking(row, cloud.bitrelay);
       c.add();

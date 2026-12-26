@@ -341,6 +341,36 @@ test("BitRelay is still taking it in: said, and gone by itself once it has it", 
   expect(await page.until(() => /^Saved at /.test(page.f.keeping.said().more), 20_000)).toBe(true);
 }, 90_000);
 
+test("two saves of one world: what comes of the older one doesn't take away what the newer one says", async () => {
+  const page = await ready(), lacking = () => JSON.parse(small.raw.get(prefix + "lacking") ?? "[]") as [string, string, string][];
+  let has = false, full = false, came = 0;
+  Object.assign(signer, { canRelayPublish: true, relayPublish: async () => {
+    if (full) return { ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full: 10 MB kept." };
+    while (!has) await new Promise((r) => setTimeout(r, 50));
+    came++;
+    return { ok: true };
+  } });
+  account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => lacking()[0]?.[2] === "later", 30_000)).toBe(true);
+  const first = lacking()[0]!;
+  // The next one finds the room full, while the first is still on its way.
+  full = true;
+  await page.draw(strokes(2));
+  await page.press("fg-save");
+  expect(await page.until(() => lacking()[0]?.[2] === "full", 30_000)).toBe(true);
+  const [world, root] = lacking()[0]!, words = "Your BitRelay storage is full. Only public relays have this version.";
+  expect(await page.until(() => page.f.keeping.said().more === words, 10_000)).toBe(true);
+  expect([world === first[0], root === first[1]]).toEqual([true, false]);
+  has = true;
+  expect(await page.until(() => came > 0, 10_000)).toBe(true);
+  // Longer than the first one waits between two looks.
+  await new Promise((r) => setTimeout(r, 6500));
+  expect(lacking()).toEqual([[world, root, "full"]]);
+  expect(page.f.keeping.said().more).toBe(words);
+}, 90_000);
+
 test("Save pressed while the list is still being read goes ahead right after", async () => {
   const page = await open(empty);
   await page.draw(strokes(1));
