@@ -230,9 +230,14 @@ try {
   await joined(dan);
   await pressFollow(dan, session);
   check("E: Dan's press opened the window", dan.popups.length === 1, dan.popups.length);
+  // A window counts as closed once the world has seen it open, at its looks every 0.4 s, and never in its first second
+  // (packages/sdk/src/window-gone.ts). Waited for on the world's own clock: a slow machine is late with both.
+  const worldWaits = (ms) => dan.ev((n) => new Promise((done) => setTimeout(done, n)), ms);
+  await worldWaits(1300);
   await closeWindows(dan);
-  // The kit sees the window gone within half a second, and gives the signer three more to say that they are signed in.
-  await dan.page.waitForTimeout(6000);
+  // Then it is seen gone within half a second, and the signer has three more to say that they are signed in.
+  await worldWaits(900);
+  await worldWaits(3500);
   await dan.signIn(["follows"]);
   await dan.page.waitForTimeout(6000);
   check("E: the window closed without a yes, signing in later follows nobody", !dan.heard.includes("follow") && followsOf("Dan").join() === FRIEND, { heard: dan.heard, follows: followsOf("Dan"), said: dan.said });
