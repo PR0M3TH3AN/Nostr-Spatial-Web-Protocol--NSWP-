@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen
+  again as soon as they are in sight, so Follow, pressed signed out, is seen to have become Unfollow. And "The room sees you as Ada now." no longer covers what came of that press.
 - **A row says itself how it stands** (`packages/sdk/src/ui/row-now.ts`, `row-here.ts`). The row somebody pressed shows that BitLogin is asking (with "Show
   it"), that it is being done, that it is done, that it didn't work ("Try again") or that nobody knows yet ("Look again"), in its own
   place, flat and in a headset. Following, tips, the Bag and a paid door do it. A window the browser held back is offered again on the row as "Open BitLogin". BitLogin's
