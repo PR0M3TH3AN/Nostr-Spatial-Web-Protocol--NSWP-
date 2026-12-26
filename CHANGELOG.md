@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A save into a site's own folder tells a no from no answer** (`signer.own`). Where the question's window goes before anybody answered, the site hears `unanswered`
+  and the next press on Save asks again; after the visitor's own no it doesn't ask again by itself (`packages/sdk/src/own-files.ts`, `protocol/10-identity.md`).
 - **A site can keep its large saves in a folder of its own among its visitor's files, once their sign-in offers it** (`signer.own`, `signer.useOwnFiles`;
   `packages/sdk/src/own-files.ts`, `protocol/10-identity.md`). Allowed once, it then saves with no question at each save. A version may build on earlier
   files, and one that would pass over a newer version from another device isn't saved: the site is told, and asks. Nothing changes until a sign-in address offers it.

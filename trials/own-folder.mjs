@@ -7,13 +7,15 @@
 // Made up: the relays, the file server, a page at the Forge's address with the kit's signer and some buttons, and
 // throwaway accounts made at the local copy's pages.
 //
-//   desk   signed in first and asked later: a no, then Save itself asks; versions, an older one, a full server; taken back
+//   desk   signed in first and asked at Save: a no, a window closed, then a yes; versions, an older one, a full server; taken back
 //   phone  asked with the sign-in, and allowed by the phone's one Allow; then two devices from one version
 //   vr     in VR no window opens: the way is said, and once it is allowed on the phone, Save saves
+//   early  only when named: Save pressed while the sign-in's window is still up, and BitLogin's page 3 s in coming. It
+//          needs a BitLogin whose window stops its countdown to closing when the next question loads into it
 //
 // It needs BitLogin's checkout with `npm run build:demo` done (the packages and the demo), and the Forge's build:
 //   npm run -s build -w @nswp/core && node sites/forge/build.mjs
-//   BITLOGIN=<checkout> [ONLY=desk,phone,vr] node --import tsx trials/own-folder.mjs
+//   BITLOGIN=<checkout> [ONLY=desk,phone,vr,early] node --import tsx trials/own-folder.mjs
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { request } from "node:http";
@@ -116,6 +118,8 @@ execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramg
 
 /** Asked of an address that is no stand-in here. */
 const strange = new Set();
+/** How long BitLogin's window page is held back before it is sent, in ms. */
+let holdBack = 0;
 const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
   const host = (req.headers.host ?? "").split(":")[0], { pathname } = new URL(req.url, "https://x");
   const give = (status, headers, body) => res.writeHead(status, headers).end(req.method === "HEAD" ? undefined : body);
@@ -127,7 +131,8 @@ const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }
   if (host === "bitlogin.network") {
     const file = normalize(join(PAGES, pathname.endsWith("/") ? `${pathname}index.html` : pathname));
     if (!file.startsWith(PAGES) || !extname(file) || !existsSync(file)) return give(404, {});
-    return give(200, { ...bitloginRules(pathname), "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }, readFileSync(file));
+    const send = () => give(200, { ...bitloginRules(pathname), "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }, readFileSync(file));
+    return void (holdBack && pathname === "/connect/" ? setTimeout(send, holdBack) : send());
   }
   const cors = { "access-control-allow-origin": req.headers.origin ?? "*", "access-control-allow-methods": "GET,HEAD,PUT,DELETE,OPTIONS", "access-control-allow-headers": "authorization, content-type, x-sha-256, x-content-length, x-content-type, x-lightning, x-cashu, range" };
   if (host === new URL(FILES).hostname) {
@@ -216,15 +221,15 @@ const windowOf = async (ctx, p, id) => {
 };
 /** That it goes by itself once it has its answer. */
 const goes = async (win, after) => check(`${after}: BitLogin's window goes by itself`, (await until(async () => win.isClosed(), Boolean, 15_000)) === true);
-const signIn = async (ctx, p, atCard = async () => {}) => {
+const signIn = async (ctx, p, atCard = async () => {}, stays = false) => {
   const win = await windowOf(ctx, p, "#in"), allow = win.locator("#allow-family:visible, #allow:visible").first();
   await allow.waitFor({ timeout: 60_000 });
   await atCard(win);
   await win.waitForTimeout(1200);
   await allow.click();
   const now = await until(() => how(p), signedIn, 60_000);
-  // Its window counts down to going from here on: a press right at that moment is a matter of luck, and not tried.
-  await goes(win, "signed in");
+  // Its window counts down to going from here on: a press in that moment is the part `early`, on purpose.
+  if (!stays) await goes(win, "signed in");
   return now;
 };
 /** Its question about the folder: `yes`, `no`, or its window closed. */
@@ -275,14 +280,22 @@ const parts = {
     check("desk: signed in, the folder can be had and isn't allowed", signedIn(h) && h.own && h.allowed === false, h);
     const early = await put(p, 1, 900);
     check("desk: a save before the yes is refused, and nothing is sent", early.why === "not-allowed" && files.uploads === 0, early);
-    for (const press of ["no", "close"]) {
-      await answer(await windowOf(ctx, p, "#allow"), press, press === "no" && "question.png");
-      const no = await p.evaluate(() => window.trial.asked);
-      check(`desk: ${press === "no" ? "a no" : "the window closed"} is a no`, no.is === "refused" && no.why === "not-allowed", no);
-    }
+    const saidOfSave = () => p.evaluate(() => window.trial.saved);
+    await answer(await windowOf(ctx, p, "#save"), "no", "question.png");
+    const no = await saidOfSave();
+    check('desk: Save, and "Not now": told as their no', no.is === "refused" && no.why === "not-allowed", no);
+    await p.click("#save");
+    const after = await saidOfSave();
+    check("desk: Save again after it: no window in this visit", after.why === "not-allowed" && (await windowsOf(ctx, p)).length === 0, after);
+    // The next visit.
+    await p.reload();
+    await until(() => how(p), (h) => signedIn(h) && h.own, 60_000);
+    await answer(await windowOf(ctx, p, "#save"), "close");
+    const nobody = await saidOfSave();
+    check("desk: Save, and the window closed: nobody answered, and nothing is sent", nobody.why === "unanswered" && files.uploads === 0, nobody);
     await answer(await windowOf(ctx, p, "#save"), "yes");
     const first = await p.evaluate(() => window.trial.saved);
-    check("desk: Save, the question, yes: the same press's save goes on, and is kept", first.is === "saved" && first.listed, first);
+    check("desk: Save again: the question once more, yes, and the same press's save goes on and is kept", first.is === "saved" && first.listed, first);
     check("desk: and it is allowed", (await how(p)).allowed === true, await how(p));
     const second = await put(p, 2, 2000, { base: first.file }), third = await put(p, 3, 3000, { base: second.file, uses: [first.file, second.file] });
     check("desk: two more, each from the one before, with no question", second.is === "saved" && third.is === "saved" && ctx.pages().length === 1, [second, third]);
@@ -343,6 +356,25 @@ const parts = {
     check("vr: allowed on the phone, Save saves, and still no window", saved.is === "saved" && !opened && headset.pages().length === 1, saved);
     check("vr: and it reads back whole", !!saved.file && (await same(p, saved.file, 1, 3000)));
     await Promise.all([phone.close(), headset.close()]);
+  },
+  async early() {
+    const ctx = await person(), p = await site(ctx, "", "early");
+    const h = await signIn(ctx, p, undefined, true), up = await windowsOf(ctx, p);
+    holdBack = 3000;
+    const win = await windowOf(ctx, p, "#save");
+    // Not the question's fault, and nothing said about it: the window had gone, and this is the usual case.
+    check("early: signed in, and Save pressed while the sign-in's window was still up", signedIn(h) && up.includes(win), { h, up: up.length });
+    const asked = await win.locator("#confirm").waitFor({ state: "visible", timeout: 20_000 }).then(() => true, (e) => String(e).split("\n")[0]);
+    check("early: the question comes in it, and isn't taken away with the sign-in's end", asked === true, asked);
+    holdBack = 0;
+    if (asked === true) {
+      // Past the longest the sign-in's own window would have stayed.
+      await win.waitForTimeout(5000);
+      await answer(win, "yes", "early.png");
+    }
+    const saved = await p.evaluate(() => window.trial.saved);
+    check("early: and the press goes on to the save", saved.is === "saved" && saved.listed, saved);
+    await ctx.close();
   },
 };
 try {
