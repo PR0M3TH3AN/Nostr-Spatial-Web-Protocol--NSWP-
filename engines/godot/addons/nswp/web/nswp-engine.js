@@ -19541,7 +19541,8 @@ ${e.o.says}`;
       if (!line3.allowed()) looks = W.looksMs.map((ms) => setTimeout(() => line3.look(), ms));
     };
     let asking = null;
-    let notPut = null;
+    let stands = null;
+    const open3 = /* @__PURE__ */ new Set();
     let askedInPut = false;
     let toldInVr = false;
     const wordsInVr = () => allowOwnFilesWords(line3.site().name, line3.site().saves);
@@ -19575,30 +19576,33 @@ ${e.o.says}`;
           if (inPut) toldInVr = true;
           return { ...how, words: wordsInVr() };
         });
-      const open3 = line3.busy();
-      if (open3) return Promise.resolve(refused("open", { words: open3 }));
+      const first = line3.busy();
+      if (first) return Promise.resolve(refused("open", { words: first }));
       const id2 = line3.nextId();
+      open3.add(id2);
       const page = line3.show(id2);
       if (!page) return Promise.resolve(refused("no-window"));
       asking = new Promise((done2) => {
+        const nobody = () => {
+          askedInPut = false;
+          end(refused("unanswered"));
+          lookForYes();
+        };
         const end = (how) => {
           clearInterval(look);
           clearTimeout(cap);
           clearTimeout(grace);
           off();
-          asking = notPut = null;
+          asking = stands = null;
           done2(how);
         };
         let grace;
-        notPut = { id: id2, say: (no6) => end(no6) };
-        const cap = setTimeout(() => end(UNKNOWN), W.yesMs);
+        stands = { id: id2, end, nobody };
+        const cap = setTimeout(nobody, W.yesMs);
         const look = setInterval(() => {
           if (grace !== void 0 || page.still()) return;
           line3.look();
-          grace = setTimeout(() => {
-            end(refused("not-allowed"));
-            lookForYes();
-          }, W.graceMs);
+          grace = setTimeout(nobody, W.graceMs);
         }, 400);
         const off = line3.onChange(() => {
           if (line3.allowed()) end({ is: "done" });
@@ -19631,7 +19635,7 @@ ${e.o.says}`;
       }
       if (yes) {
         const said3 = await yes;
-        if (said3.is !== "done") return said3.is === "unknown" ? refused("not-allowed") : said3;
+        if (said3.is !== "done") return said3.is === "unknown" ? refused("unanswered") : said3;
       }
       const no6 = barred();
       if (no6) return no6;
@@ -19684,8 +19688,10 @@ ${e.o.says}`;
     line3.onChange(() => {
       const now = line3.who();
       if (looks.length && (line3.allowed() || !now)) stopLooking();
+      if (line3.allowed()) open3.clear();
       if (now === whose) return;
       if (whose && now) askedInPut = false;
+      open3.clear();
       whose = now;
       named2.clear();
       dropAll();
@@ -19723,9 +19729,20 @@ ${e.o.says}`;
         return isOwnFile(file) ? done({ t: "own-remove", id: line3.nextId(), file }) : refused("not-sound");
       },
       heard(reply) {
-        if (notPut && reply.t === "refused" && reply.id === notPut.id && (reply.why === "open" || reply.why === "slow")) {
-          askedInPut = false;
-          notPut.say(noFrom(reply));
+        if (reply.t === "refused" && open3.has(reply.id)) {
+          if (reply.why === "open" || reply.why === "slow") {
+            open3.delete(reply.id);
+            if (stands?.id === reply.id) {
+              askedInPut = false;
+              stands.end(noFrom(reply));
+            }
+            return false;
+          }
+          open3.clear();
+          if (reply.why === "declined") {
+            askedInPut = true;
+            stands?.end(refused("not-allowed"));
+          } else stands?.nobody();
           return false;
         }
         const w = "id" in reply && reply.id ? waiting3.get(reply.id) : void 0;
@@ -19736,6 +19753,7 @@ ${e.o.says}`;
       },
       lost() {
         stopLooking();
+        open3.clear();
         dropAll();
       },
       lookForYes
