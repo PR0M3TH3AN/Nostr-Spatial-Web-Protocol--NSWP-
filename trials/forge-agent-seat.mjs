@@ -350,6 +350,10 @@ async function visit(mode, browser) {
     await a.told("resumed");
     const wide = await a.run("build", { job: "hut", steps: [{ do: "change", piece: built?.result?.pieces[0], set: { w: 7 } }] });
     check(name("and goes on"), wide?.ok, wide);
+    // Only to look at: a chat with a long name, whose line must leave Stop free.
+    await ev(() => Object.defineProperty(window.__forge.theForge().guest, "name", { configurable: true, get: () => "Harbor house plans and everything that belongs to the pier" }));
+    if (xr) { await ev(() => window.__forge.theForge().wrist.home()); await sleep(600); await wrist("a-long-name"); } else { await sleep(600); await picture("a-long-name"); }
+    await ev(() => { delete window.__forge.theForge().guest.name; });
 
     // The page is closed and opened again.
     await sleep(3000);
@@ -402,6 +406,7 @@ async function visit(mode, browser) {
     }
     a.say({ event: "asleep" });
     await state(/^Claude is done\. Kept in your account as .+\.$/, "done: a version is kept by itself, and it says where", 60000);
+    check(name("the line says it on every page until somebody has looked"), await ev(() => window.__forge.theForge().guest.atWork) === "Claude is done", await ev(() => window.__forge.theForge().guest.atWork));
     await wrist("done");
     await press("agent-undo");
     check(name("one press takes all of it back, what it built before the page closed too"), await until(blocks, (b) => b === before, 30000) === before, await blocks());

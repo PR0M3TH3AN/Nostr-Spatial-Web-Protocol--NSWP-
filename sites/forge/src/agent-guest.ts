@@ -61,7 +61,7 @@ export interface GuestPage {
    * That drawing into the world again, as one step of Undo. What stands now is a version of the world first; "unkept": there
    * was no room for it, so nothing went back. False: it couldn't.
    */
-  goBack(): Promise<boolean | "unkept">;
+  goBack(): Promise<boolean | "unkept" | "busy">;
   /** The world as it stands now as its newest version, as Save does it. */
   keepAfter(): Promise<void>;
   /** Whether somebody is signed in, and where this very drawing is kept as a version. */
@@ -170,9 +170,12 @@ export class AgentGuest {
   get standing(): "" | "left" | "back" | "asks" | "building" | "halted" | "done" {
     return this.left ? "left" : this.back ? "back" : this.building ? (this.waits ? "asks" : "building") : this.halted ? "halted" : this.done ? "done" : "";
   }
-  /** One line for every panel, while it builds, has been stopped, or waits for them since the page was closed. */
-  get atWork() { return this.left ? `Let ${this.name} go on?` : this.halted ? `${this.name} has stopped.` : !this.building ? "" : this.ending ? `${this.name}'s hour is almost over` : this.waits ? `${this.name} asks you something`
-    : this.silent >= QUIET_S ? `${this.name} has gone quiet` : `${this.name} is building`; }
+  /** One line for every panel, while it builds, has been stopped, or waits for them since the page was closed. After its turn it stands there until they have looked. */
+  get atWork() { const cut = short(this.name, 18), name = cut.length < this.name.trim().length ? cut + "…" : this.name; return this.left ? `Let ${name} go on?` : this.halted ? `${name} has stopped` : this.done && !this.noticed ? `${name} ${this.seat!.how === "finished" ? "is done" : "had to stop"}` : !this.building ? "" : this.ending ? `${name}'s hour is almost over` : this.waits ? `${name} asks you something`
+    : this.silent >= QUIET_S ? `${name} has gone quiet` : `${name} is building`; }
+  private noticed = false;
+  /** They have pressed the line, and stand before the choice. */
+  look() { if (this.done && !this.noticed) { this.noticed = true; this.page.refresh(); } }
   /** So long (s) nothing was heard of it: its computer may be off. While one of its commands is carried out it is waiting for this page. */
   private get silent() { return !this.seat || this.seat.working ? 0 : this.now - this.seat.heard; }
   /** Stop, wherever it is pressed. */
@@ -271,6 +274,7 @@ export class AgentGuest {
     if (seat.state !== this.before || seat.asleep !== this.slept) {
       const was = this.before;
       this.turn();
+      this.noticed = false;
       this.before = seat.state;
       this.slept = seat.asleep;
       if (seat.state === "open" && was !== "paused" && !seat.asleep) this.page.say(`${seat.name} is here.`);
@@ -505,9 +509,9 @@ export class AgentGuest {
     this.page.refresh();
     const from = this.page.steps(), ok = await this.page.goBack().catch(() => false);
     this.undoing = false;
-    if (ok === "unkept") this.back = true;
+    if (ok === "unkept" || ok === "busy") this.back = true;
     if (ok === true) this.gone = { root: this.page.root(), steps: this.page.steps() - from, words: `It's as it was before ${this.name} came.` };
-    this.page.say(this.gone ? this.gone.words : ok ? "There's no room to keep what's here now, so it stays as it is." : `That version can't be opened here. Look for "before ${this.name}" in My Worlds.`);
+    this.page.say(this.gone ? this.gone.words : ok === "busy" ? "Try again in a moment." : ok ? "There's no room to keep what's here now, so it stays as it is." : `That version can't be opened here. Look for "before ${this.name}" in My Worlds.`);
     this.page.refresh();
   }
   rows(add: (row: UiAction) => void) {
@@ -515,6 +519,7 @@ export class AgentGuest {
       add({ id: "fg-agent-" + id, label, hidden: () => !show(), act: () => {
         if (!show() || (id !== "stop" && this.soon)) return;
         this.turn();
+        this.noticed = true;
         act();
       }, ...extra } as UiAction);
     const is = (...of: Seat["state"][]) => !!this.seat && of.includes(this.seat.state) && !this.left && !this.undoing && !this.back;

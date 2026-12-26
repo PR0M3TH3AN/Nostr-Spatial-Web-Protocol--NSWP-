@@ -1,4 +1,4 @@
-// "Claude is building", with Stop beside it, for as long as somebody builds: at a desk and on a phone, whatever panel is open. One
+// "Claude is building", with Stop beside it, for as long as somebody builds, and what became of it until they have looked: at a desk and on a phone, whatever panel is open. One
 // line, handed from one panel to the next. In a headset the wrist has Stop on each of its pages (wrist.ts).
 import type { AgentGuest } from "./agent-guest.js";
 
@@ -33,7 +33,7 @@ export function buildingBar(guest: () => AgentGuest | undefined, open: () => voi
   for (const b of [words, stop]) b.type = "button";
   words.className = "words";
   words.title = "Open Comments";
-  words.onclick = () => { words.blur(); open(); };
+  words.onclick = () => { words.blur(); guest()?.look(); open(); };
   stop.className = "stop";
   stop.textContent = "Stop";
   stop.title = "What it built stays.";

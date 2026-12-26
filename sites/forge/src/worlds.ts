@@ -1844,7 +1844,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         say(backWords(row.name, cloud.revived.versions));
       }
       // What they pressed last isn't there yet: "Saved" would be read as if it were.
-      else if (pressedMore()) say(nextWords(pressedMore()!.info.root));
+      else if (pressedMore()) say(pressedMore()!.info.world === world ? nextWords(pressedMore()!.info.root) : all + (/[.!?]$/.test(all) ? " " : ". ") + pressedMore()!.info.name + " goes next.");
       else if (busy) c.say(all); else say(all);
       await cloud.tidy();
       // The save is through. What comes now is for others, and never makes it look undone.
@@ -2031,7 +2031,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!doc || f.root !== root) return false;
     // What they built since goes too, so all of it is a version of the world first.
     if (f.saveState().kept === "none") {
-      if (!await whenFree(free, () => f.root === root, () => false, 100)) return false;
+      if (!await whenFree(free, () => f.root === root, () => false, 100)) return "busy";
       await save(undefined, false, true);
       if (f.saveState().kept === "none") return "unkept";
     }

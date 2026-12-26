@@ -192,7 +192,10 @@ describe("while it builds", () => {
     await build(w);
     await w.h.put({ event: "asleep" });
     await settle();
-    expect([w.shown()[0], w.guest.building, w.guest.atWork]).toEqual(["Claude is done. Kept in your account as Harbor.", false, ""]);
+    expect([w.shown()[0], w.guest.building, w.guest.atWork]).toEqual(["Claude is done. Kept in your account as Harbor.", false, "Claude is done"]);
+    // News only until they have looked.
+    w.guest.look();
+    expect(w.guest.atWork).toBe("");
     await w.h.put({ event: "working" });
     expect([w.shown()[0], w.guest.building, w.guest.atWork]).toEqual([OPEN, true, "Claude is building"]);
     // A word the page doesn't know changes nothing.
@@ -465,7 +468,7 @@ describe("taking back", () => {
     }
   });
   it("a long job: asks whether to go back to before", async () => {
-    for (const ok of [true, false, "unkept"] as const) {
+    for (const ok of [true, false, "unkept", "busy"] as const) {
       const w = await inside();
       await build(w);
       vi.spyOn(w.t.w, "partly").mockReturnValue(true);
@@ -476,8 +479,10 @@ describe("taking back", () => {
       expect(w.shown()).toEqual(["Not all of it can be taken back. Go back to before Claude came? What you built since goes too.", "Go back", "No"]);
       w.press("Go back");
       await settle();
-      expect(w.said.at(-1)).toBe(ok === true ? "It's as it was before Claude came." : ok ? "There's no room to keep what's here now, so it stays as it is." : 'That version can\'t be opened here. Look for "before Claude" in My Worlds.');
+      expect(w.said.at(-1)).toBe(ok === true ? "It's as it was before Claude came." : ok === "busy" ? "Try again in a moment." : ok ? "There's no room to keep what's here now, so it stays as it is." : 'That version can\'t be opened here. Look for "before Claude" in My Worlds.');
       expect(w.shown().includes("Bring it back")).toBe(ok === true);
+      // Where it only couldn't be done just now, the question still stands.
+      expect(w.shown().includes("Go back")).toBe(ok === "unkept" || ok === "busy");
     }
   });
 });

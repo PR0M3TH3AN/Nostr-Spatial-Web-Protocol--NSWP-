@@ -370,6 +370,23 @@ test("Save pressed while the save before it is on its way: it follows at once, n
   expect(did.filter((d) => d === "signs " + list || d === "compares")).toEqual(["signs " + list, "signs " + list, "compares"]);
 }, 40_000);
 
+test("another world saved while this one is on its way: this one is said to be there, and the other by its name to be next", async () => {
+  await save(await world(1));
+  const page = await open(empty), sign = signer.save;
+  await page.openWorld("Harbor");
+  await page.until(() => /in your account/.test(page.line()), 5000);
+  let again: Promise<unknown> | undefined;
+  signer.save = async (slot, data) => {
+    if (!again) { await page.draw(strokes(3)); again = Promise.resolve(page.press("fg-as", "Mill")); await again; }
+    return sign(slot, data);
+  };
+  await page.draw(strokes(2));
+  await page.press("fg-save");
+  expect(await page.until(() => page.said.some((s) => /^Saved to your account · Mill/.test(s)))).toBe(true);
+  signer.save = sign;
+  expect(page.said.filter((s) => /^Saved/.test(s)).map((s) => s.split(" · ")[1])).toEqual(["Harbor. Mill goes next.", "Mill"]);
+}, 40_000);
+
 test("a list the account shows again is opened only once, over every save of this page", async () => {
   // These relays keep the older lists too, as several do that differ from each other.
   const every = new Map<string, any>(), set = account.db.set, values = account.db.values, opened: string[] = [];

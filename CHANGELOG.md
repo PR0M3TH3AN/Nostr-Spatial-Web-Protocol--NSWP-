@@ -18,7 +18,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   is first on its other pages too, and at a desk and on a phone one line in every panel has it; then come **Go on**, **Take back what Claude built** and
   **Send Claude away**. When it asks something, its question stands there with **Answer**. Taking back can be brought back, and somebody who stands upstairs is let down softly. When it is done a version is kept by itself, and
   the wrist says where. It can't save or publish, and it is let in by a press on that row and nothing else. A page that was closed opens the world with
-  what was built, and nothing that was said or sent before goes up or is said a second time.
+  what was built, and nothing that was said or sent before goes up or is said a second time. When its turn is over, the line says so until you have looked.
+- **Forge: with two worlds to save, the page says which one is there** and which one goes next.
 - **Forge: a copy of a shared world has its own name from the first moment.** While **Save a full copy** was at work, the bar could show the
   name of another world for a moment.
 

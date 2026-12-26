@@ -153,10 +153,16 @@ try {
   const second = await root();
   // Still on its way, so the next one waits behind it.
   await note("Saving to your account: ");
-  await d.page.evaluate(() => window.__nswpTest.controls.run("fg-save"));
+  // Whoever reads "Saved" closes the page: from here on it is never said before this very version is there.
+  await d.page.evaluate(() => {
+    window.__saidSaved = 0;
+    window.__nswpTest.controls.run("fg-save");
+    setInterval(() => { if (window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note?.includes("Saved to your account · Meadow")) window.__saidSaved++; }, 50);
+  });
   await note("Safe on this device");
   const versions = () => unpackShelf(kept.read("forge-library-v1").data).then((l) => l.rows.filter((r) => r.name === "Meadow").map((r) => r.root));
   for (const end = Date.now() + 60000; (await versions()).length < 2; await d.page.waitForTimeout(250)) assert.ok(Date.now() < end, "the save made meanwhile didn't follow: " + (await versions()).length);
+  assert.equal(await d.page.evaluate(() => window.__saidSaved), 0, "it said Saved while the newer one was still on its way");
   kept.slow = 0;
   assert.deepEqual((await versions()).sort(), [first, second].sort());
   await note("Saved to your account · Meadow");

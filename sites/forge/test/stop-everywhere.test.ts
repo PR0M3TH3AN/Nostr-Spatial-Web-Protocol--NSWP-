@@ -120,7 +120,7 @@ it("in the large panel one line under the title holds what it does, and Stop, on
   expect(w.rows().map((r) => r.label)).toEqual(expect.arrayContaining(["Shall the door be wider?", "Answer", "Stop"]));
   await w.run("fg-wrist-tools");
   await w.run("arm-stop");
-  expect([w.guest.halted, line().strip.map((b) => b.label)]).toEqual([true, ["Claude has stopped."]]);
+  expect([w.guest.halted, line().strip.map((b) => b.label)]).toEqual([true, ["Claude has stopped"]]);
   // On the first page what can be done about it stands above the tools.
   w.f.wrist.home();
   const { viewport: seen, rows } = drawn(), first = rows.filter((r) => r.id.startsWith("act:fg-agent-")), tools = rows.filter((r) => r.id.startsWith("act:fg-tab-"));
@@ -138,8 +138,34 @@ it("in the large panel one line under the title holds what it does, and Stop, on
 
 it("with nobody building there is no Stop anywhere", async () => {
   const w = await building();
-  await w.claude.put({ event: "asleep" });
+  await w.claude.put({ event: "asleep", how: "crashed" });
   await settle();
   for (const s of ["forge", "my-worlds", "world-settings"]) expect(w.rows(s).map((r) => r.label)).not.toContain("Stop");
-  expect(w.controls.view().sections.find((s) => s.id === "forge")!.items.map((r) => r.id)).not.toContain("arm-guest");
+  // The line says what became of it, until they have looked: a press on it leads to the choice.
+  const line = () => w.controls.view().sections.find((s) => s.id === "forge")!.items.find((r) => r.id === "arm-guest")?.label;
+  expect(line()).toBe("Claude had to stop");
+  await w.run("arm-guest");
+  expect([line(), w.rows().some((r) => r.id === "fg-agent-away")]).toEqual([undefined, true]);
+  // The next turn is news again, on every page but its own.
+  await w.run("fg-wrist-tools");
+  await w.claude.put({ event: "working" });
+  await settle();
+  expect(line()).toBe("Claude is building");
+  await w.claude.put({ event: "asleep", how: "finished" });
+  await settle();
+  expect(line()).toBe("Claude is done");
+}, 60_000);
+
+it("a chat with a long name never runs under Stop in the headset", async () => {
+  const w = await building();
+  vi.stubGlobal("Path2D", class {});
+  // Wide letters: a name of this length is cut by its width, not by luck.
+  const drawn: [string, number, number][] = [], g = nothing({ measureText: (s: string) => ({ width: s.length * 9 }), fillText: (s: string, x: number, _y: number, most = Infinity) => void drawn.push([s, x, Math.min(s.length * 9, most)]) });
+  Object.defineProperty(w.guest, "name", { get: () => "Harbor house plans and everything that belongs to the new wooden pier" });
+  w.f.wrist.home();
+  const { fixed } = w.f.wrist.workspace()!.draw(g, w.controls.view().sections.find((s) => s.id === "forge")!, null, 0, () => ({ left: 0, wide: 1 })), stop = fixed.find((b) => b.id === "act:arm-stop")!;
+  const words = drawn.filter(([s]) => s.endsWith("is building"));
+  expect(words.length).toBeGreaterThan(0);
+  for (const [s, x, wide] of words) expect([s, x + wide <= stop.x]).toEqual([s, true]);
+  expect(words[0]![0]).toBe("Harbor house plans… is building");
 }, 60_000);

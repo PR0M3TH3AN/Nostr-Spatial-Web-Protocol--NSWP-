@@ -362,7 +362,7 @@ export class Forge {
   /** Its work gets saved as this world's newest version, as Save would do it. */
   keepAfter: () => Promise<void> = async () => {};
   /** The drawing from before the agent, into this world again, as one step of Undo. False: there is none, or it couldn't. */
-  goBack: () => Promise<boolean | "unkept"> = async () => false;
+  goBack: () => Promise<boolean | "unkept" | "busy"> = async () => false;
   saveNow: () => void = () => {};
   readonly elevation:ElevationEditor;
   readonly wrist = new Wrist(this);
