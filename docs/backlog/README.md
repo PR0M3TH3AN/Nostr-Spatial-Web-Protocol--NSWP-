@@ -36,9 +36,9 @@ after another. The owner's standing words: the experience of people using it com
 no annoyance".
 
 1. `forge-shared-saves`: worlds are saved on BitRelay too, live since this evening. A world changed on two devices keeps both versions,
-   live since 2026-12-26. More work on saving comes before anything else in the Forge. The Forge session.
-2. `forge-agents-build-too`: Claude builds in the world while the owner stands in it. Stopping it is tested on the desktop tonight;
-   the button that starts a new Claude is written and comes right after. The Forge, BitAgents and BitLogin sessions.
+   and a save goes on when BitRelay doesn't answer, both live since 2026-12-26. More work on saving comes before anything else in the Forge. The Forge session.
+2. `forge-agents-build-too`: Claude builds in the world while the owner stands in it. It is in the live page since 2026-12-26, shut:
+   nobody sees it yet. The button that starts a new Claude is written and comes after. The Forge, BitAgents and BitLogin sessions.
 3. `codex-through-the-agents-app`: a Codex chat goes on from the Agents app with ChatGPT closed. The BitAgents session.
 4. `bitlogin-windows-one-standard`: BitLogin's windows with a way out, a tick, and closing by themselves. Written and read; it goes
    live after three other releases of BitLogin. The BitLogin session.
