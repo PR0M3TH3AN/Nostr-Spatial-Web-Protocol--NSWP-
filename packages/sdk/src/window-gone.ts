@@ -1,7 +1,7 @@
 /**
  * Seeing that a window this page opened has been closed. A closed window says nothing, so it is looked at. What it says
- * of itself is believed only of one that was seen open since, and not in its first second: one that reads closed from
- * the start may only be shown some other way (a browser that draws it over the world), and is still up.
+ * of itself is believed only of one that was seen open, and not in its first second: one that reads closed from
+ * the start, at the moment it was opened too, may only be shown some other way (a browser that draws it over the world), and is still up.
  */
 const LOOK_EVERY_MS = 400;
 const NOT_BEFORE_MS = 1000;
@@ -14,7 +14,8 @@ export const askWindow = (): { closed: boolean } | null => lastShown;
 /** Tell `gone` once `win` has been closed. Returns what stops the looking. */
 export function watchWindowGone(win: { readonly closed: boolean }, gone: () => void): () => void {
   const from = Date.now();
-  let seenOpen = false;
+  // Looked at once as it is opened: closed before the first look below, it was open all the same.
+  let seenOpen = !win.closed;
   const look = setInterval(() => {
     if (!win.closed) seenOpen = true;
     else if (seenOpen && Date.now() - from >= NOT_BEFORE_MS) {

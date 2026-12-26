@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A window closed the moment it opened is noticed too** (`packages/sdk/src/window-gone.ts`). What somebody pressed before signing in, such as Follow, is let go with it, however soon they
+  closed it.
 - **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen
   again as soon as they are in sight, so Follow, pressed signed out, is seen to have become Unfollow. And "The room sees you as Ada now." no longer covers what came of that press.
 - **What somebody pressed before signing in is done once they have** (`packages/sdk/src/ui/sign-in-here.ts`). Signed out, Follow, Write, a score's Post,

@@ -19331,7 +19331,7 @@ ${e.o.says}`;
   var askWindow = () => lastShown;
   function watchWindowGone(win, gone) {
     const from = Date.now();
-    let seenOpen = false;
+    let seenOpen = !win.closed;
     const look = setInterval(() => {
       if (!win.closed) seenOpen = true;
       else if (seenOpen && Date.now() - from >= NOT_BEFORE_MS) {
