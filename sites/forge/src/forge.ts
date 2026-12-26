@@ -9,6 +9,8 @@
  */
 import type { OfferWords } from "./offer.js";
 import { drawnFrom, writeDrawing, type From } from "./day-names.js";
+import type { Beside } from "./stream-writer.js";
+import type { Author } from "./workshop-names.js";
 import { begunBefore } from "./library.js";
 import type { Keeping } from "./kept-bar.js";
 import { NOT_WRITTEN } from "./standing.js";
@@ -426,6 +428,13 @@ export class Forge {
   begun?: number;
   /** The saved world that what is drawn now goes on from, as My Worlds knows it. */
   goesOnFrom?: () => From | undefined;
+  /** What goes along with the drawing of a finished change, in the same change of the store. `by`: who made it, if not the person. */
+  beside?: (r: Recipe, by?: Author) => Beside | undefined;
+  /** Who has something built just now: by a landing, or the usual way. */
+  private lands?: Author;
+  private builds?: Author;
+  /** Drawings with a later change on them that is on its way to the device with its edit, and whether it got there. */
+  private readonly passed = new WeakMap<Recipe, Promise<boolean>>();
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
   /** Drawing, or the ground of what was drawn is still being made. */
   get unfinished() { return this.busyDrawing || !!this.pending; }
@@ -2281,8 +2290,11 @@ export class Forge {
       install:(r,a,answers,made,branch)=>this.installLanding(r,a,answers,made,branch),
       write:async(root,text)=>{
         const at=this.displayed;
+        // Somebody drew on it before it came to this: what they drew has it in it, and is the later one.
+        const later=at.root!==root,passed=this.passed.get(at.recipe);
+        if(passed){at.saved=await passed;return;}
         try{
-          if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.());at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
+          if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));const beside=this.beside?.(at.recipe,later?undefined:this.lands);if(beside&&later)return;await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.(),beside?.entries);beside?.kept();at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
           this.unwritten=true;
           this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
@@ -2383,16 +2395,18 @@ export class Forge {
         this.published ? "This is somebody's published world." : this.playing && !this.landing ? "The world is being tried out." : !this.ready || this.busyDrawing ? "The person is in the middle of a change." : undefined,
       check:s=>this.landing?.check(s),
       breathe:()=>this.landing&&this.renderer?new Promise(done=>this.breathing.push(done)):undefined,
-      take:async s=>{
+      take:async (s,by)=>{
         if(this.landing){
-          const said=await this.landing.land(s,true);
+          this.lands=by;
+          const said=await this.landing.land(s,true).finally(()=>{this.lands=undefined;});
           if(said!==false)return said;
           if(this.playing)this.playedOn??=this.root;
         }
         // What is chosen by hand is known by its place in the list. It stays chosen, or nothing is.
         const {pick}=b, of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks, at=pick ? of(s).indexOf(of(b.state)[pick.index]) : -1;
         const n=this.refused.n, before=this.recipe();
-        await this.change(s);
+        this.builds=by;
+        try{await this.change(s);}finally{this.builds=undefined;}
         if(this.recipe()!==before){
           this.fx.poseIndex=-1;
           if(pick && at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
@@ -2834,7 +2848,11 @@ export class Forge {
       try {
         this.pen.becomes(root,()=>r);
         // One that is opened again keeps the world it came from. What My Worlds names is still the one before.
-        await writeDrawing(device,this.prefix,root,text,this.begun,kind==="load"&&!resizing?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.());
+        const opens=kind==="load"&&!resizing,beside=opens?undefined:this.beside?.(r,this.builds);
+        const written=writeDrawing(device,this.prefix,root,text,this.begun,opens?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.(),beside?.entries);
+        if(beside)this.passed.set(previous,written.then(()=>true,()=>false));
+        await written;
+        beside?.kept();
         saved = true;
       } catch {
         this.unwritten = true;

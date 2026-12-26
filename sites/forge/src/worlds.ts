@@ -92,7 +92,9 @@ import { BROUGHT, type Brought, bringOver, guestsLeft, readBrought, withBrought 
 import { holds as numbersIn, stampOf, type Made, type Table } from "./lasting-table.js";
 import { Lasting, Lost, otherSide, retrieve as retrieveOf, tableFor, tableFrom, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
 import { deviceEdits, editedWorlds } from "./stream-device.js";
-import { isUnsure, TWO_SIDES, UNREACHED, UNREAD } from "./streamed.js";
+import { Writer } from "./stream-writer.js";
+import type { EditRecord } from "./workshop-records.js";
+import { isUnsure, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
 import { begunText, dayName } from "./day-names.js";
 import { along, CHANGES_HERE, IN_ACCOUNT, ON_SHARED, ONLY_HERE_ONCE, ONLY_THIS_DEVICE, OPEN_NOW, SAVING, standing, type Said, type Where } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
@@ -157,6 +159,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let together: string | null = null;
   /** The version they were put onto, and up to which numbers: what is drawn from here on goes on from both. */
   let onTop: { root: string; knew: Record<string, number> } | undefined;
+  /** Each finished change of the open world goes to this device through it, once edits are written (streamed.ts). */
+  const writer = new Writer(), YOU = { name: "You", kind: "person" } as const;
+  /** What was on screen when it was opened, before anybody changed it here. `plain`: that version is known to have no names. */
+  let began: { recipe: Recipe; world?: string; plain: boolean } | undefined;
   /** Worlds that may have more than is shown, and what was said about it: these can be saved. */
   const unsure = new Map<string, string>();
   /** Versions that have no table, as this page found out; and what the last look at the list said about edits beside the worlds. */
@@ -638,9 +644,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // Only a world of one's own that is saved here. A drawing on anybody else's, or on one that nothing may be saved over, is a world of its own.
   f.goesOnFrom = () => {
     if (!active || isShut() || f.stream || f.prefix !== localPrefix(who) || (f.team?.active && !f.team.hosting)) return;
-    const { world, root, event, parent } = active;
-    return { world, root, parent: event ? root : parent, at: Date.now(), ...(onTop?.root === root ? { knew: onTop.knew } : {}) };
+    const { world, root, event, parent } = active, knew = writer.knew(world) ?? (onTop?.root === root ? onTop.knew : undefined);
+    return { world, root, parent: event ? root : parent, at: Date.now(), ...(knew ? { knew } : {}) };
   };
+  // The same worlds, and no others: what goes on from nothing that is kept has nothing for an edit to stand on.
+  f.beside = (r, by) => (active && f.goesOnFrom?.() ? writer.change(r, who, active.world, by) : undefined);
   async function refresh() {
     const owner = who;
     await device.prepare(localPrefix(owner));
@@ -1615,19 +1623,41 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
    * a world of its own: its table has its name and comes from no version, and its pieces keep their numbers.
    */
   function namesOf(recipe: Recipe, world: string) {
+    if (streamed.open) return tableNow(recipe, world);
     try {
       return lasting && (active?.world ?? lasting.world) === lasting.world ? lasting.names.table(recipe, world) : undefined;
     } catch (e) {
       console.warn("Forge: this world is saved without its names.", e);
     }
   }
+  /**
+   * The same once edits are written. A world without names gets them here, if it was changed on this visit: all of that is one
+   * edit, so the first table says that there are some. Whether it has none is known, or nothing is said: before it goes to
+   * the account it is looked up there (`withTable`). A table that can't be made stops the save: without it the edits beside
+   * this world would belong to no version. They stay on this device, with the drawing.
+   */
+  function tableNow(recipe: Recipe, world: string): Made | undefined {
+    const known = lasting && (active?.world ?? lasting.world) === lasting.world ? lasting : undefined;
+    if (!known && active && !(began?.plain && began.world === active.world)) return;
+    try {
+      const names = known?.names ?? Lasting.begin(began?.recipe ?? initial, YOU, active?.world), made = writer.table(names, recipe, world);
+      if (made) lasting = known ?? { world: active?.world ?? world, names };
+      return made;
+    } catch (e) {
+      console.warn("Forge: this world's names couldn't be told, so it isn't saved.", e);
+      throw Error("Device save failed. Download a world copy.");
+    }
+  }
   async function keep(doc: Document) {
-    const lib = library();
+    const lib = library(), names = doc.made && lasting?.names, on = names && await stampOf(doc.recipe, doc.made);
     // Before the device has it: without room there the version still goes to the account.
-    if (doc.made && lasting) lasting.names.saved(await stampOf(doc.recipe, doc.made), doc.recipe, doc.made);
+    if (names) names.saved(on!, doc.recipe, doc.made!);
     await lib.put(doc.info, doc.recipe,true,doc.made);
     if (doc.made && lasting) lasting.world = doc.info.world;
     check(lib.who);
+    // The next edits stand on this one. Until it was kept they stood on the one before.
+    if (names) writer.goOn(names, lib.who, doc.info.world, on!, doc.made);
+    else if (!active || (began?.plain && began.world === active.world)) began = { recipe: doc.recipe, world: doc.info.world, plain: true };
     images.forget(doc.info.root);
     f.prefix = lib.prefix;
     rows = merge(rows, lib.list());
@@ -1851,7 +1881,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         inHand.set(info.root, doc);
         await Promise.resolve(library().put(info, recipe, false, made)).catch(() => {});
         check(owner);
-        if (!lasting && active?.world === info.world) lasting = { world: info.world, names: await Lasting.open(recipe, made, { name: "You", kind: "person" }) };
+        if (!lasting && active?.world === info.world) {
+          const names = await Lasting.open(recipe, made, YOU, streamed.open);
+          lasting = { world: info.world, names };
+          if (library().has(info as Entry)) writer.goOn(names, owner, info.world, names.on);
+        }
       }
       return save(n + 1);
     });
@@ -2245,13 +2279,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
   type Visit = {atlas:WorldAtlas;at:Address;seed:number;terrain:string};
   let visit:Visit|undefined;
-  function load(get: () => Promise<{ recipe: Recipe; made?: Made; lacks?: string; kept?: Base; shut?: string; apart?: true; tell?: string; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640", example:string|undefined=sample) {
+  function load(get: () => Promise<{ recipe: Recipe; made?: Made; edits?: EditRecord[]; lacks?: string; kept?: Base; shut?: string; apart?: true; tell?: string; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640", example:string|undefined=sample) {
     return run("Opening landscape…", async () => {
       const owner = who, session = accountSession,
         root = f.root;
       if (!f.ready) throw Error("Finish sculpting first.");
-      const { recipe, made, lacks, kept, tell, apart, shut: why = isUnsure(lacks) ? undefined : lacks, info, stream, head, visit:nextVisit } = await get();
-      const names = made && info && !stream ? await Lasting.open(recipe, made, { name: "You", kind: "person" }) : undefined;
+      const { recipe, made, edits, lacks, kept, tell, apart, shut: why = isUnsure(lacks) ? undefined : lacks, info, stream, head, visit:nextVisit } = await get();
+      const names = made && info && !stream ? await Lasting.open(recipe, made, YOU, streamed.open) : undefined;
+      // What this device has of it, so that the first change brings along what it stands on and isn't here.
+      const has = streamed.open && names ? await deviceEdits(owner, info!.world).catch(() => undefined) : undefined;
       const current = () => owner === account(signer) && ((!head && !nextVisit) || session === accountSession);
       if (!current()) throw Error("Account changed.");
       await preserveDraft(owner, root);
@@ -2275,6 +2311,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       active = info && !copy && !stream ? rows.find((r) => r.event && key(r) === key(info)) ?? info : undefined;
       openGuest = undefined;
       lasting = names && { world: info!.world, names };
+      writer.rest();
+      began = { recipe, world: info?.world, plain: !made && !lacks && !stream };
+      // Not on one side of a choice, or where something is missing: there the drawing alone is kept, until a save.
+      if (has && active && !why && tell !== UNASKED && isNewest(active)) {
+        names!.heard(edits ?? []);
+        writer.goOn(names!, owner, active.world, kept ? made!.from[0]! : names!.on, undefined, edits, new Set(has.map((e) => e.n)));
+      }
       together = kept && !copy ? f.root : null;
       onTop = kept && made && active ? { root: active.root, knew: numbersIn(made) } : undefined;
       if (active) {
@@ -2354,9 +2397,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (made) {
         // Nothing on screen changes: the names are there from now on, and for the next save.
         await Promise.resolve(library().put(row, recipe, false, made)).catch(() => {});
-        const names = await Lasting.open(recipe, made, { name: "You", kind: "person" });
+        const names = await Lasting.open(recipe, made, YOU, streamed.open);
         if (!still()) return;
         lasting ??= { world: row.world, names };
+        if (lasting.names === names && library().has(row)) writer.goOn(names, who, row.world, names.on);
         base = shown = { recipe, made };
       } else {
         tableless.add(row.event);

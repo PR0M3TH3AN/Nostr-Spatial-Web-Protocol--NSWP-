@@ -14,11 +14,11 @@ export { Lasting } from "./stream-state.js";
 
 export type Base = { recipe: Recipe; made?: Made };
 /**
- * `kept`: the version itself, where edits were put onto it. `shut`: why nothing may be saved over this world. `lacks`: it may
+ * `kept`: the version itself, where `edits` were put onto it. `shut`: why nothing may be saved over this world. `lacks`: it may
  * have a table that isn't here (`isUnsure`), and may be saved. `tell`: something else to say when it opens. `apart`: it is shut
  * for edits that don't go onto it, and `otherSide` may find what they do go onto.
  */
-export type Opened = Base & { kept?: Base; shut?: string; lacks?: string; tell?: string; apart?: true };
+export type Opened = Base & { kept?: Base; edits?: EditRecord[]; shut?: string; lacks?: string; tell?: string; apart?: true };
 
 /**
  * The edits that aren't in this version yet. Ones made on a version this one doesn't come from can't be put onto it, nor
@@ -34,11 +34,11 @@ export async function missing(edits: readonly EditRecord[], { recipe, made }: Ba
   return { edits: left, stamp };
 }
 /** The version with every edit since, each once. Nothing where there is none. */
-export async function newest(base: Base, ...sets: readonly EditRecord[][]): Promise<Required<Base> | undefined> {
+export async function newest(base: Base, ...sets: readonly EditRecord[][]): Promise<(Required<Base> & { edits: EditRecord[] }) | undefined> {
   const { edits, stamp } = await missing(inOrder(...sets), base);
   if (!edits.length) return;
   try {
-    return withEdits(base.recipe, base.made!, edits, stamp);
+    return { ...withEdits(base.recipe, base.made!, edits, stamp), edits };
   } catch (e) {
     // They were read, and don't make a world: kept, and never saved over.
     console.warn("Forge: newer changes don't fit this version.", e);
