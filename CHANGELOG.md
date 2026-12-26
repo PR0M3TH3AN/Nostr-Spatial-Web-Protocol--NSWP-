@@ -5,7 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **The Following tab stays while the list is looked for** (`packages/sdk/src/following.ts`). It says so in a row of its own, "Getting your list…", so the menu of a visitor's client keeps the tab too:
-  it left it for another one until the list had come. And while the list is still on its way the tab no longer says it couldn't be read. Where it can't be, it says "Your list couldn't be read just now." with "Try again". Nothing to do for a world.
+  it left it for another one until the list had come. And while the list is still on its way the tab no longer says it couldn't be read. Where it can't be, it says "Your list couldn't be read just now." with "Look again". Nothing to do for a world.
 - **A sign-in closed without a yes lets go of what was pressed for it**, however soon it is closed: in its own window (`packages/sdk/src/window-gone.ts`) and in the panel a client draws, for
   a guest asked to secure their account too. Signing in later, for something else, does nothing they pressed before.
 - **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen

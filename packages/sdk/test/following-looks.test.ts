@@ -77,7 +77,7 @@ describe("the Following tab while the list is looked for", () => {
     t.looks.splice(0)[0]!(null);
     await settle();
     expect(t.rows()).toEqual(["following-again"]);
-    expect(t.own()?.items[0]?.label).toBe("Try again");
+    expect(t.own()?.items[0]?.label).toBe("Look again");
     expect(t.own()?.note).toBe("Your list couldn't be read just now.");
     t.controls.run("following-again");
     await settle();

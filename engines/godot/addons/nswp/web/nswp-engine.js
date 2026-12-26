@@ -15662,7 +15662,7 @@ ${e.o.says}`;
           add({
             id: "following-again",
             icon: "turn",
-            label: "Try again",
+            label: "Look again",
             act: () => {
               looked = false;
               refresh();
