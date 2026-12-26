@@ -61,7 +61,10 @@ test("signed in: only here, saved, drawn on since, and back again by undo", asyn
   page.f.keeping.press("save");
   expect(await page.until(() => line(page)![1] === "In your account")).toBe(true);
   await page.draw(strokes(1));
-  expect(line(page)![1]).toBe("In your account");
+  // It is there, too, but another device opens the newer one.
+  expect(line(page)!.slice(1)).toEqual(["An older version is open", "save"]);
+  await page.draw(strokes(2));
+  expect(line(page)!.slice(1)).toEqual(["In your account", ""]);
 }, 40_000);
 
 test("what this device couldn't write is said, unless the account has it", async () => {

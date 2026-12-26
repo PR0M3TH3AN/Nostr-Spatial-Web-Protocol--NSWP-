@@ -28,6 +28,8 @@ export interface Standing {
   two?: { now: Side; other: Side; looked: boolean };
   /** They have just chosen to go on with this one, and can still take that back: the words. */
   chosen?: string;
+  /** What is on screen is an earlier version, as after Undo: when the one was saved that their other devices open. */
+  later?: number;
   /** What BitRelay lacks of `saved`, though the other relays have it, and the words where it is full. */
   bitrelay?: { full?: string };
   /** Since when (ms) parts of `saved` are in one place only, as far as this device knows. */
@@ -91,6 +93,7 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   if (s.doubt === "gone") return say("Not found in your account", "It was saved there at " + at(s.saved.at) + ", but your account doesn't show it now. It's kept in this browser: save it again for your other devices.", ["save"]);
   if (s.doubt === "torn") return say("Not complete in your account", "A part of this version is missing there, so your other devices can't open it. It's kept in this browser: save it again.", ["save"]);
   if (!s.saved.all) return say("In your account as of " + at(s.saved.at) + ", the rest in this browser", "Your other devices open it as it was at " + at(s.saved.at) + ".", ["save"]);
+  if (s.later !== undefined) return say("An older version is open", "Your other devices open the one from " + at(s.later) + ". Save this one, and they open it too.", ["save"]);
   if (s.thin !== undefined && now - s.thin > 86_400_000) return say("In your account, one copy only", "Only one relay has this version. Save to Files keeps a second copy.", ["files"]);
   if (s.thin !== undefined) return say("On its way", "One relay has this version so far. The Forge keeps sending it, also at your next visit.");
   if (s.bitrelay) return say("In your account", s.bitrelay.full ?? "Your other devices can open this version. BitRelay doesn't have it yet.");
