@@ -37,11 +37,12 @@ const serve = (ctx) => ctx.route("**/*", (route) => {
   if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
   return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: u.pathname === "/app.js" ? opened : readFileSync(file) });
 });
-// A device without any room left, from the moment __full is set: the small store throws, the tab's too, the large one calls the whole change off.
+// A device without any room left, from the moment __full is set: the small store throws, the tab's too, the large one calls the whole change off,
+// as a browser does it: never in the middle of the code that writes, but right after it.
 const fills = (ctx) => ctx.addInitScript(() => {
   const set = Storage.prototype.setItem;
   Storage.prototype.setItem = function (k, v) { if (window.__full) throw new DOMException("full", "QuotaExceededError"); set.call(this, k, v); };
-  for (const key of ["put", "add"]) { const own = IDBObjectStore.prototype[key]; IDBObjectStore.prototype[key] = function (...a) { const req = own.apply(this, a); if (window.__full) this.transaction.abort(); return req; }; }
+  for (const key of ["put", "add"]) { const own = IDBObjectStore.prototype[key]; IDBObjectStore.prototype[key] = function (...a) { const req = own.apply(this, a); if (window.__full) queueMicrotask(() => { try { this.transaction.abort(); } catch { /* Called off already, or done. */ } }); return req; }; }
 });
 const light = (page, n) => page.evaluate((n) => { const f = window.__forge.theForge(), s = f.blockout.state; return f.change({ ...s, lights: [...s.lights, { x: n * 2000, y: 2500, z: 0, color: 0xffeecc, range: 8000, power: 20 }] }); }, n);
 const arrive = async (page) => { await page.goto(origin + "/"); await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 }); };
@@ -268,7 +269,7 @@ async function second(device, browser) {
     await picture("6-changed-on-both", both);
     // Never saved, and the page opens again.
     await come();
-    await expects("what was never saved is offered under its world's name", /^Go on with Harbor\|.*Start new$/);
+    await expects("what was never saved is offered under its world's name", /^Go on with Harbor[| ]Changed on two devices\|Start new$/);
     await picture("7-unsaved-again");
     await press(/^Go on with/, "fg-continue");
     await opens("and it is still Harbor, changed on both sides", "4,Harbor,Changed on two devices");

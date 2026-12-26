@@ -311,3 +311,28 @@ test("deleted while a pressed save was on its way: it asks", async () => {
   expect(await page.until(() => page.said.some((s) => /brought it back/.test(s)))).toBe(true);
   expect(await now()).toEqual([1, 3]);
 }, 60_000);
+
+test("Save pressed while the save before it is on its way: it follows at once, nothing is compared in between, and it says Saved only then", async () => {
+  await save(await world(1));
+  const page = await open(empty), { save: sign, open: read } = signer, did: string[] = [];
+  await page.openWorld("Harbor");
+  await page.until(() => /in your account/.test(page.line()), 5000);
+  let again: Promise<unknown> | undefined;
+  signer.open = async (e) => { const got = await read(e); did.push(got!.slot); return got; };
+  signer.save = async (slot, data) => {
+    if (!again) { await page.draw(strokes(3)); again = Promise.resolve(page.press("fg-save")); await again; }
+    did.push("signs " + slot);
+    return sign(slot, data);
+  };
+  await page.draw(strokes(2));
+  await page.press("fg-save");
+  expect(await page.until(() => page.said.some((s) => /^Saved to your account/.test(s)))).toBe(true);
+  signer.save = sign; signer.open = read;
+  // Both are there, and it was said once: between the two the newer one stands as what it is, on its way.
+  expect(await now()).toEqual([1, 2, 3]);
+  const next = "Safe on this device. It goes to your account next.";
+  expect(page.said.slice(page.said.indexOf(next)).map((s) => s.replace(/ · .*/, ""))).toEqual([next, next, "Saved to your account"]);
+  // The second begins with its own look at the list.
+  const heads = did.flatMap((d, i) => (d === "signs " + list ? [i] : [])), rest = did.slice(heads[0]! + 1), then = rest.findIndex((d) => d.startsWith("signs "));
+  expect([heads.length, rest.slice(0, then).filter((d) => d === list).length]).toEqual([2, 4]);
+}, 40_000);

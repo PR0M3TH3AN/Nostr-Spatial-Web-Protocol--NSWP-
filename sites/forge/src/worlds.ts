@@ -1514,7 +1514,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       held = false;
       presses++;
       toldOf.delete(versionOf(info));
-      say(safeHere(info.root) + (sending ? "It goes to your account next." : "Saving to your account…") + (unsure.get(info.world) === UNREAD ? " " + UNREAD : ""));
+      say((sending ? nextWords(info.root) : safeHere(info.root) + "Saving to your account…") + (unsure.get(info.world) === UNREAD ? " " + UNREAD : ""));
       waiting = next;
     }).then(() => { if (!sending && waiting) void sendNext(who!); });
   }
@@ -1568,6 +1568,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** What helps when there is no room: letting older versions go, or some of those kept by hand. */
   const roomHint = (cloud?: Cloud) => offered() ? " My Worlds → Make room." : cloud?.inVain ? " Letting older versions go hasn't made enough room there yet." : cloud?.madeWay ? " The next one takes the place of an older one." : older?.agreed && older.kept.filter((k) => k.name !== null).length >= 5 ? " The versions you named take room too." : older?.earlier ? " Each world keeps its newest versions." : "";
   const safeHere = (root: string) => (noRoom.has(root) ? "Keep this page open, this device is full. " : (near.lost || unnoted.has(root)) ? "Keep this page open until it's saved. " : "Safe on this device. ");
+  const nextWords = (root: string) => safeHere(root) + "It goes to your account next.";
   const onItsOwn = (root: string) => near.lost || noRoom.has(root) || unnoted.has(root) ? "" : " The rest goes on by itself.";
   /** Saves somebody pressed on this page and that weren't tried yet: when, by a clock nobody can set. */
   const pressed = new Map<string, number>();
@@ -1771,15 +1772,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay && !cloud.asksSignIn ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + unkept + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
       const all = several?.over ? several.words + (cloud.bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : (several && several.count + (cloud.thin?.length ? " More copies are on their way." : "")) ?? words;
       if (several?.done) round = undefined;
+      const pressedMore = () => waiting as Wanted | undefined;
       if (cloud.revived) {
         undone = [...undone.filter((u) => u.world !== world), { ...cloud.revived, how: "back" }];
         say(backWords(row.name, cloud.revived.versions));
       }
+      // What they pressed last isn't there yet: "Saved" would be read as if it were.
+      else if (pressedMore()) say(nextWords(pressedMore()!.info.root));
       else if (busy) c.say(all); else say(all);
       await cloud.tidy();
       // The save is through. What comes now is for others, and never makes it look undone.
-      await putBack(cloud, remote).catch(() => {});
-      await nameOthers(cloud).catch(() => {});
+      // Another save that somebody has pressed goes before it: the end of that one does the same.
+      cloud.yields = () => !!pressedMore();
+      if (!pressedMore()) await putBack(cloud, remote).catch(() => {});
+      if (!pressedMore()) await nameOthers(cloud).catch(() => {});
     } catch (wrong) {
       if (owner !== who || who !== account(signer)) {
         sendingNow = "";
