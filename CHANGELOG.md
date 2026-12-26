@@ -58,6 +58,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **A release asks BitPortal about the menu's rows before anything is cut** (`scripts/release-prepare.mjs`). BitPortal decides for every row whether a press just beside it may set it
   off; its own test for that now runs at the start, with the kit as `main` has it. A row it doesn't know stops the release there, where stopping costs nothing.
   And `npm run release:all` builds BitPortal before its tests, which end with a look at the built page, so the build that was looked at is the one deployed.
+- **Forge: what your hand has drawn is the finished ground.** Raise, Lower, Smooth, Erode and Level no longer make the hills a second time when you let go. The next line stays on the table while the last one comes in. Not tried on a Quest.
+- **Forge: a tunnel shows while you draw it on maps with high hills.** Until now nothing moved there before you let go. On low maps too, the hills your hand has drawn are the finished ones. Spheres over 8 m still show when you let go. Not tried on a Quest (`sites/forge/src/voxel/residency.ts`).
 
 ## 0.184.0
 
