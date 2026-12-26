@@ -233,6 +233,12 @@ export interface UiSection {
   workspace?: () => WorldSheet | undefined;
   /** Lay world tool tiles beside their inspector on the wrist when space permits. */
   toolRail?: boolean;
+  /**
+   * In a headset, while this says so, the sheet is only as tall as this section's own rows, not as the tallest
+   * section's: for a page of a few buttons with something behind it that is worth seeing. The tabs stay where they are;
+   * only the sheet's lower edge moves. Asked each time the menu is drawn.
+   */
+  short?: () => boolean;
   id: string;
   label: string;
   icon?: IconName;
@@ -359,6 +365,8 @@ export interface UiSectionView {
   workspace?: () => WorldSheet | undefined;
   /** Lay world tool tiles beside their inspector on the wrist when space permits. */
   toolRail?: boolean;
+  /** Only as tall as its own rows now, in a headset (`UiSection.short`). */
+  short?: boolean;
   id: string;
   label: string;
   icon: IconName | null;
@@ -1226,7 +1234,7 @@ export function createControls(opts: ControlsOptions): Controls {
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }) as UiSection);
       const shown = [...sections, ...extra]
-        .map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), ...(s.toolRail ? { toolRail: true } : {}), ...(s.workspace && worldTabs().includes(s.id) ? { workspace: s.workspace } : {}), card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...(worldTabs().includes(s.id) ? { world: true as const } : {}) }))
+        .map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), ...(s.toolRail ? { toolRail: true } : {}), ...(s.short?.() ? { short: true } : {}), ...(s.workspace && worldTabs().includes(s.id) ? { workspace: s.workspace } : {}), card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...(worldTabs().includes(s.id) ? { world: true as const } : {}) }))
         .filter((s) => s.items.length > 0 || s.note || s.card)
         .map((s) => (s.id === "help" && helpReadsLog(s.items) ? { ...s, note: "" } : s));
       return {
