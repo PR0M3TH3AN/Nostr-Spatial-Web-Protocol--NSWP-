@@ -273,7 +273,10 @@ async function second(device, browser) {
     await press(/^Go on with/, "fg-continue");
     await opens("and it is still Harbor, changed on both sides", "4,Harbor,Changed here and on another device");
     await ev(() => window.__forge.theForge().keeping.press("keep-own"));
-    check(name("kept as a world of its own beside it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return s?.name === "Harbor copy" && s.line === "In your account"; }), Boolean, 40000), await ev(() => window.__forge.theForge().keeping.said()));
+    // A save reads back what it sent before it says "In your account". So far no relay here shows a single record.
+    check(name("kept beside it, and not called saved while nobody can read it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return s?.name === "Harbor copy" && s.line === "Only in this browser so far"; }), Boolean, 40000), await ev(() => window.__forge.theForge().keeping.said()));
+    kept.late = undefined;
+    check(name("kept as a world of its own beside it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return s?.name === "Harbor copy" && s.line === "In your account"; }), Boolean, 70000), await ev(() => window.__forge.theForge().keeping.said()));
     // The list itself comes late.
     kept.late = undefined;
     await theirs(5, 5, "Orchard");

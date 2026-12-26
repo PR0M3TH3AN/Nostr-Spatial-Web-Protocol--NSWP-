@@ -180,6 +180,29 @@ test("a version another device saved: the newer one opens, or this stays as a wo
   expect(line(page)).toEqual(["Island", "In your account", ""]);
 }, 40_000);
 
+test("kept as a world of its own while no relay shows a single record: it isn't called saved, and gets there by itself once they do", async () => {
+  const { Cloud } = await import("../src/cloud.js"), page = await ready();
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => line(page)![1] === "In your account")).toBe(true);
+  const cloud = new Cloud(signer as any), rows = await cloud.index(), recipe = strokes(3);
+  await cloud.save({ recipe, info: { world: rows[0]!.world, root: await stateRoot(recipe), name: "Island", seed: 5, parent: rows[0]!.root, date: Date.now() + 1000, thumb: thumbnail([]), count: 3 } } as any, rows);
+  await page.press("fg-refresh");
+  expect(await page.until(() => line(page)![1] === "Newer on another device")).toBe(true);
+  account.silent = (f) => !!f.ids;
+  page.f.keeping.press("keep-own");
+  expect(await page.until(() => line(page)![0] === "Island copy")).toBe(true);
+  expect(await page.until(() => /^Safe on this device\. Still sending Island copy to your account\./.test(page.line())), page.line()).toBe(true);
+  expect(line(page)).toEqual(["Island copy", "Only in this browser so far", "save"]);
+  const pieces = () => account.signed.filter((s) => s.startsWith("fg-v-")).length, sent = pieces();
+  account.silent = () => false;
+  page.online();
+  expect(await page.until(() => line(page)![1] === "In your account"), JSON.stringify([line(page), page.line()])).toBe(true);
+  // The same pieces: nothing of it was made anew.
+  expect([line(page)![0], pieces()]).toEqual(["Island copy", sent]);
+  expect((await cloud.index()).map((r) => r.name)).toContain("Island copy");
+}, 40_000);
+
 for (const choice of ["open-account", "keep-own"] as const) test("strokes on top that were never saved stay on this device when " + choice + " is pressed, and open again", async () => {
   const { Cloud } = await import("../src/cloud.js");
   const page = await ready();
