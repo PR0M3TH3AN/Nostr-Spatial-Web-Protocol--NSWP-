@@ -31,6 +31,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   name of another world for a moment.
 - **Forge: a save goes on while BitRelay says nothing.** Once another relay has a part of it, the next one goes. BitRelay is sent every part all the same, and gets what it
   missed by itself at the next visit. Until then the page says "More copies are on their way." (`sites/forge/src/cloud.ts`).
+- **A release asks BitPortal about the menu's rows before anything is cut** (`scripts/release-prepare.mjs`). BitPortal decides for every row whether a press just beside it may set it
+  off; its own test for that now runs at the start, with the kit as `main` has it. A row it doesn't know stops the release there, where stopping costs nothing.
+  And `npm run release:all` builds BitPortal before its tests, which end with a look at the built page, so the build that was looked at is the one deployed.
 
 ## 0.184.0
 

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,4 +53,16 @@ describe("npm run release:all, by its exit code", () => {
     expect(ran.stdout).toContain("has no DNS record yet");
     expect(ran.status).toBe(1);
   }, 90_000);
+
+  it("builds BitPortal before its tests, which look at the built page, and deploys after both", () => {
+    // Read from the script: it is never run past its refusal here.
+    const script = readFileSync(join(root, "scripts", "release-all.mjs"), "utf8");
+    const at = (words: string) => {
+      expect(script.split(words), words).toHaveLength(2);
+      return script.indexOf(words);
+    };
+    const [build, tests, deploy] = [at('run("npm", ["run", "build"], portal)'), at('run("npm", ["test"], portal)'), at('deploy("portal"')];
+    expect(build).toBeLessThan(tests);
+    expect(tests).toBeLessThan(deploy);
+  });
 });
