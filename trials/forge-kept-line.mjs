@@ -518,7 +518,7 @@ async function doubt(device, browser) {
     kept.out = false;
     // A drawing that had no room anywhere waits in this tab for its account. A guest reads only that.
     const other = await browser.newContext({ serviceWorkers: "block", viewport: page.viewportSize(), ...(phone ? { hasTouch: true, isMobile: true } : {}) });
-    await serve(other); await other.addInitScript(() => sessionStorage.setItem("forge:no-room:forge:user:somebody:made-up", "made up"));
+    await serve(other); await other.addInitScript(() => { if (window === top) sessionStorage.setItem("forge:no-room:forge:user:somebody:made-up", "made up"); });
     const guest = await other.newPage(), tab = "A drawing here isn't saved anywhere yet. Its account gets it back by signing in. Keep this tab open.";
     guest.on("pageerror", (e) => errors.push(e.message)); guest.on("dialog", (d) => void d.accept().catch(() => {}));
     if (!xr) {
