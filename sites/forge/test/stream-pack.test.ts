@@ -131,7 +131,7 @@ function byPlace(r: Recipe, made: Made): Piece[] {
   old.set("scene", { name: "scene", bytes: bytes({ ...JSON.parse(new TextDecoder().decode(old.get("scene")!.bytes)), base: scene.base }) });
   const strokes = pages.map((p) => [p, p.rows.filter((w) => w[0] === "edits")] as const).filter(([, rows]) => rows.length);
   for (const [p, rows] of strokes) {
-    const name = "at/" + p.cell + "/strokes/" + p.part;
+    const name = "at/" + p.cell + "/" + (p.layer ?? "all") + "/strokes-" + p.part;
     old.set(name, { name, bytes: bytes(rows.map(([, id, v]) => { const { tag, n } = numberOf(names.stroke[r.edits.findIndex((e) => e.id === id)]!); return ["edits", author.indexOf(tag), n, v]; })) });
   }
   return [...old.values(), ...now.filter((p) => p.name.startsWith("at/") && !p.name.startsWith("at/strokes/"))];
