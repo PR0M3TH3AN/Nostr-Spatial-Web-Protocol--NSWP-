@@ -22,7 +22,7 @@ const pages: Page[] = [
   {panel:"studio",key:"studio-surface",label:"Materials & FX",rows:/^fg-studio-surface-/},
   {panel:"studio",key:"mesh",label:"Edit mesh",rows:/^fg-studio-mesh-/},
   {panel:"studio",key:"placements",label:"Place & reuse",rows:/^fg-studio-(physics|place|scale|turn|recall|version|remove-last)$/},
-  {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(held|handle|grip|try-left|try-right|public|review|cancel)$/},
+  {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(name|held|handle|grip|try-left|try-right|public|public-name|review|cancel)$/},
   {panel:"studio",key:"drafts",label:"Private draft",rows:/^fg-studio-(private|sync|open)$/},
   {panel:"studio",key:"part",label:"Move & resize",rows:/^fg-studio-(adjust-|grid|yaw-snap)/},
   {panel:"terrain",key:"materials",label:"Materials",rows:/^fg-mat-/},
@@ -338,14 +338,17 @@ export class Wrist {
     const f = this.f;
     if (f.exploring) return id === "fg-explore";
     if (id === "fg-explore")
-      return this.root || (f.panel === "comments" && !f.pen.finishing && f.pen.reviews.page !== "send");
+      return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
     if (id === "forge-delete") return !this.focused;
+    // Where this world is kept: on the first page, and wherever they are once something has to be done.
+    if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (
       id.startsWith("fg-tab-") ||
-      id === "fg-continue" ||
+      id === "fg-newer" ||
+      id.startsWith("fg-continue") ||
       id === "fg-blank" ||
       id === "forge-view" ||
       id === "forge-walk" ||

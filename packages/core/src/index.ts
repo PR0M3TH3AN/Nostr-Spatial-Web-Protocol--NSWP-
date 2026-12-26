@@ -54,6 +54,7 @@ export * from "./people.js";
 export * from "./message.js";
 export * from "./spatial-comment.js";
 export * from "./comment-message.js";
+export * from "./comment-to-session.js";
 export * from "./sessions.js";
 export * from "./agents.js";
 export * from "./layout.js";

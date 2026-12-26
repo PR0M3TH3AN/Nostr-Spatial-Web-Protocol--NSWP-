@@ -70,6 +70,11 @@ export const saysFull = (answer: string) =>
 
 /** The account is full there, not the relay: "restricted: your 2 MB on BitRelay is full…" Only then does it help that an older version goes. */
 export const saysMine = (answer: string) => saysFull(answer) && /\byour\b/i.test(words(answer));
+/** How many bytes the account has there, where the answer says so: "your 2 MB on BitRelay is full…" */
+export function saysRoom(answer: string): number | undefined {
+  const mb = saysMine(answer) ? /\byour ([\d,]+(?:\.\d+)?) MB\b/i.exec(words(answer))?.[1] : undefined;
+  return mb ? Math.round(Number(mb.replaceAll(",", "")) * 1_000_000) || undefined : undefined;
+}
 /**
  * "auth-required: sign in as the author to use your BitLogin allowance": the free room that needs no signing in is used
  * up. It says the same when the day's saves are.
@@ -252,6 +257,16 @@ export function readStayed(text: string | null): Stayed[] {
   try {
     const all: unknown = JSON.parse(text ?? "[]");
     return Array.isArray(all) ? all.filter((s): s is Stayed => Array.isArray(s) && s.length === 2 && validId(s[0]) && isHex64(s[1])).slice(0, MOST) : [];
+  } catch {
+    return [];
+  }
+}
+/** Versions in the account that BitRelay didn't take, the newest first, and why: heard while each was sent, and nowhere later. */
+export type Lacking = [world: string, root: string, why: "full" | "relay" | "today"];
+export function readLacking(text: string | null): Lacking[] {
+  try {
+    const all: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(all) ? all.filter((l): l is Lacking => Array.isArray(l) && l.length === 3 && validId(l[0]) && isHex64(l[1]) && ["full", "relay", "today"].includes(l[2])).slice(0, MOST) : [];
   } catch {
     return [];
   }

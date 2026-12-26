@@ -1,3 +1,4 @@
+import type { NostrEvent } from "@nswp/core";
 import { restoreOrder } from "./page-order.js";
 import { read as readHorizon, type Horizon } from "./horizon.js";
 import { budgetPages, layerReach, streamOrder } from "./stream-layers.js";
@@ -220,6 +221,10 @@ export class BlossomTiles {
     return {...(this.spatial?{layers,layerBytes,systems:this.index.parts.flatMap(p=>p.system?[p.system]:[]),versions:this.versions.size,reachMm:this.pressure.reach,holdMm:this.pressure.hold}:{}),reads:this.reads,readBytes:this.readBytes,failures:this.failures,readMs:this.readMs,resident:this.active.size,total:this.total,branches:this.directories.length,branchReads:this.branchReads,bytes,pinned:this.fixed.size};
   }
   readonly pressure=new StreamPressure();
+  /** The post it was opened from, and whether that is kept beside the strokes. */
+  post?:NostrEvent;
+  // Beside which strokes the post is kept: after signing in they go to the account's, and it has to stand there too.
+  postKept="";
   draftKey(prefix:string){return prefix+"regions:"+this.index.info.root+":";}
   get spatial(){return !!this.scene;}
   get nextId(){return this.scene?.next??0;}
@@ -246,7 +251,7 @@ export class BlossomTiles {
       throw Error(SCULPT_LIMIT);
     const prior=this.index.parts.reduce((sum,p)=>sum+(p.subtree?.decoded??p.decoded),0);
     const extra=new TextEncoder().encode(JSON.stringify(strokes.map(s=>["edits",s.id,s]))).length;
-    if(prior + extra > MAX_BYTES-4096)throw Error("Regional draft is full. Save a full copy before continuing.");
+    if(prior + extra > MAX_BYTES-4096)throw Error("No more strokes fit on this shared world. Save a full copy to go on.");
   }
   withOverlay(source:Recipe,strokes=this.overlay){
     if(!Array.isArray(strokes))throw Error("Invalid regional strokes.");

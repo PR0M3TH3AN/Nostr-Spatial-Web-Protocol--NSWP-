@@ -271,12 +271,16 @@ export class Atmosphere {
   /**
    * For a speed test: every run draws the shadows this kind of device starts with, whatever its person chose, so that two
    * runs compare. `same` is false once somebody presses the switch meanwhile. Released, their choice stands again.
+   * `show` is for the test of the shadows themselves.
    */
   holdStart() {
     const kept = this.shadowsHere;
-    this.shadowsHere = undefined;
-    return { same: () => this.shadowsHere === undefined, release: () => { this.shadowsHere ??= kept; } };
+    let held = (this.shadowsHere = undefined) as boolean | undefined;
+    const same = () => this.shadowsHere === held;
+    return { same, show: (on: boolean) => { held = this.shadowsHere = on; }, release: () => { if (same()) this.shadowsHere = kept; } };
   }
+  /** Whether the sun's shadows were in the last picture. */
+  shadowsDrawn() { return this.sun.castShadow; }
   before(renderer: T.WebGLRenderer, overview: boolean) {
     const enabled = this.requested && this.shadowsShown() && !overview && this.model.visible;
     if (enabled && !this.sun.castShadow) this.invalidate();

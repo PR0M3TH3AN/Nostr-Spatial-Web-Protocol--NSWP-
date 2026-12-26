@@ -25,6 +25,7 @@ import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReas
 import { ITEM_REFUSALS, isItemAsked, itemAskOf, type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue, type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
+import { COMMENT_TO_SESSION, commentForSession, isCommentId, isCommentSession, readCommentBuild, type CommentBuild, type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
 import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealAsked, readSessionsMessage, type SessionsRumor } from "@nswp/core";
 
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
@@ -38,7 +39,40 @@ export interface FilesSaved {
   reason: FileBatchReason | "not-these-bytes" | null;
 }
 
+/** Why nothing came of it: the signer's own reasons, `slow` (too many just now), or `unanswered`: nothing was heard, and nothing is known. */
+export interface CommentSessionNo {
+  refused: CommentSessionRefusal | "slow" | "unanswered";
+}
+
+/** A comment made here, straight to one of the visitor's own agent sessions (NSWP-19). The signer seals and sends it itself. */
+export interface CommentSessionsLine {
+  /** The sessions it can go to, as last known; `onChange` tells when there is newer. */
+  sessions(): Promise<CommentSessions | CommentSessionNo>;
+  /**
+   * Ask the visitor to let this world do it: once, on their sign-in address's own page, so from a press (in a headset,
+   * `outOfVr`). True once they said yes, or had already. Where no page can be shown, `sessions` says whether they have
+   * allowed it meanwhile, on their phone say: it is refused with `not-allowed` until then.
+   */
+  allow(): Promise<boolean>;
+  /**
+   * Send one, at the visitor's press, and hear where it stands. The id is the comment's and not the press's: pressed again,
+   * give the same comment, and it never arrives twice. Thinned here where it is too large.
+   *
+   * `build`: leave to build in this world, along with it. **Only from the person's own press for that**, on this comment and
+   * this session: neither the signer nor the kit can see the press. The answer then always says `build`: true where the
+   * leave went along, false where only the comment did. True may still turn false (`standing`, after `onChange`). A leave
+   * that is wrong, or over, is refused with `build`, and then the comment doesn't go either: make a new one at their next press.
+   */
+  send(session: string, comment: SpatialComment, build?: CommentBuild): Promise<CommentStanding | CommentSessionNo>;
+  /** Where these stand. One left out isn't known here: never "not sent". Null where nothing could be asked. */
+  standing(ids: readonly string[]): Promise<CommentStanding[] | null>;
+  /** The sessions, or where a comment stands, may have changed: ask again. */
+  onChange(fn: () => void): () => void;
+}
+
 export interface WorldSigner {
+  /** Sending a comment straight to a session of the visitor's; null where their signer doesn't offer it to this world, or to a guest. */
+  readonly commentLine: CommentSessionsLine | null;
   readonly state: SignerState;
   /** Whose key it holds, once unlocked. */
   readonly pubkey: string | null;
@@ -519,6 +553,7 @@ export type BuyAnswer =
   | { readonly is: "unanswered" };
 
 const NONE: WorldSigner = {
+  commentLine: null,
   state: "none",
   pubkey: null,
   name: null,
@@ -626,7 +661,7 @@ const PANEL_UP_MS = 10_000;
 const SIGN_IN_GRACE_MS = 3000;
 
 /** The sign-in address's page, as it was shown: whether it is still up, and how it is brought to the front. */
-type Page = { still(): boolean; front(): void };
+type Page = { still(): boolean; front(): void; shut?(): void };
 
 /** A signer for this page, from the visitor's client. With no client, or off a browser, one that is always "none". */
 export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
@@ -683,6 +718,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let filesAtOnce = false;
   /** That the signer sends their records to BitRelay as them (`relayPublish`), as its state last said. */
   let relayAsThem = false;
+  /** That a comment made here can go straight to a session of theirs, as its state last said. */
+  let agentsHere = false;
+  const lineHeard = new Set<() => void>();
   /** The press on a question, by its own id: which careful ask it answers. */
   const answering = new Map<string, string>();
   const wordsHeard = new Set<(words: string) => void>();
@@ -843,7 +881,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // page: that is how it finds the signer here. So no "noopener".
       const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
       if (opened && signIn) beginSignIn(opened);
-      return opened && { still: () => !opened.closed, front: () => opened.focus?.() };
+      return opened && { still: () => !opened.closed, front: () => opened.focus?.(), shut: () => opened.close?.() };
     } catch {
       return null;
     }
@@ -953,6 +991,48 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     return putPayment({ t: "tip", id: `t${++n}`, sats, ...(o.to ? { to: o.to } : {}) });
   };
 
+  const lineNo = (reply: SignerReply): CommentSessionNo | null => (reply.t !== "refused" ? null : { refused: reply.why === "slow" || reply.why === "not-allowed" || reply.why === "unread" || reply.why === "no-session" || reply.why === "unreadable" || reply.why === "build" ? reply.why : "unanswered" });
+  /** How long after its question the signer may still read a yes given before, elsewhere. */
+  const YES_READ_MS = 5000;
+  const UNANSWERED: CommentSessionNo = { refused: "unanswered" };
+  /** How long a comment's sending is waited for; and how much longer with leave to build, since the signer first asks whether its computer is there. */
+  const SENT_MS = 25_000;
+  const LEAVE_TO_BUILD_MS = 5000;
+  const commentLine: CommentSessionsLine = {
+    // The signer gives computers a moment to answer afresh, and may have relays to reach first.
+    sessions: () => (agentsHere && frame ? askAbout<CommentSessions | CommentSessionNo>({ t: "agents", id: `ag${++n}` }, (reply) => (reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply)), 15_000) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
+    async allow() {
+      if (!agentsHere || !frame) return false;
+      const id = `aa${++n}`;
+      const answer = putToThem({ t: "agentsAllow", id }, (reply) => reply.t === "agents-allowed", { within: 15_000 });
+      const asked = put.get(id);
+      const yes = (await answer) ?? false;
+      // The signer asks quickly, while a window can still open, and may read only then that they allowed it long ago.
+      if (yes && asked?.up && Date.now() - (asked.since ?? 0) < YES_READ_MS) asked.up.shut?.();
+      return yes;
+    },
+    async send(session, comment, build) {
+      const fits = isCommentSession(session) ? await commentForSession(comment) : null;
+      if (!fits) return { refused: "unreadable" };
+      const leave = build === undefined ? null : readCommentBuild(build);
+      if (build !== undefined && !leave) return { refused: "build" };
+      if (!agentsHere || !frame) return UNANSWERED;
+      const said = await askAbout<CommentStanding | CommentSessionNo>({ t: "agentsSend", id: `as${++n}`, to: session, ...fits, ...(leave ? { build: leave } : {}) }, (reply) => (reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply)), leave ? SENT_MS + LEAVE_TO_BUILD_MS : SENT_MS);
+      if (!said) return UNANSWERED;
+      // Asked for, it is always said: a signer that says nothing of it sent the comment without.
+      return leave && !("refused" in said) ? { ...said, build: said.build === true } : said;
+    },
+    async standing(ids) {
+      const asked = [...new Set(ids)].filter(isCommentId).slice(0, COMMENT_TO_SESSION.asked);
+      if (!agentsHere || !frame || !asked.length) return null;
+      return askAbout({ t: "agentsComments", id: `ac${++n}`, ids: asked }, (reply) => (reply.t === "agents-comments" ? reply.comments.filter((c) => asked.includes(c.id)) : null), 15_000);
+    },
+    onChange(fn) {
+      lineHeard.add(fn);
+      return () => void lineHeard.delete(fn);
+    },
+  };
+
   const onMessage = (e: MessageEvent) => {
     // Only the signer itself is listened to: that frame, at that address.
     if (!frame || e.source !== frame.contentWindow || e.origin !== origin) return;
@@ -979,6 +1059,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       tell({ t: "state", id: `s${++n}` });
       return changed();
     }
+    if (reply.t === "agents-changed") {
+      for (const fn of [...lineHeard]) fn();
+      return;
+    }
     if (reply.t === "state") {
       answered = true;
       asking = false;
@@ -1000,6 +1084,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       allowInVr = reply.allowInVr === true;
       filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
       relayAsThem = reply.unlocked && reply.guest !== true && reply.supportsRelayPublish === true;
+      agentsHere = reply.unlocked && reply.agents === true;
       // A question up stays only while the signer still lets it be drawn: its VR way, or for an Allow, allowInVr.
       if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
       // The answer to a press on an Allow drawn in VR (`confirmed`): that question is done.
@@ -1305,6 +1390,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       } catch {
         return null;
       }
+    },
+    get commentLine() {
+      return agentsHere && state === "unlocked" && guest !== true ? commentLine : null;
     },
     get filesAtOnce() {
       return filesAtOnce;

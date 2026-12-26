@@ -41,6 +41,11 @@ export type Older = {
   agreed: number;
   /** When the owner agreed that the earlier days go too while the account is full. 0: they stay. An older Forge leaves this out when it writes, and then it is asked again. */
   earlier: number;
+  /**
+   * How many bytes the account had on BitRelay when the owner agreed to that, or the most it was full at since. 1: full, and
+   * nobody said how large. 0: agreed before this was asked. In less room than that nothing more goes until they agree again.
+   */
+  room: number;
   /** When BitRelay last said the account is full there. 0: it has room again, or never said so. */
   full: number;
   /** When the owner was first told how long a deleted world can be brought back. 0: never yet. An older Forge leaves this out too, and then the days begin anew. */
@@ -51,7 +56,7 @@ export type Older = {
   gone: { event: string; at: number }[];
   free: Free[];
 };
-export const none = (): Older => ({ agreed: 0, earlier: 0, full: 0, limit: 0, kept: [], gone: [], free: [] });
+export const none = (): Older => ({ agreed: 0, earlier: 0, room: 0, full: 0, limit: 0, kept: [], gone: [], free: [] });
 
 const time = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= 8640000000000000;
 const packed = async (rows: unknown) => "fg1:" + (await pack(new TextEncoder().encode(JSON.stringify(rows))));
@@ -60,7 +65,7 @@ export async function packOlder(o: Older) {
   const free = o.free.slice(0, MOST.free), waiting = new Set(free.map((f) => f.event.slice(0, SHORT)));
   for (let most = MOST.gone; ; most = Math.floor(most * 0.9)) {
     const gone = o.gone.filter((g, i) => i < most || waiting.has(g.event.slice(0, SHORT)));
-    const text = await packed({ format: "forge-older/1", agreed: o.agreed, earlier: o.earlier, full: o.full, limit: o.limit, gone: gone.map((g) => [g.event.slice(0, SHORT), g.at]), free: free.map((f) => [f.event, f.base, f.n, f.by, f.at]) });
+    const text = await packed({ format: "forge-older/1", agreed: o.agreed, earlier: o.earlier, room: o.room, full: o.full, limit: o.limit, gone: gone.map((g) => [g.event.slice(0, SHORT), g.at]), free: free.map((f) => [f.event, f.base, f.n, f.by, f.at]) });
     if (fitsInSave(text)) return text;
     if (!most) throw Error("The list of older versions is too large.");
   }
@@ -85,10 +90,10 @@ function each<T>(rows: unknown, good: (r: any[]) => boolean, make: (r: any[]) =>
 /** Throws for anything it doesn't know in full: then nothing is let go and nothing is written over. */
 export async function unpackOlder(text: string): Promise<Older> {
   const o = await rowsOf(text, "forge-older/1");
-  const { agreed, earlier = 0, full = 0, limit = 0 } = o;
-  if (![agreed, earlier, full, limit].every(time)) throw Error("Damaged list of older versions.");
+  const { agreed, earlier = 0, room = 0, full = 0, limit = 0 } = o;
+  if (![agreed, earlier, room, full, limit].every(time)) throw Error("Damaged list of older versions.");
   return {
-    agreed, earlier, full, limit,
+    agreed, earlier, room, full, limit,
     kept: [],
     gone: each(o.gone, ([e, at]) => typeof e === "string" && /^[0-9a-f]{16}$/.test(e) && time(at), ([event, at]) => ({ event, at })),
     free: each(o.free, ([e, base, n, by, at]) => isHex64(e) && validId(base) && Number.isInteger(n) && n > 0 && n <= 64 && validId(by) && time(at),
@@ -194,13 +199,20 @@ export function thisDevice(store: Pick<Storage, "getItem" | "setItem">, prefix: 
     return;
   }
 }
-/** What the owner is asked before the first ones go. None now: the account is full, and the earlier days would. */
-export function roomQuestion(going: Entry[]) {
+/** Whether the earlier days may go for an account that is full at `size` bytes (none or 1: nobody said how large). */
+export const earlierMayGo = (o: Older | undefined, size?: number) => !!o?.earlier && o.room > 0 && !(size && size > 1 && size < o.room);
+/** Whether the account has less room there than when its owner agreed. */
+export const lessRoom = (o: Older | undefined, size?: number) => !!o?.earlier && !!size && size > 1 && size < o.room;
+/**
+ * What the owner is asked before the first ones go. None now: the account is full, and the earlier days would. `full`: it
+ * is, and that is asked as well. Before that nobody can know how large the room will be, and it isn't mentioned as agreed.
+ */
+export function roomQuestion(going: Entry[], full = !going.length) {
   const worlds = new Map<string, { name: string; n: number }>();
   for (const r of going) worlds.set(r.world, { name: worlds.get(r.world)?.name ?? r.name, n: (worlds.get(r.world)?.n ?? 0) + 1 });
   const all = [...worlds.values()].sort((a, b) => b.n - a.n), some = all.slice(0, 4), rest = all.slice(4);
   return (!going.length ? "Your BitRelay storage is full. Let older versions make room for new ones?" : "Make room by letting " + (going.length === 1 ? "1 older version" : going.length.toLocaleString("en-US") + " older versions") + " go? " +
     some.map((w) => w.name + ": " + w.n).join(", ") + (rest.length ? ", and " + rest.reduce((n, w) => n + w.n, 0) + " in " + rest.length + " more" : "") + ".") +
-    " Each world keeps its " + STAY.newest + " newest saves, the last save of each of " + STAY.days + " earlier days, and every version you named. When your storage is full, the earlier days go too." +
+    " Each world keeps its " + STAY.newest + " newest saves, the last save of each of " + STAY.days + " earlier days, and every version you named." + (full ? " While your storage is full, the earlier days go too." : "") +
     " New saves then take the place of older ones, now and from here on. That can't be undone, and links to those versions stop working.";
 }

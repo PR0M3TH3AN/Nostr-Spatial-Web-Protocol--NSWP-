@@ -16,16 +16,20 @@
 //
 //   5. Under the strict rule for styles that BitPortal's own pages have: the card stands in front of the world, and a
 //      double click on Done throws nothing away.
+//   6. Straight to a session, where the sign-in address offers it: at a desk the yes is asked in a window, once, from the
+//      press; the button then names who gets it, another can be chosen, and the comment goes across whole, once. The pin
+//      stays until the session has it. In the made-up headset no window is ever asked for: the board names the phone, and
+//      the next press finds the yes. With no computer on the list, nothing is said of one before a press.
 //
 // Real: the Gallery as built, its kit and its own content rules, Chrome, every press by mouse, finger, key or trigger.
-// Made up: the client above, a sign-in address with nobody signed in, and the headset with its hands (iwer). Sealed: no
+// Made up: the client above, a sign-in address with nobody signed in (in 6 with somebody, and their computers), and the headset with its hands (iwer). Sealed: no
 // name resolves, and no relay is answered or stood in for. Nothing here says that a window may open from a press: the
 // trial looks at the page by script, which counts as one.
 //
 // Fails on any fault on the page or its console (but for what the seal itself refused) and on any dialog of the browser's.
-// Pictures go to SHOTS (comment-tool-*.png), never into a commit. About a minute and a half.
+// Pictures go to SHOTS (comment-tool-*.png), never into a commit. About two minutes.
 //
-//   npm run build && npm run trial -- trials/comment-tool.mjs            (one part: PART=desk, phone, strict, frame, full or headset)
+//   npm run build && npm run trial -- trials/comment-tool.mjs            (one part: PART=desk, phone, strict, frame, full, headset, straight, straightVr or bare)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fulfill, GRAPHICS, headsetFrames, openArmMenu, releaseRead, ROOT as NSWP, SEALED, SHOTS, siteRules } from "./lib.mjs";
@@ -46,6 +50,14 @@ const SIGN_IN_FIRST = "Sign in to send this to an agent.";
 const KEPT = "Waiting in BitAgents. Open it to send.";
 const AMBER = "#ffbb32";
 const AQUA = "#1beaff";
+const PERSON = core.getPublicKey(new Uint8Array(32).fill(7));
+const NO_COMPUTER = "No computers found. If you've added one, open BitPortal once.";
+const session = (n, name, kind, state, lastUsed) => ({ id: String(n).padStart(32, "0"), name, kind, state, lastUsed });
+/** `heard` and `lastUsed` in seconds ago. */
+const COMPUTERS = [
+  { name: "Desktop", heard: 5, sessions: [session(1, "Harbour builder", "claude", "working", 60), session(2, "Paint shop", "codex", "idle", 7200)] },
+  { name: "Laptop", heard: 10800, sessions: [session(3, "Night shift", "claude", "idle", 86400)] },
+];
 
 const results = {};
 const fail = [];
@@ -60,6 +72,38 @@ const elsewhere = new Set();
 const signerPage = (to) => `<!doctype html><meta charset="utf-8"><script>
 const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, ${JSON.stringify(to)});
 addEventListener("message", (e) => { const d = e.data; if (!d || d.nswp !== "nswp-signer") return; if (d.t === "state") say({ t: "state", ...(d.id ? { id: d.id } : {}), unlocked: false }); });
+say({ t: "ready" });
+</script>`;
+/**
+ * A sign-in address with somebody signed in that offers comments to sessions, as NSWP-19 has it. `window.line` is what it
+ * knows and what it was asked, for the trial to read and to change; `window.news()` says that something is new.
+ */
+const linePage = (to, computers) => `<!doctype html><meta charset="utf-8"><script>
+const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, ${JSON.stringify(to)});
+const line = (window.line = { allowed: false, asking: null, step: "sent", answers: true, computers: ${JSON.stringify(computers)}, asked: [], had: {} });
+window.news = () => say({ t: "agents-changed" });
+window.yes = () => { line.allowed = true; if (line.asking) say({ t: "agents-allowed", id: line.asking }); line.asking = null; };
+addEventListener("message", (e) => {
+  const d = e.data;
+  if (!d || d.nswp !== "nswp-signer") return;
+  if (d.t === "state") return say({ t: "state", id: d.id, unlocked: true, pubkey: ${JSON.stringify(PERSON)}, agents: true });
+  if (!/^agents/.test(d.t)) return void (d.id && say({ t: "refused", id: d.id }));
+  line.asked.push(d);
+  if (d.t === "agentsAllow") {
+    if (line.allowed) return say({ t: "agents-allowed", id: d.id });
+    line.asking = d.id;
+    return say({ t: "asking", id: d.id });
+  }
+  if (!line.allowed) return say({ t: "refused", id: d.id, why: "not-allowed" });
+  const now = Math.floor(Date.now() / 1000);
+  if (d.t === "agents") return say({ t: "agents", id: d.id, asOf: now, count: line.computers.length, computers: line.computers.map((c) => ({ ...c, heard: now - c.heard, sessions: c.sessions.map((s) => ({ ...s, lastUsed: now - s.lastUsed })) })) });
+  if (d.t === "agentsSend") {
+    line.had[d.comment.id] = (line.had[d.comment.id] ?? 0) + 1;
+    if (line.answers) say({ t: "agents-sent", id: d.id, comment: { id: d.comment.id, step: line.step } });
+    return;
+  }
+  say({ t: "agents-comments", id: d.id, comments: d.ids.filter((i) => line.had[i]).map((id) => ({ id, step: line.step })) });
+});
 say({ t: "ready" });
 </script>`;
 const clientPage = `<!doctype html><meta charset="utf-8"><title>a client that takes comments</title>
@@ -191,7 +235,7 @@ const lens = await (await browser.newContext()).newPage();
 /** The world's own rules, with the strict one for styles that BitPortal's pages have: no <style> element, no style="". */
 const strictRules = (path) => Object.fromEntries(Object.entries(siteRules(DIST)(path)).map(([k, v]) => [k, /^content-security-policy$/i.test(k) ? v.replace(/style-src[^;]*/, "style-src 'self'") : v]));
 
-async function visit(name, { framed = false, headset = false, phone = false, strict = false } = {}) {
+async function visit(name, { framed = false, headset = false, phone = false, strict = false, line = null } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } }) });
   // Casual, as a visitor who has answered the question once; what a part sets later stays.
   await ctx.addInitScript(() => {
@@ -207,7 +251,8 @@ async function visit(name, { framed = false, headset = false, phone = false, str
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: HTML, body: signerPage(WORLD) });
+    if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: HTML, body: line ? linePage(WORLD, line) : signerPage(WORLD) });
+    if (line && url.origin === SIGN_IN && url.pathname === "/connect/") return fulfill(route, { status: 200, contentType: HTML, body: "<!doctype html><title>the sign-in address asks</title>May this world send your comments to your agents?" });
     if (framed && url.origin === CLIENT && url.pathname === "/") return fulfill(route, { status: 200, contentType: HTML, body: clientPage });
     if (url.origin !== WORLD) {
       elsewhere.add(url.origin);
@@ -318,7 +363,8 @@ async function visit(name, { framed = false, headset = false, phone = false, str
   };
   const hud = () => world().locator("nswp-hud");
   const card = () => world().locator("[data-nswp-comment] section");
-  const button = (label) => card().getByRole("button", { name: label, exact: true });
+  // By how its words begin: a button may have a second line under its name.
+  const button = (label) => card().getByRole("button", { name: typeof label === "string" ? new RegExp(`^${label}`) : label }).first();
   const pressCard = (label) => pressOn(button(label), `"${label}" on the card`);
   const cardUp = () => card().isVisible().catch(() => false);
   const title = async () => ((await cardUp()) ? card().locator("h2").innerText() : "");
@@ -338,7 +384,10 @@ async function visit(name, { framed = false, headset = false, phone = false, str
     check(`${name}: nothing went wrong on the page or its console`, errors.length === 0, errors);
     check(`${name}: no dialog of the browser's`, dialogs.length === 0, dialogs);
   };
-  return { name, ctx, page, ev, until, ready, shot, colourAt, tap, drag, hud, card, button, pressCard, cardUp, title, note, openMenu, travelTab, pickRow, menuOpen, comments, pixel, stands, clean, world };
+  /** What the made-up sign-in address knows and was asked. */
+  const signer = (fn, arg) => page.frames().find((f) => f.url().startsWith(`${SIGN_IN}/signer/`)).evaluate(fn, arg);
+  const asks = async (t) => (await signer(() => window.line.asked)).filter((a) => a.t === t);
+  return { name, signer, asks, ctx, page, ev, until, ready, shot, colourAt, tap, drag, hud, card, button, pressCard, cardUp, title, note, openMenu, travelTab, pickRow, menuOpen, comments, pixel, stands, clean, world };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -450,6 +499,89 @@ async function flatVisit(v, device, words) {
   return { wrote, from, face };
 }
 
+/** Into the made-up headset, and its hands. */
+async function inHeadset(v) {
+  const { page, ev, until } = v;
+  // Into the headset by a real press.
+  await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
+  const enter = v.hud().getByRole("button", { name: /Enter VR/ }).first();
+  await until(() => enter.isVisible());
+  const vr = await enter.boundingBox();
+  await page.mouse.click(vr.x + vr.width / 2, vr.y + vr.height / 2);
+  check(`${v.name}: a real press starts a session`, !!(await until(() => ev(() => window.__nswpTest.state.xr === "presenting"), 30000)), null);
+  await page.waitForTimeout(800);
+  // What of the triggers is left for the world: counted by a listener that comes after all of the kit's.
+  await ev(() => {
+    window.__heard = 0;
+    for (const by of ["selectstart", "select"]) window.__session.addEventListener(by, () => window.__heard++);
+  });
+  const heard = () => ev(() => window.__heard);
+  const menu = () => ev(() => window.__nswpTest.console.describe());
+
+  /** A controller at a place from the eyes (right, up, ahead), pointed at a place in the room. */
+  const aim = (target, from = [0.15, -0.25, 0], side = "right") =>
+    page.evaluate(
+      ({ target, from, side }) => {
+        const cam = window.__eyes.camera();
+        const rig = cam.parent;
+        rig.updateMatrixWorld(true);
+        const eyes = cam.getWorldPosition(cam.position.clone());
+        const a = rig.worldToLocal(eyes.clone().set(eyes.x + from[0], eyes.y + from[1], eyes.z - from[2]));
+        const d = rig.worldToLocal(eyes.clone().set(...target)).sub(a).normalize();
+        const w = 1 - d.z;
+        const n = Math.hypot(d.y, -d.x, 0, w) || 1;
+        const c = window.__xr.controllers[side];
+        c.position.set(a.x, a.y, a.z);
+        c.quaternion.set(d.y / n, -d.x / n, 0, w / n);
+      },
+      { target, from, side },
+    );
+  const pull = async () => {
+    await headsetFrames(page);
+    await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
+    await headsetFrames(page);
+  };
+  const press = async (target) => {
+    await aim(target);
+    await pull();
+    await releaseRead(page);
+    await page.waitForTimeout(200);
+  };
+  /** The trigger held along these places, a few steps between each two. */
+  const draw = async (places, from) => {
+    await aim(places[0], from);
+    await pull();
+    for (let k = 1; k < places.length; k++)
+      for (let i = 1; i <= 8; i++) {
+        await aim(places[k].map((n, j) => places[k - 1][j] + ((n - places[k - 1][j]) * i) / 8), from);
+        await headsetFrames(page, 2);
+      }
+    await releaseRead(page);
+    await page.waitForTimeout(200);
+  };
+  const find = (words, board) => ev(([w, b]) => window.__eyes.find(w, b), [words, board]);
+  const pressWords = async (words, board) => {
+    const at = await until(() => find(words, board), 5000);
+    if (!at) throw new Error(`${v.name}: "${words}" isn't on ${board}: ${JSON.stringify(await ev((b) => window.__eyes.words(b), board))}`);
+    await press(at.at);
+  };
+  const BOARD = "nswp-comment-board";
+  const look = (down) => ev((d) => window.__xr.quaternion.set(-Math.sin((d * Math.PI) / 360), 0, 0, Math.cos((d * Math.PI) / 360)), down);
+  /** Both hands down at the sides, the palm no longer up: the arch goes. */
+  const handsDown = async () => {
+    await ev(() => {
+      for (const [side, x] of [["left", -0.25], ["right", 0.25]]) {
+        const c = window.__xr.controllers[side];
+        c.position.set(x, 0.9, -0.2);
+        c.quaternion.set(0, 0, 0, 1);
+      }
+    });
+    await page.waitForTimeout(700);
+  };
+  const boardUp = () => ev((b) => { const g = window.__eyes.scene().getObjectByName(b); return !!g && window.__eyes.shown(g); }, BOARD);
+  return { heard, menu, aim, pull, press, draw, find, pressWords, BOARD, look, handsDown, boardUp };
+}
+
 const parts = {
   async desk() {
     const v = await visit("desk");
@@ -501,8 +633,9 @@ const parts = {
     await v.tap([700, 330]);
     check("desk, intense: a press is a pin, and the mouse stays free", (await v.comments()).kept.length === 1 && !(await holds()), await v.comments());
     await v.pressCard("Throw away");
+    await v.page.waitForTimeout(700); // the second half of a double press ends nothing
     await v.page.mouse.click(400, 300);
-    check("desk, intense: put away, the next press on the view takes the mouse again", !!(await v.until(holds)), null);
+    check("desk, intense: thrown away, the next press on the view takes the mouse again", !!(await v.until(holds)), null);
     v.clean();
     await v.ctx.close();
   },
@@ -604,83 +737,7 @@ const parts = {
   async headset() {
     const v = await visit("headset", { headset: true });
     const { page, ev, until } = v;
-    // Into the headset by a real press.
-    await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
-    const enter = v.hud().getByRole("button", { name: /Enter VR/ }).first();
-    await until(() => enter.isVisible());
-    const vr = await enter.boundingBox();
-    await page.mouse.click(vr.x + vr.width / 2, vr.y + vr.height / 2);
-    check("headset: a real press starts a session", !!(await until(() => ev(() => window.__nswpTest.state.xr === "presenting"), 30000)), null);
-    await page.waitForTimeout(800);
-    // What of the triggers is left for the world: counted by a listener that comes after all of the kit's.
-    await ev(() => {
-      window.__heard = 0;
-      for (const by of ["selectstart", "select"]) window.__session.addEventListener(by, () => window.__heard++);
-    });
-    const heard = () => ev(() => window.__heard);
-    const menu = () => ev(() => window.__nswpTest.console.describe());
-
-    /** A controller at a place from the eyes (right, up, ahead), pointed at a place in the room. */
-    const aim = (target, from = [0.15, -0.25, 0], side = "right") =>
-      page.evaluate(
-        ({ target, from, side }) => {
-          const cam = window.__eyes.camera();
-          const rig = cam.parent;
-          rig.updateMatrixWorld(true);
-          const eyes = cam.getWorldPosition(cam.position.clone());
-          const a = rig.worldToLocal(eyes.clone().set(eyes.x + from[0], eyes.y + from[1], eyes.z - from[2]));
-          const d = rig.worldToLocal(eyes.clone().set(...target)).sub(a).normalize();
-          const w = 1 - d.z;
-          const n = Math.hypot(d.y, -d.x, 0, w) || 1;
-          const c = window.__xr.controllers[side];
-          c.position.set(a.x, a.y, a.z);
-          c.quaternion.set(d.y / n, -d.x / n, 0, w / n);
-        },
-        { target, from, side },
-      );
-    const pull = async () => {
-      await headsetFrames(page);
-      await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
-      await headsetFrames(page);
-    };
-    const press = async (target) => {
-      await aim(target);
-      await pull();
-      await releaseRead(page);
-      await page.waitForTimeout(200);
-    };
-    /** The trigger held along these places, a few steps between each two. */
-    const draw = async (places, from) => {
-      await aim(places[0], from);
-      await pull();
-      for (let k = 1; k < places.length; k++)
-        for (let i = 1; i <= 8; i++) {
-          await aim(places[k].map((n, j) => places[k - 1][j] + ((n - places[k - 1][j]) * i) / 8), from);
-          await headsetFrames(page, 2);
-        }
-      await releaseRead(page);
-      await page.waitForTimeout(200);
-    };
-    const find = (words, board) => ev(([w, b]) => window.__eyes.find(w, b), [words, board]);
-    const pressWords = async (words, board) => {
-      const at = await until(() => find(words, board), 5000);
-      if (!at) throw new Error(`headset: "${words}" isn't on ${board}: ${JSON.stringify(await ev((b) => window.__eyes.words(b), board))}`);
-      await press(at.at);
-    };
-    const BOARD = "nswp-comment-board";
-    const look = (down) => ev((d) => window.__xr.quaternion.set(-Math.sin((d * Math.PI) / 360), 0, 0, Math.cos((d * Math.PI) / 360)), down);
-    /** Both hands down at the sides, the palm no longer up: the arch goes. */
-    const handsDown = async () => {
-      await ev(() => {
-        for (const [side, x] of [["left", -0.25], ["right", 0.25]]) {
-          const c = window.__xr.controllers[side];
-          c.position.set(x, 0.9, -0.2);
-          c.quaternion.set(0, 0, 0, 1);
-        }
-      });
-      await page.waitForTimeout(700);
-    };
-    const boardUp = () => ev((b) => { const g = window.__eyes.scene().getObjectByName(b); return !!g && window.__eyes.shown(g); }, BOARD);
+    const { heard, menu, aim, pull, press, draw, find, pressWords, BOARD, look, handsDown, boardUp } = await inHeadset(v);
 
     // ---- Out by the menu on the arm, as a visitor takes it.
     const open = await openArmMenu(page);
@@ -795,6 +852,134 @@ const parts = {
     // Put away, the trigger is the world's again: pointed at the floor, away from the pin.
     await press([-1.2, 0, 3.4]);
     check("headset: put away, the trigger is the world's again", (await heard()) > 0, await heard());
+    v.clean();
+    await v.ctx.close();
+  },
+  // ---- Straight to a session of theirs.
+  async straight() {
+    const v = await visit("straight", { line: COMPUTERS });
+    const has = (label) => v.until(() => v.button(label).isVisible(), 5000);
+    const says = async () => (await v.card().innerText()).replace(/\s+/g, " ");
+    await v.until(() => v.hud().getByRole("button", { name: "Menu", exact: true }).first().isVisible(), 15000);
+    await v.ev(() => window.__nswpTest.face(0, -20));
+    check("straight: nothing is asked of the sign-in address before the tool is out", !(await v.signer(() => window.line.asked.length)), await v.signer(() => window.line.asked));
+    const comment = async (words) => {
+      await v.openMenu();
+      await v.pickRow();
+      await v.until(v.cardUp);
+      await v.drag(await v.pixel([-0.6, 0, 0.5]), await v.pixel([0.7, 0, 0.5]));
+      await v.pressCard("Done");
+      await v.page.keyboard.type(words, { delay: 30 });
+      await v.page.waitForTimeout(600);
+    };
+    await comment("A step here.");
+    check("straight: before their yes the card says that it is asked once, and no window has opened", /BitLogin asks you once/.test(await says()) && v.ctx.pages().length === 1 && !(await v.asks("agentsAllow")).length, { says: await says(), pages: v.ctx.pages().length });
+    await v.shot("straight-ask");
+    await v.page.waitForTimeout(500);
+    await v.pressCard(/^Send to an agent/);
+    const opened = await v.until(() => v.ctx.pages()[1], 5000);
+    check("straight: the press asks, in a window of the sign-in address's own", !!opened && opened.url().startsWith(`${SIGN_IN}/connect/`) && (await v.asks("agentsAllow")).length === 1 && !(await v.asks("agentsSend")).length, { url: opened?.url(), asked: await v.signer(() => window.line.asked) });
+    await v.signer(() => window.yes());
+    await opened?.close().catch(() => undefined);
+    await v.page.bringToFront();
+    check("straight: with their yes the button names the session used last, and nothing went by itself", !!(await has(/^Send to: Harbour builder/)) && !(await v.asks("agentsSend")).length, await says());
+    await v.shot("straight-ready");
+    await v.page.waitForTimeout(500);
+    await v.pressCard(/^Another agent/);
+    const listed = await v.until(async () => ((await v.title()) === "Who gets it?" ? says() : null));
+    check("straight: the others are there, each with its computer and what it does", !!listed && /Paint shop Desktop · idle/.test(listed) && /Night shift Laptop · last heard 3 hours ago/.test(listed), listed);
+    await v.shot("straight-who");
+    await v.page.waitForTimeout(500);
+    await v.pressCard(/^Paint shop/);
+    check("straight: the one chosen stands on the button", !!(await has(/^Send to: Paint shop/)), await says());
+    const kept = (await v.comments()).kept[0];
+    // The first press isn't answered: the comment stays, and pressing again sends the same one.
+    await v.signer(() => (window.line.answers = false));
+    await v.page.waitForTimeout(500);
+    await v.pressCard(/^Send to: Paint shop/);
+    check("straight: no answer isn't read as not sent", !!(await v.until(async () => /never arrives twice/.test(await v.note()), 30000)), await v.note());
+    await v.signer(() => (window.line.answers = true));
+    await v.page.waitForTimeout(500);
+    await v.pressCard(/^Send to: Paint shop/);
+    const sent = await v.until(async () => ((await v.asks("agentsSend")).length === 2 ? v.asks("agentsSend") : null));
+    const read = sent && core.readSpatialComment(sent[1].comment);
+    check("straight: the comment goes to that session, whole, and a second press sends the same one", !!read && sent.every((a) => a.to === COMPUTERS[0].sessions[1].id && a.comment.id === kept.id) && read.text === "A step here." && read.site === WORLD && read.marks[0].pointsMm.length > 4, sent);
+    check("straight: the world says that it is on its way, and the card is gone", !!(await v.until(async () => !(await v.cardUp()) && (await v.hud().getByText("On its way to Paint shop.").first().isVisible()), 4000)), null);
+    check("straight: its pin stays until the session has it", (await v.comments()).drawn && (await v.comments()).kept.length === 1, await v.comments());
+    await v.signer(() => ((window.line.step = "given"), window.news()));
+    check("straight: given, the world says so and the pin goes", !!(await v.until(async () => (await v.hud().getByText("Sent to Paint shop.").first().isVisible()) && !(await v.comments()).kept.length, 5000)), await v.comments());
+    // A session that is gone: nothing went, and the comment is still theirs to send.
+    await v.signer(() => (window.line.step = "gone"));
+    await comment("And a rail.");
+    await v.pressCard(/^Send to: /);
+    check("straight: a session that is gone is said to be, and the card stays with the words", !!(await v.until(async () => (await v.note()) === "That session is gone. Choose another.", 5000)) && (await v.comments()).kept.length === 1, { note: await v.note() });
+    v.clean();
+    await v.ctx.close();
+  },
+
+  async straightVr() {
+    const v = await visit("straightVr", { headset: true, line: COMPUTERS });
+    const { page, until } = v;
+    // Made on the page, and opened again by its pin in the headset.
+    await until(() => v.hud().getByRole("button", { name: "Menu", exact: true }).first().isVisible(), 15000);
+    await v.ev(() => window.__nswpTest.face(0, -20));
+    await v.openMenu();
+    await v.pickRow();
+    await until(v.cardUp);
+    await v.drag(await v.pixel([-0.6, 0, 0.5]), await v.pixel([0.7, 0, 0.5]));
+    await v.pressCard("Done");
+    await page.keyboard.type("Taller here.", { delay: 30 });
+    await page.waitForTimeout(600);
+    await v.pressCard("Save for later");
+    await until(async () => !(await v.cardUp()));
+    const { press, find, pressWords, BOARD, look, handsDown, boardUp } = await inHeadset(v);
+    const board = () => v.ev((b) => window.__eyes.words(b), BOARD);
+    await handsDown();
+    await look(25);
+    await press(await v.ev(() => window.__eyes.pin()));
+    check("straightVr: the trigger on the pin opens its words", !!(await until(boardUp, 4000)) && !!(await until(() => find("Send to an agent", BOARD), 4000)), await board());
+    await handsDown();
+    await page.waitForTimeout(500);
+    await pressWords("Send to an agent", BOARD);
+    const told = await until(async () => { const all = (await board()).join(" "); return /on your phone/.test(all) && /Sites you allowed/.test(all) ? all : null; }, 6000);
+    check("straightVr: the board names the phone", !!told, await board());
+    check("straightVr: no question that needs a window was sent, no window opened, and they are still in VR", !(await v.asks("agentsAllow")).length && v.ctx.pages().length === 1 && (await v.ev(() => window.__nswpTest.state.xr === "presenting")), { asked: (await v.signer(() => window.line.asked)).map((a) => a.t), pages: v.ctx.pages().length });
+    await handsDown();
+    await page.waitForTimeout(300);
+    await v.shot("straight-vr-phone");
+    // Allowed on the phone: the next press finds it, and sends nothing yet, since they haven't read to whom.
+    await v.signer(() => void (window.line.allowed = true));
+    await pressWords("Send to an agent", BOARD);
+    check("straightVr: allowed there, the next press names who gets it and sends nothing", !!(await until(() => find("Send to: Harbour builder", BOARD), 6000)) && !(await v.asks("agentsSend")).length, await board());
+    await handsDown();
+    await page.waitForTimeout(500);
+    await v.shot("straight-vr-ready");
+    await v.signer(() => void (window.line.step = "given"));
+    await pressWords("Send to: Harbour builder", BOARD);
+    const sent = await until(async () => { const all = await v.asks("agentsSend"); return all.length ? all : null; }, 5000);
+    check("straightVr: the press on the name sends it there, once, and the pin goes", sent?.length === 1 && sent[0].to === COMPUTERS[0].sessions[0].id && sent[0].comment.text === "Taller here." && !!(await until(async () => !(await v.comments()).kept.length, 4000)), { sent, kept: (await v.comments()).kept.length });
+    v.clean();
+    await v.ctx.close();
+  },
+
+  async bare() {
+    const v = await visit("bare", { line: [] });
+    await v.signer(() => void (window.line.allowed = true));
+    await v.until(() => v.hud().getByRole("button", { name: "Menu", exact: true }).first().isVisible(), 15000);
+    await v.ev(() => window.__nswpTest.face(0, -20));
+    await v.openMenu();
+    await v.pickRow();
+    await v.until(v.cardUp);
+    await v.drag(await v.pixel([-0.6, 0, 0.5]), await v.pixel([0.7, 0, 0.5]));
+    await v.pressCard("Done");
+    await v.page.keyboard.type("A step here.", { delay: 30 });
+    await v.until(async () => (await v.asks("agents")).length > 0);
+    await v.page.waitForTimeout(800);
+    check("bare: no computer on the list, and nothing is said of one before a press", !(await v.card().innerText()).includes("No computers"), await v.card().innerText());
+    await v.pressCard(/^Send to an agent/);
+    check("bare: a press to send says so, and what to do", !!(await v.until(async () => (await v.note()) === NO_COMPUTER, 5000)), await v.note());
+    await v.shot("straight-no-computer");
+    check("bare: nothing went, and the comment is still there", !(await v.asks("agentsSend")).length && (await v.comments()).kept.length === 1, await v.comments());
     v.clean();
     await v.ctx.close();
   },

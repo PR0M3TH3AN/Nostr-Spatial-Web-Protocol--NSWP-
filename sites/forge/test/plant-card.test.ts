@@ -52,15 +52,15 @@ it("fills every picture of a natural tree, and leaves its corners empty", () => 
   expect(pictures({ kind: "pine" }, 32).data).toEqual(pictures({ kind: "pine" }, 32).data);
 });
 
-it("is sharp for someone on foot and plainer from above, within its share of memory", () => {
-  for (const ask of [{ kind: "oak", form: { style: 3 } }, { kind: "treefern" }, { kind: "pine" }] as const) {
-    const sharp = pictures(ask, pictureSize.full, pictureSize.above), plain = pictures(ask, pictureSize.full, pictureSize.plain), first = pictures(ask, pictureSize.first);
-    const size = (c: typeof sharp) => (c.data.length * 4) / 3 / 2 ** 20;
-    expect(size(sharp)).toBeLessThan(3.7); expect(size(plain)).toBeLessThan(3); expect(size(first)).toBeLessThan(0.55);
-    const filled = (c: typeof sharp, row: number) => { let n = 0; const tile = tileAt(c.tile, row, c.above); for (let v = 0; v < tile; v++) for (let u = 0; u < tile; u++) if (at(c, 1, row, (u + 0.5) / tile, (v + 0.5) / tile)[3] > 100) n++; return n; };
-    expect(filled(sharp, 0)).toBe(filled(plain, 0)); expect(filled(sharp, 0) / filled(first, 0)).toBeGreaterThan(10);
-    for (const row of [1, 2]) { expect(filled(plain, row)).toBe(filled(first, row)); expect(filled(sharp, row)).toBeGreaterThan(filled(plain, row) * 3); }
-  }
+it.each([{ kind: "oak", form: { style: 3 } }, { kind: "treefern" }, { kind: "pine" }] as const)("is sharp for someone on foot and plainer from above, within its share of memory: $kind", (ask) => {
+  const sharp = pictures(ask, pictureSize.full, pictureSize.above), plain = pictures(ask, pictureSize.full, pictureSize.plain), first = pictures(ask, pictureSize.first);
+  const size = (c: typeof sharp) => (c.data.length * 4) / 3 / 2 ** 20;
+  expect(size(sharp)).toBeLessThan(3.7); expect(size(plain)).toBeLessThan(3); expect(size(first)).toBeLessThan(0.55);
+  // How many points of the picture the plant fills, in each of the first three rows.
+  const filled = (c: typeof sharp) => [0, 1, 2].map((row) => { let n = 0; const tile = tileAt(c.tile, row, c.above); for (let v = 0; v < tile; v++) for (let u = 0; u < tile; u++) if (at(c, 1, row, (u + 0.5) / tile, (v + 0.5) / tile)[3] > 100) n++; return n; });
+  const inSharp = filled(sharp), inPlain = filled(plain), inFirst = filled(first);
+  expect(inSharp[0]).toBe(inPlain[0]); expect(inSharp[0] / inFirst[0]).toBeGreaterThan(10);
+  for (const row of [1, 2]) { expect(inPlain[row]).toBe(inFirst[row]); expect(inSharp[row]).toBeGreaterThan(inPlain[row] * 3); }
 });
 
 it("draws every far tree as its picture once it is there, the low-poly ones too", () => {

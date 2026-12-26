@@ -91,7 +91,8 @@ const NEAR = "near:";
 /** `was`: what the small store held when it refused. If that has changed since, another page wrote there later. */
 type Spilled = { value: string; was: string | null };
 const spill = new Map<string, Spilled>();
-const isFull = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
+/** Whether this refusal says that there is no room left. */
+export const isFull = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
 let large = typeof indexedDB !== "undefined", refused = false, writing: Promise<unknown> = Promise.resolve();
 function put(key: string, s: Spilled | null) {
   writing = writing.then(() => change((store) => void (s ? store.put(s, NEAR + key) : store.delete(NEAR + key)))).catch(() => {
@@ -252,7 +253,7 @@ export const device = {
   },
   async prepare(prefix: string) {
     if (typeof indexedDB === "undefined") return;
-    for (const key of [prefix + "last", prefix + "library"]) {
+    for (const key of [prefix + "last", prefix + "library", prefix + "begun"]) {
       // Private browsing can disable IndexedDB independently of Web Storage.
       const value = await read(key).catch(() => null);
       if (value !== null) heads.set(key, value);
@@ -264,8 +265,11 @@ export const device = {
     return legacy(key) ?? nearOwn(key);
   },
   /** The states of drawings kept under this prefix, by their hash. */
-  async roots(prefix: string) {
-    const found = new Set<string>(), hash = /^([0-9a-f]{64})(:[0-9a-f]{24})?$/;
+  roots: (prefix: string) => device.hashes(prefix, /^([0-9a-f]{64})(:[0-9a-f]{24})?$/),
+  /** The shared worlds that strokes and their post are kept of, by their hash. */
+  regions: (prefix: string) => device.hashes(prefix + "regions:", /^([0-9a-f]{64}):from$/),
+  async hashes(prefix: string, hash: RegExp): Promise<string[]> {
+    const found = new Set<string>();
     const take = (key: unknown) => {
       const root = typeof key === "string" && key.startsWith(prefix) ? hash.exec(key.slice(prefix.length)) : null;
       if (root) found.add(root[1]!);
@@ -352,6 +356,6 @@ export const device = {
         };
       }
     }).catch((e) => { throw wrong ?? e; });
-    for (const [k, v] of written) if (k === last || k === library) heads.set(k, v);
+    for (const [k, v] of written) if (k === last || k === library || k === prefix + "begun") heads.set(k, v);
   },
 };

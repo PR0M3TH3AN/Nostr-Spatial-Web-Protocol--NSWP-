@@ -19,6 +19,8 @@ import { hasEventShape, isHex64 } from "./event.js";
 import { cleanVr, cleanVrFile, readVrConfirm, readVrWallet, VR_CONFIRM, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-way.js";
 import { cleanAbout, cleanPicture } from "./pass.js";
 import { cleanSlot, fitsInSave } from "./save.js";
+import { COMMENT_SESSION_REFUSALS, COMMENT_TO_SESSION, isCommentId, isCommentSession, readCommentSessions, readCommentStanding, type CommentSessionRefusal, type CommentSessions, type CommentStanding } from "./comment-to-session.js";
+import { readSpatialComment, type SpatialComment } from "./spatial-comment.js";
 import { cleanMessage, cleanRead, type Message, type SealedMessage } from "./message.js";
 import { cleanChallenge, cleanSessionsText, type SessionsRumor } from "./sessions.js";
 import { worldCoordinate } from "./rating.js";
@@ -344,7 +346,18 @@ export type SignerRequest =
    * as them: only so does it count towards the room their account has. Asked only of a signer whose state says
    * `supportsRelayPublish`, and with no question put to anyone. Answered by `relayPublished`, or `refused`.
    */
-  | { t: "relayPublish"; id: string; event: NostrEvent };
+  | { t: "relayPublish"; id: string; event: NostrEvent }
+  /**
+   * A comment made here, straight to one of the visitor's own agent sessions (comment-to-session.ts), where the signer's
+   * state said `agents`: the sessions it can go to; the visitor's yes to it, asked on the sign-in address's own page, from a
+   * press; the comment, to a session by the signer's own name for it; and where some of them stand. The comment's id is the
+   * comment's and not the press's: the same one never arrives twice. `build` is leave to build here, given with it at the
+   * person's own press: read here as it came, and by the signer whole (`readCommentBuild`), which refuses a wrong one.
+   */
+  | { t: "agents"; id: string }
+  | { t: "agentsAllow"; id: string }
+  | { t: "agentsSend"; id: string; to: string; comment: SpatialComment; points?: number; build?: unknown }
+  | { t: "agentsComments"; id: string; ids: string[] };
 
 /**
  * The careful kinds a world may put to its visitor, to be signed at their own press on the sign-in address's page:
@@ -388,7 +401,7 @@ export function cleanMore(input: unknown): SignerMore[] {
  */
 export type SignerReply =
   | { t: "ready" }
-  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[]; allowInVr?: boolean; supportsFileBatch?: boolean; supportsRelayPublish?: boolean }
+  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[]; allowInVr?: boolean; supportsFileBatch?: boolean; agents?: boolean; supportsRelayPublish?: boolean }
   | { t: "signed"; id: string; event: NostrEvent; device?: NostrEvent }
   /** Answers `find`: the `d` of this world's save in that slot. */
   | { t: "found"; id: string; d: string }
@@ -449,7 +462,7 @@ export type SignerReply =
    * To a question put to the person: `open`, it wasn't put to them, since an earlier one of this page's is still open
    * and goes on, answered under its own id; `unclear`, they said yes and how it ended isn't known: never read as a no.
    */
-  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined" | "open" | "unclear" }
+  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | ItemRefusal | CommentSessionRefusal | "not-sessions" | "declined" | "open" | "unclear" }
   /**
    * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
    * it already, and this is their bag as it is.
@@ -468,7 +481,14 @@ export type SignerReply =
   /** Answers `sessionsOpen`: a message of the threads, whole. */
   | { t: "sessionsMessage"; id: string; message: SessionsRumor }
   /** Answers `relayPublish`. */
-  | ({ t: "relayPublished"; id: string } & RelayPublished);
+  | ({ t: "relayPublished"; id: string } & RelayPublished)
+  /** Answers `agents`, `agentsAllow`, `agentsSend` and `agentsComments`. An id nothing is known of is left out. */
+  | ({ t: "agents"; id: string } & CommentSessions)
+  | { t: "agents-allowed"; id: string }
+  | { t: "agents-sent"; id: string; comment: CommentStanding }
+  | { t: "agents-comments"; id: string; comments: CommentStanding[] }
+  /** Said by itself: the sessions, or where a comment stands, have changed. It says nothing else: ask again. */
+  | { t: "agents-changed" };
 
 /**
  * How a record handed to the signer for BitRelay went. `said`: BitRelay's own words where it didn't take it. `why`: it
@@ -548,6 +568,12 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === undefined || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...(isHex64(d.replyTo) ? { replyTo: d.replyTo } : {}) };
   if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
   if (d.t === "relayPublish" && hasEventShape(d.event)) return { t: "relayPublish", id: d.id, event: d.event };
+  if (d.t === "agents" || d.t === "agentsAllow") return { t: d.t, id: d.id };
+  if (d.t === "agentsSend" && isCommentSession(d.to)) {
+    const comment = readSpatialComment(d.comment);
+    return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...(Number.isSafeInteger(d.points) && (d.points as number) > 0 ? { points: d.points as number } : {}), ...(d.build !== undefined ? { build: d.build } : {}) };
+  }
+  if (d.t === "agentsComments" && Array.isArray(d.ids) && d.ids.length <= COMMENT_TO_SESSION.asked && d.ids.every(isCommentId)) return { t: "agentsComments", id: d.id, ids: d.ids };
   if (d.t === "follow" && (d.list === null || (d.list && typeof d.list === "object")) && isHex64(d.add) !== isHex64(d.remove)) {
     return { t: "follow", id: d.id, list: d.list as NostrEvent | null, ...(isHex64(d.add) ? { add: d.add } : { remove: d.remove as string }) };
   }
@@ -567,6 +593,7 @@ export function readSignerReply(data: unknown): SignerReply | null {
   const d = wrapped(data);
   if (!d) return null;
   if (d.t === "ready") return { t: "ready" };
+  if (d.t === "agents-changed") return { t: "agents-changed" };
   if (d.t === "state" && typeof d.unlocked === "boolean") {
     const pubkey = typeof d.pubkey === "string" && /^[0-9a-f]{64}$/.test(d.pubkey) ? d.pubkey : undefined;
     return {
@@ -600,6 +627,8 @@ export function readSignerReply(data: unknown): SignerReply | null {
       ...(pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {}),
       // That it sends their records to BitRelay as them (`relayPublish`). Left out by one that doesn't, and for a guest.
       ...(pubkey && d.unlocked && d.supportsRelayPublish === true ? { supportsRelayPublish: true } : {}),
+      // That a comment made here can go straight to a session of theirs. Left out for a guest and at any other address.
+      ...(pubkey && d.unlocked && d.agents === true ? { agents: true } : {}),
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
@@ -613,10 +642,20 @@ export function readSignerReply(data: unknown): SignerReply | null {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : (LOOK_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as LookRefusal } : (ITEM_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as ItemRefusal } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {}) };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : (LOOK_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as LookRefusal } : (ITEM_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as ItemRefusal } : (COMMENT_SESSION_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as CommentSessionRefusal } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {}) };
   // A bag is taken as a signed note and nothing more here: whoever asked checks it (`isBagAdded`).
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...(d.had === true ? { had: true as const } : {}) };
   if (d.t === "asking") return { t: "asking", id: d.id };
+  if (d.t === "agents") {
+    const sessions = readCommentSessions(d);
+    return sessions && { t: "agents", id: d.id, ...sessions };
+  }
+  if (d.t === "agents-allowed") return { t: "agents-allowed", id: d.id };
+  if (d.t === "agents-sent") {
+    const comment = readCommentStanding(d.comment);
+    return comment && { t: "agents-sent", id: d.id, comment };
+  }
+  if (d.t === "agents-comments" && Array.isArray(d.comments)) return { t: "agents-comments", id: d.id, comments: d.comments.slice(0, COMMENT_TO_SESSION.asked).map(readCommentStanding).filter((c): c is CommentStanding => !!c) };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };
   if (d.t === "paid") return { t: "paid", id: d.id, ...(isHex64(d.preimage) ? { preimage: d.preimage } : {}) };
   if (d.t === "none") return { t: "none", id: d.id };

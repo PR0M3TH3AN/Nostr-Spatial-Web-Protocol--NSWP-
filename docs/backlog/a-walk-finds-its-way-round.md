@@ -35,3 +35,9 @@ first place nobody may stand. It doesn't plan a way round.
 ## Until then
 
 Cyberspace's search box stays walked through.
+
+## 2026-12-24: it blocks the first door
+
+On a phone, a tapped walk in Cyberspace stops at an edge nobody sees, and
+every further tap halts at once (see [the audit](user-experience-audit.md)).
+Sliding along an edge is briefed by itself, ahead of the way round.

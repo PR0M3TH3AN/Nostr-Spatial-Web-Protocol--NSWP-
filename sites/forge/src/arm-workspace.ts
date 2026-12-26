@@ -54,6 +54,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       root,
       page,
       f.panel,
+      // The list of who can get a comment begins at its own first row.
+      f.pen?.choosing,
       tool,
       f.view.active,
       f.view.landing,
@@ -301,8 +303,14 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       for (const i of ordinary) {
         const k = i.id;
         if (skip.test(k) || isStepRow(k)) continue;
-        if (k === "fg-continue" || k === "fg-blank") {
-          add("Draft", i);
+        if (/^fg-(newer|continue.*|blank)$/.test(k)) {
+          if (!root) continue;
+          add("Last time", i);
+          continue;
+        }
+        // Where this world is kept: on the first page, and on every one while something has to be done.
+        if (k.startsWith("fg-kept")) {
+          if (root || items.get("fg-kept")?.tone === "warn") add("This world", i);
           continue;
         }
         if (root) {
@@ -346,7 +354,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         add(group, i);
       }
       const order = [
-        "Draft",
+        "This world",
+        "Last time",
         ...skyGroups,
         riverGroup,
         pondGroup,
@@ -426,7 +435,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const arrows = !!item.slider && items.has(item.id + STEP_DOWN) && items.has(item.id + STEP_UP);
           const side = arrows ? 46 : 0;
           const lines = wrap(item.label, w - (item.picture ? 76 : 48) - 2 * side);
-          const h = item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19;
+          const h = item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19 + (item.detail ? 17 : 0);
           const box = { id: "act:" + item.id, x: x + 12 + side, y, w: w - 28 - 2 * side, h };
           labels.set(box, lines);
           rows.push(box);
@@ -500,13 +509,14 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           text(
             line,
             bx + dx,
-            by + (h - (i.slider ? 19 : 0) - (lines.length - 1) * 19) / 2 + 19 * j,
+            by + (h - (i.slider ? 19 : 0) - (i.detail ? 17 : 0) - (lines.length - 1) * 19) / 2 + 19 * j,
             15,
-            i.kind === "line" ? muted : color,
+            i.kind === "line" ? (i.tone === "warn" ? "#ff9d8f" : i.id === "fg-kept" ? ink : muted) : color,
             on ? 650 : 500,
             bw - dx - 10 - inset,
           ),
         );
+        if (i.detail) text(i.detail, bx + dx, by + h - 14, 13, on ? "#444" : muted, 500, bw - dx - 10);
         if (i.slider) {
           const t = track(box, value);
           const p = Math.max(0, Math.min(1, i.slider.value() / Math.max(1, i.slider.max())));

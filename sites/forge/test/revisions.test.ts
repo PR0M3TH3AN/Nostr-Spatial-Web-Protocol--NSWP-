@@ -13,6 +13,8 @@ const preparations: ((error?: string) => Promise<void>)[] = [];
 class ControlledWorker {
   onmessage!: (event: { data: MeshAnswer }) => void;
   postMessage({ job, keys, repaint, prepare, recipe }: MeshJob) {
+    // "Forget what you kept" asks for nothing back.
+    if (!keys) return;
     if (prepare) {
       preparations.push(async error => {
         const prepared = error ? undefined : await prepareStroke(recipe!, prepare);

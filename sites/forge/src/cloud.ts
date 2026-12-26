@@ -3,6 +3,7 @@ import {verifyDoorMedia} from "./release.js";
 import type { Address } from "./atlas-editor.js";
 import { assetId } from "./studio-assets.js";
 import { decodeDraft, type Model } from "./studio-model.js";
+import { cleanName } from "./studio-names.js";
 const studioSlot = "forge-studio-lantern-v1";
 import { decode as decodeFile, LAYERED, TREE, SPATIAL, TILED, RELEASE, readRelease, type Pin } from "./release-codec.js";
 import { openRelease, readPublicPin, releaseOf } from "./release.js";
@@ -32,10 +33,11 @@ import { FORMAT } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
-import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Stuck, Today, Newer, Unsigned, Untabled } from "./sending.js";
-import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Stuck, Today, Newer, Unsigned, Untabled } from "./sending.js";
+import { earlierMayGo, allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
+import { Missing, TakenDown, takenDown, within } from "./taken-down.js";
 import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
 import {
   beginning,
@@ -163,6 +165,8 @@ export class Cloud {
     const said = [...this.missed.values()].map((m) => (m === "allowance" ? (this.tookMore ? "full" as const : "today" as const) : m));
     return said.includes("full") ? "full" : said[0];
   }
+  /** How many bytes BitRelay said the account has there, while it is full. */
+  roomSize: number | undefined;
   /** Whether the last save stands in the place of an older one. */
   get inPlace() {
     return !!this.held;
@@ -183,6 +187,12 @@ export class Cloud {
   private isFull = false;
   /** What BitRelay took of this save. */
   private taken = new Set<string>();
+  /** An older version had made way before this save. */
+  private hadPlace = false;
+  /** It had, and still BitRelay took no more: that alone doesn't make enough room there. */
+  get inVain() {
+    return this.hadPlace && this.bitrelay === "full";
+  }
   /** Whether an older version makes room for the next save. */
   madeWay = false;
   private halted = new AbortController();
@@ -265,18 +275,19 @@ export class Cloud {
     const data = JSON.parse((await this.opened(e, studioSlot)).data);
     const model = decodeDraft(JSON.stringify(data.model));
     if (data.format !== "forge-studio/1" || data.hash !== assetId(model)) throw Error("The private model failed verification.");
-    return { id: e.id, model, hash: data.hash as string };
+    return { id: e.id, model, hash: data.hash as string, name: cleanName(data.name) };
   }
-  async studioSave(model: Model, expected: string | null) {
+  /** The name goes beside the model: an older Forge opens the draft and passes over it. */
+  async studioSave(model: Model, expected: string | null, name = "") {
     const copy = decodeDraft(JSON.stringify(model)),
       hash = assetId(copy);
     const latest = await this.studioRead();
-    if (latest?.hash === hash) return latest;
+    if (latest?.hash === hash && latest.name === name) return latest;
     if ((latest?.id ?? null) !== expected)
       throw Error("Another draft is saved. Save your copy on this device, then open the account draft first.");
-    const data = JSON.stringify({ format: "forge-studio/1", hash, model: copy });
+    const data = JSON.stringify({ format: "forge-studio/1", hash, model: copy, ...(name ? { name } : {}) });
     const e = await this.put(studioSlot, data);
-    return { id: e.id, model: copy, hash };
+    return { id: e.id, model: copy, hash, name };
   }
   /** The most pages one look reads. */
   stretch = MOST_PAGES;
@@ -374,12 +385,13 @@ export class Cloud {
   /**
    * The owner said yes: these go, now and from here on by themselves. Only ones that were shown (`asked`, by their saves)
    * go now. First it is written down which they are, then they leave the list, and only later are their slots used.
-   * `full`: BitRelay is, so that one of the earlier days goes now where nothing else did.
+   * `full`: BitRelay is, at so many bytes if that is known, so that one of the earlier days goes now where nothing else did.
    */
-  async makeRoom(asked: ReadonlySet<string>, full = false) {
+  async makeRoom(asked: ReadonlySet<string>, full: boolean | number = false) {
     const before = await this.index(), going = this.older ? allThatMayGo(before, this.older, this.open()).filter((r) => asked.has(r.event!)) : [];
     if (!this.older) throw new Late("The list of older versions couldn't be read. Nothing was let go.");
-    this.isFull = full;
+    this.isFull = !!full;
+    if (typeof full === "number" && full > 1) this.roomSize = full;
     try {
       await this.release(before, going, true);
     } finally {
@@ -421,7 +433,7 @@ export class Cloud {
    */
   private async giveWay(all: Entry[], pieces: number, open: ReadonlySet<string>) {
     const { device } = this;
-    if (!this.older?.earlier || !device) return (this.madeWay = false);
+    if (!earlierMayGo(this.older, this.roomSize) || !device) return (this.madeWay = false);
     const waiting = (least: number) => this.older!.free.filter((f) => f.by === device.id && !this.wasUsed(f) && f.n >= least);
     // A world grows a little from save to save. For one piece more there may be room.
     const least = Math.max(1, pieces - 1);
@@ -472,7 +484,8 @@ export class Cloud {
       return {
         ...o,
         agreed: o.agreed || at,
-        earlier: o.earlier || (agreed ? at : 0),
+        // Agreed to while it is full: for a room of this size.
+        ...(agreed && this.isFull ? { earlier: at, room: this.roomSize ?? 1 } : { room: o.room && Math.max(o.room, this.roomSize ?? 0) }),
         full: this.isFull || this.bitrelay === "full" ? at : o.full,
         gone: [...[...go].filter((e) => !was(e)).map((event) => ({ event, at })), ...o.gone],
         free: [...mine, ...o.free.filter((f) => !bases.has(f.base))],
@@ -786,7 +799,10 @@ export class Cloud {
         this.missed.delete(e.id);
         this.taken.add(e.id);
         this.tookMore ||= [...this.missed.values()].includes("allowance");
-      } else if (said && saysFull(said)) this.missed.set(e.id, saysMine(said) ? "full" : "relay");
+      } else if (said && saysFull(said)) {
+        this.missed.set(e.id, saysMine(said) ? "full" : "relay");
+        this.roomSize = saysRoom(said) ?? this.roomSize;
+      }
       else if (said && saysAllowance(said)) this.missed.set(e.id, "allowance");
       else if (said && saysToday(said)) this.missed.set(e.id, "today");
     };
@@ -911,6 +927,7 @@ export class Cloud {
     note();
     this.told((this.going = { done: 0, of: parts.length }));
     const remote = await this.index();
+    this.hadPlace = !!this.older?.agreed && !!this.device && fitting(this.older, this.device.id, 1).some((f) => !this.wasUsed(f));
     const cached = withoutGone(living(known.filter((row) => row.event && row.address), this.marks), this.older);
     let all = merge(cached, remote);
     const conflict = remote.find((r) => r.world === world);
@@ -1322,14 +1339,30 @@ export async function resolveWorld(input: string, signer: Signer, latest = false
   }
   if (kind !== undefined && kind !== 1) throw Error("Not a Forge reference.");
   const filter = { ids: [id], kinds: [1], ...(author ? { authors: [author] } : {}) };
-  const got = author ? await askOwn(filter, author, { usual: DEFAULT_RELAYS }) : await queryRelays(DEFAULT_RELAYS, filter);
+  const asking = author ? askOwn(filter, author, { usual: DEFAULT_RELAYS }) : queryRelays(DEFAULT_RELAYS, filter);
+  // Whether its maker took it down is asked beside it: that way it costs next to nothing.
+  const early = author ? takenDown([{ id, pubkey: author }]) : undefined;
+  const got = await asking;
   const e = got.events.find((e) => e.id === id && (!author || e.pubkey === author));
   if (!e && kind === undefined && account(signer)) return new Cloud(signer).exact(id);
-  if (!e) throw Error("Could not find this Forge post.");
+  if (!e) {
+    if (early && (await within(early)).has(id)) throw new TakenDown(author!, id);
+    throw new Missing(id);
+  }
+  const gone = within(early ?? takenDown([e]));
   const original = await inspectPost(e);
-  if (!latest) return original.read();
+  if (!latest) {
+    // It begins to load meanwhile, and is shown only after the answer.
+    const doc = original.read();
+    doc.catch(() => {});
+    if ((await gone).has(id)) throw new TakenDown(e.pubkey, id, e);
+    return doc;
+  }
   const d = "forge-" + original.info.world;
-  const posts = await askOwn({ authors: [e.pubkey], kinds: [1], "#d": [d], limit: 8 }, e.pubkey, { usual: DEFAULT_RELAYS });
+  const updates = askOwn({ authors: [e.pubkey], kinds: [1], "#d": [d], limit: 8 }, e.pubkey, { usual: DEFAULT_RELAYS });
+  updates.catch(() => {});
+  if ((await gone).has(id)) throw new TakenDown(e.pubkey, id, e);
+  const posts = await updates;
   const next = posts.events
     .filter(
       (p) =>
@@ -1343,8 +1376,11 @@ export async function resolveWorld(input: string, signer: Signer, latest = false
     .sort(newest);
   // Bound network work. A broken update must leave the pinned release usable.
   if (next.length) {
-    try {
-      return await openPost(next[0]);
+    const first = openPost(next[0]);
+    first.catch(() => {});
+    const old = await within(takenDown(next)), last = next.find((p) => !old.has(p.id));
+    if (last) try {
+      return await (last === next[0] ? first : openPost(last));
     } catch {
       /* use the pinned revision */
     }

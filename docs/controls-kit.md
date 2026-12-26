@@ -441,6 +441,8 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   stick walks and the other turns, smoothly (the owner, 2026-12-11). The first
   time in a headset the menu comes up at a note saying so, with **Move in steps
   instead** and **Keep moving smoothly**; it goes by itself after 15 seconds
+  (once they have pressed or scrolled anything in that menu, it stays until
+  they put it away)
   (`MOVE_NOTE`). Under **Moving** a visitor can go back to steps, change how far
   a turn goes, swap which hand moves them, and keep or drop the darkened edge
   that goes with moving smoothly. Their choices are kept in their browser, for
@@ -1347,6 +1349,26 @@ What isn't sent stays in this browser, for this world, at most 20: pins that onl
 Where the browser's store for the site is full, or it keeps nothing, the sheet says so as soon as the pen is out. **Save for later** then leaves
 the words on the sheet (a second press puts the comment away until they leave), and **Send to an agent** works as ever.
 
+**Straight to a session.** Where the visitor's sign-in address offers it to your world's address, the button reads
+**Send to: <session>**, with the one used last first and the others behind the button beside it. BitLogin asks them once
+whether your world may, on its own page; in a headset without windows they can say yes on their phone, under Sites you allowed. A comment that was
+sent keeps its pin until the session has it, and a press on the pin says where it stands. BitLogin's list holds
+the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhere else, and inside BitPortal's frame, the card is as described above.
+
+**A card of a world's own**, such as the Forge's panel, shows who a comment can go to with `createCommentChoice`
+(packages/sdk/src/comment-choice.ts), and takes its sentences from there too: write none of your own.
+
+- `state`, `targets` and `chosen` say what to draw; `send` gives back what to `said`.
+- `nobody` is the sentence for when there is nobody to send to. Show it as it is. Where the person has no computer connected
+  it reads "No computers found. If you've added one, open BitPortal once.", and only after a look at their own press:
+  call `look(true)` from the press, and `look()` everywhere else. Most people have no computer, so they aren't told unasked.
+- `send(comment, build)` gives the session leave to build in your world along with the comment
+  ([NSWP-19](../protocol/19-spatial-comments.md), "Leave to build"). **Call it so only from the person's own press for that**, on
+  a button that says it: neither the kit nor BitLogin can see the press, so your world has to hold it, best with a test. With a
+  `step`, `build` in the result is `true` or `false`: whether the leave went along. Read it again with `standing` after
+  `onChange`, where one left out means `false`. `refused: "build"` means it was wrong or over and the comment didn't go: make a new
+  one at their next press.
+
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 
 ```js
@@ -1354,6 +1376,8 @@ await addViewControls(controls, { renderer, rig, camera, comments: false });    
 await addViewControls(controls, { renderer, rig, camera, comments: {
   place: () => level.id,                                                                   // several places on one page
   world: () => ({ id: level.id, name: level.name, revision: level.version }),              // what a comment says of it
+  siteName: "the Forge",                                                                   // "Allow … on your phone": "this site" unless said
+  toSession: false,                                                                        // never straight to a session from here
 } });
 ```
 
@@ -2429,6 +2453,16 @@ in the visitor's saves for the world, and moves it each frame.
   press that opened it never chooses (400 ms). The line under a mouse is
   marked, and in a headset the line a hand points at is lit, and no other; only a press on it says it. In a page
   of your own that points with `createMenuAim`, hand it the open ones: `own: () => (talk.isOpen ? [talk] : [])`.
+- **A click, moving the intense way:** with the mouse the view's, a click
+  says the lit line, as F does. A line can't be taken back, so a click counts
+  only once the lines have stood 0.6 s (`CLICK_AFTER_MS`) with the lit one in
+  view; one click says one, and never the press that opened it. While the
+  mouse is still free, its pointer shows, the view holds still, and a press on
+  a line says that line and leaves the mouse free; a press beside the panel
+  takes the mouse. None of these uses, fires or takes what is behind the
+  panel. In a page of your own that hears presses on the window itself, ask
+  `repliesUp()` first, and do nothing while it is true. It is false on a touch
+  screen, the casual way and in a headset, where a line is pressed where it is.
 - **Keys at a desk, while it is open:** ↑ and ↓, or the wheel, move the
   mark; F or Enter says it. They are its own then: they don't walk or use
   what is ahead. W and S still walk; ← and → still step. On a casual desk
@@ -2719,6 +2753,20 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   (`SAYS_LIFT_MOST`, in a world's own menu too), and only for boxes clipped to
   the world's frame: a framed world's word can't take the client's lines out
   of sight. Nothing for a page to do.
+- **A panel of your own over the view** (an editor, a list of tools): say it
+  once, and the kit makes room for it.
+
+  ```ts
+  const stop = addViewCover(() => (panel.hidden ? [] : [panel.getBoundingClientRect()]));
+  ```
+
+  Where the lines said over the view would lie on it, the newest shows alone,
+  as in the menu; the others show again once the panel is closed, if their
+  time isn't over. "Signed in as" stands below the whole panel, words and all,
+  not only below its buttons. What a visitor holds keeps clear of it too, so
+  give no boxes while your panel is closed. This is for the menu your page
+  draws: where a client above has the menu, its own lines don't know of your
+  panel yet.
 - **The lines said over the view stand clear of a thing held in the left.**
   At a desk and on a phone, something swapped into the left hand is drawn
   low on the left of the view, where the lines stand. While it is there the
