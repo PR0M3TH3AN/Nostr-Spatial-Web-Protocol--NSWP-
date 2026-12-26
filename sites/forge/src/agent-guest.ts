@@ -179,7 +179,9 @@ export class AgentGuest {
     return this.left ? "left" : this.back ? "back" : this.building ? (this.waits ? "asks" : "building") : this.halted ? "halted" : this.done ? "done" : "";
   }
   /** One line for every panel, while it builds, has been stopped, or waits for them since the page was closed. After its turn it stands there until they have looked. */
-  get atWork() { const cut = short(this.name, 18), name = cut.length < this.name.trim().length ? cut + "…" : this.name; return this.left ? `Let ${name} go on?` : this.halted ? `${name} has stopped` : this.done && !this.noticed ? `${name} ${this.seat!.how === "finished" ? "is done" : "had to stop"}` : !this.building ? "" : this.ending ? `${name}'s hour is almost over` : this.waits ? `${name} asks you something`
+  /** Its name where there is little room. The sentences have it in full. */
+  get brief() { const cut = short(this.name, 18); return cut.length < this.name.trim().length ? cut + "…" : this.name; }
+  get atWork() { const name = this.brief; return this.left ? `Let ${name} go on?` : this.halted ? `${name} has stopped` : this.done && !this.noticed ? `${name} ${this.seat!.how === "finished" ? (this.wordless ? "waits for you" : "is done") : "had to stop"}` : !this.building ? "" : this.ending ? `${name}'s hour is almost over` : this.waits ? `${name} asks you something`
     : this.silent >= QUIET_S ? `${name} has gone quiet` : `${name} is building`; }
   private noticed = false;
   /** They have pressed the line, and stand before the choice. */
@@ -263,6 +265,7 @@ export class AgentGuest {
       said: (text, at) => {
         this.words = text;
         this.spoken = performance.now();
+        this.spokeAt = this.here?.workshop.changes ?? 0;
         this.question = /[?？]["”’)\]]*(\s|$)/.test(text) ? this.here?.workshop.changes ?? 0 : undefined;
         this.here?.speak(text, at);
         this.page.refresh();
@@ -288,9 +291,32 @@ export class AgentGuest {
       if (seat.state === "open" && was !== "paused" && !seat.asleep) this.page.say(`${seat.name} is here.`);
       if (seat.state === "open" && !seat.asleep) this.tried = false;
       if (seat.state === "over") this.over();
-      else if (seat.state === "open" && seat.asleep) this.keepIt(true);
+      else if (seat.state === "open" && seat.asleep) {
+        if (seat.how === "finished") this.finished();
+        this.keepIt(true);
+      }
     }
     this.page.refresh();
+  }
+  /** Its changes when it last spoke: -1 since the person's last words. */
+  private spokeAt = -1;
+  /** It has ended its turn without a word about what it built last. */
+  private get wordless() { return !!this.here && this.here.workshop.changes > this.spokeAt; }
+  /** The comments whose wish was built, and the ones it only heard. */
+  private readonly ended = new Map<string, boolean>();
+  /** What it was asked for since it came, in turn, each with its changes at that time. */
+  private wishes: [comment: string, at: number][] = [];
+  /** Another comment is its next wish: told to it here, or sent to its chat after its turn. */
+  wished(comment: string) {
+    if (!this.here) return;
+    this.wishes.push([comment, this.here.workshop.changes]);
+    this.spokeAt = -1;
+  }
+  private finished() {
+    const now = this.here?.workshop.changes ?? 0, all = ([...(this.comment ? [[this.comment, 0]] : []), ...this.wishes] as typeof this.wishes).filter(([of]) => this.told.get(of)?.heard !== false);
+    all.forEach(([of, at], i) => { if (!this.ended.get(of)) this.ended.set(of, (all[i + 1]?.[1] ?? now) > at); });
+    // What it said before it began isn't the last word on what stands now.
+    if (this.wordless && !this.waits) this.quiet();
   }
   /** The version at the end, by the same yes. Its words come once it is known where that is. */
   private keepIt(tell: boolean) {
@@ -339,6 +365,9 @@ export class AgentGuest {
     this.words = "";
     this.question = undefined;
     this.told.clear();
+    this.ended.clear();
+    this.wishes = [];
+    this.spokeAt = -1;
   }
 
   // ---- What stands on the device while somebody is in.
@@ -406,13 +435,15 @@ export class AgentGuest {
   tell(comment: string, text: string, at?: Spot) {
     if (!this.hears || this.told.has(comment)) return;
     this.told.set(comment, { id: this.seat!.words(text, at), heard: false });
+    this.wished(comment);
     // Taken back after Stop: these words are what it goes on with, and nobody has to press a second time. They go first, so it doesn't begin with the old wish.
     if (this.restarts) this.goAhead();
     this.quiet();
     this.page.refresh();
   }
   saidOf(comment?: string): string {
-    const t = comment && this.told.get(comment);
+    const t = comment && this.told.get(comment), built = comment ? this.ended.get(comment) : undefined;
+    if (built !== undefined) return built && !this.emptied ? `${this.name} has done this.` : `${this.name} has heard it.`;
     return t ? (t.heard ? `${this.name} has heard it.` : this.seat?.state === "paused" ? `${this.name} hears it when you let it go on.` : `Told ${this.name}.`) : "";
   }
   /** Its last words go, on the wrist and beside it. */
@@ -569,7 +600,8 @@ export class AgentGuest {
     // The first thing under the eyes while it is at work, and never in the way of a hand that wants it: beside it counts too.
     row("stop", "Stop", () => is("open") && this.building, () => this.pause(), { tone: () => (this.waits ? "normal" : "primary"), careful: false, detail: "What it built stays." });
     // On the wrist this stands where Stop was: a second press there finds nothing to press.
-    row("stopped", "Stopped", () => is("paused") && !this.emptied && this.page.headset(), () => {}, { faint: () => true });
+    // Words alone, so nobody presses it, and with the empty line at least as high as Stop: "Go on" begins below that place.
+    row("stopped", "Stopped\nNothing more goes up.\n", () => is("paused") && !this.emptied && this.page.headset(), () => {}, { kind: "line", faint: () => true });
     row("longer", "Yes, one more hour", () => is("open") && this.ending, () => this.seat!.longer(), { careful: true });
     // It works on until the hour is over. Stop halts it now.
     row("enough", () => `No, end at ${clock(this.seat?.until ?? 0)}`, () => is("open") && this.ending, () => { this.enough = true; this.page.refresh(); }, { careful: true });
@@ -582,6 +614,6 @@ export class AgentGuest {
     row("bring", "Bring it back", () => !!this.gone && !this.undoing && !this.building && this.gone.steps > 0, () => void this.bringBack(), { careful: true });
     row("before", "Go back", () => this.back, () => void this.goBack(), { tone: "primary", careful: true });
     row("not-before", "No", () => this.back, () => { this.back = false; this.page.refresh(); }, { careful: true });
-    row("away", () => `Send ${this.name} away`, () => !!this.seat && (this.seat.state === "paused" || !!this.done) && !this.left && !this.undoing && !this.back, () => this.seat!.end("sent-away"), { careful: true });
+    row("away", () => `Send ${this.name} away`, () => !!this.seat && (this.seat.state === "paused" || !!this.done) && !this.left && !this.undoing && !this.back, () => this.seat!.end("sent-away"), { careful: true, detail: () => (this.done && this.built ? "What it built stays." : "") });
   }
 }

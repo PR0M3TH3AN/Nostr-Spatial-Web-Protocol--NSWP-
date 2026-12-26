@@ -47,7 +47,7 @@ const line = (v: unknown, most: number) => (typeof v === "string" ? v.replace(/[
 const number = (description: string) => ({ type: "number", description });
 
 const say = {
-  name: "say", description: "Say something in the world. The person sees it there. Before you build, say in one short sentence what you will make. Answer every word of theirs with it, shortly.",
+  name: "say", description: "Say something in the world. The person sees it there. Before you build, say in one short sentence what you will make. Answer every word of theirs with it, shortly. When a wish is done, end with one short sentence, such as \"Your house stands. What next?\": without it nobody knows whether to wait.",
   inputSchema: { type: "object", properties: { text: { type: "string", maxLength: 300 }, x: number("Metres. Left out: beside your work."), z: number("Metres.") }, required: ["text"] },
 };
 /** The page's list for the agent. A building command's `id` is the message's own, so it isn't asked for. */

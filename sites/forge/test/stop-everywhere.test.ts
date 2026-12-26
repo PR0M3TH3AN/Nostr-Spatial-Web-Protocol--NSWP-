@@ -7,6 +7,7 @@ import { guests } from "../src/agent-guest.js";
 import { Forge } from "../src/forge.js";
 import { authoring } from "../src/tools.js";
 import { newRecipe, normalize } from "../src/voxel/recipe.js";
+import { laySheet } from "../../../packages/sdk/src/menu-drawing.js";
 import { memory } from "./device-memory.js";
 import { helper, now, Relay, settle, time } from "./seat-relay.js";
 
@@ -136,6 +137,21 @@ it("in the large panel one line under the title holds what it does, and Stop, on
   expect(w.guest.building).toBe(true);
 }, 60_000);
 
+it("after Stop its place holds two grey lines, and nothing that can be pressed", async () => {
+  const w = await building(), measure = (s: string, f: string) => s.length * 0.5 * parseFloat(/([\d.]+)px/.exec(f)![1]!);
+  w.f.wrist.opens();
+  const boxes = () => laySheet(w.controls.view(), "forge", { measure }).rows;
+  const stop = boxes().find((b) => b.id === "act:fg-agent-stop")!;
+  await w.run("fg-agent-stop");
+  const after = boxes(), said = after.find((b) => b.id === "line:fg-agent-stopped")!;
+  expect(said.lines).toEqual(["Stopped", "Nothing more goes up.", ""]);
+  expect([said.y, said.w]).toEqual([stop.y, stop.w]);
+  expect(after.some((b) => b.id === "act:fg-agent-resume")).toBe(true);
+  for (const b of after) if (b.id.startsWith("act:")) expect([b.id, b.y < stop.y + stop.h && b.y + b.h > stop.y]).toEqual([b.id, false]);
+  // Under what it says there is no hint about the tool that was open before.
+  expect(w.f.wrist.hint).toBe("");
+}, 60_000);
+
 it("with nobody building there is no Stop anywhere", async () => {
   const w = await building();
   await w.claude.put({ event: "asleep", how: "crashed" });
@@ -153,7 +169,7 @@ it("with nobody building there is no Stop anywhere", async () => {
   expect(line()).toBe("Claude is building");
   await w.claude.put({ event: "asleep", how: "finished" });
   await settle();
-  expect(line()).toBe("Claude is done");
+  expect(line()).toBe("Claude waits for you");
 }, 60_000);
 
 it("a chat with a long name never runs under Stop in the headset", async () => {

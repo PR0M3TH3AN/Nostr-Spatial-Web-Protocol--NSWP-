@@ -414,8 +414,12 @@ async function visit(mode, browser) {
     }
     a.say({ event: "asleep" });
     await state(/^Claude is done\. Kept in your account as .+\.$/, "done: a version is kept by itself, and it says where", 60000);
-    check(name("the line says it on every page until somebody has looked"), await ev(() => window.__forge.theForge().guest.atWork) === "Claude is done", await ev(() => window.__forge.theForge().guest.atWork));
+    check(name("the line says it on every page until somebody has looked"), await ev(() => window.__forge.theForge().guest.atWork) === "Claude waits for you", await ev(() => window.__forge.theForge().guest.atWork));
     await wrist("done");
+    await ev(() => { window.__forge.theForge().wrist.tools(); window.__nswpTest.controls.run("fg-tab-comments"); });
+    await until(() => row("comment-sent"), (r) => r?.length, 4000);
+    await wrist("the-comment-when-it-is-done");
+    if (xr) await ev(() => window.__forge.theForge().wrist.home());
     await press("agent-undo");
     check(name("one press takes all of it back, what it built before the page closed too"), await until(blocks, (b) => b === before, 30000) === before, await blocks());
     await state(/^Taken back\./, "and says so");

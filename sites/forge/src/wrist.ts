@@ -255,6 +255,8 @@ export class Wrist {
 
   get hint() {
     if (!this.f.inXR) return;
+    // What the open tool says doesn't belong under somebody's question.
+    if (this.stopFirst) return "";
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
     if (this.f.panel === "terrain" && !this.page)
@@ -264,7 +266,7 @@ export class Wrist {
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing
         ? "Nothing is sent until you press Send."
-        : this.f.pen.selected ? "Point and hold A or X to say a new one." : "Point and hold A or X to say it · Trigger draws · B when done.";
+        : this.f.pen.selected ? "Point and hold A or X to " + (this.f.guest?.hears ? `tell ${this.f.guest.brief} more.` : "say a new one.") : "Point and hold A or X to say it · Trigger draws · B when done.";
     if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
   }
 

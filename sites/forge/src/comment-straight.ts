@@ -49,6 +49,8 @@ export interface StraightHost {
   leave?(comment: string, step: CommentStanding["step"], build: boolean): void;
   /** A press that waited for its comment to arrive counts no more; `why`: what to say of it. */
   dropped?(why: string): void;
+  /** The comment has just gone to a chat. */
+  sentTo?(comment: string): void;
 }
 /** One press on "Let … build here", until its invitation has gone. `as`, `build`: once it is made, sent again as they are. */
 interface Yes { c: Comment; about: About; to: string; name: string; make(name: string): Promise<CommentBuild | "busy" | undefined>; since: number; prefix: string; going?: true; as?: string; build?: CommentBuild }
@@ -173,6 +175,8 @@ export class Straight {
     try { this.host.store.setItem(key, JSON.stringify(Object.fromEntries(all))); } catch { /* For this visit then. Sent again it has the same id, and never arrives twice. */ }
     this.kept = { prefix: this.host.prefix(), raw: this.host.store.getItem(key), all };
   }
+  /** Two comments went to one and the same chat. */
+  together(a: string, b: string) { const to = this.went.get(a)?.to; return !!to && this.went.get(b)?.to === to; }
   /** It went to somebody, or may have: another press on Send isn't offered. */
   has(c?: Comment) { return !!c && !!this.went.get(c.id)?.name; }
   busy() { return this.sending; }
@@ -363,6 +367,7 @@ export class Straight {
     this.note = undefined;
     this.stands.delete(c.id);
     this.write(c.id, { ...(as ? { as } : {}), name: to.name, ...(to.off ? { off: true as const } : {}), to: to.id });
+    this.host.sentTo?.(c.id);
     if (sent.step === "sent" && !to.off) {
       this.settled(c.id);
       this.early.set(c.id, setTimeout(() => {

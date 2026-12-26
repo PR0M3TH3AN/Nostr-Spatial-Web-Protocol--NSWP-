@@ -166,6 +166,7 @@ export class CommentPen {
       prefix: () => this.prefix || f.prefix, store: near, inXR: () => this.f.inXR, say: (s) => this.say(s), refresh: () => this.refresh(),
       leave: (comment, step, build) => this.f.guest?.leave(comment, step, build),
       dropped: (why) => this.f.guest?.noMore(why),
+      sentTo: (c) => { const { guest } = this.f; if (guest?.comment && this.straight.together(c, guest.comment)) guest.wished(c); },
     }, way);
     if (typeof window === "undefined") return;
     window.addEventListener("pagehide", () => { this.resume(); this.noteVersion(); });

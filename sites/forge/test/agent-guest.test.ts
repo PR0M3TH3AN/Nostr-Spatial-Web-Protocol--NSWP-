@@ -193,7 +193,7 @@ describe("while it builds", () => {
     await build(w);
     await w.h.put({ event: "asleep" });
     await settle();
-    expect([w.shown()[0], w.guest.building, w.guest.atWork]).toEqual(["Claude is done. Kept in your account as Harbor.", false, "Claude is done"]);
+    expect([w.shown()[0], w.guest.building, w.guest.atWork]).toEqual(["Claude is done. Kept in your account as Harbor.", false, "Claude waits for you"]);
     // News only until they have looked.
     w.guest.look();
     expect(w.guest.atWork).toBe("");
@@ -222,6 +222,55 @@ describe("while it builds", () => {
     w.guest.update(performance.now() + 16_000);
     expect(w.shown()).not.toContain("Claude: The door is wider.");
     expect(w.spoken).toEqual(["The door is wider.", ""]);
+  });
+  it("done: whoever ended with a word is done, and whoever said nothing waits for them", async () => {
+    const say = (w: Awaited<ReturnType<typeof inside>>, text: string) => w.h.put({ id: "s" + ++n, call: "say", input: { text } });
+    const w = await inside();
+    await say(w, "I will build a small hut.");
+    await build(w);
+    await w.h.put({ event: "asleep", how: "finished" });
+    await settle();
+    // What it said before it began is no word about what stands there now.
+    expect([w.guest.atWork, w.shown().some((s) => s.includes("I will build"))]).toEqual(["Claude waits for you", false]);
+    // Its turn was over: this comment goes to its chat, which begins the next one.
+    w.guest.wished("c2");
+    await w.h.put({ event: "working" });
+    await build(w, "tower");
+    await say(w, "The tower stands.");
+    await w.h.put({ event: "asleep", how: "finished" });
+    await settle();
+    expect([w.guest.atWork, w.shown().includes("Claude: The tower stands.")]).toEqual(["Claude is done", true]);
+  });
+  it("under each comment stands whether its wish was built, or only heard", async () => {
+    const w = await inside(), first = w.guest.comment;
+    expect(first).toBeTruthy();
+    expect(w.guest.saidOf(first)).toBe("");
+    await build(w);
+    const end = async () => { await w.h.put({ event: "asleep", how: "finished" }); await settle(); };
+    await end();
+    expect(w.guest.saidOf(first)).toBe("Claude has done this.");
+    w.guest.wished("c2");
+    expect(w.guest.saidOf("c2")).toBe("");
+    await w.h.put({ event: "working" });
+    await end();
+    expect([w.guest.saidOf(first), w.guest.saidOf("c2")]).toEqual(["Claude has done this.", "Claude has heard it."]);
+    w.guest.wished("c3");
+    await w.h.put({ event: "working" });
+    w.guest.tell("c4", "Is it dry?");
+    w.guest.tell("c5", "Make it wider.");
+    await settle();
+    const [c4, c5] = w.h.got().filter((m: { event?: string }) => m.event === "words").slice(-2);
+    await w.h.put({ event: "heard", id: c5.id });
+    expect(w.guest.saidOf("c5")).toBe("Claude has heard it.");
+    await build(w, "wider");
+    await end();
+    // c4 it never heard: nothing is said of it but that it was told.
+    expect(["c2", "c3", "c4", "c5"].map((c) => w.guest.saidOf(c))).toEqual(["Claude has heard it.", "Claude has heard it.", "Told Claude.", "Claude has done this."]);
+    expect(c4.text).toBe("Is it dry?");
+    // Taken back it doesn't stand any more.
+    w.press("Take back what Claude built");
+    await settle();
+    expect([w.guest.saidOf(first), w.guest.saidOf("c5")]).toEqual(["Claude has heard it.", "Claude has heard it."]);
   });
   it("a question stands until it is answered, with Answer as the bright row", async () => {
     const ask = async (w: Awaited<ReturnType<typeof inside>>, text = "Shall the door be wider?") => { await w.h.put({ id: "q" + ++n, call: "say", input: { text } }); };
@@ -515,7 +564,7 @@ describe("taking back", () => {
       w.press("Stop");
       const [line, ...rows] = w.shown();
       expect(line).toBe("Claude has stopped. What it built stays.");
-      expect(rows[0]).toBe(headset ? "Stopped" : "Go on");
+      expect(rows[0]).toBe(headset ? "Stopped\nNothing more goes up.\n" : "Go on");
       for (const label of rows) w.press(label, 0);
       vi.advanceTimersByTime(400);
       for (const label of rows) w.press(label, 0);

@@ -318,7 +318,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         }
         if (root) {
           // Whoever builds here comes before the tools.
-          if (k.startsWith("fg-agent-")) add(f.guest!.name, i);
+          if (k.startsWith("fg-agent-")) add(f.guest!.brief, i);
           if (/^fg-tab-(build|terrain|nature|lighting|entities|kits|studio)$/.test(k)) add("All editor settings", i);
           continue;
         }

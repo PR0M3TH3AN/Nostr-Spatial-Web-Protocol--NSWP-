@@ -36,6 +36,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: what your agent built and you took back is taken back on your other devices as well.** The world as it stands then goes to your account by
   itself, and so does **Bring it back**. Where that doesn't work, it says so, with **Save**. Taken back after **Stop**, nothing there begins the same
   again: what you ask for next lets the agent go on. The copy from before it came is no longer counted as a world that still has to be saved.
+- **Forge: whether your agent is done, or waits for you, is said.** An agent that ended without a word gets "waits for you" beside its name. Under a
+  comment stands whether its wish was built or only heard. After **Stop** the wrist shows grey words where the button was.
 
 ## 0.184.0
 
