@@ -34,7 +34,6 @@ const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
 const DIST = join(NSWP, "sites", "grove", "dist");
 if (!existsSync(join(DIST, "index.html"))) throw new Error("Build the sites first: npm run build");
-const PORT = 8445;
 const WORLD = "grove.localhost";
 const CLIENT = "client.localhost";
 const FILES = "grove.bitblocks.network";
@@ -103,7 +102,8 @@ const server = createServer({ cert: readFileSync(join(dir, "cert.pem")), key: re
   }
   res.writeHead(404).end();
 });
-await new Promise((ok) => server.listen(PORT, "127.0.0.1", ok));
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const PORT = server.address().port;
 
 const browser = await pw.chromium.launch({
   channel: "chrome",

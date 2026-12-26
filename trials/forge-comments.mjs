@@ -153,7 +153,7 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
     let data = "";
     for await (const chunk of stream) data += chunk;
     const review = JSON.parse(data);
-    if (mode === "desk") writeFileSync("/tmp/forge-review-desk.json", data);
+    if (mode === "desk") writeFileSync((process.env.SHOTS ?? "/tmp") + "/forge-review-desk.json", data);
     assert.equal(review.root, root);
     assert.deepEqual(review.marks, draft.marks);
     assert.equal(review.text, "Face the porch toward the pond.");
@@ -163,8 +163,8 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
     let size = 0;
     for await (const chunk of bytes) size += chunk.length;
     assert.ok(size > 10000);
-    await photo.saveAs("/tmp/forge-review-" + mode + ".png");
-    await page.screenshot({ path: "/tmp/forge-inspector-" + mode + ".png" });
+    await photo.saveAs((process.env.SHOTS ?? "/tmp") + "/forge-review-" + mode + ".png");
+    await page.screenshot({ path: (process.env.SHOTS ?? "/tmp") + "/forge-inspector-" + mode + ".png" });
     await close();
     await load(url);
     await open();

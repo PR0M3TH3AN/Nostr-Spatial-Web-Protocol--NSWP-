@@ -114,7 +114,7 @@ async function profile(mode) {
       await toggle.click();
       await page.waitForFunction(() => window.__nswpTest.state.forge.scaleGuide);
       await page.mouse.move(10, 20);
-      await page.screenshot({path:"/tmp/forge-overview-"+mode+".png"});
+      await page.screenshot({path:(process.env.SHOTS ?? "/tmp") + "/forge-overview-"+mode+".png"});
       if (mode === "desk") {
         const click = name => tools.getByRole("button", {name,exact:true}).click();
         const axes = tools.getByRole("img",{name:"World axes"});
@@ -127,7 +127,7 @@ async function profile(mode) {
         assert.ok((await panel.boundingBox()).x > 850);
         assert.ok((await tools.getByRole("button",{name:"Wall",exact:true}).boundingBox()).x < 160);
         await page.waitForTimeout(4300);
-        await page.screenshot({path:"/tmp/forge-properties.png"});
+        await page.screenshot({path:(process.env.SHOTS ?? "/tmp") + "/forge-properties.png"});
         for (const [width, height] of [[1440,900], [950,640], [1128,617], [1128,600], [1024,576], [900,600], [1180,740]]) {
           await page.setViewportSize({width,height});
           await page.waitForTimeout(200);
@@ -187,7 +187,7 @@ async function profile(mode) {
     if (privateTrial || process.argv.includes("--comments")) return await reviewTrial(page, mode, load, run, tools, inspector, hud, privateTrial);
     assert.equal(await runtime.count(), 0);
     const role = (id) => id==="fg-explore" && mode==="desk" ? tools.getByRole("button",{name:"Explore",exact:true}) : inspector.locator('[data-id="' + id + '"]').first();
-    const shot = (name) => page.screenshot({ path: "/tmp/forge-hud-" + mode + "-" + name + ".png" });
+    const shot = (name) => page.screenshot({ path: (process.env.SHOTS ?? "/tmp") + "/forge-hud-" + mode + "-" + name + ".png" });
     if (mode !== "xr") {
       await tools.getByRole("button", { name: "HUD", exact: true }).click();
       await runtime.getByText("Oxygen").waitFor();
@@ -661,7 +661,7 @@ async function profile(mode) {
     }
     console.log(mode, "game HUD checks passed");
   } catch (e) {
-    await page.screenshot({ path: "/tmp/forge-hud-error.png" });
+    await page.screenshot({ path: (process.env.SHOTS ?? "/tmp") + "/forge-hud-error.png" });
     console.error(
       mode,
       page.url(),

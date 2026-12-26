@@ -20,7 +20,6 @@ const pw = await import(`${K}/node_modules/playwright-core/index.mjs`);
 const core = await import(`${K}/packages/core/dist/index.js`);
 
 const PORT = Number(process.env.PORT ?? 4379);
-const SITE = `https://${HOST}:${PORT}`;
 const tls = join(homedir(), ".config/nswp/dev-https");
 const types = { ".html": "text/html; charset=utf-8", ".js": "application/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".png": "image/png", ".mp3": "audio/mpeg" };
 const DIST = join(K, "sites/grove/dist");
@@ -35,6 +34,7 @@ const server = await new Promise((ok) => {
     res.writeHead(200, { ...siteRules(DIST)(path), "content-type": types[extname(f)] ?? "application/octet-stream" }).end(readFileSync(f));
   }).listen(PORT, HOST, () => ok(s));
 });
+const SITE = `https://${HOST}:${server.address().port}`;
 const relay = [];
 const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));

@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **One command tries a row of worlds together.** `npm run trials -- world-frame-guard solid-benches world-play` starts three at a time.
+  Trials that measure run alone. A trial that fails gets another turn alone and, if still red, two on the local copy of
+  `origin/main`. The [row's report](docs/trials-row.md) says which checks failed there too. `--changed` chooses the trials for a change.
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).

@@ -30,7 +30,7 @@ export async function checkForge(v, check, worlds = false) {
     return m.slice(0,12).every((n,i) => n === window.__tableAtDoor?.[i]) &&
       Math.abs(Math.hypot(m[12]-x,m[14]-z)-.86) < .015;
   }), 4000));
-  if (process.env.FORGE_PREVIEW) await page.screenshot({path:"/tmp/forge-tabletop.png"});
+  if (process.env.FORGE_PREVIEW) await page.screenshot({path:(process.env.SHOTS ?? "/tmp") + "/forge-tabletop.png"});
   check("no kit door on the table" + (worlds ? " after offer" : ""), start.mainDoor === null, start.mainDoor);
   check("headset tabletop, no doors or walking", start.scale === 0.017 && start.figure && !start.doors && !start.stand, start);
   if (!worlds) {
@@ -83,7 +83,7 @@ export async function checkForge(v, check, worlds = false) {
       return t.describe().arm==="left" && dial?.isSprite && dial.visible && dial.parent.visible &&
         dial.parent.parent.name === "nswp-on-arm" && dial.parent.position.y > .05;
     }),4500));
-    if (process.env.FORGE_PREVIEW) await page.screenshot({path:"/tmp/forge-wrist-compass.png"});
+    if (process.env.FORGE_PREVIEW) await page.screenshot({path:(process.env.SHOTS ?? "/tmp") + "/forge-wrist-compass.png"});
     await ev(() => {
       window.__xr.quaternion.set(0,0,0,1);
       const l = window.__xr.controllers.left;
@@ -104,7 +104,7 @@ export async function checkForge(v, check, worlds = false) {
   const capture = async (name) => {
     if (!process.env.FORGE_PREVIEW) return;
     const data = await ev(() => window.__nswpTest.console.group.getObjectByName("sheet").material.map.image.toDataURL());
-    (await import("node:fs")).writeFileSync("/tmp/forge-vr-" + name + ".png", Buffer.from(data.split(",")[1], "base64"));
+    (await import("node:fs")).writeFileSync((process.env.SHOTS ?? "/tmp") + "/forge-vr-" + name + ".png", Buffer.from(data.split(",")[1], "base64"));
   };
   await page.waitForTimeout(400);
   await capture("home");

@@ -16,7 +16,7 @@
 //   npm run trial -- trials/world-play.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 // A private address: the kit takes `?items=play` only on the maker's own network. Nothing is served there for real.
@@ -141,7 +141,7 @@ try {
     });
     await page.mouse.click(at.x, at.y);
     const landed = await until(() => onTarget(ev, null), 8000);
-    await page.screenshot({ path: join(NSWP, ".shots", "world-play-desk.png") });
+    await page.screenshot({ path: join(SHOTS, "world-play-desk.png") });
     const me = await ev(() => window.__landed.find((l) => l.target));
     check("desk: a real click fires at the target, and the world's code is told it came to rest on it, sent by this visitor (\"\" while not in a room)", !!landed && me?.how === "flown" && me?.who === null && (me?.by === "" || /^[0-9a-f]{64}$/.test(me?.by ?? "")), { at, landed: await ev(() => window.__landed) });
 
