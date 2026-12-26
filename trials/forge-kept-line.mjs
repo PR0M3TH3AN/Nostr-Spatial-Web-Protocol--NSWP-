@@ -416,9 +416,11 @@ async function times(browser, later) {
     await until(() => ev(() => window.__forge.theForge().ready));
     // The page itself writes down every change of what stands there.
     await ev(() => {
-      const f = window.__forge.theForge(), from = performance.now(), seen = (window.__seen = []);
+      const f = window.__forge.theForge(), from = performance.now(), seen = (window.__seen = []), parts = (window.__parts = []);
       window.__watch = setInterval(() => {
         const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"), now = [f.keeping.said().line, String(typeof s.note === "function" ? s.note() : s.note)], last = seen.at(-1);
+        const part = f.keeping.said().part;
+        if (part !== undefined) parts.push(part);
         if (!last || last[1] !== now[0] || last[2] !== now[1]) seen.push([Math.round(performance.now() - from), ...now]);
       }, 50);
       f.keeping.press("save");
@@ -427,14 +429,15 @@ async function times(browser, later) {
     if (shots) await page.screenshot({ path: join(shots, "kept-desk-times-" + (later ? "2-sign-in" : "1-all") + ".png") });
     // What still changes after that, and whether it goes back.
     await page.waitForTimeout(6000);
-    const seen = await ev(() => (clearInterval(window.__watch), window.__seen)), saves = [...kept.db.values()].filter((e) => e.kind === 37304).length;
+    const parts = await ev(() => window.__parts), seen = await ev(() => (clearInterval(window.__watch), window.__seen)), saves = [...kept.db.values()].filter((e) => e.kind === 37304).length;
     console.log("TIMES " + (later ? "sign-in" : "all") + " records " + saves + " " + JSON.stringify(seen));
     const done = seen.findIndex((s) => s[1] === "In your account"), since = done < 0 ? null : seen[done][0] - (seen.find((s) => s[1] === "Saving to your account")?.[0] ?? 0);
     console.log("TIMES " + (later ? "sign-in" : "all") + ' from "Saving to your account" to "In your account": ' + since + " ms");
     check(name("a world of several records"), saves >= 4, saves);
     check(name("it ends in the account, and stays there"), done >= 0 && seen.at(-1)[1] === "In your account", seen);
     if (!process.argv.includes("--silent")) check(name("nobody reads of copies that are still on their way"), !seen.some((s) => /More copies are on their way/.test(s[2])), seen);
-    check(name("the end of it says that it is being checked, not that all of it went"), seen.some((s) => /Checking that it's all there\./.test(s[2])) && !seen.some((s) => { const [, a, b] = /(\d+) of (\d+)\./.exec(s[2]) ?? []; return a && a === b; }), seen);
+    check(name("the bar only goes forward, and isn't full before it is in the account"), parts.length > 2 && parts.every((p, n) => p < 1 && (!n || p >= parts[n - 1])), parts);
+    check(name("and nobody reads a count"), !seen.some((s) => /\d+ of \d+/.test(s[2])), seen);
     check(name("no page errors"), !errors.length, errors);
   } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); if (shots) await page.screenshot({ path: join(shots, "kept-desk-times-stopped.png") }).catch(() => {}); }
   await ctx.close();

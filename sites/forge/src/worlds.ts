@@ -1595,7 +1595,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       held = false;
       presses++;
       toldOf.delete(versionOf(info));
-      say((sending ? nextWords(info.root) : safeHere(info.root) + savingWords(info.name)) + (unsure.get(info.world) === UNREAD ? " " + UNREAD : ""));
+      const unread = unsure.get(info.world) === UNREAD ? " " + UNREAD : "";
+      if (sending || unread) say((sending ? nextWords(info.root) : safeHere(info.root) + savingWords(info.name)) + unread);
+      else sayGoing(info);
       waiting = next;
     }).then(() => { if (!sending && waiting) void sendNext(who!); });
   }
@@ -1657,6 +1659,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (active?.world === r.world) { const said = whereKept(); if (said?.line) return said.line; }
     const place = placeOf(r);
     return place === "going" ? SAVING : place === "there" ? IN_ACCOUNT : who && rows.some((o) => o.world === r.world && shownThere(o)) ? CHANGES_HERE : ONLY_THIS_DEVICE;
+  }
+  /** The bar beside the map shows a save, so no message says the same. A headset has the bar on the wrist, and it may be shut. */
+  function sayGoing(info: { root: string; name: string }) {
+    const safe = safeHere(info.root), words = safe + savingWords(info.name);
+    if (f.inXR || !safe.startsWith("Safe ")) return say(words);
+    status = words;
+    c.add();
   }
   const nextWords = (root: string) => safeHere(root) + "It goes to your account next.";
   const onItsOwn = (root: string) => near.lost || noRoom.has(root) || unnoted.has(root) ? "" : " The rest goes on by itself.";
@@ -1726,7 +1735,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       held = false;
       presses++;
       waiting = next;
-      say(safeHere(info.root) + savingWords(info.name));
+      sayGoing(info);
     }).then(() => { if (!sending && waiting) void sendNext(who!); });
   }
   async function deliver(cloud: Cloud, doc: Document, over: string[]) {
@@ -3082,7 +3091,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // Beside a question its answer is the bright one.
     tone: () => (asksBack() ? "normal" : "primary"),
     // While it asks about this very world, both answers say what becomes of it, and Save isn't a third.
-    hidden: () => main() || nothingHere() || (!!asksBack() && asksBack()!.world === active?.world),
+    // Nor while just this is being saved.
+    hidden: () => main() || nothingHere() || sending?.root === f.root || (!!asksBack() && asksBack()!.world === active?.world),
     label: () => f.stream ? "Save a full copy" :
       f.team?.active && !f.team.hosting
         ? "Save a co-op copy"

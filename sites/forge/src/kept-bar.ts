@@ -28,7 +28,7 @@ export const SIGNS: Record<Where, string> = {
 export const placeColors = `
     [data-where=here] .place{color:#f3bd62}[data-where=there] .place{color:#93d6a1}[data-where=going] .place{color:#dcdcdc}
     .place svg{flex:none;vertical-align:-3px;margin-right:5px}
-    .part{height:5px;background:#474747;overflow:hidden}.part i{display:block;height:100%;width:0;background:#f0f0f0;transition:width .35s ease-out}`;
+    .part{height:5px;border-radius:3px;background:#5c5c5c;overflow:hidden}.part i{display:block;height:100%;width:0;background:#f0f0f0;transition:width .35s ease-out}`;
 /** The bar of a save. It says how far it is to somebody who can't see it, too. */
 export function partBar(says: string) {
   const el = document.createElement("div"), fill = document.createElement("i");
@@ -52,8 +52,9 @@ export const keptStyle = (wide: string) => `${placeColors}
     .kept span.place{display:block;min-width:0;line-height:1.35}
     .where .now{flex:none;margin-right:8px;background:#eee;color:#181818;font-weight:650;font-size:13px;padding:0 13px;min-height:32px;border-radius:7px}
     .where .now:hover{background:#fff;color:#181818}
+    .where>.part{margin:0 11px 10px}
     .where .also{margin:0;padding:6px 11px 9px;border-top:1px solid var(--line);font-size:12px;line-height:1.35;color:var(--ink)}
-    .where .also .part{margin-top:5px;border-radius:3px}.where [hidden]{display:none}
+    .where .also .part{margin-top:5px}.where [hidden]{display:none}
     .kept[data-warn] .place,.said[data-warn] p{color:#ff9d8f}
     .said p{margin:0;font-size:13px;line-height:1.4;color:var(--ink);text-wrap:pretty}
     .said div{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -138,9 +139,12 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
       g?.drawImage(from, 0, 0);
     });
   };
+  /** The card has the same press, with what it is for. Never two of them. */
+  const besides = () => { now.hidden = !card.hidden || said?.where !== "here" || !said.presses.includes("save"); };
   const open = (on: boolean) => {
     card.hidden = !on || !said?.more;
     bar.setAttribute("aria-expanded", String(!card.hidden));
+    besides();
     painted = 0;
     paint();
   };
@@ -194,7 +198,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     line.innerHTML = said.where ? SIGNS[said.where] : "";
     line.append(said.line);
     if (said.where) box.dataset.where = said.where; else delete box.dataset.where;
-    now.hidden = said.where !== "here" || !said.presses.includes("save");
+    besides();
     more.textContent = said.more;
     bar.title = said.line ? said.name + " · " + said.line : said.name;
     for (const el of [box, bar, card]) el.toggleAttribute("data-warn", said.warn);
