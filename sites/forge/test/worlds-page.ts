@@ -75,7 +75,8 @@ export async function open(start: Recipe, guest = false, offer = false, search =
     async load(recipe: Recipe, prefix: string) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; f.prefix = prefix; },
     openSample() {}, mapNamed() {}, arrivePublished() {}, inspectEntrance() {}, explore() {}, setMode() {}, closeWorlds: undefined, warning: (text: string) => void warned.push(text), refuse: (text: string) => void warned.push(text),
   };
-  const controls = nothing({ add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
+  // BitLogin's own row is the kit's: it is there, and asks them.
+  const controls = nothing({ run: (id: string) => id === "signer", add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
   myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f, undefined, offer);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
   const page = {

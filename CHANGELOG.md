@@ -45,6 +45,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   are kept and shown as with a world changed on two devices, and a press says which one goes on. A guest's edits come along into the account. This Forge
   only reads such edits; nothing writes them yet (`sites/forge/src/stream-open.ts`).
 - **Forge: always clear which world is open, which one is being saved, and where it is.** Beside the map stand the world's picture, its name and one of four lines: Only on this device, New changes only on this device, Saving to your account, In your account, each with its own sign. A bar shows how far a save is instead of a count, and a different world that is still being saved has a line and a bar of its own. My Worlds says the same at every world and marks the one that is open; opening and deleting name the world, and Undo stands there right after deleting.
+- **Forge: a save that goes wrong says so in the same place, with its button.** Not found, not complete, newer on another device, not signed: the box beside the map
+  keeps the world's picture, has a sign for it and one short press, such as **Try again**. Newer changes also show when the version in your account was saved. A save that
+  waits its turn says that you can go on building. Signing in to save a world saves it, without a second press. The question before deleting says where the world goes and for how
+  long it can come back, and **Undo** gives back that same world on screen (`sites/forge/src/standing.ts`, `kept-bar.ts`).
 
 ## 0.184.0
 

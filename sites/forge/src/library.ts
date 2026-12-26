@@ -227,12 +227,13 @@ export const sinceWords = (name: string, elsewhere = false) => (elsewhere ? name
 export const backWords = (name: string, versions: number) =>
   "You deleted " + name + " on another device. This save brought it back" + (versions ? ", with " + versions + " earlier version" + (versions === 1 ? "" : "s") : "") + ".";
 /** What the owner is asked. `door`: the name of its public door, null for none, undefined when that isn't known. */
-export function deleteQuestion(name: string, versions: number, inAccount: boolean, door?: string | null, open = false) {
-  const what = "Delete " + name + (versions > 1 ? " and its " + versions + " versions" : "") + "?";
-  if (!inAccount) return what + " It's only on this device. You can bring it back from Deleted worlds." + (open ? " " + name + " is still public. Take it down too?" : "");
-  return what + " It goes from your account and all your devices. You can bring it back for " + BACK_DAYS + " days." +
+export function deleteQuestion(name: string, inAccount: boolean, door?: string | null, open = false) {
+  const what = "Delete " + name + "?";
+  // Never in the account: nothing but this browser has it.
+  if (!inAccount) return what + " It's only on this device. You can bring it back from Deleted worlds, as long as this browser keeps its data." + (open ? " " + name + " is still public. Take it down too?" : "");
+  return what + " It leaves My Worlds on all your devices. You can bring it back for " + BACK_DAYS + " days." +
     (door ? " Its public door “" + door + "” stays open to visitors." : door === null ? "" : " If it has a public door, that stays open.") +
-    " Copies stay on your relays" + (open ? ". " + name + " is still public. Take it down too?" : ", and anything you published stays public.");
+    (open ? " " + name + " is still public. Take it down too?" : "");
 }
 export function living(rows: Entry[], marks: Mark[]): Entry[] {
   const gone = new Set(deleted(rows, marks).map((m) => m.world));

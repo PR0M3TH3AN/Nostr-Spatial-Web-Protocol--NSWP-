@@ -61,6 +61,9 @@ async function visit(device, account, browser) {
   const said = () => ev(() => window.__forge.theForge().keeping.said());
   const dock = page.getByLabel("Forge workspace"), bar = dock.locator("button.kept"), card = dock.locator("section.said");
   const rows = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.find((s) => s.id === "forge").items.filter((i) => i.id.startsWith("fg-kept") && !is(i.hidden)).map((i) => [i.id, String(is(i.label))]); });
+  const lights = () => ev(() => window.__forge.theForge().blockout.state.lights.length);
+  /** A row of My Worlds, by its words; nothing where it isn't shown. */
+  const rowOf = (id) => ev((id) => { const is = (v) => (typeof v === "function" ? v() : v), i = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.items.find((i) => i.id === id); return i && !is(i.hidden) ? String(is(i.label)) : ""; }, id);
   const picture = async (of) => {
     if (!shots) return;
     await page.waitForTimeout(700);
@@ -167,7 +170,14 @@ async function visit(device, account, browser) {
         await until(said, (s) => s?.line.startsWith("In your account"), 60000); await picture("12-my-worlds-saved");
         await ev(() => window.__nswpTest.controls.run("fg-tile-0")); await picture("13-one-world");
         await ev(() => window.__nswpTest.controls.run("fg-delete")); await picture("14-delete");
-        await ev(() => { const c = window.__nswpTest.controls; c.run("fg-keep-it"); c.run("fg-back"); window.__forge.theForge().closeWorlds(); });
+        // Deleted, and taken back: what is on screen is that world again, and no second one.
+        const was = await said(), had = await lights();
+        await ev(() => window.__nswpTest.controls.run("fg-delete-yes"));
+        await until(() => rowOf("fg-undelete")); await picture("15-deleted");
+        await ev(() => window.__nswpTest.controls.run("fg-undelete"));
+        const back = await until(said, (s) => s?.name === was.name && s.line.startsWith("In your account"), 40000);
+        check(name("Undo after deleting it: the same world on screen, with every stroke"), back?.name === was.name && back.line.startsWith("In your account") && (await lights()) === had && !(await rowOf("fg-tile-1")), [was, back, await rowOf("fg-tile-1")]);
+        await picture("16-back"); await ev(() => window.__forge.theForge().closeWorlds());
       }
       kept.slow = 0;
       await shows("and there", /^In your account/, 60000);
@@ -485,6 +495,8 @@ async function doubt(device, browser) {
     }
     if (!xr) await page.keyboard.press("Escape");
   };
+  /** The line and its button, with nothing opened. */
+  const beside = async (of) => { if (shots && !xr) { await page.waitForTimeout(700); await page.screenshot({ path: join(shots, "doubt-" + device + "-" + of + ".png") }); } };
   const records = (of) => [...kept.db.values()].filter((e) => e.kind === 37304 && of(kept.slotOf(e.id) ?? ""));
   try {
     await come();
@@ -497,7 +509,7 @@ async function doubt(device, browser) {
     if (piece) kept.db.delete(piece.id);
     await again();
     await is("a part is missing there, and it says so", "Not complete in your account", "save");
-    await picture("1-torn");
+    await beside("1-torn-line"); await picture("1-torn");
     await ev(() => window.__forge.theForge().keeping.press("save"));
     await is("one press later it is whole again", "In your account", "");
     // Nothing of it is there any more, the list neither.
@@ -507,6 +519,17 @@ async function doubt(device, browser) {
     await picture("2-gone");
     await ev(() => window.__forge.theForge().keeping.press("save"));
     await is("one press later it is there", "In your account", "");
+    // BitLogin gives no signature: the box says it, with a press beside it, and nothing else speaks up.
+    kept.refuse = () => true;
+    strokes.push(9); await light(page, 9);
+    await until(said, (s) => s?.line === "New changes only on this device");
+    await ev(() => window.__forge.theForge().keeping.press("save"));
+    await is("a save that wasn't signed says so", "Couldn't save to your account", "save-again");
+    if (!xr) check(name("Try again stands beside it"), (await dock.locator(".where .now").innerText()) === "Try again" && await dock.locator(".where .now").isVisible());
+    await beside("3-not-signed"); await picture("3-not-signed-open");
+    kept.refuse = undefined;
+    if (xr) await ev(() => window.__forge.theForge().keeping.press("save-again")); else { const b = dock.locator(".where .now"); await (phone ? b.tap() : b.click()); }
+    await is("one press later it is there after all", "In your account", "");
     // No relay answers.
     kept.late = () => Infinity;
     await again();
@@ -536,7 +559,7 @@ async function doubt(device, browser) {
     await press("fg-alone-keep", "Keep it"); await until(menu, (m) => !!m?.startsWith(waits), 3000);
     if (!xr) await page.keyboard.press("Control+z");
     kept.out = false; await told();
-    check(name("the same account is back: the world, every stroke, and still not kept"), ((await until(stands, (s) => !!s?.startsWith("false,true,true"), 15000)) ?? "").startsWith("false,true,true") && (await lights()) === 4 && !!(await until(said, (s) => /^Not kept/.test(s?.line), 20000)) && !(await alone.count()) && !loads, [await stands(), await lights(), await said(), loads]);
+    check(name("the same account is back: the world, every stroke, and still not kept"), ((await until(stands, (s) => !!s?.startsWith("false,true,true"), 15000)) ?? "").startsWith("false,true,true") && (await lights()) === strokes.length && !!(await until(said, (s) => /^Not kept/.test(s?.line), 20000)) && !(await alone.count()) && !loads, [await stands(), await lights(), await said(), loads]);
     await photo("3-back");
     // Gone for good is a page that began anew, as anybody's.
     kept.out = true; await told(); await until(stands, (s) => !!s?.startsWith("true"), 5000);

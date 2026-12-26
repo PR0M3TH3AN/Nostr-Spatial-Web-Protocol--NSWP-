@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { along, clock, PRESSES, standing, whereOf, type Standing } from "../src/standing.js";
+import { along, clock, PRESSES, quick, standing, whereOf, type Standing } from "../src/standing.js";
 
 const at = (h: number, m: number, day = 31) => new Date(2026, 11, day, h, m).getTime(), now = at(21, 30);
 const say = (s: Partial<Standing> = {}) => standing({ name: "Island", account: true, built: true, kept: true, ...s }, now, "en-GB");
@@ -75,9 +75,26 @@ test("a time has its day once that isn't today, also just after midnight", () =>
 });
 
 test("only here, on its way or in the account: each has its own sign, and a list knows it by the words", () => {
-  const states: [Partial<Standing>, string | undefined][] = [[{}, "here"], [{ account: false }, "here"], [{ saved: part }, "here"], [{ going: true }, "going"], [{ saved: all }, "there"],
-    [{ saved: all, thin: at(21, 4) }, "there"], [{ saved: all, doubt: "gone" }, undefined], [{ kept: false }, undefined]];
+  const states: [Partial<Standing>, string | undefined][] = [[{}, "here"], [{ account: false }, "here"], [{ saved: part }, "changed"], [{ going: true, slow: true }, "going"], [{ failed: "Safe on this device." }, "look"], [{ going: true }, "going"], [{ saved: all }, "there"],
+    [{ saved: all, thin: at(21, 4) }, "there"], [{ saved: all, doubt: "gone" }, "look"], [{ saved: all, doubt: "torn" }, "look"], [{ saved: all, doubt: "silent" }, "look"], [{ saved: all, newer: true }, "look"], [{ saved: all, later: at(21, 20) }, "look"], [{ kept: false }, "look"]];
   for (const [s, where] of states) { const got = say(s); expect([got.where, whereOf(got.line)], got.line).toEqual([where, where]); }
+});
+
+test("a bad day has a sign of its own, and its first press stands beside the name in a few words", () => {
+  const says = (s: Partial<Standing>) => quick(say(s));
+  expect([says({}), says({ account: false }), says({ saved: part }), says({ saved: all }), says({ going: true }), says({ kept: false }), says({ kept: false, account: false })]).toEqual(["Save", "Sign in to save", "Save", undefined, undefined, "Save", "Download"]);
+  expect([says({ saved: all, doubt: "gone" }), says({ saved: all, doubt: "silent" }), says({ saved: all, newer: true }), says({ failed: "Why." }), says({ saved: all, thin: at(21, 4, 29) })]).toEqual(["Save", "Try again", "Open the newer one", "Try again", undefined]);
+});
+
+test("newer changes here, and a save that didn't get through, say when the account's own was saved", () => {
+  expect([say({ saved: part }).since, say({ saved: part, failed: "Why." }).since, say({ failed: "Why." }).since, say({ saved: all }).since]).toEqual(["In your account: 21:04", "In your account: 21:04", undefined, undefined]);
+  expect(say({ saved: part, failed: "Why." })).toMatchObject({ line: "Couldn't save to your account", more: "Why." });
+  // It is there after all, or on its way again.
+  expect([say({ saved: all, failed: "Why." }).line, say({ failed: "Why.", going: true }).line]).toEqual(["In your account", "Saving to your account"]);
+});
+
+test("a save that waits its turn says so, and the bar stays", () => {
+  expect(say({ going: true, slow: true, part: .4 })).toMatchObject({ line: "Still saving. You can go on building.", part: .4, presses: [] });
 });
 
 test("a save shows how far it is, and is never full before it is done", () => {
