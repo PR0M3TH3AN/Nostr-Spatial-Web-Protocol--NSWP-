@@ -20505,6 +20505,36 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/reloaded.ts
+  var RELOADED_KEY = "nswp:reloaded";
+  var RELOADED_SEC = 60;
+  var secondsNow = () => Math.floor(Date.now() / 1e3);
+  function takeReloaded(path, o = {}) {
+    try {
+      const storage = o.storage === void 0 ? sessionStorage : o.storage;
+      const kept3 = storage?.getItem(RELOADED_KEY);
+      if (kept3 == null) return false;
+      storage.removeItem(RELOADED_KEY);
+      const mark = JSON.parse(kept3);
+      return mark?.path === path && typeof mark.at === "number" && Math.abs((o.now ?? secondsNow)() - mark.at) <= RELOADED_SEC;
+    } catch {
+      return false;
+    }
+  }
+  var reloadedFromAround = typeof window !== "undefined" && typeof location !== "undefined" && window.parent !== window && takeReloaded(location.pathname);
+
+  // packages/sdk/src/stay.ts
+  var STAY_BACK_SEC = 30 * 60;
+  function wasRefreshed() {
+    if (reloadedFromAround) return true;
+    try {
+      const nav = performance.getEntriesByType("navigation")[0];
+      return nav?.type === "reload";
+    } catch {
+      return false;
+    }
+  }
+
   // packages/sdk/src/ui/vr-aside.ts
   var VR_ASIDE = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"];
   var hosts = /* @__PURE__ */ new WeakMap();
@@ -70261,36 +70291,6 @@ void main() {
     controls2.addSection(vrWalletSection());
     controls2.addSection(vrFilesSection());
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
-  }
-
-  // packages/sdk/src/reloaded.ts
-  var RELOADED_KEY = "nswp:reloaded";
-  var RELOADED_SEC = 60;
-  var secondsNow = () => Math.floor(Date.now() / 1e3);
-  function takeReloaded(path, o = {}) {
-    try {
-      const storage = o.storage === void 0 ? sessionStorage : o.storage;
-      const kept3 = storage?.getItem(RELOADED_KEY);
-      if (kept3 == null) return false;
-      storage.removeItem(RELOADED_KEY);
-      const mark = JSON.parse(kept3);
-      return mark?.path === path && typeof mark.at === "number" && Math.abs((o.now ?? secondsNow)() - mark.at) <= RELOADED_SEC;
-    } catch {
-      return false;
-    }
-  }
-  var reloadedFromAround = typeof window !== "undefined" && typeof location !== "undefined" && window.parent !== window && takeReloaded(location.pathname);
-
-  // packages/sdk/src/stay.ts
-  var STAY_BACK_SEC = 30 * 60;
-  function wasRefreshed() {
-    if (reloadedFromAround) return true;
-    try {
-      const nav = performance.getEntriesByType("navigation")[0];
-      return nav?.type === "reload";
-    } catch {
-      return false;
-    }
   }
 
   // packages/sdk/src/ui/lent-tab.ts

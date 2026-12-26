@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **From "Who you are" and "Change how you look" people come back where they stood** (`packages/sdk/src/ui/identity.ts`), as from "Go to your agents". Pressed and stayed
+  after all, the next arrival is an ordinary one. For a page that keeps more than where they stand: `goingToComeBack()` from `nswp-sdk/three` says, as the page goes, that they
+  are leaving for their own room to come back.
 - **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen
   again as soon as they are in sight, so Follow, pressed signed out, is seen to have become Unfollow. And "The room sees you as Ada now." no longer covers what came of that press.
 - **Buy pressed too often says that nothing was paid.** A sign-in address takes only so many questions from one site in a while. Where it says so at once (`why: "slow"`), the

@@ -15,7 +15,7 @@
  * go back to (opened by itself, with no Airlock named) has nobody's agents to open. The address is always that client's.
  */
 import { portal, type GoOptions, type StayedWhy } from "../index.js";
-import { markComingBack } from "../stay.js";
+import { markComingBack, stayedAfterAll } from "../stay.js";
 import { identityHost, type Leaving } from "./identity.js";
 import { tabLent } from "./lent-tab.js";
 import type { Controls, UiAction } from "./model.js";
@@ -78,6 +78,7 @@ export function agentsAction(controls: Controls, leaving: Leaving = () => ({})):
     let to: GoOptions = {};
     const stayed = (why: StayedWhy) => {
       going = false;
+      stayedAfterAll(why);
       to.stayed?.(why);
     };
     try {

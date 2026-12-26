@@ -1343,13 +1343,18 @@ press where it leads. A world has nothing to add for any of them, and leaves the
 3. **"Go to your agents"** ("They open in your room. Its way back brings you here, where you stand."), anywhere else. Pressed, it leaves by the same `leaving`, with `who=agents` on the
    door back (`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back.
 
-After 3 they come back where they stood: the button marks the tab first (`markComingBack`), and a page that keeps where they
+After 3 they come back where they stood: the button marks the tab first (`markComingBack`), as "Who you are" and
+"Change how you look" do since kit 0.184.0, and a page that keeps where they
 stand with `createStay` puts them back on arrival when `stay.cameBack` says so:
 
 ```js
 const stay = createStay();
 const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
 ```
+
+If your page keeps more than where they stand, such as the work that was open, ask `goingToComeBack()` (from
+`nswp-sdk/three`) as the page goes (`pagehide`): it is true only when they are leaving for their own room just now, to come
+back. Read the mark only through it, since its name in the tab's storage may change.
 
 Under a client that draws the menu, the world doesn't describe the tab upward, and a client takes none from a world: the
 client's own BitAgents stands there. An engine's menu has the same button (`agentsRow`): it opens the window by itself, and only for the room is the engine

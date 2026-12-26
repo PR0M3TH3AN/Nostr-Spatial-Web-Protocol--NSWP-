@@ -21,6 +21,7 @@ import { leavingOnPurpose } from "../leaving.js";
 import { publishWithRoom } from "../relay-room.js";
 import { createSaves, OTHER_SAVES, type Saves } from "../saves.js";
 import { createWorldSigner, type WorldSigner } from "../signer.js";
+import { markComingBack, stayedAfterAll } from "../stay.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 import { carryOutWish, forgetWish, justCarriedOut, offerSignIn } from "./sign-in-here.js";
 import { outOfVr, whenScreenGone, windowsShownInVr } from "./vr-aside.js";
@@ -298,10 +299,13 @@ const leave = async (controls: Controls, what: "identity" | "look", leaving: Lea
   let to: GoOptions = {};
   const stayed = (why: StayedWhy) => {
     going = false;
+    stayedAfterAll(why);
     to.stayed?.(why);
   };
   try {
     to = await leaving({ title: what === "look" ? "Your look" : "Who you are", address: host });
+    // "There and back": they come back where they stood (stay.ts), as from their agents.
+    markComingBack();
     if (await portal.ask(what, { ...to, stayed })) return;
   } catch {
     /* they stay */
