@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world knows how long an arrival takes** (`packages/sdk/src/arrival-time.ts`, `docs/controls-kit.md`, "The fault log"): from the page's start to its first picture, to the first in the headset for someone who arrives in VR, and the long tasks in the ten seconds after. The figures are in the fault log, on the visitor's own device. A page can hear them with `onArrivalTimed`; a world that draws before it is there says so with `arrivalWaits`. The kit sends nothing.
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
