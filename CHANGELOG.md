@@ -33,6 +33,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   which place it then fits, and which other walls take it as they are. The description of the openings says it beforehand (`sites/forge/src/workshop.ts`).
 - **Forge: the line beside the name says which version your other devices open.** After Undo to one you saved earlier it
   reads "An older version is open", and when the one was saved that they open. **Save to account** makes it this one there, too.
+- **Forge: a long stroke costs what it brushed.** Smoothing over a cave, digging a tunnel and the other brushes without a curve asked every part of
+  the stroke at every sample, and every stroke rebuilt the whole rectangle around its path. Now each block of ground asks only the parts that can be
+  the nearest, and only the ground along the path is rebuilt. The shape is the same to the bit (`sites/forge/test/strokes-by-strip.test.ts`).
 
 ## 0.184.0
 

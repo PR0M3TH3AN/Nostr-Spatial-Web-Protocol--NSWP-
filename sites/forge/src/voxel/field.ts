@@ -352,16 +352,18 @@ export function strokeBox(s: Stroke): [number, number, number, number, number, n
 }
 
 /** How far (mm, rounded to whole) a point is from a stroke's surface: below 0 inside its brush. */
-export function strokeDistance(s: Stroke, x: number, y: number, z: number): number {
+export function strokeDistance(s: Stroke, x: number, y: number, z: number, near?: readonly number[]): number {
   const pts = s.pointsMm;
   let best = Infinity;
   if (pts.length === 1) {
     const [ax, ay, az] = pts[0]!;
     best = (x - ax) * (x - ax) + (y - ay) * (y - ay) + (z - az) * (z - az);
   }
-  for (let n = 0; n + 1 < pts.length; n++) {
-    const [ax, ay, az] = pts[n]!;
-    const [bx, by, bz] = pts[n + 1]!;
+  for (let q = near ? 0 : 1, count = near?.length ?? pts.length; q < count; q++) {
+    const n = near ? near[q]! : q;
+    if (!n) continue;
+    const [ax, ay, az] = pts[n - 1]!;
+    const [bx, by, bz] = pts[n]!;
     const ux = bx - ax, uy = by - ay, uz = bz - az;
     const px = x - ax, py = y - ay, pz = z - az;
     const len2 = ux * ux + uy * uy + uz * uz;
@@ -499,9 +501,10 @@ export function applyProfile(s: Stroke, col: Column, f: number, y: number, wear?
 }
 
 /** The ball on a wall or a ceiling: as on a floor, with the way its surface faces in place of up. */
-function smoothAlong(s: Stroke, along: NonNullable<Stroke["along"]>, f: number, x: number, y: number, z: number): number {
+function smoothAlong(s: Stroke, along: NonNullable<Stroke["along"]>, f: number, x: number, y: number, z: number, near?: readonly number[]): number {
   let best = s.radiusMm**2, i = -1, part = 0;
-  for (let n = 0; n < s.pointsMm.length; n++) {
+  for (let q = 0, count = near?.length ?? s.pointsMm.length; q < count; q++) {
+    const n = near ? near[q]! : q;
     const [a,b,c] = s.pointsMm[Math.max(0,n-1)]!, [u,v,w] = s.pointsMm[n]!, dx = u-a, dy = v-b, dz = w-c;
     const t = Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy+(z-c)*dz)/(dx*dx+dy*dy+dz*dz||1)));
     const dist = (x-a-t*dx)**2+(y-b-t*dy)**2+(z-c-t*dz)**2;
@@ -515,10 +518,41 @@ function smoothAlong(s: Stroke, along: NonNullable<Stroke["along"]>, f: number, 
   return clamp16(Math.round(f+(out-f)*t*t*(3-2*t)*s.strength!/3));
 }
 
+/** So many samples along each side of a block that is asked at once which parts of a stroke matter to it. */
+const BLOCK = 8;
+/**
+ * The parts of a stroke that can be the nearest one somewhere in this box (mm), by their original numbers: whoever asks only
+ * these gets, to the bit, what the whole stroke gives. A part whose own box is farther away than another part is at most is
+ * never the nearest. `of`: only these are looked at. Smoothing measures how far beside its path a spot is by the ground alone,
+ * so its most is worked out that way, which is never less. Where a brush ends at its radius, nothing beyond that is given.
+ */
+function nearestParts(s: Stroke, lo: readonly number[], hi: readonly number[], of?: readonly number[]): number[] {
+  const pts = s.pointsMm, count = of?.length ?? pts.length, away = new Float64Array(count);
+  let most = s.op === "smooth" || s.op === "erode" ? s.radiusMm : Infinity;
+  for (let q = 0; q < count; q++) {
+    const n = of ? of[q]! : q, a = pts[Math.max(0, n - 1)]!, b = pts[n]!;
+    let gap = 0, farA = 0, farB = 0, up = 0;
+    for (let k = 0; k < 3; k++) {
+      const p = a[k]!, u = b[k]!, l = lo[k]!, h = hi[k]!, d = Math.max(0, l - Math.max(p, u), Math.min(p, u) - h);
+      gap += d * d;
+      const e = Math.max(Math.abs(p - l), Math.abs(p - h)), g = Math.max(Math.abs(u - l), Math.abs(u - h));
+      if (k === 1) up = Math.max(e, g);
+      else { farA += e * e; farB += g * g; }
+    }
+    away[q] = Math.sqrt(gap);
+    // The first point is a part of its own only in a stroke of one.
+    if (n || pts.length === 1) most = Math.min(most, Math.sqrt(Math.min(farA, farB) + up * up));
+  }
+  const ids: number[] = [];
+  // A millimetre more than sums of this size can be off by.
+  for (let q = 0; q < count; q++) if (away[q]! <= most + 1) ids.push(of ? of[q]! : q);
+  return ids;
+}
+
 // A pass is evaluated once over the swept brush, independent of how long a
 // hand lingered. Anchor channels and bedding in recipe space across passes.
 // Legacy erosion only cuts. Baked transport can also deposit on the working layer.
-function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0): number {
+function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0, near?: readonly number[]): number {
   if (s.profile) {
     const col = profileColumn(r,s,x,z);
     return col ? applyProfile(s,col,f,y,wear,at) : f;
@@ -526,10 +560,11 @@ function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number
   // Each target is a local average of the original surface sampled by the author.
   // Pin those targets into the gesture. Replaying overlapping passes never
   // recursively resamples the previous fields or reads outside a chunk halo.
-  if(s.along)return smoothAlong(s,s.along,f,x,y,z);
+  if(s.along)return smoothAlong(s,s.along,f,x,y,z,near);
   if(s.op==="smooth"){
     let best=s.radiusMm**2,target=0;
-    for(let i=0;i<s.pointsMm.length;i++){
+    for(let q=0,count=near?.length??s.pointsMm.length;q<count;q++){
+      const i=near?near[q]!:q;
       const [a,b,c]=s.pointsMm[Math.max(0,i-1)], [u,v,w]=s.pointsMm[i];
       const dx=u-a,dy=v-b,dz=w-c;
       const t=Math.max(0,Math.min(1,((x-a)*dx+(z-c)*dz)/(dx*dx+dz*dz||1)));
@@ -540,7 +575,7 @@ function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number
     const t=1-Math.sqrt(best)/s.radiusMm;
     return clamp16(Math.round(f+(y-target-f)*t*t*(3-2*t)*s.strength!/3));
   }
-  const d = strokeDistance(s, x, y, z);
+  const d = strokeDistance(s, x, y, z, near);
   if (s.op !== "erode") {
     const next = clamp16(s.op === "add" ? Math.min(f, d) : Math.max(f, -d));
     if (wear && next !== f) wear[at] = 0;
@@ -916,9 +951,43 @@ export function chunksTouched(r: Recipe, s: Stroke, streamed=false): ChunkKey[] 
   if(streamed && s.profile && s.radiusMm>=span){
     const box=strokeBox(s);
     box[1]=box[4]=span/2;
-    return boxChunks(r,box,span);
+    return alongPath(r,s,boxChunks(r,box,span),span);
   }
-  return boxChunks(r,dirtyBox(r,s),span);
+  return alongPath(r,s,boxChunks(r,dirtyBox(r,s),span),span);
+}
+
+/** Without those that only the rectangle around the stroke holds: seen from above, its brush never came near them. */
+function alongPath(r:Recipe,s:Stroke,all:ChunkKey[],span:number):ChunkKey[] {
+  if(all.length<3 || s.pointsMm.length<2 || s.profile?.pitchMm)return all;
+  const reach=strokeReach(s)+HALO*r.grid.cellMm+1, columns=new Map<number,boolean>();
+  return all.filter(({cx,cz})=>{
+    const key=cx*4096+cz;
+    let near=columns.get(key);
+    if(near===undefined)columns.set(key,near=pathMeets(s.pointsMm,cx*span,cz*span,(cx+1)*span,(cz+1)*span,reach));
+    return near;
+  });
+}
+
+/** Whether a path, seen from above, comes as near as `reach` to this rectangle (mm). */
+export function pathMeets(pts:Stroke["pointsMm"],x0:number,z0:number,x1:number,z1:number,reach:number):boolean {
+  const most=reach*reach;
+  const outside=(x:number,z:number)=>Math.max(x0-x,0,x-x1)**2+Math.max(z0-z,0,z-z1)**2;
+  for(let i=pts.length>1?1:0;i<pts.length;i++){
+    const a=pts[Math.max(0,i-1)]!,b=pts[i]!;
+    if(Math.max(a[0],b[0])<x0-reach || Math.min(a[0],b[0])>x1+reach || Math.max(a[2],b[2])<z0-reach || Math.min(a[2],b[2])>z1+reach)continue;
+    if(outside(a[0],a[2])<=most || outside(b[0],b[2])<=most)return true;
+    const dx=b[0]-a[0],dz=b[2]-a[2],len=dx*dx+dz*dz;
+    if(!len)continue;
+    // Two shapes without a corner inside each other: one of the rectangle's corners is the nearest, or they cross.
+    let side=0;
+    for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]] as const){
+      const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/len));
+      if((x-a[0]-t*dx)**2+(z-a[2]-t*dz)**2<=most)return true;
+      side|=dx*(z-a[2])-dz*(x-a[0])>0?1:2;
+    }
+    if(side===3 && Math.max(a[0],b[0])>=x0 && Math.min(a[0],b[0])<=x1 && Math.max(a[2],b[2])>=z0 && Math.min(a[2],b[2])<=z1)return true;
+  }
+  return false;
 }
 
 export function foundationChunks(r:Recipe,pads=foundations(r)){
@@ -1027,13 +1096,49 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       continue;
     }
     const localBox=r.boundsMm[1]===-128000 ? strokeBox(s) : b;
-    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
-      const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell,lift=laterLift(r,s,x,z);
-      const lo=Math.max(j0,Math.ceil((localBox[1]+lift)/cell)-origin[1]);
-      const hi=Math.min(j1,Math.floor((localBox[4]+lift)/cell)-origin[1]);
-      for(let j=lo;j<=hi;j++){
-        const at = i + size * (j + size * k);
-        values[at] = sculpt(r, s, values[at]!, x,(origin[1]+j)*cell-lift,z, wear, at);
+    if (i1 < i0 || j1 < j0 || k1 < k0) continue;
+    if (s.pointsMm.length < 4) {
+      for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+        const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell,lift=laterLift(r,s,x,z);
+        const lo=Math.max(j0,Math.ceil((localBox[1]+lift)/cell)-origin[1]);
+        const hi=Math.min(j1,Math.floor((localBox[4]+lift)/cell)-origin[1]);
+        for(let j=lo;j<=hi;j++){
+          const at = i + size * (j + size * k);
+          values[at] = sculpt(r, s, values[at]!, x,(origin[1]+j)*cell-lift,z, wear, at);
+        }
+      }
+      continue;
+    }
+    // Every sample would ask every part of the stroke. Block by block, only those that can be the nearest are asked.
+    const beyond = s.op === "smooth" || s.op === "erode";
+    let whole: number[] | undefined;
+    for (let kk = k0; kk <= k1; kk += BLOCK) for (let ii = i0; ii <= i1; ii += BLOCK) {
+      const kEnd = Math.min(k1, kk + BLOCK - 1), iEnd = Math.min(i1, ii + BLOCK - 1), lifts: number[] = [];
+      let least = Infinity, most = -Infinity;
+      for (let k = kk; k <= kEnd; k++) for (let i = ii; i <= iEnd; i++) {
+        const lift = laterLift(r,s,(origin[0]+i)*cell,(origin[2]+k)*cell);
+        lifts.push(lift);
+        least = Math.min(least, lift);
+        most = Math.max(most, lift);
+      }
+      for (let jj = j0; jj <= j1; jj += BLOCK) {
+        const jEnd = Math.min(j1, jj + BLOCK - 1);
+        const lo = [(origin[0]+ii)*cell, Math.max(localBox[1], (origin[1]+jj)*cell-most), (origin[2]+kk)*cell];
+        const hi = [(origin[0]+iEnd)*cell, Math.min(localBox[4], (origin[1]+jEnd)*cell-least), (origin[2]+kEnd)*cell];
+        if (lo[1]! > hi[1]!) continue;
+        whole ??= nearestParts(s, [(origin[0]+i0)*cell, localBox[1], (origin[2]+k0)*cell], [(origin[0]+i1)*cell, localBox[4], (origin[2]+k1)*cell]);
+        const near = nearestParts(s, lo, hi, whole);
+        // Out of the brush's reach, it leaves everything as it is.
+        if (beyond && !near.length) continue;
+        for (let k = kk, n = 0; k <= kEnd; k++) for (let i = ii; i <= iEnd; i++) {
+          const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell,lift=lifts[n++]!;
+          const from=Math.max(jj,Math.ceil((localBox[1]+lift)/cell)-origin[1]);
+          const to=Math.min(jEnd,Math.floor((localBox[4]+lift)/cell)-origin[1]);
+          for (let j = from; j <= to; j++) {
+            const at = i + size * (j + size * k);
+            values[at] = sculpt(r, s, values[at]!, x,(origin[1]+j)*cell-lift,z, wear, at, near);
+          }
+        }
       }
     }
   }
