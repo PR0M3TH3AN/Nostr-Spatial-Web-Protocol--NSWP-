@@ -18,7 +18,7 @@ beforeEach(() => {
   let shown: Recipe = r;
   seen = []; answers = []; finish = () => {}; crossing = false; light = [];
   f = Object.assign(Object.create(Forge.prototype), {
-    displayed: { r, history: [] }, recipe: () => shown, strokeClock: clock, previews, meshes: new Map(), previewWanted: [], previewBusy: false, previewField: null,
+    displayed: { r, history: [] }, recipe: () => shown, strokeClock: clock, previews, made: new Map(), finished: new Map(), meshes: new Map(), previewWanted: [], previewBusy: false, previewField: null,
     stats: { previewMs: [] }, view: { active: true }, elevation: { cancel() {} }, pen: { enabled: false, cancel() {} }, fx: {}, building: null, stroke: null, pending: null, requested: 0, historyLength: 0,
     drainHistory: [], commitQueued: false, changes: [], cursor: 0, built: true, switching: false, readers: new WeakMap(), lightLines: true,
     fresh: { landed: (s: Stroke) => light.push("on " + s.pointsMm.length), release: () => light.push("goes out"), clear() {} },

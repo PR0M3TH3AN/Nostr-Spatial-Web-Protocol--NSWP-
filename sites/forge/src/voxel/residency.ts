@@ -181,6 +181,18 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
   });
 }
 
+/**
+ * Hills alone, with no river, floor or tunnel in or right beside them: what a preview makes of these is all there is to make. A
+ * river is cut anew for the whole of a stroke, and solid pieces can gain layers.
+ */
+export function onlyHills(r:Recipe,t:Tile) {
+  if(!t.surface && (t.span===base || t.volume))return false;
+  const {contacts,limits}=index(r);
+  for(let i=t.x/base-1;i<=(t.x+t.span)/base;i++)for(let j=t.z/base-1;j<=(t.z+t.span)/base;j++)
+    if(contacts.has(i*128+j) || limits.has(i*128+j))return false;
+  return true;
+}
+
 // On mixed-resolution borders both meshes follow
 // one piecewise-linear profile, including extra horizontal crossings.
 // Preserve all vertical crossings on the matching volumetric edges.
