@@ -225,6 +225,7 @@ describe("a save left halfway, at the next visit", () => {
     const has = new Map<string, NostrEvent>();
     const asked: string[][] = [];
     let silent = false;
+    const says = { bitrelay: ASKS };
     const visit = (answer: (e: NostrEvent) => Promise<RelayPublished | null> = async () => ({ ok: true }), who: string | null = me) => {
       const handed: string[] = [];
       const changes: (() => void)[] = [];
@@ -236,7 +237,7 @@ describe("a save left halfway, at the next visit", () => {
       };
       const publish = (async (to: string[], e: NostrEvent) => {
         if (to.includes(OTHER)) has.set(e.tags[0]![1]!, e);
-        return { relays: Object.fromEntries(to.map((r) => [r, r === BITRELAY ? ASKS : "ok"])) };
+        return { relays: Object.fromEntries(to.map((r) => [r, r === BITRELAY ? says.bitrelay : "ok"])) };
       }) as typeof publishEvent;
       const query = (async (urls: string[], filter: { ids?: string[] }) => {
         if (!filter.ids) return { events: [], relays: Object.fromEntries(urls.map((u) => [u, "eose"])) };
@@ -246,7 +247,7 @@ describe("a save left halfway, at the next visit", () => {
       const send = publishWithRoom(() => signer as unknown as WorldSigner, publish, { query, usual: () => [BITRELAY, OTHER], storage });
       return { send, handed, signer, changed: () => changes.forEach((fn) => fn()) };
     };
-    return { visit, kept, has, asked, storage, owed: () => savesOwed(me, storage), quiet: (is: boolean) => void (silent = is) };
+    return { visit, kept, has, asked, storage, owed: () => savesOwed(me, storage), quiet: (is: boolean) => void (silent = is), set bitrelay(said: string) { says.bitrelay = said; } };
   };
   const never = () => new Promise<null>(() => {});
   /** Three of six reach BitRelay, and the page is closed. */
@@ -305,6 +306,36 @@ describe("a save left halfway, at the next visit", () => {
       const v = t.visit(async () => answer);
       await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
       expect([v.handed.length, t.owed().size], JSON.stringify(answer)).toEqual([asked, left]);
+    }
+  });
+
+  /** BitRelay's words that pass by themselves: only the person's own room is for the page to make. */
+  const PASSING = ["restricted: the relay is full; we're adding room", "restricted: the relay is busy; try again in a few minutes", "restricted: too many connections from your network; close some and try again"];
+  const OWN_ROOM = "restricted: your 10 MB on BitRelay is full. Delete old records at https://relay.bitblocks.network/account";
+
+  it("is still owed where BitRelay was only full or busy itself; their own room full settles it", async () => {
+    for (const [said, left] of [...PASSING.map((s) => [s, 1]), [OWN_ROOM, 0]] as [string, number][]) {
+      // Said to the page itself.
+      const t = device();
+      t.bitrelay = `rejected: ${said}`;
+      const e = save("direct");
+      expect((await t.visit().send([BITRELAY, OTHER], e)).relays[BITRELAY]).toBe(`rejected: ${said}`);
+      expect(t.owed().size, said).toBe(left);
+      // And through the sign-in address, now and at the next visit, whichever word it has for it.
+      for (const why of [...(left ? (["offline"] as const) : []), ...(said.includes("full") ? (["full"] as const) : []), undefined]) {
+        const u = device();
+        const answer = async (): Promise<RelayPublished> => ({ ok: false, said, ...(why ? { why } : {}) });
+        const got = u.visit(answer).send([BITRELAY, OTHER], save("handed"));
+        await vi.advanceTimersByTimeAsync(700);
+        expect((await got).relays[BITRELAY]).toBe(`rejected: ${said}`);
+        expect(u.owed().size, `${why}: ${said}`).toBe(left);
+        const w = device();
+        await halfway(w);
+        const v = w.visit(answer);
+        await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+        // It isn't asked on and on while it is busy.
+        expect([w.owed().size, v.handed.length], `later, ${why}: ${said}`).toEqual(left ? [3, 2] : [0, 3]);
+      }
     }
   });
 
@@ -443,6 +474,10 @@ describe("older saves a page names by their ids", () => {
       [{ ok: false, said: "blocked: deleted by its author" }, 3, 3, undefined],
       [{ ok: false, why: "full" }, 0, 1, "full"],
       [{ ok: false, said: "restricted: storage-full" }, 0, 1, "full"],
+      [{ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full." }, 0, 1, "full"],
+      [{ ok: false, why: "full", said: "restricted: the relay is full; we're adding room" }, 0, 1, "offline"],
+      [{ ok: false, why: "offline", said: "restricted: the relay is full; we're adding room" }, 0, 1, "offline"],
+      [{ ok: false, said: "restricted: the relay is busy; try again in a few minutes" }, 0, 1, "offline"],
       [{ ok: false, why: "limited" }, 0, 1, "today"],
       [{ ok: false, said: "restricted: the relay is full for today; try again tomorrow" }, 0, 1, "today"],
       [{ ok: false, said: "rate-limited: too many older saves this hour" }, 0, 1, "hour"],

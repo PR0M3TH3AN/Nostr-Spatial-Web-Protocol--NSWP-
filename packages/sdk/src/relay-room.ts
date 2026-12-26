@@ -135,12 +135,18 @@ const paid = (store: Store | null, who: string, id: string) =>
     delete theirs[d];
     return true;
   });
+/** The person's own room there is full ("restricted: your 10 MB on BitRelay is full."), not BitRelay as a whole. */
+const ownRoomFull = (said: string): boolean => /^restricted: (your\b.*\bfull\b|storage-full\b)/i.test(said);
 /**
  * Whether what BitRelay said of a save settles it. It has it, or it never will as it is: deleted by its author, or not
- * well made. Full settles it too: the page is told, and making room is the page's to do. What was handed over later by
- * itself would take the room it made for the next save.
+ * well made. The person's own room being full settles it too: the page is told, and making room is the page's to do. What
+ * was handed over later by itself would take the room it made for the next save. Every other "restricted:" passes by itself
+ * (BitRelay is full or busy, or too many are connected from their network): the save stays owed.
  */
-const settles = (said: string): boolean => said === "ok" || (/^rejected: (restricted|blocked|invalid):/.test(said) && !/\btoday\b/i.test(said));
+const settles = (said: string): boolean => {
+  const words = said.replace(/^rejected: /, "");
+  return said === "ok" || ownRoomFull(words) || (/^(blocked|invalid):/.test(words) && !/\btoday\b/i.test(words));
+};
 
 /**
  * The person's saves of this world that BitRelay hasn't said it has, by id: for a page that tells them where a save is.
@@ -230,14 +236,14 @@ async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { qu
       const answer = await handOne(s, mine, event, goOn);
       if (!answer || answer === "not-now") return;
       if (answer === "elsewhere") continue;
-      if (answer.ok || answer.why === "full" || answer.why === "not-ours") paid(o.store, who, id);
+      // "full" is BitRelay as a whole where its words say so.
+      if (answer.ok || (answer.why === "full" && (!answer.said || ownRoomFull(answer.said))) || answer.why === "not-ours") paid(o.store, who, id);
       else if (answer.why === "unclaimed") return void (s.pubkey === who && (mine.unclaimed = who));
       else if (answer.why === "limited") return noMoreToday(s, mine, who);
-      // Another time, then: too many this hour, or BitRelay can't be reached.
+      // Another time, then: too many this hour, or BitRelay can't be reached, or is full or busy itself.
       else if (answer.said?.startsWith("rate-limited:")) return;
-      else if (answer.why === "offline") {
-        if (++unreached > 1) return;
-      } else if (answer.said && settles(`rejected: ${answer.said}`)) paid(o.store, who, id);
+      else if (answer.why !== "offline" && answer.said && settles(`rejected: ${answer.said}`)) paid(o.store, who, id);
+      else if (++unreached > 1) return;
     }
   }
 }
@@ -254,7 +260,7 @@ export interface HandedSaves {
   /**
    * Why it ended before the list did, other than at `most`: `full`, their room is; `today`, no more goes before midnight UTC;
    * `hour`, the sign-in address takes no more older ones this hour, which is no refusal; `unclaimed`, no larger room, or
-   * a sign-in address that can't; `offline`, BitRelay or every other relay was silent; `signed-out`, or someone else is in.
+   * a sign-in address that can't; `offline`, BitRelay (or every other relay) was silent, or it is full or busy itself, not their room; `signed-out`, or someone else is in.
    */
   why?: "full" | "today" | "hour" | "unclaimed" | "offline" | "signed-out";
 }
@@ -339,13 +345,13 @@ async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: A
       sent++;
       const words = answer?.said ?? "";
       if (answer?.ok) has(id);
-      else if (answer?.why === "not-ours" || /^(blocked|invalid):/.test(words)) never(id);
-      else if (answer?.why === "full") return end("full");
+      else if (answer?.why === "not-ours") never(id);
+      else if (ownRoomFull(words) || (answer?.why === "full" && !words)) return end("full");
       else if (answer?.why === "limited" || /\b(today|daily)\b/i.test(words)) return noMoreToday(s, mine, who), end("today");
+      else if (/^(blocked|invalid):/.test(words)) never(id);
       else if (answer?.why === "unclaimed") return s.pubkey === who && (mine.unclaimed = who), end("unclaimed");
       else if (words.startsWith("rate-limited:")) return end("hour");
-      else if (/^restricted:.*\bfull\b/i.test(words)) return end("full");
-      // It couldn't reach BitRelay, or said nothing: another time.
+      // It couldn't reach BitRelay, which may be full or busy itself, or said nothing: another time.
       else return end(stop() ?? "offline");
     }
   }

@@ -18611,7 +18611,11 @@ ${e.o.says}`;
     delete theirs[d];
     return true;
   });
-  var settles = (said3) => said3 === "ok" || /^rejected: (restricted|blocked|invalid):/.test(said3) && !/\btoday\b/i.test(said3);
+  var ownRoomFull = (said3) => /^restricted: (your\b.*\bfull\b|storage-full\b)/i.test(said3);
+  var settles = (said3) => {
+    const words2 = said3.replace(/^rejected: /, "");
+    return said3 === "ok" || ownRoomFull(words2) || /^(blocked|invalid):/.test(words2) && !/\btoday\b/i.test(words2);
+  };
   function savesOwed(who2, store2 = deviceStore()) {
     return new Set(Object.values(readOwed(store2)[who2] ?? {}).map((o) => o[0]));
   }
@@ -18671,13 +18675,12 @@ ${e.o.says}`;
         const answer = await handOne(s, mine, event, goOn);
         if (!answer || answer === "not-now") return;
         if (answer === "elsewhere") continue;
-        if (answer.ok || answer.why === "full" || answer.why === "not-ours") paid(o.store, who2, id2);
+        if (answer.ok || answer.why === "full" && (!answer.said || ownRoomFull(answer.said)) || answer.why === "not-ours") paid(o.store, who2, id2);
         else if (answer.why === "unclaimed") return void (s.pubkey === who2 && (mine.unclaimed = who2));
         else if (answer.why === "limited") return noMoreToday(s, mine, who2);
         else if (answer.said?.startsWith("rate-limited:")) return;
-        else if (answer.why === "offline") {
-          if (++unreached > 1) return;
-        } else if (answer.said && settles(`rejected: ${answer.said}`)) paid(o.store, who2, id2);
+        else if (answer.why !== "offline" && answer.said && settles(`rejected: ${answer.said}`)) paid(o.store, who2, id2);
+        else if (++unreached > 1) return;
       }
     }
   }
