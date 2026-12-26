@@ -17,7 +17,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   `signer.buyAnswer`. Any other end is said as before.
 - **A tapped walk goes along an edge and doesn't stick to it** (`createStroll`). Tap a door or the floor past a corner, a pillar or a table, and you slide along
   it as with the keys, or go round it where the way is short. The line on the floor shows that way. Where there is none, the walk ends and its marks go. It
-  never turns into a doorway you are only passing, and never holds a frame to look. A headset's step slides the same way (`stepAlong`). A world that uses `createStroll` gets it by itself.
+  never turns into a doorway you are only passing, and never holds a frame to look. A headset's step slides the same way (`stepAlong`), and lands a moment later where the looking takes more than one frame. A world that uses `createStroll` gets it by itself.
 - **A thing for sale is never treated as free** (`saysForSale` in the core; `createSelling`, `createPaidShown`, the Bag, "Your look"). Where a thing's
   note says any word of a sale and this kit can't sell it, whether it can't read that sale or sells nothing itself, the Bag says "This world can't sell
   this yet." It can be looked at, and tried on the preview, and only someone who has it holds or wears it. On others it is drawn beside a proof, as paid

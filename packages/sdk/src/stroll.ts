@@ -315,24 +315,19 @@ function* slideLook(x: number, z: number, straight: number, far: number, step: n
   return yield* edgeTurn(x, z, straight, far, step, was, may);
 }
 
-/**
- * Where a straight step from one spot towards another ends: there, or as near as sliding along an edge brings them
- * without going further than the step is long. For a step that lands at once, as a headset's does.
- *
- * It looks for a way along an edge for `STEP_LOOK_MS` at most, in all. Where that isn't enough, the step ends where it
- * has come to: at the edge, as a step that doesn't slide.
- */
-export function stepAlong(fromX: number, fromZ: number, toX: number, toZ: number, may: MayStand): [number, number] {
-  let x = fromX;
-  let z = fromZ;
-  let left = hypot(toX - x, toZ - z);
+/** How many frames a headset's step may look for its way: after that it lands where it has come to. */
+const STEP_LOOKS = 45;
+
+/** The step itself, `at` where it has come to so far. It can be put down wherever it looks along an edge. */
+function* stepWay(at: [number, number], toX: number, toZ: number, may: MayStand): Looking<void> {
+  let left = hypot(toX - at[0], toZ - at[1]);
   let was: number | null = null;
   let kept = 0;
-  let time = STEP_LOOK_MS;
-  if (!Number.isFinite(left)) return [x, z];
+  if (!Number.isFinite(left)) return;
   while (left > 0.001) {
+    const [x, z] = at;
     const far = hypot(toX - x, toZ - z);
-    if (far < 0.02) break;
+    if (far < 0.02) return;
     const straight = Math.atan2(toX - x, toZ - z);
     let step = Math.min(0.1, left, far);
     let turn = straight;
@@ -343,22 +338,37 @@ export function stepAlong(fromX: number, fromZ: number, toX: number, toZ: number
       step = by;
       kept -= by;
     } else if (was !== null || !may(x + Math.sin(straight) * step, z + Math.cos(straight) * step)) {
-      if (time <= 0) break;
-      const began = performance.now();
-      const slid = lookUntil(slideLook(x, z, straight, far, step, was, may), began + time);
-      time -= performance.now() - began;
-      if (!slid || slid.value === null) break;
-      turn = slid.value;
+      const slid = yield* slideLook(x, z, straight, far, step, was, may);
+      if (slid === null) return;
+      turn = slid;
       was = turn === straight ? null : turn;
       kept = STEP_KEPT;
       step = Math.min(step, far * Math.cos(turn - straight));
-      if (step < 0.005 || !may(x + Math.sin(turn) * step, z + Math.cos(turn) * step)) break;
+      if (step < 0.005 || !may(x + Math.sin(turn) * step, z + Math.cos(turn) * step)) return;
     }
-    x += Math.sin(turn) * step;
-    z += Math.cos(turn) * step;
+    at[0] = x + Math.sin(turn) * step;
+    at[1] = z + Math.cos(turn) * step;
     left -= step;
   }
-  return [x, z];
+}
+
+/**
+ * Where a straight step from one spot towards another lands: there, or as near as sliding along an edge brings them
+ * without going further than the step is long. For a step that lands at once, as a headset's does.
+ *
+ * Ask what it gives back at the press, and then once each frame for as long as it says null: it is the spot, as soon as
+ * it is known. With nothing in the way that is at the press. At an edge it looks for `STEP_LOOK_MS` of a frame at most
+ * and goes on in the next, so a slow moment makes a step a little later and never loses it.
+ */
+export function stepAlong(fromX: number, fromZ: number, toX: number, toZ: number, may: MayStand): () => [number, number] | null {
+  const at: [number, number] = [fromX, fromZ];
+  const way = stepWay(at, toX, toZ, may);
+  let looks = 0;
+  let done = false;
+  return () => {
+    done ||= lookUntil(way, performance.now() + STEP_LOOK_MS) !== null || ++looks >= STEP_LOOKS;
+    return done ? [at[0], at[1]] : null;
+  };
 }
 
 /** The longest way round looked for, in metres, and how many spots may be asked about in one look. */

@@ -1823,13 +1823,30 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // A thing thrown goes where the ground lets it, and over a solid thing above its height, never through it.
   const canFlyThrough = (x: number, z: number, y: number) => groundAllows(x, z) && !solids.blocks(x, z, { y, pad: 0 });
   const headAt = new THREE.Vector3();
-  /** Move the visitor's head towards (x, z): there, or as near as the edge in the way brings them (the kit's `stepAlong`). */
-  const moveTowards = (x: number, z: number) => {
-    doorWalk.reset();
+  /** A headset's step still looking for its way along an edge: asked again each frame until it lands. */
+  let landing: (() => void) | null = null;
+  /**
+   * A headset's step towards (x, z): there, or as near as the edge in the way brings them (the kit's `stepAlong`). Faded,
+   * for someone whose `fade` is on (casual's default): it is made while the view is dark. `landed` is called there.
+   */
+  const stepTowards = (x: number, z: number, landed?: () => void) => {
     camera.getWorldPosition(headAt);
-    const [toX, toZ] = stepAlong(headAt.x, headAt.z, x, z, canStand);
-    rig.position.x += toX - headAt.x;
-    rig.position.z += toZ - headAt.z;
+    const where = stepAlong(headAt.x, headAt.z, x, z, canStand);
+    const land = ([toX, toZ]: [number, number]) => {
+      doorWalk.reset();
+      camera.getWorldPosition(headAt);
+      rig.position.x += toX - headAt.x;
+      rig.position.z += toZ - headAt.z;
+      landed?.();
+    };
+    landing = () => {
+      const at = where();
+      if (!at) return;
+      landing = null;
+      if (input) input.jump(() => land(at));
+      else land(at);
+    };
+    landing();
   };
   // Stepping: point at the floor and select (click, tap, trigger or pinch) to
   // stand there. A jump, not a slide, which keeps it comfortable in a headset,
@@ -1946,10 +1963,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // always a walk, on a phone as at a desk, with motion on or off: the same walk the keys make.
     if (renderer.xr.isPresenting) {
       if (!pace.take(hypot(spot.x - headAt.x, spot.z - headAt.z))) return;
-      // Faded, for someone whose `fade` is on (casual's default): the step is made while the view is dark.
-      const { x, z } = spot;
-      if (input) input.jump(() => moveTowards(x, z));
-      else moveTowards(x, z);
+      stepTowards(spot.x, spot.z);
     } else stroll.tap(floorHit.x, floorHit.z); // where they pressed: standing, a walk there; walking, the path goes on from its end
     state.steps = ((state.steps as number | undefined) ?? 0) + 1;
   };
@@ -2087,12 +2101,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const z = meantThingAt.z + (headAt.z - meantThingAt.z) * back;
     if (renderer.xr.isPresenting) {
       if (!pace.take(far - MEAN_REACH * 0.9)) return false;
-      const there = () => {
-        moveTowards(x, z);
+      stepTowards(x, z, () => {
         if (farFromThing(m.thing) <= MEAN_REACH + 0.25) controls.meanOn(m.meaning, m.thing);
-      };
-      if (input) input.jump(there);
-      else there();
+      });
       state.steps = ((state.steps as number | undefined) ?? 0) + 1;
       return true;
     }
@@ -3109,8 +3120,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
 
   // ------------------------------------------------------------- for tests
   hooks.teleport = (x, z) => {
-    // A walk under way ends: it would carry them off from where they were put.
+    // A walk or a step under way ends: it would carry them off from where they were put.
     stroll.stop();
+    landing = null;
     rig.position.x = x - camera.position.x;
     rig.position.z = z - camera.position.z;
   };
@@ -3661,6 +3673,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       }
     });
     guard("a meaning walked to", () => {
+      // A step that looks for its way over more than one frame. Out of the headset or seated since, it isn't made.
+      if (landing && renderer.xr.isPresenting && !sitting.place) landing();
+      else landing = null;
       // Clicked on out of reach, walked to: meant once they have stopped there, and put aside if they didn't get there.
       if (!meaningAfterWalk || stroll.going) return;
       const m = meaningAfterWalk;

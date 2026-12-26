@@ -408,6 +408,15 @@ describe("facing the way they walk", () => {
   });
 });
 
+/** A headset's step, asked where it lands once a frame until it says: the spot, and how many frames that took. */
+const lands = (...step: Parameters<typeof stepAlong>): { at: [number, number]; frames: number } => {
+  const where = stepAlong(...step);
+  for (let frames = 1; ; frames++) {
+    const at = where();
+    if (at) return { at, frames };
+  }
+};
+
 describe("an edge in the way of a tapped walk", () => {
   type May = (x: number, z: number) => boolean;
   /** Walks from `from` towards `to`, as `to` does (no reach), and says how it went. */
@@ -581,15 +590,31 @@ describe("an edge in the way of a tapped walk", () => {
   });
 
   it("a headset's step slides too, no further than it is long, and never off the floor", () => {
-    expect(stepAlong(0, 0, 0, 4, () => true)).toEqual([expect.closeTo(0, 5), expect.closeTo(4, 1)]);
-    const [x, z] = stepAlong(0, 6, 5, 2, cross);
+    expect(stepAlong(0, 0, 0, 4, () => true)()).toEqual([expect.closeTo(0, 5), expect.closeTo(4, 1)]);
+    const [x, z] = lands(0, 6, 5, 2, cross).at;
     expect(cross(x, z)).toBe(true);
     expect(z).toBeLessThan(3);
     expect(Math.hypot(x, z - 6)).toBeLessThanOrEqual(Math.hypot(5, 4) + 1e-6);
-    const wall = stepAlong(0, 0, 0, 4, (_x, zz) => zz < 2);
+    const wall = lands(0, 0, 0, 4, (_x, zz) => zz < 2).at;
     expect(wall[0]).toBeCloseTo(0, 1);
     expect(wall[1]).toBeGreaterThan(1.85);
-    expect(stepAlong(0, 0, Number.NaN, 1, () => true)).toEqual([0, 0]);
+    expect(stepAlong(0, 0, Number.NaN, 1, () => true)()).toEqual([0, 0]);
+  });
+
+  it("round a round place (the Arcade's edge): from every spot by it, a step and a walk aslant both go along it", () => {
+    const field = (x: number, z: number) => Math.hypot(x, z + 9) <= 15.5;
+    for (let z = -8.6; z <= -3; z += 0.05)
+      for (const inside of [0, 0.004, 0.013, 0.04]) {
+        const from: [number, number] = [-(Math.sqrt(15.5 ** 2 - (z + 9) ** 2) - inside), z];
+        const [x, zz] = lands(...from, from[0] - 3, z + 3, field).at;
+        expect(field(x, zz)).toBe(true);
+        expect(Math.hypot(x - from[0], zz - z), `a step from ${from}`).toBeGreaterThan(0.8);
+        const at: [number, number] = [...from];
+        const stroll = createStroll({ where: () => [at[0], at[1]], canStand: field, move: (dx, dz) => ((at[0] += dx), (at[1] += dz)) });
+        stroll.tap(from[0] - 3, z + 3);
+        for (let i = 0; i < 600 && stroll.going; i++) stroll.update(1 / 60);
+        expect(Math.hypot(at[0] - from[0], at[1] - z), `a walk from ${from}`).toBeGreaterThan(0.8);
+      }
   });
 
   it("finds no way to a spot nobody may stand on, and none that is long", () => {
@@ -659,16 +684,46 @@ describe("on ground where every look costs", () => {
     expect([at[0] - x, at[1] - z]).toEqual([expect.closeTo(0, 2), expect.closeTo(-WALK_SPEED / 60, 2)]);
   });
 
-  it("a headset's step slides where there is time for it, and otherwise ends at the edge as it always did", () => {
-    const corner = (x: number, z: number) => x > 1 || z < 2;
-    const cheap = dear(0.001, corner);
-    const [x, z] = stepAlong(0, 0, 2.5, 4, cheap.may);
-    expect(Math.hypot(2.5 - x, 4 - z)).toBeLessThan(1);
-    const ground = dear(0.2, corner);
-    const [ex, ez] = stepAlong(0, 0, 2.5, 4, ground.may);
-    expect(corner(ex, ez)).toBe(true);
-    expect(ez).toBeGreaterThan(1.8);
-    // The straight part asks about each 10 cm of it, as ever; the looking has its own two milliseconds.
-    expect(ground.t).toBeLessThanOrEqual(Math.ceil(Math.hypot(ex, ez) / 0.1) * 0.2 + STEP_LOOK_MS + 3 * 0.2);
+  it("a headset's step lands on the same spot, whatever a look costs: only a few frames later, and none of them held", () => {
+    const corner = (x: number, z: number) => x > 1.8 || z < 2;
+    const cheap = dear(0.0001, corner);
+    const free = lands(0, 0, 2.5, 4, cheap.may);
+    expect(free.frames).toBe(1);
+    expect(Math.hypot(2.5 - free.at[0], 4 - free.at[1])).toBeLessThan(1);
+    for (const cost of [0.02, 0.05, 0.2]) {
+      const ground = dear(cost, corner);
+      const where = stepAlong(0, 0, 2.5, 4, ground.may);
+      let at: [number, number] | null = null;
+      let frames = 0;
+      while (!at) {
+        const began = ground.t;
+        at = where();
+        frames++;
+        // The straight part asks about each 10 cm of it, as ever; the looking has its own two milliseconds.
+        expect(ground.t - began, String(cost)).toBeLessThanOrEqual(50 * cost + STEP_LOOK_MS + 3 * cost);
+      }
+      expect(at, String(cost)).toEqual(free.at);
+      expect(frames).toBeGreaterThan(1);
+      expect(frames).toBeLessThan(45);
+    }
+  });
+
+  it("one slow moment, at any question, never loses a headset's step", () => {
+    const field = (x: number, z: number) => Math.hypot(x, z + 9) <= 15.5;
+    const free = lands(-15.44, -7.78, -18.44, -4.78, dear(0, field).may);
+    expect(free.at[1]).toBeGreaterThan(-5.7);
+    for (let slow = 1; slow < 320; slow += 3) {
+      const ground = dear(0, field);
+      let n = 0;
+      const got = lands(-15.44, -7.78, -18.44, -4.78, (x, z) => (++n === slow && (ground.t += 3), ground.may(x, z)));
+      expect(got.at, `slow at question ${slow}`).toEqual(free.at);
+      expect(got.frames).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("where every question is very dear it gives up after a while, and lands where it has come to", () => {
+    const got = lands(0, 0, 2.5, 4, dear(3, (x, z) => x > 1.8 || z < 2).may);
+    expect(got.frames).toBe(45);
+    expect(got.at[1]).toBeGreaterThan(1.8);
   });
 });

@@ -3886,10 +3886,12 @@ if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
   next, so on ground where your `canStand` is dear (much of it sculpted) they
   stand at an edge for a moment instead.
 - **A headset's step does the same**, if you use `stepAlong(fromX, fromZ,
-  toX, toZ, canStand)`: it says where a step lands, there or as near as
-  sliding brings them, never further than the step is long.
-  It looks for a way along an edge for 2 ms in all, and where that isn't
-  enough the step ends at the edge.
+  toX, toZ, canStand)`. It gives back a question, "where does it land?": ask it
+  at the press, and then once each frame for as long as it says null. The spot is
+  the one pressed or as near as sliding brings them, never further than the step
+  is long. With nothing in the way it is known at the press. At an edge it looks
+  for 2 ms of a frame at most and goes on in the next, so on dear ground a step
+  lands a moment later and isn't lost.
 - **They face the way they walk.** The view turns to look along the stretch
   being walked, no faster than `FACE_RATE` (a little under half a turn a
   second), and settles there. So a press ahead is a press where they are
