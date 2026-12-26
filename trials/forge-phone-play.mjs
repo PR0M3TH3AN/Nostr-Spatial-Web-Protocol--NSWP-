@@ -70,7 +70,7 @@ try {
     if (await start.isVisible().catch(() => false)) await press(start);
     const tools = page.locator("aside", { has: page.getByRole("navigation", { name: "Editing tools" }) }).first(), game = page.getByRole("complementary", { name: "Game HUD" });
     if (way.startsWith("panel ")) {
-      /** Three notes said over the open panel `label`: which are seen, and which of its buttons they lie on. */
+      /** Three notes said beside the open panel `label`: which are seen, which reach the panel, and which of its buttons they lie on. */
       const over = (label, last) => page.evaluate(async ([label, last]) => {
         const panel = [...document.querySelectorAll("aside")].find((a) => a.getAttribute("aria-label") === label);
         // At its end: there its last buttons are lowest.

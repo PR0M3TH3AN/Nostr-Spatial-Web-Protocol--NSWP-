@@ -168,3 +168,18 @@ it("on high ground a small stroke finds its pieces again; a large one over them 
   expect(ask(over)).toBe(0);
   expect(ask([...over, clean(small(24))])).toBe(keys.length);
 });
+
+it("cubes made ahead get a third of the room, and those somebody drew on keep the rest", () => {
+  const ball = (id: number): Stroke => ({ id, op: "add", radiusMm: 12000, pointsMm: [[0, 0, 0]] }), r = normalize({ ...newRecipe(7), edits: [ball(1), ball(2)] });
+  const at = (cx: number, cz: number) => ({ cx, cy: 0, cz }), one = new BrushCache();
+  one.prepare(r)(at(0, 0));
+  const cache = new BrushCache(one.kept * 6 + 10), read = cache.prepare(r), drawn = [at(0, 0), at(0, -1), at(-1, 0), at(-1, -1)];
+  const fill = (c: ReturnType<typeof at>) => { for (const _ of cache.ahead(r, c)); };
+  // Whether a cube is there already, told by the counter.
+  const there = (c: ReturnType<typeof at>) => { const was = cache.checkpointHits; read(c); return cache.checkpointHits > was; };
+  for (const c of drawn) read(c);
+  for (const c of [at(1, 0), at(0, 1), at(1, -1)]) fill(c);
+  expect(cache.kept).toBeLessThanOrEqual(one.kept * 6 + 10);
+  expect([...drawn, at(0, 1), at(1, -1)].map(there)).toEqual([true, true, true, true, true, true]);
+  expect(there(at(1, 0))).toBe(false);
+});

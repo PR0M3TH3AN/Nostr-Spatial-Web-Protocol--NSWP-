@@ -45,6 +45,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a save asks for its place at BitRelay again on the same visit.** Where BitLogin gave no answer for BitRelay, the same signed records are handed over once more after two minutes, then at longer pauses, one at a time, and only while this is still the world's newest version in the account. Until now that waited for the next visit. Pressing Save again with nothing changed no longer forgets that BitRelay is full or still lacks this version. A world saved later in a visit gets its place there in the same visit, and what is known of one world is never told of another.
 - **Forge: what your hand has drawn is the finished ground.** Raise, Lower, Smooth, Erode and Level no longer make the hills a second time when you let go. The next line stays on the table while the last one comes in. Not tried on a Quest.
 - **Forge: a tunnel shows while you draw it on maps with high hills.** Until now nothing moved there before you let go. On low maps too, the hills your hand has drawn are the finished ones. Spheres over 8 m still show when you let go. Not tried on a Quest (`sites/forge/src/voxel/residency.ts`).
+- **Forge: the first stroke at a place no longer waits for all the older ones, and a new stroke no longer waits for the last to be finished**
+  (`sites/forge/src/jobs.ts`, `voxel/worker.ts`, `voxel/kept-heights.ts`). While a sculpting brush points at the ground, helpers with nothing to do work out
+  what the older strokes made of the pieces under it and around it, nearest first and a few milliseconds at a time: once the hand has rested there for 0.2 s, one helper in a headset and
+  two at a desk, in at most a third of the room for kept ground. What the hand draws goes before the
+  finishing of the stroke before. And a large stroke from the map view only throws away what is kept where it reaches, not everything. The ground is the same
+  to the last bit, also when another stroke comes in the middle of the filling. No time measured yet; not tried on a Quest.
 
 ## 0.184.0
 
