@@ -1,7 +1,8 @@
 // "Send to an agent": a comment of the Forge in the form every world uses (protocol/19-spatial-comments.md), handed to the kit's
 // sender. It only lays the comment ready in BitAgents; the words go to an agent by a press there.
 import type { SpatialComment } from "@nswp/core";
-import { sendCommentToAgents, worldSigner, type CommentSent, type CommentToSend } from "nswp-sdk/three";
+import { sendCommentToAgents, type CommentSent, type CommentToSend } from "nswp-sdk/comments";
+import { worldSigner } from "nswp-sdk/three";
 import { DRAWING_ONLY, inks, type Comment } from "./comments.js";
 import { brushName } from "./delete-chosen.js";
 import type { Forge } from "./forge.js";

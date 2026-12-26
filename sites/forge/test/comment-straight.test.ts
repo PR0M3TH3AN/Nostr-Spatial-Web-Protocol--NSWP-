@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as T from "three";
 import { readSpatialComment, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
-import { COMMENT_CHOICE_SAYS as SAYS } from "nswp-sdk/three";
+import { COMMENT_CHOICE_SAYS as SAYS } from "nswp-sdk/comments";
 import type { UiAction } from "nswp-sdk/ui";
 import { CommentPen } from "../src/comment-pen.js";
 import { straight, visitedCard, type StraightWay } from "../src/comment-straight.js";

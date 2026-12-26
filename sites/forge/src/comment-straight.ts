@@ -4,7 +4,8 @@
 //
 // Nothing here sends by itself: `press` and `leave` run from a press alone.
 import { COMMENT_NOT_GONE, type CommentStanding } from "@nswp/core";
-import { COMMENT_CHOICE_SAYS as SAYS, createCommentChoice, outOfVr, worldSigner, type CommentChoice, type CommentResult } from "nswp-sdk/three";
+import { COMMENT_CHOICE_SAYS as SAYS, createCommentChoice, type CommentChoice, type CommentResult } from "nswp-sdk/comments";
+import { outOfVr, worldSigner } from "nswp-sdk/three";
 import type { Controls, UiAction } from "nswp-sdk/ui";
 import { COMMENT_CHOICE, commentStandingSaid } from "../../../packages/sdk/src/comment-choice.js";
 import { COMMENT_TOOL, COMMENT_TOOL_WORDS as WORDS, type CommentToolWorld } from "../../../packages/sdk/src/comment-tool.js";

@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **"Comment to an agent" comes after the first picture** (`packages/sdk/src/comment-row.ts`, `late.ts`). Its rows are there from the start; the card, the pen and the sending are a file of their
+  own, fetched quietly once the world stands still. A first visit downloads about 17 KB less. A press before the file has come isn't lost. Nothing to do for a world whose build
+  makes several files, as the template's does. `addCommentTool`, `createCommentChoice`, `COMMENT_CHOICE_SAYS`, `COMMENT_SAID` and `sendCommentToAgents` are now in
+  `nswp-sdk/comments` and no longer in `nswp-sdk/three`. New for a world that loads on after its first picture: `addViewControls({ settled })`.
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
