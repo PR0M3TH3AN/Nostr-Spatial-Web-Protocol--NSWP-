@@ -16,20 +16,22 @@ type Batch = {
   timer: ReturnType<typeof setTimeout>;
 };
 
-// Keep the layers of a tiled column together. They sample the same hill
-// grid, and sending every third layer to the same worker concentrates
-// empty upper layers on one worker and the surface on another.
+/**
+ * Which worker makes which piece. An 8 m piece and a piece of open surface up to 32 m always go to the same one, by their
+ * place on the map, because that worker keeps what the older strokes made of them (BrushCache, KeptHeights) and the hills of the whole column. Everything else, and every
+ * other question, goes where the least is waiting. Coarser columns stay together too: they sample the same hills.
+ */
 export function meshParts(keys: Set<string>, count: number, tiles?: ReadonlyMap<string, Tile>) {
-  const parts: string[][] = Array.from({ length: count }, () => []);
-  if (!tiles || keys.size < count * 4) {
-    let i = 0;
-    for (const key of keys) parts[i++ % count]!.push(key);
-    return parts;
+  const parts: string[][] = Array.from({ length: count }, () => []), rest: string[] = [];
+  for (const key of keys) {
+    const tile = tiles?.get(key), at = tile ? tile.span === 8 || tile.span < 64 && !tile.volume ? [tile.x / tile.span, tile.z / tile.span] : undefined : /^(-?\d+),-?\d+,(-?\d+)$/.exec(key)?.slice(1).map(Number);
+    if (at) parts[(((at[0]! + at[1]!) % count) + count) % count]!.push(key);
+    else rest.push(key);
   }
   let next = 0;
   let previous: Tile | undefined;
-  for (const key of keys) {
-    const tile = tiles.get(key);
+  for (const key of rest) {
+    const tile = tiles?.get(key);
     if (!tile || !previous || tile.x !== previous.x || tile.z !== previous.z || tile.span !== previous.span) {
       next = 0;
       for (let i = 1; i < count; i++) if (parts[i]!.length < parts[next]!.length) next = i;
@@ -50,7 +52,8 @@ export class MeshJobs {
   private jobs = 0;
   private stopped = false;
 
-  constructor(private size: number) {
+  /** `visit`: whether nobody can sculpt just now, asked at every job. */
+  constructor(private size: number, private readonly visit = () => false) {
     this.start(false);
   }
 
@@ -100,6 +103,11 @@ export class MeshJobs {
     this.residents.clear();
   }
 
+  /** The workers give back the ground of older strokes they keep. It costs time once, at the next stroke, and changes nothing. */
+  forget() {
+    for (const worker of this.workers) worker.postMessage({ forget: true });
+  }
+
   async prepare(recipe: Recipe, request: StrokeRequest) {
     const [answer] = await this.dispatch(recipe, ["stroke"], { prepare: request });
     if (!answer?.prepared) throw Error("Missing terrain preparation. Reload the editor.");
@@ -131,15 +139,24 @@ export class MeshJobs {
     return out;
   }
 
+  /** The exact ground at these places (x and z in turn, mm), by `x * 1048576 + z`. In small parts, for every worker the same. */
+  async heights(recipe: Recipe, places: number[]): Promise<Map<number, number>> {
+    const parts: Record<string, number[]> = {}, out = new Map<number, number>();
+    for (let i = 0; i < places.length; i += 256) parts["places" + i] = places.slice(i, i + 256);
+    for (const { key, heights } of await this.dispatch(recipe, Object.keys(parts), { places: parts }))
+      heights!.forEach((y, i) => out.set(parts[key]![i * 2]! * 1048576 + parts[key]![i * 2 + 1]!, y));
+    return out;
+  }
+
   run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput,preview=false,tiles?:ReadonlyMap<string,Tile>): Promise<MeshAnswer[]> {
     return this.dispatch(recipe, keys, { digest, transport, repaint, preview, tiles });
   }
 
   private dispatch(recipe: Recipe, keys: string[], options: {
     prepare?: StrokeRequest; tip?: Stroke; digest?: boolean; transport?: Stroke; repaint?: (key: string) => PaintInput;
-    preview?: boolean; tiles?: ReadonlyMap<string, Tile>; shores?: Record<string, number[]>;
+    preview?: boolean; tiles?: ReadonlyMap<string, Tile>; shores?: Record<string, number[]>; places?: Record<string, number[]>;
   }): Promise<MeshAnswer[]> {
-    const { prepare, tip, digest, transport, repaint, preview, tiles, shores } = options;
+    const { prepare, tip, digest, transport, repaint, preview, tiles, shores, places } = options, exact = shores ?? places;
     if (this.stopped) return Promise.reject(new Error("Ground maker stopped. Reload to restart."));
     if (!keys.length) return Promise.resolve([]);
     const job = ++this.jobs;
@@ -147,7 +164,7 @@ export class MeshJobs {
       const timer = setTimeout(() => this.stop("Ground maker timed out"), 60000);
       const pending = new Set(keys);
       this.running.set(job, { pending, answers: [], resolve, reject, timer });
-      const parts = meshParts(pending, this.workers.length, preview ? undefined : tiles);
+      const parts = meshParts(pending, this.workers.length, tiles);
       try {
         const marks=recipe.studio?.marks?.filter(m=>channel(m)||m.kind==="drain"||m.facing)??[];
         const blocks=recipe.studio?.blocks.filter(b=>b.blend)??[];
@@ -160,10 +177,10 @@ export class MeshJobs {
           const inputs=repaint?Object.fromEntries(p.map(key=>[key,repaint(key)])):undefined;
           const patches=tiles?Object.fromEntries(p.map(key=>[key,tiles.get(key)!])):undefined;
           const worker=this.workers[n]!;
-          const saved=(tiles || tip || shores) && this.residents.get(worker);
+          const saved=(tiles || tip || exact) && this.residents.get(worker);
           const reuse=saved?.recipe===recipe;
-          const revision=tiles || tip || shores ? (reuse ? saved.revision : job) : undefined;
-          worker.postMessage({job,patches,shores:shores && Object.fromEntries(p.map(key=>[key,shores[key]!])),revision,prepare,tip,
+          const revision=tiles || tip || exact ? (reuse ? saved.revision : job) : undefined;
+          worker.postMessage({job,...(this.visit()?{visit:true as const}:{}),patches,shores:shores && Object.fromEntries(p.map(key=>[key,shores[key]!])),places:places && Object.fromEntries(p.map(key=>[key,places[key]!])),revision,prepare,tip,
             recipe:reuse ? undefined : {...recipe,edits:repaint?[]:recipe.edits,studio},
             keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
           if(prepare)return;

@@ -5,6 +5,7 @@ import { weatherTile } from "./weathering.js";
 
 import { Celestial, celestialShader } from "./celestial.js";
 import { castsShadows, resolveSky } from "./solar.js";
+import type { WoodShade } from "./wood-shade.js";
 import { onShadowPoints, shadowReach } from "./shadow-edge.js";
 export { daylight } from "./solar.js";
 
@@ -164,6 +165,7 @@ export class Atmosphere {
     if (sky.deep) { this.fill.groundColor.setHex(0xbcb193).multiply(sky.fill); this.sun.color.setHex(0xffe8c2).lerp(new T.Color(0xff9152), sky.glow); }
     else this.fill.groundColor.lerp(sky.fill, .45);
     this.sun.shadow.intensity = sky.shade; this.sun.shadow.radius = sky.shadeSky;
+    this.wood?.under(sky.wood);
     this.fill.intensity = sky.fillPower;
     this.reflectionColor.copy(horizon);
     this.sunlight.set(sun.x, sun.y, sun.z, Math.min(1, sky.sunPower * .65));
@@ -250,6 +252,8 @@ export class Atmosphere {
       ? 2.64/this.haze.density : Infinity;
   }
   localShadow=false;
+  /** The shade inside woods, which follows the sky. */
+  wood?:WoodShade;
   /** This visitor's own choice about the sun's shadows, kept on the device. Lamps have none of this. */
   shadowsHere?:boolean;
   /** Decided once, when the page opens. Asked again on the way into a headset, every lit material would be built anew there. */
@@ -267,12 +271,16 @@ export class Atmosphere {
   /**
    * For a speed test: every run draws the shadows this kind of device starts with, whatever its person chose, so that two
    * runs compare. `same` is false once somebody presses the switch meanwhile. Released, their choice stands again.
+   * `show` is for the test of the shadows themselves.
    */
   holdStart() {
     const kept = this.shadowsHere;
-    this.shadowsHere = undefined;
-    return { same: () => this.shadowsHere === undefined, release: () => { this.shadowsHere ??= kept; } };
+    let held = (this.shadowsHere = undefined) as boolean | undefined;
+    const same = () => this.shadowsHere === held;
+    return { same, show: (on: boolean) => { held = this.shadowsHere = on; }, release: () => { if (same()) this.shadowsHere = kept; } };
   }
+  /** Whether the sun's shadows were in the last picture. */
+  shadowsDrawn() { return this.sun.castShadow; }
   before(renderer: T.WebGLRenderer, overview: boolean) {
     const enabled = this.requested && this.shadowsShown() && !overview && this.model.visible;
     if (enabled && !this.sun.castShadow) this.invalidate();

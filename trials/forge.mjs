@@ -474,15 +474,20 @@ async function studioTrial() {
         && !laptop.errors.length,[await status(laptop),laptop.errors]);
       const action=name=>laptop.page.getByRole("button",{name,exact:true}).click({timeout:5500});
       await action("Review public item");
+      check("a thing without a name isn't looked over: the press asks for one",await laptop.until(()=>laptop.page.getByText("Give it a name first.").first().isVisible(),5000)
+        &&!await laptop.page.getByRole("button",{name:"Cancel publishing",exact:true}).isVisible());
+      await laptop.page.locator('input[data-id="fg-studio-name"]').fill("Reading lamp");
+      await action("Review public item");
       await action("Cancel publishing");
       await action("Review public item");
-      await laptop.page.getByRole("button",{name:"Publish public lantern",exact:true}).waitFor({timeout:5000});
+      await laptop.page.getByRole("button",{name:"Publish Reading lamp",exact:true}).waitFor({timeout:5000});
       check("review and cancel keep the GLB private",itemRequests.length===0,itemRequests.length);
-      await action("Publish public lantern");
+      await action("Publish Reading lamp");
       const accepted=await laptop.until(()=>laptop.page.getByText(/Public item · [0-9a-f]{12}/).first().isVisible(),8000);
       check("Studio sends one reviewed GLB to the stand-in signer",accepted&&itemRequests.length===1&&verifyEvent(itemRequests[0])
         &&itemRequests[0].kind===37303&&events.size===1&&!laptop.errors.length,[accepted,itemRequests.length,laptop.errors]);
       const portable = parseItem(itemRequests[0]);
+      check("the item goes out under its own name",portable?.title==="Reading lamp",portable?.title);
       check("reviewed draft has an authored bail grip and supports both hands and placement",
         saved.grip===saved.parts.find(p=>p.name==="Bail").id && portable?.carry==="side" &&
         !howHeld(portable).guessed && portable.grips.length===1 && Math.abs(portable.grips[0].at[1]-.492)<.002 &&
@@ -996,7 +1001,7 @@ async function testLinksTrial() {
         }
       }
       if (vr) await ev(()=>window.__nswpTest.controls.run("fg-draft"));
-      else await page.getByRole("button",{name:"Continue your world",exact:true}).click({timeout:15000});
+      else await page.getByRole("button",{name:/^Go on with /}).click({timeout:15000});
       check("reopened draft "+vr,!!await h.until(async()=>(await h.forge())?.root===draft,15000),[await h.forge(),h.errors]);
       if(vr && process.argv.includes("--soak")){
         await wristWorlds();
@@ -4605,16 +4610,42 @@ async function worldTrials() {
       walking.root===m.root,{start,finish,initialRadius,after:walking.radiusM,sphere,overview:walking.overview});
     await ev(()=>{void window.__nswpTest.panels.keyboard.ask({title:"Test wrist entry"});});
     await frames(6);
+    // Asked for by a scene and not a row of the menu: a sheet of its own in front of the eyes, the palette away for it.
     const typing = await ev(()=>{
-      const {panels,console:con}=window.__nswpTest;
-      const g=panels.keyboard.group, mesh=g.children[0];
-      return {visible:g.visible && con.open && con.group.visible, scale:g.scale.x,
-        overlay:!mesh.material.depthTest && !mesh.material.depthWrite && mesh.renderOrder>con.workspaceSurface?.renderOrder};
+      const {panels,console:con}=window.__nswpTest, on=panels.keyboard.boards()[0]?.surface;
+      return {up:panels.keyboard.group.visible && !!on?.visible && !panels.keyboard.inMenu, palette:con.open && con.group.visible,
+        overlay:!!on && !on.material.depthTest && !on.material.depthWrite};
     });
-    check("Wrist keyboard fits between panels above the world",typing.visible && typing.scale<.3 && typing.overlay,typing);
+    check("Words a scene asks for are typed on a sheet of their own above the world",typing.up && !typing.palette && typing.overlay,typing);
     await ev(()=>window.__nswpTest.panels.keyboard.cancel());
-    await frames(4);
-    check("Releasing the keyboard restores its normal pose",await ev(()=>window.__nswpTest.panels.keyboard.group.scale.x===1),null);
+    await frames(8);
+    check("The palette is back after them",(await consoleState()).open,await consoleState());
+    // A row of the palette that is typed into: the palette comes forward with its keys, its field holding what it holds now.
+    // Under Materials the page last looked at is still up (Texture, above): Color is pressed for, and done a moment later.
+    await ray("Materials");
+    await ev(()=>window.__nswpTest.controls.run("fg-mat-channel-color"));
+    await frames(6);
+    const fieldRow = await ev(()=>{
+      const row=window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-mat-color");
+      return row ? {label:row.label,holds:row.holds ?? null} : null;
+    });
+    if(fieldRow)await ev((label)=>window.__nswpTest.console.pressLabelled(label),fieldRow.label);
+    await frames(45);
+    const written = await ev(()=>{
+      const {panels:{keyboard:k},console:con}=window.__nswpTest;
+      return {open:k.open,inMenu:k.inMenu,value:k.info().value,layer:k.info().layer,scale:con.group.scale.x,under:k.boards()[0]?.surface.name,
+        keys:["f","7","#","q"].map(c=>!!k.pointOf(`kb:${c}`))};
+    });
+    check("A field of the palette is typed into on the palette itself, large, with what it holds now",
+      !!fieldRow && written.open && written.inMenu && written.scale>.99 && !!fieldRow.holds && written.value===fieldRow.holds,{fieldRow,written});
+    check("A color opens on the keys for one: its letters, its numbers and #, and no others",
+      written.layer==="color" && written.keys.join()==="true,true,true,false",written);
+    await h.shot("typing-in-the-palette");
+    await ev(()=>window.__nswpTest.panels.keyboard.cancel());
+    await frames(45);
+    check("Written, the palette is on the wrist again",(await consoleState()).mount==="wrist" && (await consoleState()).scale<1,await consoleState());
+    // Back from Materials to the tool that was up before it, as what follows expects.
+    await ray("Raise");
     await ray("Done");
     check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
     // Reach the monitor through the actual wrist inspector. Count a completed
@@ -4962,7 +4993,7 @@ async function worldTrials() {
     check(
       "second browser: sees headset save with no local library",
       tile && (await tab.ev(() => !Object.keys(localStorage).some((k) => k.endsWith(":library")))),
-      await status(tab),
+      [await status(tab), tile ? "listed" : "not listed within 5 s", await tab.ev(() => Object.keys(localStorage).filter((k) => k.endsWith(":library")))],
     );
     await tab.ev(() => window.__nswpTest.controls.run("fg-tile-0"));
     await tab.ev(() => window.__nswpTest.controls.run("fg-open"));

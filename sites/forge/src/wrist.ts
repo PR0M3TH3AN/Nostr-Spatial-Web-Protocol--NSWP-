@@ -22,7 +22,7 @@ const pages: Page[] = [
   {panel:"studio",key:"studio-surface",label:"Materials & FX",rows:/^fg-studio-surface-/},
   {panel:"studio",key:"mesh",label:"Edit mesh",rows:/^fg-studio-mesh-/},
   {panel:"studio",key:"placements",label:"Place & reuse",rows:/^fg-studio-(physics|place|scale|turn|recall|version|remove-last)$/},
-  {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(held|handle|grip|try-left|try-right|public|review|cancel)$/},
+  {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(name|held|handle|grip|try-left|try-right|public|public-name|review|cancel)$/},
   {panel:"studio",key:"drafts",label:"Private draft",rows:/^fg-studio-(private|sync|open)$/},
   {panel:"studio",key:"part",label:"Move & resize",rows:/^fg-studio-(adjust-|grid|yaw-snap)/},
   {panel:"terrain",key:"materials",label:"Materials",rows:/^fg-mat-/},
@@ -32,6 +32,7 @@ const pages: Page[] = [
   { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-(?!wall-))/ },
   { panel: "build", key: "openings", label: "Walls & openings", rows: /^fg-room-wall-/ },
+  { panel: "build", key: "skins", label: "Wall material", rows: /^fg-skin-/ },
   { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(coat-.+|cladding|repaint|pin-tint)$/ },
   { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
   { panel: "terrain", key: "plants", label: "Plants & forests", rows: /^fg-(plant-|size-terrain|range-plant)/ },
@@ -337,14 +338,17 @@ export class Wrist {
     const f = this.f;
     if (f.exploring) return id === "fg-explore";
     if (id === "fg-explore")
-      return this.root || (f.panel === "comments" && !f.pen.finishing && f.pen.reviews.page !== "send");
+      return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
     if (id === "forge-delete") return !this.focused;
+    // Where this world is kept: on the first page, and wherever they are once something has to be done.
+    if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (
       id.startsWith("fg-tab-") ||
-      id === "fg-continue" ||
+      id === "fg-newer" ||
+      id.startsWith("fg-continue") ||
       id === "fg-blank" ||
       id === "forge-view" ||
       id === "forge-walk" ||
@@ -401,7 +405,7 @@ export class Wrist {
         hidden: () => (this.f.inXR && !this.show(a.id, page)) || !!a.hidden?.(),
         act: (value, file) => {
           if (this.f.inXR) {
-            if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-group-|water-mode-|land-river$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
+            if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-group-|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
             if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();

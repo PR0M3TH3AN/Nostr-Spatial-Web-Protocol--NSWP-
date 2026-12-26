@@ -117,4 +117,52 @@ describe("a way out whose page never comes", () => {
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
   });
+
+  describe("in a frame, said to the page above (protocol/02-doors.md, \"The world is leaving\")", () => {
+    /** What was said up, and how often the address had been set by then. */
+    let said: [unknown, number][];
+    beforeEach(() => {
+      stubs(true);
+      said = [];
+      vi.stubGlobal("window", { parent: { postMessage: (word: unknown) => void said.push([word, assign.mock.calls.length]) } });
+    });
+    const LEAVING = { nswp: "leaving", going: true };
+    const STAYED = { nswp: "leaving", going: false };
+
+    it("goes just before the address is set, by a door and by the ways home, and says nothing else", async () => {
+      await portal.go(DEST, { airlock: AIRLOCK });
+      expect(said).toEqual([[LEAVING, 0]]);
+      await portal.home({ airlock: AIRLOCK });
+      await portal.doors({ airlock: AIRLOCK });
+      await portal.ask("look", { airlock: AIRLOCK });
+      // Another way out taken instead is only said again: nobody stayed between.
+      expect(said).toEqual([0, 1, 2, 3].map((n) => [LEAVING, n]));
+    });
+
+    it("is taken back when they press Stop, and when no page comes, once", async () => {
+      await portal.go(DEST, { airlock: AIRLOCK });
+      going.at(-1)!.abort();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(said.map(([word]) => word)).toEqual([LEAVING, STAYED]);
+      await portal.home({ airlock: AIRLOCK });
+      await vi.advanceTimersByTimeAsync(GO_UNANSWERED_S * 3000);
+      expect(said.map(([word]) => word)).toEqual([LEAVING, STAYED, LEAVING, STAYED]);
+    });
+
+    it("isn't taken back by a page that goes", async () => {
+      await portal.go(DEST, { airlock: AIRLOCK });
+      page.dispatchEvent(new Event("pagehide"));
+      await vi.advanceTimersByTimeAsync(GO_UNANSWERED_S * 3000);
+      expect(said.map(([word]) => word)).toEqual([LEAVING]);
+    });
+
+    it("isn't said by a page of its own", async () => {
+      const own: Record<string, unknown> = { postMessage: (word: unknown) => void said.push([word, 0]) };
+      own.parent = own;
+      vi.stubGlobal("window", own);
+      await portal.go(DEST, { airlock: AIRLOCK });
+      expect(assign).toHaveBeenCalledTimes(1);
+      expect(said).toEqual([]);
+    });
+  });
 });

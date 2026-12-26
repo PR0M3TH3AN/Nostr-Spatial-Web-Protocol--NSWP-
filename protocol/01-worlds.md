@@ -87,7 +87,7 @@ from what the announcement says in so many words:
 | A visitor's progress is kept ([NSWP-12](12-saves.md)) | `capability` `saves` |
 | It keeps scores, or marks what a visitor achieves ([NSWP-15](15-scores.md), [NSWP-16](16-achievements.md)) | `capability` `scores`, `achievements` |
 | Only people its owner invited may go in | `by-invitation` (see "A world by invitation") |
-| It costs money to go in | an `a` tag marked `access`, naming what is sold |
+| Part of it is paid. Walking in is free ([NSWP-10](10-identity.md), "The front room") | an `a` tag marked `access`, naming what is sold |
 
 | A door's details add | It is said by |
 |---|---|
@@ -100,8 +100,8 @@ from what the announcement says in so many words:
 **Only what is said is shown as offered.** Nothing is lit by a default, by a
 guess from something else the world said, or because most worlds have it. A
 world that leaves out `items` does allow them ([NSWP-17](17-items.md)), and
-its door still doesn't say so. Saying it takes `payments` is not saying it
-costs money to go in. So a line that isn't lit never means "this world
+its door still doesn't say so. Saying it takes `payments` is not saying that
+part of it is paid. So a line that isn't lit never means "this world
 doesn't": it means "this world doesn't say", and a reader's words must say
 that and no more. They are claims, like every capability: a world's own
 word, checked by nobody.
@@ -461,7 +461,7 @@ does not mean safe, honest or well made.
 ```bash
 nswp keygen <key-file>
 nswp sign-world world.json --key-file <key-file> --out announcement.json
-nswp publish announcement.json --relays wss://…
+nswp publish announcement.json   # to the usual relays; --relays wss://… for others
 nswp check https://museum.example/
 ```
 

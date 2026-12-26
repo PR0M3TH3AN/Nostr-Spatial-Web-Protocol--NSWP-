@@ -21,6 +21,7 @@ import { createUiChat, type ChatView, type UiChat } from "./chat.js";
 import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
 import { ICONS, type IconName } from "./icons.js";
+import type { FieldFits } from "../keys.js";
 import { sayWorldLook } from "../client-frame.js";
 import { onOwnLookChange, ownLookOn, setOwnLook } from "./own-look.js";
 import { DEFAULT_THEME, resolveTheme, saveVisitorTheme, loadVisitorTheme, UI_PRESETS, type UiTheme } from "./theme.js";
@@ -121,6 +122,24 @@ export interface UiAction {
   slider?: UiSlider;
   /** For a "copy" row: the text to copy. */
   copy?: Text;
+  /**
+   * For a "field" row: what it holds now. A headset's keyboard opens with it, so that one letter of a name is mended
+   * without typing all of it again; cleared there and sent, `act` is given "". Read by this page alone: no word of the menu's port carries it.
+   */
+  holds?: Text;
+  /**
+   * For a "field" row: what is typed into it, where that decides a headset's keys. "number" and "color" open on a pad of
+   * large keys; "plain" is an address, a key or a search: letters, with no capital put in at the start. Read by this page alone.
+   */
+  fits?: FieldFits;
+  /** For a "field" row: the word on the key that ends the writing in a headset, short: "Search", "Rename". Left out, by its label, or "Done". */
+  does?: Text;
+  /**
+   * For a "field" row: which thing it is about, in a word that is another for each: the song search, this sign, this
+   * person. In a headset, what was typed and not sent is then there again the next time the row is pressed, for the same
+   * thing alone, and only while `holds` is as it was. Left out, the row always opens with what it holds. Read by this page alone.
+   */
+  about?: Text;
   /** For a "file" row: the kinds of file it takes (the core's `MENU_FILE_KINDS`). */
   accept?: readonly MenuFileKind[];
   /**
@@ -301,6 +320,14 @@ export interface UiItemView {
   slider?: UiSlider;
   /** For a "copy" row: the text to copy. */
   copy?: string;
+  /** For a "field" row: what it holds now, where the row says. */
+  holds?: string;
+  /** For a "field" row: what is typed into it, where the row says. */
+  fits?: FieldFits;
+  /** For a "field" row: the word on the key that ends the writing, where the row says. */
+  does?: string;
+  /** For a "field" row: which thing it is about, where the row says. */
+  about?: string;
   /** For a "file" row: the kinds of file it takes. */
   accept?: readonly MenuFileKind[];
   color: string;
@@ -675,6 +702,9 @@ const read = (t: Text | undefined): string => (typeof t === "function" ? t() : (
 /** The sections every world has, in the order they are shown. */
 const STANDARD: UiSection[] = [
   { id: "travel", label: "Travel", icon: "door" },
+  // Their own agents, beside Travel in every world (ui/agents-row.ts): the owner looked for them there (2026-12-25). In a
+  // client's own menu its BitAgents tab, by the same id, stands here too. Empty, and not shown, with no client to ask.
+  { id: "agents", label: "BitAgents", icon: "chat" },
   // Who the visitor is here. It has something in it only for one who came through a client (ui/identity.ts).
   { id: "you", label: "You", icon: "you" },
   // How other people see them. A visitor's own client fills this in, in its own place: a look is changed there and
@@ -1004,7 +1034,10 @@ export function createControls(opts: ControlsOptions): Controls {
   function addSection(s: UiSection): void {
     tellOfTab(s.id);
     const i = sections.findIndex((x) => x.id === s.id);
-    if (i === -1) sections.push({ ...s });
+    // A tab the client lent (ui/lent-tab.ts, `LENT`) stands where the menu's own of that name does, not after Help.
+    const own = i === -1 && s.id.startsWith("lent:") ? sections.findIndex((x) => x.id === s.id.slice(5)) : -1;
+    if (own !== -1) sections.splice(own + 1, 0, { ...s });
+    else if (i === -1) sections.push({ ...s });
     else sections[i] = { ...sections[i], ...s };
   }
 
@@ -1188,7 +1221,7 @@ export function createControls(opts: ControlsOptions): Controls {
       const bar = [...barInOrder(own.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
       const item = (a: UiAction): UiItemView => {
         const slot = bar.indexOf(a);
-        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.careful !== undefined ? { careful: a.careful } : {}), ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
+        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "field" && a.holds !== undefined ? { holds: read(a.holds) } : {}), ...(a.kind === "field" && a.fits ? { fits: a.fits } : {}), ...(a.kind === "field" && a.does !== undefined ? { does: read(a.does) } : {}), ...(a.kind === "field" && a.about !== undefined ? { about: read(a.about) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.careful !== undefined ? { careful: a.careful } : {}), ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
       };
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }) as UiSection);

@@ -174,7 +174,8 @@ The commands below are written as `nswp`.
 8. **Publishing is yours to do, by hand.** `nswp publish` sends the signed
    event to public relays (relay.bitblocks.network, nos.lol, relay.primal.net, relay.snort.social,
    nostr.mom, unless `--relays` names others). It publishes to public relays,
-   for good. It asks nothing first.
+   for good. It asks nothing first. At the end it says how many took the item
+   and which didn't: on one alone, publish it again.
 
    ```bash
    nswp publish lantern.event.json

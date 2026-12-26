@@ -64,12 +64,16 @@ export class Notebook {
   private list: Kept[] = [];
   /** `raw`: what its own key holds. `places`: the other places that hold a copy. */
   private drawing: { c: Comment; raw: string | null; places: Place[] } | null = null;
+  /** The drawing was begun or changed since this book was opened. One only found here comes back by itself. */
+  touched = false;
   private chars = 0;
   private full = false;
   private undone: Comment[] = [];
   private carried = new Set<string>();
   /** The versions an unsaved world has been, or a world is known by. */
   private readonly known: Set<string>;
+  /** Places of unsaved drawings with comments that stand nowhere else, by the versions those were. None of them is known as this world. */
+  private readonly strays = new Map<string, string[]>();
 
   get draft(): Comment | null { return this.drawing?.c ?? null; }
   /** Newest first. */
@@ -126,6 +130,34 @@ export class Notebook {
     }
     this.list.sort((a, b) => b.c.created - a.c.created);
     if (!this.empty) this.seen(root);
+
+    const held = new Map<string, Set<string>>();
+    for (const key of all) {
+      const [, shelf, name] = /:v2:(local-[0-9a-f]{24}|[0-9a-f]{24}):(?:draft:)?([0-9a-f]{24})$/.exec(key) ?? [];
+      if (name) held.set(shelf, (held.get(shelf) ?? new Set()).add(name));
+    }
+    for (const [shelf, names] of held)
+      if (shelf.startsWith("local-") && shelf !== this.shelf && !shelves.includes(shelf) &&
+        [...names].some((name) => ![...held].some(([other, theirs]) => other !== shelf && theirs.has(name)))) this.strays.set(shelf, this.trail(shelf));
+  }
+  /** Whether comments lie here that no world is known to have. */
+  get astray() { return this.strays.size > 0; }
+  /** `roots`: versions this drawing came from, as the drawings on this device show. What was said on them comes in; its old place stays. */
+  cameFrom(roots: readonly string[]): boolean {
+    const n = this.list.length;
+    for (const [shelf, trail] of this.strays) {
+      if (!trail.some((r) => roots.includes(r))) continue;
+      this.strays.delete(shelf);
+      for (const r of trail) this.known.add(r);
+      const all = Array.from({ length: this.store.length }, (_, i) => this.store.key(i)!), other = this.read(all, shelf);
+      for (const k of other.saved) this.carry(k.c, k.places);
+      // Not as the drawing to go on with: they may just have begun another.
+      for (const d of other.drafts) this.carry(d.c, [d.place], false, d.apart);
+    }
+    if (this.list.length === n) return false;
+    this.list.sort((a, b) => b.c.created - a.c.created);
+    this.seen(this.root);
+    return true;
   }
 
   private trail(shelf: string): string[] {
@@ -139,6 +171,10 @@ export class Notebook {
   /** An unsaved world is now this version: its comments are found again by it. */
   seen(root: string) {
     this.root = root;
+    this.remember(root);
+  }
+  /** Its comments are found by this version, too, whichever stands on screen. */
+  remember(root: string) {
     this.known.add(root);
     if (this.world) return;
     const key = this.base + "roots", before = this.trail(this.shelf);
@@ -307,6 +343,7 @@ export class Notebook {
       if (!validComment(c, c.root, c.world)) throw Error("This drawing can't be kept.");
       this.store.setItem(key, raw);
       this.drawing = { c, raw, places: before?.c.id === c.id ? before.places.filter((p) => !this.dropped(p)) : [] };
+      this.touched = true;
       this.seen(this.root);
     } else {
       // An old copy must not bring it back.
@@ -316,6 +353,7 @@ export class Notebook {
         throw Error("This drawing can't be taken back: an old record of it can't be changed. It is still here.");
       }
       this.drawing = null;
+      this.touched = false;
     }
   }
   append(mark: Mark, view: Comment["view"], ink: Ink, weight = 1, object?: Comment["object"]) {
@@ -364,6 +402,7 @@ export class Notebook {
     this.store.removeItem(this.base + "draft:" + c.id);
     this.add(c, key, this.drawing!.places.filter((p) => !this.dropped(p)));
     this.drawing = null;
+    this.touched = false;
     this.undone = [];
     return c;
   }

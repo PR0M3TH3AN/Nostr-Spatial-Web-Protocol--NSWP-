@@ -3,12 +3,17 @@
  * alone. Each is the form that is sent (core `SpatialComment`) and nothing else, read again as strictly as a
  * stranger's when it is taken out. One is written down as soon as it has a mark, so a closed tab loses nothing.
  */
-import { readSpatialComment, type SpatialComment } from "@nswp/core";
+import { cleanLine, COMMENT_TO_SESSION, isCommentId, readSpatialComment, type SpatialComment } from "@nswp/core";
+import type { CommentWent } from "./comment-choice.js";
 
 /** The most that wait in one world, and the most characters they take together. */
-export const COMMENT_BOOK = { most: 20, chars: 600_000, key: "nswp:comments:v1:" } as const;
+export const COMMENT_BOOK = { most: 20, chars: 600_000, key: "nswp:comments:v1:", went: "nswp:comments-went:v1:", tried: "nswp:comments:try", room: 4000 } as const;
 
-export type CommentKept = "kept" | "full" | "not-kept";
+/** "full": as many wait as the book holds. "no-room": this browser's store for the site is full. "not-kept": it keeps nothing here, or not this. */
+export type CommentKept = "kept" | "full" | "no-room" | "not-kept";
+
+/** Why a browser's store took nothing. Firefox has had a name of its own for it. */
+const commentRefusal = (e: unknown): CommentKept => (/quota/i.test((e as { name?: string } | null)?.name ?? "") ? "no-room" : "not-kept");
 
 /** Twelve random bytes, written as the form's id. A comment that changes gets a new one. */
 export function newCommentId(): string {
@@ -28,6 +33,12 @@ export interface CommentBook {
   /** Keep this one: in the place of `was` where that is here, else first. Still held for this visit where the browser won't keep it. */
   put(comment: SpatialComment, was?: string): CommentKept;
   remove(id: string): void;
+  /** To whom this one was sent, where it was and hasn't been seen to arrive: its pin stays until then. */
+  went(id: string): CommentWent | null;
+  /** Written down as sent to `to`, or, with null, as not sent after all. */
+  setWent(id: string, to: CommentWent | null): void;
+  /** Whether a comment would be kept now, tried with one's length of letters and taken out again: known before anything is said. */
+  room(): CommentKept;
 }
 
 type CommentStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -52,18 +63,48 @@ export function createCommentBook(place: string, store: CommentStore | null): Co
   };
   /** Those the browser wouldn't keep. */
   const unkept = new Set<string>();
-  const write = (): boolean => {
+  const write = (): CommentKept => {
     const raw = JSON.stringify(list.filter((c) => !unkept.has(c.id)));
-    if (!store || raw.length > COMMENT_BOOK.chars) return false;
+    if (!store || raw.length > COMMENT_BOOK.chars) return "not-kept";
     try {
       if (raw === "[]") store.removeItem(key);
       else store.setItem(key, raw);
-      return true;
+      return "kept";
+    } catch (e) {
+      return commentRefusal(e);
+    }
+  };
+  const wentKey = COMMENT_BOOK.went + place;
+  const takeWent = (): Map<string, CommentWent> => {
+    const out = new Map<string, CommentWent>();
+    try {
+      for (const [id, to] of Object.entries(JSON.parse(store?.getItem(wentKey) ?? "{}") as Record<string, { name?: unknown; off?: unknown } | null>)) {
+        const name = cleanLine(to?.name, COMMENT_TO_SESSION.name);
+        if (isCommentId(id) && name && out.size < COMMENT_BOOK.most) out.set(id, { name, ...(to?.off === true ? { off: true as const } : {}) });
+      }
     } catch {
-      return false;
+      /* nothing of it can be read: those pins are comments not sent, and the signer still knows their ids */
+    }
+    return out;
+  };
+  const went = takeWent();
+  const setWent = (id: string, to: CommentWent | null) => {
+    if (!to && !went.has(id)) return;
+    if (to) went.set(id, to);
+    else went.delete(id);
+    // What another tab wrote stays, for the comments that are still here.
+    const all = new Map([...takeWent(), ...went]);
+    if (!to) all.delete(id);
+    try {
+      if (all.size) store?.setItem(wentKey, JSON.stringify(Object.fromEntries(all)));
+      else store?.removeItem(wentKey);
+    } catch {
+      /* for this visit, then */
     }
   };
   return {
+    went: (id) => went.get(id) ?? null,
+    setWent,
     get list() {
       return list;
     },
@@ -73,16 +114,33 @@ export function createCommentBook(place: string, store: CommentStore | null): Co
       if (at < 0 && list.length >= COMMENT_BOOK.most) return "full";
       unkept.delete(was);
       list = at < 0 ? [comment, ...list] : list.map((c, i) => (i === at ? comment : c));
-      if (write()) return "kept";
+      const how = write();
+      if (how === "kept") return how;
       unkept.add(comment.id);
       write();
-      return "not-kept";
+      return how;
     },
     remove(id) {
       fresh();
       unkept.delete(id);
+      setWent(id, null);
       list = list.filter((c) => c.id !== id);
       write();
+    },
+    room() {
+      if (!store) return "not-kept";
+      try {
+        store.setItem(COMMENT_BOOK.tried, "-".repeat(COMMENT_BOOK.room));
+        return "kept";
+      } catch (e) {
+        return commentRefusal(e);
+      } finally {
+        try {
+          store.removeItem(COMMENT_BOOK.tried);
+        } catch {
+          /* a store that takes nothing holds nothing */
+        }
+      }
     },
   };
 }

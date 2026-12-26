@@ -55,6 +55,9 @@ export interface Following {
   profiles: Profiles;
 }
 
+/** They signed in, and said no to this part there. */
+const FOLLOW_NOT_LET = "This place may not change who you follow, so nothing was changed. Follow asks you again.";
+
 /** How many people are listed before "Show more". */
 const PAGE = 24;
 
@@ -83,29 +86,31 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
   const say = (text: string) => controls.say(text);
 
   const press = (pubkey: string, name: string, adding: boolean) => {
-    const now = async () => {
+    const now = async (): Promise<string> => {
       const done = await (adding ? f.people.follow(pubkey, name) : f.people.unfollow(pubkey, name));
-      say(done.said);
       if (done.ok && adding) void profiles.fetch([pubkey], { fresh: true });
       refresh();
+      return done.said;
     };
-    if (!f.pubkey() || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.");
-    if (f.allowed()) return void now();
-    say(f.ask(() => void now()));
+    const go = (): string | Promise<string> => (f.allowed() ? now() : f.ask(() => void now().then(say)));
+    if (!f.pubkey() || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.", { more: "follows", then: (asked) => (asked && !f.allowed() ? FOLLOW_NOT_LET : go()) });
+    const said = go();
+    if (typeof said === "string") return say(said);
+    void said.then(say);
   };
 
   /**
    * Follow whoever's key they typed or pasted into the row (`typed`), or, where the menu has no box to type in (a
    * headset's console), typed on the headset's keyboard or copied.
    */
-  const byKey = async (typed?: string) => {
+  const byKey = async (typed?: string): Promise<void> => {
     const me = f.pubkey();
-    if (!me || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.");
+    if (!me || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.", { more: "follows", then: (asked) => (asked && !f.allowed() ? FOLLOW_NOT_LET : byKey(typed)) });
     let text = typed ?? "";
     const keyboard = opts.presenting?.() ? (opts.keyboard?.() ?? null) : null;
     if (typed !== undefined) {
       /* what they typed is all there is to read */
-    } else if (keyboard) text = (await keyboard.ask({ title: "Their key: npub1… Paste it, or type it. Done follows them.", maxLength: 80 }).catch(() => null)) ?? "";
+    } else if (keyboard) text = (await keyboard.ask({ title: "Their key: npub1… Paste it, or type it. Done follows them.", fits: "plain", maxLength: 80 }).catch(() => null)) ?? "";
     else {
       try {
         text = await (opts.copied ? opts.copied() : navigator.clipboard.readText());
@@ -205,7 +210,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
     }
     // A row typed into: the key is pasted or typed in the menu's own box and followed at the press. So it works in a
     // world shown in its client's frame, which a browser never lets read what was copied.
-    add({ id: "following-key", icon: "key", kind: "field", label: "Follow by key (npub1…)", short: "By key", act: (typed) => void byKey(typed) });
+    add({ id: "following-key", icon: "key", kind: "field", fits: "plain", about: "a key", label: "Follow by key (npub1…)", short: "By key", act: (typed) => void byKey(typed) });
     if (chosen) {
       const them = chosen;
       const following = follows.includes(them);

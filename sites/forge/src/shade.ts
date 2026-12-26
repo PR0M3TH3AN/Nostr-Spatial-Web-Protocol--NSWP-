@@ -2,6 +2,7 @@ import { LightingProbes,probeUniforms,probeLight } from "./lighting-probes.js";
 import {addCanopy} from "./canopy-shade.js";
 import { forgeLighting } from "./light-lod.js";
 import { Contacts } from "./contact.js";
+import { inWood, WoodShade, woodPars, woodVertex } from "./wood-shade.js";
 import * as T from "three";
 import {contains,type Point} from "./voxel/sketch.js";
 
@@ -16,6 +17,7 @@ const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 25
 export class Shade {
   readonly probes=new LightingProbes();
   readonly contacts = new Contacts();
+  readonly wood = new WoodShade();
   private side=256;
   private data = new Uint8Array(this.side * this.side * 4);
   private field = {value:new T.DataTexture(this.data, this.side, this.side)};
@@ -28,6 +30,7 @@ export class Shade {
   set(s?: { indoor: number; trees: number; contact?: number }) {
     this.contacts.set((s?.contact ?? 85) / 100);
     this.amount.set((s?.indoor ?? 92) / 100, (s?.trees ?? 68) / 100);
+    this.wood.amount(s?.trees);
   }
   private width={value:64};
   private tall={value:false};
@@ -85,6 +88,7 @@ export class Shade {
   bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4) {
     if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
     this.probes.bind(shader);
+    Object.assign(shader.uniforms, this.wood.uniforms);
     shader.uniforms.roomTall=this.tall;
     shader.uniforms.roomWidth=this.width;
     shader.uniforms.roomField = this.field;
@@ -97,6 +101,8 @@ export class Shade {
     shader.vertexShader =
       (fixture ? "#define FIXTURE\nuniform mat4 fixtureMatrix;\n" : "") +
       `varying vec3 roomP, contactP;
+       uniform sampler2D woodField; uniform float woodWidth; varying float vForgeOpen;
+       ${woodVertex}
        // Non-uniform scale on a round rim needs the inverse transpose.
        vec3 forgeSurfaceNormal(mat3 axes, vec3 n) {
          vec3 d=vec3(dot(axes[0],axes[0]),dot(axes[1],axes[1]),dot(axes[2],axes[2]));
@@ -119,19 +125,24 @@ export class Shade {
      #else
        roomP=position;
        contactP=position+normal*.32;
-     #endif`,
+     #endif
+     vForgeOpen=1.;
+     if(woodWidth>0.){
+       vec4 wood=texture2D(woodField,roomP.xz/woodWidth+.5);
+       vForgeOpen=forgeOpen(wood.r,wood.g,roomP.y-wood.b);
+     }`,
       );
-    const lighting = forgeLighting.replace(
+    const lighting = inWood(forgeLighting, "roomInside").replace(
       "getDirectionalLightInfo( directionalLight, directLight );",
       "getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= daylight;",
     );
-    shader.fragmentShader = probeUniforms +
+    shader.fragmentShader = probeUniforms + woodPars +
       "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn,roomTall;\n" +
       shader.fragmentShader
         .replace(
           "#include <lights_fragment_begin>",
           `
-       float daylight=1., bounce=1., openness=1.;
+       float daylight=1., bounce=1., openness=1., roomInside=0.;
        if(contactAmount>0.){
          vec3 uvw=(contactP-contactOrigin)/contactSize;
          if(all(greaterThanEqual(uvw,vec3(0.))) && all(lessThanEqual(uvw,vec3(1.)))){
@@ -147,6 +158,7 @@ export class Shade {
          story=field.rg/max(.001,field.b);
          if(!roomTall)story=story*32.-8.;
          float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-smoothstep(story.y-.08,story.y+.06,roomP.y));
+         roomInside=inside;
          float skyAccess=1.-inside*roomShade.x;
          daylight=skyAccess*skyAccess*(1.-field.a*roomShade.y);
          bounce=mix(.041,1.,daylight)*(1.-field.a*roomShade.y*.15);

@@ -40,7 +40,7 @@ import { resumeFullscreen } from "./ui/fullscreen.js";
 import { devicesOut } from "./devices-out.js";
 import { leavingOnPurpose, sendLastWords } from "./leaving.js";
 import { noteWorld } from "./noted.js";
-import { CLIENT_WORD_MS, framed, onClientHas } from "./client-frame.js";
+import { CLIENT_WORD_MS, framed, onClientHas, sayLeaving } from "./client-frame.js";
 import { signerForPage } from "./signer-site.js";
 import type { DoorCard } from "./door-card.js";
 import { whyStayed, type StayedWhy } from "./why-stayed.js";
@@ -625,6 +625,7 @@ const leaveFor = (to: string, stayed: (why: StayedWhy) => void, went: () => void
   const still = () => {
     if (over) return;
     stop();
+    sayLeaving(false);
     stayed("unanswered");
   };
   const gone = () => {
@@ -647,6 +648,7 @@ const leaveFor = (to: string, stayed: (why: StayedWhy) => void, went: () => void
   addEventListener("pagehide", gone);
   navigation?.addEventListener?.("navigate", hear);
   leavingOnPurpose();
+  sayLeaving(true);
   location.assign(to);
 };
 

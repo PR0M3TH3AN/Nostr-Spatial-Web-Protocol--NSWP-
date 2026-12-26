@@ -934,14 +934,14 @@ export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, t
 export { addPanelControls, createPanels, type Panel, type PanelButton, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";
 export { markReloaded } from "./reloaded.js";
-export { createStay, markComingBack, STAY_BACK_SEC, wasRefreshed, type Stay, type Stood } from "./stay.js";
+export { createStay, goingToComeBack, markComingBack, STAY_BACK_SEC, wasRefreshed, type Stay, type Stood } from "./stay.js";
 export { runningBuild, watchFresh, type Fresh, type FreshOptions } from "./fresh.js";
 export { freshAction } from "./ui/fresh.js";
 export { worldLog, type WorldLog } from "./world-log.js";
 export { noteWorld } from "./noted.js";
 export { DebugLog, checkReport, checkSchema, describe as describeLog, forgetKept, readKept, type Report as LogReport, type Schema } from "./debug-log.js";
 export { drawCauses, watchFrames } from "./debug-frames.js";
-export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";
+export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, stepAlong, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";
 export { createFloorMarks, type FloorMarks } from "./floor-mark.js";
 export { DOOR_REACH, DOOR_SPACING } from "./gate-size.js";
 export { hyperspaceMaterial, leadsToMainPlace, mainDoorDetail, mainDoorFrameGeometry, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SCALE, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, type MainDoorDetail } from "./main-door.js";
@@ -961,18 +961,20 @@ export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
  * on the page, true after. Returns how to stop. Starting a session while one is on is the caller's to skip.
  */
 export { whenSessionGranted } from "./ui/headset.js";
-export { arriveImmersive, arrivalTimes, sayInputSources, sessionFeatures, sessionInit, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
-export { heldUntilWarm, holdUntilWarm, warmPrograms, WARM, type Warmed } from "./warm.js";
+export { arriveImmersive, arrivalTimes, pauseForStars, sayInputSources, sessionFeatures, sessionInit, starsHeld, STARS_TURN, takeArrival, ARRIVE_CARD, ARRIVE_SESSION_INIT, type ArriveImmersiveOptions, type ArrivalTimes } from "./arrive.js";
+export { heldUntilWarm, holdUntilWarm, warmedInPieces, warmPrograms, WARM, type Warmed } from "./warm.js";
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };
 export { addCommentTool, type CommentTool, type CommentToolOptions, type CommentToolWorld } from "./comment-tool.js";
-export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
+export { COMMENT_CHOICE_SAYS, createCommentChoice, type CommentChoice, type CommentResult, type CommentTarget } from "./comment-choice.js";
+export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldPublish, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";
 export { addGateControls, createPaidGate, GATE_TIMES, type GateOffer, type GateReason, type GateSigner, type GateState, type PaidGate, type PaidGateOptions } from "./front-room.js";
 export { createSaves, OTHER_SAVES, SAVE_NEWS, type OtherSave, type Saved, type SaveResult, type Saves, type SavesOptions } from "./saves.js";
 export { foundRelays, publishBacked, queryBacked, relayBackup } from "./relay-book.js";
+export { handOverSaves, type HandedSaves, type MayGo, publishWithRoom, savesOwed } from "./relay-room.js";
 // A comment made in this world, laid ready in the visitor's BitAgents at their press (protocol/19-spatial-comments.md).
 export { COMMENT_SAID, sendCommentToAgents, type CommentSent, type CommentToSend } from "./spatial-comment.js";
 export { createScores, type ScoreHand, type Scores, type ScoresOptions } from "./scores.js";
@@ -1016,7 +1018,8 @@ export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceF
 export { createFps, heldKey, lookAfter, strideOf, takingMouse, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";
 export { addSoundControls, createSounds, CUES, type Cue, type Jukebox, type Song, type SoundLevels, type Sounds, type SoundsOptions, type SoundTheme } from "./sound.js";
 export { addWavlakeControls, cleanRelease, cleanTrack, createWavlake, releaseTracks, searchWavlake, WAVLAKE, WAVLAKE_PREVIEW_SAID, wavlakeMatch, wavlakeSong, type WavlakeCatalog, type WavlakeControlsOptions, type WavlakeFound, type WavlakeOptions, type WavlakeRelease, type WavlakeTrack } from "./wavlake.js";
-export { browserVoice, computerVoice, createVoice, recordVoice, toPcm16, type Hearing, type Voice, type VoiceSource, type VoiceState } from "./speech.js";
+export { browserVoice, computerVoice, createVoice, recordVoice, toPcm16, type Hearing, type SpeakRoom, type Voice, type VoiceSource, type VoiceState } from "./speech.js";
+export { clipListener, type HeardEnd, type HeardFailure, type HeardWords, type Listener, type Listening } from "./listen.js";
 export { createKeyboard, PASTE_SAID, type AskOptions, type Keyboard, type KeyboardOptions } from "./keyboard.js";
 // Out of VR for a moment, for BitLogin's own screens, and back in one press (ui/vr-aside.ts): for a world's own
 // presses that need one, as the kit's own do. `addViewControls` hosts it; with no host it just opens.
@@ -1028,5 +1031,6 @@ export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./c
 export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, fetchWorldFile, layDetails, markdownToText, priceWords, type DetailsFetch, type DetailsHandle, type DetailsOpen, type DetailsPanel, type DetailsPanelOptions, type DetailsTarget } from "./world-details-panel.js";
 
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
-export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";
+export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, CLICK_AFTER_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";
+export { repliesUp } from "./replies-up.js";
 export { createPortalThreshold, createPortalProbe, createPortalWalk, type DoorSurface, type Contact, type Sample, type Decision, type Threshold } from "./portal-threshold.js";

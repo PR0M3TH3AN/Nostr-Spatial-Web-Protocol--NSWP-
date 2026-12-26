@@ -14,7 +14,9 @@
  *
  * This is between a person's own client and their own computers. A world can't make one: a host takes only what is
  * inside a seal, and a seal (kind 13) and a wrap (1059) are never signed or opened for a world (signing.ts,
- * `NEVER_KINDS`). A kind 24140 event a world had signed outright would be no command, as no seal holds it.
+ * `NEVER_KINDS`). The most a world can do is ask the person's signer to send a comment to a session, where they allowed
+ * it (comment-to-session.ts): the signer writes the command itself, and it is never any other.
+ * A kind 24140 event a world had signed outright would be no command, as no seal holds it.
  */
 import { finalizeEvent, getEventHash, getPublicKey, isHex64, type NostrEvent, type UnsignedEvent } from "./event.js";
 import { looksLikeWrap, readSeal, sealTemplate, wrapSeal } from "./message.js";

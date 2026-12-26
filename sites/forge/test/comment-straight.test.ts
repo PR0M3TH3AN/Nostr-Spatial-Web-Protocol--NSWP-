@@ -1,0 +1,282 @@
+// The panel's way straight to a session, against a made-up sign-in address with a made-up computer. Nothing leaves this file.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as T from "three";
+import { readSpatialComment, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
+import { COMMENT_CHOICE_SAYS as SAYS } from "nswp-sdk/three";
+import type { UiAction } from "nswp-sdk/ui";
+import { CommentPen } from "../src/comment-pen.js";
+import { straight, visitedCard, type StraightWay } from "../src/comment-straight.js";
+import type { Forge } from "../src/forge.js";
+import { memory } from "./device-memory.js";
+
+const root = "a".repeat(64), world = "b".repeat(24), NOW = 1_766_600_000;
+type Session = [name: string, lastUsed: number];
+const handle = (name: string) => Buffer.from(name.padEnd(16, ".")).toString("hex").slice(0, 32);
+const list = (sessions: Session[], heard = NOW - 3): CommentSessions => ({ asOf: NOW, computers: [{ name: "Desktop", heard,
+  sessions: sessions.map(([name, lastUsed]) => ({ id: handle(name), name, kind: "claude" as const, state: "idle" as const, lastUsed })) }] });
+const TWO = list([["Forge", 9], ["Worlds", 5]]);
+
+/** BitLogin and a computer, made up: who may be asked, what it answers, and all it was given. */
+function made(got: CommentSessions | { refused: string } = TWO) {
+  const hears = new Set<() => void>(), signs = new Set<() => void>();
+  const l = {
+    got, here: true, who: "ab".repeat(32), window: true, yes: false,
+    answer: "sent" as CommentStanding["step"] | { refused: string }, allows: 0,
+    sent: [] as [string, SpatialComment][], stands: new Map<string, CommentStanding["step"]>(), asked: [] as string[][],
+    change() { for (const f of [...hears]) f(); },
+    signer() { for (const f of [...signs]) f(); },
+  };
+  const line = {
+    sessions: async () => l.got as CommentSessions,
+    allow: async () => { l.allows++; if (l.yes) l.got = TWO; return l.yes; },
+    async send(to: string, c: SpatialComment) {
+      l.sent.push([to, c]);
+      if (typeof l.answer !== "string") return l.answer as never;
+      l.stands.set(c.id, l.answer);
+      return { id: c.id, step: l.answer };
+    },
+    standing: async (ids: readonly string[]) => { l.asked.push([...ids]); return ids.flatMap((id) => (l.stands.has(id) ? [{ id, step: l.stands.get(id)! }] : [])); },
+    onChange: (f: () => void) => { hears.add(f); return () => void hears.delete(f); },
+  };
+  const way: StraightWay = {
+    line: () => (l.here ? line : null), who: () => l.who, onSigner: (f) => { signs.add(f); return () => void signs.delete(f); },
+    noWindow: (xr) => xr && !l.window, allow: (_c, ask) => ask(),
+  };
+  return Object.assign(l, { way });
+}
+const settled = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+const later = async (ms = 600) => { await vi.advanceTimersByTimeAsync(ms); await settled(); };
+const is = (v: unknown) => (typeof v === "function" ? v() : v);
+
+async function panel(l: ReturnType<typeof made>, { xr = true, store = memory(), prefix = "forge:" } = {}) {
+  vi.stubGlobal("localStorage", store.store);
+  const said: string[] = [], opened = vi.fn(), group = new T.Group();
+  const f = {
+    ready: true, root, playing: false, prefix, panel: "comments", inXR: xr, group, wrist: { open: opened },
+    reviewWorld: () => world, reviewAbout: () => ({ name: "Bellwater", versions: [] }), displays: { hit: "" }, blockout: { hover: null }, setMode() {}, penColour() {},
+  };
+  const pen = new CommentPen(f as unknown as Forge, () => {}, (s) => { if (s) said.push(s); }, l.way);
+  const rows: UiAction[] = [];
+  pen.actions((r) => rows.push(r), () => {}, () => false, () => undefined, () => false);
+  pen.open();
+  await later();
+  const leave = vi.spyOn(pen.sends, "send").mockResolvedValue();
+  const row = (id: string) => { const r = rows.find((r) => r.id === "fg-comment-" + id); return r && !is(r.hidden) ? { label: is(r.label) as string, detail: is(r.detail) as string, on: is(r.on) as boolean } : undefined; };
+  return {
+    f, pen, said, opened, store, rows, row, leave,
+    async press(id: string) { rows.find((r) => r.id === "fg-comment-" + id)!.act(); await settled(); },
+    /** A drawing of two strokes, and its words. */
+    async write(text: string) {
+      const camera = new T.PerspectiveCamera();
+      for (const x of [1, 4]) { pen.begin(new T.Vector3(x, 2, 3), 1, camera); pen.move(new T.Vector3(x + 1, 2, 3)); pen.end(); }
+      if (xr) { pen.finish(); rows.find((r) => r.id === "fg-comment-step-type")!.act(text); } else rows.find((r) => r.id === "fg-comment-save")!.act(text);
+      await settled();
+    },
+  };
+}
+beforeEach(() => { straight.agentCard = true; vi.useFakeTimers(); vi.stubGlobal("location", { origin: "https://forge.bitblocks.network" }); });
+afterEach(() => { straight.agentCard = true; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it("in a headset one press sends it to the session it names, with its drawing, and says what became of it", async () => {
+  const l = made(), t = await panel(l);
+  await t.write("Make the porch wider.");
+  expect(t.row("step-send")).toMatchObject({ label: "Send to: Forge", detail: "Desktop · idle" });
+  expect(t.row("step-other")).toMatchObject({ label: "Another agent", detail: "1 other" });
+  expect(l.sent).toEqual([]);
+  await t.press("step-send");
+  expect(l.sent.map(([to]) => to)).toEqual([handle("Forge")]);
+  const [, c] = l.sent[0];
+  expect(readSpatialComment(JSON.parse(JSON.stringify(c)))).toEqual(c);
+  expect([c.id, c.text, c.marks.map((m) => m.pointsMm.length), c.site, c.world.id]).toEqual([t.pen.selected!.id, "Make the porch wider.", [2, 2], location.origin, world]);
+  // It stays in the list, and no press is offered that would send it twice.
+  expect([t.row("to-agent"), t.row("other"), t.row("sent")?.label, t.said.at(-1)]).toEqual([undefined, undefined, "On its way to Forge.", "On its way to Forge."]);
+  await t.press("to-agent");
+  expect([t.pen.sendable, l.sent.length, t.leave.mock.calls.length]).toEqual([false, 1, 0]);
+  for (const [step, words] of [["waiting", "Waiting its turn in Forge."], ["given", "Sent to Forge."]] as const) {
+    l.stands.set(c.id, step); l.change(); await settled();
+    expect([t.row("sent")?.label, t.said.at(-1)]).toEqual([words, words]);
+  }
+  expect(t.pen.book!.saved).toHaveLength(1);
+  // After a reload it is known, and isn't asked about any more.
+  l.asked.length = 0;
+  const again = await panel(l, { store: t.store });
+  expect([again.row("sent")?.label, again.row("to-agent"), l.asked, again.said]).toEqual(["Sent to Forge.", undefined, [], []]);
+});
+
+it("a comment goes only at a press: not when it is written, chosen for, or the list comes in", async () => {
+  const l = made(), t = await panel(l);
+  await t.write("Make the porch wider.");
+  await t.press("step-other");
+  expect([t.row("who")?.label, t.row("who-1"), t.row("who-2")?.label, t.row("step-send"), t.row("step-save")]).toEqual(["Who gets it?", { label: "Forge", detail: "Desktop · idle", on: true }, "Worlds", undefined, undefined]);
+  await later();
+  await t.press("who-2");
+  expect(t.row("step-send")?.label).toBe("Send to: Worlds");
+  // The second half of a double press finds Send there now.
+  await t.press("step-save");
+  await t.press("to-agent");
+  expect(l.sent).toEqual([]);
+  l.change(); l.signer(); await later(20000);
+  expect([l.sent.length, t.leave.mock.calls.length]).toEqual([0, 0]);
+  await t.press("to-agent");
+  expect(l.sent.map(([to]) => to)).toEqual([handle("Worlds")]);
+});
+
+it("B sends only to the one it named", async () => {
+  const l = made(), t = await panel(l);
+  await t.write("Make the porch wider.");
+  await t.press("step-save");
+  expect(t.said.at(-1)).toBe("Comment saved. B sends it to Forge.");
+  // The session it named is gone meanwhile: B shows who there is, and sends nothing.
+  l.got = list([["Worlds", 5]]); l.change(); await later();
+  expect([t.row("to-agent")?.label, t.row("other")?.detail, t.pen.finish(), l.sent.length]).toEqual(["Choose who gets it", "or leave it in BitAgents", true, 0]);
+  await t.press("to-agent"); await later(); await t.press("who-1"); await later();
+  expect([t.pen.finish(), t.said.at(-1), l.sent.length]).toEqual([false, "B sends it to Worlds.", 0]);
+  t.pen.finish(); await settled();
+  expect(l.sent.map(([to]) => to)).toEqual([handle("Worlds")]);
+});
+
+it("not allowed yet, in a headset with no window: the phone is named, BitLogin isn't asked, and the next press sends", async () => {
+  const l = made({ refused: "not-allowed" }); l.window = false;
+  const t = await panel(l);
+  await t.write("Make the porch wider.");
+  expect(t.row("step-send")).toMatchObject({ label: "Send to an agent", detail: SAYS.notAllowed });
+  await t.press("step-send");
+  expect([l.allows, l.sent.length, t.row("sent")?.label, t.row("other")?.label]).toEqual([0, 0, SAYS.onPhone("the Forge"), "Leave VR to allow it"]);
+  expect(t.pen.book!.saved).toHaveLength(1);
+  // Allowed on the phone meanwhile: the press finds it, and sends nothing yet, since nobody has read who gets it.
+  l.got = TWO; await later();
+  await t.press("to-agent");
+  expect([t.row("sent"), t.row("to-agent")?.label, l.sent.length]).toEqual([undefined, "Send to: Forge", 0]);
+  await later(); await t.press("to-agent");
+  expect([l.sent.length, l.allows]).toEqual([1, 0]);
+});
+
+it("not allowed yet, where a window can open: a press asks, a no sends nothing, a yes shows who gets it", async () => {
+  for (const xr of [false, true]) {
+    const l = made({ refused: "not-allowed" }), t = await panel(l, { xr });
+    await t.write("Make the porch wider.");
+    expect(l.allows).toBe(0);
+    await t.press(xr ? "step-send" : "to-agent");
+    expect([l.allows, l.sent.length, t.row("sent")?.label]).toEqual([1, 0, SAYS.notYes]);
+    l.yes = true; await later();
+    await t.press("to-agent");
+    expect([l.allows, l.sent.length, t.row("to-agent")?.label, t.row("sent")]).toEqual([2, 0, "Send to: Forge", undefined]);
+    await later(); await t.press("to-agent");
+    expect(l.sent).toHaveLength(1);
+  }
+});
+
+it("no computers is said at their press and not before, and BitAgents still takes it", async () => {
+  const l = made({ asOf: NOW, computers: [] }), t = await panel(l, { xr: false });
+  await t.write("Make the porch wider.");
+  expect([t.row("to-agent"), t.row("sent")]).toEqual([{ label: "Send to an agent", detail: "Press to look for your computers.", on: undefined }, undefined]);
+  await t.press("to-agent");
+  expect(t.row("sent")?.label).toBe(SAYS.noComputer);
+  await later(); await t.press("other");
+  expect([t.row("who-why")?.label, t.row("who-1"), t.row("who-leave")?.label]).toEqual([SAYS.noComputer, undefined, "Leave it in BitAgents"]);
+  await later(); await t.press("who-leave");
+  expect([t.leave.mock.calls.length, l.sent.length, t.row("to-agent")?.label]).toEqual([1, 0, "Send to an agent"]);
+});
+
+it("a computer that is off: said so, sent once, and found again days later", async () => {
+  const l = made(list([["Forge", 9]], NOW - 3 * 86400)), t = await panel(l);
+  await t.write("Make the porch wider.");
+  expect(t.row("step-send")?.detail).toBe("Desktop · last heard 3 days ago");
+  await t.press("step-send");
+  await later(20000);
+  expect([t.row("sent")?.label, t.said.at(-1), t.row("to-agent")]).toEqual([SAYS.off, SAYS.off, undefined]);
+  const next = await panel(l, { store: t.store });
+  expect([next.row("sent")?.label, next.row("to-agent"), next.said]).toEqual([SAYS.off, undefined, []]);
+  l.stands.set(l.sent[0][1].id, "given"); l.change(); await settled();
+  expect([next.said, l.sent.length]).toEqual([["Sent to Forge."], 1]);
+  // Seven days went by with nobody there: it can be sent again, under the same id.
+  await next.write("And a lamp."); await next.press("step-send");
+  const { id } = l.sent[1][1];
+  l.stands.set(id, "late"); l.change(); await later();
+  expect([next.row("sent")?.label, next.row("to-agent")?.label]).toEqual([SAYS.late, "Send to: Forge"]);
+  await next.press("to-agent");
+  expect(l.sent.map(([, c]) => c.id).slice(1)).toEqual([id, id]);
+});
+
+it("no word from a computer that is on is said once", async () => {
+  const l = made(), t = await panel(l);
+  await t.write("Make the porch wider."); await t.press("step-send");
+  await later(9000);
+  expect([t.row("sent")?.label, t.said.filter((s) => s === SAYS.quiet).length]).toEqual([SAYS.quiet, 1]);
+});
+
+it("a session that is gone, too many at once, and no answer: nothing went, the words stay, and another press sends", async () => {
+  for (const [answer, words] of [["gone", SAYS.gone], [{ refused: "no-session" }, SAYS.gone], [{ refused: "slow" }, SAYS.limited], [{ refused: "unanswered" }, SAYS.unanswered], ["old", SAYS.old]] as const) {
+    const l = made(), t = await panel(l);
+    await t.write("Make the porch wider.");
+    l.answer = answer as never;
+    if (words === SAYS.gone) l.got = list([["Worlds", 5]]);
+    await t.press("step-send"); await later();
+    expect([t.row("sent")?.label, t.pen.selected?.text, t.pen.sendable]).toEqual([words, "Make the porch wider.", true]);
+    expect(t.row("to-agent")?.label).toBe(words === SAYS.gone ? "Choose who gets it" : "Send to: Forge");
+    l.answer = "given";
+    if (words === SAYS.gone) { await t.press("to-agent"); await later(); await t.press("who-1"); await later(); }
+    await t.press("to-agent");
+    expect([l.sent.length, new Set(l.sent.map(([, c]) => c.id)).size, t.row("sent")?.label]).toEqual([2, 1, words === SAYS.gone ? "Sent to Worlds." : "Sent to Forge."]);
+  }
+});
+
+it("unsure: a new id only after Send again, and even then only at Send", async () => {
+  const l = made(), t = await panel(l);
+  await t.write("Make the porch wider."); await t.press("step-send");
+  const { id } = l.sent[0][1];
+  expect(t.row("again")).toBeUndefined();
+  l.stands.set(id, "unsure"); l.change(); await settled();
+  expect([t.row("sent")?.label, t.row("to-agent"), t.row("again")?.label]).toEqual([SAYS.unsure, undefined, "Send again"]);
+  await t.press("again"); await t.press("to-agent");
+  expect(l.sent).toHaveLength(1);
+  await later(); await t.press("to-agent");
+  expect(l.sent).toHaveLength(2);
+  const second = l.sent[1][1].id;
+  expect([second === id, /^[0-9a-f]{24}$/.test(second), t.pen.selected!.id]).toEqual([false, true, id]);
+  // Known by its new id after a reload too.
+  const next = await panel(l, { store: t.store });
+  l.stands.set(second, "given"); l.change(); await settled();
+  expect(next.row("sent")?.label).toBe("Sent to Forge.");
+});
+
+it("eight sessions stand on two pages", async () => {
+  const l = made(list(Array.from({ length: 8 }, (_, i): Session => ["S" + (i + 1), 100 - i]))), t = await panel(l, { xr: false });
+  await t.write("Make the porch wider."); await t.press("other"); await later();
+  const names = () => [1, 2, 3, 4, 5, 6].flatMap((i) => t.row("who-" + i)?.label ?? []);
+  expect([names(), t.row("who-next")?.label]).toEqual([["S1", "S2", "S3", "S4", "S5", "S6"], "More (1 of 2)"]);
+  await t.press("who-next");
+  expect(names()).toEqual(["S7", "S8"]);
+  await t.press("who-2"); await later(); await t.press("to-agent");
+  expect(l.sent[0][0]).toBe(handle("S8"));
+});
+
+it("where it isn't offered, or while the card is shut, everything is as it was", async () => {
+  const away = made(); away.here = false;
+  const t = await panel(away);
+  await t.write("Make the porch wider.");
+  expect([t.row("step-send")?.label, t.row("step-other")]).toEqual(["Send to an agent", undefined]);
+  await t.press("step-send");
+  expect([t.leave.mock.calls.length, away.sent.length]).toEqual([1, 0]);
+  straight.agentCard = false;
+  const l = made(), shut = await panel(l);
+  await shut.write("Make the porch wider.");
+  await shut.press("step-send");
+  expect([shut.leave.mock.calls.length, l.sent.length, l.asked.length, shut.rows.some((r) => /who|other|again/.test(r.id))]).toEqual([1, 0, 0, false]);
+});
+
+it("another account sees nothing of it, and no two rows have one id", async () => {
+  const l = made(), t = await panel(l);
+  await t.write("Make the porch wider."); await t.press("step-send");
+  const ids = t.rows.map((r) => r.id);
+  expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+  l.who = "cd".repeat(32); l.asked.length = 0;
+  await panel(l, { store: t.store, prefix: "forge:user:" + l.who + ":" });
+  expect(l.asked).toEqual([]);
+});
+
+it("the kit's own card in a published world opens with this panel, and not before", () => {
+  expect(visitedCard()).toEqual({ siteName: "the Forge" });
+  straight.agentCard = false;
+  expect(visitedCard()).toEqual({ siteName: "the Forge", toSession: false });
+});

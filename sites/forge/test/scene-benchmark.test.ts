@@ -40,7 +40,7 @@ function setup(xr=false) {
   const c={say:vi.fn(),add(...rows:Row[]){for(const r of rows)entries[r.id]=r;}};
   const recipe={};
   const f={ready:true,recipe:()=>recipe,group:{visible:true},blockout:{planting:{lowPoly:false},atmosphere:{shadowsHere:undefined as boolean|undefined,holdStart:Atmosphere.prototype.holdStart}},previewMode:{mode:"game",lighting:"off"},
-    inXR:xr,playing:true,bakedGround:true,root:"fedcba9876543210",performanceSample:{test:"lantern-tarn"},
+    inXR:xr,restGround(){},playing:true,bakedGround:true,root:"fedcba9876543210",performanceSample:{test:"lantern-tarn"},
     frameBudget:new FrameBudget(),stream:{pressure:new StreamPressure()},testClock:new TestClock(),
     settling:false,widenDetail(){this.settling=true;},
     sceneFrame:undefined as undefined|((now:number,calls:number,triangles:number,work:number)=>void)};

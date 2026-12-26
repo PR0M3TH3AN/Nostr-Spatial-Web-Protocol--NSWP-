@@ -24,7 +24,7 @@ export interface CommentWords {
 }
 
 export function createCommentWords(o: { scene: THREE.Scene; camera: THREE.Camera; accent: () => string; session: () => XRSession | null; voice?: Voice }): CommentWords {
-  const voice = o.voice ?? createVoice();
+  const voice = o.voice ?? createVoice({ session: o.session });
   // Made at the first press that needs one: most comments, and most visits, never do.
   let keyboard: Keyboard | null = null;
   return {

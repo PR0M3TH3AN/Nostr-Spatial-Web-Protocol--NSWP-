@@ -1,0 +1,155 @@
+/**
+ * What a command did, as one record: plain JSON, in the form the streamed saves are to write. Pieces go by their lasting
+ * names, never by their place in a list, and `was` tells how a piece stood before, so that a job can be taken back or
+ * shown without opening an older version. How a whole world is read and written by names: stream-state.ts.
+ */
+import { numberOf } from "./lasting-table.js";
+import type { Asset } from "./studio-assets.js";
+import type { Studio } from "./voxel/studio.js";
+import { allSorts, items, same, type Author, type Content, type Names } from "./workshop-names.js";
+export { numberOf };
+
+/**
+ * The lists a step can speak of, said once. Two of them the recipe can't hold as they are here: a `joint` is a pair of
+ * places in the list of blocks there and a pair of names here, and a `model` is named by its hash. A `thing` is one copy:
+ * its pose and its model's hash. A `rest` is one setting of the world, by its field: `{ is }`.
+ */
+export const whats = ["rest", "model", ...allSorts, "joint"] as const;
+export type What = (typeof whats)[number];
+/** `after`: the name it stands behind, "" for the first place. Left out: at the end. */
+export type RecordStep = ["add", What, string, Content, string?] | ["set", What, string, Content, Content] | ["cut", What, string, Content];
+/**
+ * `n`: from the same count as the pieces' names. `by`: the author's tag, `who`: what a version doesn't know of them yet.
+ * `prev`: the number of the same author's edit before it, 0 for their first. Pieces are counted along, so a missing edit
+ * couldn't be told from a gap in the numbers. A saved edit has one.
+ * `knew`: the last edit of each other author that its page took up since that one; left out where there is none. What it
+ * was built on is there if all of these are, and theirs in turn.
+ * `t`: one more than any edit its page knew of, so that what was built on something always comes after it, whatever the
+ * clocks say; a saved edit has one. `at`: seconds, to be shown. `on`: the version this began from (`stampOf`), or "".
+ */
+export type EditRecord = { v: 1; n: string; by: string; who?: Author; prev?: number; knew?: Record<string, number>; t?: number; at: number; on: string; job?: string; steps: RecordStep[] };
+
+export type Lists = Record<What, Map<string, Content>>;
+type Hold = { effect: number; as: "studioBody" | "studioFace"; thing: string };
+/** A layout by names. `done`: the last record of each author in it. */
+export type State = { rest: Studio; lists: Lists; holds: Hold[]; done: Record<string, number> };
+
+export function read(s: Studio, names: Names, done: State["done"] = {}): State {
+  const lists = Object.fromEntries(whats.map((w) => [w, new Map()])) as Lists, name = (piece: object) => names.of(piece)!;
+  for (const i of items(s)) lists[i.sort].set(name(i.piece), i.content);
+  for (const a of s.models ?? []) lists.model.set(a.hash, a.model as unknown as Content);
+  for (const pair of s.joints ?? []) { const both = pair.map((i) => name(s.blocks[i])).sort(); lists.joint.set(both.join("+"), both as unknown as Content); }
+  // Effects point at a copy by its place in the list.
+  const holds = (s.effects ?? []).flatMap((e, effect) => (["studioBody", "studioFace"] as const).flatMap((as): Hold[] => {
+    const pose = e[as] && s.models?.find((a) => a.hash === e[as]!.hash)?.poses[e[as]!.copy];
+    return pose ? [{ effect, as, thing: name(pose) }] : [];
+  }));
+  return { rest: s, lists, holds, done };
+}
+/** The layout again, unchecked, in the order of the names. */
+export function write({ rest, lists, holds }: State): Studio {
+  const { blocks: _b, lights: _l, plants: _p, signs: _s, decals: _d, models: _m, joints: _j, ...settings } = rest;
+  const all = <T>(w: What) => [...lists[w].values()] as unknown as T[], some = (key: string, list: unknown[]) => (list.length ? { [key]: list } : {});
+  const at = new Map([...lists.block.keys()].map((n, i) => [n, i])), copies = new Map<string, number>(), models = new Map(all<Asset["model"]>("model").map((model, i) => { const hash = [...lists.model.keys()][i]; return [hash, { hash, model, poses: [] } as Asset]; }));
+  for (const [name, { hash, ...pose }] of lists.thing) copies.set(name, models.get(hash as string)!.poses.push(pose as unknown as Asset["poses"][number]) - 1);
+  const joints = all<[string, string]>("joint").map((pair) => pair.map((n) => at.get(n)!)).filter((pair) => !pair.includes(undefined!));
+  const effects = rest.effects && [...rest.effects];
+  for (const { effect, as, thing } of holds) {
+    if (!copies.has(thing)) throw Error("That thing has physics or paint of its own. It can only be removed by hand.");
+    effects![effect] = { ...effects![effect], [as]: { ...effects![effect][as], copy: copies.get(thing)! } };
+  }
+  return { ...settings, blocks: all("block"), lights: all("light"), ...some("plants", all("plant")), ...some("signs", all("sign")), ...some("decals", all("decal")), ...some("models", [...models.values()].filter((a) => a.poses.length)), ...some("joints", joints), ...(effects ? { effects } : {}) } as Studio;
+}
+
+/**
+ * The steps from one state to another. `only`: these names, and the models; what else changed is somebody else's.
+ * A piece that changed its place in its list is taken out and put back there.
+ */
+export function stepsBetween(was: Lists, now: Lists, only?: ReadonlySet<string>): RecordStep[] {
+  return whats.flatMap((w) => {
+    const a = was[w], b = now[w], steps: RecordStep[] = [], mine = (n: string) => !only || w === "model" || only.has(n);
+    // The order of passages follows from the rooms', and settings have none.
+    const loose = w === "joint" || w === "rest", moved = only || loose ? undefined : movedIn(a, b);
+    for (const [n, from] of a) {
+      if (!mine(n)) continue;
+      const to = b.get(n);
+      if (!to || moved?.has(n)) steps.push(["cut", w, n, from]);
+      else if (from !== to && !same(from, to)) steps.push(["set", w, n, to, from]);
+    }
+    const added = (n: string) => !a.has(n) || !!moved?.has(n);
+    let last = "", behind = "";
+    for (const n of b.keys()) if (!added(n)) last = n;
+    let ended = !last || loose;
+    for (const [n, to] of b) {
+      if (added(n) && mine(n)) steps.push(ended ? ["add", w, n, to] : ["add", w, n, to, behind]);
+      if (n === last) ended = true;
+      behind = n;
+    }
+    return steps;
+  });
+}
+/** The names in both that have to move, so that the others can stay as they are. */
+function movedIn(a: Map<string, Content>, b: Map<string, Content>): Set<string> | undefined {
+  const at = new Map<string, number>();
+  for (const n of b.keys()) if (a.has(n)) at.set(n, at.size);
+  const all = [...a.keys()].filter((n) => at.has(n)), places = all.map((n) => at.get(n)!);
+  if (places.every((p, i) => p === i)) return;
+  // The longest row of them that is in order already.
+  const ends: number[] = [], before: number[] = [];
+  places.forEach((p, i) => {
+    let lo = 0, hi = ends.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (places[ends[mid]] < p) lo = mid + 1; else hi = mid; }
+    before[i] = lo ? ends[lo - 1] : -1;
+    ends[lo] = i;
+  });
+  const moved = new Set(all);
+  for (let i = ends.at(-1)!; i >= 0; i = before[i]) moved.delete(all[i]);
+  return moved;
+}
+
+/** One step, on lists of one's own. Something that has gone isn't brought back by changing it. */
+export function put(lists: Lists, [op, what, name, value, after]: RecordStep) {
+  if (op === "cut") lists[what].delete(name);
+  else if (op === "set") { if (lists[what].has(name)) lists[what].set(name, value); }
+  else if (after === undefined || lists[what].has(name)) lists[what].set(name, value);
+  else insert(lists[what], new Map([[after as string, [[name, value]]]]));
+}
+/** Puts these behind the names they stand by, in one go. A name that isn't there any more: at the end. */
+function insert(list: Map<string, Content>, by: Map<string, [string, Content][]>) {
+  const all = [...list], behind = (n: string) => { const these = by.get(n); by.delete(n); for (const [name, value] of these ?? []) { list.set(name, value); behind(name); } };
+  list.clear();
+  behind("");
+  for (const [n, value] of all) { list.set(n, value); behind(n); }
+  for (const n of [...by.keys()]) behind(n);
+}
+/**
+ * The state after these records, in one go. An author's records come in the order of their numbers, so one that is in
+ * already changes nothing. `without`: this author's are left out, and those of the others stay. A piece of theirs that
+ * somebody else took away and put back is still theirs.
+ */
+export function replay<S extends { lists: Lists; done: State["done"] }>(state: S, records: readonly EditRecord[], without?: string): S {
+  const lists = copied(state.lists), done = { ...state.done };
+  let waiting: { list: Map<string, Content>; by: Map<string, [string, Content][]> } | undefined;
+  const settle = () => { if (waiting) insert(waiting.list, waiting.by); waiting = undefined; };
+  for (const r of records) {
+    const { tag, n } = numberOf(r.n);
+    if (n <= (done[tag] ?? 0)) continue;
+    done[tag] = n;
+    if (tag === without) continue;
+    for (const step of r.steps) {
+      const [op, what, name, value, after] = step, list = lists[what];
+      if (without && op === "add" && numberOf(name).tag === without && !state.lists[what].has(name)) continue;
+      // Many put back between others, as by Undo: one pass over the list for all of them.
+      if (op !== "add" || after === undefined || waiting?.list !== list || waiting.by.has(after as string)) settle();
+      if (op === "add" && after !== undefined && !list.has(name)) {
+        waiting ??= { list, by: new Map() };
+        waiting.by.set(after as string, [[name, value]]);
+      } else put(lists, step);
+    }
+    settle();
+  }
+  return { ...state, lists, done };
+}
+export const copied = (lists: Lists) => Object.fromEntries(whats.map((w) => [w, new Map(lists[w])])) as Lists;
+/** Pure: the state after one record, or the same state where it is in already. */
+export const applyRecord = (state: State, r: EditRecord): State => (numberOf(r.n).n <= (state.done[numberOf(r.n).tag] ?? 0) ? state : replay(state, [r]));

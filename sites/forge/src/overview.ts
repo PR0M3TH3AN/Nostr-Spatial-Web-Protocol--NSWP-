@@ -62,11 +62,11 @@ export class Overview {
     this.place(this.local,anchor,m.scale.x);
     m.updateMatrixWorld();
   }
-  /** Shows the map this large, with one point of it staying where it is before them. */
-  zoom(x: number, y: number, z: number, scale: number) {
+  /** Shows the map this large, with one point of it staying where it is before them, or standing where another one (`over`) is now. */
+  zoom(x: number, y: number, z: number, scale: number, over: readonly [number, number, number] = [x, y, z]) {
     if (!this.active) return;
     this.reset();
-    this.place(this.local.set(x, y, z), this.model.localToWorld(this.middle.set(x, y, z)), scale);
+    this.place(this.local.set(x, y, z), this.model.localToWorld(this.middle.set(...over)), scale);
     this.model.updateMatrixWorld();
   }
   private readonly middle = new THREE.Vector3();

@@ -55,7 +55,7 @@ describe("what a world offers, from its announcement", () => {
     const paid = (access: unknown) => worldOffers({ ...said, access: access as never }).find((o) => o.id === "paid")!;
     for (const free of [undefined, [], "", "paid", ["paid"], [""], [`37303:${"b".repeat(64)}:a-lantern`], {}, true]) {
       expect(paid(free).on, JSON.stringify(free)).toBe(false);
-      expect(paid(free).words).toBe("It doesn't say it costs anything to go in.");
+      expect(paid(free).words).toBe("It doesn't say that any of it is paid.");
     }
     // One listing among things that aren't, as a list or by itself, as an engine's world may say it.
     for (const sold of [[listing], ["paid", listing], listing]) expect(paid(sold).on, JSON.stringify(sold)).toBe(true);
@@ -70,7 +70,7 @@ describe("what a world offers, from its announcement", () => {
     expect(on(full)).toEqual([...OFFERS]);
     for (const o of worldOffers(full)) expect(o.words, o.id).not.toMatch(/doesn't say/);
     expect(words(full, "saves")).toBe("Your progress is kept for you here.");
-    expect(words(full, "paid")).toBe("It costs money to go in.");
+    expect(words(full, "paid")).toBe("Walking in is free. Part of this world is paid.");
     expect(words(full, "records")).toBe("It keeps scores, and marks what you achieve.");
   });
 

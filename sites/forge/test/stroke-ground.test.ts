@@ -3,8 +3,15 @@ import {expect,it,vi} from "vitest";
 import {Group,Scene} from "three";
 import {Blockout,groundMaterial} from "../src/blockout.js";
 import {studio,type Studio} from "../src/voxel/studio.js";
+import {paint} from "../src/leaf-pictures.js";
 import {adjustedStudio,chunksTouched,fieldReader,keyOf} from "../src/voxel/field.js";
 import {normalize,type Stroke} from "../src/voxel/recipe.js";
+
+// A page paints the pine's bark and needles once, for its one Blockout. These tests make many and never look at that
+// picture, which took nine tenths of each: they share one.
+let needles:ReturnType<typeof paint.needles>|undefined;
+const paintNeedles=paint.needles;
+paint.needles=()=>needles??=paintNeedles();
 
 const build=(state:Studio,terrain:(x:number,z:number)=>number)=>{
   const b=new Blockout(new Scene(),new Group(),groundMaterial());
@@ -37,6 +44,30 @@ it("keeps untouched roots cached and lifts trunks with their colliders across si
   height=4000;
   b.refreshStroke(["-1,0,-1"],8000);
   expect(snapshot(b)).toEqual(snapshot(build(state,terrain)));
+});
+
+it("takes the heights somebody read beforehand, asks for none of them again, and reads what is missing itself",()=>{
+  let height=4000,gap=false;
+  const terrain=vi.fn((x:number,z:number)=>gap&&x===375&&z===0?NaN:x<24000?height:3500);
+  const state:Studio={...studio(),plants:[{kind:"pine",x:0,z:0},{kind:"pine",x:-3000,z:3000},{kind:"pine",x:96000,z:0}],
+    marks:[{kind:"forest",radius:5000,points:[[0,0,4000]]}]};
+  const b=build(state,terrain), alone=build(state,terrain);
+  for(const [y,hole,left] of [[7100,false,0],[6200,true,0],[6400,false,3]] as const){
+    height=y; gap=hole;
+    const places=b.plantPlaces(["0,0,0"],8000), read=new Map<number,number>();
+    expect(places.length).toBeGreaterThan(10);
+    expect(places.some((v,i)=>i%2===0&&v>=24000)).toBe(false);
+    for(let i=left*2;i<places.length;i+=2)read.set(places[i]!*1048576+places[i+1]!,terrain(places[i]!,places[i+1]!));
+    terrain.mockClear();
+    b.refreshStroke(["0,0,0"],8000,read);
+    expect(terrain.mock.calls.filter(([x,z])=>read.has(x*1048576+z))).toEqual([]);
+    if(left)expect(terrain).toHaveBeenCalled();
+    // Against one that reads all of it itself. A fresh one may draw a tree at another level of detail.
+    alone.refreshStroke(["0,0,0"],8000);
+    expect(snapshot(b)).toEqual(snapshot(alone));
+  }
+  b.forgetPlants();
+  expect(b.plantPlaces(["0,0,0"],8000)).toEqual([]);
 });
 
 it("replays scatter on lost or restored root support and matches a fresh forest including its litter",()=>{

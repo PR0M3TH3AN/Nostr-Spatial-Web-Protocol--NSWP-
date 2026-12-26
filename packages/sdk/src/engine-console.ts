@@ -137,7 +137,7 @@ function sheetFor(controls: Controls): NonNullable<typeof sheetMade> {
       return;
     }
     if (!name.startsWith("show:") || !engineParts()?.presenting) return;
-    d.section = name.slice(5);
+    d.openOn(name.slice(5));
     setOpen(true);
     tellEngine({ type: "console", open: true });
   });
@@ -224,12 +224,14 @@ function sheetConsole(controls: Controls, presenting: boolean, input?: string): 
   const k = SHEET_IN_ENGINES.scale;
   if (typeof ask.open === "boolean") setOpen(ask.open);
   if (open && typeof ask.scroll === "number" && Number.isFinite(ask.scroll) && d.sheetLayout?.rowsAt) {
+    if (ask.scroll) controls.signal("menuUsed");
     const L = d.sheetLayout;
     d.rowsScroll = Math.max(0, Math.min(L.rowsContent - (L.rowsAt?.h ?? 0), d.rowsScroll + Math.max(-400, Math.min(400, ask.scroll))));
   }
   // Only for something on the menu as it was last handed over: a press is by id, and nothing else can be pressed.
   if (open && typeof ask.press === "string" && m.rows.some((r) => r.id === ask.press)) {
     const where = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every((n) => typeof n === "number") ? { x: (ask.at[0] as number) / k, y: (ask.at[1] as number) / k } : undefined;
+    controls.signal("menuUsed");
     const said = pressMenu(controls, d, ask.press, { ...(where ? { at: where } : {}), measure: m.measure, section: () => d.section, setSection: (id) => { d.section = id; d.rowsScroll = 0; } });
     if (said === "close") setOpen(false);
   }
@@ -294,8 +296,7 @@ export function armTiles(input?: string): string {
       // Pressed again on what is open: put away. Else open there.
       if (open && (ask.press === "open" ? !onWorldTab(m) : onWorldTab(m))) setOpen(false);
       else {
-        m.d.section = section;
-        m.d.rowsScroll = 0;
+        m.d.openOn(section);
         if (open) m.d.again();
         else setOpen(true);
       }

@@ -10,7 +10,7 @@
  */
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
-import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
+import { createPerformanceMonitor, type CommentToolWorld, type PerformanceMonitor } from "nswp-sdk/three";
 import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, SAID_MORE, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
@@ -23,7 +23,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
+import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldPublish, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor, pauseForStars, starsHeld, warmedInPieces, type Selling, stepAlong } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -154,6 +154,20 @@ export interface WorldKit {
    * `walls: true`.
    */
   glowWalls(options: Omit<GlowWallsOptions, "motion">): GlowWalls;
+  /**
+   * Between two pieces of a heavy `build`: the stars of an arrival get a frame, where someone waits behind them in a
+   * headset (`pauseForStars`). Settled at once anywhere else. A `build` that awaits it is `async`.
+   */
+  pause(): Promise<void>;
+  /**
+   * Fulfilled once everything round the world stands (its doors, the menu, the hands), before its first frame. A world that
+   * loads something by itself waits for it before it touches any of those: the start may pause for the stars in between.
+   * Never await it inside `build`: it comes after `build` has returned, so the world would wait for ever. Hang what is to
+   * follow on it (`void kit.stands.then(…)`).
+   */
+  readonly stands: Promise<void>;
+  /** What the world is drawn with, there before its first frame: for making its own programs ahead of it. */
+  readonly drawnWith?: { renderer: THREE.WebGLRenderer; camera: THREE.Camera };
   /** Leave a note for tests: it shows up in `__nswpTest.state`. */
   note(key: string, value: unknown): void;
   /**
@@ -311,8 +325,14 @@ export interface WorldConfig {
   manualMusic?: boolean;
   /** Disable public and private room presence, including joins carried through doors. */
   roomPresence?: boolean;
-  /** False for a world with comments of its own: no "Comment to an agent" from the kit (comment-tool.ts). */
-  comments?: false;
+  /** False for a world with comments of its own: no "Comment to an agent" from the kit (comment-tool.ts).
+   * Otherwise what the kit's card is told of this site. */
+  comments?: false | CommentToolWorld;
+  /**
+   * Whether leaving the page now would cost the visitor something they made. Left out: while a round is played
+   * (`setPlaying`). For a place that is worked in, not played: then `playing` only holds the keys.
+   */
+  leavingCosts?(): boolean;
   /**
    * What this place sounds like as a room: `acoustics` from its world.json, such as
    * `{ "reverb": { "decay": 4.5, "wet": 0.35 } }` for a stone hall (core `cleanAcoustics`). Its cues, its music and the
@@ -428,7 +448,7 @@ export interface WorldConfig {
    * "main" for the main place. Only told: it can't hold them back.
    */
   onLeave?(to: string): void;
-  build(kit: WorldKit): WorldHandle | void;
+  build(kit: WorldKit): WorldHandle | void | Promise<WorldHandle | void>;
 }
 
 type TestHooks = {
@@ -814,6 +834,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // What this world says of the things every place has and only it can run (the description's `state`). Each is
   // filled in further down, as the part that runs it starts: asked before then, it isn't so.
   const facts: { room?: () => MenuState["room"]; named?: () => boolean; guest?: () => boolean; signIn?: () => MenuState["signIn"]; holding?: () => string; items?: ItemsRule; hum?: () => boolean; echo?: () => boolean } = {};
+  // While someone waits in a headset the start is built in pieces, with a frame of the stars between (`pauseForStars`).
+  // A press in their client's menu can then come in between: it is kept until all it leads to stands.
+  let allStand = false;
+  let stands = () => {};
+  const allThere = new Promise<void>((resolve) => (stands = () => ((allStand = true), resolve())));
+  /** Every part is made (`WorldKit.stands`): the world's programs are still to come. */
+  let partsThere = () => {};
+  const partsStand = new Promise<void>((resolve) => (partsThere = resolve));
+  // And no key or press reaches the page while the stars are held: it would find a door before the visitor has seen the
+  // world. Without the stars every press goes through, and the start has no pause one could come in. (They may come after this line.)
+  const presses = ["pointerdown", "pointermove", "pointerup", "click", "dblclick", "contextmenu", "wheel", "touchstart", "touchmove", "touchend", "keydown", "keyup"];
+  const notYet = (e: Event) => {
+    if (starsHeld()) return e.stopImmediatePropagation();
+    if (allStand) for (const type of presses) removeEventListener(type, notYet, { capture: true });
+  };
+  for (const type of presses) addEventListener(type, notYet, { capture: true });
   // The visitor's own music, playing in the client's page above: this world's own steps back while it does. It may
   // be said before this world's sounds are made, so it is kept until they are.
   let musicAbove = false;
@@ -841,7 +877,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     // What this world says of itself in Help. How to move is the client's own to say there.
     help: () => cfg.purpose,
-    home: () => void goHome(),
+    home: () => void allThere.then(() => goHome()),
   });
   // One menu, never two (menu-keeper.ts): this world's own where nobody above has it; none, but for the chat's
   // pane, where its client has; and whichever it is asked again each time this world's own menu arrives, which is a
@@ -869,7 +905,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const desk = () => controls.moving() === "intense" || controls.moving() === "casual";
   /** The game's keys are in use: at a desk, while a round is played or a world here means something. */
   const keysInUse = () => desk() && (controls.view().playing || padMeanings(controls).meant().length > 0);
-  const kept = topPage ? keepOpen({ playing: () => controls.view().playing, keysInUse, atDesk: desk, say: (w) => controls.say(w) }) : null;
+  const kept = topPage ? keepOpen({ playing: () => cfg.leavingCosts ? cfg.leavingCosts() : controls.view().playing, keysInUse, atDesk: desk, say: (w) => controls.say(w) }) : null;
   if (kept) controls.onMoving(() => kept.check());
   // Under a client, the client's page asks before leaving and holds the keys; a press while this frame has the focus
   // reaches this page, so the refusing alone runs here, by the same rule (nswp-sdk/keep-open, `refuseShortcuts`).
@@ -894,7 +930,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let worldOpened = () => {};
   const opened = new Promise<void>((resolve) => (worldOpened = resolve));
   // Its sound files (cues, hum, music) are fetched once it is ready: not beside what it needs to be drawn.
-  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", manualMusic: cfg.manualMusic === true, theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}), fetchAfter: opened });
+  // Its room's echo is a tenth of a second's work on a slow device: worked out in pieces while the stars are up.
+  const echoAfter = cfg.acoustics !== undefined && starsHeld();
+  await pauseForStars();
+  const audio = THREE.AudioContext.getContext() as unknown as AudioContext;
+  await pauseForStars();
+  const sounds = createSounds({ context: audio, seed: cfg.title, kit: "/sounds/kit/", manualMusic: cfg.manualMusic === true, theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined && !echoAfter ? { acoustics: cfg.acoustics } : {}), fetchAfter: opened });
   // Where this world's client has the menu, the client's page makes the menu's own sounds, so they aren't made twice.
   const MENU_CUES: readonly string[] = ["press", "menuOpen", "menuClose", "notice"];
   let warning=false;
@@ -928,7 +969,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   }
 
   // ------------------------------------------------------------- the place
-  const environment = createEnvironment(accent, { ground: cfg.palette.ground, ...cfg.environment });
+  if (echoAfter) await sounds.setAcousticsInTurns(cfg.acoustics, pauseForStars);
+  await pauseForStars();
+  const environment = createEnvironment(accent, { ground: cfg.palette.ground, ...cfg.environment, horizonLater: true });
+  await environment.raiseHorizon(pauseForStars);
   scene.add(environment.group);
   const builder = new MeshBuilder();
   builder.tone = metalTone(cfg.palette.ground);
@@ -969,6 +1013,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         // somewhere else keeps a board of its own, and nothing posted there counts on the real one.
         worldUrl: location.origin,
         boards: cfg.boards,
+        publish: worldPublish(),
         hand: { pubkey: () => (signedInHere() ? worldSigner().pubkey : null), sign: (world, board, score, said) => worldSigner().score(world, board, score, said) },
         // People this visitor follows are listed first, where they have let this world see who that is.
         counted: () => (signedInHere() && worldSigner().more.includes("follows") ? (worldPeople().follows() ?? []) : []),
@@ -981,6 +1026,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         world: `${WORLD_KIND}:${sites.publisher}:${places[cfg.site]?.d ?? ""}`,
         worldUrl: location.origin,
         list: cfg.achievements,
+        publish: worldPublish(),
         hand: { pubkey: () => (signedInHere() ? worldSigner().pubkey : null), sign: (world, id, title) => worldSigner().achieve(world, id, title) },
         counted: () => (signedInHere() && worldSigner().more.includes("follows") ? (worldPeople().follows() ?? []) : []),
       })
@@ -1248,6 +1294,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       scene.add(halo);
       return halo;
     },
+    pause: pauseForStars,
+    stands: partsStand,
+    drawnWith: { renderer, camera },
     note(key, value) {
       state[key] = value;
     },
@@ -1292,7 +1341,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       followLater?.(h);
     },
   };
-  const handle = cfg.build(kit) ?? {};
+  await pauseForStars();
+  const building = cfg.build(kit);
+  const handle = (building instanceof Promise ? await building : building) ?? {};
+  await pauseForStars();
   {
     const built = builder.build(alloy());
     if (cfg.cutAcross === undefined) scene.add(built);
@@ -1358,6 +1410,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       })();
     }
   }
+  await pauseForStars();
   // A world that names no spot for its welcome sign has it hung at the first of a few, ahead of where a visitor
   // arrives, that covers no door's name and no other sign as they see it from there. Read whole, with what is next
   // to read beside it. Where every spot covers something, the one that covers least.
@@ -1546,6 +1599,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (line) controls.say(line);
   };
   const go = async (i: number, how: "chosen" | "walked" = "chosen", contact?: Contact) => {
+    if (!allStand) await allThere;
     if (i >= gates.length) return goHall(hallGates[i - gates.length], how, contact);
     const g = gates[i];
     if (!g || state.leaving) return;
@@ -1611,6 +1665,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // where it leads as Home's crossing does: its title and its address's host, so a title can't hide where it goes.
   const mainPlace = arrival.mainPlace();
   const goMain = async (how: "chosen" | "walked" = "chosen", contact?: Contact) => {
+    if (!allStand) await allThere;
     if (!mainPlace || state.leaving) return;
     state.leaving = true;
     state.left = how;
@@ -1634,6 +1689,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * whether it is a world at all. A link that didn't open lets them go on, as a door does, with nothing to step out of.
    */
   const goLink = async (url: string | undefined, title = "a link from the chat", naddr?: string, entryPoint?: string) => {
+    if (!allStand) await allThere;
     if (state.leaving) return;
     state.leaving = true;
     state.left = "chosen";
@@ -1723,7 +1779,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Its card (`crossing.ask`) is a client's Airlock's, never a world's: this page never asks with it. Its presses are
   // routed here all the same, for a client's page made from this one, and for the trial that stands in for one.
   const crossing = createCrossing({
-    ...(wormhole ? { style: "wormhole" as const, showControls: () => offered, animated: new URLSearchParams(location.search).get("crossing") === "animated" ? true : undefined } : {}),
+    ...(wormhole ? { style: "wormhole" as const, showControls: () => offered, animated: new URLSearchParams(location.search).get("crossing") === "static" ? false : undefined } : {}),
     scene, camera, accent, textColor: cfg.palette.text, motion: () => controls.theme.motion, keep: [rig, xrConsole.group], look: () => controls.theme, session: () => renderer.xr.getSession() });
   hooks.crossing = () => crossing.state;
   // Only where a trial stands in for a client (a local host, as `trialClients`): a live page carries no hook that draws
@@ -1774,20 +1830,33 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // A thing thrown goes where the ground lets it, and over a solid thing above its height, never through it.
   const canFlyThrough = (x: number, z: number, y: number) => groundAllows(x, z) && !solids.blocks(x, z, { y, pad: 0 });
   const headAt = new THREE.Vector3();
-  /** Move the visitor's head towards (x, z) in a straight line, stopping at the first place they may not stand. */
-  const moveTowards = (x: number, z: number) => {
-    doorWalk.reset();
+  /** A headset's step still looking for its way along an edge: asked again each frame until it lands. */
+  let landing: (() => void) | null = null;
+  /**
+   * A headset's step towards (x, z): there, or as near as the edge in the way brings them (the kit's `stepAlong`). Faded,
+   * for someone whose `fade` is on (casual's default): it is made while the view is dark. `landed` is called there.
+   */
+  const stepTowards = (x: number, z: number, landed?: () => void) => {
     camera.getWorldPosition(headAt);
-    const dx = x - headAt.x;
-    const dz = z - headAt.z;
-    const steps = Math.max(1, Math.ceil(hypot(dx, dz) / 0.1));
-    let reached = 0;
-    for (let i = 1; i <= steps; i++) {
-      if (!canStand(headAt.x + (dx * i) / steps, headAt.z + (dz * i) / steps)) break;
-      reached = i;
-    }
-    rig.position.x += (dx * reached) / steps;
-    rig.position.z += (dz * reached) / steps;
+    const where = stepAlong(headAt.x, headAt.z, x, z, canStand);
+    const [rigX, rigZ] = [rig.position.x, rig.position.z];
+    const land = ([toX, toZ]: [number, number]) => {
+      doorWalk.reset();
+      camera.getWorldPosition(headAt);
+      rig.position.x += toX - headAt.x;
+      rig.position.z += toZ - headAt.z;
+      landed?.();
+    };
+    landing = () => {
+      // Moved since by something else (a stick, a turn, a door): that counts, and this step is over.
+      if (rig.position.x !== rigX || rig.position.z !== rigZ) return void (landing = null);
+      const at = where();
+      if (!at) return;
+      landing = null;
+      if (input) input.jump(() => land(at));
+      else land(at);
+    };
+    landing();
   };
   // Stepping: point at the floor and select (click, tap, trigger or pinch) to
   // stand there. A jump, not a slide, which keeps it comfortable in a headset,
@@ -1904,10 +1973,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // always a walk, on a phone as at a desk, with motion on or off: the same walk the keys make.
     if (renderer.xr.isPresenting) {
       if (!pace.take(hypot(spot.x - headAt.x, spot.z - headAt.z))) return;
-      // Faded, for someone whose `fade` is on (casual's default): the step is made while the view is dark.
-      const { x, z } = spot;
-      if (input) input.jump(() => moveTowards(x, z));
-      else moveTowards(x, z);
+      stepTowards(spot.x, spot.z);
     } else stroll.tap(floorHit.x, floorHit.z); // where they pressed: standing, a walk there; walking, the path goes on from its end
     state.steps = ((state.steps as number | undefined) ?? 0) + 1;
   };
@@ -2045,12 +2111,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const z = meantThingAt.z + (headAt.z - meantThingAt.z) * back;
     if (renderer.xr.isPresenting) {
       if (!pace.take(far - MEAN_REACH * 0.9)) return false;
-      const there = () => {
-        moveTowards(x, z);
+      stepTowards(x, z, () => {
         if (farFromThing(m.thing) <= MEAN_REACH + 0.25) controls.meanOn(m.meaning, m.thing);
-      };
-      if (input) input.jump(there);
-      else there();
+      });
       state.steps = ((state.steps as number | undefined) ?? 0) + 1;
       return true;
     }
@@ -2178,10 +2241,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // Made further down: asked for as they are used.
     get console() { return xrConsole; },
     get panels() { return panels ?? undefined; },
-    typing: () => typingOnWrist(),
     // A conversation's lines are found as a menu's rows are.
     own: openTalks,
     tick: (hand) => input?.pulse(hand, ...MENU_AIM.tick),
+    pressed: (hand) => input?.pulse(hand, ...MENU_AIM.pressed),
   });
   const triggerDown = [false, false];
   const handSide: (XRHandedness | "")[] = ["", ""];
@@ -2217,8 +2280,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const thingFor = lookedFor(meantAt, 0);
   const personFor = lookedFor(() => presence.personAt(raycaster), 1);
   const controllerLines: THREE.Line[] = [];
-  const typingOnWrist = () => renderer.xr.isPresenting && paletteOpen() && !!panels?.keyboard.open &&
-    !panels.keyboard.isLive && !panels.library.showing && crossing.state === "none";
   const guides: (THREE.Line | undefined)[] = [];
   const end = new THREE.Vector3();
   const pointAtPalette = (hand: number) => {
@@ -2227,9 +2288,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (guide) guide.visible = false;
     const sheet = xrConsole.guideSheet?.(hand);
     if (!sheet) return;
-    const typing = typingOnWrist();
-    if (!paletteRay(raycaster.ray, typing ? panels!.keyboard.group.children[0] : sheet.surface, end, tracking,
-        typing ? null : sheet.layout)) return;
+    if (!paletteRay(raycaster.ray, sheet.surface, end, tracking, sheet.layout)) return;
     if (!guide) {
       guide = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
@@ -2306,6 +2365,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       triggerDown[i] = true;
       aimDoorFrom(c);
       crossing.dragStart(i, raycaster);
+      // A key of the keyboard is typed as the trigger goes down, and that press is nobody else's (`MenuAim.down`).
+      if (menus.down(raycaster, i)) {
+        capture = "ui";
+        toolHeld[i] = false;
+        return;
+      }
       // The surface under the initial press owns the gesture through release.
       capture = undefined;
       if (handle.xrEditor?.() && crossing.state === "none") {
@@ -2320,7 +2385,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           sliderDrag = { slot: i, pose, start: pose.getWorldPosition(new THREE.Vector3()), grab, last: -1, next: 0 };
           slide();
         } else if (hit || panels?.pick(raycaster)) capture = "ui";
-        else if (toolActive() || paletteOpen()) capture = "tool";
+        // Not while words are being typed: a trigger beside the keys paints and digs nothing behind them.
+        else if (!panels?.keyboard.open && (toolActive() || paletteOpen())) capture = "tool";
       }
       toolHeld[i] = capture === "tool";
     });
@@ -2328,6 +2394,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       triggerDown[i] = false;
       toolHeld[i] = false;
       crossing.dragEnd(i);
+      menus.drop(i);
       if (sliderDrag?.slot === i) slide(true);
     });
     c.addEventListener("select", () => {
@@ -2336,6 +2403,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (crossing.dragEnd(i)) return;
       state.lastSelect = i;
       const doorHit = aimDoorFrom(c); // leaves the ray where this hand points
+      if (menus.up(raycaster, i)) return;
       // What is lit is what is pressed: the same pick (`createMenuAim`), the button just beside the ray included. A
       // client's Airlock card in the chamber is in front of everything, then the keyboard, the menu and the panels.
       const on = menus.pick(raycaster);
@@ -2344,7 +2412,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         return;
       }
       if (capture === "tool" || capture === "slider") return;
-      if (!on && typingOnWrist()) return;
       const button = on?.of === "menu" ? on.id : null;
       const onPanel = on?.of === "panel" ? on.id : null;
       if (!button && !onPanel && (capture === "ui" || toolActive() || paletteOpen())) return;
@@ -2499,6 +2566,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
 
   // ------------------------------------------------------------- the room
+  await pauseForStars();
   // Other visitors appear only after someone presses Join (spec §9.4).
   let refreshRoom = () => {};
   let itemControls: ItemControls | null = null;
@@ -2520,11 +2588,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   /** A hold tried by a trial in place of the kit's, or null (`hooks.heldHold`). */
   let trialHold: ViewHold | null = null;
   // Paid things others hold or wear (paid-shown.ts): drawn on them only beside a proof that checks out, against the
-  // services' lists of cancelled receipts. Closed while the kit's SELLING_OPEN is false, as all selling is: then every
-  // thing is drawn as it always was. A trial on this machine may open it against a sandbox (`__nswpTrial.selling`).
+  // services' lists of cancelled receipts, whether or not this world sells anything itself. A trial on this machine may
+  // hand in the services believed and their lists (`__nswpTrial.selling`).
   const trialSelling = isLocalHost(location.hostname) ? window.__nswpTrial?.selling : undefined;
-  const cancelledLists = SELLING_OPEN || trialSelling ? createCancelled({ ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}), ...(trialSelling?.cancelled ? { source: trialSelling.cancelled } : {}) }) : undefined;
-  const paidShown = cancelledLists ? createPaidShown({ note: (thing) => items.note(thing), cancelled: cancelledLists, open: true, ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}) }) : undefined;
+  const cancelledLists = createCancelled({ ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}), ...(trialSelling?.cancelled ? { source: trialSelling.cancelled } : {}) });
+  const paidShown = createPaidShown({ note: (thing) => items.note(thing), cancelled: cancelledLists, ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}) });
   // ---- Sitting on the world's seats (docs/plans/seats.md, part 3). A press on a seat walks them to its front, from its
   // sitting side, then the view fades and they are on it, facing out; seated, the view is lower at a desk and on a phone
   // (a headset's is their own), and everyone is told they are seated. "Stand up", or any walk, stands them in front of
@@ -2647,12 +2715,16 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.talks = () => [...talks].map((t) => ({ ...t.describe(), speaking: typeof talkFaces.get(t)?.isSpeaking === "boolean" ? talkFaces.get(t)!.isSpeaking! : null }));
   hooks.talkLine = (i, line) => [...talks][i]?.whereIs(line) ?? null;
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
-  const presence = (presenceNow = createPresence({ ...(paidShown ? { paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought } : {}), scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
+  /** Things for sale, to this visitor: made below, once their Bag is. */
+  let selling: Selling | null = null;
+  const presence = (presenceNow = createPresence({ paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
     for (const fn of [...landedFns]) fn(l);
     if(cfg.localImpact && l.on==="world" && l.object && l.how==="flown" && l.by===(meNow()??"") && activeRule()!=="none")
       cfg.localImpact(l.object,new THREE.Vector3(...l.at));
   } }));
   presence.setTransit(wormhole && !!context);
+  // Names a listener may be told to expect (speech.ts).
+  if (panels) panels.keyboard.voice.names = [cfg.title, "BitPortal"];
   // What the world asked to be told while it was built (`kit.heard`), now that there is a presence to tell it.
   for (const h of heardLater.splice(0)) if (!h.gone) h.stop = presence.heard(h.name, h.fn);
   // A trial's: say a value, and keep what is heard of a name to read back.
@@ -2698,6 +2770,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (nearest.distanceTo(at) <= 1.5) ripplePortal(w, at);
     }
   });
+  await pauseForStars();
   // What someone has done here goes on their card, where this world keeps score or marks anything.
   const about = scores || achievements ? worldPersonLines({ scores, achievements }) : null;
   about?.onChange(() => refreshRoom());
@@ -2811,6 +2884,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Their bag, and the one thing in their hand (protocol/17-items.md). It is looked through here, and changed
   // at their home. In a world that draws nothing carried, it says so.
   // For a client that draws the menu: what is in hand, the rule here for what is carried, and who is in the room.
+  await pauseForStars();
   facts.items = activeRule();
   facts.holding = () => presence.holding ?? "";
   facts.room = () => {
@@ -2830,28 +2904,25 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const adding = worldBagAdd(controls, { presenting: () => renderer.xr.isPresenting, mayAdd: () => !above.has });
   const bag: ReturnType<typeof createBag> = trialHas
     ? { items: () => [...trialHas], looking: () => null, load: async () => [...trialHas], canChange: () => false, canAdd: () => false, add: refuse, remove: refuse, start: refuse, tints: (i) => ({ ...trialTints.get(i) }), setTints: (i, t) => void trialTints.set(i, { ...t }), onChange: () => () => {} }
-    : createBag({ me: visitor, addOne: adding.addOne, mayAdd: adding.mayAdd });
+    : createBag({ me: visitor, publish: worldPublish(), addOne: adding.addOne, mayAdd: adding.mayAdd });
   // What a thing for sale is to this visitor, and buying it, through their own sign-in address (selling.ts). A trial on
   // this machine may hand in a stand-in and the selling service it believes (`__nswpTrial.selling`), nothing else.
-  // Closed while the kit's SELLING_OPEN is false: then this world sells nothing, and every thing is as it always was.
-  const selling =
-    SELLING_OPEN || trialSelling
-      ? createSelling({
-          note: (thing) => items.note(thing),
-          signer: () => trialSelling?.signer ?? (signedInHere() ? worldSigner() : null),
-          me: visitor,
-          open: true,
-          ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}),
-        })
-      : undefined;
+  // While the kit's SELLING_OPEN is false this world sells nothing, and one for sale is held and worn only by who has it.
+  selling = createSelling({
+    note: (thing) => items.note(thing),
+    signer: () => trialSelling?.signer ?? (signedInHere() ? worldSigner() : null),
+    me: visitor,
+    open: SELLING_OPEN || !!trialSelling,
+    ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}),
+  });
   // A proof that comes with a receipt, and showing what they bought turned on or off: said to the room again.
-  selling?.onChange(() => presence.retellPaid());
+  selling.onChange(() => presence.retellPaid());
   onBoughtChange(() => presence.retellPaid());
   let stowing = false;
   const bagging = addBagControls(controls, {
     bag,
     items,
-    ...(selling ? { selling } : {}),
+    selling,
     me: visitor,
     rule: activeRule,
     itemLists,
@@ -3059,8 +3130,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
 
   // ------------------------------------------------------------- for tests
   hooks.teleport = (x, z) => {
-    // A walk under way ends: it would carry them off from where they were put.
+    // A walk or a step under way ends: it would carry them off from where they were put.
     stroll.stop();
+    landing = null;
     rig.position.x = x - camera.position.x;
     rig.position.z = z - camera.position.z;
   };
@@ -3199,6 +3271,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // left a headset session to get here, the one thing asked of them is whether to go back into one, and the doors
   // wait for that, so they are seen to open.
   // The same goes for someone whose headset session a refresh ended: the way back in is offered first, and alone.
+  stands();
   const backToHeadset = !!context?.immersive || !!stood?.headset;
   let offered = backToHeadset;
   if (context) {
@@ -3237,7 +3310,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     hud,
     onState: (x) => (state.xr = x),
     onFaced: (degrees) => void (facedBy = degrees),
-    ...(cfg.comments === false ? { comments: false as const } : {}),
+    ...(cfg.comments === undefined ? {} : { comments: cfg.comments }),
     ...(backToHeadset ? { arrived: { title: cfg.title } } : {}),
     onOffer: (showing) => {
       offered = showing;
@@ -3309,7 +3382,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Every program the world's first frame draws, made now rather than inside that frame (kit warm.ts): where the browser
   // compiles on its own threads the page keeps running meanwhile. On BitPortal's Cyberspace arrival that first frame
   // spent 260 to 420 ms compiling (2026-12-15).
+  partsThere();
   await warmPrograms(renderer, scene, camera);
+  hooks.state.warmed = warmedInPieces();
   crossing.warm(renderer);
   renderer.xr.addEventListener("sessionstart", () => doorWalk.reset());
   renderer.xr.addEventListener("sessionend", () => doorWalk.reset());
@@ -3329,10 +3404,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     guard("hands and the menu button", () => input!.update(dt));
     guard("panels", () => {
       panels!.update(t, dt);
-      // The keyboard and the library's board come up where the console is: it steps aside for them, and comes back
-      // when they have gone, on the same tab and with the chat panel beside it where that was up: what was typed was
-      // most often for it.
-      const busy = (panels!.keyboard.open && !typingOnWrist()) || panels!.library.showing;
+      // A field of the menu's own is written in on the menu, with the keys under it. A keyboard for anything else and the
+      // library's board come up where the console is: it steps aside for them, and comes back when they have gone, on
+      // the same tab and with the chat panel beside it where that was up.
+      const busy = (panels!.keyboard.open && !panels!.keyboard.inMenu) || panels!.library.showing;
       if (busy && !wasBusy) {
         steppedAside = xrConsole.open;
         xrConsole.setOpen(false);
@@ -3434,7 +3509,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     reticle.visible = false;
     if (sliderDrag) guard("wrist slider", slide);
     const editing = renderer.xr.isPresenting && !!handle.xrEditor?.() && crossing.state === "none" &&
-        (!panels?.keyboard.open || typingOnWrist()) && !panels?.library.showing;
+        !panels?.keyboard.open && !panels?.library.showing;
     const editorPointers = editing && (!xrConsole.open || paletteOpen());
     const guiding = editing && xrConsole.open;
     for (const [i, guide] of guides.entries()) if (guide && (!guiding || !controllers[i]?.visible)) guide.visible = false;
@@ -3608,6 +3683,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       }
     });
     guard("a meaning walked to", () => {
+      // A step that looks for its way over more than one frame. Out of the headset, seated or leaving since, it isn't made.
+      if (landing && renderer.xr.isPresenting && !sitting.place && !state.leaving) landing();
+      else landing = null;
       // Clicked on out of reach, walked to: meant once they have stopped there, and put aside if they didn't get there.
       if (!meaningAfterWalk || stroll.going) return;
       const m = meaningAfterWalk;
@@ -3617,10 +3695,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     guard("the menu", () => {
       xrConsole.update(dt, camera, renderer.xr.isPresenting);
       lookBeside?.update(dt, xrConsole, camera, rig.position.y);
-      // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
-      const dock = typingOnWrist() ? xrConsole.workspaceSurface : null;
-      panels!.keyboard.dock?.(dock ?? null);
-      if (panels!.keyboard.open && !dock) xrConsole.group.visible = false;
+      // The console's own button sits where a keyboard of its own comes up, and shows through it: away while typing there.
+      if (panels!.keyboard.open && !panels!.keyboard.inMenu) xrConsole.group.visible = false;
     });
     guard("what is pointed at", () => {
       const at = gates[aimed];

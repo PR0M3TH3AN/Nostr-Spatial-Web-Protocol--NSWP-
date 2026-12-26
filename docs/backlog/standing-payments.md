@@ -4,9 +4,13 @@
   its unreliable. That is pull payments. Like a credit card. Withing limits and needs approvals. But is this something that
   we could enable in our bitlogin wallet?" (NWC, Nostr Wallet Connect, lets an app ask a person's own wallet to pay.)
 - **Who:** BitUnlock (when a renewal is due) and BitLogin (the wallet, which decides and pays), together.
-- **State (2026-12-22):** approved as **a design and a trial with pretend sats only**: "yes have bitunlock and bitlogin work
-  together on this pull-payment option." The design is written; nothing is built. Real sats, other sellers and going live
-  are each a yes of their own.
+- **State (2026-12-24):** in the plan. The owner, today: "I also want to add pull payments as a feature of bitunlock with
+  bitlogin wallet to the plan." The trial with pretend sats is being built: BitUnlock starts with the messages between the
+  two halves, BitLogin joins after its Wallet view. The seller's settings exist, switched off and only in the test area.
+  Real sats, new tables in the live database, a share on renewals and other sellers are each a yes of their own.
+- **2026-12-25:** the owner asked for it in Satisfied too: "for bitlogin we should make that pull payment option a real thing."
+  See [satisfied-bitlogin-wallet](satisfied-bitlogin-wallet.md). Its first use is there, where the person has just pressed the
+  button; renewals follow.
 - **Builds on:** [recurring-subscriptions](recurring-subscriptions.md), which holds what exists today.
 
 ## The owner's rules

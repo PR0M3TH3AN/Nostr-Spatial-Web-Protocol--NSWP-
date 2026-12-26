@@ -281,3 +281,20 @@ it("says quietly on which version a comment was made", () => {
   expect(versionWords(c, v3)).toBe("Made on an earlier version");
   expect(versionWords({ root: v3 }, v1, all)).toBe("Made on another version");
 });
+
+it("counts a drawing as unsaved from its first line here until it is saved or taken back, not one it only finds", () => {
+  const { store } = memory(), book = new Notebook(store, "forge:", v1, world);
+  expect(book.touched).toBe(false);
+  book.append(pin, view, "Amber");
+  expect(book.touched).toBe(true);
+  // The page is opened again: the drawing is still here, and leaving it alone costs nothing.
+  const again = new Notebook(store, "forge:", v1, world);
+  expect([!!again.draft, again.touched]).toEqual([true, false]);
+  again.append(pin, view, "Amber");
+  expect(again.touched).toBe(true);
+  again.save("A door here");
+  expect(again.touched).toBe(false);
+  again.append(pin, view, "Amber");
+  again.undo();
+  expect([again.draft, again.touched]).toEqual([null, false]);
+});

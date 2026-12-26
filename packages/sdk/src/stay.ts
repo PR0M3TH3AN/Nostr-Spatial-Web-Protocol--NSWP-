@@ -22,12 +22,13 @@
  * first and alone.
  *
  * Coming back from their own room is the other time they are put back where they stood: the menu's BitAgents row
- * (ui/agents-row.ts) marks this tab before it leaves (`markComingBack`), and the arrival that brings them back finds
+ * (ui/agents-row.ts), "Who you are" and "Change how you look" (ui/identity.ts) mark this tab before they leave (`markComingBack`), and the arrival that brings them back finds
  * the mark (`cameBack`). The page puts them back even though they arrived: `context && !stay.cameBack ? null :
  * stay.before`. The mark is the world's own, in this tab, and lasts `STAY_BACK_SEC`: a link can't write it.
  */
 
 import { reloadedFromAround } from "./reloaded.js";
+import type { StayedWhy } from "./why-stayed.js";
 
 export interface Stood {
   x: number;
@@ -79,6 +80,36 @@ export function markComingBack(o: { name?: string; storage?: Kept | null; now?: 
     storage?.setItem(`nswp:stood-back:${o.name ?? pathNow()}`, String((o.now ?? (() => Math.floor(Date.now() / 1000)))()));
   } catch {
     /* they arrive at the entrance */
+  }
+}
+
+/** How long before the page goes its mark is made, at most: the way back's door is looked up, and the crossing shown. */
+const JUST_MARKED_SEC = 20;
+
+/**
+ * Whether the visitor is leaving for their own room just now, to come back here (`markComingBack`): for a page that keeps
+ * more than where they stood, asked as it goes (`pagehide`). False when they leave any other way.
+ */
+export function goingToComeBack(o: { name?: string; storage?: Kept | null; now?: () => number } = {}): boolean {
+  const storage = o.storage === undefined ? sessionOrNull() : o.storage;
+  try {
+    const marked = Number(storage?.getItem(`nswp:stood-back:${o.name ?? pathNow()}`) ?? NaN);
+    return Math.abs((o.now ?? (() => Math.floor(Date.now() / 1000)))() - marked) <= JUST_MARKED_SEC;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * They stayed after all: the mark goes, so arriving here some other way later is an arrival. Not where the page they
+ * leave for only hasn't answered yet: it may still come. The kit's own.
+ */
+export function stayedAfterAll(why: StayedWhy): void {
+  if (why === "unanswered") return;
+  try {
+    sessionOrNull()?.removeItem(`nswp:stood-back:${pathNow()}`);
+  } catch {
+    /* it runs out by itself */
   }
 }
 

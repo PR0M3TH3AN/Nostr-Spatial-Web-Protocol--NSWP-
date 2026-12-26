@@ -12,6 +12,7 @@ import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
 import { BasinCache } from "./basins.js";
 import { BrushCache, fieldReader, parseKey, previewBasin, sculptedBasin } from "./field.js";
+import { KeptHeights } from "./kept-heights.js";
 import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
 import { shoreGround, type ShoreGround } from "./shore-ground.js";
@@ -20,11 +21,17 @@ import type { Recipe,Stroke } from "./recipe.js";
 
 export type PaintInput={positions:Float32Array;normals:Float32Array};
 export interface MeshJob {
+  /** Only this: give back what is kept of older strokes. No answer comes. */
+  forget?: true;
+  /** Nobody sculpts where this comes from: nothing is kept of older strokes. */
+  visit?: true;
   prepare?: StrokeRequest;
   tip?: Stroke;
   repaint?:Record<string,PaintInput>;
   /** The columns of the shore to read the exact ground of, for each key. */
   shores?: Record<string,number[]>;
+  /** Places to read the exact ground at, for each key: x and z in turn, in mm. */
+  places?: Record<string,number[]>;
   job: number;
   recipe?: Recipe;
   revision?: number;
@@ -43,6 +50,8 @@ export interface MeshAnswer {
   mesh: Levels & { bounds: number[]; positions: Float32Array; normals: Float32Array; wear: Uint8Array; paint:Uint8Array; worn: boolean; fullCount: number; } | null;
   prepared?: PreparedStroke;
   shore?: ShoreGround;
+  /** The ground's height at each of the places asked for; NaN where there is none. */
+  heights?: Float64Array;
   flow?:number[];
   weights?:Uint8Array;
   hillHit?: boolean;
@@ -55,7 +64,15 @@ export interface MeshAnswer {
   error?: string;
 }
 
-const fields = new BrushCache();
+const fields = new BrushCache(), surfaces = new KeptHeights();
+// Five minutes without a change to the ground, and the memory goes back.
+const REST = 300000;
+let rest: ReturnType<typeof setTimeout> | undefined;
+const forget = () => { fields.forget(); surfaces.forget(); };
+const later = () => { clearTimeout(rest); rest = setTimeout(forget, REST); };
+const heights = () => { later(); return surfaces; };
+/** As the last message said it: ground asked for while editing may be read only once they explore. */
+let visit = false;
 const beds = new BasinCache();
 
 type Field = ReturnType<BrushCache["prepare"]>;
@@ -64,13 +81,22 @@ type Field = ReturnType<BrushCache["prepare"]>;
 // exact chunks from the same immutable recipe.
 function deferredField(recipe:Recipe):Field {
   let read:Field|undefined;
-  return c=>(read??=fields.prepare(recipe))(c);
+  return c=>{
+    if(!read){
+      read=fields.prepare(recipe,!visit);
+      later();
+    }
+    return read(c);
+  };
 }
 type Resident = { revision:number; recipe:Recipe; field:Field; top?:(x:number,z:number)=>number };
 let resident:Resident|undefined;
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
 
 scope.onmessage = async (e) => {
+  if (e.data.forget) { clearTimeout(rest); forget(); return; }
+  visit = !!e.data.visit;
+  if (visit) surfaces.forget();
   const { job, revision, keys, digest } = e.data;
   // A worker's message port is FIFO. Capture the revision before the first
   // await so a late simplification cannot swap in a newer recipe.
@@ -105,13 +131,18 @@ scope.onmessage = async (e) => {
   }
   for (const key of keys) {
     try {
-      const shore=e.data.shores?.[key];
-      if(shore){
+      const shore=e.data.shores?.[key], places=e.data.places?.[key];
+      if(shore || places){
         const start=performance.now();
         sculptedBasin(recipe,beds);
         const top=resident?.top ?? fieldReader(recipe).top;
         if(resident)resident.top=top;
-        const read=shoreGround(recipe,top,shore);
+        if(places){
+          const heights=Float64Array.from({length:places.length/2},(_,i)=>top(places[i*2]!,places[i*2+1]!));
+          scope.postMessage({job,key,heights,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,[heights.buffer]);
+          continue;
+        }
+        const read=shoreGround(recipe,top,shore!);
         scope.postMessage({job,key,shore:read,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,
           [read.columns.buffer as ArrayBuffer,read.tops.buffer as ArrayBuffer,read.hollow.buffer as ArrayBuffer]);
         continue;
@@ -150,7 +181,7 @@ async function make(job: number, recipe: Recipe, key: string, field: Field, dige
     // Coarse profiles use the same signed brush operations. Caves stay exact.
     const f = tile?.surface ? undefined : cellMm===recipe.grid.cellMm ? field(chunk) : tile?.volume ? volumeField(recipe,tile,tile.cy) : undefined;
     const t1 = performance.now();
-    const m = !f && tile ? hillGrid(recipe,tile) : !digest && f?.crosses ? meshChunk(f, cellMm,true,tile?.volume ? recipe.boundsMm : undefined) : null;
+    const m = !f && tile ? hillGrid(recipe,tile,visit ? undefined : heights()) : !digest && f?.crosses ? meshChunk(f, cellMm,true,tile?.volume ? recipe.boundsMm : undefined) : null;
 
     let mesh: MeshAnswer["mesh"] = null;
     const transfer: Transferable[] = [];
