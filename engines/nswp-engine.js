@@ -19543,7 +19543,7 @@ ${e.o.says}`;
     let asking = null;
     let stands = null;
     const open3 = /* @__PURE__ */ new Set();
-    let askedInPut = false;
+    let saidNo = false;
     let toldInVr = false;
     const wordsInVr = () => allowOwnFilesWords(line3.site().name, line3.site().saves);
     const canAsk = () => !pageInVr() || windowsShownInVr();
@@ -19584,7 +19584,6 @@ ${e.o.says}`;
       if (!page) return Promise.resolve(refused("no-window"));
       asking = new Promise((done2) => {
         const nobody = () => {
-          askedInPut = false;
           end(refused("unanswered"));
           lookForYes();
         };
@@ -19628,10 +19627,7 @@ ${e.o.says}`;
       let yes = null;
       if (v2.ask === true && !line3.allowed()) {
         if (!canAsk()) yes = ask(true);
-        else if (!askedInPut || asking) {
-          askedInPut = true;
-          yes = ask();
-        }
+        else if (!saidNo || asking) yes = ask();
       }
       if (yes) {
         const said3 = await yes;
@@ -19690,7 +19686,7 @@ ${e.o.says}`;
       if (looks.length && (line3.allowed() || !now)) stopLooking();
       if (line3.allowed()) open3.clear();
       if (now === whose) return;
-      if (whose && now) askedInPut = false;
+      if (whose && now) saidNo = false;
       open3.clear();
       whose = now;
       named2.clear();
@@ -19732,15 +19728,12 @@ ${e.o.says}`;
         if (reply.t === "refused" && open3.has(reply.id)) {
           if (reply.why === "open" || reply.why === "slow") {
             open3.delete(reply.id);
-            if (stands?.id === reply.id) {
-              askedInPut = false;
-              stands.end(noFrom(reply));
-            }
+            if (stands?.id === reply.id) stands.end(noFrom(reply));
             return false;
           }
           open3.clear();
           if (reply.why === "declined") {
-            askedInPut = true;
+            saidNo = true;
             stands?.end(refused("not-allowed"));
           } else stands?.nobody();
           return false;
