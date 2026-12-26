@@ -13,7 +13,7 @@
  * to go back to, there is nobody to ask.
  */
 import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type MenuState, type NostrEvent, type SignerMore } from "@nswp/core";
-import { askClientForSignIn, onClientScreen } from "../client-frame.js";
+import { askClientForSignIn, onClientScreen, onClientSignIn } from "../client-frame.js";
 import { arrival, namedHere, portal, signerRetry, type GoOptions, type StayedWhy } from "../index.js";
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
 import { createPeople, type People } from "../people.js";
@@ -22,7 +22,7 @@ import { publishWithRoom } from "../relay-room.js";
 import { createSaves, OTHER_SAVES, type Saves } from "../saves.js";
 import { createWorldSigner, type WorldSigner } from "../signer.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
-import { carryOutWish, forgetWish, justCarriedOut, offerSignIn } from "./sign-in-here.js";
+import { carryOutWish, forgetWish, forgetWishSoon, justCarriedOut, offerSignIn } from "./sign-in-here.js";
 import { outOfVr, whenScreenGone, windowsShownInVr } from "./vr-aside.js";
 
 /**
@@ -637,6 +637,8 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
     was = signer.state;
     controls.signal("signer");
   });
+  // The panel their client draws says itself when it goes, and whether they said yes in it.
+  onClientSignIn((open, _failed, allowed) => void (!open && !allowed && forgetWishSoon(controls)));
   onHereAs(() => controls.signal("signer"));
   onPassWait((began) => {
     const words = began ? waitWordsNow() : "";
