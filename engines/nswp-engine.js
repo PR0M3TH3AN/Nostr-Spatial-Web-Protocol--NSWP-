@@ -10543,6 +10543,10 @@ ${roomName}`)));
       row.mark = raw.mark;
     if (raw.faint === true)
       row.faint = true;
+    if (kind === "line" && raw.progress === null)
+      row.progress = null;
+    else if (kind === "line" && typeof raw.progress === "number" && Number.isFinite(raw.progress))
+      row.progress = Math.floor(Math.min(1, Math.max(0, raw.progress)) * 100 + 1e-9) / 100;
     if (raw.bar === true && kind !== "line" && kind !== "field" && kind !== "file")
       row.bar = true;
     if (raw.picture !== void 0 && o.picture?.(raw.picture))
@@ -14081,6 +14085,20 @@ postMessage({ t: "started" });
     };
   }
 
+  // packages/sdk/src/ui/how-far.ts
+  var FAR_STEP_MS = 600;
+  var FAR_STEPS = 8;
+  var FAR_WIDE = 0.3;
+  function cleanProgress(at) {
+    return typeof at === "number" && Number.isFinite(at) ? Math.floor(Math.min(1, Math.max(0, at)) * 100 + 1e-9) / 100 : null;
+  }
+  function litProgress(progress, motion, now = Date.now()) {
+    if (progress !== null) return { from: 0, to: progress, strength: 1 };
+    if (!motion) return { from: 0, to: 1, strength: 0.5 };
+    const from = Math.floor(now / FAR_STEP_MS) % FAR_STEPS / (FAR_STEPS - 1) * (1 - FAR_WIDE);
+    return { from, to: from + FAR_WIDE, strength: 1 };
+  }
+
   // packages/sdk/src/means.ts
   var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
   var MEAN_REACH = PRESS.meanReach;
@@ -15289,7 +15307,7 @@ ${e.o.says}`;
         const bar = [...barInOrder(own3.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
-          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "field" && a.holds !== void 0 ? { holds: read2(a.holds) } : {}, ...a.kind === "field" && a.fits ? { fits: a.fits } : {}, ...a.kind === "field" && a.does !== void 0 ? { does: read2(a.does) } : {}, ...a.kind === "field" && a.about !== void 0 ? { about: read2(a.about) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "field" && a.holds !== void 0 ? { holds: read2(a.holds) } : {}, ...a.kind === "field" && a.fits ? { fits: a.fits } : {}, ...a.kind === "field" && a.does !== void 0 ? { does: read2(a.does) } : {}, ...a.kind === "field" && a.about !== void 0 ? { about: read2(a.about) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, ...a.kind === "line" && a.progress ? { progress: cleanProgress(a.progress()) } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
@@ -70727,7 +70745,8 @@ void main() {
     ...item.faint ? { faint: true } : {},
     ...onBar ? { bar: true } : {},
     ...item.kind === "copy" ? { copy: item.copy ?? "" } : {},
-    ...item.kind === "file" ? { accept: [...item.accept ?? []] } : {}
+    ...item.kind === "file" ? { accept: [...item.accept ?? []] } : {},
+    ...item.kind === "line" && item.progress !== void 0 ? { progress: item.progress } : {}
   });
   var cardOf = (card) => ({
     title: card.title,
@@ -71452,6 +71471,8 @@ void main() {
     row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailAt: 2, detailInk: 0.68 },
     /** A line to read. */
     line: { pad: [4, 12], gap: 12, dim: 0.55, iconDim: 0.55, iconAt: 1 },
+    /** The bar under a line that says how far something is: `gap` under its words, `bar` high, its unlit part in `track` of the ink. */
+    far: { gap: 6, bar: 4, track: 0.2 },
     /** A row typed into: a box and its button, and a line under them. */
     field: { pad: [8, 12], gap: [6, 8], box: 40, boxPad: [6, 10], boxCorners: 8, boxEdge: 0.25, boxGlass: 0.6, buttonPad: [6, 14], to: 0.86, toInk: 0.6 },
     /**
@@ -71939,6 +71960,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line svg { flex: none; margin-top: ${SHEET_LOOK.line.iconAt}px; opacity: ${alpha(SHEET_LOOK.line.iconDim)}; }
 .line.on { color: rgb(var(--ink)); }
 .line.on svg { opacity: 1; color: rgb(var(--accent)); }
+/* How far something is: a bar under the words, only to be seen. */
+.line.far { flex-wrap: wrap; row-gap: ${SHEET_LOOK.far.gap}px; }
+.line.far > span { flex: 1; min-width: 0; }
+.line.far .track { flex: 0 0 100%; height: ${SHEET_LOOK.far.bar}px; border-radius: ${SHEET_LOOK.far.bar / 2}px; overflow: hidden; background: rgba(var(--ink), ${alpha(SHEET_LOOK.far.track)}); }
+.line.far .track i { display: block; height: 100%; width: calc(var(--f, 0) * 100%); border-radius: inherit; background: rgb(var(--accent)); transition: width .3s ease-out; }
+.line.far.unknown .track i { width: 30%; animation: loading-run 4s ease-in-out infinite; }
+:host(:not(.moving)) .line.far.unknown .track i { width: 100%; opacity: .5; }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
@@ -72101,7 +72129,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* On a narrow screen the place's name and the menu take the top row: it stands just under them. */
 @media (max-width: 760px) { .as { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); } }
 
-/* ---- one moment of motion: things arrive. Nothing loops. */
+/* ---- one moment of motion: things arrive. Nothing loops, but the light on a bar that can't say how far (.loading, .far). */
 @keyframes say-in { from { opacity: 0; transform: translateX(-8px); } }
 @keyframes chat-in { from { opacity: 0; transform: translateX(8px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -73507,6 +73535,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       };
       const drawFile = (item, whose) => el("div", { class: "takes" }, drawRow(item), whose ? el("p", { class: "to" }, `The file you choose goes to ${whose}.`) : null);
       const drawLine = (item) => el("p", { class: `line ${item.on ? "on" : "off"}` }, icon(item.icon), el("span", {}, item.label));
+      const drawFar = (item, at2) => {
+        const make = () => el("div", { class: "line", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100" }, icon(item.icon), el("span"), el("div", { class: "track" }, el("i")));
+        const row = measuringOnly ? make() : kept3.keep(JSON.stringify(["far", item.id, item.icon]), make);
+        row.className = `line far ${item.on ? "on" : "off"}${at2 === null ? " unknown" : ""}`;
+        row.setAttribute("aria-label", item.label);
+        if (at2 === null) row.removeAttribute("aria-valuenow");
+        else row.setAttribute("aria-valuenow", String(Math.round(at2 * 100)));
+        row.style.setProperty("--f", String(at2 ?? 0));
+        const words2 = row.querySelector("span");
+        if (words2.textContent !== item.label) words2.textContent = item.label;
+        return row;
+      };
       const lay = (items2) => {
         const laid2 = [];
         let run2 = null;
@@ -73520,7 +73560,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const alone = ((kind) => {
             switch (kind) {
               case "line":
-                return keepRow(item, () => drawLine(item));
+                return item.progress !== void 0 ? drawFar(item, item.progress) : keepRow(item, () => drawLine(item));
               case "field":
                 return drawField(item, view2.title);
               case "file":
@@ -74926,7 +74966,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (item.kind === "line") {
         const icon2 = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
         const lines = wrapWords2(m, item.label, font(scale), inner - 2 * SHEET_LOOK.line.pad[1] - (icon2 ? icon2 + SHEET_LOOK.line.gap : 0));
-        full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * SHEET_LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon2 ? SHEET_LOOK.line.iconAt + icon2 : 0) });
+        full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * SHEET_LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon2 ? SHEET_LOOK.line.iconAt + icon2 : 0) + (item.progress !== void 0 ? SHEET_LOOK.far.gap + SHEET_LOOK.far.bar : 0) });
       } else if (item.kind === "field" && o.writing?.id === `act:${item.id}`) {
         const F = SHEET_LOOK.field;
         full({ id: `act:${item.id}`, kind: "field", item, h: 2 + 2 * F.pad[0] + SHEET_LOOK.writing.head + SHEET_LOOK.writing.gap + writingBox(m, scale, inner - 2 - 2 * F.pad[1], o.writing).h });
@@ -75514,6 +75554,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const left = b.x + L2.pad[1] + (item.icon ? icon2 + L2.gap : 0);
         if (item.icon) iconAt(g, item.icon, b.x + L2.pad[1], b.y + L2.pad[0] + L2.iconAt, icon2, on4 ? acc(1) : ink(L2.iconDim * L2.dim));
         (b.lines ?? []).forEach((line3, i) => textAt(line3, left, b.y + L2.pad[0] + i * S * scale * LH, font(scale), on4 ? ink(1) : ink(L2.dim), false));
+        if (item.progress === void 0) return;
+        const wide = b.w - 2 * L2.pad[1];
+        const y = b.y + b.h - L2.pad[0] - SHEET_LOOK.far.bar;
+        box(b.x + L2.pad[1], y, wide, SHEET_LOOK.far.bar, SHEET_LOOK.far.bar / 2);
+        g.fillStyle = ink(SHEET_LOOK.far.track);
+        g.fill();
+        const lit = litProgress(item.progress, view2.theme.motion);
+        if (lit.to <= lit.from) return;
+        box(b.x + L2.pad[1] + wide * lit.from, y, Math.max(SHEET_LOOK.far.bar, wide * (lit.to - lit.from)), SHEET_LOOK.far.bar, SHEET_LOOK.far.bar / 2);
+        g.fillStyle = acc(lit.strength);
+        g.fill();
         return;
       }
       case "field": {
@@ -75878,7 +75929,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (opts.shown && !opts.shown()) return false;
         const view2 = headsetBar(controls2.view());
         if (!view2.sections.some((s) => s.id === d.section)) d.section = view2.sections[0]?.id ?? "";
-        const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
+        const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i.progress === null ? { ...i, at: litProgress(null, view2.theme.motion).from } : i) });
         const now = saidNow();
         const section = view2.sections.find((s) => s.id === d.section);
         const w = d.writing;

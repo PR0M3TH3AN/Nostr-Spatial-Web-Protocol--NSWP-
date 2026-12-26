@@ -3342,6 +3342,12 @@ const files: Record<string, unknown> = {
         corner: "top-right",
       },
     },
+    {
+      name: "how_far_something_is",
+      why: "A `line` may say how far something is: 0 to 1 in whole hundredths, never rounded up to done, or null while nobody knows. Anything else, and on any other kind, isn't said.",
+      world: { sections: [{ id: "shop", label: "The shop", rows: [row("a", { kind: "line", progress: 0.4 }), row("b", { kind: "line", progress: null }), row("c", { kind: "line", progress: 0.999 }), row("d", { kind: "line", progress: 7 }), row("e", { kind: "line", progress: "half" }), row("f", { progress: 0.4 })] }] },
+      expect: bare({ sections: [{ id: "shop", rows: [kept("a", { kind: "line", progress: 0.4 }), kept("b", { kind: "line", progress: null }), kept("c", { kind: "line", progress: 0.99 }), kept("d", { kind: "line", progress: 1 }), kept("e", { kind: "line" }), kept("f")], label: "The shop" }] }),
+    },
     { name: "nothing_said", why: "An empty description is a world with no name and no tabs.", world: {}, expect: bare() },
     { name: "a_fault_log", why: "That a world keeps a fault log its client can work, and whether it is open for reading: nothing else of it.", world: { log: { open: true, lines: ["x"] } }, expect: bare({ log: { open: true } }) },
     { name: "a_fault_log_said_wrongly", why: "`log` is a pair of braces or it is nothing.", world: { log: "open" }, expect: bare() },

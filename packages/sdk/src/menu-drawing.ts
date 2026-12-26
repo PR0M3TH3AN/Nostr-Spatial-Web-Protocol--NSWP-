@@ -17,6 +17,7 @@ import { carefulRow, type PressBox } from "./press-boxes.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
 import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
+import { litProgress } from "./ui/how-far.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 import { wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
@@ -463,7 +464,7 @@ function layRows(o: LayOptions, s: UiSectionView, scale: number, inner: number):
       // One with no icon starts at the edge, and is as tall as its words.
       const icon = item.icon ? LOOK.text.icon * S * scale : 0;
       const lines = wrapWords(m, item.label, font(scale), inner - 2 * LOOK.line.pad[1] - (icon ? icon + LOOK.line.gap : 0));
-      full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon ? LOOK.line.iconAt + icon : 0) });
+      full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon ? LOOK.line.iconAt + icon : 0) + (item.progress !== undefined ? LOOK.far.gap + LOOK.far.bar : 0) });
     } else if (item.kind === "field" && o.writing?.id === `act:${item.id}`) {
       const F = LOOK.field;
       full({ id: `act:${item.id}`, kind: "field", item, h: 2 + 2 * F.pad[0] + LOOK.writing.head + LOOK.writing.gap + writingBox(m, scale, inner - 2 - 2 * F.pad[1], o.writing).h });
@@ -1171,6 +1172,17 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
       const left = b.x + L.pad[1] + (item.icon ? icon + L.gap : 0);
       if (item.icon) iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon, on ? acc(1) : ink(L.iconDim * L.dim));
       (b.lines ?? []).forEach((line, i) => textAt(line, left, b.y + L.pad[0] + i * S * scale * LH, font(scale), on ? ink(1) : ink(L.dim), false));
+      if (item.progress === undefined) return;
+      const wide = b.w - 2 * L.pad[1];
+      const y = b.y + b.h - L.pad[0] - LOOK.far.bar;
+      box(b.x + L.pad[1], y, wide, LOOK.far.bar, LOOK.far.bar / 2);
+      g.fillStyle = ink(LOOK.far.track);
+      g.fill();
+      const lit = litProgress(item.progress, view.theme.motion);
+      if (lit.to <= lit.from) return;
+      box(b.x + L.pad[1] + wide * lit.from, y, Math.max(LOOK.far.bar, wide * (lit.to - lit.from)), LOOK.far.bar, LOOK.far.bar / 2);
+      g.fillStyle = acc(lit.strength);
+      g.fill();
       return;
     }
     case "field": {
@@ -1613,7 +1625,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       // This drawing is a headset's (the console, and an engine's): its bar leads with what is in the hand.
       const view = headsetBar(controls.view());
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
-      const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
+      const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i.progress === null ? { ...i, at: litProgress(null, view.theme.motion).from } : i)) });
       const now = saidNow();
       const section = view.sections.find(s => s.id === d.section);
       // A field written in is shown on the kit's own list, on a world's workspace too.
