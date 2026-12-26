@@ -6,7 +6,9 @@
  * BitPulse's own script (`usage-client.js` beside each world's main.ts) does the sending, and refuses any name or word
  * that isn't on its list. It sends nothing on another address, with Do Not Track or Global Privacy Control on, once
  * switched off, or before this visitor has been shown its words. A sentence of them stands on a small board by the
- * arrival, once, with the rest one press away; the switch is a row in the menu's View tab.
+ * arrival, once, with the rest one press away; the switch is a row in the menu's View tab. Told once anywhere on
+ * bitblocks.network is told here too (the script keeps it for all of its addresses). The board makes no sound, stands
+ * in front of no door and nothing the level names, and goes by itself once it has been read.
  */
 import * as THREE from "three";
 import type { WorldKit } from "./world.js";
@@ -19,6 +21,8 @@ export interface UsageClient {
   words: string;
   /** The same in a sentence or two, for a small notice with the whole text one press away. */
   shortWords: string;
+  /** What to say beside the switch where the browser asks sites not to count. Else "". */
+  switchWords(): string;
   needsNotice(): boolean;
   noticeShown(): void;
 }
@@ -69,16 +73,90 @@ export class Smoothness {
   }
 }
 
-/** Where the board stands from an arrival at (x, z) facing -Z: low and to the right, further in on a narrow screen. */
-export function boardPlace(at: { x: number; z: number }, aspect: number): { position: [number, number, number]; yaw: number; pitch: number; width: number } {
-  const AWAY = 1.9;
-  const half = (Math.atan(Math.tan((35 * Math.PI) / 180) * aspect) * 180) / Math.PI;
-  const aside = (Math.min(30, Math.max(0, half - 14)) * Math.PI) / 180;
+/** Something the board never stands in front of: where it is, half its width, and from how low to how high. Flat: a ring on the floor. */
+export interface KeepClear {
+  at: readonly [number, number];
+  half: number;
+  low?: number;
+  high?: number;
+  flat?: boolean;
+  /** A sign: better read than covered, but covered before a door is. */
+  light?: boolean;
+}
+
+/** How far away the board stands, and how wide it is, in metres. */
+const AWAY = 1.9;
+const WIDE = 0.8;
+const RAD = Math.PI / 180;
+
+/**
+ * Where the board stands for eyes at `eye` facing -Z: all of it in view, and clear of all of `keep` as seen from there.
+ * Low and to the right where that is free; else the nearest place to it that is, and never straight ahead unless the
+ * screen is too narrow for anywhere else. Where nothing is free, what covers least: a sign before a door.
+ */
+export function boardPlace(eye: { x: number; y: number; z: number }, screen: number, aspect: number, keep: readonly KeepClear[] = []): { position: [number, number, number]; yaw: number; pitch: number; width: number } {
+  const up = Math.tan(35 * RAD);
+  type Rect = [left: number, right: number, low: number, high: number];
+  // As the kit's camera draws it (70 degrees high), in halves of the screen. Null with any of it behind the eyes.
+  const seen = (points: number[][]): Rect | null => {
+    const r: Rect = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [x, y, z] of points as [number, number, number][]) {
+      const ahead = eye.z - z;
+      if (ahead < 0.1) return null;
+      const across = (x - eye.x) / ahead / (up * screen);
+      const above = (y - eye.y) / ahead / up;
+      r[0] = Math.min(r[0], across);
+      r[1] = Math.max(r[1], across);
+      r[2] = Math.min(r[2], above);
+      r[3] = Math.max(r[3], above);
+    }
+    return r;
+  };
+  const things = keep.flatMap((k) => {
+    const [x, z] = k.at;
+    const far = Math.hypot(x - eye.x, z - eye.z) || 1;
+    // Across the way it is looked at.
+    const ax = ((eye.z - z) / far) * k.half;
+    const az = ((x - eye.x) / far) * k.half;
+    const r = seen(
+      k.flat
+        ? Array.from({ length: 12 }, (_, i) => [x + Math.sin((i * Math.PI) / 6) * k.half, 0, z + Math.cos((i * Math.PI) / 6) * k.half])
+        : [-1, 1].flatMap((side) => [k.low ?? 0, k.high ?? 2].map((y) => [x + ax * side, y, z + az * side])),
+    );
+    return r ? [{ r, weight: k.light ? 200 : 2000 }] : [];
+  });
+  const high = WIDE / aspect;
+  let best: { cost: number; aside: number; lift: number } | null = null;
+  for (let lift = -26; lift <= 26; lift += 2)
+    for (let aside = -44; aside <= 44; aside += 2) {
+      const [ca, sa, cl, sl] = [Math.cos(aside * RAD), Math.sin(aside * RAD), Math.cos(lift * RAD), Math.sin(lift * RAD)];
+      const r = seen(
+        [-0.5, 0.5].flatMap((a) =>
+          [-0.5, 0.5].map((b) => {
+            const [across, above] = [a * WIDE, b * high];
+            const out = cl * AWAY - sl * above;
+            return [eye.x + sa * out + ca * across, eye.y + sl * AWAY + cl * above, eye.z - ca * out + sa * across];
+          }),
+        ),
+      )!;
+      if (!r || r[0] < -0.96 || r[1] > 0.96 || r[2] < -0.96 || r[3] > 0.96) continue;
+      let cost = Math.abs(lift + 18) + Math.abs(aside - 30) * 0.5;
+      // Across the middle of the view: only where a narrow screen leaves nothing else.
+      if (r[0] < 0.12 && r[1] > -0.12) cost += 100;
+      if (r[0] < 0.1 && r[1] > -0.1 && r[2] < 0.06 && r[3] > -0.06) cost += 1000;
+      for (const { r: t, weight } of things) {
+        const w = Math.min(r[1], t[1]) - Math.max(r[0], t[0]);
+        const h = Math.min(r[3], t[3]) - Math.max(r[2], t[2]);
+        if (w > 0 && h > 0) cost += weight * (0.2 + (w * h) / ((r[1] - r[0]) * (r[3] - r[2])));
+      }
+      if (!best || cost < best.cost) best = { cost, aside, lift };
+    }
+  const { aside, lift } = best ?? { aside: 0, lift: -8 };
   return {
-    position: [at.x + Math.sin(aside) * AWAY, 0.95, at.z - Math.cos(aside) * AWAY],
-    yaw: (-aside * 180) / Math.PI,
-    pitch: -18,
-    width: 0.8,
+    position: [eye.x + Math.sin(aside * RAD) * Math.cos(lift * RAD) * AWAY, eye.y + Math.sin(lift * RAD) * AWAY, eye.z - Math.cos(aside * RAD) * Math.cos(lift * RAD) * AWAY],
+    yaw: -aside || 0,
+    pitch: lift,
+    width: WIDE,
   };
 }
 
@@ -169,7 +247,29 @@ function boardPicture(short: string, all: string, accent: string): { texture: TH
   return { texture, aspect: W / canvas.height, show };
 }
 
-export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts {
+/** In view this long, its words have been shown; and this much later the board goes by itself. */
+const SHOWN_MS = 10_000;
+const GOES_MS = 10_000;
+
+/** The doors and signs standing now, as what the board keeps clear of. */
+function standing(kit: WorldKit): KeepClear[] {
+  const now = kit.standing?.();
+  if (!now) return [];
+  const at = (o: THREE.Object3D) => {
+    const p = o.getWorldPosition(new THREE.Vector3());
+    return { p, at: [p.x, p.z] as const };
+  };
+  return [
+    ...now.doors.map(({ group, main }) => ({ at: at(group).at, half: main ? 1.28 : 1.01, low: 0, high: main ? 4 : 3.1 })),
+    ...now.signs.filter((s) => s.visible && s.parent).map((s) => {
+      const { p, at: spot } = at(s);
+      return { at: spot, half: s.scale.x / 2, low: p.y - s.scale.y / 2, high: p.y + s.scale.y / 2, light: true };
+    }),
+  ];
+}
+
+/** `keep`: what of the level the board never stands in front of, besides its doors: a guide, the first thing to walk to. */
+export function countLevel(kit: WorldKit, level: "tour" | "arcade", keep: readonly KeepClear[] = []): LevelCounts {
   try {
     const client = (window as Window & { BitPulseUsage?: UsageClient }).BitPulseUsage;
     // No words: not our address, or framed by somebody else's page. A browser driven by a script, or one set aside for
@@ -178,6 +278,17 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
     const xr = kit.editorXR?.();
     const inPlace = () => document.visibilityState === "visible" && !kit.crossingActive?.();
     const usage = client.install({ app: "worlds", surface: level, eligible: () => !kit.crossingActive?.() });
+    /** The board while it stands. */
+    let up: { tick(now: number): void } | null = null;
+    let last: number | null = null;
+    let started = false;
+    let counted = false;
+    /** The start, once a visit: as they arrive, or as they switch counting on later. */
+    const start = () => {
+      if (counted || !started || !usage.enabled()) return;
+      counted = true;
+      client.count("level-start", level, deviceWord(navigator.userAgent));
+    };
     kit.controls.add({
       id: "daily-counts",
       section: "view",
@@ -188,19 +299,29 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
       act() {
         usage.setEnabled(!usage.enabled());
         kit.controls.add();
-        kit.controls.say(usage.enabled() ? "Daily counts on" : "Daily counts off");
+        // Where the browser itself asks sites not to count, what this press did about that.
+        kit.controls.say(usage.enabled() ? "Daily counts on" : "Daily counts off", client.switchWords() || undefined);
+        start();
+        // Switched on by somebody who was never told: told now, as on a first visit. Nothing goes before that.
+        if (client.needsNotice() && !up) stand();
       },
     });
 
-    /** Stands until it is answered, or this visit is over. In view for ten seconds, its words have been shown. */
+    /**
+     * Stands until it is answered, or until it has been read: ten seconds in view and ten more, and later while the whole
+     * text is open. Going by itself is neither a yes nor a no: counting stays as it was. Not seen that long, it stays
+     * where it is for this visit, nothing is counted, and the next visit finds it again.
+     */
     const stand = () => {
       const { texture, aspect, show } = boardPicture(client.shortWords || client.words, client.words, `#${kit.accent.getHexString()}`);
-      const place = boardPlace(kit.head, innerWidth / innerHeight);
+      // In a headset, well inside what both eyes see.
+      const place = boardPlace(kit.head, xr?.isPresenting ? 1.2 : innerWidth / innerHeight, aspect, [...keep, ...standing(kit)]);
       // Drawn only while it is in view, which is how the page knows that it is.
       const eye = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.1), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
       eye.position.set(...place.position);
       let gone = false;
       let whole = false;
+      let told = false;
       const close = kit.panel({
         kind: "custom",
         title: "Daily counts",
@@ -224,6 +345,7 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
         onClose() {
           if (gone) return;
           gone = true;
+          up = null;
           kit.scene.remove(eye);
           eye.geometry.dispose();
           eye.material.dispose();
@@ -231,7 +353,16 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
           if (usage.enabled()) client.noticeShown();
         },
       }, place);
-      const mine = { seen: 0, looked: null as number | null };
+      const mine = { seen: 0, looked: null as number | null, since: 0, last: null as number | null };
+      up = {
+        tick(now) {
+          const gap = mine.last === null ? 0 : Math.min(250, now - mine.last);
+          mine.last = now;
+          // Only once it has been shown, and never while its whole text is being read beside it.
+          if (mine.seen < SHOWN_MS || (whole && Math.hypot(kit.head.x - place.position[0], kit.head.z - place.position[2]) < 3)) return;
+          if ((mine.since += gap) >= GOES_MS) close();
+        },
+      };
       eye.onBeforeRender = (_renderer, _scene, camera) => {
         const now = performance.now();
         const from = camera.getWorldPosition(new THREE.Vector3());
@@ -240,13 +371,13 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
         if (!near || covered || !inPlace()) return void (mine.looked = null);
         if (mine.looked !== null) mine.seen += Math.min(250, now - mine.looked);
         mine.looked = now;
-        if (mine.seen >= 10_000 && client.needsNotice()) client.noticeShown();
+        if (mine.seen < SHOWN_MS || told) return;
+        told = true;
+        client.noticeShown();
       };
       kit.scene.add(eye);
     };
 
-    let started = false;
-    let last: number | null = null;
     let here = 0;
     const smooth = new Smoothness();
     return {
@@ -259,9 +390,10 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
         }
         if (!started) {
           started = true;
-          client.count("level-start", level, deviceWord(navigator.userAgent));
+          start();
           if (client.needsNotice()) stand();
         }
+        up?.tick(now);
         if (last !== null) here += Math.min(1000, now - last);
         last = now;
         const session = xr?.isPresenting ? xr.getSession() : null;

@@ -60,7 +60,10 @@ void startWorld({
   reach: 30,
   onLeave: (to) => counts?.next(to),
   build(kit) {
-    counts = countLevel(kit, "tour");
+    counts = countLevel(kit, "tour", [
+      { at: GUIDE_AT, half: 0.4, high: 1.8 },
+      { at: [0, at(0)], half: 1.05, flat: true },
+    ]);
     const path = kit.builder;
     path.at();
     // The path: two lines of light, and a ring to stand in at every stop.

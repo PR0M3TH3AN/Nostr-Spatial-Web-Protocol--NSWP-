@@ -84,6 +84,8 @@ export interface WorldKit {
   gameHealth?(): { value: number; full: number } | undefined;
   gameItems?(): boolean;
   crossingActive?(): boolean;
+  /** Every door standing now, the main place's among them, and the signs: for hanging something clear of them. */
+  standing?(): { doors: readonly { group: THREE.Object3D; main: boolean }[]; signs: readonly THREE.Sprite[] };
   gamePosition?(): Readonly<THREE.Vector3>;
   editMenu?(tab: string): void;
   closeEditor?(): void;
@@ -444,8 +446,9 @@ export interface WorldConfig {
     veil: { position: V3; rotation?: number; width: number; height?: number };
   };
   /**
-   * Told as the visitor goes through a door of this world, with the world it leads to by its name in sites.json, or
-   * "main" for the main place. Only told: it can't hold them back.
+   * Told as the page goes because the visitor took a door here: with the world it leads to by its name in sites.json,
+   * "main" for the main place, or "elsewhere" for a hall's door. Not told of a door only asked about, or one that
+   * didn't open. Only told, as the page's last act: it can't hold them back.
    */
   onLeave?(to: string): void;
   build(kit: WorldKit): WorldHandle | void | Promise<WorldHandle | void>;
@@ -1154,6 +1157,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     gameHealth: () => playNow?.health,
     gameItems: () => activeRule() !== "none",
     crossingActive: () => crossing.state !== "none",
+    standing: () => ({ doors: allGates().map((g) => ({ group: g.group, main: g === mainDoorGate })), signs }),
     gamePosition: () => rig.position,
     closeDialogue: () => {
       for (const talk of talks) if (talk.isOpen) { talk.close(); return true; }
@@ -1567,6 +1571,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * never a door that stays dead for the rest of a visit (docs/backlog/door-didnt-open.md).
    */
   let waitingOn: THREE.Object3D | null = null;
+  /** The door being taken, for `onLeave`: told once the page really goes, and forgotten where they stay after all. */
+  let headedTo: string | null = null;
+  if (cfg.onLeave) addEventListener("pagehide", () => {
+    if (headedTo) cfg.onLeave!(headedTo);
+    headedTo = null;
+  });
   /** Which side of it they came from (`fromDoorway` as they went in): the side they are put back on. */
   let cameFrom = 1;
   const doorWalk = createPortalWalk();
@@ -1585,6 +1595,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const door = waitingOn;
     if (!state.leaving) return;
     attempt++;
+    headedTo = null;
     legacyWalk = false;
     doorWalk.reset();
     crossing.preview({ cover:false });
@@ -1615,7 +1626,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     if (how === "chosen") await crossing.leave({ title: g.door.label, address: host(g.place.url) });
     document.body.classList.add("leaving");
-    cfg.onLeave?.(g.door.to);
+    headedTo = g.door.to;
     const watcher = waitOn(g.gate.group, contact);
     // What the door shows of where it leads, for a browser that takes doors itself (`doorCard`): its sign, and the
     // place's picture this site was given (sites.json's previews), by its hash.
@@ -1638,6 +1649,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     if (how === "chosen") await crossing.leave({ title: door.label, address: door.destination.url ? host(door.destination.url) : "a world on Nostr" });
     document.body.classList.add("leaving");
+    headedTo = "elsewhere";
     const watcher = waitOn(gate.group, contact);
     // A hall's door: its sign, the summary of its announcement where the kit checked it names this place, its picture,
     // and the announcement itself, for the browser to verify against the place's own site.
@@ -1679,7 +1691,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     if (how === "chosen" || !wormhole) await crossing.leave({ title: mainPlace.title, address: new URL(mainPlace.url).host });
     document.body.classList.add("leaving");
-    cfg.onLeave?.("main");
+    headedTo = "main";
     await direct((stayed) => portal.main({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), stayed }));
   };
   /**
