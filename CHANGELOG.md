@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen
+  again as soon as they are in sight, so Follow, pressed signed out, is seen to have become Unfollow. And "The room sees you as Ada now." no longer covers what came of that press.
 - **What somebody pressed before signing in is done once they have** (`packages/sdk/src/ui/sign-in-here.ts`). Signed out, Follow, Write, a score's Post,
   Show, joining a room for signed-in people, the post box and Buy at a paid world's way in started the sign-in and then forgot the press. Now it is carried
   out: "Signed in. You follow Ada." Once, within five minutes, on the same page, for the newest press; a guest's once the account is their own. Closing
@@ -151,14 +153,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a comment on a world you never saved is found again, however the page ended.** After more building with Comments closed, a headset or
   browser that ended the page at once left the comment behind, unseen. Now every version is noted before it is written. Comments left behind by an older
   Forge come back when Comments opens, where the drawings kept in this browser show that one led to the other. Their old place stays as it was.
-- **Forge: a saved world is kept in two places before it's called safe** (`sites/forge/src/copies.ts`). Until now a save was done as soon as one
-  relay had each piece; who refused was forgotten, and the page could say "Saved to your account" with a single copy. Now a version is whole once BitRelay
-  has every piece, or two relays that aren't run by the same people do. What is missing is noted on the device and copied on slowly, also at the next
-  visit, without another signature or question. Meanwhile it says "On its way" beside the world's name, and after a day "one copy only" with "Save to
-  Files" beside it. Worlds saved before this are looked at, too, one version after the other while nobody builds or plays: the newest of each world first,
-  then those kept by name. Right before anything goes, the account's list is read again, so nothing that was deleted meanwhile comes back. A relay that
-  says no isn't asked again that day, and its words are kept on the device. Where BitRelay only wanted a sign-in, the page no longer says that it takes no
-  more today.
 - **A signed-in person's saves can use the room their account has on BitRelay.** An account can claim a larger room there, but until now a world's saves only
   had the smaller one anyone gets. The kit now hands such a save to the visitor's sign-in address, which sends it on as them. Nobody is asked anything, and the
   world gets no sign-in of its own. It starts working once the sign-in address offers it. `publishWithRoom` does the same for records a page sends itself. Where
@@ -179,6 +173,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   back, in any other. In a headset the menu now always opens with Travel and BitAgents in sight, also after its tabs were slid along. A world has nothing to
   do. The tab's id, `agents`, is the visitor's: a client takes no tab of that name from a world (protocol/02-doors.md), and over a page of its
   own shows only its own.
+- **Forge: a saved world is kept in two places before it's called safe** (`sites/forge/src/copies.ts`). Until now a save was done as soon as one
+  relay had each piece; who refused was forgotten, and the page could say "Saved to your account" with a single copy. Now a version is whole once BitRelay
+  has every piece, or two relays that aren't run by the same people do. What is missing is noted on the device and copied on slowly, also at the next
+  visit, without another signature or question. Meanwhile it says "On its way" beside the world's name, and after a day "one copy only" with "Save to
+  Files" beside it. Worlds saved before this are looked at, too, one version after the other while nobody builds or plays: the newest of each world first,
+  then those kept by name. Right before anything goes, the account's list is read again, so nothing that was deleted meanwhile comes back. A relay that
+  says no isn't asked again that day, and its words are kept on the device. Where BitRelay only wanted a sign-in, the page no longer says that it takes no
+  more today.
 
 ## 0.183.0
 

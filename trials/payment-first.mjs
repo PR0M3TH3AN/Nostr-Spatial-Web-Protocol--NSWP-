@@ -167,6 +167,8 @@ try {
   check("a fourth tip opens its window", await until(() => windows().length === 1 && signerFrame().evaluate(() => !!window.tip), 5000), windows().length);
   await page.waitForTimeout(1200);
   await windows()[0]?.close();
+  // Its word comes once the world has seen the window gone. A no before that is an answer like any other.
+  await until(() => said.at(-1) === "Checking whether anything was paid…", 3000);
   await signerFrame().evaluate(() => window.declined());
   check("closed, and its word is no: Not paid", await until(() => said.at(-1) === "Not paid.", 3000), said);
   check("no page errors", errors.length === 0, errors);
