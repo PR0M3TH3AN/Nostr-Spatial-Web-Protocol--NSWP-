@@ -1,3 +1,5 @@
+import {treeTools} from "./tree-tools.js";
+import {isSlot} from "./tree-slots.js";
 import { AgentGuest } from "./agent-guest.js";
 import { Builder } from "./builder.js";
 import { near } from "./device.js";
@@ -748,7 +750,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   let erasingCover=false;
   const group=()=>forestActive()?"forest":(b.seed==="erase"?erasingCover:isLow(b.seed))?"cover":"trees";
   const plant=(kind:typeof b.seed)=>{
-    b.specimen=undefined;b.pickPlant=false;
+    b.specimen=undefined;b.pickPlant=false;b.singlePlant=false;
     f.setMode("off","plant");
     if(kind==="erase")erasingCover=group()==="cover";
     b.seed=kind;
@@ -760,10 +762,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       else plant(key==="trees"?"oak":"grass");
     }});
   }
-  for(const kind of [...species,"erase"] as const) add({
+  const inTreeGen=treeTools(f,add,environment.slider,change,plant,()=>c.add());
+  for(const kind of [...species.filter(k=>!isSlot(k)),"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
     label:kind==="erase"?"Erase plants":flora[kind].action,
-    hidden:()=>group()==="forest"||kind!=="erase"&&((group()==="cover")!==isLow(kind)||!newKinds.open&&isGrown(kind)),
+    hidden:()=>inTreeGen()||group()==="forest"||kind!=="erase"&&((group()==="cover")!==isLow(kind)||!newKinds.open&&isGrown(kind)),
     on:()=>b.tool==="plant"&&b.seed===kind,
     act(){
       const off=b.tool==="plant"&&b.seed===kind&&!b.selectedPlant&&!b.pickPlant;
@@ -781,8 +784,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   for(const [kind,label] of [["forest","Paint forest"],["grow","Grow"],["shrink","Shrink"],["clear","Clear planting"]] as const)
     add({id:"fg-plant-area-"+kind,label,hidden:()=>!forestActive(),on:()=>b.layer===kind,
       act(){b.layer=kind;f.resize(0);}});
-  const noForest=()=>!forestActive()||b.layer!=="forest";
-  environment.slider("fg-plant-fringe","Forest edge",noForest,()=>b.forestFringe,
+  const noForest=()=>!!b.forestSow||!forestActive()||b.layer!=="forest";
+  environment.slider("fg-plant-fringe","Forest edge",()=>!forestActive()||b.layer!=="forest",()=>b.forestFringe,
     async n=>{b.forestFringe=n;c.add();});
   const defaults=():import("./voxel/studio.js").ForestMix=>[35,65,55,45];
   add({id:"fg-plant-mix",label:()=>b.forestMix?"Restore natural mix":"Customize mix",hidden:noForest,

@@ -19,6 +19,7 @@ import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
 import { isFull as noSpace, Closed, device, moveOld, near } from "./device.js";
+import { fernRoot } from "./fern.js";
 import { isTestMap, testMaps } from "./test-maps.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
@@ -2286,7 +2287,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
   type Visit = {atlas:WorldAtlas;at:Address;seed:number;terrain:string};
   let visit:Visit|undefined;
-  function load(get: () => Promise<{ recipe: Recipe; made?: Made; lacks?: string; kept?: Base; shut?: string; apart?: true; tell?: string; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640", example:string|undefined=sample) {
+  function load(get: () => Promise<{ recipe: Recipe; made?: Made; lacks?: string; kept?: Base; shut?: string; apart?: true; tell?: string; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640"|"fern-falls", example:string|undefined=sample) {
     return run("Opening landscape…", async () => {
       const owner = who, session = accountSession,
         root = f.root;
@@ -3146,6 +3147,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   pages(sizeTest, [["costs", "stress640", "costs", "What costs what · BitBrowser only"]]);
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn and a crowded map", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
   add({ id: "fg-test-house", icon: "raise", label: "Watch a house go up · Bellwater", hidden: () => main() || !f.houseTest, act: () => f.houseTest?.() });
+  add({
+    id:"fg-test-fern",icon:"look",label:"Fern Falls · Open for LOD comparison",hidden:main,
+    act:()=>void load(async()=>{
+      const result=await opening(new URL("/?recipe=/examples/fern-falls.json",location.href));
+      if(result.refused || await stateRoot(result.recipe)!==fernRoot)throw Error("Fern Falls could not be verified. Reopen Forge and try again.");
+      return result;
+    },false,true,"fern-falls"),
+  });
   pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
   add({
     id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared, sends nothing", hidden: others,

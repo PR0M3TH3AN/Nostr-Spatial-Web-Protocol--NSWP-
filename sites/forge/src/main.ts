@@ -272,6 +272,17 @@ void startWorld({
             try { localStorage.setItem(preference, trees.lowPoly ? "1" : "0"); } catch { /* session only */ }
           },
         });
+        const middlePreference="forge.middlePlants";
+        try{trees.middleLOD=localStorage.getItem(middlePreference)!=="0";}catch{ /* session only */ }
+        kit.controls.add({
+          id:"fg-access-middle-plants",section:visiting?"travel":"world-settings",
+          label:"Mid-range plant detail · This device",on:()=>trees.middleLOD,
+          hidden:()=>trees.lowPoly || !trees.generated.active,
+          act(){
+            trees.middleLOD=!trees.middleLOD;
+            try{localStorage.setItem(middlePreference,trees.middleLOD?"1":"0");}catch{ /* session only */ }
+          },
+        });
         kit.controls.add({ ...forge.handButtons.row(), section: visiting ? "travel" : "world-settings" });
         const air = forge.blockout.atmosphere, shade = "forge.sunShadows";
         try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
