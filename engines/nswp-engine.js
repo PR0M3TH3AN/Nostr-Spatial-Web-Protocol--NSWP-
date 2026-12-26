@@ -18657,14 +18657,237 @@ ${e.o.says}`;
     };
   }
 
-  // packages/sdk/src/relay-room.ts
-  var HAND_OVER_MS = 1e4;
+  // packages/sdk/src/ui/headset.ts
+  var grants = (() => {
+    const early2 = globalThis.nswpGranted;
+    return typeof early2 === "number" && Number.isInteger(early2) && early2 > 0 ? early2 : 0;
+  })();
+  var waitingForGrant = /* @__PURE__ */ new Set();
+  try {
+    if (typeof navigator !== "undefined" && navigator.xr && !/WebXRViewer\//i.test(navigator.userAgent)) {
+      navigator.xr.addEventListener("sessiongranted", () => {
+        const again = grants > 0;
+        grants++;
+        for (const fn of [...waitingForGrant]) fn(again);
+      });
+    }
+  } catch {
+  }
+  var NOT_A_PRESS = /* @__PURE__ */ new Set(["Tab", "Shift", "Control", "Alt", "Meta", "CapsLock", "ContextMenu"]);
+  var TRYING_MS = 2e3;
+  var GIVE_UP_MS = 12e3;
+  function offerHeadset(title, enter, stay, opts = {}) {
+    const asked2 = opts.asked === true;
+    const back = opts.back === true;
+    const opening = opts.open === true;
+    let waiting3 = !!opts.waiting;
+    const scrim = document.createElement("div");
+    scrim.id = "nswp-enter";
+    scrim.setAttribute("role", "dialog");
+    scrim.setAttribute("aria-label", asked2 ? `Launch VR in ${title}` : `You've arrived at ${title}`);
+    Object.assign(scrim.style, { position: "fixed", inset: "0", zIndex: "50", display: "grid", placeContent: "center", justifyItems: "center", gap: "18px", padding: "24px", background: "rgba(4, 7, 11, 0.62)", textAlign: "center", cursor: "pointer" });
+    const heading = document.createElement("p");
+    heading.textContent = title;
+    Object.assign(heading.style, { margin: "0", font: "700 clamp(28px, 6vw, 56px)/1.1 system-ui, sans-serif", color: "#eef5fb" });
+    const go2 = document.createElement("button");
+    go2.type = "button";
+    go2.id = "nswp-enter-vr";
+    go2.textContent = opening ? "Open BitLogin" : back ? "Back into VR" : "Launch";
+    Object.assign(go2.style, { font: "700 clamp(24px, 5vw, 40px)/1 system-ui, sans-serif", minWidth: "min(78vw, 520px)", minHeight: "120px", padding: "0 32px", border: "0", borderRadius: "18px", background: "#eef5fb", color: "#04070b", cursor: "pointer" });
+    const hint2 = document.createElement("p");
+    hint2.id = "nswp-enter-hint";
+    hint2.setAttribute("aria-live", "polite");
+    const ready2 = opening ? "Press anywhere to open BitLogin, then come back here." : back ? "Press anywhere, with anything, to go back into VR." : asked2 ? "Press anywhere, with anything, to start VR." : "Press anywhere, with anything, to go back in.";
+    hint2.textContent = waiting3 ? "Back into VR, as soon as BitLogin is done." : ready2;
+    Object.assign(hint2.style, { margin: "0", font: "500 clamp(18px, 3vw, 24px)/1.3 system-ui, sans-serif", color: "#eef5fb" });
+    const flat = document.createElement("button");
+    flat.type = "button";
+    flat.id = "nswp-enter-flat";
+    flat.textContent = "Look around on this screen";
+    Object.assign(flat.style, { font: "500 18px/1 system-ui, sans-serif", padding: "14px 20px", border: "0", background: "none", color: "#eef5fb", textDecoration: "underline", cursor: "pointer" });
+    scrim.append(heading, go2, hint2, flat);
+    let tried = -Infinity;
+    let up = true;
+    let gaveUp;
+    const presses = ["pointerup", "touchend", "keydown"];
+    const onPress = (e) => {
+      if (!up || waiting3) return;
+      const key = e.key;
+      if (e.type === "keydown") {
+        if (key === "Escape") return void stay();
+        if (NOT_A_PRESS.has(key) || e.repeat) return;
+      }
+      const at = e.target instanceof Element ? e.target : null;
+      const onStay = !!at && flat.contains(at);
+      if (onStay && (e.type !== "keydown" || key === "Enter" || key === " ")) return;
+      if (at && !scrim.contains(at) && at !== document.body && at !== document.documentElement && !(at instanceof HTMLCanvasElement)) return;
+      const now = performance.now();
+      if (now - tried < TRYING_MS) return;
+      tried = now;
+      hint2.textContent = "Starting VR\u2026";
+      clearTimeout(gaveUp);
+      gaveUp = setTimeout(failed2, GIVE_UP_MS);
+      enter();
+    };
+    const failed2 = () => {
+      clearTimeout(gaveUp);
+      if (!up) return;
+      tried = -Infinity;
+      hint2.textContent = "That press didn't start VR. Press again, anywhere.";
+    };
+    flat.addEventListener("click", stay);
+    const dim = (on4) => {
+      go2.disabled = on4;
+      scrim.style.opacity = on4 ? "0.55" : "1";
+      hint2.textContent = on4 ? "Back into VR, as soon as BitLogin is done." : ready2;
+    };
+    if (opts.waiting) {
+      dim(true);
+      void opts.waiting.then(() => {
+        waiting3 = false;
+        if (up) dim(false);
+      });
+    }
+    for (const type of presses) addEventListener(type, onPress, true);
+    holdFullscreen(true);
+    document.body.append(scrim);
+    go2.focus();
+    return {
+      remove() {
+        if (!up) return;
+        up = false;
+        clearTimeout(gaveUp);
+        for (const type of presses) removeEventListener(type, onPress, true);
+        holdFullscreen(false);
+        scrim.remove();
+      },
+      failed: failed2
+    };
+  }
+
+  // packages/sdk/src/hyperspace.ts
+  var hyperspaceField = `
+      float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+      vec3 hyperspace(vec3 D, vec2 o, float axial, bool surrounding){
+        float into = abs(D.z) + 1e-4;
+        vec2 dxy = D.xy;
+        vec3 c = uBlue * 0.05;
+        float a = dot(dxy, dxy) + 1e-6;
+        for (int i = 0; i < 3; i++) {
+          if (float(i) >= uLayers) break;
+          float fi = float(i);
+          float R = 1.5 + fi * 0.75;
+          float b = dot(o, dxy);
+          float cc = dot(o, o) - R * R;
+          float t = (-b + sqrt(max(b * b - a * cc, 0.0))) / a;
+          vec2 q = o + dxy * t;
+          // Signed distance keeps the same particles continuous through the side view.
+          float w = surrounding ? axial + t * D.z : t * into;
+          float ang = atan(q.y, q.x) / 6.2831853 + 0.5;
+          float N = 70.0 + fi * 40.0;
+          float cell = floor(ang * N);
+          float h = hash(cell + fi * 101.0);
+          float across = abs(fract(ang * N) - 0.5);
+          float line = 1.0 - smoothstep(0.0, 0.18, across);
+          float seg = fract(w * (0.07 + 0.05 * h) + uTime * (0.55 + 0.6 * h) + h * 9.0);
+          float streak = (1.0 - smoothstep(0.0, 0.42, seg)) * smoothstep(0.0, 0.03, seg) * step(0.35, h);
+          float fade = exp(-abs(w) * 0.045);
+          if (!surrounding) fade *= smoothstep(0.0, 1.2, w);
+          vec3 tint = mix(uBlue * 1.25, vec3(0.85, 0.94, 1.0), streak * streak * 0.6 + 0.1 * h);
+          c += tint * line * streak * fade * (1.1 - fi * 0.22);
+          // Diffuse blue light only. No opaque surface at the particle radii.
+          c += uBlue * 0.05 * fade * (1.0 - fi * 0.3);
+        }
+        // Far away, down the axis: a dark heart with a few still stars.
+        float far = 1.0 - smoothstep(0.0, 0.35, length(dxy) / into);
+        vec2 sp = D.xy / into * 45.0;
+        vec2 sc = floor(sp);
+        float star = step(0.9, hash(sc.x + sc.y * 57.0)) * (1.0 - smoothstep(0.0, 0.12, length(fract(sp) - 0.5)));
+        c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
+        return c;
+      }`;
+
+  // packages/sdk/src/stars.ts
+  var FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 ray;
+uniform vec3 front, eye, uBlue;
+uniform float uTime, uLayers, opening;
+out vec4 colour;
+${hyperspaceField}
+void main() {
+  vec3 v = normalize(ray);
+  vec3 right = vec3(-front.z, 0.0, front.x);
+  vec3 D = vec3(dot(v, right), v.y, dot(v, front));
+  float alpha = 1.0;
+  if (opening > 0.0) alpha = smoothstep(-min(0.16, 0.3 * opening), 0.0, 1.0 - D.z - 2.16 * opening * opening);
+  vec3 c = hyperspace(D, vec2(dot(eye, right), eye.y), dot(eye, front), true);
+  c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  colour = vec4(c * alpha, alpha);
+}`;
+
+  // packages/sdk/src/reduced-motion.ts
+  var reducedMotionQuery = null;
+  function prefersReducedMotion() {
+    try {
+      if (typeof matchMedia !== "function") return false;
+      if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
+      return reducedMotionQuery.query.matches;
+    } catch {
+      return false;
+    }
+  }
+
+  // packages/sdk/src/arrive.ts
+  var ARRIVAL_CHARS = 16 * 1024;
+  var came = (() => {
+    const no6 = { immersive: false };
+    try {
+      if (typeof location === "undefined" || typeof location.hash !== "string") return no6;
+      const value = new URLSearchParams(location.hash.slice(1)).get("nswp");
+      if (!value || value.length > ARRIVAL_CHARS) return no6;
+      const bytes = Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+      const json = JSON.parse(new TextDecoder().decode(bytes));
+      if (typeof json?.v !== "string" || !json.v.startsWith("nswp/arrival/")) return no6;
+      const motion = json.settings?.motion;
+      return { immersive: json.immersive === true, ...typeof motion === "boolean" ? { motion } : {} };
+    } catch {
+      return no6;
+    }
+  })();
+  var STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 };
+  var turnAt = -STARS_TURN.afterMs;
+
+  // packages/sdk/src/late.ts
+  function askAgain(load3, from, fetchAt = (address) => import(
+    /* @vite-ignore */
+    address
+  )) {
+    const written = importedAddress(String(load3));
+    let failed2 = 0;
+    return async () => {
+      try {
+        return await (failed2 && written ? fetchAt(`${new URL(written, from).href}?again=${failed2 + 1}`) : load3());
+      } catch (e) {
+        failed2++;
+        throw e;
+      }
+    };
+  }
+  var importedAddress = (text2) => /\bimport\(\s*(["'`])([^"'`]+)\1\s*\)/.exec(text2)?.[2] ?? null;
+
+  // packages/sdk/src/relay-hand.ts
+  var relay_hand_exports = {};
+  __export(relay_hand_exports, {
+    finishSaves: () => finishSaves,
+    handOverSaves: () => handOverSaves,
+    sendWithRoom: () => sendWithRoom
+  });
   var ASKED = "rejected: auth-required: sign in as the author";
   var FULL = "rejected: restricted: your storage on BitRelay is full";
   var NO_MORE_TODAY = "rejected: rate-limited: no more records today on BitRelay; more after 00:00 UTC";
   var SAME_MOST = 3;
   var REMEMBERED = 200;
-  var DAY_MS = 24 * 3600 * 1e3;
   var handing = /* @__PURE__ */ new WeakMap();
   var handedBy = (signer) => {
     let mine = handing.get(signer);
@@ -18679,57 +18902,8 @@ ${e.o.says}`;
     }
     return mine;
   };
-  var pause = (ms) => new Promise((done) => setTimeout(() => done(null), ms));
-  var OWED_KEY = "nswp:bitrelay-owed";
-  var OWED = { most: 300, forMs: 30 * DAY_MS };
-  var deviceStore = () => {
-    try {
-      return globalThis.localStorage ?? null;
-    } catch {
-      return null;
-    }
-  };
-  var readOwed = (store2) => {
-    const all = {};
-    try {
-      const kept3 = JSON.parse(store2?.getItem(OWED_KEY) ?? "null");
-      for (const [who2, theirs] of Object.entries(kept3 && typeof kept3 === "object" ? kept3 : {})) {
-        if (!isHex64(who2) || !theirs || typeof theirs !== "object") continue;
-        const good = Object.entries(theirs).filter((e) => Array.isArray(e[1]) && isHex64(e[1][0]) && Number.isFinite(e[1][1]) && Number.isFinite(e[1][2]));
-        if (good.length) all[who2] = Object.fromEntries(good);
-      }
-    } catch {
-    }
-    return all;
-  };
-  var changeOwed = (store2, who2, change2) => {
-    const all = readOwed(store2);
-    const theirs = all[who2] ?? {};
-    if (!store2 || !change2(theirs)) return;
-    const left = Object.entries(theirs).filter(([, o]) => Date.now() - o[2] < OWED.forMs).sort((a, b) => b[1][2] - a[1][2]).slice(0, OWED.most);
-    if (left.length) all[who2] = Object.fromEntries(left);
-    else delete all[who2];
-    try {
-      if (Object.keys(all).length) store2.setItem(OWED_KEY, JSON.stringify(all));
-      else store2.removeItem(OWED_KEY);
-    } catch {
-    }
-  };
-  var owe = (store2, e) => changeOwed(store2, e.pubkey, (theirs) => {
-    const d = getTagValue(e, "d") ?? "";
-    const had = theirs[d];
-    if (had && (had[0] === e.id || had[1] > e.created_at)) return false;
-    theirs[d] = [e.id, e.created_at, Date.now()];
-    return true;
-  });
-  var paid = (store2, who2, id2) => changeOwed(store2, who2, (theirs) => {
-    const d = Object.keys(theirs).find((k) => theirs[k][0] === id2);
-    if (d === void 0) return false;
-    delete theirs[d];
-    return true;
-  });
   var TRIED_KEY = "nswp:bitrelay-tried";
-  var TRIED = { times: 2, most: 100, forMs: 30 * DAY_MS };
+  var TRIED = { times: 2, most: 100, forMs: 30 * 24 * 3600 * 1e3 };
   var readTried = (store2) => {
     try {
       const kept3 = JSON.parse(store2?.getItem(TRIED_KEY) ?? "null");
@@ -18755,15 +18929,6 @@ ${e.o.says}`;
     const times = (id2) => (all[id2]?.[0] ?? 0) < TRIED.times ? 0 : all[id2][0];
     return [...ids].sort((a, b) => times(a) - times(b));
   };
-  var ownRoomFull = (said3) => /^restricted: (your\b.*\bfull\b|storage-full\b)/i.test(said3);
-  var settles = (said3) => {
-    const words2 = said3.replace(/^rejected: /, "");
-    return said3 === "ok" || ownRoomFull(words2) || /^(blocked|invalid):/.test(words2) && !/\btoday\b/i.test(words2);
-  };
-  function savesOwed(who2, store2 = deviceStore()) {
-    return new Set(Object.values(readOwed(store2)[who2] ?? {}).map((o) => o[0]));
-  }
-  var FINISH_AFTER_MS = 15e3;
   var FETCH = { saves: 6, relays: 4, most: 12, ms: 8e3 };
   var savesFrom = async (who2, publish, o) => {
     const own3 = await relaysOf(who2, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
@@ -18834,33 +18999,91 @@ ${e.o.says}`;
       }
     }
   }
-  function publishWithRoom(signer, publish = publishEvent, room3 = {}) {
-    const store2 = room3.storage !== void 0 ? room3.storage : deviceStore();
-    const send = sendWithRoom(signer, publish);
-    if (Object.keys(readOwed(store2)).length && (room3.query || typeof document !== "undefined")) {
-      const later = (fn) => void setTimeout(fn, FINISH_AFTER_MS).unref?.();
-      later(() => {
-        const s = signer();
-        if (!s) return;
-        const go2 = () => void finishSaves(s, send, { query: room3.query ?? queryRelays, usual: room3.usual ?? (() => DEFAULT_RELAYS), store: store2 }).catch(() => {
-        });
-        go2();
-        let known = s.pubkey;
-        s.onChange(() => {
-          if (s.pubkey !== known && (known = s.pubkey)) later(go2);
-        });
-      });
-    }
-    return async (relays, event, timeoutMs, o = {}) => {
-      const s = signer();
-      const url = relays.find((r) => cleanRelayUrl(r) === BITRELAY);
-      if (!url || event.kind !== SAVE_KIND || !s?.canRelayPublish || s.pubkey !== event.pubkey) return send(relays, event, timeoutMs, o);
-      owe(store2, event);
-      const hear = (said3) => void (said3[url] !== void 0 && settles(said3[url]) && paid(store2, event.pubkey, event.id));
-      const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
-      hear(sent.relays);
-      return sent;
+  var NOT_NOW_MS = 5e3;
+  var OLDER_MOST = 40;
+  function handOverSaves(signer, ids, o = {}) {
+    const who2 = signer.pubkey;
+    const mine = handedBy(signer);
+    const store2 = o.storage !== void 0 ? o.storage : deviceStore();
+    const run2 = mine.given.then(() => giveSaves(signer, who2, triedLast(store2, [...new Set(ids)].filter(isHex64)), { store: store2, may: o.may ?? (() => true), most: o.most ?? OLDER_MOST, publish: sendWithRoom(() => signer, o.publish ?? publishEvent), query: o.query ?? queryRelays, usual: o.usual ?? (() => DEFAULT_RELAYS) }));
+    mine.given = run2.catch(() => {
+    });
+    return run2;
+  }
+  async function giveSaves(s, who2, ids, o) {
+    const mine = handedBy(s);
+    const left = new Set(ids);
+    const gone = [];
+    let done = 0;
+    let sent = 0;
+    let vain = 0;
+    const end = (why) => ({ done, left: [...left], gone, ...why ? { why } : {} });
+    const has = (id2) => void (left.delete(id2) && done++);
+    const never = (id2) => void (left.delete(id2) && gone.push(id2));
+    const stop = () => !who2 || s.pubkey !== who2 ? "signed-out" : !s.canRelayPublish || mine.unclaimed === who2 ? "unclaimed" : mine.spent?.who === who2 && Date.now() < mine.spent.until ? "today" : null;
+    const mayGo = async (id2) => {
+      try {
+        return await o.may(id2);
+      } catch {
+        return false;
+      }
     };
+    const letGo = async (id2) => {
+      while (!stop()) {
+        const may = await mayGo(id2);
+        if (may === "never") left.delete(id2);
+        if (may) return may === true;
+        await pause(NOT_NOW_MS);
+      }
+      return false;
+    };
+    if (!who2 || !ids.length || stop()) return end(ids.length ? stop() : null);
+    let from = null;
+    for (let i = 0; i < ids.length; i += FETCH.saves) {
+      const some = [];
+      for (const id2 of ids.slice(i, i + FETCH.saves)) if (await letGo(id2)) some.push(id2);
+      if (stop()) return end(stop());
+      if (!some.length) continue;
+      const there = await o.query([BITRELAY], { ids: some, authors: [who2], kinds: [SAVE_KIND], limit: some.length }, FETCH.ms).catch(() => null);
+      for (const e of there?.events ?? []) if (some.includes(e.id)) has(e.id);
+      if (some.every((id2) => !left.has(id2))) continue;
+      if (there?.relays[BITRELAY] !== "eose") return end("offline");
+      from ?? (from = await savesFrom(who2, o.publish, o));
+      const { found: found2, said: said3 } = await fetchSaves(some.filter((id2) => left.has(id2)), from, who2, o.query, () => !stop());
+      if (stop()) return end(stop());
+      if (!Object.values(said3).includes("eose") && !found2.size) return end("offline");
+      for (const id2 of some) {
+        const event = found2.get(id2);
+        if (!left.has(id2)) continue;
+        if (!event) {
+          if (surelyNone(said3, Date.now())) never(id2);
+          continue;
+        }
+        if (sent >= o.most) return end();
+        let answer = "not-now";
+        while (answer === "not-now" && await letGo(id2)) answer = await handOne(s, mine, event, async () => await mayGo(id2) === true && !stop(), o.store);
+        if (answer === "not-now") {
+          if (stop()) return end(stop());
+          continue;
+        }
+        if (answer === "elsewhere") {
+          if (mine.records.get(id2)?.said === "ok") has(id2);
+          continue;
+        }
+        sent++;
+        const words2 = answer?.said ?? "";
+        if (!unclear(answer)) vain = 0;
+        if (answer?.ok) has(id2);
+        else if (answer?.why === "not-ours") never(id2);
+        else if (ownRoomFull(words2) || answer?.why === "full" && !words2) return end("full");
+        else if (answer?.why === "limited" || /\b(today|daily)\b/i.test(words2)) return noMoreToday(s, mine, who2), end("today");
+        else if (/^(blocked|invalid):/.test(words2)) never(id2);
+        else if (answer?.why === "unclaimed") return s.pubkey === who2 && (mine.unclaimed = who2), end("unclaimed");
+        else if (words2.startsWith("rate-limited:")) return end("hour");
+        else if (stop() || ++vain > 1) return end(stop() ?? "offline");
+      }
+    }
+    return end();
   }
   function sendWithRoom(signer, publish) {
     return async (relays, event, timeoutMs, o = {}) => {
@@ -18927,6 +19150,131 @@ ${e.o.says}`;
       if (!wants(sent.relays[url])) return sent;
       const { [url]: _refused, ...others } = sent.relays;
       return together(others, handOver(tellLate));
+    };
+  }
+
+  // packages/sdk/src/relay-room.ts
+  var HAND_OVER_MS = 1e4;
+  var DAY_MS = 24 * 3600 * 1e3;
+  var pause = (ms) => new Promise((done) => setTimeout(() => done(null), ms));
+  var fetchHand = askAgain(() => Promise.resolve(relay_hand_exports), "");
+  var roomHand = null;
+  var handComing = null;
+  var handHere = (load3 = fetchHand) => roomHand ? Promise.resolve(roomHand) : handComing ?? (handComing = load3().then((h) => roomHand = h).finally(() => void (handComing = null)));
+  var OWED_KEY = "nswp:bitrelay-owed";
+  var OWED = { most: 300, forMs: 30 * DAY_MS };
+  var deviceStore = () => {
+    try {
+      return globalThis.localStorage ?? null;
+    } catch {
+      return null;
+    }
+  };
+  var readOwed = (store2) => {
+    const all = {};
+    try {
+      const kept3 = JSON.parse(store2?.getItem(OWED_KEY) ?? "null");
+      for (const [who2, theirs] of Object.entries(kept3 && typeof kept3 === "object" ? kept3 : {})) {
+        if (!isHex64(who2) || !theirs || typeof theirs !== "object") continue;
+        const good = Object.entries(theirs).filter((e) => Array.isArray(e[1]) && isHex64(e[1][0]) && Number.isFinite(e[1][1]) && Number.isFinite(e[1][2]));
+        if (good.length) all[who2] = Object.fromEntries(good);
+      }
+    } catch {
+    }
+    return all;
+  };
+  var changeOwed = (store2, who2, change2) => {
+    const all = readOwed(store2);
+    const theirs = all[who2] ?? {};
+    if (!store2 || !change2(theirs)) return;
+    const left = Object.entries(theirs).filter(([, o]) => Date.now() - o[2] < OWED.forMs).sort((a, b) => b[1][2] - a[1][2]).slice(0, OWED.most);
+    if (left.length) all[who2] = Object.fromEntries(left);
+    else delete all[who2];
+    try {
+      if (Object.keys(all).length) store2.setItem(OWED_KEY, JSON.stringify(all));
+      else store2.removeItem(OWED_KEY);
+    } catch {
+    }
+  };
+  var owe = (store2, e) => changeOwed(store2, e.pubkey, (theirs) => {
+    const d = getTagValue(e, "d") ?? "";
+    const had = theirs[d];
+    if (had && (had[0] === e.id || had[1] > e.created_at)) return false;
+    theirs[d] = [e.id, e.created_at, Date.now()];
+    return true;
+  });
+  var paid = (store2, who2, id2) => changeOwed(store2, who2, (theirs) => {
+    const d = Object.keys(theirs).find((k) => theirs[k][0] === id2);
+    if (d === void 0) return false;
+    delete theirs[d];
+    return true;
+  });
+  var ownRoomFull = (said3) => /^restricted: (your\b.*\bfull\b|storage-full\b)/i.test(said3);
+  var settles = (said3) => {
+    const words2 = said3.replace(/^rejected: /, "");
+    return said3 === "ok" || ownRoomFull(words2) || /^(blocked|invalid):/.test(words2) && !/\btoday\b/i.test(words2);
+  };
+  function savesOwed(who2, store2 = deviceStore()) {
+    return new Set(Object.values(readOwed(store2)[who2] ?? {}).map((o) => o[0]));
+  }
+  var wantsSignIn = (said3) => !!said3?.startsWith("rejected: auth-required:");
+  function sendRoom(signer, publish) {
+    return async (relays, event, timeoutMs, o = {}) => {
+      if (roomHand) return roomHand.sendWithRoom(signer, publish)(relays, event, timeoutMs, o);
+      const url = relays.find((r) => cleanRelayUrl(r) === BITRELAY);
+      const s = signer();
+      if (!url || !s?.canRelayPublish || s.pubkey !== event.pubkey || event.kind === WRAP_KIND) return publish(relays, event, timeoutMs, o);
+      const coming = handHere().catch(() => null);
+      const goOn = async (to, said3) => {
+        const hand = await coming;
+        if (!hand) return said3;
+        const heard = async (rs, e, ms, po) => rs !== to && rs[0] === url ? publish(rs, e, ms, po) : { relays: Object.fromEntries(rs.flatMap((r) => said3[r] === void 0 ? [] : [[r, said3[r]]])) };
+        return (await hand.sendWithRoom(signer, heard)(to, event, timeoutMs, o)).relays;
+      };
+      const sent = await publish(relays, event, timeoutMs, {
+        ...o,
+        onLate: (late) => wantsSignIn(late[url]) ? void goOn([url], { [url]: late[url] }).then((r) => r[url] !== void 0 && o.onLate?.(r)) : o.onLate?.(late)
+      });
+      if (!wantsSignIn(sent.relays[url])) return sent;
+      const { [url]: refused, ...others } = sent.relays;
+      const has = Object.values(others).includes("ok");
+      const whole2 = goOn(relays, sent.relays);
+      const soon2 = await Promise.race([whole2, pause(has ? RELAY_PICK.oneMoreMs : HAND_OVER_MS)]);
+      if (soon2) return { relays: soon2 };
+      void whole2.then((r) => r[url] !== void 0 && (has || r[url] !== refused) && o.onLate?.({ [url]: r[url] }));
+      return { relays: has ? others : sent.relays };
+    };
+  }
+  var FINISH_AFTER_MS = 15e3;
+  function publishWithRoom(signer, publish = publishEvent, room3 = {}) {
+    const store2 = room3.storage !== void 0 ? room3.storage : deviceStore();
+    const send = sendRoom(signer, publish);
+    if (Object.keys(readOwed(store2)).length && (room3.query || typeof document !== "undefined")) {
+      const later = (fn) => void setTimeout(fn, FINISH_AFTER_MS).unref?.();
+      later(() => {
+        const s = signer();
+        if (!s) return;
+        const go2 = () => {
+          if (!s.pubkey || !s.canRelayPublish) return;
+          void handHere().then((h) => h.finishSaves(s, send, { query: room3.query ?? queryRelays, usual: room3.usual ?? (() => DEFAULT_RELAYS), store: store2 })).catch(() => {
+          });
+        };
+        go2();
+        let known = s.pubkey;
+        s.onChange(() => {
+          if (s.pubkey !== known && (known = s.pubkey)) later(go2);
+        });
+      });
+    }
+    return async (relays, event, timeoutMs, o = {}) => {
+      const s = signer();
+      const url = relays.find((r) => cleanRelayUrl(r) === BITRELAY);
+      if (!url || event.kind !== SAVE_KIND || !s?.canRelayPublish || s.pubkey !== event.pubkey) return send(relays, event, timeoutMs, o);
+      owe(store2, event);
+      const hear = (said3) => void (said3[url] !== void 0 && settles(said3[url]) && paid(store2, event.pubkey, event.id));
+      const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
+      hear(sent.relays);
+      return sent;
     };
   }
 
@@ -24483,114 +24831,6 @@ ${e.o.says}`;
       short: "Refresh",
       hidden: () => !fresh.stale,
       act
-    };
-  }
-
-  // packages/sdk/src/ui/headset.ts
-  var grants = (() => {
-    const early2 = globalThis.nswpGranted;
-    return typeof early2 === "number" && Number.isInteger(early2) && early2 > 0 ? early2 : 0;
-  })();
-  var waitingForGrant = /* @__PURE__ */ new Set();
-  try {
-    if (typeof navigator !== "undefined" && navigator.xr && !/WebXRViewer\//i.test(navigator.userAgent)) {
-      navigator.xr.addEventListener("sessiongranted", () => {
-        const again = grants > 0;
-        grants++;
-        for (const fn of [...waitingForGrant]) fn(again);
-      });
-    }
-  } catch {
-  }
-  var NOT_A_PRESS = /* @__PURE__ */ new Set(["Tab", "Shift", "Control", "Alt", "Meta", "CapsLock", "ContextMenu"]);
-  var TRYING_MS = 2e3;
-  var GIVE_UP_MS = 12e3;
-  function offerHeadset(title, enter, stay, opts = {}) {
-    const asked2 = opts.asked === true;
-    const back = opts.back === true;
-    const opening = opts.open === true;
-    let waiting3 = !!opts.waiting;
-    const scrim = document.createElement("div");
-    scrim.id = "nswp-enter";
-    scrim.setAttribute("role", "dialog");
-    scrim.setAttribute("aria-label", asked2 ? `Launch VR in ${title}` : `You've arrived at ${title}`);
-    Object.assign(scrim.style, { position: "fixed", inset: "0", zIndex: "50", display: "grid", placeContent: "center", justifyItems: "center", gap: "18px", padding: "24px", background: "rgba(4, 7, 11, 0.62)", textAlign: "center", cursor: "pointer" });
-    const heading = document.createElement("p");
-    heading.textContent = title;
-    Object.assign(heading.style, { margin: "0", font: "700 clamp(28px, 6vw, 56px)/1.1 system-ui, sans-serif", color: "#eef5fb" });
-    const go2 = document.createElement("button");
-    go2.type = "button";
-    go2.id = "nswp-enter-vr";
-    go2.textContent = opening ? "Open BitLogin" : back ? "Back into VR" : "Launch";
-    Object.assign(go2.style, { font: "700 clamp(24px, 5vw, 40px)/1 system-ui, sans-serif", minWidth: "min(78vw, 520px)", minHeight: "120px", padding: "0 32px", border: "0", borderRadius: "18px", background: "#eef5fb", color: "#04070b", cursor: "pointer" });
-    const hint2 = document.createElement("p");
-    hint2.id = "nswp-enter-hint";
-    hint2.setAttribute("aria-live", "polite");
-    const ready2 = opening ? "Press anywhere to open BitLogin, then come back here." : back ? "Press anywhere, with anything, to go back into VR." : asked2 ? "Press anywhere, with anything, to start VR." : "Press anywhere, with anything, to go back in.";
-    hint2.textContent = waiting3 ? "Back into VR, as soon as BitLogin is done." : ready2;
-    Object.assign(hint2.style, { margin: "0", font: "500 clamp(18px, 3vw, 24px)/1.3 system-ui, sans-serif", color: "#eef5fb" });
-    const flat = document.createElement("button");
-    flat.type = "button";
-    flat.id = "nswp-enter-flat";
-    flat.textContent = "Look around on this screen";
-    Object.assign(flat.style, { font: "500 18px/1 system-ui, sans-serif", padding: "14px 20px", border: "0", background: "none", color: "#eef5fb", textDecoration: "underline", cursor: "pointer" });
-    scrim.append(heading, go2, hint2, flat);
-    let tried = -Infinity;
-    let up = true;
-    let gaveUp;
-    const presses = ["pointerup", "touchend", "keydown"];
-    const onPress = (e) => {
-      if (!up || waiting3) return;
-      const key = e.key;
-      if (e.type === "keydown") {
-        if (key === "Escape") return void stay();
-        if (NOT_A_PRESS.has(key) || e.repeat) return;
-      }
-      const at = e.target instanceof Element ? e.target : null;
-      const onStay = !!at && flat.contains(at);
-      if (onStay && (e.type !== "keydown" || key === "Enter" || key === " ")) return;
-      if (at && !scrim.contains(at) && at !== document.body && at !== document.documentElement && !(at instanceof HTMLCanvasElement)) return;
-      const now = performance.now();
-      if (now - tried < TRYING_MS) return;
-      tried = now;
-      hint2.textContent = "Starting VR\u2026";
-      clearTimeout(gaveUp);
-      gaveUp = setTimeout(failed2, GIVE_UP_MS);
-      enter();
-    };
-    const failed2 = () => {
-      clearTimeout(gaveUp);
-      if (!up) return;
-      tried = -Infinity;
-      hint2.textContent = "That press didn't start VR. Press again, anywhere.";
-    };
-    flat.addEventListener("click", stay);
-    const dim = (on4) => {
-      go2.disabled = on4;
-      scrim.style.opacity = on4 ? "0.55" : "1";
-      hint2.textContent = on4 ? "Back into VR, as soon as BitLogin is done." : ready2;
-    };
-    if (opts.waiting) {
-      dim(true);
-      void opts.waiting.then(() => {
-        waiting3 = false;
-        if (up) dim(false);
-      });
-    }
-    for (const type of presses) addEventListener(type, onPress, true);
-    holdFullscreen(true);
-    document.body.append(scrim);
-    go2.focus();
-    return {
-      remove() {
-        if (!up) return;
-        up = false;
-        clearTimeout(gaveUp);
-        for (const type of presses) removeEventListener(type, onPress, true);
-        holdFullscreen(false);
-        scrim.remove();
-      },
-      failed: failed2
     };
   }
 
@@ -61714,7 +61954,7 @@ void main() {
     });
     const again = /* @__PURE__ */ new Map();
     const notFound = createNoAnswer(now, ITEM_ASK_AGAIN.hold);
-    const askAgain = (coordinate2) => {
+    const askAgain2 = (coordinate2) => {
       const n = (again.get(coordinate2) ?? 0) + 1;
       if (n > ITEM_ASK_AGAIN.times) return;
       again.set(coordinate2, n);
@@ -61776,7 +62016,7 @@ void main() {
             if (!settled.has(coordinate2)) settled.set(coordinate2, item);
             if (!item) {
               notFound.noAnswer(coordinate2);
-              askAgain(coordinate2);
+              askAgain2(coordinate2);
             } else {
               again.delete(coordinate2);
               notFound.forget(coordinate2);
@@ -64748,99 +64988,6 @@ if (fuv.x <= 1.0) {
     }
     if (!runs.includes(run2)) runs.push(run2);
   }
-
-  // packages/sdk/src/hyperspace.ts
-  var hyperspaceField = `
-      float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
-      vec3 hyperspace(vec3 D, vec2 o, float axial, bool surrounding){
-        float into = abs(D.z) + 1e-4;
-        vec2 dxy = D.xy;
-        vec3 c = uBlue * 0.05;
-        float a = dot(dxy, dxy) + 1e-6;
-        for (int i = 0; i < 3; i++) {
-          if (float(i) >= uLayers) break;
-          float fi = float(i);
-          float R = 1.5 + fi * 0.75;
-          float b = dot(o, dxy);
-          float cc = dot(o, o) - R * R;
-          float t = (-b + sqrt(max(b * b - a * cc, 0.0))) / a;
-          vec2 q = o + dxy * t;
-          // Signed distance keeps the same particles continuous through the side view.
-          float w = surrounding ? axial + t * D.z : t * into;
-          float ang = atan(q.y, q.x) / 6.2831853 + 0.5;
-          float N = 70.0 + fi * 40.0;
-          float cell = floor(ang * N);
-          float h = hash(cell + fi * 101.0);
-          float across = abs(fract(ang * N) - 0.5);
-          float line = 1.0 - smoothstep(0.0, 0.18, across);
-          float seg = fract(w * (0.07 + 0.05 * h) + uTime * (0.55 + 0.6 * h) + h * 9.0);
-          float streak = (1.0 - smoothstep(0.0, 0.42, seg)) * smoothstep(0.0, 0.03, seg) * step(0.35, h);
-          float fade = exp(-abs(w) * 0.045);
-          if (!surrounding) fade *= smoothstep(0.0, 1.2, w);
-          vec3 tint = mix(uBlue * 1.25, vec3(0.85, 0.94, 1.0), streak * streak * 0.6 + 0.1 * h);
-          c += tint * line * streak * fade * (1.1 - fi * 0.22);
-          // Diffuse blue light only. No opaque surface at the particle radii.
-          c += uBlue * 0.05 * fade * (1.0 - fi * 0.3);
-        }
-        // Far away, down the axis: a dark heart with a few still stars.
-        float far = 1.0 - smoothstep(0.0, 0.35, length(dxy) / into);
-        vec2 sp = D.xy / into * 45.0;
-        vec2 sc = floor(sp);
-        float star = step(0.9, hash(sc.x + sc.y * 57.0)) * (1.0 - smoothstep(0.0, 0.12, length(fract(sp) - 0.5)));
-        c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
-        return c;
-      }`;
-
-  // packages/sdk/src/stars.ts
-  var FRAGMENT = `#version 300 es
-precision highp float;
-in vec3 ray;
-uniform vec3 front, eye, uBlue;
-uniform float uTime, uLayers, opening;
-out vec4 colour;
-${hyperspaceField}
-void main() {
-  vec3 v = normalize(ray);
-  vec3 right = vec3(-front.z, 0.0, front.x);
-  vec3 D = vec3(dot(v, right), v.y, dot(v, front));
-  float alpha = 1.0;
-  if (opening > 0.0) alpha = smoothstep(-min(0.16, 0.3 * opening), 0.0, 1.0 - D.z - 2.16 * opening * opening);
-  vec3 c = hyperspace(D, vec2(dot(eye, right), eye.y), dot(eye, front), true);
-  c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  colour = vec4(c * alpha, alpha);
-}`;
-
-  // packages/sdk/src/reduced-motion.ts
-  var reducedMotionQuery = null;
-  function prefersReducedMotion() {
-    try {
-      if (typeof matchMedia !== "function") return false;
-      if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
-      return reducedMotionQuery.query.matches;
-    } catch {
-      return false;
-    }
-  }
-
-  // packages/sdk/src/arrive.ts
-  var ARRIVAL_CHARS = 16 * 1024;
-  var came = (() => {
-    const no6 = { immersive: false };
-    try {
-      if (typeof location === "undefined" || typeof location.hash !== "string") return no6;
-      const value = new URLSearchParams(location.hash.slice(1)).get("nswp");
-      if (!value || value.length > ARRIVAL_CHARS) return no6;
-      const bytes = Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-      const json = JSON.parse(new TextDecoder().decode(bytes));
-      if (typeof json?.v !== "string" || !json.v.startsWith("nswp/arrival/")) return no6;
-      const motion = json.settings?.motion;
-      return { immersive: json.immersive === true, ...typeof motion === "boolean" ? { motion } : {} };
-    } catch {
-      return no6;
-    }
-  })();
-  var STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 };
-  var turnAt = -STARS_TURN.afterMs;
 
   // packages/sdk/src/batch-put.ts
   function batchPut(a, o, v2) {

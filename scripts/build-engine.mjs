@@ -14,6 +14,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { outsidePaths } from "./engine-paths.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -22,11 +23,35 @@ const esbuild = join(root, "node_modules", ".bin", "esbuild");
 const work = mkdtempSync(join(tmpdir(), "nswp-engine-"));
 const addon = join(root, "engines", "godot", "addons", "nswp");
 
+/**
+ * What the kit fetches late (`askAgain(() => import("./part.js"), import.meta.url)`, packages/sdk/src/late.ts) is in this
+ * one file from the start: the part is imported as any other. Left as it is, esbuild wraps every module such a part uses.
+ */
+const LATE = /\(\) => import\("(\.\/[^"]+)"\), import\.meta\.url/g;
+const lateAtOnce = {
+  name: "late-at-once",
+  setup: (b) =>
+    b.onLoad({ filter: /packages[\\/]sdk[\\/]src[\\/].*\.ts$/ }, ({ path }) => {
+      const text = readFileSync(path, "utf8");
+      const parts = [];
+      const at = text.replace(LATE, (_, from) => `() => Promise.resolve(latePart${parts.push(from)}), ""`);
+      return parts.length ? { contents: `${at}\n${parts.map((from, i) => `import * as latePart${i + 1} from "${from}";`).join("\n")}\n`, loader: "ts", resolveDir: dirname(path) } : null;
+    }),
+};
+
 // The script.
 const script = join(work, "nswp-engine.js");
-execFileSync(esbuild, [join(root, "packages/sdk/src/engine.ts"), "--bundle", "--format=iife", "--global-name=NSWP", "--target=es2020", "--legal-comments=inline", "--log-level=warning", `--outfile=${script}`], {
-  stdio: "inherit",
-  cwd: root,
+await build({
+  entryPoints: [join(root, "packages/sdk/src/engine.ts")],
+  bundle: true,
+  format: "iife",
+  globalName: "NSWP",
+  target: "es2020",
+  legalComments: "inline",
+  logLevel: "warning",
+  outfile: script,
+  absWorkingDir: root,
+  plugins: [lateAtOnce],
 });
 
 // Built only where its module paths are the repository's own (`node_modules/…`, `packages/…`): a checkout whose
