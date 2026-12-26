@@ -209,4 +209,4 @@
 
 - **Returning makers and visitors.** Continue your world or start new on arrival. A blocked saved entrance falls back to a checked landing and shows the problem when editing.
 
-- In woods, a stroke is finished sooner: only the plants under it have their height read again.
+- In woods, a stroke is finished sooner: only the plants under it have their height read again. Beside water only the shore under it is read again.
