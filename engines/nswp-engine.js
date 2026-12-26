@@ -8469,16 +8469,44 @@ ${roomName}`)));
 
   // packages/core/dist/comment-to-session.js
   var COMMENT_TO_SESSION = { bytes: 22e3, asked: 20, computers: 12, sessions: 60, starts: 4, name: 40 };
+  var SESSION_KINDS = ["claude", "codex"];
+  var COMMENT_STARTS_NOT = ["checking", "not-proven", "too-old", "cannot-check"];
   var COMMENT_STEPS = ["sent", "waiting", "given", "unsure", "unreached", "old", "gone", "late", "limited", "field"];
+  var COMMENT_WHYS = {
+    /** `turn`: the session is in the middle of one. `chatgpt`: it takes this only once it is open in ChatGPT on its computer. */
+    waiting: ["turn", "chatgpt"],
+    /** The agent's allowance is used up: `until` says until when, where that is known, and `kept` that the comment stands in the chat. */
+    unsure: ["allowance"],
+    /** `taken-back`: the person took it back. `after`: the session it was to go on from isn't there. The others as in `COMMENT_STARTS_NOT`. */
+    gone: ["taken-back", "after", "not-proven", "too-old", "cannot-check"],
+    /**
+     * `many`: too many went, or were started, lately. `list`: the computer couldn't write it down. And of one that was to start a
+     * session, `building`: that computer has as many at work as it takes; `seat`: the leave to build given with the same comment
+     * before still stands (`CommentBuild.of`), and has to end first; the others as in `COMMENT_STARTS_NOT`.
+     */
+    limited: ["building", "many", "seat", "list", "checking", "not-proven", "too-old", "cannot-check"]
+  };
   var COMMENT_NOT_GONE = ["unreached", "old", "gone", "late", "limited", "field"];
   var COMMENT_BUILD = { chars: 1e3, relays: 3, world: 80, aheadS: 61 * 60 };
-  var COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable", "build"];
+  var COMMENT_SESSION_REFUSALS = ["not-allowed", "unread", "no-session", "unreadable", "build", "after"];
   var isBag2 = (v2) => !!v2 && typeof v2 === "object" && !Array.isArray(v2);
   var seconds = (v2) => typeof v2 === "number" && Number.isFinite(v2) && v2 > 0 ? Math.floor(v2) : 0;
   var COMMENT_ID = /^[0-9a-f]{24}$/;
   var SESSION_HANDLE = /^[0-9a-f]{32}$/;
   var isCommentId = (v2) => typeof v2 === "string" && COMMENT_ID.test(v2);
   var isCommentSession = (v2) => typeof v2 === "string" && SESSION_HANDLE.test(v2);
+  var sessionKind = (v2) => SESSION_KINDS.find((k) => k === v2);
+  function ofKinds(raw, read6) {
+    if (!isBag2(raw))
+      return void 0;
+    const out = {};
+    for (const kind of SESSION_KINDS) {
+      const got = Object.hasOwn(raw, kind) ? read6(raw[kind], kind) : void 0;
+      if (got !== void 0)
+        out[kind] = got;
+    }
+    return Object.keys(out).length ? out : void 0;
+  }
   function readCommentSessions(raw) {
     if (!isBag2(raw) || !Array.isArray(raw.computers))
       return null;
@@ -8491,20 +8519,25 @@ ${roomName}`)));
       for (const s of (Array.isArray(c.sessions) ? c.sessions : []).slice(0, COMMENT_TO_SESSION.sessions)) {
         if (!isBag2(s) || !isCommentSession(s.id) || seen2.has(s.id))
           continue;
-        if (s.kind !== "claude" && s.kind !== "codex" || s.state !== "working" && s.state !== "idle" && s.state !== "waiting")
+        const kind = sessionKind(s.kind);
+        if (!kind || s.state !== "working" && s.state !== "idle" && s.state !== "waiting")
           continue;
         seen2.add(s.id);
         const buildsIn = readCommentedWorld(s.buildsIn);
-        sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind: s.kind, state: s.state, lastUsed: seconds(s.lastUsed), ...s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}, ...buildsIn ? { buildsIn } : {} });
+        sessions.push({ id: s.id, name: cleanLine(s.name, COMMENT_TO_SESSION.name) || "Untitled thread", kind, state: s.state, lastUsed: seconds(s.lastUsed), ...s.builds === "yes" || s.builds === "no" ? { builds: s.builds } : {}, ...buildsIn ? { buildsIn } : {} });
       }
       const starts3 = [];
       for (const s of (Array.isArray(c.starts) ? c.starts : []).slice(0, COMMENT_TO_SESSION.starts)) {
-        if (!isBag2(s) || !isCommentSession(s.id) || seen2.has(s.id) || s.kind !== "claude")
+        const kind = isBag2(s) ? sessionKind(s.kind) : void 0;
+        if (!isBag2(s) || !kind || !isCommentSession(s.id) || seen2.has(s.id))
           continue;
         seen2.add(s.id);
-        starts3.push({ id: s.id, kind: s.kind, ...s.ask === true ? { ask: true } : {} });
+        const after2 = Array.isArray(s.after) ? SESSION_KINDS.filter((k) => s.after.includes(k)) : [];
+        starts3.push({ id: s.id, kind, ...s.ask === true ? { ask: true } : {}, ...after2.length ? { after: after2 } : {} });
       }
-      computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed), ...starts3.length ? { starts: starts3 } : {} });
+      const startsNot = ofKinds(c.startsNot, (v2, kind) => typeof v2 !== "string" || starts3.some((s) => s.kind === kind) ? void 0 : COMMENT_STARTS_NOT.find((w) => w === v2) ?? "unknown");
+      const spent = ofKinds(c.spent, (v2) => v2 === 0 ? 0 : seconds(v2) || void 0);
+      computers.push({ name: cleanLine(c.name, COMMENT_TO_SESSION.name) || "Computer", heard: seconds(c.heard), sessions: sessions.sort((a, b) => b.lastUsed - a.lastUsed), ...starts3.length ? { starts: starts3 } : {}, ...startsNot ? { startsNot } : {}, ...spent ? { spent } : {} });
     }
     return { asOf: seconds(raw.asOf), computers };
   }
@@ -8533,7 +8566,9 @@ ${roomName}`)));
       return null;
     const step = COMMENT_STEPS.find((s) => s === raw.step) ?? "unsure";
     const build = typeof raw.build === "boolean" ? { build: raw.build && !COMMENT_NOT_GONE.includes(step) } : {};
-    return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build, ...isCommentSession(raw.session) ? { session: raw.session } : {}, ...step === "limited" && (raw.why === "building" || raw.why === "many" || raw.why === "seat") ? { why: raw.why } : {} };
+    const why = Object.hasOwn(COMMENT_WHYS, raw.step) ? COMMENT_WHYS[raw.step].find((w) => w === raw.why) : void 0;
+    const spent = why === "allowance" ? { ...seconds(raw.until) ? { until: seconds(raw.until) } : {}, ...raw.kept === true ? { kept: true } : {} } : {};
+    return { id: raw.id, step, ...raw.again === true ? { again: true } : {}, ...build, ...isCommentSession(raw.session) ? { session: raw.session } : {}, ...why ? { why } : {}, ...spent };
   }
   async function commentForSession(raw) {
     const comment = readSpatialComment(raw);
@@ -19762,14 +19797,14 @@ ${e.o.says}`;
       if (state !== "unlocked" || !frame2 || sats === null || o.to !== void 0 && !isHex64(o.to)) return { is: "declined" };
       return putPayment({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} });
     };
-    const lineNo = (reply) => reply.t !== "refused" ? null : { refused: reply.why === "slow" || reply.why === "not-allowed" || reply.why === "unread" || reply.why === "no-session" || reply.why === "unreadable" || reply.why === "build" ? reply.why : "unanswered" };
+    const lineNo = (reply) => reply.t !== "refused" ? null : { refused: reply.why === "slow" ? "slow" : COMMENT_SESSION_REFUSALS.find((w) => w === reply.why) ?? "unanswered" };
     const YES_READ_MS = 5e3;
     const UNANSWERED = { refused: "unanswered" };
     const SENT_MS = 25e3;
     const LEAVE_TO_BUILD_MS = 5e3;
     const commentLine = {
       // The signer gives computers a moment to answer afresh, and may have relays to reach first.
-      sessions: () => (agentsHere && frame2 ? askAbout({ t: "agents", id: `ag${++n}` }, (reply) => reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply), 15e3) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
+      sessions: (o) => (agentsHere && frame2 ? askAbout({ t: "agents", id: `ag${++n}`, ...o?.check ? { check: o.check } : {} }, (reply) => reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply), 15e3) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
       async allow(o) {
         if (!agentsHere || !frame2) return false;
         const id2 = `aa${++n}`;
@@ -19779,13 +19814,14 @@ ${e.o.says}`;
         if (yes && asked2?.up && Date.now() - (asked2.since ?? 0) < YES_READ_MS) asked2.up.shut?.();
         return yes;
       },
-      async send(session2, comment, build) {
+      async send(session2, comment, build, o) {
         const fits = isCommentSession(session2) ? await commentForSession(comment) : null;
         if (!fits) return { refused: "unreadable" };
         const leave = build === void 0 ? null : readCommentBuild(build);
         if (build !== void 0 && !leave) return { refused: "build" };
+        if (o?.after !== void 0 && !isCommentSession(o.after)) return { refused: "after" };
         if (!agentsHere || !frame2) return UNANSWERED;
-        const said3 = await askAbout({ t: "agentsSend", id: `as${++n}`, to: session2, ...fits, ...leave ? { build: leave } : {} }, (reply) => reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply), leave ? SENT_MS + LEAVE_TO_BUILD_MS : SENT_MS);
+        const said3 = await askAbout({ t: "agentsSend", id: `as${++n}`, to: session2, ...fits, ...leave ? { build: leave } : {}, ...o?.after !== void 0 ? { after: o.after } : {} }, (reply) => reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply), leave ? SENT_MS + LEAVE_TO_BUILD_MS : SENT_MS);
         if (!said3) return UNANSWERED;
         return leave && !("refused" in said3) ? { ...said3, build: said3.build === true } : said3;
       },

@@ -26,7 +26,7 @@ import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReas
 import { ITEM_REFUSALS, isItemAsked, itemAskOf, type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue, type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
-import { COMMENT_TO_SESSION, commentForSession, isCommentId, isCommentSession, readCommentBuild, type CommentBuild, type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
+import { COMMENT_SESSION_REFUSALS, COMMENT_TO_SESSION, commentForSession, isCommentId, isCommentSession, readCommentBuild, type CommentBuild, type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SessionKind, type SpatialComment } from "@nswp/core";
 import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealAsked, readSessionsMessage, type SessionsRumor } from "@nswp/core";
 
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
@@ -47,8 +47,12 @@ export interface CommentSessionNo {
 
 /** A comment made here, straight to one of the visitor's own agent sessions (NSWP-19). The signer seals and sends it itself. */
 export interface CommentSessionsLine {
-  /** The sessions it can go to, as last known; `onChange` tells when there is newer. */
-  sessions(): Promise<CommentSessions | CommentSessionNo>;
+  /**
+   * The sessions it can go to, as last known; `onChange` tells when there is newer. `check`: have their computers look again
+   * whether that agent can be started (`CommentComputer.startsNot`), only from their press on "Try again". The list comes at
+   * once all the same, and changes when the look is over. Within a minute of the last one it is only the list.
+   */
+  sessions(o?: { check?: SessionKind }): Promise<CommentSessions | CommentSessionNo>;
   /**
    * Ask the visitor to let this world do it: once, on their sign-in address's own page, so from a press (in a headset,
    * `outOfVr`). True once they said yes, or had already. Where no page can be shown, `sessions` says whether they have
@@ -65,8 +69,12 @@ export interface CommentSessionsLine {
    * this session: neither the signer nor the kit can see the press. The answer then always says `build`: true where the
    * leave went along, false where only the comment did. True may still turn false (`standing`, after `onChange`). A leave
    * that is wrong, or over, is refused with `build`, and then the comment doesn't go either: make a new one at their next press.
+   *
+   * `after`: the session that a new one goes on from, so that it is told what was said there last. **Only from their press on a
+   * button that says so**, and only where the list says that it can (`CommentStart.after`). Where it can't, it is refused with
+   * `after`, and nothing goes.
    */
-  send(session: string, comment: SpatialComment, build?: CommentBuild): Promise<CommentStanding | CommentSessionNo>;
+  send(session: string, comment: SpatialComment, build?: CommentBuild, o?: { after?: string }): Promise<CommentStanding | CommentSessionNo>;
   /** Where these stand. One left out isn't known here: never "not sent". Null where nothing could be asked. */
   standing(ids: readonly string[]): Promise<CommentStanding[] | null>;
   /** The sessions, or where a comment stands, may have changed: ask again. */
@@ -1049,7 +1057,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     return putPayment({ t: "tip", id: `t${++n}`, sats, ...(o.to ? { to: o.to } : {}) });
   };
 
-  const lineNo = (reply: SignerReply): CommentSessionNo | null => (reply.t !== "refused" ? null : { refused: reply.why === "slow" || reply.why === "not-allowed" || reply.why === "unread" || reply.why === "no-session" || reply.why === "unreadable" || reply.why === "build" ? reply.why : "unanswered" });
+  const lineNo = (reply: SignerReply): CommentSessionNo | null => (reply.t !== "refused" ? null : { refused: reply.why === "slow" ? "slow" : (COMMENT_SESSION_REFUSALS.find((w) => w === reply.why) ?? "unanswered") });
   /** How long after its question the signer may still read a yes given before, elsewhere. */
   const YES_READ_MS = 5000;
   const UNANSWERED: CommentSessionNo = { refused: "unanswered" };
@@ -1058,7 +1066,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const LEAVE_TO_BUILD_MS = 5000;
   const commentLine: CommentSessionsLine = {
     // The signer gives computers a moment to answer afresh, and may have relays to reach first.
-    sessions: () => (agentsHere && frame ? askAbout<CommentSessions | CommentSessionNo>({ t: "agents", id: `ag${++n}` }, (reply) => (reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply)), 15_000) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
+    sessions: (o) => (agentsHere && frame ? askAbout<CommentSessions | CommentSessionNo>({ t: "agents", id: `ag${++n}`, ...(o?.check ? { check: o.check } : {}) }, (reply) => (reply.t === "agents" ? { asOf: reply.asOf, computers: reply.computers } : lineNo(reply)), 15_000) : Promise.resolve(null)).then((got) => got ?? UNANSWERED),
     async allow(o) {
       if (!agentsHere || !frame) return false;
       const id = `aa${++n}`;
@@ -1069,13 +1077,14 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (yes && asked?.up && Date.now() - (asked.since ?? 0) < YES_READ_MS) asked.up.shut?.();
       return yes;
     },
-    async send(session, comment, build) {
+    async send(session, comment, build, o) {
       const fits = isCommentSession(session) ? await commentForSession(comment) : null;
       if (!fits) return { refused: "unreadable" };
       const leave = build === undefined ? null : readCommentBuild(build);
       if (build !== undefined && !leave) return { refused: "build" };
+      if (o?.after !== undefined && !isCommentSession(o.after)) return { refused: "after" };
       if (!agentsHere || !frame) return UNANSWERED;
-      const said = await askAbout<CommentStanding | CommentSessionNo>({ t: "agentsSend", id: `as${++n}`, to: session, ...fits, ...(leave ? { build: leave } : {}) }, (reply) => (reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply)), leave ? SENT_MS + LEAVE_TO_BUILD_MS : SENT_MS);
+      const said = await askAbout<CommentStanding | CommentSessionNo>({ t: "agentsSend", id: `as${++n}`, to: session, ...fits, ...(leave ? { build: leave } : {}), ...(o?.after !== undefined ? { after: o.after } : {}) }, (reply) => (reply.t === "agents-sent" && reply.comment.id === fits.comment.id ? reply.comment : lineNo(reply)), leave ? SENT_MS + LEAVE_TO_BUILD_MS : SENT_MS);
       if (!said) return UNANSWERED;
       // Asked for, it is always said: a signer that says nothing of it sent the comment without.
       return leave && !("refused" in said) ? { ...said, build: said.build === true } : said;
