@@ -519,7 +519,9 @@ async function doubt(device, browser) {
     await picture("2-gone");
     await ev(() => window.__forge.theForge().keeping.press("save"));
     await is("one press later it is there", "In your account", "");
-    // BitLogin gives no signature: the box says it, with a press beside it, and nothing else speaks up.
+    // BitLogin gives no signature: the box says it, with a press beside it, and nothing else speaks up. After five signatures in a
+    // minute the Forge takes a missing one for BitLogin's limit, rightly, and waits instead: that minute has to be over first.
+    await page.waitForTimeout(62_000);
     kept.refuse = () => true;
     strokes.push(9); await light(page, 9);
     await until(said, (s) => s?.line === "New changes only on this device");
