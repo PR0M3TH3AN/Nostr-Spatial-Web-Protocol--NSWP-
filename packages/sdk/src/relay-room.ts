@@ -232,9 +232,9 @@ const SWITCH_MS = 1000;
  * would. `may` is asked as its turn comes. `elsewhere`: handed over meanwhile, by a page that read it: its answer comes there.
  * `not-now` also where someone else is signed in by the time of a no: that says nothing of this save.
  */
-const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () => boolean, store: Store | null): Promise<RelayPublished | "elsewhere" | "not-now" | null> => {
+const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () => boolean | Promise<boolean>, store: Store | null): Promise<RelayPublished | "elsewhere" | "not-now" | null> => {
   const turn = mine.last.then(async () => {
-    if (!may()) return "not-now" as const;
+    if (!(await may())) return "not-now" as const;
     if (mine.records.has(event.id)) return "elsewhere" as const;
     const now = { times: 1, said: mine.words };
     mine.records.set(event.id, now);
@@ -320,12 +320,13 @@ const OLDER_MOST = 40;
  * gives their ids, the ones that matter most first. BitRelay is asked which it has; the others are fetched from the person's
  * other relays and handed over one at a time, in the same line as what they save now.
  *
- * - `may(id)` is asked before anything is fetched, and again as that one's turn comes: false while they play or save.
+ * - `may(id)` is asked before anything is fetched, and again as that one's turn comes: false while they play or save. It may take a
+ *   moment (a promise), but a save made meanwhile waits for it, ten seconds at most.
  * - It ends at the first "full" and at "no more today". Nothing is cleared for it, nothing said, nothing asked of anyone.
  * - It keeps no list: the page makes it anew at the next visit, without those that were `gone`. One list at a time.
  * - One that got no clear answer in two visits goes last from then on, so that it holds up none behind it.
  */
-export function handOverSaves(signer: WorldSigner, ids: readonly string[], o: { may?: (id: string) => MayGo; most?: number; publish?: typeof publishEvent } & RoomOptions = {}): Promise<HandedSaves> {
+export function handOverSaves(signer: WorldSigner, ids: readonly string[], o: { may?: (id: string) => MayGo | Promise<MayGo>; most?: number; publish?: typeof publishEvent } & RoomOptions = {}): Promise<HandedSaves> {
   const who = signer.pubkey;
   const mine = handedBy(signer);
   const store = o.storage !== undefined ? o.storage : deviceStore();
@@ -334,7 +335,7 @@ export function handOverSaves(signer: WorldSigner, ids: readonly string[], o: { 
   return run;
 }
 
-async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: Asks & { may: (id: string) => MayGo; most: number; publish: typeof publishEvent; store: Store | null }): Promise<HandedSaves> {
+async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: Asks & { may: (id: string) => MayGo | Promise<MayGo>; most: number; publish: typeof publishEvent; store: Store | null }): Promise<HandedSaves> {
   const mine = handedBy(s);
   const left = new Set(ids);
   const gone: string[] = [];
@@ -346,10 +347,18 @@ async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: A
   const has = (id: string) => void (left.delete(id) && done++);
   const never = (id: string) => void (left.delete(id) && gone.push(id));
   const stop = (): HandedSaves["why"] | null => (!who || s.pubkey !== who ? "signed-out" : !s.canRelayPublish || mine.unclaimed === who ? "unclaimed" : mine.spent?.who === who && Date.now() < mine.spent.until ? "today" : null);
+  /** What the page says of it now. Where it can't tell, not now. */
+  const mayGo = async (id: string): Promise<MayGo> => {
+    try {
+      return await o.may(id);
+    } catch {
+      return false;
+    }
+  };
   /** Once the page lets it go: whether it is to go at all. */
   const letGo = async (id: string): Promise<boolean> => {
     while (!stop()) {
-      const may = o.may(id);
+      const may = await mayGo(id);
       // Theirs to leave out: neither owed nor gone.
       if (may === "never") left.delete(id);
       if (may) return may === true;
@@ -383,7 +392,7 @@ async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: A
       if (sent >= o.most) return end();
       let answer: Awaited<ReturnType<typeof handOne>> = "not-now";
       // Asked once more as its turn comes: they may have begun to play, or deleted it, while another was on its way.
-      while (answer === "not-now" && (await letGo(id))) answer = await handOne(s, mine, event, () => !stop() && o.may(id) === true, o.store);
+      while (answer === "not-now" && (await letGo(id))) answer = await handOne(s, mine, event, async () => (await mayGo(id)) === true && !stop(), o.store);
       if (answer === "not-now") {
         if (stop()) return end(stop());
         continue;

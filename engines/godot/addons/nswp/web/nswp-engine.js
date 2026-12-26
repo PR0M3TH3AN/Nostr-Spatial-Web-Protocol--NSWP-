@@ -18667,7 +18667,7 @@ ${e.o.says}`;
   var SWITCH_MS = 1e3;
   var handOne = (s, mine, event, may, store2) => {
     const turn2 = mine.last.then(async () => {
-      if (!may()) return "not-now";
+      if (!await may()) return "not-now";
       if (mine.records.has(event.id)) return "elsewhere";
       const now = { times: 1, said: mine.words };
       mine.records.set(event.id, now);

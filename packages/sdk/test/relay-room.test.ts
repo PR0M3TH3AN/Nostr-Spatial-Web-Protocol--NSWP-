@@ -442,7 +442,7 @@ describe("older saves a page names by their ids", () => {
     }) as never;
     const publish = (async (to: string[]) => ({ relays: Object.fromEntries(to.map((r) => [r, r === BITRELAY ? ASKS : "ok"])) })) as unknown as typeof publishEvent;
     const room = { query, publish, usual: () => [BITRELAY, OTHER], storage: null };
-    const give = (more: { may?: (id: string) => MayGo; most?: number; storage?: Storage } = {}, ids = all.map((e) => e.id)) => handOverSaves(signer as unknown as WorldSigner, ids, { ...room, ...more });
+    const give = (more: { may?: (id: string) => MayGo | Promise<MayGo>; most?: number; storage?: Storage } = {}, ids = all.map((e) => e.id)) => handOverSaves(signer as unknown as WorldSigner, ids, { ...room, ...more });
     return { all, ids: all.map((e) => e.id), at, handed, asked, silent, signer, give, publish, room };
   };
   const settle = () => vi.advanceTimersByTimeAsync(100);
@@ -472,6 +472,22 @@ describe("older saves a page names by their ids", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(await got).toEqual({ done: 2, left: [], gone: [] });
     expect(t.handed).toEqual([t.ids[0], t.ids[2]]);
+  });
+
+  it("the page may take a moment to say, and what it can't tell isn't sent yet", async () => {
+    const t = library(3);
+    let asked = 0;
+    const got = t.give({ may: (id) => new Promise((ok, no) => setTimeout(() => (id === t.ids[1] ? ok("never") : id === t.ids[2] && asked++ < 1 ? no(new Error("not read")) : ok(true)), 50)) });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(t.handed).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect([await got, t.handed]).toEqual([{ done: 2, left: [], gone: [] }, [t.ids[0], t.ids[2]]]);
+    // They changed who is signed in while the page was still finding out.
+    const u = library(1);
+    let n = 0;
+    const giving = u.give({ may: async () => (n++ && (u.signer.pubkey = "f".repeat(64)), true) });
+    await settle();
+    expect([(await giving).why, u.handed]).toEqual(["signed-out", []]);
   });
 
   it("each is asked for again as its turn comes: deleted, or play begun, while another was on its way", async () => {

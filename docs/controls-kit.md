@@ -1821,7 +1821,7 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
 
   ```ts
   const { left, gone, why } = await handOverSaves(worldSigner(), ids, {
-    may: (id) => (deleted.has(id) ? "never" : !playing), // asked before each; false: again in a while
+    may: (id) => (deleted.has(id) ? "never" : !playing), // asked before each; false: again in a while; a promise will do
     most: 40, // each takes from what they may save today
   });
   ```
