@@ -1116,8 +1116,11 @@ replaceable note signed by its service key, kind 30078, `d`
 `bitunlock:cancelled:v1`, also at `GET /v1/cancelled`, which answers with
 the signed note itself, to anyone, cached five minutes.
 - **Its content:** `{ v, issuedAt, validUntil, cancelled }`, each entry
-  `[mark, expiresAt]` or `[mark]`, sorted by mark. `validUntil` is
-  `issuedAt` plus 24 hours. A receipt that has run out is left off.
+  `[mark, expiresAt]` or `[mark]`, sorted by mark. `validUntil` is the
+  service's own choice, and a reader goes by what the note says. BitUnlock's
+  is seven days after `issuedAt`. It can be that long because nobody can
+  cancel anything through a service that is silent: while it is, its last
+  list is still the whole truth. A receipt that has run out is left off.
 - **A mark:** the first 16 bytes (32 lowercase hex) of
   sha256("bitunlock:cancelled:v1:" + the receipt's fulfillment id). It names a
   receipt without saying whose, or what for.
@@ -1130,16 +1133,22 @@ the signed note itself, to anyone, cached five minutes.
   `cancelled_list_split`, never an empty list a reader could take for "nothing
   cancelled". That 409 means: read the part. Anything else a reader can't read
   is no copy at all, never "clear". A reader's last copy of the whole list
-  stays good until its `validUntil`.
+  stays good until its `validUntil`, or until it holds a newer part: of two
+  copies that cover a mark, the newer decides.
 - **A copy is read whole or not at all.** One entry a reader can't read (a mark
   that isn't 32 lowercase hex, an end that isn't whole seconds, a mark on the
   wrong part) refuses the copy: one understood in part could leave out the
   very receipt taken back. The same mark twice: the later end counts, and an
   entry with no end beats any end.
 - **A reader keeps it:** the newest copy whose signature it checked, by
-  `created_at`, never an older one, until its `validUntil` (24 hours). It
-  refuses any receipt on it. A cancellation it has seen stays known past
-  `validUntil`.
+  `created_at`, never an older one, until its `validUntil`, also between
+  visits. It refuses any receipt on it. A cancellation it has seen stays
+  known past `validUntil`, until a newer list no longer names it: the service
+  gave that receipt back, and it counts again.
+- **Where the service doesn't answer,** a reader asks relays for the same
+  note, by its kind, `d` and the service's key. A copy from there is as good:
+  its signature and its date are checked, and it is never taken over a newer
+  one.
 - **How fresh, apart from how long.** `validUntil` is how long a copy may be
   used when a newer one can't be had, not how often to look. The kit fetches
   a copy when a paid thing on someone else is about to be drawn and it has
@@ -1147,8 +1156,10 @@ the signed note itself, to anyone, cached five minutes.
   by its `issuedAt` (`CANCELLED_FRESH_SECONDS`, 3600), never more than once in
   five minutes per service. Where a fetch fails it keeps using the copy in
   hand until that copy's `validUntil`. So a cancel is seen by others within
-  about an hour while the service answers, and only a day with no service
-  stops paid things being drawn on others.
+  about an hour while the service answers. A receipt on the list is asked
+  about again at the same pace, so one given back is seen as soon. Paid things
+  stop being drawn on others only where no copy in date can be had from
+  anywhere.
 - **Past `validUntil` with no newer copy,** a reader draws nothing paid on
   others.
 

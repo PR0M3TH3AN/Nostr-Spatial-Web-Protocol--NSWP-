@@ -22,6 +22,7 @@ import { publishWithRoom } from "../relay-room.js";
 import { createSaves, OTHER_SAVES, type Saves } from "../saves.js";
 import { createWorldSigner, type WorldSigner } from "../signer.js";
 import { markComingBack, stayedAfterAll } from "../stay.js";
+import type { SellingWho } from "../selling.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 import { carryOutWish, forgetWish, forgetWishSoon, justCarriedOut, offerSignIn } from "./sign-in-here.js";
 import { outOfVr, whenScreenGone, windowsShownInVr } from "./vr-aside.js";
@@ -423,6 +424,19 @@ export function worldSigner(): WorldSigner {
   signerInUse();
   return signerFace;
 }
+
+/**
+ * Whether the visitor's sign-in address has said who is there: for `createSelling`'s `who`, so that a silent one is asked
+ * again by itself, and nobody is told to sign in because of it. Never loaded again under somebody who is signing in.
+ */
+export const signerWho: SellingWho = {
+  heard: () => !signerNamed() || worldSigner().state !== "none",
+  ask: () => {
+    const signer = worldSigner();
+    if (signerNamed() && signer.unanswered && !signer.asking && !signer.signingIn) signer.retry();
+  },
+  onChange: (fn) => (signerNamed() ? worldSigner().onChange(fn) : () => {}),
+};
 
 /**
  * Hand the kit's menu this page's signer outright: for a place that is no world a client sent someone to, and so has

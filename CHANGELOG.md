@@ -7,6 +7,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **What somebody bought is theirs on their next visit, also when their sign-in address doesn't answer** (`packages/sdk/src/receipts-kept.ts`, `selling.ts`). A
   receipt the kit has checked is kept on the device for the account that is signed in, and checked again each time it is read. It ends on its last day or by the
   selling service's list of cancelled receipts, and goes from the device as they sign out. For a page with its own way of signing in: `forgetReceipts()`.
+  Where a silent sign-in address leaves it open, the Bag says "Can't check right now whether this is yours. It tries again by itself.", and it does, for as long
+  as the page is open. "Sign in if you have it already" is said only where nobody is signed in (`who`, `signerWho`).
+- **Paid things are drawn on others while the selling service is silent** (`packages/sdk/src/cancelled.ts`; protocol/10-identity.md, "The receipts taken back").
+  Its signed list of cancelled receipts is then asked for on relays, and the newest copy stays on the device between visits, until the end the note itself names.
+  The newest list decides, and a receipt on it is asked about again each hour: one given back counts again with the page open.
 
 ## 0.184.0
 

@@ -2246,10 +2246,11 @@ addBagControls(controls, {
   answer. A world that passes the Bag no `selling` gets this from the kit.
 - **Not known whether they have it** (`waits`, on `not-here` and
   `not-known`). `sign-in`: nobody is signed in. `again`: their sign-in
-  address gave no answer, which is never taken for a no, and it is asked
-  again by itself (`ASK_AGAIN_MS`). `press`: none came each time, and it is
-  asked when they press Hold, Wear or "Check again". `SALE_WAITS` has the
-  words. `settled(thing)` is false meanwhile, so what they arrived wearing
+  address gave no answer, to this or to who is there. That is never taken for
+  a no: it is asked again by itself for as long as the page is open
+  (`ASK_AGAIN_MS`), and at once when they press Hold, Wear or "Check again".
+  A page says whether anything was heard with `who`; for the kit's own signer
+  that is `signerWho`. `SALE_WAITS` has the words. `settled(thing)` is false meanwhile, so what they arrived wearing
   waits, and goes on when the answer comes.
 - **Theirs without an answer.** A receipt the kit has checked is kept on the
   device, for the one account that is signed in. On their next visit the thing
@@ -2261,7 +2262,7 @@ addBagControls(controls, {
   signer calls `forgetReceipts()` when they sign out. `storage: null` keeps none.
 
   ```ts
-  const selling = createSelling({ note: (thing) => items.note(thing), signer: () => (me() ? worldSigner() : null), me });
+  const selling = createSelling({ note: (thing) => items.note(thing), signer: () => (me() ? worldSigner() : null), who: signerWho, me });
   addBagControls(controls, { bag, items, selling, me, rule: () => "allowed", holding, hold });
   ```
 - **Receipts taken back** (`createCancelled`; `readCancelled` in the core;
@@ -2275,8 +2276,12 @@ addBagControls(controls, {
   five minutes (`CANCELLED_RETRY_SEC`). Where a fetch fails it keeps using the
   copy in hand until its `validUntil`. Once the service splits its list (its
   route answers 409 `cancelled_list_split`), it reads the part for each mark
-  it is asked about (`GET /v1/cancelled/<0-f>`). `take(note)` takes
-  a copy from anywhere else, since its signature is what counts. The proof
+  it is asked about (`GET /v1/cancelled/<0-f>`). Where the service is silent
+  it asks the usual relays for the same signed note. The newest copies stay on
+  the device until their `validUntil` (`storage: null` keeps none), and a
+  receipt on the list is asked about again each hour, so one given back counts
+  again with the page open. `take(note)` takes a copy from anywhere else,
+  since its signature is what counts. The proof
   check beside a held or worn thing (below) asks it.
 - **Paid things on other people** (`createPaidShown`;
   [NSWP-10, "A paid thing held or worn shows its proof"](../protocol/10-identity.md)).

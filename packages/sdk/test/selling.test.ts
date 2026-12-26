@@ -20,7 +20,10 @@ import type { Bag } from "../src/bag.js";
 import type { Controls, UiAction } from "../src/ui/model.js";
 
 // Nothing here reaches the network: the list of cancelled receipts can't be had, unless a test hands one in.
-beforeEach(() => void vi.stubGlobal("fetch", async () => { throw new Error("no network in this test"); }));
+beforeEach(() => {
+  vi.stubGlobal("fetch", async () => { throw new Error("no network in this test"); });
+  vi.stubGlobal("WebSocket", class { constructor() { throw new Error("no network in this test"); } });
+});
 
 const key = (n: string) => sha256(utf8ToBytes(`nswp selling test ${n}`));
 const MAKER_KEY = key("maker");
@@ -561,8 +564,8 @@ describe("the Bag and a paid thing", () => {
     const t = await tab(null, null, false, true, hatNote(true), false, () => true, s.signer);
     await t.bagging.press(HAT);
     t.bagging.refresh();
-    expect(t.said.at(-1)).toBe("Couldn't check whether you have this. Trying again.");
-    expect(label(t.actions.get("bag-not-sold-here"))).toBe("Couldn't check whether you have this. Trying again.");
+    expect(t.said.at(-1)).toBe("Can't check right now whether this is yours. It tries again by itself.");
+    expect(label(t.actions.get("bag-not-sold-here"))).toBe("Can't check right now whether this is yours. It tries again by itself.");
     expect(t.actions.has("bag-check-again")).toBe(true);
     expect((await t.bagging.wear(HAT)).ok).toBe(true);
     expect(t.wearing()).toBe(HAT);
@@ -605,24 +608,82 @@ describe("no answer to whether they have it", () => {
     }
   });
 
-  it("ends after the last time and says so; a press asks at once, and starts nothing over for another account", async () => {
+  it("goes on for as long as the page is open, with the longest gap; a press asks at once, and nothing goes on for another account", async () => {
     vi.useFakeTimers();
     try {
       const s = answers("unanswered");
       let me = ME;
       const selling = closed(s, () => me);
       await selling.settled(HAT);
-      await vi.advanceTimersByTimeAsync(1_000_000);
-      expect(s.asked()).toBe(1 + ASK_AGAIN_MS.length);
-      expect(selling.answer(HAT)).toEqual({ is: "not-here", asking: false, waits: "press" });
+      const gaps = ASK_AGAIN_MS.reduce((a, b) => a + b, 0);
+      await vi.advanceTimersByTimeAsync(gaps + 3 * ASK_AGAIN_MS.at(-1)!);
+      expect(s.asked()).toBe(1 + ASK_AGAIN_MS.length + 3);
+      expect(selling.answer(HAT)).toEqual({ is: "not-here", asking: false, waits: "again" });
       await selling.settled(HAT, true);
-      expect(s.asked()).toBe(2 + ASK_AGAIN_MS.length);
+      expect(s.asked()).toBe(2 + ASK_AGAIN_MS.length + 3);
       const other = answers("unanswered");
       const theirs = closed(other, () => me);
       await theirs.settled(HAT);
       me = MAKER;
       await vi.advanceTimersByTimeAsync(1_000_000);
       expect(other.asked()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("somebody known, with nobody to ask yet: the same words, and asked by itself once there is", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = answers("yours");
+      let there = false;
+      const selling = createSelling({ note: () => hatNote(true), signer: () => (there ? s.signer : null), me: () => ME, issuers, storage: null, now: () => T + 10 });
+      expect(await selling.settled(HAT)).toBe(false);
+      expect(selling.answer(HAT)).toEqual({ is: "not-here", asking: false, waits: "again" });
+      there = true;
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[0]!);
+      expect(selling.answer(HAT).is).toBe("yours");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells nobody to sign in because nothing was heard: it asks who is there by itself, until that is known", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = answers("yours");
+      let heard = false;
+      let me: string | null = null;
+      let asked = 0;
+      const told = new Set<() => void>();
+      const who = { heard: () => heard, ask: () => void asked++, onChange: (fn: () => void) => (told.add(fn), () => void told.delete(fn)) };
+      const make = () => createSelling({ note: () => hatNote(true), signer: () => (me ? s.signer : null), me: () => me, who, issuers, storage: null, now: () => T + 10 });
+      const selling = make();
+      let drawn = 0;
+      selling.onChange(() => drawn++);
+      // Just come: it is being asked, and nothing is wrong yet.
+      expect(selling.answer(HAT)).toEqual({ is: "not-here", asking: true });
+      expect(await selling.settled(HAT)).toBe(false);
+      expect(asked).toBe(0);
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[0]! - 1);
+      expect(selling.answer(HAT)).toEqual({ is: "not-here", asking: true });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(selling.answer(HAT)).toEqual({ is: "not-here", asking: false, waits: "again" });
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]!);
+      expect(asked).toBe(2);
+      await selling.settled(HAT, true); // "Check again"
+      expect(asked).toBe(3);
+      heard = true;
+      me = ME;
+      for (const fn of [...told]) fn();
+      expect(drawn).toBe(2); // as it was silent, and as it was heard
+      await selling.settled(HAT);
+      expect(selling.answer(HAT).is).toBe("yours");
+      await vi.advanceTimersByTimeAsync(1_000_000);
+      expect(asked).toBe(3);
+      // Heard, and nobody is signed in: then, and only then, to sign in.
+      me = null;
+      expect(make().answer(HAT)).toMatchObject({ waits: "sign-in" });
     } finally {
       vi.useRealTimers();
     }
@@ -757,6 +818,31 @@ describe("a bought thing stays in their hand when nobody answers", () => {
     expect(told).toBeGreaterThan(0);
     expect(s.answer(HAT).is).toBe("not-known");
     expect(kept.held.size).toBe(0);
+    // Gone for the next visit too, where that list can't be had.
+    expect(visit(kept, null).answer(HAT).is).toBe("not-known");
+  });
+
+  it("counts again once it was given back: with the page open, and as a receipt fetched afresh", async () => {
+    const mark = cancelledMark(`fulfillment_test_${ME.slice(0, 8)}`);
+    const list = (cancelled: string[][], at: number) => finalizeEvent({ kind: 30078, created_at: at, tags: [["d", "bitunlock:cancelled:v1"]], content: JSON.stringify({ v: 1, issuedAt: at, validUntil: T + 86_400, cancelled }) }, SERVICE_KEY);
+    const lists = () => createCancelled({ issuers, now: () => T + 10, source: async () => null, storage: null });
+    const kept = await bought();
+    const cancelled = lists();
+    const s = visit(kept, null, { cancelled });
+    cancelled.take(list([[mark]], T));
+    expect(s.answer(HAT).is).toBe("not-known");
+    expect(kept.held.size).toBe(0);
+    cancelled.take(list([], T + 5));
+    expect(s.answer(HAT).is).toBe("yours");
+    expect(kept.held.size).toBe(1);
+
+    const later = lists();
+    later.take(list([], T + 5));
+    const empty = device();
+    const next = visit(empty, answers("yours").signer, { cancelled: later });
+    await next.settled(HAT);
+    expect(next.answer(HAT).is).toBe("yours");
+    expect(empty.held.size).toBe(1);
   });
 
   it("goes on where the device keeps nothing, or refuses to", async () => {

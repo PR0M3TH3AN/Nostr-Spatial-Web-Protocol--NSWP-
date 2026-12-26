@@ -13,7 +13,7 @@
  *   holder, not run out), until when it runs out.
  *
  * Whether they have it is asked of their own sign-in address (`have`), once per thing per visit, and never believed
- * without the receipt. No answer is never taken for "they don't": it is asked again by itself (`ASK_AGAIN_MS`), and at
+ * without the receipt. No answer is never taken for "they don't": it is asked again by itself until one comes (`ASK_AGAIN_MS`), and at
  * once when they press for the thing. A receipt once checked is kept on the device (receipts-kept.ts): on their next visit
  * the thing is theirs at once, whether or not anybody answers. Neither silence nor a "none" ends that, since their sign-in
  * address may say "none" of something held until its page has been shown here. What ends it is the receipt itself: its
@@ -52,17 +52,21 @@ export interface Buying {
 /** How long after a payment with no receipt it is looked for again, each after the last, in milliseconds. */
 export const LOOK_AGAIN_MS: readonly number[] = [4_000, 10_000, 20_000, 40_000, 90_000];
 
-/** Where no answer came to whether they have a thing: how long until it is asked again, each after the last, in milliseconds. */
-export const ASK_AGAIN_MS: readonly number[] = [5_000, 15_000, 45_000, 120_000];
+/**
+ * Where no answer came to whether they have a thing, or to who is there: how long until it is asked again, each after the
+ * last, in milliseconds. The last goes on for as long as the page is open.
+ */
+export const ASK_AGAIN_MS: readonly number[] = [5_000, 15_000, 45_000, 120_000, 300_000];
+const askAgainAfter = (times: number): number => ASK_AGAIN_MS[Math.min(times, ASK_AGAIN_MS.length) - 1]!;
 
 /** For anything but a certain answer: true whether or not they paid, and it says how to find out. */
 const UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
 
 /**
- * Why it isn't known whether they have a thing: `sign-in`, nobody is signed in; `again`, no answer came and it is asked
- * again by itself; `press`, none came each time, and it is asked again when they press.
+ * Why it isn't known whether they have a thing: `sign-in`, nobody is signed in; `again`, no answer came, to that or to who
+ * is there, and it is asked again by itself until one does.
  */
-export type SaleWaits = "sign-in" | "again" | "press";
+export type SaleWaits = "sign-in" | "again";
 type Closed = "checking" | "unknown" | "looked";
 
 export type SaleAnswer =
@@ -88,9 +92,18 @@ export const NOT_LOOKED = "Couldn't look for it just now. Press \"Look again\" i
 /** What is said of a thing for sale while it isn't known whether they have it. */
 export const SALE_WAITS: Readonly<Record<SaleWaits, string>> = {
   "sign-in": "This is for sale. Sign in if you have it already.",
-  again: "Couldn't check whether you have this. Trying again.",
-  press: "Couldn't check whether you have this. Press Check again.",
+  again: "Can't check right now whether this is yours. It tries again by itself.",
 };
+
+/** What a page knows of whether anybody is signed in at all, for telling "nobody" from "nothing heard yet". */
+export interface SellingWho {
+  /** Whether their sign-in address has said who is there, or that nobody is. True on a page with none. */
+  heard(): boolean;
+  /** Ask it again, where it is silent. Called by itself with growing gaps (`ASK_AGAIN_MS`), and at a press. */
+  ask(): void;
+  /** Told when that may have changed. */
+  onChange?(fn: () => void): () => void;
+}
 
 export interface SellingOptions {
   /** A thing's signed note, the newest known (the item store's `note`). */
@@ -99,6 +112,11 @@ export interface SellingOptions {
   signer(): SellingSigner | null;
   /** Who the visitor is: the key their receipts name. */
   me(): string | null;
+  /**
+   * Left out, no `me` means that nobody is signed in. A page whose sign-in address may be silent passes it, so that
+   * nobody is told to sign in only because nothing was heard. For the kit's own signer: `signerWho` (`nswp-sdk/three`).
+   */
+  who?: SellingWho;
   /** The services believed. For a trial against a sandbox; left out, the kit's own. */
   issuers?: readonly ReceiptIssuer[];
   /** The platform this kit sells through, where its note names several. Left out, the first it names. */
@@ -174,8 +192,8 @@ export function createSelling(o: SellingOptions): Selling {
   /** Their receipt for each thing, as checked, and its proof; null where they were answered "none". Answered once per visit, per key. */
   const answered = new Map<string, { event: NostrEvent; proof: string | null } | null>();
   const asking = new Map<string, Promise<void>>();
-  /** Asked with no answer, per key: how often, and the timer it is asked again by (null once that is over). */
-  const silent = new Map<string, { times: number; timer: ReturnType<typeof setTimeout> | null }>();
+  /** Asked with no answer, per key: how often, the timer it is asked again by, and whether there was a signer to ask. */
+  const silent = new Map<string, { times: number; timer: ReturnType<typeof setTimeout>; asked: boolean }>();
   /** Paid toward, with no receipt yet, per key: the looking under way for each, so that a newer one ends the older. */
   const unfinished = new Map<string, object>();
   /** Its page was closed with nothing said, per key (`SaleAnswer.closed`). */
@@ -217,9 +235,12 @@ export function createSelling(o: SellingOptions): Selling {
     const r = readReceipt(event, { listing: thing, buyer: me, now: now(), ...(o.issuers ? { issuers: o.issuers } : {}) });
     if (!r.ok) return null;
     if (cancelledLists().answer(cancelledMark(r.receipt.fulfillment), r.receipt.issuer.pubkey) !== "cancelled") return { until: r.receipt.expiresAt };
+    // Off the device, and nothing remembers it: once a newer list no longer names it, it is theirs and kept again.
     dropReceipt(me, thing, store);
+    takenBack.add(key(thing));
     return null;
   };
+  const takenBack = new Set<string>();
   /** What was kept on an earlier visit, per key, as read once: checked each time it counts. */
   const earlier = new Map<string, KeptReceipt | null>();
   /** The receipt that makes it theirs now: this visit's, or one kept before. */
@@ -229,7 +250,10 @@ export function createSelling(o: SellingOptions): Selling {
     if (!earlier.has(k)) earlier.set(k, readKeptReceipt(me, thing, store));
     for (const got of [answered.get(k), earlier.get(k)]) {
       const held = got ? check(thing, got.event) : null;
-      if (got && held) return { event: got.event, proof: got.proof, until: held.until };
+      if (got && held) {
+        if (takenBack.delete(k)) keepReceipt(me, thing, got, store);
+        return { event: got.event, proof: got.proof, until: held.until };
+      }
     }
     return null;
   };
@@ -240,22 +264,57 @@ export function createSelling(o: SellingOptions): Selling {
   };
   const key = (thing: string) => `${o.me() ?? ""} ${thing}`;
   const waits = (k: string): SaleWaits | null => {
-    if (!o.me()) return "sign-in";
-    const s = silent.get(k);
-    return !s ? null : s.timer || asking.has(k) ? "again" : "press";
+    if (!o.me()) return !unheard() ? "sign-in" : justCome() ? null : "again";
+    return silent.has(k) ? "again" : null;
+  };
+  /** Nothing was heard yet of who is there: which isn't that nobody is. */
+  const unheard = (): boolean => !o.me() && !!o.who && !o.who.heard();
+  /** While that is so, and something for sale was asked about: how often it was asked again, and the timer for the next. */
+  let listening: { times: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** Too soon to call it silent: a page that has just come is being answered. */
+  const justCome = (): boolean => unheard() && (!listening || listening.times < 2);
+  let hearing = false;
+  const heardNow = () => {
+    if (!listening || unheard()) return;
+    clearTimeout(listening.timer);
+    listening = null;
+    changed();
+  };
+  const listen = (atOnce: boolean) => {
+    if (!unheard()) return;
+    if (!hearing) {
+      hearing = true;
+      o.who!.onChange?.(heardNow);
+    }
+    if (atOnce) o.who!.ask();
+    if (listening) return;
+    const next = (times: number) => {
+      const timer = setTimeout(() => {
+        if (!unheard()) return heardNow();
+        o.who!.ask();
+        next(times + 1);
+        if (times === 1) changed(); // silent now, and said so
+      }, askAgainAfter(times));
+      listening = { times, timer };
+    };
+    next(1);
   };
   /**
    * Asks, unless it is answered or under way, or no answer came and its time to be asked again hasn't come. `atOnce`: now
    * all the same, and after a "none" too, which their sign-in address may say before its page has been shown here.
    */
   const ask = (thing: string, atOnce = false) => {
+    if (!o.me()) return listen(atOnce);
     const signer = o.signer();
     const k = key(thing);
-    if (!signer || !o.me() || answered.get(k) || asking.has(k) || (!atOnce && (answered.has(k) || silent.has(k)))) return;
-    clearTimeout(silent.get(k)?.timer ?? undefined);
+    const before = silent.get(k);
+    // Known to be theirs to ask, with nobody to ask yet: as no answer, until there is somebody.
+    if (!signer && before) return;
+    if (answered.get(k) || asking.has(k) || (!atOnce && (answered.has(k) || (before && before.asked)))) return;
+    clearTimeout(before?.timer);
     asking.set(
       k,
-      haveFrom(signer, thing).then((r) => {
+      (signer ? haveFrom(signer, thing) : Promise.resolve<HaveAnswer>({ is: "unanswered" })).then((r) => {
         asking.delete(k);
         // Bought meanwhile: that is the answer.
         if (r.is !== "unanswered" && !answered.get(k)) answered.set(k, r.is === "yours" ? { event: r.event, proof: r.proof } : null);
@@ -263,10 +322,13 @@ export function createSelling(o: SellingOptions): Selling {
         if (answered.has(k)) silent.delete(k);
         else {
           const times = (silent.get(k)?.times ?? 0) + 1;
-          const wait = ASK_AGAIN_MS[times - 1];
           // Of another account by then, it isn't asked: that account's own asking says what it has.
-          const timer = wait === undefined ? null : setTimeout(() => (key(thing) === k ? ask(thing, true) : silent.delete(k)), wait);
-          silent.set(k, { times, timer });
+          const again = () => {
+            if (key(thing) !== k) return void silent.delete(k);
+            if (o.signer()) return ask(thing, true);
+            silent.set(k, { times, timer: setTimeout(again, askAgainAfter(times)), asked: false });
+          };
+          silent.set(k, { times, timer: setTimeout(again, askAgainAfter(times)), asked: !!signer });
         }
         changed();
       }),
@@ -299,7 +361,7 @@ export function createSelling(o: SellingOptions): Selling {
     keepHere(thing, k, { event: got.event, proof: got.proof ?? null });
     unfinished.delete(k);
     unsure.delete(k);
-    clearTimeout(silent.get(k)?.timer ?? undefined);
+    clearTimeout(silent.get(k)?.timer);
     silent.delete(k);
     changed();
   };
@@ -364,7 +426,7 @@ export function createSelling(o: SellingOptions): Selling {
       // Paid toward, or its page closed, this visit: that is said, also where nobody could say whether they had it before.
       if (!answered.has(k) && !(sale && (unfinished.has(k) || unsure.has(k)))) {
         const why = waits(k);
-        return { ...(sale ? { is: "not-known" as const, thing: sale } : { is: "not-here" as const, asking: asking.has(k) }), ...(why ? { waits: why } : {}) };
+        return { ...(sale ? { is: "not-known" as const, thing: sale } : { is: "not-here" as const, asking: asking.has(k) || justCome() }), ...(why ? { waits: why } : {}) };
       }
       return sale ? { is: "for-sale", thing: sale, ...(unfinished.has(k) ? { unfinished: true as const } : {}), ...(unsure.has(k) ? { closed: unsure.get(k)! } : {}) } : { is: "not-here", asking: false };
     },
