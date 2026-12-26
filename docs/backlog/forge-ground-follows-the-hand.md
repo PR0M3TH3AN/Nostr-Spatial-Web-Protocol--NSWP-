@@ -168,6 +168,13 @@ took longer (3056 and 2913 → 4590 and 3574). **First goal of the next step:** 
 **Goals, on the crowded map and on one with ten times as many strokes:** the ground behind the hand in under 50 ms, finished in under
 300 ms after letting go.
 
+**Found on 2026-12-26:** each large stroke lifts what was sculpted before it, and how far was worked out anew for all older strokes, on every
+copy of the world a helper gets, also after a small stroke. Both builds in the comparison above do that. Now each large stroke's share is
+remembered by its text and place (1.2 MB a helper with 450 strokes and 19 large ones, at most 65,536 places, given back after five minutes of rest),
+and what lies below is only looked at where it could matter. In a script on the laptop, on the crowded map, one helper's lifts and its nine columns of
+pieces: a large stroke at the river 790 to 990 → 45 to 70 ms, a small one on the hills after large ones 800 to 1080 → 30 to 90 ms. The same ground
+in that and in 24 made-up worlds. Not yet timed in a browser.
+
 ## Done looks like
 
 - On the owner's Quest 3S, a short stroke and a long one both feel "instant" in the Quest tests' sculpting run, and the lag

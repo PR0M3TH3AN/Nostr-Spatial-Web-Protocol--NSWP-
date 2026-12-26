@@ -7,6 +7,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
+- **Forge: on a map with many strokes, the ground is finished sooner after a large stroke, and after every stroke that follows it.** What each
+  large stroke adds under the older ones is remembered, and no longer worked out again for every new copy of the world
+  (`sites/forge/src/voxel/field.ts`). The ground is the same.
 
 ## 0.184.0
 

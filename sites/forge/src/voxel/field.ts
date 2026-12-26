@@ -57,10 +57,43 @@ function nodeTable(){
 }
 let nodeCache:ReturnType<typeof nodeTable>|undefined;
 
+// Every stroke sends the helpers a new copy of the whole world. A large stroke with the same text is the same layer, and what
+// that layer alone adds at a place never changes, whatever comes before or after it. So it is remembered by layer and place;
+// what all of them do together is still added up from the list of the very world that is asked about.
+const byText=new Map<string,Layer>(), placesOf=new Map<number,Map<string,readonly [number,number]>>();
+/** So many places at most, all layers together, and so many layers beside those of the world at hand, for Undo and the stroke in hand. */
+const PLACES=65536, SPARE=8;
+/** `worked`: how often it was worked out what one layer adds at one place. `places`, `layers`: what is remembered now. */
+export const lifting={worked:0, places:0, get layers(){return byText.size;}};
+export function forgetLifts() { byText.clear();placesOf.clear();lifting.places=0; }
+/** These layers are the world at hand. The least recently used of the others go, with their places. */
+function handy(data:Layer[]) {
+  for(const l of data){byText.delete(l.text);byText.set(l.text,l);}
+  atHand=data.length;
+  letGo(SPARE);
+  return data;
+}
+let atHand=0;
+function letGo(spare:number) {
+  for(const [text,l] of byText){
+    if(byText.size<=atHand+spare)break;
+    byText.delete(text);
+    lifting.places-=placesOf.get(l.tag)?.size??0;
+    placesOf.delete(l.tag);
+  }
+}
+
+/** No column of this stroke adds or takes more than this (mm). `columnFrom` says how much it is; its noise never passes 1. */
+export function mostAdded(s:Stroke):number {
+  const p=s.profile!;
+  if(s.flow || p.form)return Infinity;
+  if(s.op==="smooth" || p.curve==="level")return 1;
+  return Math.ceil(p.height*(1+p.noise/100)*(s.op==="erode" ? s.strength!/2 : 1))+1;
+}
 // All pitches divide the district stride, preserving nodes at a four-way
 // corner. Fine meshes, picking and distant shading share the reconstruction.
 // Only the procedural seed and district are needed to project a stroke.
-function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke) {
+function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke,text:string) {
   const step=s.profile!.pitchMm!, b=strokeBox(s);
   if(++nextLayer>0xffffffff){nodeCache=undefined;nextLayer=1;}
   const tag=nextLayer;
@@ -98,9 +131,12 @@ function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke
     const d=node(i,j+1)*(step-u)+node(i+1,j+1)*u;
     return Math.round((a*(step-v)+d*v)/(step*step));
   }
-  function range(x:number,z:number,X:number,Z:number) {
+  function range(x:number,z:number,X:number,Z:number):readonly [number,number] {
     if (x>X || z>Z || x>b[3] || X<b[0] || z>b[5] || Z<b[2]) return [0,0];
     x=Math.max(x,b[0]);z=Math.max(z,b[2]);X=Math.min(X,b[3]);Z=Math.min(Z,b[5]);
+    const place=x+","+z+","+X+","+Z, known=placesOf.get(tag)?.get(place);
+    if(known)return known;
+    lifting.worked++;
     let min=Infinity,max=-Infinity;
     // A bilinear patch attains its extrema on the clipped corners.
     for(let j=z;;j=Math.min(Z,(Math.floor(j/step)+1)*step)){
@@ -111,9 +147,14 @@ function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke
       }
       if(j>=Z)break;
     }
-    return [min,max];
+    if(lifting.places>=PLACES){placesOf.clear();lifting.places=0;}
+    let mine=placesOf.get(tag);
+    if(!mine)placesOf.set(tag,mine=new Map());
+    const answer=[min,max] as const;
+    mine.set(place,answer);lifting.places++;
+    return answer;
   }
-  return {s,b,sample,range};
+  return {s,b,tag,text,sample,range,most:mostAdded(s)};
 }
 type Layer = ReturnType<typeof latticeLayer>;
 const lattices=new WeakMap<Stroke,{seed:number;dx:number;dz:number;half:number;layer:Layer}>();
@@ -121,7 +162,11 @@ function layer(r:Recipe,s:Stroke) {
   const seed=r.seed,dx=r.district?.[0]??0,dz=r.district?.[1]??0,half=r.boundsMm[3];
   const saved=lattices.get(s);
   if(saved && saved.seed===seed && saved.dx===dx && saved.dz===dz && saved.half===half) return saved.layer;
-  const next=latticeLayer({seed,district:r.district,boundsMm:r.boundsMm},s);
+  const text=JSON.stringify([seed,dx,dz,r.boundsMm,s]);
+  let next=byText.get(text);
+  // A copy of the stroke: the one in hand may still grow.
+  if(!next)byText.set(text,next=latticeLayer({seed,district:r.district,boundsMm:r.boundsMm},JSON.parse(text)[4] as Stroke,text));
+  letGo(8*SPARE);
   lattices.set(s,{seed,dx,dz,half,layer:next});
   return next;
 }
@@ -167,7 +212,7 @@ function sameLayers(r:Recipe,data:Layer[]) {
 function landscape(r:Recipe) {
   const saved=layers.get(r),length=r.edits.length,last=r.edits[length-1];
   if(saved && saved.length===length && saved.last===last)return saved.data;
-  const data=sameLayers(r,r.edits.filter(s=>s.profile?.pitchMm).map(s=>layer(r,s)));
+  const data=handy(sameLayers(r,r.edits.filter(s=>s.profile?.pitchMm).map(s=>layer(r,s))));
   layers.set(r,{length,last,data});
   return data;
 }
@@ -229,15 +274,21 @@ export function liftedBox(r:Recipe,s:Stroke):ReturnType<typeof strokeBox> {
   if(prior)return prior;
   const b=strokeBox(s);
   if(all.length && all[all.length-1].s.id>s.id){
-    const reach=baseReach(r);
-    let low=r.terrain.baseMm-reach, high=r.terrain.baseMm+reach, min=0,max=0;
+    const reach=baseReach(r), under=(l:Layer)=>l.range(Math.max(b[0],r.boundsMm[0]-16000),Math.max(b[2],r.boundsMm[2]-16000),
+      Math.min(b[3],r.boundsMm[3]+16000),Math.min(b[5],r.boundsMm[5]+16000));
+    let low=r.terrain.baseMm-reach, high=r.terrain.baseMm+reach, min=0,max=0, most=0;
     for(const l of all) {
-      const [a,d]=l.range(Math.max(b[0],r.boundsMm[0]-16000),Math.max(b[2],r.boundsMm[2]-16000),
-        Math.min(b[3],r.boundsMm[3]+16000),Math.min(b[5],r.boundsMm[5]+16000));
-      if(l.s.id>s.id){min+=a;max+=d;}
-      else {low+=a;high+=d;}
+      if(l.s.id>s.id){const [a,d]=under(l);min+=a;max+=d;}
+      else if(l.b[0]<=b[3] && l.b[3]>=b[0] && l.b[2]<=b[5] && l.b[5]>=b[2])most+=l.most;
     }
-    if(low+Math.min(0,min)<r.boundsMm[1]+250 || high+Math.max(0,max)>r.boundsMm[4]-250){
+    const clips=()=>low+Math.min(0,min)<r.boundsMm[1]+250 || high+Math.max(0,max)>r.boundsMm[4]-250;
+    // What lies below only matters for the clipping. Where the most it can add stays far from the ends, nobody has to look.
+    low-=most;high+=most;
+    if(clips()){
+      low=r.terrain.baseMm-reach;high=r.terrain.baseMm+reach;
+      for(const l of all)if(l.s.id<=s.id){const [a,d]=under(l);low+=a;high+=d;}
+    }
+    if(clips()){
       // Clipping can only shrink a shift towards zero. Intersect with
       // the envelope of all differences of clipped endpoint heights.
       min=Math.max(Math.min(0,min),clipHeight(r,low+min)-clipHeight(r,high));
@@ -1286,6 +1337,7 @@ export class BrushCache {
     if (!keep) this.forget();
     if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
     const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
+    if (ground !== this.ground) forgetLifts();
     if (ground !== this.ground || this.letters > this.texts) this.clear();
     this.ground = ground;
     this.resting = false;
