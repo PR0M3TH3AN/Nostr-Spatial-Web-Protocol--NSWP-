@@ -103,6 +103,7 @@ import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, countWork, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
 import { stillRight, type Drawn } from "./voxel/drawn.js";
+import { stillColumns } from "./voxel/touched.js";
 import { airDistance,tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
@@ -1010,11 +1011,11 @@ export class Forge {
       this.retryAt=0;
   }
   /** The columns of the shore to read for this world: those that changed, and those that nobody has read. */
-  private shoreWanted(land:Studio|undefined,half:number,moved?:Set<number>){
+  private shoreWanted(land:Studio|undefined,half:number,moved?:Set<number>,still?:Set<number>){
     const all=shoreColumns(land,half);
     if(!moved)return all;
     const unread=new Set(this.blockout.water.coast.unread(all,half));
-    return all.filter(c=>moved.has(c)||unread.has(c));
+    return all.filter(c=>moved.has(c)&&!still?.has(c)||unread.has(c));
   }
   private installRegion(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     try{this.installPieces(recipe,ground,cover,maps);}
@@ -2437,6 +2438,7 @@ export class Forge {
       // One that changes water goes the usual way (landing.ts).
       b.waterStays=true;
       try{b.refreshPlants(moved,!moved,moved?a.keys:undefined,false,cover,maps);}finally{b.waterStays=false;}
+      b.planted=r;
       if(moved)b.terrainRevision++;
       const history=branch?r.edits:before.history;
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,root:a.hash,revision:before.revision+1,saved:false};
@@ -2763,7 +2765,7 @@ export class Forge {
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
-    let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined;
+    let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined, touched: ReturnType<Blockout["touchedBy"]>, still: Set<number> | undefined;
     try {
       if (prepared) text = prepared.text;
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
@@ -2789,10 +2791,14 @@ export class Forge {
       }
       // The shore reads the same exact ground, off the page. It waits for the ground's own answers, never the other way round.
       const moved=!interfaceOnly && ground && wide && !crossing ? kind==="load"||groundChanged ? undefined : chunkColumns(kind!=="layout"||recut?keys:[],r.boundsMm[3]) : null;
-      const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
+      // Of a stroke's chunks only the columns it reaches: the others keep the ground they have.
+      still=moved && prepared && !recut && this.blockout.planted ? stillColumns(this.blockout.planted,r,moved) : undefined;
+      const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved,still),!!still?.size).catch(()=>undefined);
       // The plants near a stroke stand on that ground too: some thousand heights, each through all older strokes.
       // So do the signs held above it and the figure at the map's edge, wherever the stroke was.
-      const places=prepared && wide && ground && !crossing ? [...this.blockout.plantPlaces(keys,r.grid.chunkCells*r.grid.cellMm),...this.standingPlaces(r)] : [];
+      // Where no stroke came or went, the plants keep the heights they have. A river cut anew moves ground further away.
+      touched=prepared && !recut ? this.blockout.touchedBy(r) : undefined;
+      const places=prepared && wide && ground && !crossing ? [...this.blockout.plantPlaces(keys,r.grid.chunkCells*r.grid.cellMm,touched),...this.standingPlaces(r)] : [];
       const standing=places.length ? this.jobs.heights(r,places).catch(()=>undefined) : undefined;
       // A world opened in pieces, or by a visitor: its plants, roads and water are worked out off the page as well. An editor's
       // own map keeps what the page learns while planting, for quick strokes.
@@ -3001,14 +3007,17 @@ export class Forge {
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
     this.blockout.resolvedLand(land,recut);
-    this.blockout.water.coast.stage(shore);
+    // Land that arrived meanwhile makes it unsure which columns kept theirs.
+    this.blockout.water.coast.stage(shore,this.blockout.planted&&still);
     this.blockout.water.coast.prepare(opened?.cover.shore && {plan:opened.cover.plan,ready:opened.cover.shore});
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
     if(prepared && wide && ground)
-      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights);
+      // Asked once more: land that arrived meanwhile makes it unsure again.
+      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights,touched&&this.blockout.touchedBy(r));
     else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
+    this.blockout.planted=r;
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
