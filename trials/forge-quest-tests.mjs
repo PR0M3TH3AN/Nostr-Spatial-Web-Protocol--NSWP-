@@ -6,7 +6,7 @@
 // With --costs: only "What costs what": one press, four pages, every step's switch, with a picture of each. The steps are cut to two seconds. About five minutes.
 // With --shadows: only "Sun shadows": one press, two pages, the shadows on and off by themselves. The steps are cut to two seconds. About three minutes.
 // With --nature: only "Trees, land and sea", from its row to what it would send. About three minutes. REPORT=<file> keeps the body.
-// With --sculpt: only the sculpting test, both its maps. About four minutes.
+// With --sculpt: only the sculpting test, both its maps, and three small lines after its large ones. About five minutes.
 // With none: sculpting, the speed test and its switch, and the empty room.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
@@ -66,7 +66,7 @@ try {
     if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") { sends++; to = url.pathname; body = route.request().postData(); bodies.push(body); return route.fulfill({ status: takes ? 204 : 400, headers: { "access-control-allow-origin": WORLD } }); } return route.abort(); }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: size && url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : (costs || shadows) && extname(on) === ".js" ? hurried(readFileSync(on, "utf8")) : readFileSync(on) });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : (costs || shadows) && extname(on) === ".js" ? hurried(readFileSync(on, "utf8")) : readFileSync(on) });
   });
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -411,6 +411,25 @@ try {
   check("and so did the crowded map's: three places, the same answer, no place and no height", dense?.v === 13 && dense.map === "crowded-1" && dense.synthetic === true && dense.felt === "behind" && dense.heapSmall.strokes === 3 && dense.heapSmall.radius === 45 && dense.heapLarge.strokes === 3 && dense.heapLarge.radius === 250 && dense.riverLarge.strokes === 3 && dense.riverLarge.radius === 250 && [dense.heapSmall, dense.heapLarge, dense.riverLarge].every((g) => g.finishMs && g.behindMs) && dense.nonce !== drawn.nonce && JSON.stringify(dense).length < 4096, JSON.stringify(dense));
   const compared = await row("fg-sculpt-result-5"); check("and the tab compares the two maps", /^Close up, crowded beside Lantern Tarn: behind your hand \d+\.\d times, finished after \d+\.\d times as long\. Up to 2 is fine\.$/.test(compared ?? ""), compared);
   check("and the tab says so", (await row("fg-sculpt-status"))?.startsWith("Done and sent. BitPulse has it · "), await row("fg-sculpt-status"));
+  // What somebody does next: the small brush again, close up on the crowded hills, over the three large lines. The test is over,
+  // so its figures stay as they are. The view and the brush are those of the test's own first step on this map.
+  const had = (await mapNow())[1];
+  await ev(() => { const f = window.__forge.it(); f.useShape(); f.profile.height = 2000; f.view.zoom(0, 14, 0, .012, [0, 5, 0]); });
+  await rest(); await page.waitForTimeout(6000);
+  await ev(() => { const f = window.__forge.it(); f.resize(4.5 - f.radiusM); });
+  const brushNow = await ev(() => { const f = window.__forge.it(); return [f.radiusM, f.profile.height, f.mode, f.ready]; });
+  check("the small brush again, on the hills with the large lines", brushNow.join() === "4.5,2000,add,true" && had === 466, JSON.stringify([brushNow, had]));
+  await pic("6-after-large"); const lines = await ev(() => window.__forge.strokes().ends.length);
+  for (const [i, tip] of [-.27, -.3, -.25].entries()) {
+    await draw(tip);
+    check("small line " + (i + 1) + " after the large ones is finished", !!await until(() => ev((n) => { const e = window.__forge.strokes().ends; return e.length === n && e.at(-1).shown !== undefined && window.__nswpTest.state["forge-ready"]; }, lines + i + 1), 30000) && (await mapNow())[1] === had + i + 1, (await mapNow())[1] + " strokes");
+  }
+  await pic("6-after-large-lines");
+  // `unseen`: the drawing's last moments that weren't on the table yet as the hand let go. A hand at rest counts too, so it is the most it can be.
+  for (const text of await ev(() => { const { ends, batches } = window.__forge.strokes(); return ends.slice(-12).map((e, i) => {
+    const after = (v) => (v === undefined ? "-" : Math.round(v - e.released)), own = batches.filter((b) => b.drawn >= e.began && b.drawn <= e.released), behind = own.map((b) => (b.shown ?? b.drawn) - b.asked).sort((a, b) => a - b);
+    return `     LINES ${["heapSmall", "riverLarge", "heapLarge", "smallAfterLarge"][Math.floor(i / 3)]} ${i % 3 + 1}: finished ${after(e.shown)} · prepared ${after(e.prepared)} meshed ${after(e.meshed)} · ${e.patches} pieces, helpers ${Math.round(e.workMs)} · ${own.length} previews, behind ${Math.round(behind[behind.length >> 1] ?? 0)} at most ${Math.round(behind.at(-1) ?? 0)}, unseen ${own.length ? Math.round(e.released - Math.max(...own.map((b) => b.sent))) : "all"}`;
+  }); })) console.log(text);
   if (process.env.REPORT) (await import("node:fs")).writeFileSync(process.env.REPORT, JSON.stringify([drawn, dense], null, 1));
   sends = 0; takes = false;
   if (process.argv.includes("--sculpt")) { await close(); await browser.close(); process.exit(); }
