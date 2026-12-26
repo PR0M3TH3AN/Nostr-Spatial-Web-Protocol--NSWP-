@@ -55,11 +55,13 @@ export { SCHEMA } from "./strokes.js";
  *  25: Tree Gen rule 1, garden designs, single specimens and forest mixes.
  *  27: outcrops and styled river stones.
  *  28: water palettes.
+ *  29: world plant calendar.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch.
-export const FORMAT = 28;
+export const FORMAT = 29;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(studio?.paint?.season)return 29;
   if(newWater(studio?.paint?.water)||studio?.waters?.some(w=>newWater(w.look)))return 28;
   if(studio?.marks?.some(m=>m.formation||m.falls?.stone))return 27;
   if (studio?.plants?.some(p=>isSlot(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(isSlot) ||

@@ -17,20 +17,18 @@ npm run trial -- trials/forge.mjs --fern-falls
 npm run trial -- trials/forge.mjs --fern-falls --fern-bench --vulkan
 ```
 
-The normal build includes the reader. Only the preview build enables the new Plant actions. Use a local throwaway map until all readers of format 25 ship together.
+Use local copies only. This review branch supports experimental formats 27 through 29. It cannot read packed-size format 26 yet. Live Forge supports up to 25.
 
-1. Open **Plant → Trees → Tree Gen Studio**. Search by common name or browse five names at a time. **Plant → Plants** opens the ground cover library with a type filter. There are 958 trees and 1,100 other plants.
+1. Open **Plant → Browse trees**, **Browse plants** or **Grasses**. Search by common name or browse six portraits at a time on desktop. Filter ground cover by type. **My designs** recalls a saved species for painting. Open **Tree Gen Studio** to adjust it. There are 958 trees and 1,100 other plants.
 2. Choose a species, click to plant, or drag to paint. Use **New design** for another population. **Next design** cycles through the designs already made. **Change all** replaces the selected shared design throughout the world.
-3. **Place one and edit** places an independent specimen at the next clear point even with a large brush. For a plant already in a wood, choose **Make unique · Pick** and touch its base. **Rejoin species** or **Return to forest** removes the override. **Copy to design** intentionally updates the shared design.
+3. **Place one and edit** places an independent specimen at the next clear point even with a large brush. For a plant already in a wood, choose **Edit one plant** and touch its base. **Rejoin species** or **Return to forest** removes the override. **Copy to design** intentionally updates the shared design.
 4. Cycle **Adjust** for shape, trunk, bark, branches, leaves, leaf shape and flower or fruit settings. For a tree, choose **Custom limb**, select A, B or C and raise Length above zero. Set the attachment height, direction, rise, arch, thickness and shoots. Length zero hides the limb. Species use different growth rules. For instance, a ground-cover card has no editable trunk. **Exact rotation and size** turns off the placement jitter. The paint scale and any explicit scale on a root still apply.
-5. In **Forest**, choose **Woodland mixes** for oak and bluebells, mountain pines, a stream bank or Fern Falls. Starters use existing matching designs and fill free slots. Or choose **Mix Tree Gen designs** for a custom mix. Canopy and cover are weighted separately. Set spacing, seed, variation, fringe and brush size, then drag. **Painted mix** cycles backward through saved strokes. **Load painted mix** copies a recipe for reuse. **Update painted mix** changes the chosen stroke, keeping its excluded roots.
+5. In **Forest**, choose **Choose forest recipe** for oak and bluebells, mountain pines, stream bank, Fern Falls or the three grass mixes High meadow, Reed bank and Woodland floor. Starters use existing matching designs and fill free slots. Or choose **Custom mix** for a custom mix. Canopy and cover are weighted separately. Set spacing, seed, variation, fringe and brush size, then drag. **Painted mix** cycles backward through saved strokes. **Load painted mix** copies a recipe for reuse. **Update painted mix** changes the chosen stroke, keeping its excluded roots.
 
 ## Landscape preview
 
-Use local copies only. This review branch supports experimental formats 27 through 28. It cannot read packed-size format 26 yet. Live Forge supports up to 25.
-
-- **Water → River → River stone** chooses mixed, granite, slate, basalt, sandstone or rounded rocks. Choose Alpine, Karst, Peat, Silt or Spring for water and shore colors.
-- **Forest → Woodland mixes** adds High meadow, Reed bank and Woodland floor.
+- **Season & wind · World** controls the season, strength, heading and gusts. Native restores the catalog defaults. A plant with a calendar uses the selected day. Compatible trees without a calendar get an autumn tint. Explicit design colors and dates take precedence. This control does not advance time or make every species shed leaves.
+- **Water → River → River stone** cycles through mixed stone, granite, slate, basalt, sandstone and rounded rocks. Apply to the last channel or layer, or draw a new one. Alpine, Karst, Peat, Silt and Spring change the water and shore palette.
 - **Paint → Paint outcrops** draws formations on land. Set relative height, density and seed and use **Update last outcrop** to reshape the last stroke. Formations follow the ground and share a bounded mesh with river stones. They do not change terrain elevation.
 
 ## Fern Falls

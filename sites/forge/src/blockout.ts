@@ -1004,7 +1004,7 @@ export class Blockout {
     return {key,install};
   }
   apply(s: Studio, region=false, prepared?:RegionCover, structures?:RegionMaps["structures"]) {
-    if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
+    if(this.state.paint?.season!==s.paint?.season||JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
     if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants))this.atmosphere.invalidate();
     this.land = undefined;

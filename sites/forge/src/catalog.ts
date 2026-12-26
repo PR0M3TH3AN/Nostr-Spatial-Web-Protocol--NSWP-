@@ -81,6 +81,7 @@ import {garden,oakStyles,type Garden} from "./growth.js";
 export type Paint = Record<Finish, number> & Finishes & {
   effects?:Effects;
   grass: number[]; rock: number[]; garden?:Garden;
+  season?:number;
   geology?: Geology;
   soil?: number[];
   water?: WaterStyle;
@@ -156,6 +157,7 @@ export function paint(p: Paint): Paint {
     gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock),
     ...coatings(p),
     ...(p.effects!==undefined?{effects:readEffects(p.effects)}:{}),
+    ...(p.season!==undefined&&p.season!==0?{season:bounded(p.season,365)}:{}),
     ...(p.garden!==undefined?{garden:garden(p.garden)}:{}),
     ...(p.angle!==undefined?{angle:bounded(p.angle,90)}:{}),
     ...(p.earthAngle!==undefined?{earthAngle:bounded(p.earthAngle,90)}:{}),

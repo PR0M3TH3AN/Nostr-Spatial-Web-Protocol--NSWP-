@@ -1,3 +1,4 @@
+import {browserPictures} from "./tree-browser.js";
 import fernFalls from "../examples/fern-falls.wood.json" with {type:"json"};
 import seasons from "./tree-seasons.json" with {type:"json"};
 declare const __treePrompt:string;
@@ -83,19 +84,56 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     if(p)p.form=next;
     else s.paint={...(s.paint??original),garden:{...s.paint?.garden,[slot()]:next}};
   });
-  const enter=(k:Slot,pick=false)=>{
-    plant(k);donor=undefined;choosing=false;open=true;browse=pick;category="All";query="";tab="Shape";search();
+  let returnKind:Species|undefined;
+  const cancelNew=()=>{
+    if(returnKind!==undefined && browse && !selected() && !garden()[slot()])plant(returnKind);
+    returnKind=undefined;
+  };
+  const enter=(k:Slot,pick=false,filter="All")=>{
+    returnKind=pick && b.seed!=="erase"?b.seed:undefined;
+    plant(k);donor=undefined;choosing=false;open=true;browse=pick;category=filter;query="";tab="Shape";search();
   };
   const start=(kinds:readonly Slot[])=>kinds.find(k=>garden()[k])??kinds[0];
-  add({id:"fg-plant-studio",label:()=>editing()?"Close Tree Gen":"Tree Gen Studio",
+  const size=6;
+  const picture=browserPictures(i=>searching() && found.slice(page*size,page*size+size).includes(i),refresh);
+  for(const [type,caption] of [["tree","Browse trees"],["plant","Browse plants"],["grass","Grasses"]] as const){
+    add({id:"fg-plant-library-"+type,label:caption,hidden:()=>!active()||editing(),
+      act(){
+        const pool=type==="tree"?trees:plants;
+        const free=pool.find(k=>!garden()[k]);
+        if(!free)return f.refuse("All designs in use. Open Tree Gen to edit a design.");
+        enter(free,true,type==="grass"?"grass":"All");
+      }});
+  }
+  // A short list of already planted species lets artists reuse a design
+  // without allocating another slot or cycling through all 26.
+  let designsOpen=false,designPage=0;
+  const designed=()=>(b.seed!=="erase"&&isLow(b.seed)?plants:trees).filter(k=>garden()[k]);
+  const libraryClosed=()=>!active()||editing()||!!selected()||b.seed==="erase";
+  const savedPage=()=>designPage%Math.max(1,Math.ceil(designed().length/4));
+  add({id:"fg-plant-garden",hidden:()=>libraryClosed()||!designed().length,
+    label:()=>"My designs · "+designed().length,on:()=>designsOpen,
+    act(){designsOpen=!designsOpen;designPage=0;refresh();}});
+  for(let row=0;row<4;row++){
+    const at=()=>designed()[savedPage()*4+row];
+    add({id:"fg-plant-garden-"+row,hidden:()=>libraryClosed()||!designsOpen||!at(),
+      label:()=>at()?label(at()):"",on:()=>at()===b.seed,
+      act(){const k=at();if(k){designsOpen=false;open=false;browse=false;plant(k);refresh();}}});
+  }
+  add({id:"fg-plant-garden-more",hidden:()=>libraryClosed()||!designsOpen||designed().length<=4,
+    label:()=>"More designs · "+(savedPage()+1)+" / "+Math.ceil(designed().length/4),
+    act(){designPage=savedPage()+1;refresh();}});
+  add({id:"fg-plant-studio",label:()=>editing()?"Done designing":"Tree Gen Studio",
     hidden:()=>!active() || !!selected() && !isSlot(b.seed),on:editing,
     act(){
-      if(editing()){open=false;choosing=false;browse=false;b.specimen=undefined;b.singlePlant=false;refresh();return;}
+      if(editing()){cancelNew();open=false;choosing=false;browse=false;b.specimen=undefined;b.singlePlant=false;refresh();return;}
       const k=isSlot(b.seed)?b.seed:start(b.seed!=="erase"&&isLow(b.seed)?plants:trees);
       enter(k,!garden()[k]);
     }});
   const setting=()=>editing()&&!browse&&!choosing;
 
+  add({id:"fg-plant-cancel-browse",hidden:()=>!searching(),
+    label:"Close library",act(){cancelNew();browse=false;donor=undefined;choosing=false;open=!!selected()||!!garden()[slot()];refresh();}});
   const used=()=>list().filter(k=>garden()[k] || k===slot());
   add({id:"fg-plant-single",hidden:()=>!setting()||!!selected(),
     label:()=>b.singlePlant?"Tap ground · Cancel":"Place one and edit",on:()=>b.singlePlant,
@@ -104,25 +142,29 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     label:()=>"Next design · "+label(slot()),act:()=>enter(around(used(),slot()))});
   add({id:"fg-plant-next-empty",hidden:()=>!setting()||!!selected()||!list().some(k=>!garden()[k]),
     label:"New design",act:()=>enter(list().find(k=>!garden()[k])!,true)});
-  add({id:"fg-plant-catalog",hidden:()=>!editing()||choosing,
-    label:()=>browse?"Back · "+title(slot(),form()):(selected()?"Only this plant · ":"Change all "+slot().slice(-1)+" · ")+title(slot(),form()),
+  add({id:"fg-plant-catalog",hidden:()=>!editing()||choosing||browse&&!selected()&&!garden()[slot()],
+    label:()=>browse?"Edit · "+title(slot(),form()):(selected()?"Only this plant · ":"Change all "+slot().slice(-1)+" · ")+title(slot(),form()),
     act(){donor=undefined;browse=!browse;query="";category="All";search();}});
   add({id:"fg-plant-search",kind:"field",label:"Search plants",holds:()=>query,fits:"plain",hidden:()=>!searching(),
     act(v){query=(v??"").slice(0,64);search();}});
   add({id:"fg-plant-family",label:()=>"Type · "+category,hidden:()=>!searching()||!isLow(slot()),
     act(){category=around(categories(),category);search();}});
-  const size=5;
+  for(const type of ["All","grass","flower","fern","shrub","aquatic"]){
+    add({id:"fg-plant-filter-"+type,hidden:()=>!searching()||!isLow(slot()),
+      label:type[0].toUpperCase()+type.slice(1),on:()=>category===type,act(){category=type;search();}});
+  }
   add({id:"fg-plant-count",kind:"line",act(){},hidden:()=>!searching(),
     label:()=>!found.length?"No matches · clear search":(page*size+1)+"–"+Math.min(page*size+size,found.length)+" of "+found.length});
   for(let i=0;i<size;i++){
     const row=()=>found[page*size+i];
-    add({id:"fg-plant-result-"+i,hidden:()=>!searching()||row()===undefined,
+    add({id:"fg-plant-result-"+i,kind:"tile",picture:()=>picture(row()),hidden:()=>!searching()||row()===undefined,
       label:()=>models[row()]?.[0]??"",on:()=>id()===row(),
       act(){
         const model=row();
         if(model===undefined || !searching())return;
         // Normalize to the species' native scale inside the existing Forge placement envelope.
         const height=designHeight(model);
+        returnKind=undefined;
         browse=false;
         const source=donor;
         donor=undefined;
@@ -249,16 +291,21 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   const forest=()=>b.tool==="land"&&b.layer==="forest";
   const mixing=()=>forest()&&!!b.forestSow;
   let weights:[Species,number][]=[];
+  add({id:"fg-plant-ingredients",hidden:()=>!mixing(),kind:"line",act(){},
+    label:()=>{
+      const mix=b.forestSow?.plants??[];
+      return mix.slice(0,4).map(([k])=>isSlot(k)?title(k,garden()[k]):flora[k].name).join(" · ")+(mix.length>4?" +"+(mix.length-4):"");
+    }});
   const defaults=()=>slots.filter(k=>garden()[k]).map((k):[Species,number]=>[k,50]);
   const load=(s:Sow)=>{mixPage=0;b.forestSow=structuredClone(s);weights=structuredClone(s.plants);refresh();};
-  add({id:"fg-plant-sow",hidden:()=>!forest(),label:()=>mixing()?"Use classic forest":"Mix Tree Gen designs",on:mixing,
+  add({id:"fg-plant-sow",hidden:()=>!forest(),label:()=>mixing()?"Custom mix · On":"Custom mix",on:mixing,
     act(){
       if(mixing()){b.forestSow=undefined;refresh();return;}
       const rows=defaults();
       load({v:1,seed:359,plants:mixWeights(rows.length?rows:[["treeA",50],["pine",50]])});
     }});
   let presets=false;
-  add({id:"fg-plant-groves",hidden:()=>!forest(),label:()=>presets?"Close woodland mixes":"Woodland mixes",
+  add({id:"fg-plant-groves",hidden:()=>!forest(),label:()=>presets?"Hide forest recipes":"Choose forest recipe",
     act(){presets=!presets;refresh();}});
   for(const [i,name] of (Object.keys(woods) as (keyof typeof woods)[]).entries()){
     add({id:"fg-plant-wood-"+i,label:name,hidden:()=>!forest()||!presets,

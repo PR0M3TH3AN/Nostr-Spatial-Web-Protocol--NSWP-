@@ -81,7 +81,12 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    input[type=range][data-id^=fg-studio-]{display:block;min-height:16px;margin:0 0 8px;padding:0}
    main button:is([data-id^=fg-fx-tab-],[data-id^=fg-fx-new-]){display:inline-block;vertical-align:middle;width:48%;margin:2px 1%;padding:6px;text-align:center}
    main button:is([data-id^=fg-plant-group],[data-id^=fg-plant-area],[data-id^=fg-plant-style],[data-id^=fg-plant-section]){display:inline-block;width:48%;margin:2px 1%;padding:5px 2px;text-align:center;font-size:12px}
-   main button[data-id^=fg-plant-group]{width:31%}
+   main button[data-id^=fg-plant-season-]{display:inline-flex;align-items:center;justify-content:center;width:48%;margin:2px 1%;padding:6px 2px;font-size:12px}
+   :host([data-catalog]) main button[data-id^=fg-plant-result-]{height:105px}
+   main button[data-id^=fg-plant-group],main button[data-id^=fg-plant-filter],main button[data-id^=fg-plant-library]{display:inline-block;width:32%;margin:2px .66%;padding:6px 1px;text-align:center;font-size:12px;vertical-align:middle}
+   main button:is([data-id^=fg-plant-wood-],[data-id^=fg-plant-page-],[data-id^=fg-plant-result-]){display:inline-flex;width:48%;padding:6px 3px;margin:2px 1%;font-size:12px;flex-direction:column;align-items:center;text-align:center;justify-content:center;vertical-align:top}
+   main button[data-id^=fg-plant-result-]{height:114px;line-height:1.2}
+   main button[data-id^=fg-plant-result-] canvas{width:68px;height:68px;flex:none;background:radial-gradient(ellipse at center,#c6d1bf,#899b89);border-radius:5px;margin:0 auto 4px}
    main input[type=range]{padding:0;min-height:18px}
    .profile{margin:5px 0 8px}
    .profile svg{display:block;background:#181818;border-radius:5px;width:100%;height:48px}
@@ -242,7 +247,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const composing=!!topic||section.items.some(i=>/^fg-hud-(radio-(back|discard)|rule-back)$/.test(i.id));
     host.toggleAttribute("data-dialogue",!!topic);
     if(spokenFor && (!f.pen.current() || f.pen.book?.draft?.id!==spokenFor || f.pen.selected))stopVoice();
-    const scroll = panel === previous ? main.scrollTop : 0;
+    const browsing=section.items.some(i=>i.id==="fg-plant-search");
+    const scroll = panel === previous && browsing===host.hasAttribute("data-catalog") ? main.scrollTop : 0;
+    host.toggleAttribute("data-catalog",browsing);
     const samePanel = previous === panel;
     previous = panel;
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
@@ -292,6 +299,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if (compact && id.startsWith("fg-sculpt-") && id !== "fg-sculpt-curve") continue;
       // The brush profile editor under the curve row already has these four.
       if (compact && f.panel === "terrain" && /^fg-tune-(core|height|noise|scale)$/.test(id)) continue;
+      if (browsing && /^fg-(?:plant-(?:climate|wind-|season-|group-|pick|studio)|range-plant|size-terrain)/.test(id)) continue;
       if (isStepRow(id)) continue;
       // Its own button stands beside Undo on every screen.
       if (id === "forge-delete") continue;
@@ -309,7 +317,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         /^(forge-(smaller|bigger)|fg-(range-|tune-resolution|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
         /^fg-(coat-|mat-|cladding|repaint|pin-tint|surface|road-(walk-)?mat|paint-mat|water-mat)/.test(id) ? "Materials" :
         /^fg-(day-|sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
-        /^fg-plant-group/.test(id) ? "Species" :
+        /^fg-plant-(group|garden|groves|wood-|fern-falls|ingredients|sow$|library|pick)/.test(id) ? "Species" :
+        /^fg-plant-(climate|season-|wind-)/.test(id) ? "Environment" :
         /^fg-plant-/.test(id) ? "Plants" : "Settings";
       if (!buckets.has(title)) buckets.set(title, []);
       buckets.get(title)!.push(item);

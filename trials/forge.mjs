@@ -3442,7 +3442,14 @@ async function worldTrials() {
     });
     await dock.locator('[data-tool="Plant"]').click({timeout:5000});
     await pick("studio");
+    check("Six worker portraits in the library",await h.until(()=>prop.locator('[data-id^="fg-plant-result-"] canvas').count().then(n=>n===6),20000));
     await shot("tree-library");
+    const firstCard=prop.locator('[data-id="fg-plant-result-0"]');
+    const firstName=await firstCard.textContent();
+    await pick("page-next");
+    check("Library paging changes the species",firstName!==await firstCard.textContent());
+    await pick("page-back");
+    check("Library paging returns to the first species",firstName===await firstCard.textContent());
     await pick("result-0");
     await pick("single");
     await page.mouse.click(542,360);
@@ -3535,6 +3542,19 @@ async function worldTrials() {
     }
     check("Intermediate view uses a reduced solid",middle,await drawn());
     check("Distant view uses generated cards",await h.until(async()=>(await drawn()).some(([level,,n])=>!level&&n===2),9000),await drawn());
+    await pick("climate");
+    await pick("season-287");
+    check("World season persists", (await recipe()).studio.paint.season===287);
+    await pick("group-cover");
+    await pick("library-grass");
+    check("Grass library loads six portraits",await h.until(()=>prop.locator('[data-id^="fg-plant-result-"] canvas').count().then(n=>n===6),20000));
+    await shot("tree-grasses");
+    await pick("cancel-browse");
+    check("Closing the library leaves the garden untouched",JSON.stringify((await recipe()).studio.paint.garden)===JSON.stringify(oakwood.paint.garden));
+    await pick("group-trees");
+    await pick("garden");
+    await pick("garden-1");
+    check("Reusing a design spends no slots",JSON.stringify((await recipe()).studio.paint.garden)===JSON.stringify(oakwood.paint.garden));
     await dock.locator('[data-tool="Paint"]').click({timeout:5000});
     const choose=async id=>{await prop.locator('[data-id="fg-'+id+'"]').click({timeout:5000});await frames(4);};
     await choose("land-outcrop");

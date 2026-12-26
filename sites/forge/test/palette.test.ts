@@ -4,7 +4,8 @@ import {Blockout,groundMaterial} from "../src/blockout.js";
 import {Crags} from "../src/crags.js";
 import {normalize} from "../src/voxel/recipe.js";
 import {studio,stoneTypes,type Plant,type Mark} from "../src/voxel/studio.js";
-import {original} from "../src/catalog.js";
+import {original,paint} from "../src/catalog.js";
+import {prepareRoots} from "../src/prepared-roots.js";
 import {readSow} from "../src/sown.js";
 import {woods,woodDesigns} from "../src/tree-design.js";
 
@@ -21,7 +22,21 @@ it("keeps legacy worlds compatible and checks new landscape data",()=>{
     expect(a.format).toBe(28);
     expect(normalize(JSON.parse(JSON.stringify(a)))).toEqual(a);
   }
+  const autumn=save({paint:{...original,season:287}});
+  expect(autumn.format).toBe(29);
+  expect(normalize(JSON.parse(JSON.stringify(autumn)))).toEqual(autumn);
   expect(()=>save({marks:[{...dab,formation:undefined}]})).toThrow();
+  expect(()=>paint({...original,season:366})).toThrow();
+});
+it("applies seasons only to derived designs",()=>{
+  const sample=(p:Plant,season=287)=>prepareRoots([p],()=>1000,()=>true,{...original,season});
+  const specimen:Plant={kind:"treeA",x:0,z:0,form:{model:0}};
+  const a=sample(specimen),b=sample(specimen,190);
+  expect(a.designs[0].form?.autumn).toBeGreaterThan(0);
+  expect(b.designs[0].form?.autumn).toBeUndefined();
+  expect(sample({...specimen,form:{autumn:12}}).designs[0].form?.autumn).toBe(12);
+  expect(sample({...specimen,kind:"plantA",form:{model:279}}).designs[0].form?.day).toBe(287);
+  expect(specimen.form).toEqual({model:0});
 });
 it("seats each outcrop deterministically, conforms after terrain edits and keeps a bounded shared mesh",()=>{
   const crags=new Crags(new Group()),shapes=new Set<string>();

@@ -1,3 +1,4 @@
+import {calm as baseWind} from "./wind-settings.js";
 import {stoneTypes} from "./voxel/studio.js";
 import {treeTools} from "./tree-tools.js";
 import {isSlot} from "./tree-slots.js";
@@ -763,6 +764,17 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       else plant(key==="trees"?"oak":"grass");
     }});
   }
+  let climate=false;
+  const hideClimate=()=>!climate||(!forestActive()&&b.tool!=="plant");
+  add({id:"fg-plant-climate",label:"Season & wind · World",on:()=>climate,
+    hidden:()=>!forestActive()&&b.tool!=="plant",act(){climate=!climate;c.add();}});
+  for(const [name,day] of [["Native",0],["Spring",106],["Summer",190],["Autumn",287],["Winter",15]] as const)
+    add({id:"fg-plant-season-"+day,label:name,hidden:hideClimate,on:()=>(b.state.paint?.season??0)===day,
+      act:()=>change(s=>{s.paint={...(s.paint??original),season:day};})});
+  for(const [key,label] of [["strength","Wind"],["heading","Heading"],["gust","Gusts"]] as const)
+    environment.slider("fg-plant-wind-"+key,label,()=>hideClimate()||!!b.state.atmosphere?.space,
+      ()=>(b.state.wind??baseWind)[key],v=>change(s=>{s.wind={...baseWind,...s.wind,[key]:v};}),
+      key==="heading"?359:100,0,v=>v+(key==="heading"?"°":"%"));
   const inTreeGen=treeTools(f,add,environment.slider,change,plant,()=>c.add());
   for(const kind of [...species.filter(k=>!isSlot(k)),"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",

@@ -28,7 +28,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   add({
     id: "fg-plant-pick",
     hidden: disabled,
-    label: () => (b.pickPlant ? "Tap base · Cancel" : b.selectedPlant ? "Choose another" : "Make unique · Pick"),
+    label: () => (b.pickPlant ? "Tap base · Cancel" : b.selectedPlant ? "Choose another" : "Edit one plant"),
     on: () => b.pickPlant,
     act() {
       b.singlePlant = false;

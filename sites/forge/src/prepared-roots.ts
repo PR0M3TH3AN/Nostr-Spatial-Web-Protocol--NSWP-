@@ -1,3 +1,5 @@
+import seasons from "./tree-seasons.json" with {type:"json"};
+const seasonal=new Set(seasons);
 import { isSlot } from "./tree-slots.js";
 import { footOf, isGrown, isLow, ceiling, tallness } from "./flora.js";
 import type { Paint } from "./catalog.js";
@@ -29,6 +31,13 @@ export function prepareRoots(
     if(!Number.isFinite(y) || y+plantHeight(p,paint.garden)>ceiling(p.scale,maxHeightM) ||
        !(typeof clear==="function"?clear(x,y,z,grass?.25:2):clear[index]))continue;
     let form=design(p,paint.garden);
+    if(paint.season && isSlot(p.kind) && !form?.day && !form?.autumn && !form?.hue && !form?.surface?.leaf){
+      // Upstream calendars control flowers and leaf stages. Other trees
+      // use the generator's autumn response (needle and fern shapes opt out).
+      if(seasonal.has(form?.model??(grass?101:0)))form={...form,day:paint.season};
+      else if(!grass && paint.season>=245 && paint.season<=325)
+        form={...form,autumn:Math.round(75*(1-Math.abs(paint.season-285)/40))};
+    }
     if(p.kind==="oak" && oakStyle(form))form={...form,style:oakStyle(form)};
     const detailed=p.kind==="oak" && !!form?.style;
     const grown=isGrown(p.kind), fixed=(detailed || isSlot(p.kind)) && !!form?.fixed;
