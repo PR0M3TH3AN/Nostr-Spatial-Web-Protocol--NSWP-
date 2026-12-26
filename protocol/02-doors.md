@@ -898,7 +898,7 @@ which are the client's rows there and come first in the client's order),
 tab is drawn in the client's style, stands after the visitor's tabs, and
 carries the world's name. The tabs every place has are named by the
 client, not the world. A world never fills, reads or presses the visitor's
-own tabs (`you`, `figure`, `bag`, `wallet`, `files`, `following`,
+own tabs (`you`, `agents`, `figure`, `bag`, `wallet`, `files`, `following`,
 `messages`, `look`), and is never told what is in them or which is open.
 
 **A page of the client's own** is the one exception, and it is the
@@ -908,6 +908,9 @@ too. Such a page describes those tabs as well. Any page may describe
 them; a client takes them only by the origin the browser gives for the
 page in its frame, never by what a page says of itself, so a world that
 describes the visitor's tabs has them left out as before.
+The visitor's agents (`agents`) are shown once even then: where the client
+has that tab, its own stands alone, and nothing such a page puts there is
+drawn.
 
 **You is the client's alone.** A world never puts a row there: a sign-in
 row under a world's name, naming a host, is exactly what a visitor should

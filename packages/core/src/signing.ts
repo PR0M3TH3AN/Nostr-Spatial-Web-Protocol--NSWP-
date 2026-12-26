@@ -353,9 +353,10 @@ export type SignerRequest =
    * press; the comment, to a session by the signer's own name for it; and where some of them stand. The comment's id is the
    * comment's and not the press's: the same one never arrives twice. `build` is leave to build here, given with it at the
    * person's own press: read here as it came, and by the signer whole (`readCommentBuild`), which refuses a wrong one.
+   * `start` with `agentsAllow`: that this world may start a session for a comment too (`CommentStart.ask`).
    */
   | { t: "agents"; id: string }
-  | { t: "agentsAllow"; id: string }
+  | { t: "agentsAllow"; id: string; start?: true }
   | { t: "agentsSend"; id: string; to: string; comment: SpatialComment; points?: number; build?: unknown }
   | { t: "agentsComments"; id: string; ids: string[] };
 
@@ -568,7 +569,8 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === undefined || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...(isHex64(d.replyTo) ? { replyTo: d.replyTo } : {}) };
   if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
   if (d.t === "relayPublish" && hasEventShape(d.event)) return { t: "relayPublish", id: d.id, event: d.event };
-  if (d.t === "agents" || d.t === "agentsAllow") return { t: d.t, id: d.id };
+  if (d.t === "agents") return { t: "agents", id: d.id };
+  if (d.t === "agentsAllow") return { t: "agentsAllow", id: d.id, ...(d.start === true ? { start: true as const } : {}) };
   if (d.t === "agentsSend" && isCommentSession(d.to)) {
     const comment = readSpatialComment(d.comment);
     return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...(Number.isSafeInteger(d.points) && (d.points as number) > 0 ? { points: d.points as number } : {}), ...(d.build !== undefined ? { build: d.build } : {}) };

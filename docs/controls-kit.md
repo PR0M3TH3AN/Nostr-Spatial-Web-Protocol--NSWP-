@@ -1308,19 +1308,20 @@ leave by it, as through any door:
 leaving: async (to) => { await crossing.leave(to); return { ...travelling(), moving }; }
 ```
 
-**Their agents** are their own client's to show, never a world's. Under Travel, `addViewControls` adds a **BitAgents** row
-(`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row (an Airlock on a site the page
-names). It takes the first way that works where the visitor is, and a world has nothing to add for any of them:
+**Their agents** are their own client's to show, never a world's. Right after Travel, `addViewControls` adds a
+**BitAgents** tab with one large button (`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row
+(an Airlock on a site the page names). The button takes the first way that works where the visitor is and says before the
+press where it leads. A world has nothing to add for any of them, and leaves the tab's id, `agents`, to the kit:
 
-1. **"BitAgents"**, in a browser that shows a page's window in the headset (`nswp.can("windows")`, BitBrowser): their
+1. **"Open BitAgents"** ("Opens here. You stay in this world."), in a browser that shows a page's window in the headset (`nswp.can("windows")`, BitBrowser): their
    client's own `/agents/` page opens over the world, from the press. They stay in VR and in the world. It is opened
    with `noopener`: the world has no handle on it and can't tell whether it opened.
-2. **No row**, while their client lends this world its BitAgents tab ("A tab the client lends", above): it is in the
-   menu already.
-3. **"BitAgents · opens in your room"**, anywhere else. Pressed, it leaves by the same `leaving`, with `who=agents` on the
+2. **No tab of the kit's**, while their client lends this world its BitAgents tab ("A tab the client lends", above): that one
+   stands in its place, beside Travel.
+3. **"Go to your agents"** ("They open in your room. Its way back brings you here, where you stand."), anywhere else. Pressed, it leaves by the same `leaving`, with `who=agents` on the
    door back (`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back.
 
-After 3 they come back where they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they
+After 3 they come back where they stood: the button marks the tab first (`markComingBack`), and a page that keeps where they
 stand with `createStay` puts them back on arrival when `stay.cameBack` says so:
 
 ```js
@@ -1328,8 +1329,8 @@ const stay = createStay();
 const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
 ```
 
-Under a client that draws the menu, the world doesn't describe the row upward: the client's own BitAgents stands in its
-place. An engine's menu has the same row (`agentsRow`): it opens the window by itself, and only for the room is the engine
+Under a client that draws the menu, the world doesn't describe the tab upward, and a client takes none from a world: the
+client's own BitAgents stands there. An engine's menu has the same button (`agentsRow`): it opens the window by itself, and only for the room is the engine
 told `{ type: "agents" }`, to call `NSWP.agents(state)`.
 
 ### A comment to their agents
@@ -1362,6 +1363,17 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
 - `nobody` is the sentence for when there is nobody to send to. Show it as it is. Where the person has no computer connected
   it reads "No computers found. If you've added one, open BitPortal once.", and only after a look at their own press:
   call `look(true)` from the press, and `look()` everywhere else. Most people have no computer, so they aren't told unasked.
+- `builds` of a target is `"yes"` or `"no"`: whether that session can build in a world at all. Left out, it isn't known: let them ask it all the same.
+- `starts` holds the new sessions their computers can start, a row each, apart from `targets`: show them only where a person would
+  want one, as where they can build. `choose` one and `send` as with any other. After that nobody is chosen until the new session
+  stands in the list, and then that is: the kit asks about that one by itself. Keep `starts: true` in what you write down of
+  the comment, and give it to `commentStandingSaid`, whose sentences are others then (hand it the standing's `why` too). Leave to build can go with that first comment, from one press on a button that says both,
+  like "Send, and let Claude build here". The kit's own card shows none of them.
+- `ask: true` on one of `starts`: they are asked once whether this world may start a chat. Call `allow({ start: true })` straight
+  from the press that is to start it, and `send` once that is true: the list has been read again by then. A `send` before is refused with
+  `not-allowed`, and the list stays as it is. In a headset that shows no window, offer to leave VR and allow it there (`outOfVr`, from that press),
+  and keep the comment meanwhile; their phone is the second way (`COMMENT_CHOICE_SAYS.onPhone`).
+- `buildsIn` of a target is the world it was started for, `{ site, name, id?, address? }`: where that is yours, offer it before a new one.
 - `send(comment, build)` gives the session leave to build in your world along with the comment
   ([NSWP-19](../protocol/19-spatial-comments.md), "Leave to build"). **Call it so only from the person's own press for that**, on
   a button that says it: neither the kit nor BitLogin can see the press, so your world has to hold it, best with a test. With a
@@ -1629,6 +1641,24 @@ its window is closed or its time has run out. If your world opens the sign-in
 address some way of its own, ask `signer.paymentFirst()` at the press, and do
 nothing where it is true: the line is already being said.
 
+**A closed window is noticed at once** (after kit 0.183.0). When a visitor
+closes their sign-in address's window, or their client's panel, without an
+answer, the kit knows it about a second later. Whatever was asked comes back as not
+done, and in a headset they are offered the way back into VR. Of a payment nobody knows
+yet, so it is never called unpaid: `payAnswer`, `tipAnswer`,
+`walletSendAnswer` and `buyAnswer` give `{ is: "unanswered", later }`, where
+`later` is a promise of what is heard after all. The kit's own rows first say
+"Checking whether anything was paid…", for three seconds at most, and "Not
+paid." where the sign-in address says so. Without its word they say "We
+don't know yet" and offer **Look again** in place of the price: for a purchase
+it looks for their receipt, for a tip it opens their wallet, and only then can
+they be asked to pay again. If your world sells or takes tips with rows of its
+own, do the same: say "Not paid." only of `{ is: "declined" }`, ask
+`signer.have(listing)` before you offer to buy again, and say it whenever
+`later` brings an answer. A paid gate says how it stands with
+`gate.closedBuy`; at "unknown", `gate.buy()` only looks. A window that reads closed from
+the start is taken to be shown some other way, and is waited for as before.
+
 A tab of yours that says to sign in can have the same press right there:
 `controls.add(signInHere(controls, "my-tab"))` (from `nswp-sdk/ui`), before
 the tab's other rows, puts a **Sign in, at bitlogin.network** row at its top,
@@ -1638,7 +1668,38 @@ and isn't there once they are signed in or where no signer is named. The
 kit's own Achievements and Scores tabs use it while something waits on
 signing in. And a press of the kit's that needs signing in, made signed out
 (Follow, Write, Show, Post, joining a room only for people who are signed
-in), says why and starts the sign-in there and then.
+in), says why and starts the sign-in there and then. **What they pressed is
+remembered, and done once they are signed in:** "Signed in. You follow Ada."
+It is done once, within five minutes, on the same page, and only the newest
+press counts. Closing the sign-in without a yes ends it, and so does pressing
+a plain "Sign in" row: they are signing in for something else then. Signing in as a guest doesn't do it: a guest is asked to make
+the account their own first, and then it is done. What the row named exactly
+is done (follow Ada, post this score, show these). What they would still
+write, or could still change, is only opened: a post, a message, a purchase.
+
+A row of yours that needs somebody signed in does the same with
+`signInFirst(controls, line, wish)`, from `nswp-sdk/ui`:
+
+```ts
+import { signInFirst } from "nswp-sdk/ui";
+import { worldSigner } from "nswp-sdk/three";
+
+act: () => {
+  const save = async () => (await saves.save(JSON.stringify(garden), "garden", { now: true })).said;
+  if (worldSigner().state !== "unlocked") return signInFirst(controls, "Sign in to save.", { then: save });
+  void save().then((words) => controls.say(words));
+},
+```
+
+`line` is said at the press. What `then` returns is said after "Signed in.";
+return nothing where what it opened speaks for itself. `more: "follows"` (or
+`"messages"`, `"items"`) names what the press needs their say for besides, so
+that it is asked on the sign-in's own page and not in a second window; `then`
+is told whether it was (`asked`), and where it still isn't allowed, they said
+no. Do in `then` only what your row named exactly, what becomes public
+included: "Post my best: 42 s". What they would still write or could still
+change, only open. And never pay or delete from it: that is always a press of
+their own.
 For a guest account the same row and the same presses say "Secure this account"
 (first), and open the sign-in address's page on it (`"secure"`), where the
 visitor's client draws it.
@@ -1815,6 +1876,22 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
   other relays and hands it over, some fifteen seconds after the world has
   loaded, and says nothing about it. A page that tells people where a save
   is can ask `savesOwed(theirKey)`: the ids of those BitRelay still lacks.
+  What was saved before the kit noted this stands in no such note. A page with
+  a library of its own can give those records' ids, the ones that matter most
+  first, and the kit hands over what BitRelay lacks:
+
+  ```ts
+  const { left, gone, why } = await handOverSaves(worldSigner(), ids, {
+    may: (id) => (deleted.has(id) ? "never" : !playing), // asked before each; false: again in a while; a promise will do
+    most: 40, // each takes from what they may save today
+  });
+  ```
+
+  One at a time, in the same line as what they save now, so call it after your
+  library has been read and leave it alone. It ends at the first "full" and at
+  "no more today", clears nothing and says nothing. `why: "hour"` is no refusal:
+  go on an hour later, or at the next visit. Never give it the ids in `gone` again.
+  One that got no clear answer in two visits goes last by itself, whatever your order.
 - **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
   `DEFAULT_RELAYS`), and always one more than would be asked without it, so
   no backup loses its place. It holds nobody up either: once the other
@@ -1918,8 +1995,9 @@ a first guess.
 ### Following people
 
 A person's card in a room has **Follow** on it, for someone who came by
-name, when your visitor is signed in. There is nothing for you to add: it
-comes with `addRoomControls`. It changes their own Nostr follow list
+name, when your visitor is signed in, or can sign in from that press: then
+they follow as soon as they have. There is nothing for you to add: it comes
+with `addRoomControls`. It changes their own Nostr follow list
 ([NSWP-14](../protocol/14-people-and-messages.md)), the same one every other
 Nostr client reads.
 

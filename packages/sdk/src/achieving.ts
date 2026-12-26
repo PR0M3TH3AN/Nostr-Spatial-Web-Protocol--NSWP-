@@ -77,11 +77,14 @@ export function addAchievementControls(controls: Controls, opts: AchievingOption
       short: "Show",
       act: async () => {
         if (earned.length === 0) return controls.say("Earn one first: it is kept on this device until you show it.");
-        if (!opts.signedIn() || guestHere(controls)) return signInFirst(controls, "Sign in to show what you have earned.");
-        const done = await a.show();
-        controls.say(done.said);
-        look(true);
-        refresh();
+        const show = async (): Promise<string> => {
+          const done = await a.show();
+          look(true);
+          refresh();
+          return done.said;
+        };
+        if (!opts.signedIn() || guestHere(controls)) return signInFirst(controls, "Sign in to show what you have earned.", { then: show });
+        controls.say(await show());
       },
     });
     if (holders === undefined) look();

@@ -2,7 +2,7 @@ import { BITRELAY, finalizeEvent, getPublicKey, learnRelays, publishEvent, signe
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FINISH_AFTER_MS, HAND_OVER_MS, publishWithRoom, savesOwed } from "../src/relay-room.js";
+import { FINISH_AFTER_MS, HAND_OVER_MS, handOverSaves, type MayGo, publishWithRoom, savesOwed } from "../src/relay-room.js";
 import { forgetRelays } from "../src/relay-book.js";
 import { createSaves } from "../src/saves.js";
 import type { WorldSigner } from "../src/signer.js";
@@ -304,7 +304,7 @@ describe("a save left halfway, at the next visit", () => {
       const t = device();
       await halfway(t);
       const v = t.visit(async () => answer);
-      await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+      await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 8000);
       expect([v.handed.length, t.owed().size], JSON.stringify(answer)).toEqual([asked, left]);
     }
   });
@@ -337,6 +337,31 @@ describe("a save left halfway, at the next visit", () => {
         expect([w.owed().size, v.handed.length], `later, ${why}: ${said}`).toEqual(left ? [3, 2] : [0, 3]);
       }
     }
+  });
+
+  it("is still owed where they changed who is signed in while it was on its way, heard of before the answer or just after", async () => {
+    for (const after of [false, true]) {
+      const t = device();
+      const ids = await halfway(t);
+      const change = () => ((v.signer.pubkey = "f".repeat(64)), v.changed());
+      const v = t.visit(async () => (after ? void setTimeout(change, 200) : change(), { ok: false, why: "not-ours" }));
+      await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 8000);
+      expect([v.handed.length, t.owed()]).toEqual([1, new Set(ids.slice(3))]);
+    }
+  });
+
+  it("a few that never get an answer don't keep those behind them from being tried", async () => {
+    const t = device();
+    const ids = await halfway(t);
+    const bad = new Set(ids.slice(3, 5));
+    const handed: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const v = t.visit(async (e) => (bad.has(e.id) ? null : { ok: true }));
+      await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+      handed.push(...v.handed);
+    }
+    expect(handed).toContain(ids[5]);
+    expect(t.owed()).toEqual(bad);
   });
 
   it("too many older saves this hour doesn't keep what is saved now from going", async () => {
@@ -393,6 +418,210 @@ describe("a save left halfway, at the next visit", () => {
 
   it("a note on the device that isn't one is read as none", () => {
     for (const bad of ["x", "[]", "null", "{\"a\":1}", JSON.stringify({ [me]: { d: ["short", 1, 2] } })]) expect(savesOwed(me, { getItem: () => bad }).size).toBe(0);
+  });
+});
+
+describe("older saves a page names by their ids", () => {
+  const save = (d: string): NostrEvent => finalizeEvent({ kind: 37304, created_at: 1_800_200_000 + ++n, tags: [["d", d]], content: "" }, KEY);
+  /** `many` saves on the person's other relay, and a BitRelay that has the first `there` of them. */
+  const library = (many: number, o: { there?: number; answer?: (e: NostrEvent) => Promise<RelayPublished | null> } = {}) => {
+    const all = Array.from({ length: many }, (_, i) => save(`old-${i}`));
+    const at: Record<string, Map<string, NostrEvent>> = { [BITRELAY]: new Map(all.slice(0, o.there ?? 0).map((e) => [e.id, e])), [OTHER]: new Map(all.map((e) => [e.id, e])) };
+    const handed: string[] = [];
+    const asked: [string, number][] = [];
+    const silent = new Set<string>();
+    const signer = {
+      pubkey: me as string | null,
+      canRelayPublish: true,
+      onChange: () => () => {},
+      relayPublish: async (e: NostrEvent) => (handed.push(e.id), o.answer ? o.answer(e) : { ok: true }),
+    };
+    const query = (async (urls: string[], filter: { ids?: string[] }) => {
+      if (filter.ids) for (const u of urls) asked.push([u, filter.ids.length]);
+      return { events: urls.flatMap((u) => (silent.has(u) ? [] : (filter.ids ?? []).flatMap((id) => at[u]?.get(id) ?? []))), relays: Object.fromEntries(urls.map((u) => [u, silent.has(u) ? "timeout" : "eose"])) };
+    }) as never;
+    const publish = (async (to: string[]) => ({ relays: Object.fromEntries(to.map((r) => [r, r === BITRELAY ? ASKS : "ok"])) })) as unknown as typeof publishEvent;
+    const room = { query, publish, usual: () => [BITRELAY, OTHER], storage: null };
+    const give = (more: { may?: (id: string) => MayGo | Promise<MayGo>; most?: number; storage?: Storage } = {}, ids = all.map((e) => e.id)) => handOverSaves(signer as unknown as WorldSigner, ids, { ...room, ...more });
+    return { all, ids: all.map((e) => e.id), at, handed, asked, silent, signer, give, publish, room };
+  };
+  const settle = () => vi.advanceTimersByTimeAsync(100);
+
+  it("go in the page's order, one at a time, and only those BitRelay lacks", async () => {
+    const t = library(8, { there: 2 });
+    const order = [...t.ids].reverse();
+    expect(await t.give({}, [...order, order[0]!, "no id"])).toEqual({ done: 8, left: [], gone: [] });
+    expect(t.handed).toEqual(order.slice(0, 6));
+  });
+
+  it("no more than `most` are handed over, and what BitRelay has already doesn't count", async () => {
+    const t = library(9, { there: 3 });
+    expect(await t.give({ most: 4 })).toEqual({ done: 7, left: t.ids.slice(7), gone: [] });
+    expect(t.handed).toEqual(t.ids.slice(3, 7));
+    const many = library(50);
+    expect((await many.give()).done).toBe(40);
+  });
+
+  it("wait while the page says not now, asking no relay anything, and one left out stays out", async () => {
+    const t = library(3);
+    let playing = true;
+    const got = t.give({ may: (id) => (id === t.ids[1] ? "never" : !playing) });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([t.asked, t.handed]).toEqual([[], []]);
+    playing = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await got).toEqual({ done: 2, left: [], gone: [] });
+    expect(t.handed).toEqual([t.ids[0], t.ids[2]]);
+  });
+
+  it("the page may take a moment to say, and what it can't tell isn't sent yet", async () => {
+    const t = library(3);
+    let asked = 0;
+    const got = t.give({ may: (id) => new Promise((ok, no) => setTimeout(() => (id === t.ids[1] ? ok("never") : id === t.ids[2] && asked++ < 1 ? no(new Error("not read")) : ok(true)), 50)) });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(t.handed).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect([await got, t.handed]).toEqual([{ done: 2, left: [], gone: [] }, [t.ids[0], t.ids[2]]]);
+    // They changed who is signed in while the page was still finding out.
+    const u = library(1);
+    let n = 0;
+    const giving = u.give({ may: async () => (n++ && (u.signer.pubkey = "f".repeat(64)), true) });
+    await settle();
+    expect([(await giving).why, u.handed]).toEqual(["signed-out", []]);
+  });
+
+  it("each is asked for again as its turn comes: deleted, or play begun, while another was on its way", async () => {
+    let go: () => void = () => {};
+    const t = library(4, { answer: (e) => (e.id === t.ids[0] ? new Promise((ok) => (go = () => ok({ ok: true }))) : Promise.resolve({ ok: true })) });
+    const deleted = new Set<string>();
+    let playing = false;
+    const got = t.give({ may: (id) => (deleted.has(id) ? "never" : !playing) });
+    await settle();
+    expect(t.handed).toEqual([t.ids[0]]);
+    deleted.add(t.ids[1]!);
+    playing = true;
+    go();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(t.handed).toEqual([t.ids[0]]);
+    playing = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await got).toEqual({ done: 3, left: [], gone: [] });
+    expect(t.handed).not.toContain(t.ids[1]);
+  });
+
+  it("says which never will be there, and why it ended early", async () => {
+    for (const [answer, gone, handed, why] of [
+      [{ ok: false, why: "not-ours" }, 3, 3, undefined],
+      [{ ok: false, said: "blocked: deleted by its author" }, 3, 3, undefined],
+      [{ ok: false, why: "full" }, 0, 1, "full"],
+      [{ ok: false, said: "restricted: storage-full" }, 0, 1, "full"],
+      [{ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full." }, 0, 1, "full"],
+      [{ ok: false, why: "full", said: "restricted: the relay is full; we're adding room" }, 0, 2, "offline"],
+      [{ ok: false, why: "offline", said: "restricted: the relay is full; we're adding room" }, 0, 2, "offline"],
+      [{ ok: false, said: "restricted: the relay is busy; try again in a few minutes" }, 0, 2, "offline"],
+      [{ ok: false, why: "limited" }, 0, 1, "today"],
+      [{ ok: false, said: "restricted: the relay is full for today; try again tomorrow" }, 0, 1, "today"],
+      [{ ok: false, said: "rate-limited: too many older saves this hour" }, 0, 1, "hour"],
+      [{ ok: false, why: "unclaimed" }, 0, 1, "unclaimed"],
+      [{ ok: false, why: "offline" }, 0, 2, "offline"],
+      [null, 0, 2, "offline"],
+    ] as [RelayPublished | null, number, number, string | undefined][]) {
+      const t = library(3, { answer: async () => answer });
+      const giving = t.give();
+      await vi.advanceTimersByTimeAsync(8000);
+      const got = await giving;
+      expect([got.done, got.gone.length, got.left.length, t.handed.length, got.why], JSON.stringify(answer)).toEqual([0, gone, 3 - gone, handed, why]);
+      // Ended for today, or for good in this visit: another list asks nobody anything.
+      if (why !== "today" && why !== "unclaimed") continue;
+      t.asked.length = 0;
+      expect([(await t.give()).why, t.asked, t.handed.length]).toEqual([why, [], 1]);
+    }
+  });
+
+  it("a few that never get an answer don't keep those behind them from being tried, and one outage changes no order", async () => {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } as unknown as Storage;
+    const t = library(9);
+    const bad = new Set(t.ids.slice(0, 5));
+    // The first five never get a clear answer, each in a way of its own. Every visit is a page of its own.
+    const odd: (RelayPublished | null)[] = [null, { ok: false, why: "offline" }, { ok: false, said: "error: something odd" }, { ok: false }, null];
+    const orders: string[][] = [];
+    let out = false;
+    const visit = async (ids: string[]) => {
+      const handed: string[] = [];
+      const signer = { pubkey: me, canRelayPublish: true, onChange: () => () => {}, relayPublish: async (e: NostrEvent) => (handed.push(e.id), out ? null : bad.has(e.id) ? odd[t.ids.indexOf(e.id)]! : { ok: true }) };
+      const got = await handOverSaves(signer as unknown as WorldSigner, ids, { ...t.room, storage });
+      orders.push(handed);
+      return got;
+    };
+    let left = t.ids;
+    for (let i = 0; i < 12 && left.length > bad.size; i++) left = (await visit(left)).left;
+    expect(new Set(left)).toEqual(bad);
+    expect(orders.length).toBeLessThanOrEqual(6);
+    // Two are enough to end a visit where nothing gets through.
+    expect(orders.every((o) => o.length <= 2 || o.some((id) => !bad.has(id)))).toBe(true);
+    // Mended, they go, and nothing is remembered.
+    bad.clear();
+    for (let i = 0; i < 3 && left.length; i++) left = (await visit(left)).left;
+    expect([left, kept.size]).toEqual([[], 0]);
+    // BitRelay full as a whole, visit after visit: no fault of the first ones, so the order stands.
+    const busy = { pubkey: me, canRelayPublish: true, onChange: () => () => {}, relayPublish: async () => ({ ok: false, why: "offline", said: "restricted: the relay is full; we're adding room" }) };
+    for (let i = 0; i < 3; i++) expect((await handOverSaves({ ...busy } as unknown as WorldSigner, t.ids, { ...t.room, storage })).left).toEqual(t.ids);
+    expect(kept.size).toBe(0);
+    // One visit in which nobody answered: the page's order stands in the next.
+    out = true;
+    await visit(t.ids);
+    out = false;
+    await visit(t.ids);
+    expect(orders.at(-1)).toEqual(t.ids);
+  });
+
+  it("one on no relay any more is gone; where the relays were silent nothing is, and nothing goes that BitRelay may have", async () => {
+    const t = library(3);
+    t.at[OTHER]!.delete(t.ids[1]!);
+    expect(await t.give()).toEqual({ done: 2, left: [], gone: [t.ids[1]] });
+    for (const quiet of [BITRELAY, OTHER]) {
+      const s = library(2);
+      s.silent.add(quiet);
+      expect([await s.give(), s.handed]).toEqual([{ done: 0, left: s.ids, gone: [], why: "offline" }, []]);
+    }
+  });
+
+  it("a switch of who is signed in, heard of just after a no, puts nothing among those that are gone", async () => {
+    const t = library(3, { answer: async () => (setTimeout(() => (t.signer.pubkey = "f".repeat(64)), 200), { ok: false, why: "not-ours" }) });
+    const giving = t.give();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect([await giving, t.handed.length]).toEqual([{ done: 0, left: t.ids, gone: [], why: "signed-out" }, 1]);
+  });
+
+  it("end with the one who was signed in, and need a sign-in address that can", async () => {
+    const t = library(3, { answer: async () => ((t.signer.pubkey = "f".repeat(64)), { ok: true }) });
+    expect(await t.give()).toMatchObject({ done: 1, why: "signed-out" });
+    expect(t.handed).toHaveLength(1);
+    const out = library(1);
+    out.signer.pubkey = null;
+    expect(await out.give()).toMatchObject({ done: 0, why: "signed-out" });
+    const old = library(1);
+    old.signer.canRelayPublish = false;
+    expect([(await old.give()).why, old.asked]).toEqual(["unclaimed", []]);
+  });
+
+  it("a save made now goes right after the one on its way, and a second list after the first", async () => {
+    const go: (() => void)[] = [];
+    const t = library(4, { answer: () => new Promise((ok) => go.push(() => ok({ ok: true }))) });
+    const first = t.give({}, t.ids.slice(0, 3));
+    const second = t.give({}, t.ids.slice(3));
+    await settle();
+    const now = save("now");
+    const sent = publishWithRoom(() => t.signer as unknown as WorldSigner, t.publish, { query: t.room.query, usual: t.room.usual, storage: null })([BITRELAY], now);
+    await settle();
+    for (let i = 0; i < 5; i++) {
+      go[i]?.();
+      await settle();
+    }
+    expect((await sent).relays[BITRELAY]).toBe("ok");
+    expect(t.handed).toEqual([t.ids[0], now.id, t.ids[1], t.ids[2], t.ids[3]]);
+    expect([(await first).done, (await second).done]).toEqual([3, 1]);
   });
 });
 
