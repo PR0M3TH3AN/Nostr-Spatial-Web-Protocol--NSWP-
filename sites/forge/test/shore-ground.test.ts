@@ -59,7 +59,10 @@ it("reads only the columns a stroke reaches, and knows the same shore, digging f
       // The box of this one ends exactly between two columns.
       free(6, -60000, -44000), { ...raise(7, -61000, -37000, 1200, 3000), pointsMm: [[-61000, 4000, -37000]] }];
     for (const n of [1, 2, 3, 4, 3, 4, 5, 6, 5, 6, 7, 2, 7, 0]) {
-      const next = { ...r, edits: bank.slice(0, n) }, { cuts, keys } = keysFor(r, next), moved = chunkColumns(keys, half);
+      const next = { ...r, edits: bank.slice(0, n) }, { cuts, keys: touched } = keysFor(r, next);
+      // The pieces of ground around a stroke come along with it, as they do on a real map: their shore stays as it is.
+      const keys = [...new Set(touched.flatMap((k) => { const [x, y, z] = k.split(",").map(Number) as [number, number, number]; return [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dz) => [x + dx, y, z + dz].join())); }))];
+      const moved = chunkColumns(keys, half);
       const still = cuts.length ? new Set<number>() : stillColumns(r, next, moved);
       r = next;
       if (cuts.length) plan = planOf(r, plan);
@@ -68,6 +71,7 @@ it("reads only the columns a stroke reaches, and knows the same shore, digging f
       coast.stage(all(wanted), still);
       coast.update(plan, under, surf, keys, (columns) => { page.push(...columns); return all(columns); }, !!cuts.length);
       expect(apart(coast, whole(r)), `${n} strokes`).toEqual([0, 0, 0, 0]);
+      if (!cuts.length) expect(still.size, `${n} strokes`).toBeGreaterThan(0);
     }
     // The page itself had nothing to read, and a good part was left alone.
     expect(page).toEqual([]);

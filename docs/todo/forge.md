@@ -4,6 +4,21 @@
 
 The first end-to-end target remains the [two-district walk](../plans/forge-districts-and-buildings.md#first-playable-test). The checks below distinguish local milestones from the longer integration goals.
 
+## Where it stands, 26 December 2026, evening
+
+Sculpting and saving come first. Live: build 472e96f1 (main 528732a5).
+
+| Piece | Branch and head | Checked | Next |
+|---|---|---|---|
+| A clear display of where a world is saved | `claude/forge-saving-days` fbc604eb | Types and all 2,384 Forge tests pass on the desktop. The browser trials are running. | Look at the new pictures, merge, deploy |
+| After a stroke, only the plants and the shore it reached are read again | `claude/forge-shore-still` 443dbe79 (plants alone: `claude/forge-plants-alone` 5330d9b1) | Reviewed. No tests at this head yet, and no browser trial covers a stroke that arrives beside one's own. | Tests on the desktop, merge, deploy |
+| Ground made ready under a resting brush | `claude/forge-ahead-join` 312c225f | Reviewed. Speed not measured yet. | Stays only if woods get clearly quicker |
+| Plain hills on low maps | `claude/forge-low-hills` 662679d7 | Reviewed. Pictures and speed open. | After the piece above. Without it if that one falls |
+| All four together | `claude/forge-all-together` ebc422de | Nothing run yet | Comparison with the live build |
+| Saving each change by itself, writing half | `claude/forge-streamed-writer`, switched off | Strokes in the order they were made: written, not run | Its tests, then the writer on the device |
+
+Open: the picture stands still for about 0.1 s after a long line on maps with plants and water. The cause isn't found yet.
+
 ## Release and headset checks
 
 BitPortal Agents reads open checkboxes from this file through the NSWP backlog importer. Update the checklist alongside each change. Record the release separately from hardware verification. An import produces proposals and does not close existing relay items.
@@ -16,6 +31,8 @@ BitPortal Agents reads open checkboxes from this file through the NSWP backlog i
 - [x] Deploy the Forge water and menu guide fix after release approval. Verify the build stamp and asset readback. Live on 2026-12-21 as build f464c5e7 (main 358ab1c3). The build stamp, app, workers, maps and manifest matched the build, and the eight door events and seven posts read back.
 - [x] Deploy the Quest tests menu. Live on 2026-12-22 as build 997c48bb (main 741f856b). All 234 served files matched the build, three presses start the speed test, and the world list, Woodland and Bellwater 640 m open. The way back is build 0801d858. Not yet tried on a Quest.
 - [x] Deploy the faster ground under the brush ([Forge #2093](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2093)). Live on 2026-12-22 as build 94c78a67 (main 1c3f471d). All 234 served files matched the build, and the front page, world list, Woodland, Bellwater 640 m and Lantern Tarn open. The way back is build 997c48bb. Not yet tried on a Quest.
+- [x] Finish large and long strokes sooner, and keep the drawn ground when the hand lets go of a brush ([Forge #2600](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2600), [#2602](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2602), [#2604](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2604)). Live on 2026-12-26 as build 472e96f1 (main 528732a5). Seven live files matched the build and the front page opened without errors. The way back is build 31dfb14c. Not yet tried on a Quest.
+- [ ] Reach the sculpting goal: the ground follows within 50 ms while the brush moves and is finished within 300 ms after letting go, for every tool and size, on the laptop and on a Quest. Next pieces: ground made ready under a resting brush, plain hills on low maps, and reading plants and shore again only where a stroke reached.
 - [ ] Stop planting the whole of Lantern Tarn again after each stroke, which holds the picture for about half a second on letting go. Built and measured on `claude/forge-plants-stay`: 661 ms became 158 ms on the laptop. To be merged and deployed on kit 0.173.1.
 - [ ] Give a published world that loads in pieces the same quick path after a stroke. Built and measured on `claude/forge-pieces-plant`: the longest frame on letting go went from 785 to 64 ms on Lantern Tarn in pieces, on the laptop. The first stroke after new land arrives still plants everything.
 - [ ] Check Forge editing on a physical Quest 3S over ocean, pond and waterfall surfaces. Aim at a menu edge, through the empty centre, at the keyboard and back at the ground. Verify hand visibility, brush clipping, both wrists, menu closure and Explore mode. Steps for the owner: [Quest check 111](../owner-quest-checks.md#111-the-forge-over-water-brush-hands-and-the-menus-guide-lines-five-minutes-live-since-2026-12-21-forge-build-f464c5e7).
