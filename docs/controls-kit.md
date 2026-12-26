@@ -1830,6 +1830,7 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
   library has been read and leave it alone. It ends at the first "full" and at
   "no more today", clears nothing and says nothing. `why: "hour"` is no refusal:
   go on an hour later, or at the next visit. Never give it the ids in `gone` again.
+  One that got no clear answer in two visits goes last by itself, whatever your order.
 - **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
   `DEFAULT_RELAYS`), and always one more than would be asked without it, so
   no backup loses its place. It holds nobody up either: once the other

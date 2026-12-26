@@ -18611,6 +18611,33 @@ ${e.o.says}`;
     delete theirs[d];
     return true;
   });
+  var TRIED_KEY = "nswp:bitrelay-tried";
+  var TRIED = { times: 2, most: 100, forMs: 30 * DAY_MS };
+  var readTried = (store2) => {
+    try {
+      const kept3 = JSON.parse(store2?.getItem(TRIED_KEY) ?? "null");
+      return Object.fromEntries(Object.entries(kept3 && typeof kept3 === "object" ? kept3 : {}).filter((e) => isHex64(e[0]) && Array.isArray(e[1]) && Number.isFinite(e[1][0]) && Number.isFinite(e[1][1])));
+    } catch {
+      return {};
+    }
+  };
+  var noteTried = (store2, id2, vainly) => {
+    const all = readTried(store2);
+    if (!store2 || !vainly && !all[id2]) return;
+    if (vainly) all[id2] = [(all[id2]?.[0] ?? 0) + 1, Date.now()];
+    else delete all[id2];
+    const left = Object.entries(all).filter(([, t]) => Date.now() - t[1] < TRIED.forMs).sort((a, b) => b[1][1] - a[1][1]).slice(0, TRIED.most);
+    try {
+      if (left.length) store2.setItem(TRIED_KEY, JSON.stringify(Object.fromEntries(left)));
+      else store2.removeItem(TRIED_KEY);
+    } catch {
+    }
+  };
+  var triedLast = (store2, ids) => {
+    const all = readTried(store2);
+    const times = (id2) => (all[id2]?.[0] ?? 0) < TRIED.times ? 0 : all[id2][0];
+    return [...ids].sort((a, b) => times(a) - times(b));
+  };
   var ownRoomFull = (said3) => /^restricted: (your\b.*\bfull\b|storage-full\b)/i.test(said3);
   var settles = (said3) => {
     const words2 = said3.replace(/^rejected: /, "");
@@ -18637,7 +18664,7 @@ ${e.o.says}`;
     }
     return { found: found2, said: said3 };
   };
-  var handOne = (s, mine, event, may) => {
+  var handOne = (s, mine, event, may, store2) => {
     const turn2 = mine.last.then(async () => {
       if (!may()) return "not-now";
       if (mine.records.has(event.id)) return "elsewhere";
@@ -18645,11 +18672,14 @@ ${e.o.says}`;
       mine.records.set(event.id, now);
       const answer = await s.relayPublish(event).catch(() => null);
       if (answer?.ok) now.said = "ok";
+      if (!answer?.said?.startsWith("restricted:") && unclear(answer)) noteTried(store2, event.id, true);
+      else if (answer?.ok || answer?.why === "not-ours" || settles(`rejected: ${answer?.said}`)) noteTried(store2, event.id, false);
       return answer;
     });
     mine.last = Promise.race([turn2, pause(HAND_OVER_MS)]);
     return turn2;
   };
+  var unclear = (a) => !a || !a.ok && (a.why === "offline" || (!a.why || a.why === "full" && !!a.said) && !settles(`rejected: ${a.said}`) && !/^rate-limited:|\btoday\b/i.test(a.said ?? ""));
   var noMoreToday = (s, mine, who2) => void (s.pubkey === who2 && (mine.spent = { who: who2, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
   async function finishSaves(s, publish, o) {
     const who2 = s.pubkey;
@@ -18658,7 +18688,7 @@ ${e.o.says}`;
     if (mine.finished === who2) return;
     mine.finished = who2;
     const goOn = () => s.pubkey === who2 && s.canRelayPublish && mine.unclaimed !== who2 && !(mine.spent?.who === who2 && Date.now() < mine.spent.until);
-    const ids = [...savesOwed(who2, o.store)].filter((id2) => !mine.records.has(id2));
+    const ids = triedLast(o.store, [...savesOwed(who2, o.store)].filter((id2) => !mine.records.has(id2)));
     if (!ids.length || !goOn()) return;
     const from = await savesFrom(who2, publish, o);
     let unreached = 0;
@@ -18672,7 +18702,7 @@ ${e.o.says}`;
           if (surelyNone(said3, Date.now())) paid(o.store, who2, id2);
           continue;
         }
-        const answer = await handOne(s, mine, event, goOn);
+        const answer = await handOne(s, mine, event, goOn, o.store);
         if (!answer || answer === "not-now") return;
         if (answer === "elsewhere") continue;
         if (answer.ok || answer.why === "full" && (!answer.said || ownRoomFull(answer.said)) || answer.why === "not-ours") paid(o.store, who2, id2);

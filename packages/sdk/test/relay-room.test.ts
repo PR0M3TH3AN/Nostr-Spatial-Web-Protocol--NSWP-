@@ -339,6 +339,20 @@ describe("a save left halfway, at the next visit", () => {
     }
   });
 
+  it("a few that never get an answer don't keep those behind them from being tried", async () => {
+    const t = device();
+    const ids = await halfway(t);
+    const bad = new Set(ids.slice(3, 5));
+    const handed: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const v = t.visit(async (e) => (bad.has(e.id) ? null : { ok: true }));
+      await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+      handed.push(...v.handed);
+    }
+    expect(handed).toContain(ids[5]);
+    expect(t.owed()).toEqual(bad);
+  });
+
   it("too many older saves this hour doesn't keep what is saved now from going", async () => {
     const t = device();
     await halfway(t);
@@ -416,8 +430,8 @@ describe("older saves a page names by their ids", () => {
       return { events: urls.flatMap((u) => (silent.has(u) ? [] : (filter.ids ?? []).flatMap((id) => at[u]?.get(id) ?? []))), relays: Object.fromEntries(urls.map((u) => [u, silent.has(u) ? "timeout" : "eose"])) };
     }) as never;
     const publish = (async (to: string[]) => ({ relays: Object.fromEntries(to.map((r) => [r, r === BITRELAY ? ASKS : "ok"])) })) as unknown as typeof publishEvent;
-    const room = { query, publish, usual: () => [BITRELAY, OTHER] };
-    const give = (more: { may?: (id: string) => MayGo; most?: number } = {}, ids = all.map((e) => e.id)) => handOverSaves(signer as unknown as WorldSigner, ids, { ...room, ...more });
+    const room = { query, publish, usual: () => [BITRELAY, OTHER], storage: null };
+    const give = (more: { may?: (id: string) => MayGo; most?: number; storage?: Storage } = {}, ids = all.map((e) => e.id)) => handOverSaves(signer as unknown as WorldSigner, ids, { ...room, ...more });
     return { all, ids: all.map((e) => e.id), at, handed, asked, silent, signer, give, publish, room };
   };
   const settle = () => vi.advanceTimersByTimeAsync(100);
@@ -475,15 +489,15 @@ describe("older saves a page names by their ids", () => {
       [{ ok: false, why: "full" }, 0, 1, "full"],
       [{ ok: false, said: "restricted: storage-full" }, 0, 1, "full"],
       [{ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full." }, 0, 1, "full"],
-      [{ ok: false, why: "full", said: "restricted: the relay is full; we're adding room" }, 0, 1, "offline"],
-      [{ ok: false, why: "offline", said: "restricted: the relay is full; we're adding room" }, 0, 1, "offline"],
-      [{ ok: false, said: "restricted: the relay is busy; try again in a few minutes" }, 0, 1, "offline"],
+      [{ ok: false, why: "full", said: "restricted: the relay is full; we're adding room" }, 0, 2, "offline"],
+      [{ ok: false, why: "offline", said: "restricted: the relay is full; we're adding room" }, 0, 2, "offline"],
+      [{ ok: false, said: "restricted: the relay is busy; try again in a few minutes" }, 0, 2, "offline"],
       [{ ok: false, why: "limited" }, 0, 1, "today"],
       [{ ok: false, said: "restricted: the relay is full for today; try again tomorrow" }, 0, 1, "today"],
       [{ ok: false, said: "rate-limited: too many older saves this hour" }, 0, 1, "hour"],
       [{ ok: false, why: "unclaimed" }, 0, 1, "unclaimed"],
-      [{ ok: false, why: "offline" }, 0, 1, "offline"],
-      [null, 0, 1, "offline"],
+      [{ ok: false, why: "offline" }, 0, 2, "offline"],
+      [null, 0, 2, "offline"],
     ] as [RelayPublished | null, number, number, string | undefined][]) {
       const t = library(3, { answer: async () => answer });
       const got = await t.give();
@@ -493,6 +507,44 @@ describe("older saves a page names by their ids", () => {
       t.asked.length = 0;
       expect([(await t.give()).why, t.asked, t.handed.length]).toEqual([why, [], 1]);
     }
+  });
+
+  it("a few that never get an answer don't keep those behind them from being tried, and one outage changes no order", async () => {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } as unknown as Storage;
+    const t = library(9);
+    const bad = new Set(t.ids.slice(0, 5));
+    // The first five never get a clear answer, each in a way of its own. Every visit is a page of its own.
+    const odd: (RelayPublished | null)[] = [null, { ok: false, why: "offline" }, { ok: false, said: "error: something odd" }, { ok: false }, null];
+    const orders: string[][] = [];
+    let out = false;
+    const visit = async (ids: string[]) => {
+      const handed: string[] = [];
+      const signer = { pubkey: me, canRelayPublish: true, onChange: () => () => {}, relayPublish: async (e: NostrEvent) => (handed.push(e.id), out ? null : bad.has(e.id) ? odd[t.ids.indexOf(e.id)]! : { ok: true }) };
+      const got = await handOverSaves(signer as unknown as WorldSigner, ids, { ...t.room, storage });
+      orders.push(handed);
+      return got;
+    };
+    let left = t.ids;
+    for (let i = 0; i < 12 && left.length > bad.size; i++) left = (await visit(left)).left;
+    expect(new Set(left)).toEqual(bad);
+    expect(orders.length).toBeLessThanOrEqual(6);
+    // Two are enough to end a visit where nothing gets through.
+    expect(orders.every((o) => o.length <= 2 || o.some((id) => !bad.has(id)))).toBe(true);
+    // Mended, they go, and nothing is remembered.
+    bad.clear();
+    for (let i = 0; i < 3 && left.length; i++) left = (await visit(left)).left;
+    expect([left, kept.size]).toEqual([[], 0]);
+    // BitRelay full as a whole, visit after visit: no fault of the first ones, so the order stands.
+    const busy = { pubkey: me, canRelayPublish: true, onChange: () => () => {}, relayPublish: async () => ({ ok: false, why: "offline", said: "restricted: the relay is full; we're adding room" }) };
+    for (let i = 0; i < 3; i++) expect((await handOverSaves({ ...busy } as unknown as WorldSigner, t.ids, { ...t.room, storage })).left).toEqual(t.ids);
+    expect(kept.size).toBe(0);
+    // One visit in which nobody answered: the page's order stands in the next.
+    out = true;
+    await visit(t.ids);
+    out = false;
+    await visit(t.ids);
+    expect(orders.at(-1)).toEqual(t.ids);
   });
 
   it("one on no relay any more is gone; where the relays were silent nothing is, and nothing goes that BitRelay may have", async () => {

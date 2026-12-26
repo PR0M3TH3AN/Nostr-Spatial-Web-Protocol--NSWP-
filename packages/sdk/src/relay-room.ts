@@ -135,6 +135,41 @@ const paid = (store: Store | null, who: string, id: string) =>
     delete theirs[d];
     return true;
   });
+// ---- Those that were handed over and got no clear answer: tried last, so that a few of them hold up none behind them.
+const TRIED_KEY = "nswp:bitrelay-tried";
+/** Last after so many times: once can be the network. The most that are remembered, the latest; and for how long. */
+const TRIED = { times: 2, most: 100, forMs: 30 * DAY_MS } as const;
+const readTried = (store: Store | null): Record<string, [times: number, at: number]> => {
+  try {
+    const kept = JSON.parse(store?.getItem(TRIED_KEY) ?? "null") as unknown;
+    return Object.fromEntries(Object.entries(kept && typeof kept === "object" ? kept : {}).filter((e): e is [string, [number, number]] => isHex64(e[0]) && Array.isArray(e[1]) && Number.isFinite(e[1][0]) && Number.isFinite(e[1][1])));
+  } catch {
+    return {};
+  }
+};
+const noteTried = (store: Store | null, id: string, vainly: boolean): void => {
+  const all = readTried(store);
+  if (!store || (!vainly && !all[id])) return;
+  if (vainly) all[id] = [(all[id]?.[0] ?? 0) + 1, Date.now()];
+  else delete all[id];
+  const left = Object.entries(all)
+    .filter(([, t]) => Date.now() - t[1] < TRIED.forMs)
+    .sort((a, b) => b[1][1] - a[1][1])
+    .slice(0, TRIED.most);
+  try {
+    if (left.length) store.setItem(TRIED_KEY, JSON.stringify(Object.fromEntries(left)));
+    else store.removeItem(TRIED_KEY);
+  } catch {
+    /* no room to note it in */
+  }
+};
+/** In the order given, but those tried in vain last, the least tried of them first. */
+const triedLast = (store: Store | null, ids: readonly string[]): string[] => {
+  const all = readTried(store);
+  const times = (id: string) => ((all[id]?.[0] ?? 0) < TRIED.times ? 0 : all[id]![0]);
+  return [...ids].sort((a, b) => times(a) - times(b));
+};
+
 /** The person's own room there is full ("restricted: your 10 MB on BitRelay is full."), not BitRelay as a whole. */
 const ownRoomFull = (said: string): boolean => /^restricted: (your\b.*\bfull\b|storage-full\b)/i.test(said);
 /**
@@ -194,7 +229,7 @@ const fetchSaves = async (ids: readonly string[], from: readonly string[], who: 
  * One save of an earlier time, in the same line as what the person saves now, and holding that up no longer than another
  * would. `may` is asked as its turn comes. `elsewhere`: handed over meanwhile, by a page that read it: its answer comes there.
  */
-const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () => boolean): Promise<RelayPublished | "elsewhere" | "not-now" | null> => {
+const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () => boolean, store: Store | null): Promise<RelayPublished | "elsewhere" | "not-now" | null> => {
   const turn = mine.last.then(async () => {
     if (!may()) return "not-now" as const;
     if (mine.records.has(event.id)) return "elsewhere" as const;
@@ -202,11 +237,16 @@ const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () =>
     mine.records.set(event.id, now);
     const answer = await s.relayPublish(event).catch(() => null);
     if (answer?.ok) now.said = "ok";
+    // BitRelay full or busy as a whole is no fault of this one's.
+    if (!answer?.said?.startsWith("restricted:") && unclear(answer)) noteTried(store, event.id, true);
+    else if (answer?.ok || answer?.why === "not-ours" || settles(`rejected: ${answer?.said}`)) noteTried(store, event.id, false);
     return answer;
   });
   mine.last = Promise.race([turn, pause(HAND_OVER_MS)]);
   return turn;
 };
+/** No answer, or one that says neither yes, nor a no that holds, nor when: it may be the record, or the way there. */
+const unclear = (a: RelayPublished | null): boolean => !a || (!a.ok && (a.why === "offline" || ((!a.why || (a.why === "full" && !!a.said)) && !settles(`rejected: ${a.said}`) && !/^rate-limited:|\btoday\b/i.test(a.said ?? ""))));
 const noMoreToday = (s: WorldSigner, mine: HandedOver, who: string) => void (s.pubkey === who && (mine.spent = { who, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
 
 /** Hand over what BitRelay still lacks of an earlier visit's saves. Ends by itself where asking more would be in vain today. */
@@ -218,7 +258,7 @@ async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { qu
   mine.finished = who;
   const goOn = () => s.pubkey === who && s.canRelayPublish && mine.unclaimed !== who && !(mine.spent?.who === who && Date.now() < mine.spent.until);
   // What this visit sent has its own answer coming.
-  const ids = [...savesOwed(who, o.store)].filter((id) => !mine.records.has(id));
+  const ids = triedLast(o.store, [...savesOwed(who, o.store)].filter((id) => !mine.records.has(id)));
   if (!ids.length || !goOn()) return;
   const from = await savesFrom(who, publish, o);
   let unreached = 0;
@@ -233,7 +273,7 @@ async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { qu
         if (surelyNone(said, Date.now())) paid(o.store, who, id);
         continue;
       }
-      const answer = await handOne(s, mine, event, goOn);
+      const answer = await handOne(s, mine, event, goOn, o.store);
       if (!answer || answer === "not-now") return;
       if (answer === "elsewhere") continue;
       // "full" is BitRelay as a whole where its words say so.
@@ -277,21 +317,25 @@ const OLDER_MOST = 40;
  * - `may(id)` is asked before anything is fetched, and again as that one's turn comes: false while they play or save.
  * - It ends at the first "full" and at "no more today". Nothing is cleared for it, nothing said, nothing asked of anyone.
  * - It keeps no list: the page makes it anew at the next visit, without those that were `gone`. One list at a time.
+ * - One that got no clear answer in two visits goes last from then on, so that it holds up none behind it.
  */
-export function handOverSaves(signer: WorldSigner, ids: readonly string[], o: { may?: (id: string) => MayGo; most?: number; publish?: typeof publishEvent } & Omit<RoomOptions, "storage"> = {}): Promise<HandedSaves> {
+export function handOverSaves(signer: WorldSigner, ids: readonly string[], o: { may?: (id: string) => MayGo; most?: number; publish?: typeof publishEvent } & RoomOptions = {}): Promise<HandedSaves> {
   const who = signer.pubkey;
   const mine = handedBy(signer);
-  const run = mine.given.then(() => giveSaves(signer, who, [...new Set(ids)].filter(isHex64), { may: o.may ?? (() => true), most: o.most ?? OLDER_MOST, publish: sendWithRoom(() => signer, o.publish ?? publishEvent), query: o.query ?? queryRelays, usual: o.usual ?? (() => DEFAULT_RELAYS) }));
+  const store = o.storage !== undefined ? o.storage : deviceStore();
+  const run = mine.given.then(() => giveSaves(signer, who, triedLast(store, [...new Set(ids)].filter(isHex64)), { store, may: o.may ?? (() => true), most: o.most ?? OLDER_MOST, publish: sendWithRoom(() => signer, o.publish ?? publishEvent), query: o.query ?? queryRelays, usual: o.usual ?? (() => DEFAULT_RELAYS) }));
   mine.given = run.catch(() => {});
   return run;
 }
 
-async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: Asks & { may: (id: string) => MayGo; most: number; publish: typeof publishEvent }): Promise<HandedSaves> {
+async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: Asks & { may: (id: string) => MayGo; most: number; publish: typeof publishEvent; store: Store | null }): Promise<HandedSaves> {
   const mine = handedBy(s);
   const left = new Set(ids);
   const gone: string[] = [];
   let done = 0;
   let sent = 0;
+  /** So many in a row got no clear answer: one can be the record's own fault, a second is likelier the way there. */
+  let vain = 0;
   const end = (why?: HandedSaves["why"] | null): HandedSaves => ({ done, left: [...left], gone, ...(why ? { why } : {}) });
   const has = (id: string) => void (left.delete(id) && done++);
   const never = (id: string) => void (left.delete(id) && gone.push(id));
@@ -333,7 +377,7 @@ async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: A
       if (sent >= o.most) return end();
       let answer: Awaited<ReturnType<typeof handOne>> = "not-now";
       // Asked once more as its turn comes: they may have begun to play, or deleted it, while another was on its way.
-      while (answer === "not-now" && (await letGo(id))) answer = await handOne(s, mine, event, () => !stop() && o.may(id) === true);
+      while (answer === "not-now" && (await letGo(id))) answer = await handOne(s, mine, event, () => !stop() && o.may(id) === true, o.store);
       if (answer === "not-now") {
         if (stop()) return end(stop());
         continue;
@@ -344,6 +388,7 @@ async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: A
       }
       sent++;
       const words = answer?.said ?? "";
+      if (!unclear(answer)) vain = 0;
       if (answer?.ok) has(id);
       else if (answer?.why === "not-ours") never(id);
       else if (ownRoomFull(words) || (answer?.why === "full" && !words)) return end("full");
@@ -352,7 +397,7 @@ async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: A
       else if (answer?.why === "unclaimed") return s.pubkey === who && (mine.unclaimed = who), end("unclaimed");
       else if (words.startsWith("rate-limited:")) return end("hour");
       // It couldn't reach BitRelay, which may be full or busy itself, or said nothing: another time.
-      else return end(stop() ?? "offline");
+      else if (stop() || ++vain > 1) return end(stop() ?? "offline");
     }
   }
   return end();
