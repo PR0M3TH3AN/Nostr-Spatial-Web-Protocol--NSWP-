@@ -10,6 +10,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   chat beside it. The same for "Post". And a chat that was left up out of sight comes back at the first press, where that press used to put it away. Nothing to do for a world.
 - **"Sit" on the bar works however you move at a desk** (`sites/shared/world.ts`). Moving the intense way, the kit now walks you to the seat and you sit down, as it did only the casual
   way. A key of your own on the way puts it aside.
+- **A world knows how long an arrival takes** (`packages/sdk/src/arrival-time.ts`, `docs/controls-kit.md`, "The fault log"): from the page's start to its first picture, to the first in the headset for someone who arrives in VR, and the long tasks in the ten seconds after. The figures are in the fault log, on the visitor's own device. A page can hear them with `onArrivalTimed`; a world that draws before it is there says so with `arrivalWaits`. The kit sends nothing.
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
